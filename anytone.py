@@ -559,7 +559,11 @@ def _aprs_channels(config: AnytoneConfig, codeplug: Codeplug, radio_id_name: str
     digital_channels = [generated for generated in codeplug.channels if generated.mode == "DMR"]
     networks = {generated.network for generated in digital_channels if generated.network}
     channels: list[dict[str, str]] = []
-    needs_analog_fallback = False
+    # No networks at all (e.g. an all-FM codeplug, or DMR channels tied to no particular
+    # network) means there's nothing an aprs_talkgroups mapping could ever cover - same
+    # "nothing digital available" situation as every present network lacking one, so it
+    # starts this out already true rather than requiring the loop below to ever run.
+    needs_analog_fallback = not networks
     for network in sorted(networks):
         talkgroup = codeplug.aprs_talkgroups.get(network)
         if not talkgroup:

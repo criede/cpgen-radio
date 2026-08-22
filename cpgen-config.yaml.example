@@ -156,7 +156,9 @@ talkgroups:
 # it defaults to "Anytone" if omitted. aprs_talkgroups maps a network name
 # (as repeaters.py assigns - BrandMeister, DMR+, ...) to the DMR talkgroup
 # used for digital APRS/GPS beaconing on that network; a network with no
-# entry (or value 0) falls back to analog APRS on 2m 144.8 MHz. Defaults
+# entry (or value 0) falls back to analog APRS on 2m 144.8 MHz - as does a
+# codeplug with no DMR network at all (nothing left for aprs_talkgroups to
+# cover). Defaults
 # below for aprs_ssid/aprs_symbol_table/aprs_symbol_code match a real AnyTone
 # CPS export's APRS.CSV (SSID -7 = HT/handheld per APRS SSID convention;
 # "/[" = the "person" symbol). OpenGD77 codeplugs ignore aprs_talkgroups for
