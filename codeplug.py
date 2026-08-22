@@ -267,6 +267,7 @@ class Codeplug:
         channels = _build_channels(filtered, modes, name_builder, model)
         channels.extend(_build_channels(hotspot_pool, None, name_builder, model))
         channels.sort(key=lambda c: c.name)
+        _dedupe_channel_names(channels, model)
 
         geo_zone_list = _build_geo_zones(channels, geo_zones or [], model)
         geo_zone_list.sort(key=lambda z: z.name)
@@ -548,6 +549,23 @@ def _dedupe_zone_names(zones: list[GeneratedZone], model) -> None:
         if occurrence > 1:
             suffix = f"-{occurrence}"
             zone.name = zone.name[: max(0, model.channel_name_max_length - len(suffix))] + suffix
+
+
+def _dedupe_channel_names(channels: list[GeneratedChannel], model) -> None:
+    """Two different repeaters can end up with the exact same channel_name() - not just from
+    truncation, but from genuinely sharing callsign+band+mode(+network) in the source data
+    (e.g. two distinct physical repeaters registered under one callsign). Since Zone.CSV/
+    ScanList.CSV/RoamingChannel.CSV all reference channels purely by name, an unresolved
+    duplicate leaves that reference ambiguous - observed as AnyTone CPS's own "subscript out
+    of range" runtime error when importing Zone.CSV. Same disambiguating-suffix fix as
+    _dedupe_zone_names(), applied to channels instead."""
+    seen: dict[str, int] = {}
+    for channel in channels:
+        seen[channel.name] = seen.get(channel.name, 0) + 1
+        occurrence = seen[channel.name]
+        if occurrence > 1:
+            suffix = f"-{occurrence}"
+            channel.name = channel.name[: max(0, model.channel_name_max_length - len(suffix))] + suffix
 
 
 def _zone_name(country: str, group_key: str, chunk: list[GeneratedChannel], model) -> str:
