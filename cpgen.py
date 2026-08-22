@@ -197,15 +197,20 @@ def main() -> int:
             exit_code = 1
             continue
 
-        country_repeaters = []
-        for country in backend_config.countries:
-            country_repeaters.extend(
+        # (country, repeaters) pairs, in the configured "countries:" order - kept separate
+        # rather than one flat list so a whole country can be dropped by name below if the
+        # device's channel limit is exceeded.
+        country_repeaters = [
+            (
+                country,
                 repeaters.build_country_repeaters(
                     country,
                     repeaterbook_config=repeaterbook_config,
                     brandmeister_config=brandmeister_config,
-                )
+                ),
             )
+            for country in backend_config.countries
+        ]
 
         hotspot_callsigns = {
             callsign
@@ -226,10 +231,31 @@ def main() -> int:
             codeplug.default_talkgroup, codeplug.talkgroups, talkgroup_catalog, label
         )
 
-        try:
-            codeplug.generate_zones(model, country_repeaters + hotspot_repeaters, **codeplug.zone_filters)
-        except (CodeplugError, TypeError) as exc:
-            print(f"[{label}] zone generation failed: {exc}", file=sys.stderr)
+        def _try_generate() -> bool:
+            combined = [repeater for _, country_reps in country_repeaters for repeater in country_reps]
+            try:
+                codeplug.generate_zones(model, combined + hotspot_repeaters, **codeplug.zone_filters)
+                return True
+            except (CodeplugError, TypeError) as exc:
+                print(f"[{label}] zone generation failed: {exc}", file=sys.stderr)
+                return False
+
+        generation_ok = _try_generate()
+        # A country too many for the device's own channel capacity is dropped from the end
+        # of the configured "countries:" list (not just truncated arbitrarily) and zone
+        # generation retried, until it fits or only one country is left - that last one is
+        # kept even if still oversized, since there's nothing left to drop.
+        while generation_ok and len(codeplug.channels) > model.max_channels and len(country_repeaters) > 1:
+            dropped_country, _ = country_repeaters.pop()
+            print(
+                f"[{label}] {len(codeplug.channels)} channels exceed {model.name}'s {model.max_channels}-channel "
+                f"limit; dropping {dropped_country!r} and retrying with {len(country_repeaters)} "
+                f"{'country' if len(country_repeaters) == 1 else 'countries'}.",
+                file=sys.stderr,
+            )
+            generation_ok = _try_generate()
+
+        if not generation_ok:
             exit_code = 1
             continue
 
@@ -243,8 +269,9 @@ def main() -> int:
         zip_bytes = codeplug.to_zip_bytes()
         output_path = Path(output or f"{codeplug.name}.zip")
         output_path.write_bytes(zip_bytes)
+        total_repeaters = sum(len(country_reps) for _, country_reps in country_repeaters)
         print(
-            f"[{codeplug.name}] {len(country_repeaters)} repeaters -> {files_dir}/ "
+            f"[{codeplug.name}] {total_repeaters} repeaters -> {files_dir}/ "
             f"({len(codeplug.files)} files), {output_path} ({len(zip_bytes)} bytes)"
         )
 
