@@ -141,7 +141,9 @@ class CpgenConfig:
         and _deep_merge only merges nested dicts - a codeplug's own list entirely replaces
         the global one rather than appending to it, same as any other non-dict value would.
         "hotspot_zones"' callsigns are additionally looked up live against BrandMeister
-        before generate_zones() is even called - see cpgen.py's main().
+        before generate_zones() is even called - see cpgen.py's main(). If neither the
+        global nor this entry's own "zones:" sets "hotspot_zones", it defaults to a single
+        "My Hotspots" entry for the codeplug's own callsign.
         """
         from codeplug import Codeplug
 
@@ -159,6 +161,11 @@ class CpgenConfig:
             codeplug_fields.setdefault("manufacturer", "Anytone")
             codeplug_fields["zone_filters"] = _deep_merge(self.zone_settings, zone_overrides)
             codeplug = Codeplug(**codeplug_fields)
+            if not codeplug.zone_filters.get("hotspot_zones"):
+                # No "hotspot_zones:" configured (globally or for this entry) - default to
+                # a "My Hotspots" zone for the codeplug's own callsign, so a personal
+                # hotspot shows up automatically without needing to be spelled out.
+                codeplug.zone_filters["hotspot_zones"] = [{"name": "My Hotspots", "callsigns": [codeplug.callsign]}]
 
             config_class, shared_settings = self._manufacturer_backend(codeplug.manufacturer)
             if config_class is None:
