@@ -38,7 +38,7 @@ import zipfile
 from dataclasses import dataclass, field
 from typing import Any
 
-from repeaters import NETWORK_MODES, Repeater
+from repeaters import NETWORK_MODES, Repeater, country_prefix
 
 # A conservative default character set for channel/zone names on these 16-character-LCD
 # DMR handhelds. Neither AnyTone's nor OpenGD77's docs specify their firmware's exact
@@ -322,7 +322,8 @@ def _zone_name(country: str, group_key: str, chunk: list[GeneratedChannel], mode
     first_prefix = _callsign_prefix(chunk[0].repeater.callsign)
     last_prefix = _callsign_prefix(chunk[-1].repeater.callsign)
     prefix_range = first_prefix if first_prefix == last_prefix else f"{first_prefix}-{last_prefix}"
-    name = COUNTRY_ZONE_NAME_MARKER + " ".join(part for part in (country, group_key, prefix_range) if part)
+    label = country_prefix(country)
+    name = COUNTRY_ZONE_NAME_MARKER + " ".join(part for part in (label, group_key, prefix_range) if part)
     # Zone names share the channel-name length/character limits - the docs give no separate figure.
     return sanitize_channel_name(name, model.channel_name_allowed_chars, model.channel_name_max_length)
 

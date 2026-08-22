@@ -63,6 +63,81 @@ NETWORK_MODES = {
     "WIRES-X": "FM",
 }
 
+# Each country's conventional/primary IARU amateur-radio callsign prefix, used to label
+# zones more compactly than the full country name (e.g. "DL" instead of "GERMANY" - matches
+# how a real AnyTone Zone.CSV export named its own country zones, e.g. "DL-DB0A"). Many
+# countries are allocated a whole block of prefixes (Germany: DA-DR) with individual
+# stations spread across it, not just the one letter here - this is the single
+# commonly-recognized "representative" prefix used to refer to the country's hams
+# collectively, a best-effort reference table, not exhaustive. country_prefix() falls back
+# to the full country name for anything not listed, so an unmapped country keeps working.
+COUNTRY_PREFIXES = {
+    "Germany": "DL",
+    "Austria": "OE",
+    "Switzerland": "HB9",
+    "Liechtenstein": "HB0",
+    "France": "F",
+    "Italy": "I",
+    "Spain": "EA",
+    "Portugal": "CT",
+    "Netherlands": "PA",
+    "Belgium": "ON",
+    "Luxembourg": "LX",
+    "United Kingdom": "G",
+    "Ireland": "EI",
+    "Denmark": "OZ",
+    "Norway": "LA",
+    "Sweden": "SM",
+    "Finland": "OH",
+    "Iceland": "TF",
+    "Poland": "SP",
+    "Czech Republic": "OK",
+    "Slovakia": "OM",
+    "Hungary": "HA",
+    "Slovenia": "S5",
+    "Croatia": "9A",
+    "Serbia": "YU",
+    "Bosnia and Herzegovina": "E7",
+    "Montenegro": "4O",
+    "North Macedonia": "Z3",
+    "Albania": "ZA",
+    "Greece": "SV",
+    "Bulgaria": "LZ",
+    "Romania": "YO",
+    "Moldova": "ER",
+    "Ukraine": "UR",
+    "Belarus": "EU",
+    "Russia": "UA",
+    "Estonia": "ES",
+    "Latvia": "YL",
+    "Lithuania": "LY",
+    "Turkey": "TA",
+    "Cyprus": "5B",
+    "Malta": "9H",
+    "Andorra": "C3",
+    "Monaco": "3A",
+    "San Marino": "T7",
+    "Vatican": "HV",
+    "United States": "K",
+    "Canada": "VE",
+    "Mexico": "XE",
+    "Australia": "VK",
+    "New Zealand": "ZL",
+    "Japan": "JA",
+    "South Korea": "HL",
+    "China": "BY",
+    "India": "VU",
+    "Brazil": "PY",
+    "Argentina": "LU",
+    "South Africa": "ZS",
+}
+
+
+def country_prefix(country: str) -> str:
+    """Return `country`'s conventional amateur-radio prefix (e.g. "DL" for "Germany"), or
+    `country` itself if it isn't in COUNTRY_PREFIXES."""
+    return COUNTRY_PREFIXES.get(country, country)
+
 # RepeaterBook JSON field names, verified against a live authorized response.
 RB_FREQUENCY = "Frequency"
 RB_INPUT_FREQUENCY = "Input Freq"
