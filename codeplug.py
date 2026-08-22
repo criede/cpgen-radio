@@ -38,7 +38,7 @@ import zipfile
 from dataclasses import dataclass, field
 from typing import Any
 
-from repeaters import NETWORK_MODES, Repeater, country_prefix
+from repeaters import NETWORK_MODES, Repeater, country_prefix, normalize_country
 
 # A conservative default character set for channel/zone names on these 16-character-LCD
 # DMR handhelds. Neither AnyTone's nor OpenGD77's docs specify their firmware's exact
@@ -203,9 +203,12 @@ def _filter_repeaters(
     modes: list[str] | None,
     networks: list[str] | None,
 ) -> list[Repeater]:
+    # Accept each country either as its full name, ISO 3166-1 alpha-2 code, or
+    # amateur-radio prefix - see repeaters.normalize_country().
+    normalized_countries = {normalize_country(country) for country in countries} if countries else None
     result = []
     for repeater in repeaters:
-        if countries and repeater.country not in countries:
+        if normalized_countries and repeater.country not in normalized_countries:
             continue
         if bands and repeater.band not in bands:
             continue

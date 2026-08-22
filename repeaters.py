@@ -63,80 +63,105 @@ NETWORK_MODES = {
     "WIRES-X": "FM",
 }
 
-# Each country's conventional/primary IARU amateur-radio callsign prefix, used to label
-# zones more compactly than the full country name (e.g. "DL" instead of "GERMANY" - matches
-# how a real AnyTone Zone.CSV export named its own country zones, e.g. "DL-DB0A"). Many
-# countries are allocated a whole block of prefixes (Germany: DA-DR) with individual
-# stations spread across it, not just the one letter here - this is the single
-# commonly-recognized "representative" prefix used to refer to the country's hams
-# collectively, a best-effort reference table, not exhaustive. country_prefix() falls back
-# to the full country name for anything not listed, so an unmapped country keeps working.
-COUNTRY_PREFIXES = {
-    "Germany": "DL",
-    "Austria": "OE",
-    "Switzerland": "HB9",
-    "Liechtenstein": "HB0",
-    "France": "F",
-    "Italy": "I",
-    "Spain": "EA",
-    "Portugal": "CT",
-    "Netherlands": "PA",
-    "Belgium": "ON",
-    "Luxembourg": "LX",
-    "United Kingdom": "G",
-    "Ireland": "EI",
-    "Denmark": "OZ",
-    "Norway": "LA",
-    "Sweden": "SM",
-    "Finland": "OH",
-    "Iceland": "TF",
-    "Poland": "SP",
-    "Czech Republic": "OK",
-    "Slovakia": "OM",
-    "Hungary": "HA",
-    "Slovenia": "S5",
-    "Croatia": "9A",
-    "Serbia": "YU",
-    "Bosnia and Herzegovina": "E7",
-    "Montenegro": "4O",
-    "North Macedonia": "Z3",
-    "Albania": "ZA",
-    "Greece": "SV",
-    "Bulgaria": "LZ",
-    "Romania": "YO",
-    "Moldova": "ER",
-    "Ukraine": "UR",
-    "Belarus": "EU",
-    "Russia": "UA",
-    "Estonia": "ES",
-    "Latvia": "YL",
-    "Lithuania": "LY",
-    "Turkey": "TA",
-    "Cyprus": "5B",
-    "Malta": "9H",
-    "Andorra": "C3",
-    "Monaco": "3A",
-    "San Marino": "T7",
-    "Vatican": "HV",
-    "United States": "K",
-    "Canada": "VE",
-    "Mexico": "XE",
-    "Australia": "VK",
-    "New Zealand": "ZL",
-    "Japan": "JA",
-    "South Korea": "HL",
-    "China": "BY",
-    "India": "VU",
-    "Brazil": "PY",
-    "Argentina": "LU",
-    "South Africa": "ZS",
+# Each country's ISO 3166-1 alpha-2 code and conventional/primary IARU amateur-radio
+# callsign prefix - (iso_code, ham_prefix). The prefix is used to label zones more
+# compactly than the full country name (e.g. "DL" instead of "GERMANY" - matches how a
+# real AnyTone Zone.CSV export named its own country zones, e.g. "DL-DB0A"); both let a
+# "countries:" zone filter (see codeplug.py) be written as the full name, the ISO code, or
+# the prefix. Many countries are allocated a whole block of ham prefixes (Germany: DA-DR)
+# with individual stations spread across it, not just the one letter here - this is the
+# single commonly-recognized "representative" prefix used to refer to the country's hams
+# collectively. Best-effort reference table, not exhaustive - country_prefix()/
+# normalize_country() fall back to the country name itself for anything not listed here,
+# so an unmapped country keeps working, just without the shorthand forms.
+COUNTRY_INFO = {
+    "Germany": ("DE", "DL"),
+    "Austria": ("AT", "OE"),
+    "Switzerland": ("CH", "HB9"),
+    "Liechtenstein": ("LI", "HB0"),
+    "France": ("FR", "F"),
+    "Italy": ("IT", "I"),
+    "Spain": ("ES", "EA"),
+    "Portugal": ("PT", "CT"),
+    "Netherlands": ("NL", "PA"),
+    "Belgium": ("BE", "ON"),
+    "Luxembourg": ("LU", "LX"),
+    "United Kingdom": ("GB", "G"),
+    "Ireland": ("IE", "EI"),
+    "Denmark": ("DK", "OZ"),
+    "Norway": ("NO", "LA"),
+    "Sweden": ("SE", "SM"),
+    "Finland": ("FI", "OH"),
+    "Iceland": ("IS", "TF"),
+    "Poland": ("PL", "SP"),
+    "Czech Republic": ("CZ", "OK"),
+    "Slovakia": ("SK", "OM"),
+    "Hungary": ("HU", "HA"),
+    "Slovenia": ("SI", "S5"),
+    "Croatia": ("HR", "9A"),
+    "Serbia": ("RS", "YU"),
+    "Bosnia and Herzegovina": ("BA", "E7"),
+    "Montenegro": ("ME", "4O"),
+    "North Macedonia": ("MK", "Z3"),
+    "Albania": ("AL", "ZA"),
+    "Greece": ("GR", "SV"),
+    "Bulgaria": ("BG", "LZ"),
+    "Romania": ("RO", "YO"),
+    "Moldova": ("MD", "ER"),
+    "Ukraine": ("UA", "UR"),
+    "Belarus": ("BY", "EU"),
+    "Russia": ("RU", "R"),
+    "Estonia": ("EE", "ES"),
+    "Latvia": ("LV", "YL"),
+    "Lithuania": ("LT", "LY"),
+    "Turkey": ("TR", "TA"),
+    "Cyprus": ("CY", "5B"),
+    "Malta": ("MT", "9H"),
+    "Andorra": ("AD", "C3"),
+    "Monaco": ("MC", "3A"),
+    "San Marino": ("SM", "T7"),
+    "Vatican": ("VA", "HV"),
+    "United States": ("US", "K"),
+    "Canada": ("CA", "VE"),
+    "Mexico": ("MX", "XE"),
+    "Australia": ("AU", "VK"),
+    "New Zealand": ("NZ", "ZL"),
+    "Japan": ("JP", "JA"),
+    "South Korea": ("KR", "HL"),
+    "China": ("CN", "BY"),
+    "India": ("IN", "VU"),
+    "Brazil": ("BR", "PY"),
+    "Argentina": ("AR", "LU"),
+    "South Africa": ("ZA", "ZS"),
 }
 
 
 def country_prefix(country: str) -> str:
     """Return `country`'s conventional amateur-radio prefix (e.g. "DL" for "Germany"), or
-    `country` itself if it isn't in COUNTRY_PREFIXES."""
-    return COUNTRY_PREFIXES.get(country, country)
+    `country` itself if it isn't in COUNTRY_INFO."""
+    info = COUNTRY_INFO.get(country)
+    return info[1] if info else country
+
+
+def normalize_country(value: str) -> str:
+    """Return the canonical country name for `value`, which may already be the full name,
+    the country's amateur-radio prefix, or an ISO 3166-1 alpha-2 code - so a "countries:"
+    zone filter (see codeplug.py) can be written in any of those forms. Checked in that
+    order (full name, then ham prefix, then ISO code) since a handful of ISO codes and ham
+    prefixes collide across different countries (e.g. "SM" is San Marino's ISO code and
+    Sweden's ham prefix - resolved here as Sweden). Returns `value` unchanged if none of
+    the three match any country in COUNTRY_INFO.
+    """
+    if value in COUNTRY_INFO:
+        return value
+    for name, (_iso_code, prefix) in COUNTRY_INFO.items():
+        if prefix == value:
+            return name
+    for name, (iso_code, _prefix) in COUNTRY_INFO.items():
+        if iso_code == value:
+            return name
+    return value
+
 
 # RepeaterBook JSON field names, verified against a live authorized response.
 RB_FREQUENCY = "Frequency"
