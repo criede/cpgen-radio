@@ -241,16 +241,21 @@ def main() -> int:
                 return False
 
         generation_ok = _try_generate()
+        dropped_countries: list[str] = []
         # A country too many for the device's own channel capacity is dropped from the end
         # of the configured "countries:" list (not just truncated arbitrarily) and zone
-        # generation retried, until it fits or only one country is left - that last one is
-        # kept even if still oversized, since there's nothing left to drop.
-        while generation_ok and len(codeplug.channels) > model.max_channels and len(country_repeaters) > 1:
+        # generation retried, until it fits - even down to zero countries left, for a
+        # device tight enough that no single country fits (e.g. OpenGD77's 1023-channel
+        # cap). What's left at that point is whatever hotspot_zones/geo_zones still match -
+        # geo_zones only ever draw from the same repeater set passed in here, so with zero
+        # countries they only see hotspot repeaters, if any are configured.
+        while generation_ok and len(codeplug.channels) > model.max_channels and country_repeaters:
             dropped_country, _ = country_repeaters.pop()
+            dropped_countries.append(dropped_country)
             print(
                 f"[{label}] {len(codeplug.channels)} channels exceed {model.name}'s {model.max_channels}-channel "
-                f"limit; dropping {dropped_country!r} and retrying with {len(country_repeaters)} "
-                f"{'country' if len(country_repeaters) == 1 else 'countries'}.",
+                f"limit; dropping {dropped_country!r}, {len(country_repeaters)} "
+                f"{'country' if len(country_repeaters) == 1 else 'countries'} left.",
                 file=sys.stderr,
             )
             generation_ok = _try_generate()
@@ -258,6 +263,13 @@ def main() -> int:
         if not generation_ok:
             exit_code = 1
             continue
+
+        if dropped_countries:
+            kept = ", ".join(country for country, _ in country_repeaters) or "(none)"
+            print(
+                f"[{label}] countries in: {kept} | countries out (didn't fit {model.name}'s "
+                f"{model.max_channels}-channel limit): {', '.join(dropped_countries)}"
+            )
 
         codeplug = builder_cls(backend_config).build_codeplug(codeplug)
 
