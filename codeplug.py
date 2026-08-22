@@ -13,6 +13,7 @@ class Codeplug:
 
     callsign: str  # the operator using this radio - not necessarily cpgen's own API-auth callsign
     device_id: str  # distinguishes this codeplug from others the same callsign owns, e.g. "HT1", "Mobile"
+    manufacturer: str = "Anytone"  # selects which builder class (e.g. anytone.Anytone) generates this codeplug
     device_type: str = ""  # concrete model, e.g. "AT-D890UV"; filled in once the device-specific builder runs
     aprs_ssid: str = "0"
     aprs_symbol_table: str = "/"

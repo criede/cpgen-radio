@@ -93,22 +93,26 @@ class CpgenConfig:
     # Fields that belong to the device-agnostic Codeplug, never to AnytoneConfig. These are
     # deliberately per-codeplug-entry only - never sourced from the shared "anytone:" block.
     _CODEPLUG_FIELDS = (
-        "callsign", "device_id", "aprs_ssid", "aprs_symbol_table", "aprs_symbol_code", "aprs_talkgroups",
+        "callsign", "device_id", "manufacturer",
+        "aprs_ssid", "aprs_symbol_table", "aprs_symbol_code", "aprs_talkgroups",
     )
 
     def anytone_codeplugs(self):
         """Return (output_path_or_None, AnytoneConfig, Codeplug) for every codeplug under "codeplugs:".
 
         Each entry's fields (all but "output") are split by name: "callsign", "device_id",
-        "aprs_ssid", "aprs_symbol_table", "aprs_symbol_code" and "aprs_talkgroups" become the
-        Codeplug - taken only from that entry itself, with no shared default across codeplugs,
-        since a codeplug's identity and APRS setup are specific to the operator/device it's built
-        for. Everything else layers onto the shared "anytone:" defaults and becomes the
-        AnytoneConfig. "callsign"/"device_id" are deliberately NOT inherited from this
-        CpgenConfig's own (API-auth) callsign either, so each entry must set them explicitly - a
-        missing one surfaces as an AnytoneError once the codeplug is built. With no "codeplugs:"
-        list, a lone top-level "anytone:" block is treated as a single definition (with no
-        Codeplug fields set, so it will fail that same validation).
+        "manufacturer", "aprs_ssid", "aprs_symbol_table", "aprs_symbol_code" and
+        "aprs_talkgroups" become the Codeplug - taken only from that entry itself, with no
+        shared default across codeplugs, since a codeplug's identity and APRS setup are specific
+        to the operator/device it's built for. Everything else layers onto the shared "anytone:"
+        defaults and becomes the AnytoneConfig. "callsign"/"device_id" are deliberately NOT
+        inherited from this CpgenConfig's own (API-auth) callsign either, so each entry must set
+        them explicitly - a missing one surfaces as an AnytoneError once the codeplug is built.
+        "manufacturer" selects which builder class cpgen.py uses to generate the codeplug
+        (currently only "Anytone" is implemented); it defaults to "Anytone" and is validated by
+        cpgen.py, not here, so an unsupported value doesn't abort loading every other codeplug.
+        With no "codeplugs:" list, a lone top-level "anytone:" block is treated as a single
+        definition (with no Codeplug fields set, so it will fail that same validation).
         """
         from anytone import AnytoneConfig
         from codeplug import Codeplug
@@ -123,6 +127,7 @@ class CpgenConfig:
 
             codeplug_fields.setdefault("callsign", "")
             codeplug_fields.setdefault("device_id", "")
+            codeplug_fields.setdefault("manufacturer", "Anytone")
             codeplug = Codeplug(**codeplug_fields)
 
             anytone_merged = _deep_merge(self.anytone_settings, anytone_overrides)

@@ -52,9 +52,11 @@ anytone: {}
 # fetch the repeater data. "output" is optional and defaults to
 # "<callsign>-<device_id>.zip" in the current directory.
 #
-# "callsign", "device_id", "aprs_ssid", "aprs_symbol_table",
+# "callsign", "device_id", "manufacturer", "aprs_ssid", "aprs_symbol_table",
 # "aprs_symbol_code" and "aprs_talkgroups" become the Codeplug - set them
-# per entry, there is no shared default. aprs_talkgroups maps a network name
+# per entry, there is no shared default. "manufacturer" selects which builder
+# generates this codeplug; only "Anytone" is implemented so far, and it's
+# also the default if omitted. aprs_talkgroups maps a network name
 # (as repeaters.py assigns - BrandMeister, DMR+, ...) to the DMR talkgroup
 # used for digital APRS/GPS beaconing on that network; a network with no
 # entry (or value 0) falls back to analog APRS on 2m 144.8 MHz. Defaults
@@ -68,6 +70,7 @@ anytone: {}
 codeplugs:
   - callsign: DB9CR
     device_id: HT1
+    manufacturer: Anytone
     model: AT-D890UV
     countries:
       - Germany
@@ -79,6 +82,7 @@ codeplugs:
 
   - callsign: DB9CR
     device_id: Mobile
+    manufacturer: Anytone
     model: AT-D578UV III Pro
     countries:
       - Germany
@@ -93,6 +97,7 @@ codeplugs:
   # credentials configured above, but its own callsign/APRS settings.
   - callsign: DL1ABC
     device_id: HT1
+    manufacturer: Anytone
     model: AT-D878UV II Plus
     countries:
       - Austria
