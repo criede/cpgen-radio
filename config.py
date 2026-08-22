@@ -33,7 +33,7 @@ class CpgenConfig:
     repeaterbook_api_token: str = ""
     repeaterbook_user_agent: str = ""
     radioid_api_token: str = ""
-    google_maps_api_key: str = ""
+    geoapi_world_api_key: str = ""
     anytone_settings: dict[str, Any] = field(default_factory=dict)
     opengd77_settings: dict[str, Any] = field(default_factory=dict)
     zone_settings: dict[str, Any] = field(default_factory=dict)
@@ -54,7 +54,7 @@ class CpgenConfig:
     def from_dict(cls, data: dict[str, Any]) -> "CpgenConfig":
         repeaterbook = data.get("repeaterbook") or {}
         radioid = data.get("radioid") or {}
-        google_maps = data.get("google_maps") or {}
+        geoapi_world = data.get("geoapi_world") or {}
         return cls(
             callsign=data.get("callsign", ""),
             contact_email=data.get("contact_email", ""),
@@ -64,7 +64,7 @@ class CpgenConfig:
             repeaterbook_api_token=repeaterbook.get("api_token", ""),
             repeaterbook_user_agent=repeaterbook.get("user_agent", ""),
             radioid_api_token=radioid.get("api_token", ""),
-            google_maps_api_key=google_maps.get("api_key", ""),
+            geoapi_world_api_key=geoapi_world.get("api_key", ""),
             anytone_settings=dict(data.get("anytone") or {}),
             opengd77_settings=dict(data.get("opengd77") or {}),
             zone_settings=dict(data.get("zones") or {}),
@@ -99,12 +99,12 @@ class CpgenConfig:
             request_timeout=self.request_timeout,
         )
 
-    def google_maps_config(self):
-        from google_maps import GoogleMapsConfig
+    def geoapi_world_config(self):
+        from geoapi_world import GeoApiWorldConfig
 
-        return GoogleMapsConfig(
-            api_key=self.google_maps_api_key,
-            cache_dir=self.cache_dir / "googlemaps",
+        return GeoApiWorldConfig(
+            api_key=self.geoapi_world_api_key,
+            cache_dir=self.cache_dir / "geoapiworld",
             max_cache_age_days=self.max_cache_age_days,
             request_timeout=self.request_timeout,
         )
