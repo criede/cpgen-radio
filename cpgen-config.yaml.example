@@ -67,6 +67,12 @@ opengd77: {}
 #     (num_zones ~= sqrt(channel_count)) instead of always filling every zone to the cap
 #     and leaving a small remainder in one last zone. Default: null (use the device's own
 #     max_channels_per_zone as the cap).
+#   min_channels_to_split: a country/split-group with at most this many channels always
+#     stays a single zone, skipping the zone-count/size balancing above entirely - useful
+#     for a country with only a handful of repeaters (e.g. Iceland's "TF" prefix), which
+#     that balancing formula would otherwise still split into several small zones (it
+#     doesn't shrink to 1 zone until the total channel count is very small). Default: 0
+#     (no floor - balancing always applies, even to a small country).
 #   geo_zones: additional named zones by geography rather than country/prefix - a list of:
 #     name:      the zone's name
 #     mode:      "area" - one zone covering the convex hull of the radius_km circle around
@@ -153,7 +159,7 @@ talkgroups:
 # whenever its ID is pinned there with that name), then against BrandMeister's live
 # registry. A value that can't be resolved is ignored with a warning, falling back to the
 # manufacturer default rather than failing the whole codeplug.
-default_talkgroup: null
+default_talkgroup: 8
 
 # One entry per codeplug cpgen.py should build. A codeplug's name is always
 # "<callsign>-<device_id>" (e.g. "DB9CR-HT1") - both are required per entry

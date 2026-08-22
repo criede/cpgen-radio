@@ -235,6 +235,7 @@ class Codeplug:
         split_zones_by: str | None = None,  # None, "mode" or "network"
         geo_zones: list[dict[str, Any]] | None = None,
         max_channels_per_zone: int | None = None,
+        min_channels_to_split: int | None = None,
         hotspot_zones: list[dict[str, Any]] | None = None,
     ) -> "Codeplug":
         """Filter `repeaters`, build one channel per (repeater, mode) pair named per this
@@ -258,6 +259,11 @@ class Codeplug:
         zone count and typical zone size are balanced to end up close to each other (aiming
         for num_zones ~= sqrt(channel_count)) rather than always filling every zone to the
         cap and leaving a small remainder in one last zone - see _pack_zone_group().
+        `min_channels_to_split` (default None, i.e. 0 - no floor) skips that balancing for a
+        country/split-group with at most that many channels, keeping it a single zone
+        instead - useful for a country with only a handful of repeaters (e.g. Iceland's "TF"
+        prefix), which the balancing formula would otherwise still split into several small
+        zones (num_zones ~= sqrt(total) doesn't shrink to 1 until total is very small).
 
         `hotspot_zones` is a list of {"name", "callsigns"} dicts (see HotspotZoneSpec and
         the module docstring). Repeaters in `repeaters` with is_hotspot=True (see
@@ -286,7 +292,9 @@ class Codeplug:
         hotspot_zone_list = _build_hotspot_zones(channels, hotspot_zones or [], model)
         hotspot_zone_list.sort(key=lambda z: z.name)
         country_channels = [channel for channel in channels if not channel.repeater.is_hotspot]
-        country_zone_list = _build_zones(country_channels, split_zones_by, model, max_channels_per_zone)
+        country_zone_list = _build_zones(
+            country_channels, split_zones_by, model, max_channels_per_zone, min_channels_to_split or 0
+        )
         country_zone_list.sort(key=lambda z: z.name)
         # Geo-zones, then hotspot zones, then the auto-generated country/prefix zones -
         # each group alphabetical within itself.
@@ -384,12 +392,18 @@ def _build_channels(
 
 
 def _build_zones(
-    channels: list[GeneratedChannel], split_zones_by: str | None, model, max_channels_per_zone: int | None = None
+    channels: list[GeneratedChannel],
+    split_zones_by: str | None,
+    model,
+    max_channels_per_zone: int | None = None,
+    min_channels_to_split: int = 0,
 ) -> list[GeneratedZone]:
     zones: list[GeneratedZone] = []
     for country, country_channels in _group_by_country(channels).items():
         for group_key, group_channels in _group_for_split(country_channels, split_zones_by).items():
-            zones.extend(_pack_zone_group(country, group_key, group_channels, model, max_channels_per_zone))
+            zones.extend(
+                _pack_zone_group(country, group_key, group_channels, model, max_channels_per_zone, min_channels_to_split)
+            )
     return zones
 
 
@@ -443,7 +457,12 @@ def _callsign_prefix(callsign: str, extra: int = 0) -> str:
 
 
 def _pack_zone_group(
-    country: str, group_key: str, channels: list[GeneratedChannel], model, max_channels_per_zone: int | None = None
+    country: str,
+    group_key: str,
+    channels: list[GeneratedChannel],
+    model,
+    max_channels_per_zone: int | None = None,
+    min_channels_to_split: int = 0,
 ) -> list[GeneratedZone]:
     """Sort by callsign prefix and group into same-prefix runs, then pack whole runs into
     zones - a prefix never ends up split across two zones, so the prefix ranges shown in
@@ -454,17 +473,19 @@ def _pack_zone_group(
     per-zone cap starts at whatever size balances the zone count against the resulting zone
     size (num_zones ~= sqrt(channel_count), capped by max_channels_per_zone/
     `max_channels_per_zone`) - packing at that cap can still need more zones than that ideal
-    count, since a same-prefix run can't be split to hit it exactly. If that pushes the zone
-    count past the device's max_zones while zones still have headroom below the cap, the
-    cap is raised (with a warning) until it fits or the device's own max_channels_per_zone
-    is reached.
+    count, since a same-prefix run can't be split to hit it exactly. A group with at most
+    `min_channels_to_split` channels skips that balancing and always stays a single zone
+    instead (still subject to the device's own cap, same as any other zone). If balancing
+    pushes the zone count past the device's max_zones while zones still have headroom below
+    the cap, the cap is raised (with a warning) until it fits or the device's own
+    max_channels_per_zone is reached.
     """
     ordered = sorted(channels, key=lambda c: (_callsign_prefix(c.repeater.callsign), c.repeater.callsign))
     device_cap = max(1, model.max_channels_per_zone)
     cap = device_cap if max_channels_per_zone is None else max(1, min(device_cap, max_channels_per_zone))
 
     runs = _prefix_runs(ordered, device_cap)
-    target_zones = _balanced_zone_count(len(ordered), cap)
+    target_zones = _balanced_zone_count(len(ordered), cap, min_channels_to_split)
     effective_cap = min(cap, max(1, math.ceil(len(ordered) / target_zones))) if ordered else cap
     chunks = _pack_runs(runs, effective_cap)
     label = " ".join(part for part in (country, group_key) if part)
@@ -493,8 +514,13 @@ def _pack_zone_group(
     return zones
 
 
-def _balanced_zone_count(total: int, cap: int) -> int:
+def _balanced_zone_count(total: int, cap: int, min_channels_to_split: int = 0) -> int:
     if total <= 0:
+        return 1
+    if total <= min_channels_to_split:
+        # Below the configured floor, always stay a single zone rather than balancing zone
+        # count against size - _pack_zone_group()'s own cap-escalation logic still splits
+        # it anyway if that single zone would exceed the device's own max_channels_per_zone.
         return 1
     num_zones = max(1, math.ceil(math.sqrt(total)))
     if math.ceil(total / num_zones) > cap:
