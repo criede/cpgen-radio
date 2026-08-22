@@ -74,6 +74,9 @@ class AnytoneModel:
     zone_frequency_columns: False for the older AT-D868UV DMRZone.CSV layout (no per-member
     RX/TX frequency lists); True for the D878UV/D578UV/D890UV layout that has them - see
     the module docstring.
+    contact_column_name: Channel.CSV's digital-contact column is named "Contact" on every
+    model except the AT-D890UV, which alone calls it "Contact/Talk Group" - same content
+    either way, just a different header.
     """
 
     name: str
@@ -88,6 +91,7 @@ class AnytoneModel:
     zone_frequency_columns: bool = True
     max_roaming_channels: int = 64
     max_roaming_channels_per_zone: int = 64
+    contact_column_name: str = "Contact"
 
 
 HANDHELD_MODELS = [
@@ -96,7 +100,7 @@ HANDHELD_MODELS = [
     AnytoneModel("AT-D878UV Plus", "handheld", 4000),
     AnytoneModel("AT-D878UV II", "handheld", 4000),
     AnytoneModel("AT-D878UV II Plus", "handheld", 4000),
-    AnytoneModel("AT-D890UV", "handheld", 4000),
+    AnytoneModel("AT-D890UV", "handheld", 4000, contact_column_name="Contact/Talk Group"),
 ]
 MOBILE_MODELS = [
     AnytoneModel("AT-D578UV", "mobile", 4000),
@@ -498,7 +502,7 @@ class Anytone:
                 )
 
         files = {
-            "Channel.CSV": _channels_to_csv(channels).encode("utf-8"),
+            "Channel.CSV": _channels_to_csv(channels, model).encode("utf-8"),
             "RadioIDList.CSV": _radio_ids_to_csv(radio_id_rows).encode("utf-8"),
             "DMRTalkGroups.CSV": _talkgroups_to_csv(build_talkgroup_rows(codeplug)).encode("utf-8"),
             "DMRZone.CSV": _zones_to_csv(build_zone_rows(codeplug.zones, model), model).encode("utf-8"),
@@ -713,13 +717,21 @@ def _ctcss(tone: float | None) -> str:
     return f"{tone:.1f}" if tone else "Off"
 
 
-def _channels_to_csv(channels: list[dict[str, str]]) -> str:
+def _channels_to_csv(channels: list[dict[str, str]], model: AnytoneModel) -> str:
+    """Write Channel.CSV. Internally every channel dict always uses "Contact/Talk Group" as
+    its key (see _common_fields()/_digital_channel()/_aprs_channels()) regardless of model -
+    only here, at serialization time, does it become model.contact_column_name, since that's
+    the one column AnyTone itself names differently per model (see AnytoneModel's own
+    docstring)."""
+    header = [model.contact_column_name if name == "Contact/Talk Group" else name for name in CHANNEL_CSV_HEADER]
+    rows = [
+        {(model.contact_column_name if key == "Contact/Talk Group" else key): value for key, value in channel.items()}
+        for channel in channels
+    ]
     output = io.StringIO()
-    writer = csv.DictWriter(
-        output, fieldnames=CHANNEL_CSV_HEADER, quoting=csv.QUOTE_ALL, lineterminator="\r\n"
-    )
+    writer = csv.DictWriter(output, fieldnames=header, quoting=csv.QUOTE_ALL, lineterminator="\r\n")
     writer.writeheader()
-    writer.writerows(channels)
+    writer.writerows(rows)
     return output.getvalue()
 
 
