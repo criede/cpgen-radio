@@ -411,9 +411,15 @@ def _group_for_split(
     raise CodeplugError(f"Unknown split_zones_by {split_zones_by!r}. Use None, 'mode' or 'network'.")
 
 
-def _callsign_prefix(callsign: str) -> str:
-    match = _CALLSIGN_PREFIX_RE.match(callsign or "")
-    return match.group(0) if match else ""
+def _callsign_prefix(callsign: str, extra: int = 0) -> str:
+    """The callsign's grouping prefix - normally _CALLSIGN_PREFIX_RE's own match (e.g. "F1Z"
+    for a 1-letter national prefix like France's "F", "DB0A" for a 2-letter one like
+    Germany's "DB"). `extra` > 0 takes that many further characters, for _prefix_runs()' own
+    use when a same-prefix run at the default depth is too big to ever fit in one zone."""
+    callsign = callsign or ""
+    match = _CALLSIGN_PREFIX_RE.match(callsign)
+    base = match.group(0) if match else ""
+    return callsign[: len(base) + extra] if extra > 0 else base
 
 
 def _pack_zone_group(
@@ -421,19 +427,23 @@ def _pack_zone_group(
 ) -> list[GeneratedZone]:
     """Sort by callsign prefix and group into same-prefix runs, then pack whole runs into
     zones - a prefix never ends up split across two zones, so the prefix ranges shown in
-    adjacent zone names never overlap. The per-zone cap starts at whatever size balances
-    the zone count against the resulting zone size (num_zones ~= sqrt(channel_count),
-    capped by max_channels_per_zone/`max_channels_per_zone`) - packing at that cap can
-    still need more zones than that ideal count, since a same-prefix run can't be split to
-    hit it exactly. If that pushes the zone count past the device's max_zones while zones
-    still have headroom below the cap, the cap is raised (with a warning) until it fits or
-    the device's own max_channels_per_zone is reached.
+    adjacent zone names never overlap. A run bigger than the device's own
+    max_channels_per_zone is regrouped one callsign character deeper (see _prefix_runs()) -
+    e.g. France's dense "F1Z" range splits into "F1ZA"/"F1ZB"/... - so an oversized zone
+    only happens when even that finest-possible grouping can't shrink it any further. The
+    per-zone cap starts at whatever size balances the zone count against the resulting zone
+    size (num_zones ~= sqrt(channel_count), capped by max_channels_per_zone/
+    `max_channels_per_zone`) - packing at that cap can still need more zones than that ideal
+    count, since a same-prefix run can't be split to hit it exactly. If that pushes the zone
+    count past the device's max_zones while zones still have headroom below the cap, the
+    cap is raised (with a warning) until it fits or the device's own max_channels_per_zone
+    is reached.
     """
     ordered = sorted(channels, key=lambda c: (_callsign_prefix(c.repeater.callsign), c.repeater.callsign))
     device_cap = max(1, model.max_channels_per_zone)
     cap = device_cap if max_channels_per_zone is None else max(1, min(device_cap, max_channels_per_zone))
 
-    runs = _prefix_runs(ordered)
+    runs = _prefix_runs(ordered, device_cap)
     target_zones = _balanced_zone_count(len(ordered), cap)
     effective_cap = min(cap, max(1, math.ceil(len(ordered) / target_zones))) if ordered else cap
     chunks = _pack_runs(runs, effective_cap)
@@ -472,18 +482,45 @@ def _balanced_zone_count(total: int, cap: int) -> int:
     return num_zones
 
 
-def _prefix_runs(ordered: list[GeneratedChannel]) -> list[list[GeneratedChannel]]:
-    """Split a callsign-prefix-sorted channel list into consecutive same-prefix runs."""
+def _prefix_runs(ordered: list[GeneratedChannel], cap: int) -> list[list[GeneratedChannel]]:
+    """Split a callsign-prefix-sorted channel list into consecutive same-prefix runs, each
+    treated as an unsplittable unit by _pack_runs(). A run bigger than `cap` at the default
+    prefix depth (e.g. France's dense "F1Z" range, one letter shorter than a typical German
+    prefix and so covering far more repeaters) is retried one callsign character deeper,
+    recursively - "F1Z" becomes "F1ZA"/"F1ZB"/... - as long as that still splits it further.
+    A run that can't be split any further (every member already shares its full callsign)
+    is kept as one oversized run regardless of `cap` - _pack_zone_group() warns about those.
+    `cap` should be the device's own max_channels_per_zone, not a smaller balanced/effective
+    cap - a run merely bigger than the latter is fine, the normal packing/escalation in
+    _pack_zone_group() already handles it without needing a deeper prefix."""
+    return _prefix_runs_at_depth(ordered, cap, extra=0)
+
+
+def _prefix_runs_at_depth(ordered: list[GeneratedChannel], cap: int, extra: int) -> list[list[GeneratedChannel]]:
     runs: list[list[GeneratedChannel]] = []
     current_prefix = None
     for channel in ordered:
-        prefix = _callsign_prefix(channel.repeater.callsign)
+        prefix = _callsign_prefix(channel.repeater.callsign, extra=extra)
         if runs and prefix == current_prefix:
             runs[-1].append(channel)
         else:
             runs.append([channel])
         current_prefix = prefix
-    return runs
+
+    result: list[list[GeneratedChannel]] = []
+    for run in runs:
+        if len(run) <= cap:
+            result.append(run)
+            continue
+        can_go_deeper = any(
+            len(_callsign_prefix(channel.repeater.callsign, extra=extra)) < len(channel.repeater.callsign or "")
+            for channel in run
+        )
+        if not can_go_deeper:
+            result.append(run)
+            continue
+        result.extend(_prefix_runs_at_depth(run, cap, extra + 1))
+    return result
 
 
 def _pack_runs(runs: list[list[GeneratedChannel]], cap: int) -> list[list[GeneratedChannel]]:
