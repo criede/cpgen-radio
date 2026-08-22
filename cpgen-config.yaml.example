@@ -122,7 +122,10 @@ codeplugs:
       split_zones_by: mode
 
   # A codeplug built for a different OM's radio - still uses the API
-  # credentials configured above, but its own callsign/APRS settings.
+  # credentials configured above, but its own callsign/APRS settings. All of
+  # Austria's repeaters end up split into zones purely by callsign prefix,
+  # each sized to fit the device's max_channels_per_zone - the default
+  # zone-generation behavior, made explicit here (no mode/network split).
   - callsign: DL1ABC
     device_id: HT1
     manufacturer: Anytone
@@ -134,6 +137,8 @@ codeplugs:
     aprs_symbol_code: "["
     aprs_talkgroups:
       BrandMeister: 23299
+    zones:
+      split_zones_by: null
 
   # An OpenGD77-firmware codeplug - only Channels.csv is generated so far.
   - callsign: DB9CR
