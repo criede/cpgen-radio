@@ -176,6 +176,20 @@ class CpgenConfig:
             codeplug_fields = {key: value for key, value in raw.items() if key in self._CODEPLUG_FIELDS}
             backend_overrides = {key: value for key, value in raw.items() if key not in self._CODEPLUG_FIELDS}
 
+            aprs_talkgroups = codeplug_fields.get("aprs_talkgroups")
+            if aprs_talkgroups is not None and not isinstance(aprs_talkgroups, dict):
+                if not aprs_talkgroups:
+                    # "aprs_talkgroups: []" is an easy typo for an empty mapping - both
+                    # mean "no network has a mapped talkgroup", so treat them the same
+                    # rather than crashing deep inside anytone.py's own .get() call on it.
+                    codeplug_fields["aprs_talkgroups"] = {}
+                else:
+                    label = f"{codeplug_fields.get('callsign') or '?'}-{codeplug_fields.get('device_id') or '?'}"
+                    raise CpgenConfigError(
+                        f"codeplug {label}: 'aprs_talkgroups' must be a mapping of network name to talkgroup ID "
+                        f"(e.g. {{BrandMeister: 262999}}), got {aprs_talkgroups!r}."
+                    )
+
             codeplug_fields.setdefault("callsign", "")
             codeplug_fields.setdefault("device_id", "")
             codeplug_fields.setdefault("manufacturer", "Anytone")
