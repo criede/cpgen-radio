@@ -389,6 +389,7 @@ def _modes_from_repeaterbook(record: dict[str, Any]) -> set[str]:
 
 
 def _networks_from_repeaterbook(record: dict[str, Any]) -> set[str]:
+    """Deliberately does not infer "BrandMeister" from RB_DMR/"DMR ID" - see _merge_into()."""
     networks = set()
     if _has_node(record.get(RB_ECHOLINK)):
         networks.add("EchoLink")
@@ -423,6 +424,22 @@ def _find_match(repeaters: list[Repeater], candidate: Repeater) -> Repeater | No
 
 
 def _merge_into(target: Repeater, extra: Repeater) -> None:
+    """Merge a RepeaterBook-derived `extra` into a radioid.net/BrandMeister-derived `target`
+    (the only direction this is ever called in - `target` always comes from `_from_radioid`).
+
+    Deliberately does NOT touch target.rx_frequency/tx_frequency - radioid.net stays
+    authoritative for frequency, RepeaterBook's is discarded once a match is found.
+
+    Deliberately does NOT let RepeaterBook contribute a "BrandMeister" network tag -
+    _networks_from_repeaterbook() only ever produces EchoLink/IRLP/AllStar/WIRES-X, so the
+    union below can't introduce one. The BrandMeister API (via _from_radioid()'s `device`
+    field, populated by Brandmeister.get_country()) is the only authority for BrandMeister
+    membership. This was checked deliberately: RepeaterBook's own "DMR ID" field looks like
+    it should be the same value as radioid.net's BrandMeister-validated "locator" (both use
+    the same 26xxxx-style numbering) and agreed for 427 of 437 German repeaters present in
+    both sources - but not all 437, so treating RepeaterBook's DMR ID as a BrandMeister
+    membership signal would occasionally be wrong.
+    """
     target.modes |= extra.modes
     target.networks |= extra.networks
     target.city = target.city or extra.city
