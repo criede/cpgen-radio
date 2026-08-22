@@ -131,7 +131,13 @@ def build_country_repeaters(
     repeaterbook_config: RepeaterBookConfig | None = None,
     force_refresh: bool = False,
 ) -> list[Repeater]:
-    """Return the unified repeater list for `country`, merging BrandMeister/radioid.net and RepeaterBook data."""
+    """Return the unified repeater list for `country`, merging BrandMeister/radioid.net and RepeaterBook data.
+
+    Every returned Repeater's `.country` is forced to `country` as passed in here, rather than
+    trusting either source's own raw field: radioid.net's is a full name ("Germany") while
+    RepeaterBook's is an ISO 3166-1 alpha-2 code ("DE"), so leaving them as-is would silently
+    split one country's repeaters across two differently-spelled `.country` values.
+    """
     digital_records = Brandmeister(brandmeister_config).get_country(country, force_refresh=force_refresh)
     analog_records = RepeaterBook(repeaterbook_config).get_country(country, force_refresh=force_refresh)
 
@@ -145,6 +151,8 @@ def build_country_repeaters(
             _merge_into(existing, candidate)
         else:
             repeaters.append(candidate)
+    for repeater in repeaters:
+        repeater.country = country
     return repeaters
 
 
