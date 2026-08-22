@@ -23,7 +23,7 @@ import io
 import warnings
 from dataclasses import dataclass, field
 
-from codeplug import Codeplug, DEFAULT_NAME_CHARS, GeneratedChannel, sanitize_channel_name
+from codeplug import Codeplug, DEFAULT_NAME_CHARS, GeneratedChannel, band_digits, sanitize_channel_name
 from repeaters import Repeater
 
 
@@ -110,15 +110,15 @@ class OpenGD77Config:
         return self.device_id
 
 
-def channel_name(repeater: Repeater, mode: str, model: OpenGD77Model) -> str:
-    """Build a channel name encoding callsign, band, mode and network for one repeater/mode
-    pair, sanitized and truncated to `model`'s naming limits. Called by
+def channel_name(repeater: Repeater, mode: str, network: str | None, model: OpenGD77Model) -> str:
+    """Build a channel name as "<callsign>-<band digits><network-or-mode>", e.g. "DB0ABC-70DMR"
+    or (if the repeater is on a network for this mode) "DB0ABC-70BRANDMEISTER", sanitized and
+    truncated to `model`'s naming limits. Called once per (repeater, mode[, network]) by
     Codeplug.generate_zones() to build codeplug.channels, which this module's own
     build_channels() then reads.
     """
-    network = "+".join(sorted(repeater.networks))
-    parts = [repeater.callsign or "REPEATER", repeater.band, mode, network]
-    name = "-".join(part for part in parts if part)
+    label = network or mode
+    name = f"{repeater.callsign or 'REPEATER'}-{band_digits(repeater.band)}{label}"
     return sanitize_channel_name(name, model.channel_name_allowed_chars, model.channel_name_max_length)
 
 

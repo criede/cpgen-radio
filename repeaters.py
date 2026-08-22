@@ -42,6 +42,27 @@ NETWORK_KEYWORDS = {
     "tgif": "TGIF",
 }
 
+# Which mode each network tag belongs to, used by codeplug.py to label a channel by its
+# network instead of its mode when the repeater is part of one. Keys detected via
+# NETWORK_KEYWORDS/BrandMeister-device-presence above come from radioid.net's DMR-only
+# "ipsc_network" field, hence "DMR" - including "FM-Funknetz" despite its name, since it's
+# matched from that same DMR-specific field, not from an actual FM link system. EchoLink/
+# IRLP/AllStar/WIRES-X come from RepeaterBook's analog link-node columns, hence "FM".
+NETWORK_MODES = {
+    "BrandMeister": "DMR",
+    "DMR+": "DMR",
+    "freeDMR": "DMR",
+    "IPSC": "DMR",
+    "IPSC2": "DMR",
+    "XLX": "DMR",
+    "TGIF": "DMR",
+    "FM-Funknetz": "DMR",
+    "EchoLink": "FM",
+    "IRLP": "FM",
+    "AllStar": "FM",
+    "WIRES-X": "FM",
+}
+
 # RepeaterBook JSON field names, verified against a live authorized response.
 RB_FREQUENCY = "Frequency"
 RB_INPUT_FREQUENCY = "Input Freq"

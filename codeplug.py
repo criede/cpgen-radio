@@ -2,9 +2,11 @@
 shared by every device-specific builder (e.g. anytone.Anytone, opengd77.OpenGD77).
 
 Codeplug.generate_zones() turns a Repeater list into codeplug.channels/codeplug.zones:
-one channel per (repeater, mode) pair, named via the manufacturer module's own
-`channel_name()` function (see anytone.py/opengd77.py) so names respect that device's
-character set and length limit. Zones default to one group per country, split further
+one channel per (repeater, mode) pair, or one per (repeater, mode, network) if the
+repeater belongs to one or more networks for that mode (see repeaters.NETWORK_MODES).
+Each channel is named via the manufacturer module's own `channel_name()` function (see
+anytone.py/opengd77.py) so names respect that device's character set and length limit.
+Zones default to one group per country, split further
 within a country into same/similar-callsign-prefix chunks sized to the device's
 max_channels_per_zone; "split_zones_by" optionally splits each country further by mode or
 network before that chunking. A device-specific builder then reads codeplug.channels/
@@ -20,7 +22,7 @@ import zipfile
 from dataclasses import dataclass, field
 from typing import Any
 
-from repeaters import Repeater
+from repeaters import NETWORK_MODES, Repeater
 
 # A conservative default character set for channel/zone names on these 16-character-LCD
 # DMR handhelds. Neither AnyTone's nor OpenGD77's docs specify their firmware's exact
@@ -29,6 +31,7 @@ from repeaters import Repeater
 DEFAULT_NAME_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -/_."
 
 _CALLSIGN_PREFIX_RE = re.compile(r"^[A-Z]+[0-9]?")
+_BAND_UNIT_RE = re.compile(r"(cm|m)$")
 
 
 class CodeplugError(RuntimeError):
@@ -41,13 +44,20 @@ def sanitize_channel_name(name: str, allowed_chars: str, max_length: int) -> str
     return cleaned[:max_length]
 
 
+def band_digits(band: str) -> str:
+    """Strip the trailing unit from a repeaters.BANDS label, e.g. "70cm" -> "70", "2m" -> "2"."""
+    return _BAND_UNIT_RE.sub("", band)
+
+
 @dataclass
 class GeneratedChannel:
-    """One generated channel: a repeater/mode pair with its manufacturer-specific name."""
+    """One generated channel: a repeater/mode pair (and, if the repeater belongs to a
+    network for that mode, the specific network) with its manufacturer-specific name."""
 
     name: str
     repeater: Repeater
     mode: str
+    network: str | None = None
 
 
 @dataclass
@@ -163,14 +173,23 @@ def _filter_repeaters(
 def _build_channels(
     repeaters: list[Repeater], modes_filter: list[str] | None, name_builder, model
 ) -> list[GeneratedChannel]:
+    """One channel per (repeater, mode); if the repeater is part of one or more networks
+    for that mode (per repeaters.NETWORK_MODES), one channel per such network instead of
+    a single mode-only channel - so a repeater on several networks gets several channels."""
     allowed_modes = set(modes_filter) if modes_filter else None
     channels = []
     for repeater in repeaters:
         for mode in sorted(repeater.modes):
             if allowed_modes is not None and mode not in allowed_modes:
                 continue
-            name = name_builder(repeater, mode, model)
-            channels.append(GeneratedChannel(name=name, repeater=repeater, mode=mode))
+            mode_networks = sorted(n for n in repeater.networks if NETWORK_MODES.get(n) == mode)
+            if mode_networks:
+                for network in mode_networks:
+                    name = name_builder(repeater, mode, network, model)
+                    channels.append(GeneratedChannel(name=name, repeater=repeater, mode=mode, network=network))
+            else:
+                name = name_builder(repeater, mode, None, model)
+                channels.append(GeneratedChannel(name=name, repeater=repeater, mode=mode))
     return channels
 
 
@@ -216,8 +235,7 @@ def _group_for_split(
     if split_zones_by == "network":
         buckets = {}
         for channel in channels:
-            for network in sorted(channel.repeater.networks) or ["Unknown"]:
-                buckets.setdefault(network, []).append(channel)
+            buckets.setdefault(channel.network or "Unknown", []).append(channel)
         return dict(sorted(buckets.items()))
     raise CodeplugError(f"Unknown split_zones_by {split_zones_by!r}. Use None, 'mode' or 'network'.")
 
