@@ -64,8 +64,9 @@ class AnytoneModel:
     channel_name_max_length (16) matches the truncation this module's own channel-name
     building already assumed; there's no independent vendor confirmation of an exact
     field-length limit, so treat it as a practical convention, not a verified spec.
-    max_roaming_channels (64) - see build_roaming_channel_rows(). max_roaming_channels_per_zone
-    (64) - the most members a single RoamingZone.CSV entry can hold - see build_roaming_zone_rows().
+    max_roaming_channels (250) - the device-wide RoamingChannel.CSV total - see
+    build_roaming_channel_rows(). max_roaming_channels_per_zone (64) - the most members a
+    single RoamingZone.CSV entry can hold - see build_roaming_zone_rows().
     modes: this whole family is an analog-FM/DMR radio - it has no C4FM, D-Star, NXDN,
     P25, M17 or TETRA hardware, so those modes are never supported regardless of model.
     bands: this whole family is a 2m/70cm dual-bander - no 23cm/33cm/6m/4m/1.25m hardware,
@@ -93,7 +94,7 @@ class AnytoneModel:
     modes: tuple[str, ...] = ("FM", "DMR")
     bands: tuple[str, ...] = ("2m", "70cm")
     zone_frequency_columns: bool = True
-    max_roaming_channels: int = 64
+    max_roaming_channels: int = 250
     max_roaming_channels_per_zone: int = 64
     contact_column_name: str = "Contact"
     max_scan_list_channels: int = 250
