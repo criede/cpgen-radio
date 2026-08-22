@@ -35,11 +35,18 @@ community repeater. Hotspot repeaters bypass the countries/bands/modes/networks 
 above entirely (they're selected purely by callsign) and are excluded from the automatic
 country/prefix zones - a hotspot only ever appears in its own hotspot_zones entry.
 
+"marine"/"pmr"/"freenet"/"lpd" each add one more zone, from a fixed, non-amateur
+license-free channel plan (Marine VHF/PMR446/Freenet/LPD433 - see license_free.py) rather
+than from `repeaters` at all - see _build_license_free_zones(). Every channel in these
+zones is transmit-prohibited in the generated CSV.
+
 codeplug.channels is sorted alphabetically by name, and so is each zone's own channels
 list (independently - a zone's member order has no bearing on codeplug.channels' own).
 codeplug.zones lists every geo-zone (name prefixed "+"), then every hotspot zone (name
-prefixed "*"), then every country/prefix zone (name prefixed "#") - each group alphabetical
-among itself - see GEO_ZONE_NAME_MARKER/HOTSPOT_ZONE_NAME_MARKER/COUNTRY_ZONE_NAME_MARKER.
+prefixed "*"), then every license-free listen zone (name prefixed "_"), then every
+country/prefix zone (name prefixed "#") - each group alphabetical among itself - see
+GEO_ZONE_NAME_MARKER/HOTSPOT_ZONE_NAME_MARKER/LICENSE_FREE_ZONE_NAME_MARKER/
+COUNTRY_ZONE_NAME_MARKER.
 """
 
 from __future__ import annotations
@@ -52,6 +59,7 @@ import zipfile
 from dataclasses import dataclass, field
 from typing import Any
 
+import license_free
 from repeaters import NETWORK_MODES, NETWORK_REQUIRES_MODE, Repeater, country_prefix, normalize_country
 
 # A conservative default character set for channel/zone names on these 16-character-LCD
@@ -67,6 +75,10 @@ DEFAULT_NAME_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -/_.+#*"
 GEO_ZONE_NAME_MARKER = "+"  # prefix marking a geo-zone (see _build_geo_zones)
 HOTSPOT_ZONE_NAME_MARKER = "*"  # prefix marking a hotspot zone (see _build_hotspot_zones)
 COUNTRY_ZONE_NAME_MARKER = "#"  # prefix marking an auto-generated country/prefix zone (see _zone_name)
+# Prefix marking a license-free listen zone (see _build_license_free_zones) - "_" rather
+# than a new character, since only "+"/"*" are confirmed from a real export and "#" is this
+# project's own unverified-but-consistent addition; "_" is already in DEFAULT_NAME_CHARS.
+LICENSE_FREE_ZONE_NAME_MARKER = "_"
 
 _CALLSIGN_PREFIX_RE = re.compile(r"^[A-Z]+[0-9]+[A-Z]?")
 _BAND_UNIT_RE = re.compile(r"(cm|m)$")
@@ -96,6 +108,10 @@ class GeneratedChannel:
     repeater: Repeater
     mode: str
     network: str | None = None
+    # True for a static license-free listen channel (see _build_license_free_zones()) -
+    # transmit-prohibited in the generated CSV (AnyTone's "PTT Prohibit"/OpenGD77's
+    # "Rx Only"), since these aren't amateur-radio allocations.
+    listen_only: bool = False
 
 
 @dataclass
@@ -238,6 +254,10 @@ class Codeplug:
         max_channels_per_zone: int | None = None,
         min_channels_to_split: int | None = None,
         hotspot_zones: list[dict[str, Any]] | None = None,
+        marine: bool = False,
+        pmr: bool = False,
+        freenet: bool = False,
+        lpd: bool = False,
     ) -> "Codeplug":
         """Filter `repeaters`, build one channel per (repeater, mode) pair named per this
         codeplug's manufacturer, group them into zones, and store the result on
@@ -271,6 +291,12 @@ class Codeplug:
         repeaters.hotspot_repeaters()) skip the countries/bands/modes/networks filters
         above and the automatic country/prefix zones entirely - they're only ever matched
         into a zone here, by callsign.
+
+        `marine`/`pmr`/`freenet`/`lpd` each add a fixed "listen-only" zone from a static,
+        non-amateur channel plan (Marine VHF/PMR446/Freenet/LPD433 - see license_free.py and
+        _build_license_free_zones()) - not sourced from `repeaters` at all, and never part of
+        any country/prefix zone. Every channel in these zones is transmit-prohibited in the
+        generated CSV, since none of these are amateur-radio allocations.
         """
         name_builder = _channel_name_builder(self.manufacturer)
         if name_builder is None:
@@ -285,6 +311,14 @@ class Codeplug:
         )
         channels = _build_channels(filtered, modes, name_builder, model)
         channels.extend(_build_channels(hotspot_pool, None, name_builder, model))
+
+        license_free_zone_list = _build_license_free_zones(marine, pmr, freenet, lpd, model)
+        license_free_channel_ids = {
+            id(channel) for zone in license_free_zone_list for channel in zone.channels
+        }
+        for zone in license_free_zone_list:
+            channels.extend(zone.channels)
+
         channels.sort(key=lambda c: c.name)
         _dedupe_channel_names(channels, model)
 
@@ -292,14 +326,19 @@ class Codeplug:
         geo_zone_list.sort(key=lambda z: z.name)
         hotspot_zone_list = _build_hotspot_zones(channels, hotspot_zones or [], model)
         hotspot_zone_list.sort(key=lambda z: z.name)
-        country_channels = [channel for channel in channels if not channel.repeater.is_hotspot]
+        license_free_zone_list.sort(key=lambda z: z.name)
+        country_channels = [
+            channel
+            for channel in channels
+            if not channel.repeater.is_hotspot and id(channel) not in license_free_channel_ids
+        ]
         country_zone_list = _build_zones(
             country_channels, split_zones_by, model, max_channels_per_zone, min_channels_to_split or 0
         )
         country_zone_list.sort(key=lambda z: z.name)
-        # Geo-zones, then hotspot zones, then the auto-generated country/prefix zones -
-        # each group alphabetical within itself.
-        zones = geo_zone_list + hotspot_zone_list + country_zone_list
+        # Geo-zones, then hotspot zones, then license-free listen zones, then the
+        # auto-generated country/prefix zones - each group alphabetical within itself.
+        zones = geo_zone_list + hotspot_zone_list + license_free_zone_list + country_zone_list
         for zone in zones:
             zone.channels.sort(key=lambda c: c.name)
         _dedupe_zone_names(zones, model)
@@ -853,4 +892,43 @@ def _build_hotspot_zones(
             HOTSPOT_ZONE_NAME_MARKER + spec.name, model.channel_name_allowed_chars, model.channel_name_max_length
         )
         zones.append(GeneratedZone(name=name, channels=zone_channels))
+    return zones
+
+
+# (config flag, zone label, channel-name prefix, channel plan) - see license_free.py.
+_LICENSE_FREE_BANDS = [
+    ("marine", "MARINE", "MAR", license_free.MARINE_CHANNELS),
+    ("pmr", "PMR446", "PMR", license_free.PMR446_CHANNELS),
+    ("freenet", "FREENET", "FRN", license_free.FREENET_CHANNELS),
+    ("lpd", "LPD433", "LPD", license_free.LPD433_CHANNELS),
+]
+
+
+def _build_license_free_zones(marine: bool, pmr: bool, freenet: bool, lpd: bool, model) -> list[GeneratedZone]:
+    """Build one "listen-only" zone per enabled flag (marine/pmr/freenet/lpd), from the fixed
+    channel plans in license_free.py - static, non-amateur simplex frequencies, not sourced
+    from any repeater API or grouped by country. Deliberately bypasses model.bands (a
+    device's receive coverage is normally far wider than its transmit allocation, which is
+    what model.bands represents - see _build_channels()) since every channel here is marked
+    listen_only=True; the manufacturer module turns that into a transmit-prohibited channel
+    (AnyTone's "PTT Prohibit"/OpenGD77's "Rx Only")."""
+    enabled = {"marine": marine, "pmr": pmr, "freenet": freenet, "lpd": lpd}
+    zones = []
+    for flag_name, zone_label, channel_prefix, plan in _LICENSE_FREE_BANDS:
+        if not enabled[flag_name]:
+            continue
+        channels = []
+        for label, frequency in plan:
+            repeater = Repeater(
+                callsign=f"{channel_prefix}{label}", rx_frequency=frequency, tx_frequency=frequency,
+                band="", modes={"FM"},
+            )
+            name = sanitize_channel_name(
+                repeater.callsign, model.channel_name_allowed_chars, model.channel_name_max_length
+            )
+            channels.append(GeneratedChannel(name=name, repeater=repeater, mode="FM", listen_only=True))
+        zone_name = sanitize_channel_name(
+            LICENSE_FREE_ZONE_NAME_MARKER + zone_label, model.channel_name_allowed_chars, model.channel_name_max_length
+        )
+        zones.append(GeneratedZone(name=zone_name, channels=channels))
     return zones

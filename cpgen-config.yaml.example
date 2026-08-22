@@ -110,6 +110,15 @@ opengd77: {}
 #     If neither here nor a codeplug's own "zones:" sets hotspot_zones, it defaults to a
 #     single "My Hotspots" entry for that codeplug's own callsign - see the DB9CR-Mobile/
 #     DL1ABC-HT1/DB9CR-RT3S entries below, none of which override it.
+#   marine/pmr/freenet/lpd: booleans (all default false) each adding one more "listen-only"
+#     zone from a fixed, non-amateur license-free channel plan - not derived from any
+#     repeater data, so no "countries:" is needed to use these. Every channel in these
+#     zones is transmit-prohibited in the generated CSV, since none of these are
+#     amateur-radio allocations:
+#       marine:  international Marine VHF, channels 1-28/60-88 (57 channels)
+#       pmr:     PMR446 (European license-free UHF), 16 channels
+#       freenet: Freenet/"Jedermannfunk" (German-only license-free VHF), 6 channels
+#       lpd:     LPD433 (European license-free UHF), 69 channels
 zones:
   min_channels_to_split: 50
 
@@ -219,6 +228,9 @@ codeplugs:
       hotspot_zones:
         - name: "Friends"
           callsigns: ["DL1ABC", "DL2XYZ"]
+      # Also want PMR446/LPD433 listen zones on this HT.
+      pmr: true
+      lpd: true
     # Overrides the global "contacts:" list above for this codeplug only - a
     # couple of friends looked up by callsign, plus a fixed reflector ID.
     contacts:

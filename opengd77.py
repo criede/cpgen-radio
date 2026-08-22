@@ -191,7 +191,7 @@ def _analog_channel(generated: GeneratedChannel, config: OpenGD77Config) -> dict
         "RX Tone": _tone(repeater.ctcss_downlink),
         "TX Tone": _tone(repeater.ctcss_uplink),
         "Squelch": "Disabled",
-        **_common_fields(),
+        **_common_fields(generated),
     }
     if config.include_gps_columns:
         row.update(_gps_fields())
@@ -216,17 +216,17 @@ def _digital_channel(generated: GeneratedChannel, config: OpenGD77Config) -> dic
         "RX Tone": "",
         "TX Tone": "",
         "Squelch": "",
-        **_common_fields(),
+        **_common_fields(generated),
     }
     if config.include_gps_columns:
         row.update(_gps_fields())
     return row
 
 
-def _common_fields() -> dict[str, str]:
+def _common_fields(generated: GeneratedChannel) -> dict[str, str]:
     return {
         "Power": "Master",
-        "Rx Only": "No",
+        "Rx Only": "Yes" if generated.listen_only else "No",
         "Zone Skip": "No",
         "All Skip": "No",
         "TOT": "0",
