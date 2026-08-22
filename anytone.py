@@ -80,8 +80,8 @@ class AnytoneModel:
     model except the AT-D890UV, which alone calls it "Contact/Talk Group" - same content
     either way, just a different header.
     max_scan_list_channels (250, i.e. no tighter limit than max_channels_per_zone itself)
-    - the D868UV/D878UV family alone caps a single ScanList.CSV entry at 50 members,
-    smaller than their normal zone capacity - see build_scan_list_rows().
+    - the D868UV/D878UV family and the D890UV cap a single ScanList.CSV entry at 50
+    members, smaller than their normal zone capacity - see build_scan_list_rows().
     """
 
     name: str
@@ -106,7 +106,9 @@ HANDHELD_MODELS = [
     AnytoneModel("AT-D878UV Plus", "handheld", 4000, max_scan_list_channels=50),
     AnytoneModel("AT-D878UV II", "handheld", 4000, max_scan_list_channels=50),
     AnytoneModel("AT-D878UV II Plus", "handheld", 4000, max_scan_list_channels=50),
-    AnytoneModel("AT-D890UV", "handheld", 4000, contact_column_name="Contact/Talk Group"),
+    AnytoneModel(
+        "AT-D890UV", "handheld", 4000, contact_column_name="Contact/Talk Group", max_scan_list_channels=50
+    ),
 ]
 MOBILE_MODELS = [
     AnytoneModel("AT-D578UV", "mobile", 4000),
