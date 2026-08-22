@@ -1,5 +1,5 @@
-"""Builds an AnyTone codeplug (Channel.CSV + Zone.CSV + ScanList.CSV + RoamingChannel.CSV +
-RoamingZone.CSV + RadioID.CSV + TalkGroups.CSV + APRS.CSV) from a Repeater list, packaged
+"""Builds an AnyTone codeplug (Channel.CSV + DMRZone.CSV + ScanList.CSV + RoamingChannel.CSV +
+RoamingZone.CSV + RadioIDList.CSV + DMRTalkGroups.CSV + APRS.CSV) from a Repeater list, packaged
 as a ZIP with an Import-From-File-List manifest.
 
 Channel.CSV/APRS.CSV column layouts and default values are taken verbatim from a real
@@ -11,7 +11,7 @@ last one actually populated. Since this generator sets up no DMR ID receive filt
 own APRS.CSV header is trimmed the same way, down to zero filter blocks, so header and
 data columns line up 1:1.
 
-Zone.CSV's format isn't from a real captured export - no sample was available - so it's
+DMRZone.CSV's format isn't from a real captured export - no sample was available - so it's
 taken from two independent, actively-used community codeplug generators
 (K7ABD/anytone-config-builder, n7ekb/cps-import-builder) that agree on the same columns
 and are both built specifically to produce AnyTone-CPS-importable files. Both distinguish
@@ -67,7 +67,7 @@ class AnytoneModel:
     (64) - the most members a single RoamingZone.CSV entry can hold - see build_roaming_zone_rows().
     modes: this whole family is an analog-FM/DMR radio - it has no C4FM, D-Star, NXDN,
     P25, M17 or TETRA hardware, so those modes are never supported regardless of model.
-    zone_frequency_columns: False for the older AT-D868UV Zone.CSV layout (no per-member
+    zone_frequency_columns: False for the older AT-D868UV DMRZone.CSV layout (no per-member
     RX/TX frequency lists); True for the D878UV/D578UV/D890UV layout that has them - see
     the module docstring.
     """
@@ -136,7 +136,7 @@ _DIGITAL_TEMPLATE_VALUES = [
 ANALOG_ROW_TEMPLATE = dict(zip(CHANNEL_CSV_HEADER, _ANALOG_TEMPLATE_VALUES))
 DIGITAL_ROW_TEMPLATE = dict(zip(CHANNEL_CSV_HEADER, _DIGITAL_TEMPLATE_VALUES))
 
-# ZONE_CSV_HEADER_WITH_FREQ is now confirmed against a real user-provided AnyTone Zone.CSV
+# ZONE_CSV_HEADER_WITH_FREQ is now confirmed against a real user-provided AnyTone DMRZone.CSV
 # export (D878UV/D578UV/D890UV family) - including the trailing space in "Zone Hide ",
 # which really is part of the exported column name. ZONE_CSV_HEADER_NO_FREQ (the older
 # AT-D868UV layout, without the per-member/A/B frequency columns) is still unverified,
@@ -148,13 +148,13 @@ ZONE_CSV_HEADER_WITH_FREQ = [
     "B Channel", "B Channel RX Frequency", "B Channel TX Frequency", "Zone Hide ",
 ]
 
-# Confirmed from a real user-provided RadioID.CSV export: "No.","Radio ID","Name" /
+# Confirmed from a real user-provided RadioIDList.CSV export: "No.","Radio ID","Name" /
 # "1","2621823","DB9CR". Each channel's own "Radio ID" column (see build_channels()) holds
 # the "Name" of its entry here (matching the real sample), not the numeric DMR ID or a
 # row index - see build_radio_id_rows().
 RADIO_ID_CSV_HEADER = ["No.", "Radio ID", "Name"]
 
-# Confirmed from a real user-provided TalkGroups.CSV export - same header n7ekb/
+# Confirmed from a real user-provided DMRTalkGroups.CSV export - same header n7ekb/
 # cps-import-builder's own (independently-verified) anytone_write_talk_groups_export()
 # uses. See build_talkgroup_rows() for what fills each row.
 TALKGROUPS_CSV_HEADER = ["No.", "Radio ID", "Name", "Call Type", "Call Alert"]
@@ -188,7 +188,7 @@ SCAN_LIST_ROW_DEFAULTS = {
 # Confirmed from a real user-provided RoamingChannel.CSV export - unlike every other file
 # in this module, that real export used a comma decimal separator ("439,55000"), matched
 # here verbatim. The filename itself is inferred (no independent community-tool export
-# support exists to cross-check against, unlike Zone.CSV/ScanList.CSV) from AnyTone CPS's
+# support exists to cross-check against, unlike DMRZone.CSV/ScanList.CSV) from AnyTone CPS's
 # own "RoamingChannel"/"RoamingZone" terminology - flag for correction if wrong. "Slot" was
 # "Slot2" on every row of the real sample; kept as a fixed default here, since there's no
 # per-repeater timeslot data to compute it from - see build_roaming_channel_rows().
@@ -197,9 +197,9 @@ ROAMING_CHANNEL_SLOT_DEFAULT = "Slot2"
 
 # Confirmed from a real user-provided RoamingZone.CSV export. "Roaming Channel Member" is a
 # pipe-separated list of RoamingChannel.CSV's own "Name" values (not the originating
-# repeaters' Channel.CSV/Zone.CSV names) - repeated whenever two of the zone's repeaters
+# repeaters' Channel.CSV/DMRZone.CSV names) - repeated whenever two of the zone's repeaters
 # share a roaming channel, matching the real sample. "Name" here is the same (already-
-# deduped) zone name as that zone's own Zone.CSV/ScanList.CSV entry, for consistency across
+# deduped) zone name as that zone's own DMRZone.CSV/ScanList.CSV entry, for consistency across
 # files, rather than the real sample's own "zRoam-..." naming convention - see
 # build_roaming_zone_rows().
 ROAMING_ZONE_CSV_HEADER = ["No.", "Name", "Roaming Channel Member"]
@@ -303,7 +303,7 @@ class AnytoneConfig:
 
 def resolved_dmr_id(codeplug: Codeplug) -> int:
     """Return the DMR ID every channel's "Radio ID" column should end up referencing (by
-    RadioID.CSV row name - see build_radio_id_rows()): codeplug.dmr_id if set, else the
+    RadioIDList.CSV row name - see build_radio_id_rows()): codeplug.dmr_id if set, else the
     smallest of codeplug.available_dmr_ids (populated by cpgen.py via
     radioid.Radioid.get_dmr_ids()). Raises if neither is available - a real AnyTone
     Channel.CSV always has a Radio ID column populated, even for analog-only channels.
@@ -322,7 +322,7 @@ def resolved_dmr_id(codeplug: Codeplug) -> int:
 
 
 def build_radio_id_rows(codeplug: Codeplug) -> tuple[list[dict[str, str]], str]:
-    """Build RadioID.CSV rows - one per DMR ID radioid.net has for this codeplug's callsign,
+    """Build RadioIDList.CSV rows - one per DMR ID radioid.net has for this codeplug's callsign,
     plus the resolved/preferred one (see resolved_dmr_id()) if it isn't already among them -
     and return them alongside the "Radio ID" name every channel should reference (matches a
     real AnyTone Channel.CSV, whose own "Radio ID" column is a name, not a raw ID or index -
@@ -344,7 +344,7 @@ def build_radio_id_rows(codeplug: Codeplug) -> tuple[list[dict[str, str]], str]:
 
 
 def build_talkgroup_rows(codeplug: Codeplug) -> list[dict[str, str]]:
-    """Build TalkGroups.CSV rows: every known talkgroup (codeplug.resolved_talkgroups -
+    """Build DMRTalkGroups.CSV rows: every known talkgroup (codeplug.resolved_talkgroups -
     see cpgen.py's _resolve_talkgroups(), BrandMeister's global registry plus any
     explicitly-named "talkgroups:" config entries, pinned config entries first, then the
     rest, both ascending by ID) as Group Call entries, followed by one Private Call entry
@@ -367,7 +367,7 @@ def build_scan_list_rows(codeplug: Codeplug) -> list[dict[str, str]]:
     """Build ScanList.CSV rows: one per zone flagged scan_list=True (geo_zones' own
     "scan_list" option - see GeoZoneSpec/Codeplug.generate_zones()), in codeplug.zones'
     order, with that zone's channels as the scan list's members - same name and
-    member/frequency lists as its Zone.CSV entry. The remaining columns are fixed defaults
+    member/frequency lists as its DMRZone.CSV entry. The remaining columns are fixed defaults
     taken verbatim from a real export - see SCAN_LIST_ROW_DEFAULTS."""
     rows = []
     for zone in codeplug.zones:
@@ -433,7 +433,7 @@ def build_roaming_zone_rows(codeplug: Codeplug, roaming_channel_rows: list[dict[
     return rows
 
 
-# Verified from a real AnyTone Zone.CSV export: BrandMeister-network channels use the
+# Verified from a real AnyTone DMRZone.CSV export: BrandMeister-network channels use the
 # short label "BM" instead of the full network name, which would otherwise get truncated
 # to fit the 16-character limit (e.g. "BRANDMEI"). No real data was available for any
 # other network, so those still use their full (truncated) name - see channel_name().
@@ -501,9 +501,9 @@ class Anytone:
 
         files = {
             "Channel.CSV": _channels_to_csv(channels).encode("utf-8"),
-            "RadioID.CSV": _radio_ids_to_csv(radio_id_rows).encode("utf-8"),
-            "TalkGroups.CSV": _talkgroups_to_csv(build_talkgroup_rows(codeplug)).encode("utf-8"),
-            "Zone.CSV": _zones_to_csv(build_zone_rows(codeplug.zones, model), model).encode("utf-8"),
+            "RadioIDList.CSV": _radio_ids_to_csv(radio_id_rows).encode("utf-8"),
+            "DMRTalkGroups.CSV": _talkgroups_to_csv(build_talkgroup_rows(codeplug)).encode("utf-8"),
+            "DMRZone.CSV": _zones_to_csv(build_zone_rows(codeplug.zones, model), model).encode("utf-8"),
             "ScanList.CSV": _scanlist_to_csv(build_scan_list_rows(codeplug)).encode("utf-8"),
             "RoamingChannel.CSV": _roaming_channels_to_csv(roaming_channel_rows).encode("utf-8"),
             "RoamingZone.CSV": _roaming_zones_to_csv(build_roaming_zone_rows(codeplug, roaming_channel_rows)).encode(
@@ -747,7 +747,7 @@ def _roaming_zones_to_csv(rows: list[dict[str, str]]) -> str:
 
 
 def build_zone_rows(zones: list[GeneratedZone], model: AnytoneModel) -> list[dict[str, str]]:
-    """Build Zone.CSV rows from codeplug.zones (see Codeplug.generate_zones); the first
+    """Build DMRZone.CSV rows from codeplug.zones (see Codeplug.generate_zones); the first
     member of each zone becomes its default "A"/"B" VFO channel, matching how the
     community generators this format is drawn from (see the module docstring) do it."""
     rows = []

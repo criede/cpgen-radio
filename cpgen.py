@@ -18,6 +18,7 @@ import config
 import opengd77
 import radioid
 import repeaters
+from brandmeister import ascii_safe_name
 from codeplug import CodeplugError
 
 # Maps Codeplug.manufacturer to the builder class that generates it.
@@ -35,7 +36,7 @@ def _resolve_contacts(entries, radioid_client: "radioid.Radioid", label: str) ->
     A callsign-based entry (no explicit "dmr_id") expands to one pair per DMR ID
     radioid.net has registered for it - a callsign can have more than one. With more
     than one ID, each pair's name gets that ID appended for disambiguation (e.g.
-    "DB9CR-2621823"), same as RadioID.CSV's own multi-ID naming in anytone.py; with
+    "DB9CR-2621823"), same as RadioIDList.CSV's own multi-ID naming in anytone.py; with
     exactly one ID the plain name is kept as-is."""
     resolved = []
     for entry in entries:
@@ -53,7 +54,7 @@ def _resolve_contacts(entries, radioid_client: "radioid.Radioid", label: str) ->
             if not explicit_name:
                 print(f"[{label}] contacts entry {entry!r} has 'dmr_id' but no 'name', skipping.", file=sys.stderr)
                 continue
-            resolved.append((str(explicit_name), int(explicit_id)))
+            resolved.append((ascii_safe_name(str(explicit_name), str(explicit_id)), int(explicit_id)))
             continue
 
         if not callsign:
@@ -63,7 +64,8 @@ def _resolve_contacts(entries, radioid_client: "radioid.Radioid", label: str) ->
         if not ids:
             print(f"[{label}] no DMR ID found for contact callsign {callsign!r}, skipping.", file=sys.stderr)
             continue
-        base_name = explicit_name or callsign.strip().upper()
+        callsign_upper = callsign.strip().upper()
+        base_name = ascii_safe_name(explicit_name, callsign_upper) if explicit_name else callsign_upper
         multiple = len(ids) > 1
         resolved.extend((f"{base_name}-{dmr_id}" if multiple else base_name, dmr_id) for dmr_id in ids)
     return resolved
@@ -97,7 +99,9 @@ def _talkgroup_names(pinned: list, catalog: dict[int, str], label: str) -> dict[
             if name is None:
                 print(f"[{label}] unknown talkgroup ID {talkgroup_id} in 'talkgroups', skipping.", file=sys.stderr)
                 continue
-        names[talkgroup_id] = str(name)
+            names[talkgroup_id] = str(name)
+        else:
+            names[talkgroup_id] = ascii_safe_name(str(name), str(talkgroup_id))
     return names
 
 
@@ -125,7 +129,7 @@ def _resolve_default_talkgroup(
     insensitively) - resolved against the same names this codeplug's own "talkgroups:" pin
     entries give _resolve_talkgroups() (see _talkgroup_names()) plus `catalog` itself, so
     e.g. "XLX" resolves correctly whenever 7 is pinned with that name, same as it would
-    appear in TalkGroups.CSV."""
+    appear in DMRTalkGroups.CSV."""
     if value is None or value == "":
         return None
     names = _talkgroup_names(pinned, catalog, label)

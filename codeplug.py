@@ -57,7 +57,7 @@ from repeaters import NETWORK_MODES, NETWORK_REQUIRES_MODE, Repeater, country_pr
 # DMR handhelds. Neither AnyTone's nor OpenGD77's docs specify their firmware's exact
 # character set, so this sticks to what's safe to display and round-trip through a CSV
 # import on either radio family, rather than claiming a verified vendor-specific set.
-# "+" and "*" are confirmed exceptions - a real AnyTone Zone.CSV export used both as
+# "+" and "*" are confirmed exceptions - a real AnyTone DMRZone.CSV export used both as
 # marker prefixes on special zone names (e.g. "+APRS", "*DL-Bad Bergzabe"); "#" has no
 # such confirmation but is included on the same basis to mark auto-generated country
 # zones (see _zone_name).
@@ -167,14 +167,14 @@ class Codeplug:
     aprs_symbol_code: str = "["
     aprs_talkgroups: dict[str, int] = field(default_factory=dict)  # network name -> DMR APRS/GPS talkgroup id
     # Preferred DMR ID (as a string) for the device's own DMR-ID/Radio-ID list (e.g.
-    # AnyTone's RadioID.CSV); empty = use the smallest of available_dmr_ids. Must be one of
+    # AnyTone's RadioIDList.CSV); empty = use the smallest of available_dmr_ids. Must be one of
     # available_dmr_ids or a manually-registered one not in radioid.net's ham database.
     dmr_id: str = ""
     # Every DMR ID radioid.net's user database has for `callsign` - populated by cpgen.py
     # via radioid.Radioid.get_dmr_ids(), same lifecycle as channels/zones below.
     available_dmr_ids: list[int] = field(default_factory=list)
     # Raw "contacts:" config entries to add as Private Call contacts (e.g. AnyTone's
-    # TalkGroups.CSV): each is either a plain callsign string (resolved against
+    # DMRTalkGroups.CSV): each is either a plain callsign string (resolved against
     # radioid.net) or a {"dmr_id": ..., "name": ...} / {"callsign": ..., "name": ...} dict
     # for an explicit ID or a custom display name. Resolved from the global "contacts:"
     # config list, or this codeplug's own "contacts:" override if it has one.
@@ -182,7 +182,7 @@ class Codeplug:
     # (name, dmr_id) pairs resolved from `contacts` - populated by cpgen.py, same lifecycle
     # as available_dmr_ids above.
     resolved_contacts: list[tuple[str, int]] = field(default_factory=list)
-    # Raw "talkgroups:" config entries (e.g. AnyTone's TalkGroups.CSV) to pin at the very
+    # Raw "talkgroups:" config entries (e.g. AnyTone's DMRTalkGroups.CSV) to pin at the very
     # start of the talkgroup list, ahead of the rest of the catalog: each is either a plain
     # talkgroup ID (resolved against BrandMeister's live registry) or a {"id": ..., "name":
     # ...} dict for an explicit name. Resolved from the global "talkgroups:" config list,
@@ -599,10 +599,10 @@ def _dedupe_zone_names(zones: list[GeneratedZone], model) -> None:
 def _dedupe_channel_names(channels: list[GeneratedChannel], model) -> None:
     """Two different repeaters can end up with the exact same channel_name() - not just from
     truncation, but from genuinely sharing callsign+band+mode(+network) in the source data
-    (e.g. two distinct physical repeaters registered under one callsign). Since Zone.CSV/
+    (e.g. two distinct physical repeaters registered under one callsign). Since DMRZone.CSV/
     ScanList.CSV/RoamingChannel.CSV all reference channels purely by name, an unresolved
     duplicate leaves that reference ambiguous - observed as AnyTone CPS's own "subscript out
-    of range" runtime error when importing Zone.CSV. Same disambiguating-suffix fix as
+    of range" runtime error when importing DMRZone.CSV. Same disambiguating-suffix fix as
     _dedupe_zone_names(), applied to channels instead."""
     seen: dict[str, int] = {}
     for channel in channels:
@@ -761,7 +761,7 @@ def _build_geo_zones(
 def _build_roaming(zones: list[GeneratedZone]) -> tuple[list[RoamingChannel], list[GeneratedRoamingZone]]:
     """From every zone flagged roaming_zone=True (see GeneratedZone.roaming_zone -
     GeneratedZone.name is already final/deduped by the time this runs, so it matches that
-    zone's Zone.CSV/ScanList.CSV entry exactly), build:
+    zone's DMRZone.CSV/ScanList.CSV entry exactly), build:
 
     - the codeplug-wide, deduplicated list of RoamingChannel per distinct (rx_frequency,
       tx_frequency, color_code) combination among every BrandMeister repeater (regular or

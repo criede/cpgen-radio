@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import time
+import unicodedata
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -14,6 +15,21 @@ from radioid import Radioid, RadioidConfig
 
 DEVICE_API_URL = "https://api.brandmeister.network/v2/device"
 TALKGROUP_API_URL = "https://api.brandmeister.network/v2/talkgroup"
+
+
+def ascii_safe_name(text: str, fallback: str) -> str:
+    """Best-effort transliteration of `text` to plain ASCII - AnyTone's own real DMRZone.CSV/
+    Channel.CSV exports are ASCII-only (see codeplug.DEFAULT_NAME_CHARS), but BrandMeister's
+    global talkgroup registry carries arbitrary Unicode names (Greek, Turkish, German
+    umlauts, ...), which likely contributed to a real AnyTone CPS import failing on
+    DMRTalkGroups.CSV (and every file after it in the LST) - reproduced against 112 such
+    names in the live registry. Decomposes accented Latin letters ("ü" -> "u") and drops
+    anything left un-ASCII (Greek/Cyrillic script has no meaningful ASCII form); if nothing
+    usable survives, returns `fallback` (e.g. the talkgroup's own numeric ID) instead of an
+    empty field."""
+    normalized = unicodedata.normalize("NFKD", text)
+    safe = normalized.encode("ascii", "ignore").decode("ascii").strip()
+    return safe or fallback
 
 # BrandMeister's own device-type label for a personal hotspot (Raspberry Pi + MMDVM board,
 # openSPOT, ZUMspot, DVMega, jumbospot, BlueDV, ...), as opposed to a real repeater
@@ -103,7 +119,9 @@ class Brandmeister:
 
     def get_talkgroups(self, force_refresh: bool = False) -> dict[int, str]:
         """Return every talkgroup ID -> name in BrandMeister's live global registry
-        (cached like get_country()). Any ID with no registry entry (e.g. 7, the
+        (cached like get_country()), each name passed through ascii_safe_name() - real
+        entries include Greek/Turkish/German-umlaut names that broke a real AnyTone CPS
+        import once written verbatim. Any ID with no registry entry (e.g. 7, the
         XLX-reflector local module) isn't included here - see cpgen.py's
         _resolve_talkgroups(), which lets the "talkgroups:" config supply an explicit
         name for those instead of looking one up here."""
@@ -113,7 +131,9 @@ class Brandmeister:
         else:
             raw = self._download_talkgroups()
             self._write_cache(cache_path, raw)
-        return {int(talkgroup_id): name for talkgroup_id, name in raw.items()}
+        return {
+            int(talkgroup_id): ascii_safe_name(name, talkgroup_id) for talkgroup_id, name in raw.items()
+        }
 
     def _download_talkgroups(self) -> dict[str, str]:
         request = urllib.request.Request(TALKGROUP_API_URL, headers={"User-Agent": self.config.user_agent()})

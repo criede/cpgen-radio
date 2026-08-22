@@ -162,7 +162,7 @@ class CpgenConfig:
         An entry's own "talkgroups:" list (if present) replaces the global "talkgroups:"
         list (self.talkgroup_definitions) entirely to become that Codeplug's `talkgroups` -
         same replace-not-merge behavior as "contacts". Each entry is a talkgroup ID, pinned
-        at the very start of the generated talkgroup list (see anytone.py's TalkGroups.CSV) -
+        at the very start of the generated talkgroup list (see anytone.py's DMRTalkGroups.CSV) -
         resolved into Codeplug.resolved_talkgroups by cpgen.py before generate_zones().
 
         An entry's own "default_talkgroup" (if present, i.e. not None) overrides the global

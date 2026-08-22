@@ -87,7 +87,7 @@ opengd77: {}
 #                scan list (ScanList.CSV) from this zone's channels, alongside its normal
 #                zone entry. Country/prefix and hotspot_zones zones never get one.
 #     roaming_zone: optional, default false (Anytone only, for now) - also generate a
-#                RoamingZone.CSV entry (named the same as this zone's own Zone.CSV/
+#                RoamingZone.CSV entry (named the same as this zone's own DMRZone.CSV/
 #                ScanList.CSV entry) referencing a RoamingChannel.CSV entry for each of
 #                its BrandMeister repeaters (regular or personal hotspot - both count).
 #                Two repeaters agreeing on receive frequency, transmit frequency and color
@@ -110,7 +110,7 @@ opengd77: {}
 zones:
   min_channels_to_split: 50
 
-# Global default list of DMR contacts added to every codeplug's TalkGroups.CSV
+# Global default list of DMR contacts added to every codeplug's DMRTalkGroups.CSV
 # (Anytone only, for now) as "Private Call" entries, after all the Group Call
 # talkgroup entries gathered from that codeplug's own repeaters/hotspots.
 # Overridden (not merged) per codeplug via that entry's own "contacts:" list -
@@ -129,7 +129,7 @@ zones:
 contacts: []
 
 # Global default list of talkgroup IDs pinned at the very start of every codeplug's
-# TalkGroups.CSV (Anytone only, for now), ahead of the rest of the catalog. The full
+# DMRTalkGroups.CSV (Anytone only, for now), ahead of the rest of the catalog. The full
 # catalog itself always comes from BrandMeister's live global talkgroup registry - there's
 # nothing to configure for that part. Every entry, pinned or not, ends up named
 # "<ID>/<name>" (e.g. "262/Deutschland") so IDs that happen to share a name (BrandMeister
@@ -187,9 +187,9 @@ default_talkgroup: 8
 #
 # "dmr_id" (Anytone only, for now) picks which of the callsign's own DMR IDs (radioid.net's
 # per-operator database, which cpgen.py looks up automatically - an operator can have more
-# than one) every channel's "Radio ID" ends up referencing in the generated RadioID.CSV.
+# than one) every channel's "Radio ID" ends up referencing in the generated RadioIDList.CSV.
 # Leave unset to default to the smallest of the callsign's registered IDs; set it to an ID
-# not in that list (e.g. a commercial DMR ID) and it's simply added to RadioID.CSV too.
+# not in that list (e.g. a commercial DMR ID) and it's simply added to RadioIDList.CSV too.
 #
 # Every other field overrides the manufacturer's settings block above:
 # - Anytone: model must be one of anytone.ANYTONE_MODELS.
@@ -223,7 +223,7 @@ codeplugs:
       - DL2XYZ
       - {dmr_id: 262997, name: "*ECHO"}
     # Overrides the global "talkgroups:" list above for this codeplug only - pin a few
-    # favorites (Deutschland, World-wide, Berlin/Brandenburg) at the top of TalkGroups.CSV.
+    # favorites (Deutschland, World-wide, Berlin/Brandenburg) at the top of DMRTalkGroups.CSV.
     talkgroups: [262, 91, 2621]
     # Overrides the global "default_talkgroup" (null) for this codeplug only - every
     # digital channel's own contact defaults to "Deutschland"/262 instead of "XLX"/7.
