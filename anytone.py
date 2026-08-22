@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import csv
 import io
+import math
 import re
 import warnings
 from dataclasses import dataclass, field
@@ -77,6 +78,9 @@ class AnytoneModel:
     contact_column_name: Channel.CSV's digital-contact column is named "Contact" on every
     model except the AT-D890UV, which alone calls it "Contact/Talk Group" - same content
     either way, just a different header.
+    max_scan_list_channels (250, i.e. no tighter limit than max_channels_per_zone itself)
+    - the D868UV/D878UV family alone caps a single ScanList.CSV entry at 50 members,
+    smaller than their normal zone capacity - see build_scan_list_rows().
     """
 
     name: str
@@ -92,14 +96,15 @@ class AnytoneModel:
     max_roaming_channels: int = 64
     max_roaming_channels_per_zone: int = 64
     contact_column_name: str = "Contact"
+    max_scan_list_channels: int = 250
 
 
 HANDHELD_MODELS = [
-    AnytoneModel("AT-D868UV", "handheld", 4000, zone_frequency_columns=False),
-    AnytoneModel("AT-D878UV", "handheld", 4000),
-    AnytoneModel("AT-D878UV Plus", "handheld", 4000),
-    AnytoneModel("AT-D878UV II", "handheld", 4000),
-    AnytoneModel("AT-D878UV II Plus", "handheld", 4000),
+    AnytoneModel("AT-D868UV", "handheld", 4000, zone_frequency_columns=False, max_scan_list_channels=50),
+    AnytoneModel("AT-D878UV", "handheld", 4000, max_scan_list_channels=50),
+    AnytoneModel("AT-D878UV Plus", "handheld", 4000, max_scan_list_channels=50),
+    AnytoneModel("AT-D878UV II", "handheld", 4000, max_scan_list_channels=50),
+    AnytoneModel("AT-D878UV II Plus", "handheld", 4000, max_scan_list_channels=50),
     AnytoneModel("AT-D890UV", "handheld", 4000, contact_column_name="Contact/Talk Group"),
 ]
 MOBILE_MODELS = [
@@ -372,15 +377,18 @@ def build_talkgroup_rows(codeplug: Codeplug) -> list[dict[str, str]]:
     return rows
 
 
-def build_scan_list_rows(codeplug: Codeplug) -> list[dict[str, str]]:
+def build_scan_list_rows(codeplug: Codeplug, model: AnytoneModel) -> list[dict[str, str]]:
     """Build ScanList.CSV rows: one per zone flagged scan_list=True (geo_zones' own
     "scan_list" option - see GeoZoneSpec/Codeplug.generate_zones()), in codeplug.zones'
     order, with that zone's channels as the scan list's members - same name and (before
-    _deduplicate_scan_list_overlaps() below) member/frequency lists as its DMRZone.CSV
-    entry. The remaining columns are fixed defaults taken verbatim from a real export - see
-    SCAN_LIST_ROW_DEFAULTS."""
+    _deduplicate_scan_list_overlaps()/_trim_scan_list_to_capacity() below) member/frequency
+    lists as its DMRZone.CSV entry. The remaining columns are fixed defaults taken verbatim
+    from a real export - see SCAN_LIST_ROW_DEFAULTS."""
     scan_zones = [zone for zone in codeplug.zones if zone.scan_list]
     member_lists = _deduplicate_scan_list_overlaps(scan_zones)
+    member_lists = [
+        _trim_scan_list_to_capacity(members, model.max_scan_list_channels) for members in member_lists
+    ]
 
     rows = []
     for zone, members in zip(scan_zones, member_lists):
@@ -417,6 +425,47 @@ def _deduplicate_scan_list_overlaps(zones: list[GeneratedZone]) -> list[list[Gen
                 owner_zone_id[id(channel)] = id(zone)
 
     return [[channel for channel in zone.channels if owner_zone_id[id(channel)] == id(zone)] for zone in zones]
+
+
+_KM_PER_DEGREE_LAT = 111.32  # equirectangular approximation - fine at the regional scale a scan list covers
+
+
+def _distance_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    dx = (lon2 - lon1) * _KM_PER_DEGREE_LAT * math.cos(math.radians((lat1 + lat2) / 2))
+    dy = (lat2 - lat1) * _KM_PER_DEGREE_LAT
+    return math.hypot(dx, dy)
+
+
+def _trim_scan_list_to_capacity(
+    members: list[GeneratedChannel], max_channels: int
+) -> list[GeneratedChannel]:
+    """Trim `members` down to `max_channels`, dropping whichever are farthest from the
+    list's own centroid (the average latitude/longitude of its members with known
+    coordinates) first - used for the AT-D868UV/AT-D878UV family's own ScanList.CSV
+    capacity limit (AnytoneModel.max_scan_list_channels), smaller than their normal zone
+    capacity. Keeps the surviving members in their original relative order, not distance
+    order. A member with no coordinates at all (shouldn't happen - see
+    codeplug._repeaters_in_geo_zone(), which already requires one to ever reach a scan
+    list) is treated as infinitely far, i.e. dropped first."""
+    if len(members) <= max_channels:
+        return members
+    known_coordinates = [
+        (c.repeater.latitude, c.repeater.longitude)
+        for c in members
+        if c.repeater.latitude is not None and c.repeater.longitude is not None
+    ]
+    if not known_coordinates:
+        return members[:max_channels]
+    center_lat = sum(lat for lat, _ in known_coordinates) / len(known_coordinates)
+    center_lon = sum(lon for _, lon in known_coordinates) / len(known_coordinates)
+
+    def distance(channel: GeneratedChannel) -> float:
+        if channel.repeater.latitude is None or channel.repeater.longitude is None:
+            return float("inf")
+        return _distance_km(center_lat, center_lon, channel.repeater.latitude, channel.repeater.longitude)
+
+    keep_ids = {id(channel) for channel in sorted(members, key=distance)[:max_channels]}
+    return [channel for channel in members if id(channel) in keep_ids]
 
 
 def build_roaming_channel_rows(codeplug: Codeplug) -> list[dict[str, str]]:
@@ -528,7 +577,7 @@ class Anytone:
             "RadioIDList.CSV": _radio_ids_to_csv(radio_id_rows).encode("utf-8"),
             "DMRTalkGroups.CSV": _talkgroups_to_csv(build_talkgroup_rows(codeplug)).encode("utf-8"),
             "DMRZone.CSV": _zones_to_csv(build_zone_rows(codeplug.zones, model), model).encode("utf-8"),
-            "ScanList.CSV": _scanlist_to_csv(build_scan_list_rows(codeplug)).encode("utf-8"),
+            "ScanList.CSV": _scanlist_to_csv(build_scan_list_rows(codeplug, model)).encode("utf-8"),
             "RoamingChannel.CSV": _roaming_channels_to_csv(roaming_channel_rows).encode("utf-8"),
             "RoamingZone.CSV": _roaming_zones_to_csv(build_roaming_zone_rows(codeplug, roaming_channel_rows)).encode(
                 "utf-8"
