@@ -438,21 +438,14 @@ def build_roaming_zone_rows(codeplug: Codeplug, roaming_channel_rows: list[dict[
     return rows
 
 
-# Verified from a real AnyTone DMRZone.CSV export: BrandMeister-network channels use the
-# short label "BM" instead of the full network name, which would otherwise get truncated
-# to fit the 16-character limit (e.g. "BRANDMEI"). No real data was available for any
-# other network, so those still use their full (truncated) name - see channel_name().
-NETWORK_LABEL_OVERRIDES = {"BrandMeister": "BM"}
-
-
 def channel_name(repeater: Repeater, mode: str, network: str | None, model: AnytoneModel) -> str:
     """Build a channel name as "<callsign>-<band digits><network-or-mode>", e.g. "DB0ABC-70DMR"
-    or (if the repeater is on a network for this mode) "DB0ABC-70BM"/"DB0ABC-70DMR+" (see
-    NETWORK_LABEL_OVERRIDES), sanitized and truncated to `model`'s naming limits. Called once
-    per (repeater, mode[, network]) by Codeplug.generate_zones() to build codeplug.channels;
-    the synthetic APRS/fallback channels added below use their own simpler `_channel_name`.
+    or (if the repeater is on a network for this mode) "DB0ABC-70BRANDMEI" (truncated to
+    `model`'s naming limits, same as everything else in the name). Called once per
+    (repeater, mode[, network]) by Codeplug.generate_zones() to build codeplug.channels; the
+    synthetic APRS/fallback channels added below use their own simpler `_channel_name`.
     """
-    label = NETWORK_LABEL_OVERRIDES.get(network, network) if network else mode
+    label = network if network else mode
     name = f"{repeater.callsign or 'REPEATER'}-{band_digits(repeater.band)}{label}"
     return sanitize_channel_name(name, model.channel_name_allowed_chars, model.channel_name_max_length)
 
