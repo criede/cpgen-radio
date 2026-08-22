@@ -23,7 +23,10 @@ repeater's channel can end up listed in more than one zone - which is normal for
 codeplug (the channel itself is still only generated once). A geo-zone entry's optional
 "scan_list" flag (default false) additionally marks it for a device scan list built from
 the same channels (e.g. AnyTone's ScanList.CSV - see anytone.build_scan_list_rows()) -
-country/prefix and hotspot zones never get one.
+country/prefix and hotspot zones never get one. A geo-zone entry's optional "roaming_zone"
+flag (default false) additionally generates a codeplug.roaming_channels entry for each
+distinct frequency/color-code combination among its BrandMeister repeaters (regular or
+hotspot) - see _build_roaming_channels().
 
 "hotspot_zones" defines explicit zones by callsign rather than geography or country: each
 entry is a HotspotZoneSpec (name, callsigns) matching Repeaters flagged is_hotspot=True -
@@ -115,6 +118,18 @@ class GeoZoneSpec:
     radius_km: float
     points: list[tuple[float, float]]  # (latitude, longitude), WGS84 degrees
     scan_list: bool = False  # also generate a device scan list for this zone's channels
+    roaming_zone: bool = False  # also generate roaming channels for this zone's BrandMeister repeaters
+
+
+@dataclass
+class RoamingChannel:
+    """One DMR roaming channel (e.g. AnyTone's RoamingChannel.CSV): the frequency/color-code
+    combination shared by one or more BrandMeister repeaters in a roaming_zone - see
+    _build_roaming_channels()."""
+
+    rx_frequency: float
+    tx_frequency: float
+    color_code: int
 
 
 @dataclass
@@ -171,6 +186,10 @@ class Codeplug:
     zone_filters: dict[str, Any] = field(default_factory=dict)
     channels: list[GeneratedChannel] = field(default_factory=list)  # populated by generate_zones()
     zones: list[GeneratedZone] = field(default_factory=list)  # populated by generate_zones()
+    # Deduplicated (rx_frequency, tx_frequency, color_code) roaming channels from every
+    # geo_zones entry flagged roaming_zone=True - see _build_roaming_channels(). Populated
+    # by generate_zones(), same lifecycle as channels/zones above.
+    roaming_channels: list[RoamingChannel] = field(default_factory=list)
     files: dict[str, bytes] = field(default_factory=dict)
 
     @property
@@ -199,9 +218,10 @@ class Codeplug:
         enforced here - a mode the device doesn't support is never generated, regardless of
         the `modes` filter below. Warns (does not raise) if the capacity limits end up exceeded.
 
-        `geo_zones` is a list of {"name", "mode", "radius_km", "points"} dicts (see
-        GeoZoneSpec and the module docstring) building additional geography-based zones
-        alongside the country/prefix ones, from the same filtered repeater set.
+        `geo_zones` is a list of {"name", "mode", "radius_km", "points", "scan_list",
+        "roaming_zone"} dicts (see GeoZoneSpec and the module docstring) building additional
+        geography-based zones alongside the country/prefix ones, from the same filtered
+        repeater set. An entry flagged "roaming_zone" also populates self.roaming_channels.
 
         `max_channels_per_zone` caps how large an auto-generated country/prefix zone is
         allowed to get - it can only make that cap smaller than model.max_channels_per_zone,
@@ -233,6 +253,7 @@ class Codeplug:
 
         geo_zone_list = _build_geo_zones(channels, geo_zones or [], model)
         geo_zone_list.sort(key=lambda z: z.name)
+        roaming_channels = _build_roaming_channels(channels, geo_zones or [], model)
         hotspot_zone_list = _build_hotspot_zones(channels, hotspot_zones or [], model)
         hotspot_zone_list.sort(key=lambda z: z.name)
         country_channels = [channel for channel in channels if not channel.repeater.is_hotspot]
@@ -246,6 +267,7 @@ class Codeplug:
 
         self.channels = channels
         self.zones = zones
+        self.roaming_channels = roaming_channels
         return self
 
     def to_zip_bytes(self) -> bytes:
@@ -495,6 +517,7 @@ def _parse_geo_zone(entry: dict[str, Any]) -> GeoZoneSpec:
         radius_km = float(entry["radius_km"])
         points = [(float(point[0]), float(point[1])) for point in entry["points"]]
         scan_list = bool(entry.get("scan_list", False))
+        roaming_zone = bool(entry.get("roaming_zone", False))
     except (KeyError, TypeError, ValueError, IndexError) as exc:
         raise CodeplugError(f"Invalid geo_zones entry {entry!r}: {exc}") from exc
     if mode not in ("waypoints", "area"):
@@ -503,7 +526,9 @@ def _parse_geo_zone(entry: dict[str, Any]) -> GeoZoneSpec:
         raise CodeplugError(f"geo_zones entry {name!r} needs at least one point.")
     if mode == "waypoints" and len(points) < 2:
         raise CodeplugError(f"geo_zones entry {name!r} with mode 'waypoints' needs at least two points.")
-    return GeoZoneSpec(name=name, mode=mode, radius_km=radius_km, points=points, scan_list=scan_list)
+    return GeoZoneSpec(
+        name=name, mode=mode, radius_km=radius_km, points=points, scan_list=scan_list, roaming_zone=roaming_zone
+    )
 
 
 def _local_xy(lat: float, lon: float, origin_lat: float, origin_lon: float) -> tuple[float, float]:
@@ -607,6 +632,40 @@ def _build_geo_zones(
         )
         zones.append(GeneratedZone(name=name, channels=zone_channels, scan_list=spec.scan_list))
     return zones
+
+
+def _build_roaming_channels(
+    channels: list[GeneratedChannel], geo_zone_entries: list[dict[str, Any]], model
+) -> list[RoamingChannel]:
+    """One RoamingChannel per distinct (rx_frequency, tx_frequency, color_code) combination
+    among every BrandMeister repeater (regular or hotspot - hotspots always carry
+    networks={"BrandMeister"}, see repeaters._from_hotspot_device()) matched into a
+    geo_zones entry flagged roaming_zone=True. Two repeaters that agree on all three values
+    collapse into the same RoamingChannel - order follows first appearance, repeaters within
+    each zone considered in callsign order, zones in `geo_zone_entries`' own order. A
+    repeater with no color code can't produce a roaming channel and is skipped with a
+    warning."""
+    if not geo_zone_entries:
+        return []
+
+    unique_repeaters = {id(channel.repeater): channel.repeater for channel in channels}
+    seen: dict[tuple[float, float, int], RoamingChannel] = {}
+    for entry in geo_zone_entries:
+        spec = _parse_geo_zone(entry)
+        if not spec.roaming_zone:
+            continue
+        matched = sorted(_repeaters_in_geo_zone(list(unique_repeaters.values()), spec), key=lambda r: r.callsign)
+        for repeater in matched:
+            if "BrandMeister" not in repeater.networks:
+                continue
+            if repeater.color_code is None:
+                warnings.warn(
+                    f"Roaming zone {spec.name!r}: repeater {repeater.callsign!r} has no color code, skipping."
+                )
+                continue
+            key = (repeater.rx_frequency, repeater.tx_frequency, repeater.color_code)
+            seen.setdefault(key, RoamingChannel(rx_frequency=key[0], tx_frequency=key[1], color_code=key[2]))
+    return list(seen.values())
 
 
 def _parse_hotspot_zone(entry: dict[str, Any]) -> HotspotZoneSpec:

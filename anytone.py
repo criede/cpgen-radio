@@ -1,5 +1,5 @@
-"""Builds an AnyTone codeplug (Channel.CSV + Zone.CSV + ScanList.CSV + RadioID.CSV +
-TalkGroups.CSV + APRS.CSV) from a Repeater list, packaged as a ZIP with an
+"""Builds an AnyTone codeplug (Channel.CSV + Zone.CSV + ScanList.CSV + RoamingChannel.CSV +
+RadioID.CSV + TalkGroups.CSV + APRS.CSV) from a Repeater list, packaged as a ZIP with an
 Import-From-File-List manifest.
 
 Channel.CSV/APRS.CSV column layouts and default values are taken verbatim from a real
@@ -20,6 +20,9 @@ D578UV/D890UV format (11 columns, with them) - see AnytoneModel.zone_frequency_c
 
 ScanList.CSV is only generated for geo_zones marked "scan_list" (see
 GeoZoneSpec/build_scan_list_rows()) - country/prefix and hotspot zones never get one.
+
+RoamingChannel.CSV is built from geo_zones marked "roaming_zone" instead - see
+build_roaming_channel_rows() and its own header comment for what's confirmed vs. inferred.
 """
 
 from __future__ import annotations
@@ -30,7 +33,15 @@ import re
 import warnings
 from dataclasses import dataclass, field
 
-from codeplug import Codeplug, DEFAULT_NAME_CHARS, GeneratedChannel, GeneratedZone, band_digits, sanitize_channel_name
+from codeplug import (
+    Codeplug,
+    DEFAULT_NAME_CHARS,
+    GeneratedChannel,
+    GeneratedZone,
+    RoamingChannel,
+    band_digits,
+    sanitize_channel_name,
+)
 from repeaters import Repeater
 
 APRS_FALLBACK_FREQUENCY_MHZ = 144.8  # analog 2m APRS calling frequency, used when no digital APRS TG is configured
@@ -168,6 +179,16 @@ SCAN_LIST_ROW_DEFAULTS = {
     "Dropout Delay Time[s]": "5.0",
     "Dwell Time[s]": "5.0",
 }
+
+# Confirmed from a real user-provided RoamingChannel.CSV export - unlike every other file
+# in this module, that real export used a comma decimal separator ("439,55000"), matched
+# here verbatim. The filename itself is inferred (no independent community-tool export
+# support exists to cross-check against, unlike Zone.CSV/ScanList.CSV) from AnyTone CPS's
+# own "RoamingChannel"/"RoamingZone" terminology - flag for correction if wrong. "Slot" was
+# "Slot2" on every row of the real sample; kept as a fixed default here, since there's no
+# per-repeater timeslot data to compute it from - see build_roaming_channel_rows().
+ROAMING_CHANNEL_CSV_HEADER = ["No.", "Receive Frequency", "Transmit Frequency", "Color Code", "Slot", "Name"]
+ROAMING_CHANNEL_SLOT_DEFAULT = "Slot2"
 
 APRS_TOCALL = "APAT81"  # AnyTone's registered APRS destination callsign, verified from a real export
 
@@ -353,6 +374,31 @@ def build_scan_list_rows(codeplug: Codeplug) -> list[dict[str, str]]:
     return rows
 
 
+def build_roaming_channel_rows(codeplug: Codeplug) -> list[dict[str, str]]:
+    """Build RoamingChannel.CSV rows from codeplug.roaming_channels (see
+    Codeplug.generate_zones()/_build_roaming_channels() - one per distinct BrandMeister
+    frequency/color-code combination among every geo_zones entry flagged roaming_zone=True).
+    "Name" is computed as "R<No.>-<Receive Frequency, 4 decimals>-<Color Code>", matching a
+    real export - see ROAMING_CHANNEL_CSV_HEADER."""
+    rows = []
+    for index, channel in enumerate(codeplug.roaming_channels, start=1):
+        rows.append(
+            {
+                "No.": str(index),
+                "Receive Frequency": _roaming_frequency(channel.rx_frequency, decimals=5),
+                "Transmit Frequency": _roaming_frequency(channel.tx_frequency, decimals=5),
+                "Color Code": str(channel.color_code),
+                "Slot": ROAMING_CHANNEL_SLOT_DEFAULT,
+                "Name": f"R{index}-{_roaming_frequency(channel.rx_frequency, decimals=4)}-{channel.color_code}",
+            }
+        )
+    return rows
+
+
+def _roaming_frequency(frequency: float, decimals: int) -> str:
+    return f"{frequency:.{decimals}f}".replace(".", ",")
+
+
 # Verified from a real AnyTone Zone.CSV export: BrandMeister-network channels use the
 # short label "BM" instead of the full network name, which would otherwise get truncated
 # to fit the 16-character limit (e.g. "BRANDMEI"). No real data was available for any
@@ -412,6 +458,7 @@ class Anytone:
             "TalkGroups.CSV": _talkgroups_to_csv(build_talkgroup_rows(codeplug)).encode("utf-8"),
             "Zone.CSV": _zones_to_csv(build_zone_rows(codeplug.zones, model), model).encode("utf-8"),
             "ScanList.CSV": _scanlist_to_csv(build_scan_list_rows(codeplug)).encode("utf-8"),
+            "RoamingChannel.CSV": _roaming_channels_to_csv(build_roaming_channel_rows(codeplug)).encode("utf-8"),
             "APRS.CSV": _aprs_to_csv(build_aprs_row(channels, self.config, codeplug)).encode("utf-8"),
         }
         files["Anytone.LST"] = _build_lst(list(files.keys())).encode("utf-8")
@@ -614,6 +661,16 @@ def _talkgroups_to_csv(rows: list[dict[str, str]]) -> str:
 def _scanlist_to_csv(rows: list[dict[str, str]]) -> str:
     output = io.StringIO()
     writer = csv.DictWriter(output, fieldnames=SCANLIST_CSV_HEADER, quoting=csv.QUOTE_ALL, lineterminator="\r\n")
+    writer.writeheader()
+    writer.writerows(rows)
+    return output.getvalue()
+
+
+def _roaming_channels_to_csv(rows: list[dict[str, str]]) -> str:
+    output = io.StringIO()
+    writer = csv.DictWriter(
+        output, fieldnames=ROAMING_CHANNEL_CSV_HEADER, quoting=csv.QUOTE_ALL, lineterminator="\r\n"
+    )
     writer.writeheader()
     writer.writerows(rows)
     return output.getvalue()
