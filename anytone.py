@@ -62,6 +62,10 @@ class AnytoneModel:
     channel_name_max_length (16) matches the truncation this module's own channel-name
     building already assumed; there's no independent vendor confirmation of an exact
     field-length limit, so treat it as a practical convention, not a verified spec.
+    max_roaming_channels (250) follows the same list-capacity figure AnyTone's spec sheet
+    gives for zones/scan lists on this platform - no independent vendor confirmation exists
+    specifically for roaming channels, so treat it the same as channel_name_max_length: a
+    reasonable assumption, not a verified spec - see build_roaming_channel_rows().
     modes: this whole family is an analog-FM/DMR radio - it has no C4FM, D-Star, NXDN,
     P25, M17 or TETRA hardware, so those modes are never supported regardless of model.
     zone_frequency_columns: False for the older AT-D868UV Zone.CSV layout (no per-member
@@ -78,6 +82,7 @@ class AnytoneModel:
     channel_name_allowed_chars: str = DEFAULT_NAME_CHARS
     modes: tuple[str, ...] = ("FM", "DMR")
     zone_frequency_columns: bool = True
+    max_roaming_channels: int = 250
 
 
 HANDHELD_MODELS = [
@@ -452,13 +457,20 @@ class Anytone:
                 f"{self.config.model} supports at most {model.max_channels} channels; {len(channels)} were generated."
             )
 
+        roaming_channel_rows = build_roaming_channel_rows(codeplug)
+        if len(roaming_channel_rows) > model.max_roaming_channels:
+            warnings.warn(
+                f"{self.config.model} supports at most {model.max_roaming_channels} roaming channels; "
+                f"{len(roaming_channel_rows)} were generated."
+            )
+
         files = {
             "Channel.CSV": _channels_to_csv(channels).encode("utf-8"),
             "RadioID.CSV": _radio_ids_to_csv(radio_id_rows).encode("utf-8"),
             "TalkGroups.CSV": _talkgroups_to_csv(build_talkgroup_rows(codeplug)).encode("utf-8"),
             "Zone.CSV": _zones_to_csv(build_zone_rows(codeplug.zones, model), model).encode("utf-8"),
             "ScanList.CSV": _scanlist_to_csv(build_scan_list_rows(codeplug)).encode("utf-8"),
-            "RoamingChannel.CSV": _roaming_channels_to_csv(build_roaming_channel_rows(codeplug)).encode("utf-8"),
+            "RoamingChannel.CSV": _roaming_channels_to_csv(roaming_channel_rows).encode("utf-8"),
             "APRS.CSV": _aprs_to_csv(build_aprs_row(channels, self.config, codeplug)).encode("utf-8"),
         }
         files["Anytone.LST"] = _build_lst(list(files.keys())).encode("utf-8")
