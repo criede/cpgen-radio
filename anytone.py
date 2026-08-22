@@ -523,9 +523,30 @@ class Anytone:
         return codeplug
 
 
+# Fixed slot index each AnyTone CPS-recognized filename occupies in Anytone.LST - captured
+# from a real CPS "File -> New" blank project's own reference LST (38 total slots; this
+# module only ever populates a subset of them, listed here). CPS evidently uses this index,
+# not just the filename, to tell which internal data type a line is - this module previously
+# just re-numbered its own subset sequentially from 0, silently pointing CPS at the wrong
+# data type for every file after RadioIDList.CSV. Very likely the real cause of a persistent
+# cascading import failure across DMRTalkGroups.CSV/DMRZone.CSV/ScanList.CSV/
+# RoamingZone.CSV/APRS.CSV that survived both the filename and non-ASCII-name fixes.
+LST_SLOT_INDEX = {
+    "Channel.CSV": 0,
+    "RadioIDList.CSV": 1,
+    "DMRZone.CSV": 2,
+    "ScanList.CSV": 3,
+    "DMRTalkGroups.CSV": 5,
+    "RoamingChannel.CSV": 17,
+    "RoamingZone.CSV": 18,
+    "APRS.CSV": 19,
+}
+
+
 def _build_lst(filenames: list[str]) -> str:
-    lines = [str(len(filenames))]
-    lines.extend(f'{index},"{filename}"' for index, filename in enumerate(filenames))
+    ordered = sorted(filenames, key=lambda name: LST_SLOT_INDEX[name])
+    lines = [str(len(ordered))]
+    lines.extend(f'{LST_SLOT_INDEX[name]},"{name}"' for name in ordered)
     return "\r\n".join(lines) + "\r\n"
 
 
