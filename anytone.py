@@ -375,26 +375,48 @@ def build_talkgroup_rows(codeplug: Codeplug) -> list[dict[str, str]]:
 def build_scan_list_rows(codeplug: Codeplug) -> list[dict[str, str]]:
     """Build ScanList.CSV rows: one per zone flagged scan_list=True (geo_zones' own
     "scan_list" option - see GeoZoneSpec/Codeplug.generate_zones()), in codeplug.zones'
-    order, with that zone's channels as the scan list's members - same name and
-    member/frequency lists as its DMRZone.CSV entry. The remaining columns are fixed defaults
-    taken verbatim from a real export - see SCAN_LIST_ROW_DEFAULTS."""
+    order, with that zone's channels as the scan list's members - same name and (before
+    _deduplicate_scan_list_overlaps() below) member/frequency lists as its DMRZone.CSV
+    entry. The remaining columns are fixed defaults taken verbatim from a real export - see
+    SCAN_LIST_ROW_DEFAULTS."""
+    scan_zones = [zone for zone in codeplug.zones if zone.scan_list]
+    member_lists = _deduplicate_scan_list_overlaps(scan_zones)
+
     rows = []
-    for zone in codeplug.zones:
-        if not zone.scan_list:
-            continue
+    for zone, members in zip(scan_zones, member_lists):
         row = dict(SCAN_LIST_ROW_DEFAULTS)
         row["Scan List Name"] = zone.name
-        row["Scan Channel Member"] = "|".join(channel.name for channel in zone.channels)
+        row["Scan Channel Member"] = "|".join(channel.name for channel in members)
         row["Scan Channel Member RX Frequency"] = "|".join(
-            f"{channel.repeater.rx_frequency:.5f}" for channel in zone.channels
+            f"{channel.repeater.rx_frequency:.5f}" for channel in members
         )
         row["Scan Channel Member TX Frequency"] = "|".join(
-            f"{channel.repeater.tx_frequency:.5f}" for channel in zone.channels
+            f"{channel.repeater.tx_frequency:.5f}" for channel in members
         )
         rows.append(row)
     for index, row in enumerate(rows, start=1):
         row["No."] = str(index)
     return rows
+
+
+def _deduplicate_scan_list_overlaps(zones: list[GeneratedZone]) -> list[list[GeneratedChannel]]:
+    """Two geo_zones can legitimately share a repeater's channel - a channel belonging to
+    more than one zone is normal (see codeplug.py's own module docstring) - but the same
+    overlap in ScanList.CSV just means AnyTone scans the same frequency twice for no
+    benefit. A channel present in more than one scan_list=True zone is kept only in
+    whichever of those zones has the fewest members overall (a tie keeps the first zone
+    encountered, in `zones`' own order) and dropped from every other - only for this
+    ScanList.CSV output, never touching the zones' own DMRZone.CSV membership (zone.channels
+    itself is left untouched)."""
+    original_sizes = {id(zone): len(zone.channels) for zone in zones}
+    owner_zone_id: dict[int, int] = {}
+    for zone in zones:
+        for channel in zone.channels:
+            current_owner = owner_zone_id.get(id(channel))
+            if current_owner is None or original_sizes[id(zone)] < original_sizes[current_owner]:
+                owner_zone_id[id(channel)] = id(zone)
+
+    return [[channel for channel in zone.channels if owner_zone_id[id(channel)] == id(zone)] for zone in zones]
 
 
 def build_roaming_channel_rows(codeplug: Codeplug) -> list[dict[str, str]]:
