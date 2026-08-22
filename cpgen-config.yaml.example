@@ -36,6 +36,13 @@ repeaterbook:
 radioid:
   api_token: ""
 
+# Only needed if any "geo_zones" "points" entry below is given as a place-name string
+# rather than a literal [latitude, longitude] pair - see "zones:" below. Get a key (with
+# the Geocoding API enabled for the project) at
+# https://console.cloud.google.com/google/maps-apis/credentials
+google_maps:
+  api_key: ""
+
 # AnyTone-specific generation settings (see anytone.py and cpgen.py). Shared
 # defaults for every "manufacturer: Anytone" codeplug below - any field here
 # can be overridden per codeplug. Does NOT cover APRS/identity settings
@@ -83,9 +90,14 @@ opengd77: {}
 #                "waypoints" - one hull per consecutive pair of points (a capsule along
 #                each leg of a route), unioned - a repeater matched by any leg is included
 #     radius_km: circle radius around each point, in kilometers
-#     points:    list of [latitude, longitude] pairs, WGS84 degrees. A single point is
-#                always just its own circle, regardless of mode; "waypoints" needs >= 2 to
-#                actually draw a leg between them.
+#     points:    list of [latitude, longitude] pairs, WGS84 degrees - or plain place-name
+#                strings (e.g. "Bayreuth, Germany"), resolved to coordinates via the Google
+#                Maps Geocoding API (see "google_maps:" above; needs an API key set there)
+#                and cached like any other API response. The two forms can be mixed freely
+#                within one "points" list. A name Google Maps has no match for is dropped
+#                with a warning, not fatal. A single point is always just its own circle,
+#                regardless of mode; "waypoints" needs >= 2 points to actually draw a leg
+#                between them.
 #     scan_list: optional, default false (Anytone only, for now) - also generate a device
 #                scan list (ScanList.CSV) from this zone's channels, alongside its normal
 #                zone entry. Country/prefix and hotspot_zones zones never get one.
@@ -269,9 +281,9 @@ codeplugs:
           scan_list: true  # also build a "+Muc-FL Route" scan list from these channels
           roaming_zone: true  # also build a "+Muc-FL Route" RoamingZone.CSV entry for its BrandMeister repeaters
           points:
-            - [48.1351, 11.5820]  # Munich
-            - [47.6779, 10.1483]  # Fuessen
-            - [47.1410, 9.5209]   # Vaduz, Liechtenstein
+            - [48.1351, 11.5820]     # Munich
+            - "Fuessen, Germany"     # resolved via the Google Maps Geocoding API - see google_maps: above
+            - [47.1410, 9.5209]      # Vaduz, Liechtenstein
 
   # A codeplug built for a different OM's radio - still uses the API
   # credentials configured above, but its own callsign/APRS settings. All of

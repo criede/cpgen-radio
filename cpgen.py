@@ -15,6 +15,7 @@ from pathlib import Path
 import anytone
 import brandmeister
 import config
+import google_maps
 import opengd77
 import radioid
 import repeaters
@@ -152,6 +153,39 @@ def _resolve_default_talkgroup(
     return talkgroup_id, f"{talkgroup_id}/{name}"
 
 
+def _resolve_geo_zones(geo_zones: list, google_maps_client: "google_maps.GoogleMaps", label: str) -> list:
+    """Resolve any plain place-name string in a "geo_zones" entry's "points" list into a
+    [latitude, longitude] pair via the Google Maps Geocoding API (cached - see
+    google_maps.GoogleMaps.geocode()); a point already given as a [lat, lon] pair is left
+    as-is. A name Google Maps has no match for is dropped with a warning, not fatal - the
+    resulting entry might then have too few points for its own "mode" ("waypoints" needs
+    >= 2), which Codeplug.generate_zones() itself already validates.
+
+    Returns a new list (entries and their "points" are copied, not mutated in place), so the
+    same raw config entries can be resolved again for another codeplug without carrying over
+    a previous resolution."""
+    resolved = []
+    for entry in geo_zones:
+        entry = dict(entry)
+        resolved_points = []
+        for point in entry.get("points") or []:
+            if isinstance(point, str):
+                coordinates = google_maps_client.geocode(point)
+                if coordinates is None:
+                    print(
+                        f"[{label}] could not geocode {point!r} for geo_zones entry "
+                        f"{entry.get('name')!r}, skipping that point.",
+                        file=sys.stderr,
+                    )
+                    continue
+                resolved_points.append(list(coordinates))
+            else:
+                resolved_points.append(point)
+        entry["points"] = resolved_points
+        resolved.append(entry)
+    return resolved
+
+
 def main() -> int:
     cpgen_config = config.CpgenConfig.load()
     codeplugs = cpgen_config.codeplugs()
@@ -168,6 +202,7 @@ def main() -> int:
 
     brandmeister_client = brandmeister.Brandmeister(brandmeister_config)
     talkgroup_catalog = brandmeister_client.get_talkgroups()
+    google_maps_client = google_maps.GoogleMaps(cpgen_config.google_maps_config())
 
     exit_code = 0
     for index, (output, backend_config, codeplug) in enumerate(codeplugs, start=1):
@@ -222,6 +257,11 @@ def main() -> int:
             if hotspot_callsigns
             else []
         )
+
+        if codeplug.zone_filters.get("geo_zones"):
+            codeplug.zone_filters["geo_zones"] = _resolve_geo_zones(
+                codeplug.zone_filters["geo_zones"], google_maps_client, label
+            )
 
         radioid_client = radioid.Radioid(radioid_config)
         codeplug.available_dmr_ids = radioid_client.get_dmr_ids(codeplug.callsign)
