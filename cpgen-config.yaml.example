@@ -37,13 +37,18 @@ radioid:
   api_token: ""
 
 # AnyTone-specific generation settings (see anytone.py and cpgen.py). Shared
-# defaults for every codeplug listed under "codeplugs:" below - any field
-# here can be overridden per codeplug. Does NOT cover APRS/identity settings
+# defaults for every "manufacturer: Anytone" codeplug below - any field here
+# can be overridden per codeplug. Does NOT cover APRS/identity settings
 # (callsign, device_id, aprs_ssid, aprs_symbol_table, aprs_symbol_code,
 # aprs_talkgroups) - those live on the device-agnostic Codeplug and must be
 # set per codeplug entry below, since they're specific to the operator/device
 # a codeplug is built for and have no sensible shared default.
 anytone: {}
+
+# OpenGD77-firmware-specific generation settings (see opengd77.py and cpgen.py).
+# Shared defaults for every "manufacturer: OpenGD77" codeplug below, same
+# override rules as "anytone:" above. Only Channels.csv is generated so far.
+opengd77: {}
 
 # One entry per codeplug cpgen.py should build. A codeplug's name is always
 # "<callsign>-<device_id>" (e.g. "DB9CR-HT1") - both are required per entry
@@ -54,19 +59,24 @@ anytone: {}
 #
 # "callsign", "device_id", "manufacturer", "aprs_ssid", "aprs_symbol_table",
 # "aprs_symbol_code" and "aprs_talkgroups" become the Codeplug - set them
-# per entry, there is no shared default. "manufacturer" selects which builder
-# generates this codeplug; only "Anytone" is implemented so far, and it's
-# also the default if omitted. aprs_talkgroups maps a network name
+# per entry, there is no shared default. "manufacturer" selects both which
+# builder generates this codeplug and which settings block below its other
+# fields layer onto ("Anytone" -> "anytone:", "OpenGD77" -> "opengd77:");
+# it defaults to "Anytone" if omitted. aprs_talkgroups maps a network name
 # (as repeaters.py assigns - BrandMeister, DMR+, ...) to the DMR talkgroup
 # used for digital APRS/GPS beaconing on that network; a network with no
 # entry (or value 0) falls back to analog APRS on 2m 144.8 MHz. Defaults
 # below for aprs_ssid/aprs_symbol_table/aprs_symbol_code match a real AnyTone
 # CPS export's APRS.CSV (SSID -7 = HT/handheld per APRS SSID convention;
-# "/[" = the "person" symbol).
+# "/[" = the "person" symbol). OpenGD77 codeplugs ignore aprs_talkgroups for
+# now, since only Channels.csv is generated so far.
 #
-# Every other field overrides the "anytone:" defaults above (model must be
-# one of anytone.ANYTONE_MODELS, countries lists which country repeater
-# lists to include).
+# Every other field overrides the manufacturer's settings block above:
+# - Anytone: model must be one of anytone.ANYTONE_MODELS.
+# - OpenGD77: model must be one of opengd77.OPENGD77_MODELS.
+#   include_gps_columns (default false) opts into the "APRS"/"Latitude"/
+#   "Longitude" columns some newer CPS builds expect - see opengd77.py.
+# countries (both) lists which country repeater lists to include.
 codeplugs:
   - callsign: DB9CR
     device_id: HT1
@@ -106,3 +116,12 @@ codeplugs:
     aprs_symbol_code: "["
     aprs_talkgroups:
       BrandMeister: 23299
+
+  # An OpenGD77-firmware codeplug - only Channels.csv is generated so far.
+  - callsign: DB9CR
+    device_id: RT3S
+    manufacturer: OpenGD77
+    model: RT3S-GPS
+    countries:
+      - Germany
+    include_gps_columns: true  # RT3S-GPS: include the APRS/Latitude/Longitude columns

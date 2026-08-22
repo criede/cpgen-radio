@@ -8,16 +8,19 @@ from pathlib import Path
 
 import anytone
 import config
+import opengd77
 import repeaters
 
-# Maps Codeplug.manufacturer to the builder class that generates it. Only "Anytone" is
-# implemented today; a future vendor registers its builder class here.
-BUILDERS = {"Anytone": anytone.Anytone}
+# Maps Codeplug.manufacturer to the builder class that generates it.
+BUILDERS = {"Anytone": anytone.Anytone, "OpenGD77": opengd77.OpenGD77}
+
+# Errors any builder can raise while resolving its config (unknown model/callsign/device_id).
+BUILDER_ERRORS = (anytone.AnytoneError, opengd77.OpenGD77Error)
 
 
 def main() -> int:
     cpgen_config = config.CpgenConfig.load()
-    codeplugs = cpgen_config.anytone_codeplugs()
+    codeplugs = cpgen_config.codeplugs()
     if not codeplugs:
         print(
             "No codeplugs configured. Add an 'anytone:' or 'codeplugs:' section to cpgen-config.yaml.",
@@ -46,7 +49,7 @@ def main() -> int:
             backend_config.resolved_model()
             backend_config.resolved_callsign()
             backend_config.resolved_device_id()
-        except anytone.AnytoneError as exc:
+        except BUILDER_ERRORS as exc:
             print(f"[codeplug {index}] {exc}", file=sys.stderr)
             exit_code = 1
             continue
