@@ -20,7 +20,10 @@ the whole point set); "waypoints" mode takes a separate hull per consecutive pai
 points (a "capsule" along each leg of a route) and includes a repeater matched by any leg.
 These geo-zones are added alongside the country/prefix zones, not instead of them, so a
 repeater's channel can end up listed in more than one zone - which is normal for a real
-codeplug (the channel itself is still only generated once).
+codeplug (the channel itself is still only generated once). A geo-zone entry's optional
+"scan_list" flag (default false) additionally marks it for a device scan list built from
+the same channels (e.g. AnyTone's ScanList.CSV - see anytone.build_scan_list_rows()) -
+country/prefix and hotspot zones never get one.
 
 "hotspot_zones" defines explicit zones by callsign rather than geography or country: each
 entry is a HotspotZoneSpec (name, callsigns) matching Repeaters flagged is_hotspot=True -
@@ -97,6 +100,10 @@ class GeneratedZone:
 
     name: str
     channels: list[GeneratedChannel]
+    # True if this zone should also become a device scan list (e.g. AnyTone's ScanList.CSV -
+    # see anytone.build_scan_list_rows()) alongside its normal zone entry. Only ever set for
+    # geo-zones (via GeoZoneSpec.scan_list below) - country/prefix and hotspot zones never are.
+    scan_list: bool = False
 
 
 @dataclass
@@ -107,6 +114,7 @@ class GeoZoneSpec:
     mode: str  # "waypoints" or "area"
     radius_km: float
     points: list[tuple[float, float]]  # (latitude, longitude), WGS84 degrees
+    scan_list: bool = False  # also generate a device scan list for this zone's channels
 
 
 @dataclass
@@ -486,6 +494,7 @@ def _parse_geo_zone(entry: dict[str, Any]) -> GeoZoneSpec:
         mode = str(entry["mode"])
         radius_km = float(entry["radius_km"])
         points = [(float(point[0]), float(point[1])) for point in entry["points"]]
+        scan_list = bool(entry.get("scan_list", False))
     except (KeyError, TypeError, ValueError, IndexError) as exc:
         raise CodeplugError(f"Invalid geo_zones entry {entry!r}: {exc}") from exc
     if mode not in ("waypoints", "area"):
@@ -494,7 +503,7 @@ def _parse_geo_zone(entry: dict[str, Any]) -> GeoZoneSpec:
         raise CodeplugError(f"geo_zones entry {name!r} needs at least one point.")
     if mode == "waypoints" and len(points) < 2:
         raise CodeplugError(f"geo_zones entry {name!r} with mode 'waypoints' needs at least two points.")
-    return GeoZoneSpec(name=name, mode=mode, radius_km=radius_km, points=points)
+    return GeoZoneSpec(name=name, mode=mode, radius_km=radius_km, points=points, scan_list=scan_list)
 
 
 def _local_xy(lat: float, lon: float, origin_lat: float, origin_lon: float) -> tuple[float, float]:
@@ -596,7 +605,7 @@ def _build_geo_zones(
         name = sanitize_channel_name(
             GEO_ZONE_NAME_MARKER + spec.name, model.channel_name_allowed_chars, model.channel_name_max_length
         )
-        zones.append(GeneratedZone(name=name, channels=zone_channels))
+        zones.append(GeneratedZone(name=name, channels=zone_channels, scan_list=spec.scan_list))
     return zones
 
 

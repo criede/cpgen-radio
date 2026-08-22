@@ -1,5 +1,6 @@
-"""Builds an AnyTone codeplug (Channel.CSV + Zone.CSV + APRS.CSV) from a Repeater list,
-packaged as a ZIP with an Import-From-File-List manifest.
+"""Builds an AnyTone codeplug (Channel.CSV + Zone.CSV + ScanList.CSV + RadioID.CSV +
+TalkGroups.CSV + APRS.CSV) from a Repeater list, packaged as a ZIP with an
+Import-From-File-List manifest.
 
 Channel.CSV/APRS.CSV column layouts and default values are taken verbatim from a real
 AnyTone CPS "Export All" (AT-D890UV) so the output re-imports cleanly via Tools -> Import
@@ -16,6 +17,9 @@ taken from two independent, actively-used community codeplug generators
 and are both built specifically to produce AnyTone-CPS-importable files. Both distinguish
 an older AT-D868UV format (5 columns, no per-member frequency lists) from the D878UV/
 D578UV/D890UV format (11 columns, with them) - see AnytoneModel.zone_frequency_columns.
+
+ScanList.CSV is only generated for geo_zones marked "scan_list" (see
+GeoZoneSpec/build_scan_list_rows()) - country/prefix and hotspot zones never get one.
 """
 
 from __future__ import annotations
@@ -138,6 +142,32 @@ RADIO_ID_CSV_HEADER = ["No.", "Radio ID", "Name"]
 # cps-import-builder's own (independently-verified) anytone_write_talk_groups_export()
 # uses. See build_talkgroup_rows() for what fills each row.
 TALKGROUPS_CSV_HEADER = ["No.", "Radio ID", "Name", "Call Type", "Call Alert"]
+
+# Confirmed from a real user-provided ScanList.CSV export. See build_scan_list_rows() for
+# what fills each row; SCAN_LIST_ROW_DEFAULTS below are the fixed values that same real
+# export used for every row's non-member columns.
+SCANLIST_CSV_HEADER = [
+    "No.", "Scan List Name", "Scan Channel Member", "Scan Channel Member RX Frequency",
+    "Scan Channel Member TX Frequency", "Scan Mode", "Priority Channel Select", "Priority Channel 1",
+    "Priority Channel 1 RX Frequency", "Priority Channel 1 TX Frequency", "Priority Channel 2",
+    "Priority Channel 2 RX Frequency", "Priority Channel 2 TX Frequency", "Revert Channel",
+    "Look Back Time A[s]", "Look Back Time B[s]", "Dropout Delay Time[s]", "Dwell Time[s]",
+]
+SCAN_LIST_ROW_DEFAULTS = {
+    "Scan Mode": "Off",
+    "Priority Channel Select": "Off",
+    "Priority Channel 1": "Off",
+    "Priority Channel 1 RX Frequency": "",
+    "Priority Channel 1 TX Frequency": "",
+    "Priority Channel 2": "Off",
+    "Priority Channel 2 RX Frequency": "",
+    "Priority Channel 2 TX Frequency": "",
+    "Revert Channel": "Selected",
+    "Look Back Time A[s]": "2.1",
+    "Look Back Time B[s]": "3.0",
+    "Dropout Delay Time[s]": "5.0",
+    "Dwell Time[s]": "5.0",
+}
 
 APRS_TOCALL = "APAT81"  # AnyTone's registered APRS destination callsign, verified from a real export
 
@@ -298,6 +328,31 @@ def build_talkgroup_rows(codeplug: Codeplug) -> list[dict[str, str]]:
     return rows
 
 
+def build_scan_list_rows(codeplug: Codeplug) -> list[dict[str, str]]:
+    """Build ScanList.CSV rows: one per zone flagged scan_list=True (geo_zones' own
+    "scan_list" option - see GeoZoneSpec/Codeplug.generate_zones()), in codeplug.zones'
+    order, with that zone's channels as the scan list's members - same name and
+    member/frequency lists as its Zone.CSV entry. The remaining columns are fixed defaults
+    taken verbatim from a real export - see SCAN_LIST_ROW_DEFAULTS."""
+    rows = []
+    for zone in codeplug.zones:
+        if not zone.scan_list:
+            continue
+        row = dict(SCAN_LIST_ROW_DEFAULTS)
+        row["Scan List Name"] = zone.name
+        row["Scan Channel Member"] = "|".join(channel.name for channel in zone.channels)
+        row["Scan Channel Member RX Frequency"] = "|".join(
+            f"{channel.repeater.rx_frequency:.5f}" for channel in zone.channels
+        )
+        row["Scan Channel Member TX Frequency"] = "|".join(
+            f"{channel.repeater.tx_frequency:.5f}" for channel in zone.channels
+        )
+        rows.append(row)
+    for index, row in enumerate(rows, start=1):
+        row["No."] = str(index)
+    return rows
+
+
 # Verified from a real AnyTone Zone.CSV export: BrandMeister-network channels use the
 # short label "BM" instead of the full network name, which would otherwise get truncated
 # to fit the 16-character limit (e.g. "BRANDMEI"). No real data was available for any
@@ -356,6 +411,7 @@ class Anytone:
             "RadioID.CSV": _radio_ids_to_csv(radio_id_rows).encode("utf-8"),
             "TalkGroups.CSV": _talkgroups_to_csv(build_talkgroup_rows(codeplug)).encode("utf-8"),
             "Zone.CSV": _zones_to_csv(build_zone_rows(codeplug.zones, model), model).encode("utf-8"),
+            "ScanList.CSV": _scanlist_to_csv(build_scan_list_rows(codeplug)).encode("utf-8"),
             "APRS.CSV": _aprs_to_csv(build_aprs_row(channels, self.config, codeplug)).encode("utf-8"),
         }
         files["Anytone.LST"] = _build_lst(list(files.keys())).encode("utf-8")
@@ -550,6 +606,14 @@ def _radio_ids_to_csv(rows: list[dict[str, str]]) -> str:
 def _talkgroups_to_csv(rows: list[dict[str, str]]) -> str:
     output = io.StringIO()
     writer = csv.DictWriter(output, fieldnames=TALKGROUPS_CSV_HEADER, quoting=csv.QUOTE_ALL, lineterminator="\r\n")
+    writer.writeheader()
+    writer.writerows(rows)
+    return output.getvalue()
+
+
+def _scanlist_to_csv(rows: list[dict[str, str]]) -> str:
+    output = io.StringIO()
+    writer = csv.DictWriter(output, fieldnames=SCANLIST_CSV_HEADER, quoting=csv.QUOTE_ALL, lineterminator="\r\n")
     writer.writeheader()
     writer.writerows(rows)
     return output.getvalue()
