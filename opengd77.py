@@ -23,7 +23,7 @@ import io
 import warnings
 from dataclasses import dataclass, field
 
-from codeplug import Codeplug
+from codeplug import Codeplug, DEFAULT_NAME_CHARS, sanitize_channel_name
 from repeaters import Repeater
 
 
@@ -33,18 +33,31 @@ class OpenGD77Error(RuntimeError):
 
 @dataclass(frozen=True)
 class OpenGD77Model:
-    """One supported OpenGD77-firmware radio and its channel-list capacity."""
+    """One supported OpenGD77-firmware radio and its channel/zone-list capacity.
+
+    max_channels_per_zone (80) is directly verified: both the G4EML CSV-format PDF
+    ("Zones.csv" has one column per member, "Channel 1 - Channel 80") and the official
+    OpenGD77 User Guide ("the OpenGD77 CPS and codeplug format allows up to 80 channels
+    per Zone") state it explicitly. max_zones (68) comes from a community forum
+    discussion, not a primary doc read directly - treat it as a best-effort figure.
+    channel_name_max_length (16) is inferred from the firmware's 16-character display
+    width, not an explicitly documented Channels.csv field-length limit.
+    """
 
     name: str
-    max_channels: int  # OpenGD77 CPS channel numbers run 1-1023 regardless of model
+    max_channels: int = 1023  # OpenGD77 CPS channel numbers run 1-1023 regardless of model
+    max_zones: int = 68
+    max_channels_per_zone: int = 80
+    channel_name_max_length: int = 16
+    channel_name_allowed_chars: str = DEFAULT_NAME_CHARS
 
 
 OPENGD77_MODELS = {
     model.name: model
     for model in [
-        OpenGD77Model("RT3S", 1023),
-        OpenGD77Model("RT3S-GPS", 1023),
-        OpenGD77Model("GD77", 1023),
+        OpenGD77Model("RT3S"),
+        OpenGD77Model("RT3S-GPS"),
+        OpenGD77Model("GD77"),
     ]
 }
 
@@ -95,6 +108,17 @@ class OpenGD77Config:
         if not self.device_id:
             raise OpenGD77Error("This codeplug has no 'device_id'. Set one per codeplug entry, e.g. 'HT1'.")
         return self.device_id
+
+
+def channel_name(repeater: Repeater, mode: str, model: OpenGD77Model) -> str:
+    """Build a channel name encoding callsign, band, mode and network for one repeater/mode
+    pair, sanitized and truncated to `model`'s naming limits. Used by zonegen.ZoneGenerator;
+    the internal channel-list building in this module uses its own simpler `_channel_name`.
+    """
+    network = "+".join(sorted(repeater.networks))
+    parts = [repeater.callsign or "REPEATER", repeater.band, mode, network]
+    name = "-".join(part for part in parts if part)
+    return sanitize_channel_name(name, model.channel_name_allowed_chars, model.channel_name_max_length)
 
 
 def build_channels(repeaters: list[Repeater], config: OpenGD77Config) -> list[dict[str, str]]:

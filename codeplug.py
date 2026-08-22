@@ -6,6 +6,18 @@ import io
 import zipfile
 from dataclasses import dataclass, field
 
+# A conservative default character set for channel/zone names on these 16-character-LCD
+# DMR handhelds. Neither AnyTone's nor OpenGD77's docs specify their firmware's exact
+# character set, so this sticks to what's safe to display and round-trip through a CSV
+# import on either radio family, rather than claiming a verified vendor-specific set.
+DEFAULT_NAME_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -/_."
+
+
+def sanitize_channel_name(name: str, allowed_chars: str, max_length: int) -> str:
+    """Uppercase `name`, drop any character not in `allowed_chars`, and truncate to `max_length`."""
+    cleaned = "".join(char for char in name.upper() if char in allowed_chars)
+    return cleaned[:max_length]
+
 
 @dataclass
 class Codeplug:
