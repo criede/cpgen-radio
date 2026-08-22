@@ -21,6 +21,11 @@ points (a "capsule" along each leg of a route) and includes a repeater matched b
 These geo-zones are added alongside the country/prefix zones, not instead of them, so a
 repeater's channel can end up listed in more than one zone - which is normal for a real
 codeplug (the channel itself is still only generated once).
+
+codeplug.channels is sorted alphabetically by name. codeplug.zones lists every geo-zone
+(name prefixed "+", alphabetical among themselves) before every country/prefix zone (name
+prefixed "#", also alphabetical among themselves) - see GEO_ZONE_NAME_MARKER/
+COUNTRY_ZONE_NAME_MARKER.
 """
 
 from __future__ import annotations
@@ -39,7 +44,13 @@ from repeaters import NETWORK_MODES, Repeater
 # DMR handhelds. Neither AnyTone's nor OpenGD77's docs specify their firmware's exact
 # character set, so this sticks to what's safe to display and round-trip through a CSV
 # import on either radio family, rather than claiming a verified vendor-specific set.
-DEFAULT_NAME_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -/_."
+# "+" is a confirmed exception - a real AnyTone Zone.CSV export used it as a marker
+# prefix on special zone names (e.g. "+APRS"); "#" has no such confirmation but is
+# included on the same basis to mark auto-generated country zones (see _zone_name).
+DEFAULT_NAME_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -/_.+#"
+
+GEO_ZONE_NAME_MARKER = "+"  # prefix marking a geo-zone (see _build_geo_zones)
+COUNTRY_ZONE_NAME_MARKER = "#"  # prefix marking an auto-generated country/prefix zone (see _zone_name)
 
 _CALLSIGN_PREFIX_RE = re.compile(r"^[A-Z]+[0-9]?")
 _BAND_UNIT_RE = re.compile(r"(cm|m)$")
@@ -146,8 +157,15 @@ class Codeplug:
 
         filtered = _filter_repeaters(repeaters, countries, bands, modes, networks)
         channels = _build_channels(filtered, modes, name_builder, model)
-        zones = _build_zones(channels, split_zones_by, model)
-        zones.extend(_build_geo_zones(channels, geo_zones or [], model))
+        channels.sort(key=lambda c: c.name)
+
+        geo_zone_list = _build_geo_zones(channels, geo_zones or [], model)
+        geo_zone_list.sort(key=lambda z: z.name)
+        country_zone_list = _build_zones(channels, split_zones_by, model)
+        country_zone_list.sort(key=lambda z: z.name)
+        # Geo-zones (explicitly named by the caller) sort before the auto-generated
+        # country/prefix zones, each group alphabetical within itself.
+        zones = geo_zone_list + country_zone_list
         _dedupe_zone_names(zones, model)
         _check_limits(model, channels, zones)
 
@@ -304,7 +322,7 @@ def _zone_name(country: str, group_key: str, chunk: list[GeneratedChannel], mode
     first_prefix = _callsign_prefix(chunk[0].repeater.callsign)
     last_prefix = _callsign_prefix(chunk[-1].repeater.callsign)
     prefix_range = first_prefix if first_prefix == last_prefix else f"{first_prefix}-{last_prefix}"
-    name = " ".join(part for part in (country, group_key, prefix_range) if part)
+    name = COUNTRY_ZONE_NAME_MARKER + " ".join(part for part in (country, group_key, prefix_range) if part)
     # Zone names share the channel-name length/character limits - the docs give no separate figure.
     return sanitize_channel_name(name, model.channel_name_allowed_chars, model.channel_name_max_length)
 
@@ -428,6 +446,8 @@ def _build_geo_zones(
         if not zone_channels:
             warnings.warn(f"Geo-zone {spec.name!r} matched no repeaters.")
             continue
-        name = sanitize_channel_name(spec.name, model.channel_name_allowed_chars, model.channel_name_max_length)
+        name = sanitize_channel_name(
+            GEO_ZONE_NAME_MARKER + spec.name, model.channel_name_allowed_chars, model.channel_name_max_length
+        )
         zones.append(GeneratedZone(name=name, channels=zone_channels))
     return zones
