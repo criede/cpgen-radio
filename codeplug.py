@@ -113,6 +113,12 @@ class GeneratedChannel:
     # transmit-prohibited in the generated CSV (AnyTone's "PTT Prohibit"/OpenGD77's
     # "Rx Only"), since these aren't amateur-radio allocations.
     listen_only: bool = False
+    # True for a 25kHz-wide analog channel (see _build_ov_channels() - German OV round-table
+    # frequencies are conventionally run wide, unlike the 12.5kHz default used everywhere
+    # else); the manufacturer module turns that into AnyTone's "Band Width"/OpenGD77's
+    # "Bandwidth (kHz)" being set to 25 instead of the narrow default. Ignored for digital
+    # channels, which don't have a Band Width column to begin with.
+    wide_band: bool = False
 
 
 @dataclass
@@ -976,5 +982,5 @@ def _build_ov_channels(ov_channels: list[ov_frequenzen.OvChannelSpec], model) ->
         )
         label = ov_frequenzen.channel_label(entry.dok, entry.ortsverband)
         name = sanitize_channel_name(label, model.channel_name_allowed_chars, model.channel_name_max_length)
-        channels.append(GeneratedChannel(name=name, repeater=repeater, mode="FM"))
+        channels.append(GeneratedChannel(name=name, repeater=repeater, mode="FM", wide_band=True))
     return channels

@@ -180,7 +180,7 @@ def _analog_channel(generated: GeneratedChannel, config: OpenGD77Config) -> dict
         "Channel Type": "Analogue",
         "Rx Frequency": f"{repeater.rx_frequency:.5f}",
         "Tx Frequency": f"{repeater.tx_frequency:.5f}",
-        "Bandwidth (kHz)": "12.5",
+        "Bandwidth (kHz)": "25" if generated.wide_band else "12.5",
         "Colour Code": "",
         "Timeslot": "",
         "Contact": "",

@@ -628,6 +628,8 @@ def _analog_channel(generated: GeneratedChannel, config: AnytoneConfig, radio_id
     channel["CTCSS/DCS Decode"] = _ctcss(repeater.ctcss_downlink)
     channel["CTCSS/DCS Encode"] = _ctcss(repeater.ctcss_uplink)
     channel["Squelch Mode"] = "CTCSS/DCS" if repeater.ctcss_uplink or repeater.ctcss_downlink else "Carrier"
+    if generated.wide_band:
+        channel["Band Width"] = "25K"
     if generated.listen_only:
         channel["PTT Prohibit"] = "On"
     return channel
