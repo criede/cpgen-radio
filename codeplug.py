@@ -543,8 +543,9 @@ def _parse_geo_zone(entry: dict[str, Any]) -> GeoZoneSpec:
         raise CodeplugError(f"geo_zones entry {name!r} has mode {mode!r}; use 'waypoints' or 'area'.")
     if not points:
         raise CodeplugError(f"geo_zones entry {name!r} needs at least one point.")
-    if mode == "waypoints" and len(points) < 2:
-        raise CodeplugError(f"geo_zones entry {name!r} with mode 'waypoints' needs at least two points.")
+    # A single point is always just its own circle, regardless of mode - see
+    # _repeaters_in_geo_zone() - so "waypoints" only actually needs >= 2 points once
+    # there's more than one to draw a leg between.
     return GeoZoneSpec(
         name=name, mode=mode, radius_km=radius_km, points=points, scan_list=scan_list, roaming_zone=roaming_zone
     )
@@ -606,7 +607,9 @@ def _repeaters_in_geo_zone(repeaters: list[Repeater], spec: GeoZoneSpec) -> list
     origin_lat = sum(lat for lat, _ in spec.points) / len(spec.points)
     origin_lon = sum(lon for _, lon in spec.points) / len(spec.points)
 
-    if spec.mode == "area":
+    # A single point is just its own circle regardless of mode - "waypoints" needs a pair
+    # of points to draw a leg between, which doesn't apply with only one.
+    if spec.mode == "area" or len(spec.points) == 1:
         boundary = [
             xy for lat, lon in spec.points for xy in _circle_xy(lat, lon, spec.radius_km, origin_lat, origin_lon)
         ]

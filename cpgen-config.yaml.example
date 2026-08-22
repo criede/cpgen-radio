@@ -74,7 +74,9 @@ opengd77: {}
 #                "waypoints" - one hull per consecutive pair of points (a capsule along
 #                each leg of a route), unioned - a repeater matched by any leg is included
 #     radius_km: circle radius around each point, in kilometers
-#     points:    list of [latitude, longitude] pairs, WGS84 degrees ("waypoints" needs >= 2)
+#     points:    list of [latitude, longitude] pairs, WGS84 degrees. A single point is
+#                always just its own circle, regardless of mode; "waypoints" needs >= 2 to
+#                actually draw a leg between them.
 #     scan_list: optional, default false (Anytone only, for now) - also generate a device
 #                scan list (ScanList.CSV) from this zone's channels, alongside its normal
 #                zone entry. Country/prefix and hotspot_zones zones never get one.
