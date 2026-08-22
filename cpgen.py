@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Generate every codeplug defined in cpgen-config.yaml."""
+"""Generate every codeplug defined in cpgen-config.yaml.
+
+For each codeplug (named "<callsign>-<device_id>", e.g. "DB9CR-HT1"), its individual
+CSV/LST files are written unzipped into a same-named subdirectory of the current working
+directory, and also packaged as a same-named ".zip" (or the codeplug entry's own "output"
+path, if set) directly in the current working directory.
+"""
 
 from __future__ import annotations
 
@@ -180,10 +186,19 @@ def main() -> int:
             continue
 
         codeplug = builder_cls(backend_config).build_codeplug(codeplug)
+
+        files_dir = Path(codeplug.name)
+        files_dir.mkdir(parents=True, exist_ok=True)
+        for filename, content in codeplug.files.items():
+            (files_dir / filename).write_bytes(content)
+
         zip_bytes = codeplug.to_zip_bytes()
         output_path = Path(output or f"{codeplug.name}.zip")
         output_path.write_bytes(zip_bytes)
-        print(f"[{codeplug.name}] {len(country_repeaters)} repeaters -> {output_path} ({len(zip_bytes)} bytes)")
+        print(
+            f"[{codeplug.name}] {len(country_repeaters)} repeaters -> {files_dir}/ "
+            f"({len(codeplug.files)} files), {output_path} ({len(zip_bytes)} bytes)"
+        )
 
     return exit_code
 
