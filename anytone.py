@@ -67,6 +67,10 @@ class AnytoneModel:
     (64) - the most members a single RoamingZone.CSV entry can hold - see build_roaming_zone_rows().
     modes: this whole family is an analog-FM/DMR radio - it has no C4FM, D-Star, NXDN,
     P25, M17 or TETRA hardware, so those modes are never supported regardless of model.
+    bands: this whole family is a 2m/70cm dual-bander - no 23cm/33cm/6m/4m/1.25m hardware,
+    so a repeater on any other band is dropped before it ever becomes a channel (see
+    codeplug._build_channels()) - a real CPS import rejected a codeplug containing 23cm
+    channels outright.
     zone_frequency_columns: False for the older AT-D868UV DMRZone.CSV layout (no per-member
     RX/TX frequency lists); True for the D878UV/D578UV/D890UV layout that has them - see
     the module docstring.
@@ -80,6 +84,7 @@ class AnytoneModel:
     channel_name_max_length: int = 16
     channel_name_allowed_chars: str = DEFAULT_NAME_CHARS
     modes: tuple[str, ...] = ("FM", "DMR")
+    bands: tuple[str, ...] = ("2m", "70cm")
     zone_frequency_columns: bool = True
     max_roaming_channels: int = 64
     max_roaming_channels_per_zone: int = 64

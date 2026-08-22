@@ -56,7 +56,10 @@ opengd77: {}
 # per codeplug via that entry's own "zones:" block below (deep-merged onto this one -
 # same override pattern as "anytone:"/"opengd77:").
 #   countries: only include repeaters in these countries (default: all fetched)
-#   bands:     only include repeaters on these bands, e.g. ["2m", "70cm"]
+#   bands:     only include repeaters on these bands, e.g. ["2m", "70cm"]. On top of this
+#              optional filter, a band the device's own RF hardware doesn't cover at all
+#              (e.g. 23cm on a 2m/70cm-only handheld - see AnytoneModel.bands/
+#              OpenGD77Model.bands) is always excluded, whether or not "bands:" is set.
 #   modes:     only include these modes, e.g. ["FM", "DMR"]
 #   networks:  only include repeaters linked to these networks, e.g. ["BrandMeister"]
 #   split_zones_by: null (default), "mode" or "network" - split each country's zones

@@ -368,11 +368,18 @@ def _build_channels(
     since generating e.g. a C4FM channel for an FM/DMR-only radio is never useful. A network
     whose real hardware requirement the device lacks (repeaters.NETWORK_REQUIRES_MODE - e.g.
     WIRES-X needs C4FM even though it's tagged onto the "FM" channel) is excluded the same
-    way, falling back to a plain, unlabeled channel for that mode instead."""
+    way, falling back to a plain, unlabeled channel for that mode instead. A repeater whose
+    band the device's own RF hardware doesn't cover at all (model.bands, e.g. a 2m/70cm-only
+    handheld and a 23cm repeater) is skipped entirely, regardless of any mode/network filter
+    - a frequency outside the device's actual RF range isn't just unhelpful like an
+    unsupported mode, it can make a real CPS reject the whole import."""
     device_modes = set(model.modes)
     allowed_modes = (set(modes_filter) & device_modes) if modes_filter else device_modes
+    device_bands = set(getattr(model, "bands", ())) or None
     channels = []
     for repeater in repeaters:
+        if device_bands and repeater.band not in device_bands:
+            continue
         for mode in sorted(repeater.modes):
             if mode not in allowed_modes:
                 continue

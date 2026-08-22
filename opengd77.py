@@ -47,6 +47,9 @@ class OpenGD77Model:
     width, not an explicitly documented Channels.csv field-length limit.
     modes: the GD-77/RT3S hardware this firmware targets is an analog-FM/DMR radio - no
     C4FM, D-Star, NXDN, P25, M17 or TETRA support, so those modes are never generated.
+    bands: the GD-77/RT3S family is a 2m/70cm dual-bander - no 23cm/33cm/6m/4m/1.25m
+    hardware, so a repeater on any other band is dropped before it ever becomes a channel
+    (see codeplug._build_channels()).
     """
 
     name: str
@@ -56,6 +59,7 @@ class OpenGD77Model:
     channel_name_max_length: int = 16
     channel_name_allowed_chars: str = DEFAULT_NAME_CHARS
     modes: tuple[str, ...] = ("FM", "DMR")
+    bands: tuple[str, ...] = ("2m", "70cm")
 
 
 OPENGD77_MODELS = {
