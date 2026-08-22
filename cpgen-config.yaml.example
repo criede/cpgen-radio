@@ -88,6 +88,24 @@ opengd77: {}
 #     DL1ABC-HT1/DB9CR-RT3S entries below, none of which override it.
 zones: {}
 
+# Global default list of DMR contacts added to every codeplug's TalkGroups.CSV
+# (Anytone only, for now) as "Private Call" entries, after all the Group Call
+# talkgroup entries gathered from that codeplug's own repeaters/hotspots.
+# Overridden (not merged) per codeplug via that entry's own "contacts:" list -
+# see the DB9CR-HT1 entry below.
+#
+# Each entry is either:
+#   - a plain callsign string, e.g. "DL1ABC" - looked up live against
+#     radioid.net's per-operator DMR-ID database. A callsign can have more
+#     than one registered ID; each becomes its own contact entry, with that
+#     ID appended to the name ("DL1ABC-1234567") whenever there's more than
+#     one, so they stay distinguishable. A callsign with no registered ID is
+#     skipped with a warning, not fatal.
+#   - a {"dmr_id", "name"} dict for a contact with no callsign lookup at all
+#     (a commercial/talkgroup-style private ID, or a reflector like an XLX
+#     module) - used exactly as given, e.g. {"dmr_id": 262997, "name": "*ECHO"}.
+contacts: []
+
 # One entry per codeplug cpgen.py should build. A codeplug's name is always
 # "<callsign>-<device_id>" (e.g. "DB9CR-HT1") - both are required per entry
 # and are NOT inherited from the top-level "callsign" above, since a codeplug
@@ -140,6 +158,12 @@ codeplugs:
       hotspot_zones:
         - name: "Friends"
           callsigns: ["DL1ABC", "DL2XYZ"]
+    # Overrides the global "contacts:" list above for this codeplug only - a
+    # couple of friends looked up by callsign, plus a fixed reflector ID.
+    contacts:
+      - DL1ABC
+      - DL2XYZ
+      - {dmr_id: 262997, name: "*ECHO"}
 
   - callsign: DB9CR
     device_id: Mobile

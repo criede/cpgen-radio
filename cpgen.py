@@ -20,6 +20,48 @@ BUILDERS = {"Anytone": anytone.Anytone, "OpenGD77": opengd77.OpenGD77}
 BUILDER_ERRORS = (anytone.AnytoneError, opengd77.OpenGD77Error)
 
 
+def _resolve_contacts(entries, radioid_client: "radioid.Radioid", label: str) -> list[tuple[str, int]]:
+    """Resolve raw "contacts:" entries (plain callsign strings, or {"dmr_id"/"callsign",
+    "name"} dicts) into (name, dmr_id) pairs, in order. An entry that can't be resolved
+    (unknown callsign, missing required key) is skipped with a warning, not fatal.
+
+    A callsign-based entry (no explicit "dmr_id") expands to one pair per DMR ID
+    radioid.net has registered for it - a callsign can have more than one. With more
+    than one ID, each pair's name gets that ID appended for disambiguation (e.g.
+    "DB9CR-2621823"), same as RadioID.CSV's own multi-ID naming in anytone.py; with
+    exactly one ID the plain name is kept as-is."""
+    resolved = []
+    for entry in entries:
+        if isinstance(entry, str):
+            callsign, explicit_name, explicit_id = entry, None, None
+        elif isinstance(entry, dict):
+            callsign = entry.get("callsign")
+            explicit_name = entry.get("name")
+            explicit_id = entry.get("dmr_id")
+        else:
+            print(f"[{label}] invalid contacts entry {entry!r}, skipping.", file=sys.stderr)
+            continue
+
+        if explicit_id is not None:
+            if not explicit_name:
+                print(f"[{label}] contacts entry {entry!r} has 'dmr_id' but no 'name', skipping.", file=sys.stderr)
+                continue
+            resolved.append((str(explicit_name), int(explicit_id)))
+            continue
+
+        if not callsign:
+            print(f"[{label}] invalid contacts entry {entry!r}, skipping.", file=sys.stderr)
+            continue
+        ids = radioid_client.get_dmr_ids(callsign)
+        if not ids:
+            print(f"[{label}] no DMR ID found for contact callsign {callsign!r}, skipping.", file=sys.stderr)
+            continue
+        base_name = explicit_name or callsign.strip().upper()
+        multiple = len(ids) > 1
+        resolved.extend((f"{base_name}-{dmr_id}" if multiple else base_name, dmr_id) for dmr_id in ids)
+    return resolved
+
+
 def main() -> int:
     cpgen_config = config.CpgenConfig.load()
     codeplugs = cpgen_config.codeplugs()
@@ -83,7 +125,9 @@ def main() -> int:
             else []
         )
 
-        codeplug.available_dmr_ids = radioid.Radioid(radioid_config).get_dmr_ids(codeplug.callsign)
+        radioid_client = radioid.Radioid(radioid_config)
+        codeplug.available_dmr_ids = radioid_client.get_dmr_ids(codeplug.callsign)
+        codeplug.resolved_contacts = _resolve_contacts(codeplug.contacts, radioid_client, label)
 
         try:
             codeplug.generate_zones(model, country_repeaters + hotspot_repeaters, **codeplug.zone_filters)

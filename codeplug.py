@@ -136,6 +136,15 @@ class Codeplug:
     # Every DMR ID radioid.net's user database has for `callsign` - populated by cpgen.py
     # via radioid.Radioid.get_dmr_ids(), same lifecycle as channels/zones below.
     available_dmr_ids: list[int] = field(default_factory=list)
+    # Raw "contacts:" config entries to add as Private Call contacts (e.g. AnyTone's
+    # TalkGroups.CSV): each is either a plain callsign string (resolved against
+    # radioid.net) or a {"dmr_id": ..., "name": ...} / {"callsign": ..., "name": ...} dict
+    # for an explicit ID or a custom display name. Resolved from the global "contacts:"
+    # config list, or this codeplug's own "contacts:" override if it has one.
+    contacts: list[Any] = field(default_factory=list)
+    # (name, dmr_id) pairs resolved from `contacts` - populated by cpgen.py, same lifecycle
+    # as available_dmr_ids above.
+    resolved_contacts: list[tuple[str, int]] = field(default_factory=list)
     # Zone-generation filter/grouping options (countries/bands/modes/networks/split_zones_by -
     # see generate_zones()), resolved from the global "zones:" config block merged with this
     # codeplug's own "zones:" override.

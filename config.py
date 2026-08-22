@@ -36,6 +36,7 @@ class CpgenConfig:
     anytone_settings: dict[str, Any] = field(default_factory=dict)
     opengd77_settings: dict[str, Any] = field(default_factory=dict)
     zone_settings: dict[str, Any] = field(default_factory=dict)
+    contact_definitions: list[Any] = field(default_factory=list)
     codeplug_definitions: list[dict[str, Any]] = field(default_factory=list)
 
     @classmethod
@@ -62,6 +63,7 @@ class CpgenConfig:
             anytone_settings=dict(data.get("anytone") or {}),
             opengd77_settings=dict(data.get("opengd77") or {}),
             zone_settings=dict(data.get("zones") or {}),
+            contact_definitions=list(data.get("contacts") or []),
             codeplug_definitions=list(data.get("codeplugs") or []),
         )
 
@@ -146,6 +148,12 @@ class CpgenConfig:
         before generate_zones() is even called - see cpgen.py's main(). If neither the
         global nor this entry's own "zones:" sets "hotspot_zones", it defaults to a single
         "My Hotspots" entry for the codeplug's own callsign.
+
+        An entry's own "contacts:" list (if present) replaces the global "contacts:" list
+        (self.contact_definitions) entirely to become that Codeplug's `contacts` - same
+        replace-not-merge behavior as "geo_zones"/"hotspot_zones", since it's a list too.
+        Each entry is either a plain callsign string or a {"dmr_id"/"callsign", "name"}
+        dict - resolved into Codeplug.resolved_contacts by cpgen.py before generate_zones().
         """
         from codeplug import Codeplug
 
@@ -155,6 +163,7 @@ class CpgenConfig:
         for entry in definitions:
             raw = {key: value for key, value in entry.items() if key != "output"}
             zone_overrides = raw.pop("zones", None) or {}
+            contacts_override = raw.pop("contacts", None)
             codeplug_fields = {key: value for key, value in raw.items() if key in self._CODEPLUG_FIELDS}
             backend_overrides = {key: value for key, value in raw.items() if key not in self._CODEPLUG_FIELDS}
 
@@ -162,6 +171,9 @@ class CpgenConfig:
             codeplug_fields.setdefault("device_id", "")
             codeplug_fields.setdefault("manufacturer", "Anytone")
             codeplug_fields["zone_filters"] = _deep_merge(self.zone_settings, zone_overrides)
+            codeplug_fields["contacts"] = contacts_override if contacts_override is not None else list(
+                self.contact_definitions
+            )
             codeplug = Codeplug(**codeplug_fields)
             if not codeplug.zone_filters.get("hotspot_zones"):
                 # No "hotspot_zones:" configured (globally or for this entry) - default to

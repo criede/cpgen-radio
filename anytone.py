@@ -134,6 +134,11 @@ ZONE_CSV_HEADER_WITH_FREQ = [
 # row index - see build_radio_id_rows().
 RADIO_ID_CSV_HEADER = ["No.", "Radio ID", "Name"]
 
+# Confirmed from a real user-provided TalkGroups.CSV export - same header n7ekb/
+# cps-import-builder's own (independently-verified) anytone_write_talk_groups_export()
+# uses. See build_talkgroup_rows() for what fills each row.
+TALKGROUPS_CSV_HEADER = ["No.", "Radio ID", "Name", "Call Type", "Call Alert"]
+
 APRS_TOCALL = "APAT81"  # AnyTone's registered APRS destination callsign, verified from a real export
 
 # Full 176-column header as literally exported by AnyTone CPS. A real data row
@@ -273,6 +278,40 @@ def build_radio_id_rows(codeplug: Codeplug) -> tuple[list[dict[str, str]], str]:
     return rows, resolved_name
 
 
+def build_talkgroup_rows(codeplug: Codeplug) -> list[dict[str, str]]:
+    """Build TalkGroups.CSV rows: every unique BrandMeister talkgroup any repeater behind
+    codeplug.channels carries (radioid.net's own per-repeater "talkgroups" field - see
+    repeaters.py), sorted by talkgroup ID, as Group Call entries - followed by one Private
+    Call entry per codeplug.resolved_contacts, in that list's order (see cpgen.py's
+    _resolve_contacts()). A talkgroup ID seen with more than one description (different
+    repeaters can disagree) keeps whichever description was encountered first.
+    """
+    talkgroups: dict[int, str] = {}
+    seen_repeaters: set[int] = set()
+    for generated in codeplug.channels:
+        if id(generated.repeater) in seen_repeaters:
+            continue
+        seen_repeaters.add(id(generated.repeater))
+        for entry in generated.repeater.talkgroups:
+            talkgroup_id = entry.get("talkgroup")
+            description = entry.get("description")
+            if talkgroup_id is None or not description:
+                continue
+            talkgroups.setdefault(int(talkgroup_id), description)
+
+    rows = [
+        {"Radio ID": str(talkgroup_id), "Name": talkgroups[talkgroup_id], "Call Type": "Group Call", "Call Alert": "None"}
+        for talkgroup_id in sorted(talkgroups)
+    ]
+    rows.extend(
+        {"Radio ID": str(dmr_id), "Name": name, "Call Type": "Private Call", "Call Alert": "Ring"}
+        for name, dmr_id in codeplug.resolved_contacts
+    )
+    for index, row in enumerate(rows, start=1):
+        row["No."] = str(index)
+    return rows
+
+
 # Verified from a real AnyTone Zone.CSV export: BrandMeister-network channels use the
 # short label "BM" instead of the full network name, which would otherwise get truncated
 # to fit the 16-character limit (e.g. "BRANDMEI"). No real data was available for any
@@ -329,6 +368,7 @@ class Anytone:
         files = {
             "Channel.CSV": _channels_to_csv(channels).encode("utf-8"),
             "RadioID.CSV": _radio_ids_to_csv(radio_id_rows).encode("utf-8"),
+            "TalkGroups.CSV": _talkgroups_to_csv(build_talkgroup_rows(codeplug)).encode("utf-8"),
             "Zone.CSV": _zones_to_csv(build_zone_rows(codeplug.zones, model), model).encode("utf-8"),
             "APRS.CSV": _aprs_to_csv(build_aprs_row(channels, self.config, codeplug)).encode("utf-8"),
         }
@@ -516,6 +556,14 @@ def _channels_to_csv(channels: list[dict[str, str]]) -> str:
 def _radio_ids_to_csv(rows: list[dict[str, str]]) -> str:
     output = io.StringIO()
     writer = csv.DictWriter(output, fieldnames=RADIO_ID_CSV_HEADER, quoting=csv.QUOTE_ALL, lineterminator="\r\n")
+    writer.writeheader()
+    writer.writerows(rows)
+    return output.getvalue()
+
+
+def _talkgroups_to_csv(rows: list[dict[str, str]]) -> str:
+    output = io.StringIO()
+    writer = csv.DictWriter(output, fieldnames=TALKGROUPS_CSV_HEADER, quoting=csv.QUOTE_ALL, lineterminator="\r\n")
     writer.writeheader()
     writer.writerows(rows)
     return output.getvalue()
