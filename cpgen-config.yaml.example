@@ -106,6 +106,26 @@ zones: {}
 #     module) - used exactly as given, e.g. {"dmr_id": 262997, "name": "*ECHO"}.
 contacts: []
 
+# Global default list of talkgroup IDs pinned at the very start of every codeplug's
+# TalkGroups.CSV (Anytone only, for now), ahead of the rest of the catalog. The full
+# catalog itself always comes from BrandMeister's live global talkgroup registry - there's
+# nothing to configure for that part. Every entry, pinned or not, ends up named
+# "<ID>/<name>" (e.g. "262/Deutschland") so IDs that happen to share a name (BrandMeister
+# has a few) stay distinguishable. Overridden (not merged) per codeplug via that entry's
+# own "talkgroups:" list, same as "contacts:" above. Order within this list doesn't
+# matter - pinned entries are sorted ascending by ID, then the remaining catalog is
+# appended, also sorted ascending.
+#
+# Each entry is either:
+#   - a plain talkgroup ID, e.g. 8 - its name is looked up in BrandMeister's live
+#     registry; an ID with no entry there is skipped with a warning, not fatal.
+#   - an {"id", "name"} dict for an explicit name, used as-is with no registry lookup -
+#     needed for an ID BrandMeister's registry doesn't have at all, e.g. 7 for the
+#     well-known XLX-reflector local module (not a BrandMeister-network talkgroup).
+talkgroups:
+  - {id: 7, name: "XLX"}
+  - 8
+
 # One entry per codeplug cpgen.py should build. A codeplug's name is always
 # "<callsign>-<device_id>" (e.g. "DB9CR-HT1") - both are required per entry
 # and are NOT inherited from the top-level "callsign" above, since a codeplug
@@ -164,6 +184,9 @@ codeplugs:
       - DL1ABC
       - DL2XYZ
       - {dmr_id: 262997, name: "*ECHO"}
+    # Overrides the global "talkgroups:" list above for this codeplug only - pin a few
+    # favorites (Deutschland, World-wide, Berlin/Brandenburg) at the top of TalkGroups.CSV.
+    talkgroups: [262, 91, 2621]
 
   - callsign: DB9CR
     device_id: Mobile

@@ -13,6 +13,7 @@ from typing import Any
 from radioid import Radioid, RadioidConfig
 
 DEVICE_API_URL = "https://api.brandmeister.network/v2/device"
+TALKGROUP_API_URL = "https://api.brandmeister.network/v2/talkgroup"
 
 # BrandMeister's own device-type label for a personal hotspot (Raspberry Pi + MMDVM board,
 # openSPOT, ZUMspot, DVMega, jumbospot, BlueDV, ...), as opposed to a real repeater
@@ -100,6 +101,30 @@ class Brandmeister:
             if device.get("linkname") == HOTSPOT_LINKNAME and (device.get("callsign") or "").strip().upper() in wanted
         ]
 
+    def get_talkgroups(self, force_refresh: bool = False) -> dict[int, str]:
+        """Return every talkgroup ID -> name in BrandMeister's live global registry
+        (cached like get_country()). Any ID with no registry entry (e.g. 7, the
+        XLX-reflector local module) isn't included here - see cpgen.py's
+        _resolve_talkgroups(), which lets the "talkgroups:" config supply an explicit
+        name for those instead of looking one up here."""
+        cache_path = self.config.cache_dir / "talkgroups.json"
+        if not force_refresh and self._is_cache_fresh(cache_path):
+            raw = self._read_cache(cache_path)
+        else:
+            raw = self._download_talkgroups()
+            self._write_cache(cache_path, raw)
+        return {int(talkgroup_id): name for talkgroup_id, name in raw.items()}
+
+    def _download_talkgroups(self) -> dict[str, str]:
+        request = urllib.request.Request(TALKGROUP_API_URL, headers={"User-Agent": self.config.user_agent()})
+        try:
+            with urllib.request.urlopen(request, timeout=self.config.request_timeout) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except (urllib.error.URLError, urllib.error.HTTPError) as exc:
+            raise BrandmeisterError(f"Failed to fetch BrandMeister talkgroup list: {exc}") from exc
+        except json.JSONDecodeError as exc:
+            raise BrandmeisterError(f"Invalid JSON from BrandMeister talkgroup list: {exc}") from exc
+
     def _build(self, country: str, force_refresh: bool) -> list[dict[str, Any]]:
         repeaters = self._radioid.get_country(country, force_refresh=force_refresh)
         devices = self._download_devices()
@@ -141,10 +166,10 @@ class Brandmeister:
         age_seconds = time.time() - path.stat().st_mtime
         return age_seconds < self.config.max_cache_age_days * 86400
 
-    def _read_cache(self, path: Path) -> list[dict[str, Any]]:
+    def _read_cache(self, path: Path) -> Any:
         return json.loads(path.read_text(encoding="utf-8"))
 
-    def _write_cache(self, path: Path, data: list[dict[str, Any]]) -> None:
+    def _write_cache(self, path: Path, data: Any) -> None:
         path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 

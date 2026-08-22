@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import anytone
+import brandmeister
 import config
 import opengd77
 import radioid
@@ -62,6 +63,44 @@ def _resolve_contacts(entries, radioid_client: "radioid.Radioid", label: str) ->
     return resolved
 
 
+def _resolve_talkgroups(pinned: list, catalog: dict[int, str], label: str) -> list[tuple[int, str]]:
+    """Resolve raw "talkgroups:" config entries against `catalog` (every talkgroup ID ->
+    name BrandMeister's live global registry has - see
+    brandmeister.Brandmeister.get_talkgroups()) into (talkgroup_id, "<id>/<name>") pairs:
+    the pinned entries first (ascending by ID, duplicates collapsed), then every remaining
+    `catalog` entry (also ascending).
+
+    Each pinned entry is either a plain talkgroup ID (its name looked up in `catalog`,
+    skipped with a warning if not found there) or a {"id": ..., "name": ...} dict for an
+    explicit name - needed for an ID `catalog` doesn't have, e.g. 7 for the XLX-reflector
+    local module, which isn't a BrandMeister-network talkgroup at all."""
+    names: dict[int, str] = {}
+    for entry in pinned:
+        if isinstance(entry, dict):
+            raw_id, name = entry.get("id"), entry.get("name")
+            if raw_id is None or not name:
+                print(f"[{label}] invalid talkgroups entry {entry!r}, skipping.", file=sys.stderr)
+                continue
+        else:
+            raw_id, name = entry, None
+        try:
+            talkgroup_id = int(raw_id)
+        except (TypeError, ValueError):
+            print(f"[{label}] invalid talkgroups entry {entry!r}, skipping.", file=sys.stderr)
+            continue
+        if name is None:
+            name = catalog.get(talkgroup_id)
+            if name is None:
+                print(f"[{label}] unknown talkgroup ID {talkgroup_id} in 'talkgroups', skipping.", file=sys.stderr)
+                continue
+        names[talkgroup_id] = str(name)
+
+    remaining_ids = sorted(set(catalog) - set(names))
+    ordered = [(talkgroup_id, names[talkgroup_id]) for talkgroup_id in sorted(names)]
+    ordered += [(talkgroup_id, catalog[talkgroup_id]) for talkgroup_id in remaining_ids]
+    return [(talkgroup_id, f"{talkgroup_id}/{name}") for talkgroup_id, name in ordered]
+
+
 def main() -> int:
     cpgen_config = config.CpgenConfig.load()
     codeplugs = cpgen_config.codeplugs()
@@ -75,6 +114,9 @@ def main() -> int:
     repeaterbook_config = cpgen_config.repeaterbook_config()
     brandmeister_config = cpgen_config.brandmeister_config()
     radioid_config = cpgen_config.radioid_config()
+
+    brandmeister_client = brandmeister.Brandmeister(brandmeister_config)
+    talkgroup_catalog = brandmeister_client.get_talkgroups()
 
     exit_code = 0
     for index, (output, backend_config, codeplug) in enumerate(codeplugs, start=1):
@@ -128,6 +170,7 @@ def main() -> int:
         radioid_client = radioid.Radioid(radioid_config)
         codeplug.available_dmr_ids = radioid_client.get_dmr_ids(codeplug.callsign)
         codeplug.resolved_contacts = _resolve_contacts(codeplug.contacts, radioid_client, label)
+        codeplug.resolved_talkgroups = _resolve_talkgroups(codeplug.talkgroups, talkgroup_catalog, label)
 
         try:
             codeplug.generate_zones(model, country_repeaters + hotspot_repeaters, **codeplug.zone_filters)

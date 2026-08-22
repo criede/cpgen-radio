@@ -279,29 +279,15 @@ def build_radio_id_rows(codeplug: Codeplug) -> tuple[list[dict[str, str]], str]:
 
 
 def build_talkgroup_rows(codeplug: Codeplug) -> list[dict[str, str]]:
-    """Build TalkGroups.CSV rows: every unique BrandMeister talkgroup any repeater behind
-    codeplug.channels carries (radioid.net's own per-repeater "talkgroups" field - see
-    repeaters.py), sorted by talkgroup ID, as Group Call entries - followed by one Private
-    Call entry per codeplug.resolved_contacts, in that list's order (see cpgen.py's
-    _resolve_contacts()). A talkgroup ID seen with more than one description (different
-    repeaters can disagree) keeps whichever description was encountered first.
+    """Build TalkGroups.CSV rows: every known talkgroup (codeplug.resolved_talkgroups -
+    see cpgen.py's _resolve_talkgroups(), BrandMeister's global registry plus any
+    explicitly-named "talkgroups:" config entries, pinned config entries first, then the
+    rest, both ascending by ID) as Group Call entries, followed by one Private Call entry
+    per codeplug.resolved_contacts, in that list's order (see cpgen.py's _resolve_contacts()).
     """
-    talkgroups: dict[int, str] = {}
-    seen_repeaters: set[int] = set()
-    for generated in codeplug.channels:
-        if id(generated.repeater) in seen_repeaters:
-            continue
-        seen_repeaters.add(id(generated.repeater))
-        for entry in generated.repeater.talkgroups:
-            talkgroup_id = entry.get("talkgroup")
-            description = entry.get("description")
-            if talkgroup_id is None or not description:
-                continue
-            talkgroups.setdefault(int(talkgroup_id), description)
-
     rows = [
-        {"Radio ID": str(talkgroup_id), "Name": talkgroups[talkgroup_id], "Call Type": "Group Call", "Call Alert": "None"}
-        for talkgroup_id in sorted(talkgroups)
+        {"Radio ID": str(talkgroup_id), "Name": name, "Call Type": "Group Call", "Call Alert": "None"}
+        for talkgroup_id, name in codeplug.resolved_talkgroups
     ]
     rows.extend(
         {"Radio ID": str(dmr_id), "Name": name, "Call Type": "Private Call", "Call Alert": "Ring"}

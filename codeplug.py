@@ -145,6 +145,18 @@ class Codeplug:
     # (name, dmr_id) pairs resolved from `contacts` - populated by cpgen.py, same lifecycle
     # as available_dmr_ids above.
     resolved_contacts: list[tuple[str, int]] = field(default_factory=list)
+    # Raw "talkgroups:" config entries (e.g. AnyTone's TalkGroups.CSV) to pin at the very
+    # start of the talkgroup list, ahead of the rest of the catalog: each is either a plain
+    # talkgroup ID (resolved against BrandMeister's live registry) or a {"id": ..., "name":
+    # ...} dict for an explicit name. Resolved from the global "talkgroups:" config list,
+    # or this codeplug's own "talkgroups:" override if it has one - same replace-not-merge
+    # lifecycle as `contacts`.
+    talkgroups: list[Any] = field(default_factory=list)
+    # (talkgroup_id, "<id>/<name>") pairs for every known talkgroup (BrandMeister's live
+    # global registry, plus any explicitly-named `talkgroups` entries it doesn't have),
+    # `talkgroups` first (ascending), then the remaining catalog (ascending) - populated by
+    # cpgen.py, same lifecycle as resolved_contacts above.
+    resolved_talkgroups: list[tuple[int, str]] = field(default_factory=list)
     # Zone-generation filter/grouping options (countries/bands/modes/networks/split_zones_by -
     # see generate_zones()), resolved from the global "zones:" config block merged with this
     # codeplug's own "zones:" override.

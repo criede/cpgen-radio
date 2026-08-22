@@ -37,6 +37,7 @@ class CpgenConfig:
     opengd77_settings: dict[str, Any] = field(default_factory=dict)
     zone_settings: dict[str, Any] = field(default_factory=dict)
     contact_definitions: list[Any] = field(default_factory=list)
+    talkgroup_definitions: list[Any] = field(default_factory=list)
     codeplug_definitions: list[dict[str, Any]] = field(default_factory=list)
 
     @classmethod
@@ -64,6 +65,7 @@ class CpgenConfig:
             opengd77_settings=dict(data.get("opengd77") or {}),
             zone_settings=dict(data.get("zones") or {}),
             contact_definitions=list(data.get("contacts") or []),
+            talkgroup_definitions=list(data.get("talkgroups") or []),
             codeplug_definitions=list(data.get("codeplugs") or []),
         )
 
@@ -154,6 +156,12 @@ class CpgenConfig:
         replace-not-merge behavior as "geo_zones"/"hotspot_zones", since it's a list too.
         Each entry is either a plain callsign string or a {"dmr_id"/"callsign", "name"}
         dict - resolved into Codeplug.resolved_contacts by cpgen.py before generate_zones().
+
+        An entry's own "talkgroups:" list (if present) replaces the global "talkgroups:"
+        list (self.talkgroup_definitions) entirely to become that Codeplug's `talkgroups` -
+        same replace-not-merge behavior as "contacts". Each entry is a talkgroup ID, pinned
+        at the very start of the generated talkgroup list (see anytone.py's TalkGroups.CSV) -
+        resolved into Codeplug.resolved_talkgroups by cpgen.py before generate_zones().
         """
         from codeplug import Codeplug
 
@@ -164,6 +172,7 @@ class CpgenConfig:
             raw = {key: value for key, value in entry.items() if key != "output"}
             zone_overrides = raw.pop("zones", None) or {}
             contacts_override = raw.pop("contacts", None)
+            talkgroups_override = raw.pop("talkgroups", None)
             codeplug_fields = {key: value for key, value in raw.items() if key in self._CODEPLUG_FIELDS}
             backend_overrides = {key: value for key, value in raw.items() if key not in self._CODEPLUG_FIELDS}
 
@@ -173,6 +182,9 @@ class CpgenConfig:
             codeplug_fields["zone_filters"] = _deep_merge(self.zone_settings, zone_overrides)
             codeplug_fields["contacts"] = contacts_override if contacts_override is not None else list(
                 self.contact_definitions
+            )
+            codeplug_fields["talkgroups"] = talkgroups_override if talkgroups_override is not None else list(
+                self.talkgroup_definitions
             )
             codeplug = Codeplug(**codeplug_fields)
             if not codeplug.zone_filters.get("hotspot_zones"):
