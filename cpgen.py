@@ -119,11 +119,13 @@ def _resolve_talkgroups(pinned: list, catalog: dict[int, str], label: str) -> li
 def _resolve_default_talkgroup(
     value: object, pinned: list, catalog: dict[int, str], label: str
 ) -> tuple[int, str] | None:
-    """Resolve a raw "default_talkgroup" config value into a (talkgroup_id, name) pair -
-    every digital channel's Channel.CSV "Contact/Talk Group"/"Contact/Talk Group TG/DMR ID"
-    then uses that pair instead of the manufacturer's own built-in default (e.g. AnyTone's
-    "XLX"/7 - see AnytoneConfig.default_contact_name/_id). None (unset, or a value that
-    can't be resolved) leaves that manufacturer default in place.
+    """Resolve a raw "default_talkgroup" config value into a (talkgroup_id, "<id>/<name>")
+    pair - every digital channel's Channel.CSV "Contact/Talk Group"/"Contact/Talk Group
+    TG/DMR ID" then uses that pair instead of the manufacturer's own built-in default (e.g.
+    AnyTone's "XLX"/7 - see AnytoneConfig.default_contact_name/_id). None (unset, or a value
+    that can't be resolved) leaves that manufacturer default in place. The "<id>/<name>"
+    format matches DMRTalkGroups.CSV's own Name column exactly (see _resolve_talkgroups()),
+    since Channel.CSV's "Contact/Talk Group" must reference that same name.
 
     `value` is either a talkgroup ID (numeric) or its name (a string, matched case-
     insensitively) - resolved against the same names this codeplug's own "talkgroups:" pin
@@ -140,14 +142,14 @@ def _resolve_default_talkgroup(
         for candidate_id in sorted(set(names) | set(catalog)):
             name = names.get(candidate_id, catalog.get(candidate_id))
             if name and name.lower() == wanted:
-                return candidate_id, name
+                return candidate_id, f"{candidate_id}/{name}"
         print(f"[{label}] no talkgroup named {value!r} found for 'default_talkgroup', ignoring.", file=sys.stderr)
         return None
     name = names.get(talkgroup_id, catalog.get(talkgroup_id))
     if name is None:
         print(f"[{label}] unknown talkgroup ID {talkgroup_id} for 'default_talkgroup', ignoring.", file=sys.stderr)
         return None
-    return talkgroup_id, name
+    return talkgroup_id, f"{talkgroup_id}/{name}"
 
 
 def main() -> int:

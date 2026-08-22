@@ -202,9 +202,9 @@ class Codeplug:
     # codeplug's own "default_talkgroup" override if it has one - same replace-not-merge
     # lifecycle as `contacts`/`talkgroups`.
     default_talkgroup: Any = None
-    # (talkgroup_id, name) pair resolved from `default_talkgroup` - populated by cpgen.py,
-    # same lifecycle as resolved_contacts above. None if `default_talkgroup` was unset or
-    # couldn't be resolved.
+    # (talkgroup_id, "<id>/<name>") pair resolved from `default_talkgroup`, matching
+    # DMRTalkGroups.CSV's own Name column format - populated by cpgen.py, same lifecycle as
+    # resolved_contacts above. None if `default_talkgroup` was unset or couldn't be resolved.
     resolved_default_talkgroup: tuple[int, str] | None = None
     # Zone-generation filter/grouping options (countries/bands/modes/networks/split_zones_by -
     # see generate_zones()), resolved from the global "zones:" config block merged with this

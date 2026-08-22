@@ -563,11 +563,11 @@ def _digital_channel(
         channel["RX Color Code"] = str(repeater.color_code)
     if codeplug.resolved_default_talkgroup is not None:
         talkgroup_id, name = codeplug.resolved_default_talkgroup
-        channel["Contact/Talk Group"] = name
+        channel["Contact/Talk Group"] = name  # already "<id>/<name>" - see _resolve_default_talkgroup()
         channel["Contact/Talk Group Call Type"] = "Group Call"
         channel["Contact/Talk Group TG/DMR ID"] = str(talkgroup_id)
     else:
-        channel["Contact/Talk Group"] = config.default_contact_name
+        channel["Contact/Talk Group"] = f"{config.default_contact_id}/{config.default_contact_name}"
         channel["Contact/Talk Group Call Type"] = config.default_contact_call_type
         channel["Contact/Talk Group TG/DMR ID"] = config.default_contact_id
     return channel
