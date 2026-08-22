@@ -1,6 +1,6 @@
 """Builds an AnyTone codeplug (Channel.CSV + Zone.CSV + ScanList.CSV + RoamingChannel.CSV +
-RadioID.CSV + TalkGroups.CSV + APRS.CSV) from a Repeater list, packaged as a ZIP with an
-Import-From-File-List manifest.
+RoamingZone.CSV + RadioID.CSV + TalkGroups.CSV + APRS.CSV) from a Repeater list, packaged
+as a ZIP with an Import-From-File-List manifest.
 
 Channel.CSV/APRS.CSV column layouts and default values are taken verbatim from a real
 AnyTone CPS "Export All" (AT-D890UV) so the output re-imports cleanly via Tools -> Import
@@ -21,8 +21,9 @@ D578UV/D890UV format (11 columns, with them) - see AnytoneModel.zone_frequency_c
 ScanList.CSV is only generated for geo_zones marked "scan_list" (see
 GeoZoneSpec/build_scan_list_rows()) - country/prefix and hotspot zones never get one.
 
-RoamingChannel.CSV is built from geo_zones marked "roaming_zone" instead - see
-build_roaming_channel_rows() and its own header comment for what's confirmed vs. inferred.
+RoamingChannel.CSV/RoamingZone.CSV are built from geo_zones marked "roaming_zone" instead -
+see build_roaming_channel_rows()/build_roaming_zone_rows() and their own header comments
+for what's confirmed vs. inferred.
 """
 
 from __future__ import annotations
@@ -62,7 +63,8 @@ class AnytoneModel:
     channel_name_max_length (16) matches the truncation this module's own channel-name
     building already assumed; there's no independent vendor confirmation of an exact
     field-length limit, so treat it as a practical convention, not a verified spec.
-    max_roaming_channels (64) - see build_roaming_channel_rows().
+    max_roaming_channels (64) - see build_roaming_channel_rows(). max_roaming_channels_per_zone
+    (64) - the most members a single RoamingZone.CSV entry can hold - see build_roaming_zone_rows().
     modes: this whole family is an analog-FM/DMR radio - it has no C4FM, D-Star, NXDN,
     P25, M17 or TETRA hardware, so those modes are never supported regardless of model.
     zone_frequency_columns: False for the older AT-D868UV Zone.CSV layout (no per-member
@@ -80,6 +82,7 @@ class AnytoneModel:
     modes: tuple[str, ...] = ("FM", "DMR")
     zone_frequency_columns: bool = True
     max_roaming_channels: int = 64
+    max_roaming_channels_per_zone: int = 64
 
 
 HANDHELD_MODELS = [
@@ -191,6 +194,15 @@ SCAN_LIST_ROW_DEFAULTS = {
 # per-repeater timeslot data to compute it from - see build_roaming_channel_rows().
 ROAMING_CHANNEL_CSV_HEADER = ["No.", "Receive Frequency", "Transmit Frequency", "Color Code", "Slot", "Name"]
 ROAMING_CHANNEL_SLOT_DEFAULT = "Slot2"
+
+# Confirmed from a real user-provided RoamingZone.CSV export. "Roaming Channel Member" is a
+# pipe-separated list of RoamingChannel.CSV's own "Name" values (not the originating
+# repeaters' Channel.CSV/Zone.CSV names) - repeated whenever two of the zone's repeaters
+# share a roaming channel, matching the real sample. "Name" here is the same (already-
+# deduped) zone name as that zone's own Zone.CSV/ScanList.CSV entry, for consistency across
+# files, rather than the real sample's own "zRoam-..." naming convention - see
+# build_roaming_zone_rows().
+ROAMING_ZONE_CSV_HEADER = ["No.", "Name", "Roaming Channel Member"]
 
 APRS_TOCALL = "APAT81"  # AnyTone's registered APRS destination callsign, verified from a real export
 
@@ -401,6 +413,26 @@ def _roaming_frequency(frequency: float, decimals: int) -> str:
     return f"{frequency:.{decimals}f}".replace(".", ",")
 
 
+def build_roaming_zone_rows(codeplug: Codeplug, roaming_channel_rows: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Build RoamingZone.CSV rows from codeplug.roaming_zones (see
+    Codeplug.generate_zones()/_build_roaming()): one row per roaming zone, its "Roaming
+    Channel Member" a pipe-separated list of `roaming_channel_rows`' own "Name" values (by
+    index into codeplug.roaming_channels/roaming_channel_rows, NOT the originating
+    repeaters' own channel names) - see ROAMING_ZONE_CSV_HEADER."""
+    rows = []
+    for index, zone in enumerate(codeplug.roaming_zones, start=1):
+        rows.append(
+            {
+                "No.": str(index),
+                "Name": zone.name,
+                "Roaming Channel Member": "|".join(
+                    roaming_channel_rows[channel_index]["Name"] for channel_index in zone.channel_indexes
+                ),
+            }
+        )
+    return rows
+
+
 # Verified from a real AnyTone Zone.CSV export: BrandMeister-network channels use the
 # short label "BM" instead of the full network name, which would otherwise get truncated
 # to fit the 16-character limit (e.g. "BRANDMEI"). No real data was available for any
@@ -460,6 +492,12 @@ class Anytone:
                 f"{self.config.model} supports at most {model.max_roaming_channels} roaming channels; "
                 f"{len(roaming_channel_rows)} were generated."
             )
+        for zone in codeplug.roaming_zones:
+            if len(zone.channel_indexes) > model.max_roaming_channels_per_zone:
+                warnings.warn(
+                    f"Roaming zone {zone.name!r} has {len(zone.channel_indexes)} members, exceeding "
+                    f"{self.config.model}'s limit of {model.max_roaming_channels_per_zone} per roaming zone."
+                )
 
         files = {
             "Channel.CSV": _channels_to_csv(channels).encode("utf-8"),
@@ -468,6 +506,9 @@ class Anytone:
             "Zone.CSV": _zones_to_csv(build_zone_rows(codeplug.zones, model), model).encode("utf-8"),
             "ScanList.CSV": _scanlist_to_csv(build_scan_list_rows(codeplug)).encode("utf-8"),
             "RoamingChannel.CSV": _roaming_channels_to_csv(roaming_channel_rows).encode("utf-8"),
+            "RoamingZone.CSV": _roaming_zones_to_csv(build_roaming_zone_rows(codeplug, roaming_channel_rows)).encode(
+                "utf-8"
+            ),
             "APRS.CSV": _aprs_to_csv(build_aprs_row(channels, self.config, codeplug)).encode("utf-8"),
         }
         files["Anytone.LST"] = _build_lst(list(files.keys())).encode("utf-8")
@@ -680,6 +721,14 @@ def _roaming_channels_to_csv(rows: list[dict[str, str]]) -> str:
     writer = csv.DictWriter(
         output, fieldnames=ROAMING_CHANNEL_CSV_HEADER, quoting=csv.QUOTE_ALL, lineterminator="\r\n"
     )
+    writer.writeheader()
+    writer.writerows(rows)
+    return output.getvalue()
+
+
+def _roaming_zones_to_csv(rows: list[dict[str, str]]) -> str:
+    output = io.StringIO()
+    writer = csv.DictWriter(output, fieldnames=ROAMING_ZONE_CSV_HEADER, quoting=csv.QUOTE_ALL, lineterminator="\r\n")
     writer.writeheader()
     writer.writerows(rows)
     return output.getvalue()

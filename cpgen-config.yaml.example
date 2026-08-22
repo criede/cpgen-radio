@@ -79,12 +79,15 @@ opengd77: {}
 #                scan list (ScanList.CSV) from this zone's channels, alongside its normal
 #                zone entry. Country/prefix and hotspot_zones zones never get one.
 #     roaming_zone: optional, default false (Anytone only, for now) - also generate a
-#                RoamingChannel.CSV entry for each distinct receive-frequency/transmit-
-#                frequency/color-code combination among this zone's BrandMeister repeaters
-#                (regular or personal hotspot - both count). Two repeaters sharing all
-#                three values collapse into one roaming channel. Non-BrandMeister
+#                RoamingZone.CSV entry (named the same as this zone's own Zone.CSV/
+#                ScanList.CSV entry) referencing a RoamingChannel.CSV entry for each of
+#                its BrandMeister repeaters (regular or personal hotspot - both count).
+#                Two repeaters agreeing on receive frequency, transmit frequency and color
+#                code all three share one roaming channel - the RoamingZone.CSV entry then
+#                references it more than once, once per such repeater. Non-BrandMeister
 #                repeaters in the same zone are simply not included - roaming is a
-#                BrandMeister-network feature.
+#                BrandMeister-network feature. A device's max_roaming_channels_per_zone
+#                caps how many members one RoamingZone.CSV entry can hold.
 #   A repeater's channel can end up in a geo-zone AND its normal country/prefix zone -
 #   that's expected, zones just reference channels, they don't own them exclusively.
 #   hotspot_zones: named zones by personal BrandMeister hotspot rather than geography or
@@ -221,7 +224,7 @@ codeplugs:
           mode: waypoints
           radius_km: 15
           scan_list: true  # also build a "+Muc-FL Route" scan list from these channels
-          roaming_zone: true  # also build RoamingChannel.CSV entries for its BrandMeister repeaters
+          roaming_zone: true  # also build a "+Muc-FL Route" RoamingZone.CSV entry for its BrandMeister repeaters
           points:
             - [48.1351, 11.5820]  # Munich
             - [47.6779, 10.1483]  # Fuessen
