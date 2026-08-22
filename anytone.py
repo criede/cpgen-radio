@@ -40,6 +40,8 @@ class AnytoneModel:
     channel_name_max_length (16) matches the truncation this module's own channel-name
     building already assumed; there's no independent vendor confirmation of an exact
     field-length limit, so treat it as a practical convention, not a verified spec.
+    modes: this whole family is an analog-FM/DMR radio - it has no C4FM, D-Star, NXDN,
+    P25, M17 or TETRA hardware, so those modes are never supported regardless of model.
     """
 
     name: str
@@ -49,6 +51,7 @@ class AnytoneModel:
     max_channels_per_zone: int = 250
     channel_name_max_length: int = 16
     channel_name_allowed_chars: str = DEFAULT_NAME_CHARS
+    modes: tuple[str, ...] = ("FM", "DMR")
 
 
 HANDHELD_MODELS = [

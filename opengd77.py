@@ -42,6 +42,8 @@ class OpenGD77Model:
     discussion, not a primary doc read directly - treat it as a best-effort figure.
     channel_name_max_length (16) is inferred from the firmware's 16-character display
     width, not an explicitly documented Channels.csv field-length limit.
+    modes: the GD-77/RT3S hardware this firmware targets is an analog-FM/DMR radio - no
+    C4FM, D-Star, NXDN, P25, M17 or TETRA support, so those modes are never generated.
     """
 
     name: str
@@ -50,6 +52,7 @@ class OpenGD77Model:
     max_channels_per_zone: int = 80
     channel_name_max_length: int = 16
     channel_name_allowed_chars: str = DEFAULT_NAME_CHARS
+    modes: tuple[str, ...] = ("FM", "DMR")
 
 
 OPENGD77_MODELS = {

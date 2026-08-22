@@ -106,9 +106,10 @@ class Codeplug:
         codeplug's manufacturer, group them into zones, and store the result on
         self.channels/self.zones. `model` is the manufacturer's resolved model object (e.g.
         from AnytoneConfig.resolved_model()/OpenGD77Config.resolved_model()), which carries
-        the capacity limits (max_channels, max_zones, max_channels_per_zone) and naming
-        limits (channel_name_max_length, channel_name_allowed_chars) enforced here. Warns
-        (does not raise) if those capacity limits end up exceeded.
+        the capacity limits (max_channels, max_zones, max_channels_per_zone), naming limits
+        (channel_name_max_length, channel_name_allowed_chars) and supported modes (model.modes)
+        enforced here - a mode the device doesn't support is never generated, regardless of
+        the `modes` filter below. Warns (does not raise) if the capacity limits end up exceeded.
         """
         name_builder = _channel_name_builder(self.manufacturer)
         if name_builder is None:
@@ -175,12 +176,16 @@ def _build_channels(
 ) -> list[GeneratedChannel]:
     """One channel per (repeater, mode); if the repeater is part of one or more networks
     for that mode (per repeaters.NETWORK_MODES), one channel per such network instead of
-    a single mode-only channel - so a repeater on several networks gets several channels."""
-    allowed_modes = set(modes_filter) if modes_filter else None
+    a single mode-only channel - so a repeater on several networks gets several channels.
+    A mode is only used if both the caller's own filter (if any) and the device itself
+    (model.modes) support it - the device is a hard limit even with no filter configured,
+    since generating e.g. a C4FM channel for an FM/DMR-only radio is never useful."""
+    device_modes = set(model.modes)
+    allowed_modes = (set(modes_filter) & device_modes) if modes_filter else device_modes
     channels = []
     for repeater in repeaters:
         for mode in sorted(repeater.modes):
-            if allowed_modes is not None and mode not in allowed_modes:
+            if mode not in allowed_modes:
                 continue
             mode_networks = sorted(n for n in repeater.networks if NETWORK_MODES.get(n) == mode)
             if mode_networks:
