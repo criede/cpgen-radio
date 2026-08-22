@@ -26,6 +26,9 @@ request_timeout: 30
 # Request one via https://www.repeaterbook.com/api/token_request.php
 repeaterbook:
   api_token: ""
+  # Overrides the auto-built "cpgen-repeaterbook-client/1.0 (<callsign>)"
+  # User-Agent sent with every request. Leave unset to use the default.
+  user_agent: ""
 
 # radioid.net does not currently require a token, but supports one.
 radioid:

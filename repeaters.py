@@ -42,10 +42,7 @@ NETWORK_KEYWORDS = {
     "tgif": "TGIF",
 }
 
-# RepeaterBook JSON field names below follow the classic public export API
-# convention. They are NOT verified against a live authorized response (no
-# API token was available while building this module) - adjust here if a
-# real response uses different keys.
+# RepeaterBook JSON field names, verified against a live authorized response.
 RB_FREQUENCY = "Frequency"
 RB_INPUT_FREQUENCY = "Input Freq"
 RB_CALLSIGN = "Callsign"
@@ -62,7 +59,7 @@ RB_DMR_COLOR_CODE = "DMR Color Code"
 RB_DSTAR = "D-Star"
 RB_NXDN = "NXDN"
 RB_P25 = "APCO P-25"
-RB_YSF = "YSF"
+RB_YSF = "System Fusion"
 RB_M17 = "M17"
 RB_TETRA = "Tetra"
 RB_ECHOLINK = "EchoLink Node"
@@ -264,15 +261,20 @@ def _modes_from_repeaterbook(record: dict[str, Any]) -> set[str]:
 
 def _networks_from_repeaterbook(record: dict[str, Any]) -> set[str]:
     networks = set()
-    if record.get(RB_ECHOLINK):
+    if _has_node(record.get(RB_ECHOLINK)):
         networks.add("EchoLink")
-    if record.get(RB_IRLP):
+    if _has_node(record.get(RB_IRLP)):
         networks.add("IRLP")
-    if record.get(RB_ALLSTAR):
+    if _has_node(record.get(RB_ALLSTAR)):
         networks.add("AllStar")
-    if record.get(RB_WIRES):
+    if _has_node(record.get(RB_WIRES)):
         networks.add("WIRES-X")
     return networks
+
+
+def _has_node(value: Any) -> bool:
+    """RepeaterBook uses "0" (a truthy string) to mean "no node configured"."""
+    return str(value).strip() not in ("", "0")
 
 
 def _networks_from_text(text: str) -> set[str]:

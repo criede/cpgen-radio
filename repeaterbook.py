@@ -27,6 +27,7 @@ class RepeaterBookConfig:
     callsign: str = ""
     contact_email: str = ""
     api_token: str = ""
+    user_agent_override: str = ""
     cache_dir: Path = Path.home() / ".cache" / "cpgen" / "repeaterbook"
     max_cache_age_days: int = 90
     request_timeout: float = 30.0
@@ -39,6 +40,8 @@ class RepeaterBookConfig:
         return cls(**data)
 
     def user_agent(self) -> str:
+        if self.user_agent_override:
+            return self.user_agent_override
         ident = self.callsign or self.contact_email or "anonymous"
         return f"cpgen-repeaterbook-client/1.0 ({ident})"
 

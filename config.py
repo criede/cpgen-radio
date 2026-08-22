@@ -31,6 +31,7 @@ class CpgenConfig:
     max_cache_age_days: int = DEFAULT_MAX_CACHE_AGE_DAYS
     request_timeout: float = DEFAULT_REQUEST_TIMEOUT
     repeaterbook_api_token: str = ""
+    repeaterbook_user_agent: str = ""
     radioid_api_token: str = ""
 
     @classmethod
@@ -52,6 +53,7 @@ class CpgenConfig:
             max_cache_age_days=data.get("max_cache_age_days", DEFAULT_MAX_CACHE_AGE_DAYS),
             request_timeout=data.get("request_timeout", DEFAULT_REQUEST_TIMEOUT),
             repeaterbook_api_token=repeaterbook.get("api_token", ""),
+            repeaterbook_user_agent=repeaterbook.get("user_agent", ""),
             radioid_api_token=radioid.get("api_token", ""),
         )
 
@@ -62,6 +64,7 @@ class CpgenConfig:
             callsign=self.callsign,
             contact_email=self.contact_email,
             api_token=self.repeaterbook_api_token,
+            user_agent_override=self.repeaterbook_user_agent,
             cache_dir=self.cache_dir / "repeaterbook",
             max_cache_age_days=self.max_cache_age_days,
             request_timeout=self.request_timeout,
