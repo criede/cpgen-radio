@@ -22,10 +22,17 @@ These geo-zones are added alongside the country/prefix zones, not instead of the
 repeater's channel can end up listed in more than one zone - which is normal for a real
 codeplug (the channel itself is still only generated once).
 
+"hotspot_zones" defines explicit zones by callsign rather than geography or country: each
+entry is a HotspotZoneSpec (name, callsigns) matching Repeaters flagged is_hotspot=True -
+personal BrandMeister hotspots (see repeaters.hotspot_repeaters()), never a shared
+community repeater. Hotspot repeaters bypass the countries/bands/modes/networks filters
+above entirely (they're selected purely by callsign) and are excluded from the automatic
+country/prefix zones - a hotspot only ever appears in its own hotspot_zones entry.
+
 codeplug.channels is sorted alphabetically by name. codeplug.zones lists every geo-zone
-(name prefixed "+", alphabetical among themselves) before every country/prefix zone (name
-prefixed "#", also alphabetical among themselves) - see GEO_ZONE_NAME_MARKER/
-COUNTRY_ZONE_NAME_MARKER.
+(name prefixed "+"), then every hotspot zone (name prefixed "*"), then every
+country/prefix zone (name prefixed "#") - each group alphabetical among itself - see
+GEO_ZONE_NAME_MARKER/HOTSPOT_ZONE_NAME_MARKER/COUNTRY_ZONE_NAME_MARKER.
 """
 
 from __future__ import annotations
@@ -44,12 +51,14 @@ from repeaters import NETWORK_MODES, Repeater, country_prefix, normalize_country
 # DMR handhelds. Neither AnyTone's nor OpenGD77's docs specify their firmware's exact
 # character set, so this sticks to what's safe to display and round-trip through a CSV
 # import on either radio family, rather than claiming a verified vendor-specific set.
-# "+" is a confirmed exception - a real AnyTone Zone.CSV export used it as a marker
-# prefix on special zone names (e.g. "+APRS"); "#" has no such confirmation but is
-# included on the same basis to mark auto-generated country zones (see _zone_name).
-DEFAULT_NAME_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -/_.+#"
+# "+" and "*" are confirmed exceptions - a real AnyTone Zone.CSV export used both as
+# marker prefixes on special zone names (e.g. "+APRS", "*DL-Bad Bergzabe"); "#" has no
+# such confirmation but is included on the same basis to mark auto-generated country
+# zones (see _zone_name).
+DEFAULT_NAME_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -/_.+#*"
 
 GEO_ZONE_NAME_MARKER = "+"  # prefix marking a geo-zone (see _build_geo_zones)
+HOTSPOT_ZONE_NAME_MARKER = "*"  # prefix marking a hotspot zone (see _build_hotspot_zones)
 COUNTRY_ZONE_NAME_MARKER = "#"  # prefix marking an auto-generated country/prefix zone (see _zone_name)
 
 _CALLSIGN_PREFIX_RE = re.compile(r"^[A-Z]+[0-9]+[A-Z]?")
@@ -101,6 +110,14 @@ class GeoZoneSpec:
 
 
 @dataclass
+class HotspotZoneSpec:
+    """One explicitly-named hotspot zone definition - see the module docstring."""
+
+    name: str
+    callsigns: list[str]
+
+
+@dataclass
 class Codeplug:
     """Named output files for one callsign/device combination, ready to zip and hand to the radio's CPS."""
 
@@ -135,6 +152,7 @@ class Codeplug:
         split_zones_by: str | None = None,  # None, "mode" or "network"
         geo_zones: list[dict[str, Any]] | None = None,
         max_channels_per_zone: int | None = None,
+        hotspot_zones: list[dict[str, Any]] | None = None,
     ) -> "Codeplug":
         """Filter `repeaters`, build one channel per (repeater, mode) pair named per this
         codeplug's manufacturer, group them into zones, and store the result on
@@ -155,6 +173,12 @@ class Codeplug:
         zone count and typical zone size are balanced to end up close to each other (aiming
         for num_zones ~= sqrt(channel_count)) rather than always filling every zone to the
         cap and leaving a small remainder in one last zone - see _pack_zone_group().
+
+        `hotspot_zones` is a list of {"name", "callsigns"} dicts (see HotspotZoneSpec and
+        the module docstring). Repeaters in `repeaters` with is_hotspot=True (see
+        repeaters.hotspot_repeaters()) skip the countries/bands/modes/networks filters
+        above and the automatic country/prefix zones entirely - they're only ever matched
+        into a zone here, by callsign.
         """
         name_builder = _channel_name_builder(self.manufacturer)
         if name_builder is None:
@@ -163,17 +187,24 @@ class Codeplug:
                 f"Supported: {', '.join(sorted(_MANUFACTURER_MODULES))}"
             )
 
-        filtered = _filter_repeaters(repeaters, countries, bands, modes, networks)
+        hotspot_pool = [repeater for repeater in repeaters if repeater.is_hotspot]
+        filtered = _filter_repeaters(
+            [repeater for repeater in repeaters if not repeater.is_hotspot], countries, bands, modes, networks
+        )
         channels = _build_channels(filtered, modes, name_builder, model)
+        channels.extend(_build_channels(hotspot_pool, None, name_builder, model))
         channels.sort(key=lambda c: c.name)
 
         geo_zone_list = _build_geo_zones(channels, geo_zones or [], model)
         geo_zone_list.sort(key=lambda z: z.name)
-        country_zone_list = _build_zones(channels, split_zones_by, model, max_channels_per_zone)
+        hotspot_zone_list = _build_hotspot_zones(channels, hotspot_zones or [], model)
+        hotspot_zone_list.sort(key=lambda z: z.name)
+        country_channels = [channel for channel in channels if not channel.repeater.is_hotspot]
+        country_zone_list = _build_zones(country_channels, split_zones_by, model, max_channels_per_zone)
         country_zone_list.sort(key=lambda z: z.name)
-        # Geo-zones (explicitly named by the caller) sort before the auto-generated
-        # country/prefix zones, each group alphabetical within itself.
-        zones = geo_zone_list + country_zone_list
+        # Geo-zones, then hotspot zones, then the auto-generated country/prefix zones -
+        # each group alphabetical within itself.
+        zones = geo_zone_list + hotspot_zone_list + country_zone_list
         _dedupe_zone_names(zones, model)
         _check_limits(model, channels, zones)
 
@@ -536,6 +567,42 @@ def _build_geo_zones(
             continue
         name = sanitize_channel_name(
             GEO_ZONE_NAME_MARKER + spec.name, model.channel_name_allowed_chars, model.channel_name_max_length
+        )
+        zones.append(GeneratedZone(name=name, channels=zone_channels))
+    return zones
+
+
+def _parse_hotspot_zone(entry: dict[str, Any]) -> HotspotZoneSpec:
+    try:
+        name = str(entry["name"])
+        callsigns = [str(callsign).strip().upper() for callsign in entry["callsigns"]]
+    except (KeyError, TypeError) as exc:
+        raise CodeplugError(f"Invalid hotspot_zones entry {entry!r}: {exc}") from exc
+    if not callsigns:
+        raise CodeplugError(f"hotspot_zones entry {name!r} needs at least one callsign.")
+    return HotspotZoneSpec(name=name, callsigns=callsigns)
+
+
+def _build_hotspot_zones(
+    channels: list[GeneratedChannel], hotspot_zone_entries: list[dict[str, Any]], model
+) -> list[GeneratedZone]:
+    if not hotspot_zone_entries:
+        return []
+
+    hotspot_channels = [channel for channel in channels if channel.repeater.is_hotspot]
+    zones = []
+    for entry in hotspot_zone_entries:
+        spec = _parse_hotspot_zone(entry)
+        wanted = set(spec.callsigns)
+        zone_channels = sorted(
+            (channel for channel in hotspot_channels if channel.repeater.callsign in wanted),
+            key=lambda c: (c.repeater.callsign, c.mode, c.network or ""),
+        )
+        if not zone_channels:
+            warnings.warn(f"Hotspot zone {spec.name!r} matched no hotspots.")
+            continue
+        name = sanitize_channel_name(
+            HOTSPOT_ZONE_NAME_MARKER + spec.name, model.channel_name_allowed_chars, model.channel_name_max_length
         )
         zones.append(GeneratedZone(name=name, channels=zone_channels))
     return zones

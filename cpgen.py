@@ -70,8 +70,19 @@ def main() -> int:
                 )
             )
 
+        hotspot_callsigns = {
+            callsign
+            for entry in (codeplug.zone_filters.get("hotspot_zones") or [])
+            for callsign in entry.get("callsigns") or []
+        }
+        hotspot_repeaters = (
+            repeaters.hotspot_repeaters(sorted(hotspot_callsigns), brandmeister_config=brandmeister_config)
+            if hotspot_callsigns
+            else []
+        )
+
         try:
-            codeplug.generate_zones(model, country_repeaters, **codeplug.zone_filters)
+            codeplug.generate_zones(model, country_repeaters + hotspot_repeaters, **codeplug.zone_filters)
         except (CodeplugError, TypeError) as exc:
             print(f"[{label}] zone generation failed: {exc}", file=sys.stderr)
             exit_code = 1

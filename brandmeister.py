@@ -14,6 +14,14 @@ from radioid import Radioid, RadioidConfig
 
 DEVICE_API_URL = "https://api.brandmeister.network/v2/device"
 
+# BrandMeister's own device-type label for a personal hotspot (Raspberry Pi + MMDVM board,
+# openSPOT, ZUMspot, DVMega, jumbospot, BlueDV, ...), as opposed to a real repeater
+# ("Homebrew Repeater", "Motorola IP Site Connect", "Hytera Multi-Site Connect", ...).
+# Verified against the live device list: "MMDVM Host" covers 29298 of 33167 devices
+# worldwide (88%), the overwhelming majority and the only category small/cheap enough to
+# be a personal device rather than a shared community repeater.
+HOTSPOT_LINKNAME = "MMDVM Host"
+
 # (radioid.net field, BrandMeister field) pairs that describe the same thing
 # but may hold different values between the two sources.
 COMPARABLE_FIELDS = [
@@ -75,6 +83,22 @@ class Brandmeister:
         data = self._build(country, force_refresh)
         self._write_cache(cache_path, data)
         return data
+
+    def get_hotspots(self, callsigns: list[str]) -> list[dict[str, Any]]:
+        """Return the live BrandMeister hotspot device (HOTSPOT_LINKNAME) for each of
+        `callsigns` that currently has one online, from the same global device registry
+        get_country() enriches repeaters with. A callsign with none online right now (or
+        that only has a real repeater, not a hotspot) is silently skipped - not every
+        operator runs one. Always a live fetch - there's no cache for the raw device list,
+        same as the repeater-enrichment path in _build().
+        """
+        devices = self._download_devices()
+        wanted = {callsign.strip().upper() for callsign in callsigns}
+        return [
+            device
+            for device in devices.values()
+            if device.get("linkname") == HOTSPOT_LINKNAME and (device.get("callsign") or "").strip().upper() in wanted
+        ]
 
     def _build(self, country: str, force_refresh: bool) -> list[dict[str, Any]]:
         repeaters = self._radioid.get_country(country, force_refresh=force_refresh)

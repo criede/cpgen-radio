@@ -215,6 +215,10 @@ class Repeater:
     talkgroups: list[dict[str, Any]] = field(default_factory=list)
     notes: str = ""
     sources: dict[str, Any] = field(default_factory=dict)  # provenance, e.g. {"radioid": ..., "repeaterbook": ...}
+    # A personal BrandMeister hotspot (see hotspot_repeaters()), not a shared community
+    # repeater - excluded from the automatic country/prefix zones (see codeplug.py), only
+    # ever included via an explicit "hotspot_zones:" callsign list.
+    is_hotspot: bool = False
 
 
 @dataclass
@@ -254,6 +258,14 @@ def build_country_repeaters(
     for repeater in repeaters:
         repeater.country = country
     return repeaters
+
+
+def hotspot_repeaters(callsigns: list[str], brandmeister_config: BrandmeisterConfig | None = None) -> list[Repeater]:
+    """Return a Repeater (is_hotspot=True) for each of `callsigns` that currently has a
+    live BrandMeister hotspot device online - see Brandmeister.get_hotspots(). A callsign
+    with none online right now is silently skipped, same as Brandmeister.get_hotspots()."""
+    devices = Brandmeister(brandmeister_config).get_hotspots(callsigns)
+    return [r for r in (_from_hotspot_device(device) for device in devices) if r]
 
 
 def zones_by_alphabet(repeaters: list[Repeater]) -> list[Zone]:
@@ -333,6 +345,39 @@ def _from_radioid(record: dict[str, Any]) -> Repeater | None:
         color_code=_to_int(record.get("color_code")),
         talkgroups=record.get("talkgroups") or [],
         sources={"radioid": record.get("locator"), "brandmeister": device.get("id")},
+    )
+
+
+def _from_hotspot_device(device: dict[str, Any]) -> Repeater | None:
+    """Build a Repeater from a raw BrandMeister hotspot device (see Brandmeister.get_hotspots()).
+
+    Field names are from the device's own perspective, same convention as radioid.net's
+    "frequency"/BrandMeister's "tx" (verified equivalent via COMPARABLE_FIELDS in
+    brandmeister.py): "tx" is what the hotspot transmits, i.e. what the radio receives.
+    """
+    rx = _to_float(device.get("tx"))
+    if rx is None:
+        return None
+    tx = _to_float(device.get("rx"))
+    if tx is None:
+        tx = rx
+
+    lat, lon = _plausible_coordinates(_to_float(device.get("lat")), _to_float(device.get("lng")))
+
+    return Repeater(
+        callsign=_clean_callsign(device.get("callsign")),
+        rx_frequency=rx,
+        tx_frequency=tx,
+        band=_band_for(rx),
+        modes={"DMR"},
+        networks={"BrandMeister"},
+        city=device.get("city") or "",
+        latitude=lat,
+        longitude=lon,
+        grid_square=_maidenhead(lat, lon) if lat is not None and lon is not None else "",
+        color_code=_to_int(device.get("colorcode")),
+        sources={"brandmeister": device.get("id")},
+        is_hotspot=True,
     )
 
 

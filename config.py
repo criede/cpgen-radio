@@ -134,12 +134,14 @@ class CpgenConfig:
         no Codeplug fields set, so it will fail that same validation).
 
         An entry's own "zones:" sub-block (Codeplug.generate_zones()'s countries/bands/modes/
-        networks/split_zones_by/geo_zones) deep-merges onto the global "zones:" block
-        (self.zone_settings) to become that Codeplug's zone_filters - the same
+        networks/split_zones_by/geo_zones/hotspot_zones) deep-merges onto the global "zones:"
+        block (self.zone_settings) to become that Codeplug's zone_filters - the same
         override-a-shared-default pattern as "anytone:"/"opengd77:", just scoped to zone
-        generation instead of the device config. Note "geo_zones" is a list, and _deep_merge
-        only merges nested dicts - a codeplug's own "geo_zones" entirely replaces the global
-        one rather than appending to it, same as any other non-dict value would.
+        generation instead of the device config. Note "geo_zones"/"hotspot_zones" are lists,
+        and _deep_merge only merges nested dicts - a codeplug's own list entirely replaces
+        the global one rather than appending to it, same as any other non-dict value would.
+        "hotspot_zones"' callsigns are additionally looked up live against BrandMeister
+        before generate_zones() is even called - see cpgen.py's main().
         """
         from codeplug import Codeplug
 
