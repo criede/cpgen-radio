@@ -107,7 +107,8 @@ opengd77: {}
 #     If neither here nor a codeplug's own "zones:" sets hotspot_zones, it defaults to a
 #     single "My Hotspots" entry for that codeplug's own callsign - see the DB9CR-Mobile/
 #     DL1ABC-HT1/DB9CR-RT3S entries below, none of which override it.
-zones: {}
+zones:
+  min_channels_to_split: 50
 
 # Global default list of DMR contacts added to every codeplug's TalkGroups.CSV
 # (Anytone only, for now) as "Private Call" entries, after all the Group Call
