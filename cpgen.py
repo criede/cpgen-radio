@@ -5,6 +5,12 @@ For each codeplug (named "<callsign>-<device_id>", e.g. "DB9CR-HT1"), its indivi
 CSV/LST files are written unzipped into a same-named subdirectory of the current working
 directory, and also packaged as a same-named ".zip" (or the codeplug entry's own "output"
 path, if set) directly in the current working directory.
+
+If ovfrequenzen.yaml (a German DARC "Ortsverband" round-table-frequency list) exists next to
+this file, every codeplug also gets one channel per listed Ortsverband/band, named "<DOK>
+<Kfz-Kennzeichen-or-Ortsverband>" - not behind any config flag, see _load_ov_channels()/
+ov_frequenzen.py. Each one's Ortsverband city is geocoded, so it automatically joins any
+configured geo_zones entry its city falls within, same as a real repeater would.
 """
 
 from __future__ import annotations
@@ -17,6 +23,7 @@ import brandmeister
 import config
 import geoapi_world
 import opengd77
+import ov_frequenzen
 import radioid
 import repeaters
 from brandmeister import ascii_safe_name
@@ -186,6 +193,46 @@ def _resolve_geo_zones(geo_zones: list, geoapi_world_client: "geoapi_world.GeoAp
     return resolved
 
 
+def _load_ov_channels(
+    geoapi_world_client: "geoapi_world.GeoApiWorld", label: str
+) -> list[ov_frequenzen.OvChannelSpec]:
+    """Load ovfrequenzen.yaml (see ov_frequenzen.load()) - present, i.e. not behind any
+    config flag - whenever ov_frequenzen.DEFAULT_PATH exists next to cpgen.py - and geocode
+    each distinct Ortsverband's city (ov_frequenzen.resolve_city_name() - the Ortsverband
+    name itself is routinely not a geocodable place on its own, e.g. "Nürnberg-Süd" is a
+    district label, not anything geoapi.world's place index would recognize) via
+    geoapi.world, appending ", Germany" to the query to disambiguate from a same-named place
+    elsewhere (cached per resolved city name - see geoapi_world.GeoApiWorld.geocode()). An
+    Ortsverband whose city can't be geocoded is dropped (all of its channel specs with it)
+    with a single warning, not fatal."""
+    if not ov_frequenzen.DEFAULT_PATH.exists():
+        return []
+
+    specs = ov_frequenzen.load()
+    coordinates_by_city: dict[str, tuple[float, float] | None] = {}
+    for spec in specs:
+        city = ov_frequenzen.resolve_city_name(spec.ortsverband)
+        if city in coordinates_by_city:
+            continue
+        coordinates = geoapi_world_client.geocode(f"{city}, Germany")
+        coordinates_by_city[city] = coordinates
+        if coordinates is None:
+            print(
+                f"[{label}] could not geocode Ortsverband {spec.ortsverband!r} ({city!r}), "
+                f"skipping its channel(s).",
+                file=sys.stderr,
+            )
+
+    resolved = []
+    for spec in specs:
+        coordinates = coordinates_by_city[ov_frequenzen.resolve_city_name(spec.ortsverband)]
+        if coordinates is None:
+            continue
+        spec.latitude, spec.longitude = coordinates
+        resolved.append(spec)
+    return resolved
+
+
 def main() -> int:
     cpgen_config = config.CpgenConfig.load()
     codeplugs = cpgen_config.codeplugs()
@@ -203,6 +250,9 @@ def main() -> int:
     brandmeister_client = brandmeister.Brandmeister(brandmeister_config)
     talkgroup_catalog = brandmeister_client.get_talkgroups()
     geoapi_world_client = geoapi_world.GeoApiWorld(cpgen_config.geoapi_world_config())
+    # Same for every codeplug (not derived from any codeplug's own config), so loaded once
+    # here rather than inside the per-codeplug loop below.
+    ov_channels = _load_ov_channels(geoapi_world_client, "ovfrequenzen")
 
     exit_code = 0
     for index, (output, backend_config, codeplug) in enumerate(codeplugs, start=1):
@@ -274,7 +324,9 @@ def main() -> int:
         def _try_generate() -> bool:
             combined = [repeater for _, country_reps in country_repeaters for repeater in country_reps]
             try:
-                codeplug.generate_zones(model, combined + hotspot_repeaters, **codeplug.zone_filters)
+                codeplug.generate_zones(
+                    model, combined + hotspot_repeaters, ov_channels=ov_channels, **codeplug.zone_filters
+                )
                 return True
             except (CodeplugError, TypeError) as exc:
                 print(f"[{label}] zone generation failed: {exc}", file=sys.stderr)

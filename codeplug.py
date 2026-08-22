@@ -60,6 +60,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import license_free
+import ov_frequenzen
 from repeaters import NETWORK_MODES, NETWORK_REQUIRES_MODE, Repeater, country_prefix, normalize_country
 
 # A conservative default character set for channel/zone names on these 16-character-LCD
@@ -258,6 +259,7 @@ class Codeplug:
         pmr: bool = False,
         freenet: bool = False,
         lpd: bool = False,
+        ov_channels: list[ov_frequenzen.OvChannelSpec] | None = None,
     ) -> "Codeplug":
         """Filter `repeaters`, build one channel per (repeater, mode) pair named per this
         codeplug's manufacturer, group them into zones, and store the result on
@@ -297,6 +299,15 @@ class Codeplug:
         _build_license_free_zones()) - not sourced from `repeaters` at all, and never part of
         any country/prefix zone. Every channel in these zones is transmit-prohibited in the
         generated CSV, since none of these are amateur-radio allocations.
+
+        `ov_channels` is a list of already-geocoded ov_frequenzen.OvChannelSpec (see
+        cpgen.py's _load_ov_channels(), which reads ovfrequenzen.yaml - present whenever
+        that file exists, not behind any config flag) - one German DARC "Ortsverband" round-
+        table channel per entry, named "<DOK> <Kfz-Kennzeichen-or-Ortsverband>" and never
+        part of any country/prefix zone, same as marine/pmr/freenet/lpd above. Unlike those,
+        each one has a real latitude/longitude (its Ortsverband's geocoded city), so it
+        automatically joins any geo_zones entry its city falls within, exactly like a normal
+        repeater would - see _build_ov_channels().
         """
         name_builder = _channel_name_builder(self.manufacturer)
         if name_builder is None:
@@ -319,6 +330,10 @@ class Codeplug:
         for zone in license_free_zone_list:
             channels.extend(zone.channels)
 
+        ov_channel_list = _build_ov_channels(ov_channels or [], model)
+        ov_channel_ids = {id(channel) for channel in ov_channel_list}
+        channels.extend(ov_channel_list)
+
         channels.sort(key=lambda c: c.name)
         _dedupe_channel_names(channels, model)
 
@@ -327,10 +342,11 @@ class Codeplug:
         hotspot_zone_list = _build_hotspot_zones(channels, hotspot_zones or [], model)
         hotspot_zone_list.sort(key=lambda z: z.name)
         license_free_zone_list.sort(key=lambda z: z.name)
+        excluded_from_country_zones = license_free_channel_ids | ov_channel_ids
         country_channels = [
             channel
             for channel in channels
-            if not channel.repeater.is_hotspot and id(channel) not in license_free_channel_ids
+            if not channel.repeater.is_hotspot and id(channel) not in excluded_from_country_zones
         ]
         country_zone_list = _build_zones(
             country_channels, split_zones_by, model, max_channels_per_zone, min_channels_to_split or 0
@@ -932,3 +948,33 @@ def _build_license_free_zones(marine: bool, pmr: bool, freenet: bool, lpd: bool,
         )
         zones.append(GeneratedZone(name=zone_name, channels=channels))
     return zones
+
+
+def _build_ov_channels(ov_channels: list[ov_frequenzen.OvChannelSpec], model) -> list[GeneratedChannel]:
+    """Build one GeneratedChannel per already-geocoded OV entry (see cpgen.py's
+    _load_ov_channels(), which reads ovfrequenzen.yaml and resolves each Ortsverband's city
+    to a latitude/longitude before this ever runs) - an FM simplex channel named "<DOK>
+    <Kennzeichen-or-Ortsverband>" (see ov_frequenzen.channel_label()). Subject to the same
+    model.bands hard filter a real repeater gets (unlike license-free channels, these are
+    genuine amateur-radio frequencies, so a device with no 23cm hardware correctly never
+    gets a 23cm OV channel) - but, like license-free channels, never grouped into an
+    automatic country/prefix zone (see generate_zones()'s own exclusion of these from
+    country_channels). Simply being added to the same `channels` list generate_zones()
+    passes to _build_geo_zones() is what makes an OV channel automatically join any geo_zone
+    its city's coordinates fall within - no separate logic needed for that part."""
+    device_bands = set(getattr(model, "bands", ())) or None
+    channels = []
+    for entry in ov_channels:
+        if entry.latitude is None or entry.longitude is None:
+            continue
+        if device_bands and entry.band not in device_bands:
+            continue
+        repeater = Repeater(
+            callsign=entry.dok, rx_frequency=entry.frequency, tx_frequency=entry.frequency,
+            band=entry.band, modes={"FM"}, city=entry.ortsverband, country="Germany",
+            latitude=entry.latitude, longitude=entry.longitude,
+        )
+        label = ov_frequenzen.channel_label(entry.dok, entry.ortsverband)
+        name = sanitize_channel_name(label, model.channel_name_allowed_chars, model.channel_name_max_length)
+        channels.append(GeneratedChannel(name=name, repeater=repeater, mode="FM"))
+    return channels
