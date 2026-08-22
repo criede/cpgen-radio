@@ -35,10 +35,11 @@ community repeater. Hotspot repeaters bypass the countries/bands/modes/networks 
 above entirely (they're selected purely by callsign) and are excluded from the automatic
 country/prefix zones - a hotspot only ever appears in its own hotspot_zones entry.
 
-codeplug.channels is sorted alphabetically by name. codeplug.zones lists every geo-zone
-(name prefixed "+"), then every hotspot zone (name prefixed "*"), then every
-country/prefix zone (name prefixed "#") - each group alphabetical among itself - see
-GEO_ZONE_NAME_MARKER/HOTSPOT_ZONE_NAME_MARKER/COUNTRY_ZONE_NAME_MARKER.
+codeplug.channels is sorted alphabetically by name, and so is each zone's own channels
+list (independently - a zone's member order has no bearing on codeplug.channels' own).
+codeplug.zones lists every geo-zone (name prefixed "+"), then every hotspot zone (name
+prefixed "*"), then every country/prefix zone (name prefixed "#") - each group alphabetical
+among itself - see GEO_ZONE_NAME_MARKER/HOTSPOT_ZONE_NAME_MARKER/COUNTRY_ZONE_NAME_MARKER.
 """
 
 from __future__ import annotations
@@ -299,6 +300,8 @@ class Codeplug:
         # Geo-zones, then hotspot zones, then the auto-generated country/prefix zones -
         # each group alphabetical within itself.
         zones = geo_zone_list + hotspot_zone_list + country_zone_list
+        for zone in zones:
+            zone.channels.sort(key=lambda c: c.name)
         _dedupe_zone_names(zones, model)
         _check_limits(model, channels, zones)
 
