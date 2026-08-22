@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +33,8 @@ class CpgenConfig:
     repeaterbook_api_token: str = ""
     repeaterbook_user_agent: str = ""
     radioid_api_token: str = ""
+    anytone_settings: dict[str, Any] = field(default_factory=dict)
+    codeplug_definitions: list[dict[str, Any]] = field(default_factory=list)
 
     @classmethod
     def load(cls) -> "CpgenConfig":
@@ -55,6 +57,8 @@ class CpgenConfig:
             repeaterbook_api_token=repeaterbook.get("api_token", ""),
             repeaterbook_user_agent=repeaterbook.get("user_agent", ""),
             radioid_api_token=radioid.get("api_token", ""),
+            anytone_settings=dict(data.get("anytone") or {}),
+            codeplug_definitions=list(data.get("codeplugs") or []),
         )
 
     def repeaterbook_config(self):
@@ -81,6 +85,53 @@ class CpgenConfig:
             max_cache_age_days=self.max_cache_age_days,
             request_timeout=self.request_timeout,
         )
+
+    def anytone_config(self):
+        """Return the single AnyTone codeplug config (the first one, if several are defined)."""
+        return self.anytone_codeplugs()[0][1]
+
+    # Fields that belong to the device-agnostic Codeplug, never to AnytoneConfig. These are
+    # deliberately per-codeplug-entry only - never sourced from the shared "anytone:" block.
+    _CODEPLUG_FIELDS = (
+        "callsign", "device_id", "aprs_ssid", "aprs_symbol_table", "aprs_symbol_code", "aprs_talkgroups",
+    )
+
+    def anytone_codeplugs(self):
+        """Return (output_path_or_None, AnytoneConfig, Codeplug) for every codeplug under "codeplugs:".
+
+        Each entry's fields (all but "output") are split by name: "callsign", "device_id",
+        "aprs_ssid", "aprs_symbol_table", "aprs_symbol_code" and "aprs_talkgroups" become the
+        Codeplug - taken only from that entry itself, with no shared default across codeplugs,
+        since a codeplug's identity and APRS setup are specific to the operator/device it's built
+        for. Everything else layers onto the shared "anytone:" defaults and becomes the
+        AnytoneConfig. "callsign"/"device_id" are deliberately NOT inherited from this
+        CpgenConfig's own (API-auth) callsign either, so each entry must set them explicitly - a
+        missing one surfaces as an AnytoneError once the codeplug is built. With no "codeplugs:"
+        list, a lone top-level "anytone:" block is treated as a single definition (with no
+        Codeplug fields set, so it will fail that same validation).
+        """
+        from anytone import AnytoneConfig
+        from codeplug import Codeplug
+
+        definitions = self.codeplug_definitions or ([{}] if self.anytone_settings else [])
+
+        codeplugs = []
+        for entry in definitions:
+            overrides = {key: value for key, value in entry.items() if key != "output"}
+            codeplug_fields = {key: value for key, value in overrides.items() if key in self._CODEPLUG_FIELDS}
+            anytone_overrides = {key: value for key, value in overrides.items() if key not in self._CODEPLUG_FIELDS}
+
+            codeplug_fields.setdefault("callsign", "")
+            codeplug_fields.setdefault("device_id", "")
+            codeplug = Codeplug(**codeplug_fields)
+
+            anytone_merged = _deep_merge(self.anytone_settings, anytone_overrides)
+            anytone_merged.setdefault("model", "")
+            anytone_merged["callsign"] = codeplug.callsign
+            anytone_merged["device_id"] = codeplug.device_id
+
+            codeplugs.append((entry.get("output"), AnytoneConfig(**anytone_merged), codeplug))
+        return codeplugs
 
     def brandmeister_config(self):
         from brandmeister import BrandmeisterConfig

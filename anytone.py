@@ -1,0 +1,401 @@
+"""Builds an AnyTone codeplug (Channel.CSV + APRS.CSV) from a Repeater list, packaged as a ZIP with an Import-From-File-List manifest.
+
+Column layouts and default values are taken verbatim from a real AnyTone CPS
+"Export All" (AT-D890UV) so the output re-imports cleanly via Tools -> Import
+-> Import from File List. APRS.CSV's real exported row is 4 columns shorter
+than its own header - "APRS TG", "Call Type", "Repeater Activation Delay[ms]"
+and "APRS TX Tone" never appear in real data - and drops any "Receive
+FilterN/Call SignN/SSIDN" triplet beyond the last one actually populated.
+Since this generator sets up no DMR ID receive filters, its own APRS.CSV
+header is trimmed the same way, down to zero filter blocks, so header and
+data columns line up 1:1.
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import re
+import warnings
+from dataclasses import dataclass, field
+
+from codeplug import Codeplug
+from repeaters import Repeater
+
+APRS_FALLBACK_FREQUENCY_MHZ = 144.8  # analog 2m APRS calling frequency, used when no digital APRS TG is configured
+
+
+class AnytoneError(RuntimeError):
+    """Raised for invalid AnyTone configuration, such as an unknown radio model."""
+
+
+@dataclass(frozen=True)
+class AnytoneModel:
+    """One supported AnyTone radio and its channel-list capacity."""
+
+    name: str
+    category: str  # "handheld" or "mobile"
+    max_channels: int
+
+
+HANDHELD_MODELS = [
+    AnytoneModel("AT-D868UV", "handheld", 4000),
+    AnytoneModel("AT-D878UV", "handheld", 4000),
+    AnytoneModel("AT-D878UV Plus", "handheld", 4000),
+    AnytoneModel("AT-D878UV II", "handheld", 4000),
+    AnytoneModel("AT-D878UV II Plus", "handheld", 4000),
+    AnytoneModel("AT-D890UV", "handheld", 4000),
+]
+MOBILE_MODELS = [
+    AnytoneModel("AT-D578UV", "mobile", 4000),
+    AnytoneModel("AT-D578UV Plus", "mobile", 4000),
+    AnytoneModel("AT-D578UV III", "mobile", 4000),
+    AnytoneModel("AT-D578UV III Pro", "mobile", 4000),
+]
+ANYTONE_MODELS = {model.name: model for model in HANDHELD_MODELS + MOBILE_MODELS}
+
+CHANNEL_CSV_HEADER = [
+    "No.", "Channel Name", "Receive Frequency", "Transmit Frequency", "Channel Type", "Transmit Power", "Band Width",
+    "CTCSS/DCS Decode", "CTCSS/DCS Encode", "Contact/Talk Group", "Contact/Talk Group Call Type",
+    "Contact/Talk Group TG/DMR ID", "Radio ID", "Busy Lock/TX Permit", "Squelch Mode", "Optional Signal",
+    "DTMF ID", "2Tone ID", "5Tone ID", "PTT ID", "RX Color Code", "Slot", "Scan List", "Receive Group List",
+    "PTT Prohibit", "Reverse", "Digital Duplex", "Slot Suit", "AES Digital Encryption", "Digital Encryption",
+    "Call Confirmation", "Talk Around(Simplex)", "Work Alone", "Custom CTCSS", "2TONE Decode", "Ranging",
+    "Idle TX", "APRS RX", "Analog APRS PTT Mode", "Digital APRS PTT Mode", "APRS Report Type",
+    "Digital APRS Report Channel", "Correct Frequency[Hz]", "SMS Confirmation", "Exclude channel from roaming",
+    "DMR MODE", "DataACK Disable", "R5toneBot", "R5ToneEot", "Auto Scan", "Ana APRS Mute",
+    "Send Talker Alias DMR/NX", "AnaAprsTxPath", "ARC4", "ex_emg_kind", "Rpga_Mdc", "DisturEn", "DisturFreq",
+    "dmr_crc_ignore", "compand", "tx_talkalaes", "dup_call", "tx_int", "BtRxState", "idle_tx", "nxdn_wn",
+    "NxdnRpga", "nxdnSqCon", "NxdnTxBusy", "NxDnPttId", "EnRan", "DeRan", "NxdnEncry", "NxdnGroupId",
+    "NxdnIdNum", "NxdnStateNum", "txcc",
+]
+
+# Boilerplate columns copied verbatim from a real "A-Analog"/"D-Digital" row of an
+# exported Channel.CSV; only the fields the caller overrides below actually vary.
+_ANALOG_TEMPLATE_VALUES = [
+    "1", "A1448-2FM", "144.80000", "144.80000", "A-Analog", "Turbo", "12.5K", "Off", "Off", "XLX", "Group Call",
+    "7", "DB9CR", "Off", "Carrier", "Off", "1", "1", "1", "Off", "1", "2", "None", "None", "Off", "Off", "Off",
+    "Off", "Normal Encryption", "Off", "Off", "Off", "Off", "251.1", "1", "Off", "Off", "Off", "Off", "Off",
+    "Analog", "1", "0", "Off", "0", "1", "0", "255", "255", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0",
+    "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "1",
+]
+_DIGITAL_TEMPLATE_VALUES = [
+    "5", "DA1AB-70DMR", "438.97500", "431.37500", "D-Digital", "Turbo", "12.5K", "Off", "Off", "XLX", "Group Call",
+    "7", "DB9CR", "Always", "Carrier", "Off", "1", "1", "1", "Off", "1", "2", "None", "None", "Off", "Off", "Off",
+    "Off", "Normal Encryption", "Off", "Off", "Off", "Off", "251.1", "1", "Off", "Off", "Off", "Off", "Off",
+    "Digital", "1", "0", "Off", "0", "1", "0", "255", "255", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0",
+    "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "1",
+]
+ANALOG_ROW_TEMPLATE = dict(zip(CHANNEL_CSV_HEADER, _ANALOG_TEMPLATE_VALUES))
+DIGITAL_ROW_TEMPLATE = dict(zip(CHANNEL_CSV_HEADER, _DIGITAL_TEMPLATE_VALUES))
+
+APRS_TOCALL = "APAT81"  # AnyTone's registered APRS destination callsign, verified from a real export
+
+# Full 176-column header as literally exported by AnyTone CPS. A real data row
+# never fills all of it - see the module docstring - so APRS_CSV_HEADER below
+# derives the trimmed, self-consistent header this module actually writes.
+_FULL_APRS_CSV_HEADER = [
+    "Manual TX Interval[s]", "APRS Auto TX Interval[s]", "Support For Roaming", "Fixed Location Beacon",
+    "LatiDegree", "LatiMinInt", "LatiMinMark", "North or South", "LongtiDegree", "LongtiMinInt", "LongtiMinMark",
+    "East or West Hemisphere", "channel1", "slot1", "Aprs Tg1", "Call Type1", "channel2", "slot2", "Aprs Tg2",
+    "Call Type2", "channel3", "slot3", "Aprs Tg3", "Call Type3", "channel4", "slot4", "Aprs Tg4", "Call Type4",
+    "channel5", "slot5", "Aprs Tg5", "Call Type5", "channel6", "slot6", "Aprs Tg6", "Call Type6", "channel7",
+    "slot7", "Aprs Tg7", "Call Type7", "channel8", "slot8", "Aprs Tg8", "Call Type8", "APRS TG", "Call Type",
+    "Repeater Activation Delay[ms]", "APRS TX Tone", "TOCALL", "TOCALL SSID", "Your Call Sign", "Your SSID",
+    "APRS Symbol Table", "APRS Map Icon", "Digipeater Path", "Enter Your Sending Text",
+    "Transmission Frequency [MHz]", "Transmit Delay[ms]", "Send Sub Tone", "CTCSS", "DCS", "Prewave Time[ms]",
+    "Transmit Power", "Receive Filter1", "Call Sign1", "SSID1", "Receive Filter2", "Call Sign2", "SSID2",
+    "Receive Filter3", "Call Sign3", "SSID3", "Receive Filter4", "Call Sign4", "SSID4", "Receive Filter5",
+    "Call Sign5", "SSID5", "Receive Filter6", "Call Sign6", "SSID6", "Receive Filter7", "Call Sign7", "SSID7",
+    "Receive Filter8", "Call Sign8", "SSID8", "Receive Filter9", "Call Sign9", "SSID9", "Receive Filter10",
+    "Call Sign10", "SSID10", "Receive Filter11", "Call Sign11", "SSID11", "Receive Filter12", "Call Sign12",
+    "SSID12", "Receive Filter13", "Call Sign13", "SSID13", "Receive Filter14", "Call Sign14", "SSID14",
+    "Receive Filter15", "Call Sign15", "SSID15", "Receive Filter16", "Call Sign16", "SSID16", "Receive Filter17",
+    "Call Sign17", "SSID17", "Receive Filter18", "Call Sign18", "SSID18", "Receive Filter19", "Call Sign19",
+    "SSID19", "Receive Filter20", "Call Sign20", "SSID20", "Receive Filter21", "Call Sign21", "SSID21",
+    "Receive Filter22", "Call Sign22", "SSID22", "Receive Filter23", "Call Sign23", "SSID23", "Receive Filter24",
+    "Call Sign24", "SSID24", "Receive Filter25", "Call Sign25", "SSID25", "Receive Filter26", "Call Sign26",
+    "SSID26", "Receive Filter27", "Call Sign27", "SSID27", "Receive Filter28", "Call Sign28", "SSID28",
+    "Receive Filter29", "Call Sign29", "SSID29", "Receive Filter30", "Call Sign30", "SSID30", "Receive Filter31",
+    "Call Sign31", "SSID31", "Receive Filter32", "Call Sign32", "SSID32", "POSITION", "MIC-E", "OBJECT", "ITEM",
+    "MESSAGE", "WX REPORT", "NMEA REPORT", "STATUS REPORT", "OTHER", "Transmission Frequency0",
+    "Transmission Frequency1", "Transmission Frequency2", "Transmission Frequency3", "Transmission Frequency4",
+    "Transmission Frequency5", "Transmission Frequency6", "Transmission Frequency7",
+]
+_APRS_DEAD_COLUMNS = {"APRS TG", "Call Type", "Repeater Activation Delay[ms]", "APRS TX Tone"}
+_APRS_FILTER_BLOCK = re.compile(r"^(Receive Filter|Call Sign|SSID)(\d+)$")
+
+
+def _build_aprs_header(filter_blocks: int) -> list[str]:
+    header = []
+    for name in _FULL_APRS_CSV_HEADER:
+        if name in _APRS_DEAD_COLUMNS:
+            continue
+        match = _APRS_FILTER_BLOCK.match(name)
+        if match and int(match.group(2)) > filter_blocks:
+            continue
+        header.append(name)
+    return header
+
+
+APRS_CSV_HEADER = _build_aprs_header(filter_blocks=0)
+
+
+@dataclass
+class AnytoneConfig:
+    """Configuration for one AnyTone codeplug build.
+
+    callsign/device_id identify the codeplug itself (the operator and radio it's
+    programmed for) - deliberately separate from any callsign used elsewhere in
+    cpgen to authenticate against repeaterbook.com/radioid.net/BrandMeister.
+    """
+
+    model: str
+    callsign: str = ""  # the codeplug's own callsign; NOT the API-auth callsign
+    device_id: str = ""  # e.g. "HT1", "Mobile" - distinguishes this codeplug from others of the same callsign
+    countries: list[str] = field(default_factory=list)
+    radio_id: str = ""  # "Radio ID" column value; defaults to callsign
+    default_contact_name: str = "XLX"
+    default_contact_call_type: str = "Group Call"
+    default_contact_id: str = "7"
+    aprs_digipeater_path: str = "WIDE1-1WIDE2-1"
+    aprs_comment: str = ""  # defaults to "Anytone Codeplug generated by cpgen (<callsign>)"
+    latitude: float | None = None
+    longitude: float | None = None
+
+    def resolved_model(self) -> AnytoneModel:
+        model = ANYTONE_MODELS.get(self.model)
+        if model is None:
+            available = ", ".join(sorted(ANYTONE_MODELS))
+            raise AnytoneError(f"Unknown AnyTone model {self.model!r}. Supported models: {available}")
+        return model
+
+    def resolved_callsign(self) -> str:
+        if not self.callsign:
+            raise AnytoneError(
+                "This codeplug has no 'callsign'. Set one per codeplug entry - it is not inherited from "
+                "the top-level API-auth callsign."
+            )
+        return self.callsign
+
+    def resolved_device_id(self) -> str:
+        if not self.device_id:
+            raise AnytoneError("This codeplug has no 'device_id'. Set one per codeplug entry, e.g. 'HT1'.")
+        return self.device_id
+
+    def resolved_radio_id(self) -> str:
+        return self.radio_id or self.callsign
+
+    def resolved_aprs_comment(self) -> str:
+        return self.aprs_comment or f"Anytone Codeplug generated by cpgen ({self.callsign})"
+
+
+def build_channels(repeaters: list[Repeater], config: AnytoneConfig, codeplug: Codeplug) -> list[dict[str, str]]:
+    """Build Channel.CSV rows: one per (repeater, mode) pair, plus one APRS channel per network."""
+    channels: list[dict[str, str]] = []
+    for repeater in repeaters:
+        if "FM" in repeater.modes:
+            channels.append(_analog_channel(repeater, config))
+        if "DMR" in repeater.modes:
+            channels.append(_digital_channel(repeater, config))
+    channels.extend(_aprs_channels(repeaters, config, codeplug))
+    for index, channel in enumerate(channels, start=1):
+        channel["No."] = str(index)
+    return channels
+
+
+class Anytone:
+    """Fills in a Codeplug for one AnyTone radio from a Repeater list, per an AnytoneConfig."""
+
+    def __init__(self, config: AnytoneConfig):
+        self.config = config
+
+    def build_codeplug(self, repeaters: list[Repeater], codeplug: Codeplug) -> Codeplug:
+        """Populate and return `codeplug` (its callsign/device_id/APRS identity are already set)."""
+        model = self.config.resolved_model()
+        self.config.resolved_callsign()
+        self.config.resolved_device_id()
+
+        channels = build_channels(repeaters, self.config, codeplug)
+        if len(channels) > model.max_channels:
+            warnings.warn(
+                f"{self.config.model} supports at most {model.max_channels} channels; {len(channels)} were generated."
+            )
+
+        files = {
+            "Channel.CSV": _channels_to_csv(channels).encode("utf-8"),
+            "APRS.CSV": _aprs_to_csv(build_aprs_row(channels, self.config, codeplug)).encode("utf-8"),
+        }
+        files["Anytone.LST"] = _build_lst(list(files.keys())).encode("utf-8")
+
+        codeplug.device_type = model.name
+        codeplug.files = files
+        return codeplug
+
+
+def _build_lst(filenames: list[str]) -> str:
+    lines = [str(len(filenames))]
+    lines.extend(f'{index},"{filename}"' for index, filename in enumerate(filenames))
+    return "\r\n".join(lines) + "\r\n"
+
+
+def _analog_channel(repeater: Repeater, config: AnytoneConfig) -> dict[str, str]:
+    channel = dict(ANALOG_ROW_TEMPLATE)
+    channel.update(_common_fields(repeater, config, suffix="FM"))
+    channel["CTCSS/DCS Decode"] = _ctcss(repeater.ctcss_downlink)
+    channel["CTCSS/DCS Encode"] = _ctcss(repeater.ctcss_uplink)
+    channel["Squelch Mode"] = "CTCSS/DCS" if repeater.ctcss_uplink or repeater.ctcss_downlink else "Carrier"
+    return channel
+
+
+def _digital_channel(repeater: Repeater, config: AnytoneConfig) -> dict[str, str]:
+    channel = dict(DIGITAL_ROW_TEMPLATE)
+    channel.update(_common_fields(repeater, config, suffix="DMR"))
+    if repeater.color_code is not None:
+        channel["RX Color Code"] = str(repeater.color_code)
+    channel["Contact/Talk Group"] = config.default_contact_name
+    channel["Contact/Talk Group Call Type"] = config.default_contact_call_type
+    channel["Contact/Talk Group TG/DMR ID"] = config.default_contact_id
+    return channel
+
+
+def _common_fields(repeater: Repeater, config: AnytoneConfig, suffix: str) -> dict[str, str]:
+    return {
+        "Channel Name": _channel_name(repeater.callsign, suffix),
+        "Receive Frequency": f"{repeater.rx_frequency:.5f}",
+        "Transmit Frequency": f"{repeater.tx_frequency:.5f}",
+        "Radio ID": config.resolved_radio_id(),
+    }
+
+
+def _aprs_channels(repeaters: list[Repeater], config: AnytoneConfig, codeplug: Codeplug) -> list[dict[str, str]]:
+    networks = {network for repeater in repeaters for network in repeater.networks}
+    channels: list[dict[str, str]] = []
+    needs_analog_fallback = False
+    for network in sorted(networks):
+        talkgroup = codeplug.aprs_talkgroups.get(network)
+        if not talkgroup:
+            needs_analog_fallback = True
+            continue
+        host = next((r for r in repeaters if network in r.networks and "DMR" in r.modes), None)
+        if host is None:
+            continue
+        channel = dict(DIGITAL_ROW_TEMPLATE)
+        channel.update(_common_fields(host, config, suffix="APRS"))
+        if host.color_code is not None:
+            channel["RX Color Code"] = str(host.color_code)
+        channel["Contact/Talk Group"] = f"{network} APRS"
+        channel["Contact/Talk Group Call Type"] = "Group Call"
+        channel["Contact/Talk Group TG/DMR ID"] = str(talkgroup)
+        channels.append(channel)
+    if needs_analog_fallback:
+        channel = dict(ANALOG_ROW_TEMPLATE)
+        channel["Channel Name"] = "APRS-2M"
+        channel["Receive Frequency"] = f"{APRS_FALLBACK_FREQUENCY_MHZ:.5f}"
+        channel["Transmit Frequency"] = f"{APRS_FALLBACK_FREQUENCY_MHZ:.5f}"
+        channel["Radio ID"] = config.resolved_radio_id()
+        channels.append(channel)
+    return channels
+
+
+def build_aprs_row(channels: list[dict[str, str]], config: AnytoneConfig, codeplug: Codeplug) -> dict[str, str]:
+    """Build the single APRS.CSV row: one of up to 8 digital-APRS destination slots per network channel."""
+    row: dict[str, str] = {
+        "Manual TX Interval[s]": "60",
+        "APRS Auto TX Interval[s]": "2",
+        "Support For Roaming": "0",
+        "Fixed Location Beacon": "1" if config.latitude is not None and config.longitude is not None else "0",
+        "TOCALL": APRS_TOCALL,
+        "TOCALL SSID": "0",
+        "Your Call Sign": codeplug.callsign,
+        "Your SSID": codeplug.aprs_ssid,
+        "APRS Symbol Table": codeplug.aprs_symbol_table,
+        "APRS Map Icon": codeplug.aprs_symbol_code,
+        "Digipeater Path": config.aprs_digipeater_path,
+        "Enter Your Sending Text": config.resolved_aprs_comment(),
+        "Transmission Frequency [MHz]": f"{APRS_FALLBACK_FREQUENCY_MHZ:.1f}",
+        "Transmit Delay[ms]": "600",
+        "Send Sub Tone": "1",
+        "CTCSS": "0",
+        "DCS": "0",
+        "Prewave Time[ms]": "0",
+        "Transmit Power": "3",
+        "POSITION": "1",
+        "MIC-E": "1",
+        "OBJECT": "1",
+        "ITEM": "1",
+        "MESSAGE": "1",
+        "WX REPORT": "1",
+        "NMEA REPORT": "1",
+        "STATUS REPORT": "1",
+        "OTHER": "1",
+    }
+    for index in range(8):
+        n = index + 1
+        row[f"channel{n}"] = "0"
+        row[f"slot{n}"] = "0"
+        row[f"Aprs Tg{n}"] = "0"
+        row[f"Call Type{n}"] = "0"
+    for index in range(8):
+        row[f"Transmission Frequency{index}"] = f"{APRS_FALLBACK_FREQUENCY_MHZ:.1f}"
+
+    lat_degree, lat_min_int, lat_min_mark, north_south = _to_degrees_minutes(config.latitude, positive_hemisphere="0")
+    lon_degree, lon_min_int, lon_min_mark, east_west = _to_degrees_minutes(config.longitude, positive_hemisphere="1")
+    row["LatiDegree"] = lat_degree
+    row["LatiMinInt"] = lat_min_int
+    row["LatiMinMark"] = lat_min_mark
+    row["North or South"] = north_south
+    row["LongtiDegree"] = lon_degree
+    row["LongtiMinInt"] = lon_min_int
+    row["LongtiMinMark"] = lon_min_mark
+    row["East or West Hemisphere"] = east_west
+
+    aprs_channels = [c for c in channels if c["Contact/Talk Group"].endswith(" APRS")]
+    for index, channel in enumerate(aprs_channels[:8]):
+        n = index + 1
+        row[f"channel{n}"] = channel["No."]
+        row[f"slot{n}"] = channel["Slot"]
+        row[f"Aprs Tg{n}"] = channel["Contact/Talk Group TG/DMR ID"]
+        row[f"Call Type{n}"] = "0"  # Group Call, matching the channel's own Contact/Talk Group Call Type
+
+    return row
+
+
+def _to_degrees_minutes(value: float | None, positive_hemisphere: str) -> tuple[str, str, str, str]:
+    if value is None:
+        return "0", "0", "0", "0"
+    hemisphere = positive_hemisphere if value >= 0 else ("1" if positive_hemisphere == "0" else "0")
+    magnitude = abs(value)
+    degrees = int(magnitude)
+    minutes = (magnitude - degrees) * 60
+    minutes_int = int(minutes)
+    minutes_mark = round((minutes - minutes_int) * 100)
+    return str(degrees), str(minutes_int), str(minutes_mark), hemisphere
+
+
+def _aprs_to_csv(row: dict[str, str]) -> str:
+    output = io.StringIO()
+    writer = csv.DictWriter(output, fieldnames=APRS_CSV_HEADER, quoting=csv.QUOTE_ALL, lineterminator="\r\n")
+    writer.writeheader()
+    writer.writerow(row)
+    return output.getvalue()
+
+
+def _channel_name(callsign: str, suffix: str) -> str:
+    base = (callsign or "REPEATER").strip().upper()
+    name = f"{base}-{suffix}"
+    return name[:16]
+
+
+def _ctcss(tone: float | None) -> str:
+    return f"{tone:.1f}" if tone else "Off"
+
+
+def _channels_to_csv(channels: list[dict[str, str]]) -> str:
+    output = io.StringIO()
+    writer = csv.DictWriter(
+        output, fieldnames=CHANNEL_CSV_HEADER, quoting=csv.QUOTE_ALL, lineterminator="\r\n"
+    )
+    writer.writeheader()
+    writer.writerows(channels)
+    return output.getvalue()

@@ -6,7 +6,9 @@
 #   ~/.config/cpgen/cpgen-config.yaml
 
 # Your callsign, used to build a courteous User-Agent for repeaterbook.com,
-# radioid.net and BrandMeister.
+# radioid.net and BrandMeister API requests. This has nothing to do with any
+# codeplug's own callsign below - cpgen can build codeplugs for OMs other
+# than whoever's API credentials are configured here.
 callsign: DB9CR
 
 # Contact email, used as a fallback in the User-Agent if callsign is unset.
@@ -33,3 +35,69 @@ repeaterbook:
 # radioid.net does not currently require a token, but supports one.
 radioid:
   api_token: ""
+
+# AnyTone-specific generation settings (see anytone.py and cpgen.py). Shared
+# defaults for every codeplug listed under "codeplugs:" below - any field
+# here can be overridden per codeplug. Does NOT cover APRS/identity settings
+# (callsign, device_id, aprs_ssid, aprs_symbol_table, aprs_symbol_code,
+# aprs_talkgroups) - those live on the device-agnostic Codeplug and must be
+# set per codeplug entry below, since they're specific to the operator/device
+# a codeplug is built for and have no sensible shared default.
+anytone: {}
+
+# One entry per codeplug cpgen.py should build. A codeplug's name is always
+# "<callsign>-<device_id>" (e.g. "DB9CR-HT1") - both are required per entry
+# and are NOT inherited from the top-level "callsign" above, since a codeplug
+# can be built for a different OM than whoever's API credentials are used to
+# fetch the repeater data. "output" is optional and defaults to
+# "<callsign>-<device_id>.zip" in the current directory.
+#
+# "callsign", "device_id", "aprs_ssid", "aprs_symbol_table",
+# "aprs_symbol_code" and "aprs_talkgroups" become the Codeplug - set them
+# per entry, there is no shared default. aprs_talkgroups maps a network name
+# (as repeaters.py assigns - BrandMeister, DMR+, ...) to the DMR talkgroup
+# used for digital APRS/GPS beaconing on that network; a network with no
+# entry (or value 0) falls back to analog APRS on 2m 144.8 MHz. Defaults
+# below for aprs_ssid/aprs_symbol_table/aprs_symbol_code match a real AnyTone
+# CPS export's APRS.CSV (SSID -7 = HT/handheld per APRS SSID convention;
+# "/[" = the "person" symbol).
+#
+# Every other field overrides the "anytone:" defaults above (model must be
+# one of anytone.ANYTONE_MODELS, countries lists which country repeater
+# lists to include).
+codeplugs:
+  - callsign: DB9CR
+    device_id: HT1
+    model: AT-D890UV
+    countries:
+      - Germany
+    aprs_ssid: "7"
+    aprs_symbol_table: "/"
+    aprs_symbol_code: "["
+    aprs_talkgroups:
+      BrandMeister: 262999
+
+  - callsign: DB9CR
+    device_id: Mobile
+    model: AT-D578UV III Pro
+    countries:
+      - Germany
+      - Liechtenstein
+    aprs_ssid: "9"  # -9 = mobile, per APRS SSID convention
+    aprs_symbol_table: "/"
+    aprs_symbol_code: ">"  # car
+    aprs_talkgroups:
+      BrandMeister: 262999
+
+  # A codeplug built for a different OM's radio - still uses the API
+  # credentials configured above, but its own callsign/APRS settings.
+  - callsign: DL1ABC
+    device_id: HT1
+    model: AT-D878UV II Plus
+    countries:
+      - Austria
+    aprs_ssid: "7"
+    aprs_symbol_table: "/"
+    aprs_symbol_code: "["
+    aprs_talkgroups:
+      BrandMeister: 23299
