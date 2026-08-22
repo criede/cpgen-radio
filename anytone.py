@@ -459,7 +459,7 @@ def build_channels(config: AnytoneConfig, codeplug: Codeplug, radio_id_name: str
         if generated.mode == "FM":
             channels.append(_analog_channel(generated, config, radio_id_name))
         elif generated.mode == "DMR":
-            channels.append(_digital_channel(generated, config, radio_id_name))
+            channels.append(_digital_channel(generated, config, codeplug, radio_id_name))
     channels.extend(_aprs_channels(config, codeplug, radio_id_name))
     for index, channel in enumerate(channels, start=1):
         channel["No."] = str(index)
@@ -534,15 +534,23 @@ def _analog_channel(generated: GeneratedChannel, config: AnytoneConfig, radio_id
     return channel
 
 
-def _digital_channel(generated: GeneratedChannel, config: AnytoneConfig, radio_id_name: str) -> dict[str, str]:
+def _digital_channel(
+    generated: GeneratedChannel, config: AnytoneConfig, codeplug: Codeplug, radio_id_name: str
+) -> dict[str, str]:
     repeater = generated.repeater
     channel = dict(DIGITAL_ROW_TEMPLATE)
     channel.update(_common_fields(generated, radio_id_name))
     if repeater.color_code is not None:
         channel["RX Color Code"] = str(repeater.color_code)
-    channel["Contact/Talk Group"] = config.default_contact_name
-    channel["Contact/Talk Group Call Type"] = config.default_contact_call_type
-    channel["Contact/Talk Group TG/DMR ID"] = config.default_contact_id
+    if codeplug.resolved_default_talkgroup is not None:
+        talkgroup_id, name = codeplug.resolved_default_talkgroup
+        channel["Contact/Talk Group"] = name
+        channel["Contact/Talk Group Call Type"] = "Group Call"
+        channel["Contact/Talk Group TG/DMR ID"] = str(talkgroup_id)
+    else:
+        channel["Contact/Talk Group"] = config.default_contact_name
+        channel["Contact/Talk Group Call Type"] = config.default_contact_call_type
+        channel["Contact/Talk Group TG/DMR ID"] = config.default_contact_id
     return channel
 
 

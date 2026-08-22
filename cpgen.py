@@ -69,12 +69,10 @@ def _resolve_contacts(entries, radioid_client: "radioid.Radioid", label: str) ->
     return resolved
 
 
-def _resolve_talkgroups(pinned: list, catalog: dict[int, str], label: str) -> list[tuple[int, str]]:
-    """Resolve raw "talkgroups:" config entries against `catalog` (every talkgroup ID ->
-    name BrandMeister's live global registry has - see
-    brandmeister.Brandmeister.get_talkgroups()) into (talkgroup_id, "<id>/<name>") pairs:
-    the pinned entries first (ascending by ID, duplicates collapsed), then every remaining
-    `catalog` entry (also ascending).
+def _talkgroup_names(pinned: list, catalog: dict[int, str], label: str) -> dict[int, str]:
+    """Resolve raw "talkgroups:" pin entries into id -> name overrides on top of `catalog`
+    (every talkgroup ID -> name BrandMeister's live global registry has - see
+    brandmeister.Brandmeister.get_talkgroups()).
 
     Each pinned entry is either a plain talkgroup ID (its name looked up in `catalog`,
     skipped with a warning if not found there) or a {"id": ..., "name": ...} dict for an
@@ -100,11 +98,52 @@ def _resolve_talkgroups(pinned: list, catalog: dict[int, str], label: str) -> li
                 print(f"[{label}] unknown talkgroup ID {talkgroup_id} in 'talkgroups', skipping.", file=sys.stderr)
                 continue
         names[talkgroup_id] = str(name)
+    return names
 
+
+def _resolve_talkgroups(pinned: list, catalog: dict[int, str], label: str) -> list[tuple[int, str]]:
+    """Resolve raw "talkgroups:" config entries into (talkgroup_id, "<id>/<name>") pairs: the
+    pinned entries first (ascending by ID, duplicates collapsed - see _talkgroup_names()),
+    then every remaining `catalog` entry (also ascending)."""
+    names = _talkgroup_names(pinned, catalog, label)
     remaining_ids = sorted(set(catalog) - set(names))
     ordered = [(talkgroup_id, names[talkgroup_id]) for talkgroup_id in sorted(names)]
     ordered += [(talkgroup_id, catalog[talkgroup_id]) for talkgroup_id in remaining_ids]
     return [(talkgroup_id, f"{talkgroup_id}/{name}") for talkgroup_id, name in ordered]
+
+
+def _resolve_default_talkgroup(
+    value: object, pinned: list, catalog: dict[int, str], label: str
+) -> tuple[int, str] | None:
+    """Resolve a raw "default_talkgroup" config value into a (talkgroup_id, name) pair -
+    every digital channel's Channel.CSV "Contact/Talk Group"/"Contact/Talk Group TG/DMR ID"
+    then uses that pair instead of the manufacturer's own built-in default (e.g. AnyTone's
+    "XLX"/7 - see AnytoneConfig.default_contact_name/_id). None (unset, or a value that
+    can't be resolved) leaves that manufacturer default in place.
+
+    `value` is either a talkgroup ID (numeric) or its name (a string, matched case-
+    insensitively) - resolved against the same names this codeplug's own "talkgroups:" pin
+    entries give _resolve_talkgroups() (see _talkgroup_names()) plus `catalog` itself, so
+    e.g. "XLX" resolves correctly whenever 7 is pinned with that name, same as it would
+    appear in TalkGroups.CSV."""
+    if value is None or value == "":
+        return None
+    names = _talkgroup_names(pinned, catalog, label)
+    try:
+        talkgroup_id = int(value)
+    except (TypeError, ValueError):
+        wanted = str(value).strip().lower()
+        for candidate_id in sorted(set(names) | set(catalog)):
+            name = names.get(candidate_id, catalog.get(candidate_id))
+            if name and name.lower() == wanted:
+                return candidate_id, name
+        print(f"[{label}] no talkgroup named {value!r} found for 'default_talkgroup', ignoring.", file=sys.stderr)
+        return None
+    name = names.get(talkgroup_id, catalog.get(talkgroup_id))
+    if name is None:
+        print(f"[{label}] unknown talkgroup ID {talkgroup_id} for 'default_talkgroup', ignoring.", file=sys.stderr)
+        return None
+    return talkgroup_id, name
 
 
 def main() -> int:
@@ -177,6 +216,9 @@ def main() -> int:
         codeplug.available_dmr_ids = radioid_client.get_dmr_ids(codeplug.callsign)
         codeplug.resolved_contacts = _resolve_contacts(codeplug.contacts, radioid_client, label)
         codeplug.resolved_talkgroups = _resolve_talkgroups(codeplug.talkgroups, talkgroup_catalog, label)
+        codeplug.resolved_default_talkgroup = _resolve_default_talkgroup(
+            codeplug.default_talkgroup, codeplug.talkgroups, talkgroup_catalog, label
+        )
 
         try:
             codeplug.generate_zones(model, country_repeaters + hotspot_repeaters, **codeplug.zone_filters)

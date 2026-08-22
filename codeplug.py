@@ -194,6 +194,18 @@ class Codeplug:
     # `talkgroups` first (ascending), then the remaining catalog (ascending) - populated by
     # cpgen.py, same lifecycle as resolved_contacts above.
     resolved_talkgroups: list[tuple[int, str]] = field(default_factory=list)
+    # Raw "default_talkgroup" config value - the talkgroup (by ID or by name) every digital
+    # channel's Channel.CSV "Contact/Talk Group" ends up set to, in place of the
+    # manufacturer's own built-in default (e.g. AnyTone's "XLX"/7 - see
+    # AnytoneConfig.default_contact_name/_id). None (the default) leaves that manufacturer
+    # default in place. Resolved from the global "default_talkgroup" config value, or this
+    # codeplug's own "default_talkgroup" override if it has one - same replace-not-merge
+    # lifecycle as `contacts`/`talkgroups`.
+    default_talkgroup: Any = None
+    # (talkgroup_id, name) pair resolved from `default_talkgroup` - populated by cpgen.py,
+    # same lifecycle as resolved_contacts above. None if `default_talkgroup` was unset or
+    # couldn't be resolved.
+    resolved_default_talkgroup: tuple[int, str] | None = None
     # Zone-generation filter/grouping options (countries/bands/modes/networks/split_zones_by -
     # see generate_zones()), resolved from the global "zones:" config block merged with this
     # codeplug's own "zones:" override.

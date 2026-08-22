@@ -141,6 +141,20 @@ talkgroups:
   - {id: 7, name: "XLX"}
   - 8
 
+# Global default talkgroup (Anytone only, for now) every digital channel's Channel.CSV
+# "Contact/Talk Group"/"Contact/Talk Group TG/DMR ID" gets set to, in place of the
+# manufacturer's own built-in default (e.g. AnyTone's "XLX"/7). Overridden (not merged) per
+# codeplug via that entry's own "default_talkgroup", same as "contacts:"/"talkgroups:"
+# above. Unset (null, the default) leaves that manufacturer default in place.
+#
+# Given as either a talkgroup ID (e.g. 262) or its name (e.g. "Deutschland", matched
+# case-insensitively) - resolved the same way "talkgroups:"'s own pinned entries are: first
+# against this codeplug's own "talkgroups:" pins (so a name like "XLX" resolves correctly
+# whenever its ID is pinned there with that name), then against BrandMeister's live
+# registry. A value that can't be resolved is ignored with a warning, falling back to the
+# manufacturer default rather than failing the whole codeplug.
+default_talkgroup: null
+
 # One entry per codeplug cpgen.py should build. A codeplug's name is always
 # "<callsign>-<device_id>" (e.g. "DB9CR-HT1") - both are required per entry
 # and are NOT inherited from the top-level "callsign" above, since a codeplug
@@ -204,6 +218,9 @@ codeplugs:
     # Overrides the global "talkgroups:" list above for this codeplug only - pin a few
     # favorites (Deutschland, World-wide, Berlin/Brandenburg) at the top of TalkGroups.CSV.
     talkgroups: [262, 91, 2621]
+    # Overrides the global "default_talkgroup" (null) for this codeplug only - every
+    # digital channel's own contact defaults to "Deutschland"/262 instead of "XLX"/7.
+    default_talkgroup: Deutschland
 
   - callsign: DB9CR
     device_id: Mobile

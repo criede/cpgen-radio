@@ -38,6 +38,7 @@ class CpgenConfig:
     zone_settings: dict[str, Any] = field(default_factory=dict)
     contact_definitions: list[Any] = field(default_factory=list)
     talkgroup_definitions: list[Any] = field(default_factory=list)
+    default_talkgroup: Any = None
     codeplug_definitions: list[dict[str, Any]] = field(default_factory=list)
 
     @classmethod
@@ -66,6 +67,7 @@ class CpgenConfig:
             zone_settings=dict(data.get("zones") or {}),
             contact_definitions=list(data.get("contacts") or []),
             talkgroup_definitions=list(data.get("talkgroups") or []),
+            default_talkgroup=data.get("default_talkgroup"),
             codeplug_definitions=list(data.get("codeplugs") or []),
         )
 
@@ -162,6 +164,13 @@ class CpgenConfig:
         same replace-not-merge behavior as "contacts". Each entry is a talkgroup ID, pinned
         at the very start of the generated talkgroup list (see anytone.py's TalkGroups.CSV) -
         resolved into Codeplug.resolved_talkgroups by cpgen.py before generate_zones().
+
+        An entry's own "default_talkgroup" (if present, i.e. not None) overrides the global
+        "default_talkgroup" (self.default_talkgroup) to become that Codeplug's
+        `default_talkgroup` - a talkgroup ID or name every digital channel's Channel.CSV
+        "Contact/Talk Group" ends up set to, resolved into Codeplug.resolved_default_talkgroup
+        by cpgen.py before generate_zones(). Unset (the default) leaves the manufacturer's own
+        built-in default contact in place (e.g. AnyTone's "XLX"/7).
         """
         from codeplug import Codeplug
 
@@ -173,6 +182,7 @@ class CpgenConfig:
             zone_overrides = raw.pop("zones", None) or {}
             contacts_override = raw.pop("contacts", None)
             talkgroups_override = raw.pop("talkgroups", None)
+            default_talkgroup_override = raw.pop("default_talkgroup", None)
             codeplug_fields = {key: value for key, value in raw.items() if key in self._CODEPLUG_FIELDS}
             backend_overrides = {key: value for key, value in raw.items() if key not in self._CODEPLUG_FIELDS}
 
@@ -199,6 +209,9 @@ class CpgenConfig:
             )
             codeplug_fields["talkgroups"] = talkgroups_override if talkgroups_override is not None else list(
                 self.talkgroup_definitions
+            )
+            codeplug_fields["default_talkgroup"] = (
+                default_talkgroup_override if default_talkgroup_override is not None else self.default_talkgroup
             )
             codeplug = Codeplug(**codeplug_fields)
             if not codeplug.zone_filters.get("hotspot_zones"):
