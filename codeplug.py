@@ -52,7 +52,7 @@ DEFAULT_NAME_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -/_.+#"
 GEO_ZONE_NAME_MARKER = "+"  # prefix marking a geo-zone (see _build_geo_zones)
 COUNTRY_ZONE_NAME_MARKER = "#"  # prefix marking an auto-generated country/prefix zone (see _zone_name)
 
-_CALLSIGN_PREFIX_RE = re.compile(r"^[A-Z]+[0-9]?")
+_CALLSIGN_PREFIX_RE = re.compile(r"^[A-Z]+[0-9]+[A-Z]?")
 _BAND_UNIT_RE = re.compile(r"(cm|m)$")
 
 
@@ -134,6 +134,7 @@ class Codeplug:
         networks: list[str] | None = None,
         split_zones_by: str | None = None,  # None, "mode" or "network"
         geo_zones: list[dict[str, Any]] | None = None,
+        max_channels_per_zone: int | None = None,
     ) -> "Codeplug":
         """Filter `repeaters`, build one channel per (repeater, mode) pair named per this
         codeplug's manufacturer, group them into zones, and store the result on
@@ -147,6 +148,13 @@ class Codeplug:
         `geo_zones` is a list of {"name", "mode", "radius_km", "points"} dicts (see
         GeoZoneSpec and the module docstring) building additional geography-based zones
         alongside the country/prefix ones, from the same filtered repeater set.
+
+        `max_channels_per_zone` caps how large an auto-generated country/prefix zone is
+        allowed to get - it can only make that cap smaller than model.max_channels_per_zone,
+        never larger (the device's own limit always wins). Within that cap, each country's
+        zone count and typical zone size are balanced to end up close to each other (aiming
+        for num_zones ~= sqrt(channel_count)) rather than always filling every zone to the
+        cap and leaving a small remainder in one last zone - see _pack_zone_group().
         """
         name_builder = _channel_name_builder(self.manufacturer)
         if name_builder is None:
@@ -161,7 +169,7 @@ class Codeplug:
 
         geo_zone_list = _build_geo_zones(channels, geo_zones or [], model)
         geo_zone_list.sort(key=lambda z: z.name)
-        country_zone_list = _build_zones(channels, split_zones_by, model)
+        country_zone_list = _build_zones(channels, split_zones_by, model, max_channels_per_zone)
         country_zone_list.sort(key=lambda z: z.name)
         # Geo-zones (explicitly named by the caller) sort before the auto-generated
         # country/prefix zones, each group alphabetical within itself.
@@ -247,11 +255,13 @@ def _build_channels(
     return channels
 
 
-def _build_zones(channels: list[GeneratedChannel], split_zones_by: str | None, model) -> list[GeneratedZone]:
+def _build_zones(
+    channels: list[GeneratedChannel], split_zones_by: str | None, model, max_channels_per_zone: int | None = None
+) -> list[GeneratedZone]:
     zones: list[GeneratedZone] = []
     for country, country_channels in _group_by_country(channels).items():
         for group_key, group_channels in _group_for_split(country_channels, split_zones_by).items():
-            zones.extend(_pack_zone_group(country, group_key, group_channels, model))
+            zones.extend(_pack_zone_group(country, group_key, group_channels, model, max_channels_per_zone))
     return zones
 
 
@@ -298,15 +308,89 @@ def _callsign_prefix(callsign: str) -> str:
     return match.group(0) if match else ""
 
 
-def _pack_zone_group(country: str, group_key: str, channels: list[GeneratedChannel], model) -> list[GeneratedZone]:
-    """Sort by callsign prefix so each fixed-size chunk ends up with common/similar prefixes."""
+def _pack_zone_group(
+    country: str, group_key: str, channels: list[GeneratedChannel], model, max_channels_per_zone: int | None = None
+) -> list[GeneratedZone]:
+    """Sort by callsign prefix and group into same-prefix runs, then pack whole runs into
+    zones - a prefix never ends up split across two zones, so the prefix ranges shown in
+    adjacent zone names never overlap. The per-zone cap starts at whatever size balances
+    the zone count against the resulting zone size (num_zones ~= sqrt(channel_count),
+    capped by max_channels_per_zone/`max_channels_per_zone`) - packing at that cap can
+    still need more zones than that ideal count, since a same-prefix run can't be split to
+    hit it exactly. If that pushes the zone count past the device's max_zones while zones
+    still have headroom below the cap, the cap is raised (with a warning) until it fits or
+    the device's own max_channels_per_zone is reached.
+    """
     ordered = sorted(channels, key=lambda c: (_callsign_prefix(c.repeater.callsign), c.repeater.callsign))
-    chunk_size = max(1, model.max_channels_per_zone)
+    device_cap = max(1, model.max_channels_per_zone)
+    cap = device_cap if max_channels_per_zone is None else max(1, min(device_cap, max_channels_per_zone))
+
+    runs = _prefix_runs(ordered)
+    target_zones = _balanced_zone_count(len(ordered), cap)
+    effective_cap = min(cap, max(1, math.ceil(len(ordered) / target_zones))) if ordered else cap
+    chunks = _pack_runs(runs, effective_cap)
+    label = " ".join(part for part in (country, group_key) if part)
+
+    if len(chunks) > model.max_zones and effective_cap < device_cap:
+        original_cap = effective_cap
+        while len(chunks) > model.max_zones and effective_cap < device_cap:
+            effective_cap += 1
+            chunks = _pack_runs(runs, effective_cap)
+        warnings.warn(
+            f"{label!r} needed more than {model.max_zones} zones at {original_cap} channels/zone; "
+            f"raised the per-zone cap to {effective_cap} to fit, without splitting any callsign prefix."
+        )
+
+    oversized = [chunk for chunk in chunks if len(chunk) > effective_cap]
+    if oversized:
+        details = ", ".join(f"{_callsign_prefix(chunk[0].repeater.callsign)!r} ({len(chunk)})" for chunk in oversized)
+        warnings.warn(
+            f"{label!r}: kept whole rather than split across zones, these callsign prefixes alone "
+            f"exceed the {effective_cap}-channel zone cap: {details}."
+        )
+
     zones = []
-    for start in range(0, len(ordered), chunk_size):
-        chunk = ordered[start : start + chunk_size]
+    for chunk in chunks:
         zones.append(GeneratedZone(name=_zone_name(country, group_key, chunk, model), channels=chunk))
     return zones
+
+
+def _balanced_zone_count(total: int, cap: int) -> int:
+    if total <= 0:
+        return 1
+    num_zones = max(1, math.ceil(math.sqrt(total)))
+    if math.ceil(total / num_zones) > cap:
+        num_zones = math.ceil(total / cap)
+    return num_zones
+
+
+def _prefix_runs(ordered: list[GeneratedChannel]) -> list[list[GeneratedChannel]]:
+    """Split a callsign-prefix-sorted channel list into consecutive same-prefix runs."""
+    runs: list[list[GeneratedChannel]] = []
+    current_prefix = None
+    for channel in ordered:
+        prefix = _callsign_prefix(channel.repeater.callsign)
+        if runs and prefix == current_prefix:
+            runs[-1].append(channel)
+        else:
+            runs.append([channel])
+        current_prefix = prefix
+    return runs
+
+
+def _pack_runs(runs: list[list[GeneratedChannel]], cap: int) -> list[list[GeneratedChannel]]:
+    """Greedily pack whole prefix-runs into zones of at most `cap` channels each - a run is
+    never split, so a lone run bigger than `cap` becomes its own oversized zone."""
+    chunks: list[list[GeneratedChannel]] = []
+    current: list[GeneratedChannel] = []
+    for run in runs:
+        if current and len(current) + len(run) > cap:
+            chunks.append(current)
+            current = []
+        current.extend(run)
+    if current:
+        chunks.append(current)
+    return chunks
 
 
 def _dedupe_zone_names(zones: list[GeneratedZone], model) -> None:

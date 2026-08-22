@@ -61,6 +61,12 @@ opengd77: {}
 #   networks:  only include repeaters linked to these networks, e.g. ["BrandMeister"]
 #   split_zones_by: null (default), "mode" or "network" - split each country's zones
 #     further before packing them to the device's max_channels_per_zone
+#   max_channels_per_zone: caps how big an auto-generated country/prefix zone gets. Can
+#     only make the device's own max_channels_per_zone smaller, never larger. Within that
+#     cap, zone count and typical zone size are balanced to end up close to each other
+#     (num_zones ~= sqrt(channel_count)) instead of always filling every zone to the cap
+#     and leaving a small remainder in one last zone. Default: null (use the device's own
+#     max_channels_per_zone as the cap).
 #   geo_zones: additional named zones by geography rather than country/prefix - a list of:
 #     name:      the zone's name
 #     mode:      "area" - one zone covering the convex hull of the radius_km circle around
