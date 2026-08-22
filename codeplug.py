@@ -11,11 +11,22 @@ within a country into same/similar-callsign-prefix chunks sized to the device's
 max_channels_per_zone; "split_zones_by" optionally splits each country further by mode or
 network before that chunking. A device-specific builder then reads codeplug.channels/
 codeplug.zones instead of the raw Repeater list to produce its own output files.
+
+"geo_zones" additionally defines explicit, named zones by geography rather than by
+country/prefix: each entry is a GeoZoneSpec (name, mode, radius_km, points). A repeater is
+included if it falls within the convex hull of the radius_km circle(s) around the given
+points - "area" mode takes one hull over all points' circles at once (one region covering
+the whole point set); "waypoints" mode takes a separate hull per consecutive pair of
+points (a "capsule" along each leg of a route) and includes a repeater matched by any leg.
+These geo-zones are added alongside the country/prefix zones, not instead of them, so a
+repeater's channel can end up listed in more than one zone - which is normal for a real
+codeplug (the channel itself is still only generated once).
 """
 
 from __future__ import annotations
 
 import io
+import math
 import re
 import warnings
 import zipfile
@@ -69,6 +80,16 @@ class GeneratedZone:
 
 
 @dataclass
+class GeoZoneSpec:
+    """One explicitly-named geographic zone definition - see the module docstring."""
+
+    name: str
+    mode: str  # "waypoints" or "area"
+    radius_km: float
+    points: list[tuple[float, float]]  # (latitude, longitude), WGS84 degrees
+
+
+@dataclass
 class Codeplug:
     """Named output files for one callsign/device combination, ready to zip and hand to the radio's CPS."""
 
@@ -101,6 +122,7 @@ class Codeplug:
         modes: list[str] | None = None,
         networks: list[str] | None = None,
         split_zones_by: str | None = None,  # None, "mode" or "network"
+        geo_zones: list[dict[str, Any]] | None = None,
     ) -> "Codeplug":
         """Filter `repeaters`, build one channel per (repeater, mode) pair named per this
         codeplug's manufacturer, group them into zones, and store the result on
@@ -110,6 +132,10 @@ class Codeplug:
         (channel_name_max_length, channel_name_allowed_chars) and supported modes (model.modes)
         enforced here - a mode the device doesn't support is never generated, regardless of
         the `modes` filter below. Warns (does not raise) if the capacity limits end up exceeded.
+
+        `geo_zones` is a list of {"name", "mode", "radius_km", "points"} dicts (see
+        GeoZoneSpec and the module docstring) building additional geography-based zones
+        alongside the country/prefix ones, from the same filtered repeater set.
         """
         name_builder = _channel_name_builder(self.manufacturer)
         if name_builder is None:
@@ -121,6 +147,8 @@ class Codeplug:
         filtered = _filter_repeaters(repeaters, countries, bands, modes, networks)
         channels = _build_channels(filtered, modes, name_builder, model)
         zones = _build_zones(channels, split_zones_by, model)
+        zones.extend(_build_geo_zones(channels, geo_zones or [], model))
+        _dedupe_zone_names(zones, model)
         _check_limits(model, channels, zones)
 
         self.channels = channels
@@ -203,7 +231,6 @@ def _build_zones(channels: list[GeneratedChannel], split_zones_by: str | None, m
     for country, country_channels in _group_by_country(channels).items():
         for group_key, group_channels in _group_for_split(country_channels, split_zones_by).items():
             zones.extend(_pack_zone_group(country, group_key, group_channels, model))
-    _dedupe_zone_names(zones, model)
     return zones
 
 
@@ -280,3 +307,127 @@ def _zone_name(country: str, group_key: str, chunk: list[GeneratedChannel], mode
     name = " ".join(part for part in (country, group_key, prefix_range) if part)
     # Zone names share the channel-name length/character limits - the docs give no separate figure.
     return sanitize_channel_name(name, model.channel_name_allowed_chars, model.channel_name_max_length)
+
+
+# --- Geo-zones: convex hull of circle(s) around given points, see GeoZoneSpec/module docstring ---
+
+_KM_PER_DEGREE_LAT = 111.32  # equirectangular approximation - fine at the regional scale geo-zones target
+_CIRCLE_SAMPLES = 24  # boundary points approximating each circle, for the convex-hull computation
+
+
+def _parse_geo_zone(entry: dict[str, Any]) -> GeoZoneSpec:
+    try:
+        name = str(entry["name"])
+        mode = str(entry["mode"])
+        radius_km = float(entry["radius_km"])
+        points = [(float(point[0]), float(point[1])) for point in entry["points"]]
+    except (KeyError, TypeError, ValueError, IndexError) as exc:
+        raise CodeplugError(f"Invalid geo_zones entry {entry!r}: {exc}") from exc
+    if mode not in ("waypoints", "area"):
+        raise CodeplugError(f"geo_zones entry {name!r} has mode {mode!r}; use 'waypoints' or 'area'.")
+    if not points:
+        raise CodeplugError(f"geo_zones entry {name!r} needs at least one point.")
+    if mode == "waypoints" and len(points) < 2:
+        raise CodeplugError(f"geo_zones entry {name!r} with mode 'waypoints' needs at least two points.")
+    return GeoZoneSpec(name=name, mode=mode, radius_km=radius_km, points=points)
+
+
+def _local_xy(lat: float, lon: float, origin_lat: float, origin_lon: float) -> tuple[float, float]:
+    """Equirectangular-projected (x, y) km-offset of (lat, lon) from `origin`."""
+    x = (lon - origin_lon) * _KM_PER_DEGREE_LAT * math.cos(math.radians(origin_lat))
+    y = (lat - origin_lat) * _KM_PER_DEGREE_LAT
+    return x, y
+
+
+def _circle_xy(lat: float, lon: float, radius_km: float, origin_lat: float, origin_lon: float) -> list[tuple[float, float]]:
+    """Local-xy boundary points approximating the circle of `radius_km` around (lat, lon)."""
+    cx, cy = _local_xy(lat, lon, origin_lat, origin_lon)
+    return [
+        (cx + radius_km * math.cos(2 * math.pi * i / _CIRCLE_SAMPLES), cy + radius_km * math.sin(2 * math.pi * i / _CIRCLE_SAMPLES))
+        for i in range(_CIRCLE_SAMPLES)
+    ]
+
+
+def _convex_hull(points: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """Andrew's monotone chain algorithm."""
+    ordered = sorted(set(points))
+    if len(ordered) <= 2:
+        return ordered
+
+    def cross(o: tuple[float, float], a: tuple[float, float], b: tuple[float, float]) -> float:
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+    lower: list[tuple[float, float]] = []
+    for point in ordered:
+        while len(lower) >= 2 and cross(lower[-2], lower[-1], point) <= 0:
+            lower.pop()
+        lower.append(point)
+    upper: list[tuple[float, float]] = []
+    for point in reversed(ordered):
+        while len(upper) >= 2 and cross(upper[-2], upper[-1], point) <= 0:
+            upper.pop()
+        upper.append(point)
+    return lower[:-1] + upper[:-1]
+
+
+def _point_in_polygon(point: tuple[float, float], polygon: list[tuple[float, float]]) -> bool:
+    """Ray-casting point-in-polygon test."""
+    if len(polygon) < 3:
+        return False
+    x, y = point
+    inside = False
+    for i in range(len(polygon)):
+        x1, y1 = polygon[i]
+        x2, y2 = polygon[(i + 1) % len(polygon)]
+        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+            inside = not inside
+    return inside
+
+
+def _repeaters_in_geo_zone(repeaters: list[Repeater], spec: GeoZoneSpec) -> list[Repeater]:
+    origin_lat = sum(lat for lat, _ in spec.points) / len(spec.points)
+    origin_lon = sum(lon for _, lon in spec.points) / len(spec.points)
+
+    if spec.mode == "area":
+        boundary = [
+            xy for lat, lon in spec.points for xy in _circle_xy(lat, lon, spec.radius_km, origin_lat, origin_lon)
+        ]
+        hulls = [_convex_hull(boundary)]
+    else:
+        hulls = []
+        for (lat1, lon1), (lat2, lon2) in zip(spec.points, spec.points[1:]):
+            boundary = _circle_xy(lat1, lon1, spec.radius_km, origin_lat, origin_lon)
+            boundary += _circle_xy(lat2, lon2, spec.radius_km, origin_lat, origin_lon)
+            hulls.append(_convex_hull(boundary))
+
+    matched = []
+    for repeater in repeaters:
+        if repeater.latitude is None or repeater.longitude is None:
+            continue
+        xy = _local_xy(repeater.latitude, repeater.longitude, origin_lat, origin_lon)
+        if any(_point_in_polygon(xy, hull) for hull in hulls):
+            matched.append(repeater)
+    return matched
+
+
+def _build_geo_zones(
+    channels: list[GeneratedChannel], geo_zone_entries: list[dict[str, Any]], model
+) -> list[GeneratedZone]:
+    if not geo_zone_entries:
+        return []
+
+    unique_repeaters = {id(channel.repeater): channel.repeater for channel in channels}
+    zones = []
+    for entry in geo_zone_entries:
+        spec = _parse_geo_zone(entry)
+        matched_ids = {id(repeater) for repeater in _repeaters_in_geo_zone(list(unique_repeaters.values()), spec)}
+        zone_channels = sorted(
+            (channel for channel in channels if id(channel.repeater) in matched_ids),
+            key=lambda c: (c.repeater.callsign, c.mode, c.network or ""),
+        )
+        if not zone_channels:
+            warnings.warn(f"Geo-zone {spec.name!r} matched no repeaters.")
+            continue
+        name = sanitize_channel_name(spec.name, model.channel_name_allowed_chars, model.channel_name_max_length)
+        zones.append(GeneratedZone(name=name, channels=zone_channels))
+    return zones

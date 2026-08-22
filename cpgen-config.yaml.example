@@ -61,6 +61,16 @@ opengd77: {}
 #   networks:  only include repeaters linked to these networks, e.g. ["BrandMeister"]
 #   split_zones_by: null (default), "mode" or "network" - split each country's zones
 #     further before packing them to the device's max_channels_per_zone
+#   geo_zones: additional named zones by geography rather than country/prefix - a list of:
+#     name:      the zone's name
+#     mode:      "area" - one zone covering the convex hull of the radius_km circle around
+#                every point at once (a single blob covering the whole point set), or
+#                "waypoints" - one hull per consecutive pair of points (a capsule along
+#                each leg of a route), unioned - a repeater matched by any leg is included
+#     radius_km: circle radius around each point, in kilometers
+#     points:    list of [latitude, longitude] pairs, WGS84 degrees ("waypoints" needs >= 2)
+#   A repeater's channel can end up in a geo-zone AND its normal country/prefix zone -
+#   that's expected, zones just reference channels, they don't own them exclusively.
 zones: {}
 
 # One entry per codeplug cpgen.py should build. A codeplug's name is always
@@ -116,10 +126,19 @@ codeplugs:
     aprs_talkgroups:
       BrandMeister: 262999
     # Overrides the global "zones:" block above for this codeplug only - e.g. a
-    # mobile rig only cares about FM/DMR, split into separate zones per mode.
+    # mobile rig only cares about FM/DMR, split into separate zones per mode, plus
+    # an extra zone for repeaters along a driving route from Munich to Liechtenstein.
     zones:
       modes: ["FM", "DMR"]
       split_zones_by: mode
+      geo_zones:
+        - name: "Muc-FL Route"
+          mode: waypoints
+          radius_km: 15
+          points:
+            - [48.1351, 11.5820]  # Munich
+            - [47.6779, 10.1483]  # Fuessen
+            - [47.1410, 9.5209]   # Vaduz, Liechtenstein
 
   # A codeplug built for a different OM's radio - still uses the API
   # credentials configured above, but its own callsign/APRS settings. All of
