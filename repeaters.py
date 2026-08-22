@@ -63,6 +63,15 @@ NETWORK_MODES = {
     "WIRES-X": "FM",
 }
 
+# A network tagged onto a NETWORK_MODES mode it doesn't actually require real hardware
+# support for - only WIRES-X: it's a Yaesu System Fusion (C4FM) feature, but RepeaterBook's
+# "Wires Node" link-node column (see _networks_from_repeaterbook()) is independent of the
+# repeater's own YSF/C4FM mode flag, so NETWORK_MODES still attaches it to the plain "FM"
+# channel. A device with no C4FM hardware at all can't meaningfully participate in WIRES-X
+# regardless of that "FM" tagging - see codeplug._build_channels(), which excludes it there
+# rather than mislabeling an ordinary FM channel as WIRES-X-specific.
+NETWORK_REQUIRES_MODE = {"WIRES-X": "C4FM"}
+
 # Each country's ISO 3166-1 alpha-2 code and conventional/primary IARU amateur-radio
 # callsign prefix - (iso_code, ham_prefix). The prefix is used to label zones more
 # compactly than the full country name (e.g. "DL" instead of "GERMANY" - matches how a

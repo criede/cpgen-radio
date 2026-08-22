@@ -51,7 +51,7 @@ import zipfile
 from dataclasses import dataclass, field
 from typing import Any
 
-from repeaters import NETWORK_MODES, Repeater, country_prefix, normalize_country
+from repeaters import NETWORK_MODES, NETWORK_REQUIRES_MODE, Repeater, country_prefix, normalize_country
 
 # A conservative default character set for channel/zone names on these 16-character-LCD
 # DMR handhelds. Neither AnyTone's nor OpenGD77's docs specify their firmware's exact
@@ -345,7 +345,10 @@ def _build_channels(
     a single mode-only channel - so a repeater on several networks gets several channels.
     A mode is only used if both the caller's own filter (if any) and the device itself
     (model.modes) support it - the device is a hard limit even with no filter configured,
-    since generating e.g. a C4FM channel for an FM/DMR-only radio is never useful."""
+    since generating e.g. a C4FM channel for an FM/DMR-only radio is never useful. A network
+    whose real hardware requirement the device lacks (repeaters.NETWORK_REQUIRES_MODE - e.g.
+    WIRES-X needs C4FM even though it's tagged onto the "FM" channel) is excluded the same
+    way, falling back to a plain, unlabeled channel for that mode instead."""
     device_modes = set(model.modes)
     allowed_modes = (set(modes_filter) & device_modes) if modes_filter else device_modes
     channels = []
@@ -353,7 +356,11 @@ def _build_channels(
         for mode in sorted(repeater.modes):
             if mode not in allowed_modes:
                 continue
-            mode_networks = sorted(n for n in repeater.networks if NETWORK_MODES.get(n) == mode)
+            mode_networks = sorted(
+                n
+                for n in repeater.networks
+                if NETWORK_MODES.get(n) == mode and NETWORK_REQUIRES_MODE.get(n, mode) in device_modes
+            )
             if mode_networks:
                 for network in mode_networks:
                     name = name_builder(repeater, mode, network, model)
