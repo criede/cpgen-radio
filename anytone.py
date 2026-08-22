@@ -62,10 +62,7 @@ class AnytoneModel:
     channel_name_max_length (16) matches the truncation this module's own channel-name
     building already assumed; there's no independent vendor confirmation of an exact
     field-length limit, so treat it as a practical convention, not a verified spec.
-    max_roaming_channels (250) follows the same list-capacity figure AnyTone's spec sheet
-    gives for zones/scan lists on this platform - no independent vendor confirmation exists
-    specifically for roaming channels, so treat it the same as channel_name_max_length: a
-    reasonable assumption, not a verified spec - see build_roaming_channel_rows().
+    max_roaming_channels (64) - see build_roaming_channel_rows().
     modes: this whole family is an analog-FM/DMR radio - it has no C4FM, D-Star, NXDN,
     P25, M17 or TETRA hardware, so those modes are never supported regardless of model.
     zone_frequency_columns: False for the older AT-D868UV Zone.CSV layout (no per-member
@@ -82,7 +79,7 @@ class AnytoneModel:
     channel_name_allowed_chars: str = DEFAULT_NAME_CHARS
     modes: tuple[str, ...] = ("FM", "DMR")
     zone_frequency_columns: bool = True
-    max_roaming_channels: int = 250
+    max_roaming_channels: int = 64
 
 
 HANDHELD_MODELS = [
