@@ -99,6 +99,7 @@ class CpgenConfig:
     _CODEPLUG_FIELDS = (
         "callsign", "device_id", "manufacturer",
         "aprs_ssid", "aprs_symbol_table", "aprs_symbol_code", "aprs_talkgroups",
+        "dmr_id",
     )
 
     # Maps Codeplug.manufacturer to (its config class, the shared-settings CpgenConfig attribute
@@ -118,12 +119,13 @@ class CpgenConfig:
         """Return (output_path_or_None, backend_config_or_None, Codeplug) for every "codeplugs:" entry.
 
         Each entry's fields (all but "output") are split by name: "callsign", "device_id",
-        "manufacturer", "aprs_ssid", "aprs_symbol_table", "aprs_symbol_code" and
-        "aprs_talkgroups" become the Codeplug - taken only from that entry itself, with no
-        shared default across codeplugs, since a codeplug's identity and APRS setup are specific
-        to the operator/device it's built for. "callsign"/"device_id" are deliberately NOT
-        inherited from this CpgenConfig's own (API-auth) callsign either, so each entry must set
-        them explicitly - a missing one surfaces as an error once the codeplug is built.
+        "manufacturer", "aprs_ssid", "aprs_symbol_table", "aprs_symbol_code",
+        "aprs_talkgroups" and "dmr_id" become the Codeplug - taken only from that entry
+        itself, with no shared default across codeplugs, since a codeplug's identity and
+        APRS/DMR-ID setup are specific to the operator/device it's built for. "callsign"/
+        "device_id" are deliberately NOT inherited from this CpgenConfig's own (API-auth)
+        callsign either, so each entry must set them explicitly - a missing one surfaces as
+        an error once the codeplug is built.
 
         "manufacturer" (default "Anytone") selects both which builder class cpgen.py uses and
         which shared settings block ("anytone:" or "opengd77:") the entry's remaining fields

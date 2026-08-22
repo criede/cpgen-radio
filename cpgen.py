@@ -9,6 +9,7 @@ from pathlib import Path
 import anytone
 import config
 import opengd77
+import radioid
 import repeaters
 from codeplug import CodeplugError
 
@@ -31,6 +32,7 @@ def main() -> int:
 
     repeaterbook_config = cpgen_config.repeaterbook_config()
     brandmeister_config = cpgen_config.brandmeister_config()
+    radioid_config = cpgen_config.radioid_config()
 
     exit_code = 0
     for index, (output, backend_config, codeplug) in enumerate(codeplugs, start=1):
@@ -80,6 +82,8 @@ def main() -> int:
             if hotspot_callsigns
             else []
         )
+
+        codeplug.available_dmr_ids = radioid.Radioid(radioid_config).get_dmr_ids(codeplug.callsign)
 
         try:
             codeplug.generate_zones(model, country_repeaters + hotspot_repeaters, **codeplug.zone_filters)

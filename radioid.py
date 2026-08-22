@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 REPEATER_API_URL = "https://radioid.net/api/dmr/repeater/"
+USER_API_URL = "https://radioid.net/api/dmr/user/"  # radioid.net's per-operator DMR ID database
 
 
 class RadioidError(RuntimeError):
@@ -56,10 +57,22 @@ class Radioid:
         """Return the complete, unfiltered global DMR repeater list as a list of dicts."""
         return self._get(self._cache_path("_all"), {}, force_refresh)
 
-    def _get(self, cache_path: Path, params: dict[str, str], force_refresh: bool) -> list[dict[str, Any]]:
+    def get_dmr_ids(self, callsign: str, force_refresh: bool = False) -> list[int]:
+        """Return every DMR ID radioid.net's user database (not the repeater one) has
+        registered to `callsign` - an operator can have more than one - sorted ascending.
+        Empty list if the callsign has none registered.
+        """
+        records = self._get(
+            self._cache_path(f"user_{callsign}"), {"callsign": callsign}, force_refresh, USER_API_URL
+        )
+        return sorted({int(record["id"]) for record in records if record.get("id") is not None})
+
+    def _get(
+        self, cache_path: Path, params: dict[str, str], force_refresh: bool, base_url: str = REPEATER_API_URL
+    ) -> list[dict[str, Any]]:
         if not force_refresh and self._is_cache_fresh(cache_path):
             return self._read_cache(cache_path)
-        data = self._download(params)
+        data = self._download(params, base_url)
         self._write_cache(cache_path, data)
         return data
 
@@ -78,11 +91,11 @@ class Radioid:
     def _write_cache(self, path: Path, data: list[dict[str, Any]]) -> None:
         path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    def _download(self, params: dict[str, str]) -> list[dict[str, Any]]:
+    def _download(self, params: dict[str, str], base_url: str = REPEATER_API_URL) -> list[dict[str, Any]]:
         results: list[dict[str, Any]] = []
         page = 1
         while True:
-            url = f"{REPEATER_API_URL}?{urllib.parse.urlencode({**params, 'page': page})}"
+            url = f"{base_url}?{urllib.parse.urlencode({**params, 'page': page})}"
             headers = {"User-Agent": self.config.user_agent()}
             if self.config.api_token:
                 headers["X-API-Token"] = self.config.api_token

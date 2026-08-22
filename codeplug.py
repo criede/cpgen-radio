@@ -129,6 +129,13 @@ class Codeplug:
     aprs_symbol_table: str = "/"
     aprs_symbol_code: str = "["
     aprs_talkgroups: dict[str, int] = field(default_factory=dict)  # network name -> DMR APRS/GPS talkgroup id
+    # Preferred DMR ID (as a string) for the device's own DMR-ID/Radio-ID list (e.g.
+    # AnyTone's RadioID.CSV); empty = use the smallest of available_dmr_ids. Must be one of
+    # available_dmr_ids or a manually-registered one not in radioid.net's ham database.
+    dmr_id: str = ""
+    # Every DMR ID radioid.net's user database has for `callsign` - populated by cpgen.py
+    # via radioid.Radioid.get_dmr_ids(), same lifecycle as channels/zones below.
+    available_dmr_ids: list[int] = field(default_factory=list)
     # Zone-generation filter/grouping options (countries/bands/modes/networks/split_zones_by -
     # see generate_zones()), resolved from the global "zones:" config block merged with this
     # codeplug's own "zones:" override.

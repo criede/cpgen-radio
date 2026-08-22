@@ -96,7 +96,7 @@ zones: {}
 # "<callsign>-<device_id>.zip" in the current directory.
 #
 # "callsign", "device_id", "manufacturer", "aprs_ssid", "aprs_symbol_table",
-# "aprs_symbol_code" and "aprs_talkgroups" become the Codeplug - set them
+# "aprs_symbol_code", "aprs_talkgroups" and "dmr_id" become the Codeplug - set them
 # per entry, there is no shared default. "manufacturer" selects both which
 # builder generates this codeplug and which settings block below its other
 # fields layer onto ("Anytone" -> "anytone:", "OpenGD77" -> "opengd77:");
@@ -108,6 +108,12 @@ zones: {}
 # CPS export's APRS.CSV (SSID -7 = HT/handheld per APRS SSID convention;
 # "/[" = the "person" symbol). OpenGD77 codeplugs ignore aprs_talkgroups for
 # now, since only Channels.csv is generated so far.
+#
+# "dmr_id" (Anytone only, for now) picks which of the callsign's own DMR IDs (radioid.net's
+# per-operator database, which cpgen.py looks up automatically - an operator can have more
+# than one) every channel's "Radio ID" ends up referencing in the generated RadioID.CSV.
+# Leave unset to default to the smallest of the callsign's registered IDs; set it to an ID
+# not in that list (e.g. a commercial DMR ID) and it's simply added to RadioID.CSV too.
 #
 # Every other field overrides the manufacturer's settings block above:
 # - Anytone: model must be one of anytone.ANYTONE_MODELS.
