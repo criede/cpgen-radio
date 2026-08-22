@@ -10,6 +10,7 @@ import anytone
 import config
 import opengd77
 import repeaters
+from codeplug import CodeplugError
 
 # Maps Codeplug.manufacturer to the builder class that generates it.
 BUILDERS = {"Anytone": anytone.Anytone, "OpenGD77": opengd77.OpenGD77}
@@ -46,7 +47,7 @@ def main() -> int:
             continue
 
         try:
-            backend_config.resolved_model()
+            model = backend_config.resolved_model()
             backend_config.resolved_callsign()
             backend_config.resolved_device_id()
         except BUILDER_ERRORS as exc:
@@ -69,7 +70,14 @@ def main() -> int:
                 )
             )
 
-        codeplug = builder_cls(backend_config).build_codeplug(country_repeaters, codeplug)
+        try:
+            codeplug.generate_zones(model, country_repeaters, **codeplug.zone_filters)
+        except (CodeplugError, TypeError) as exc:
+            print(f"[{label}] zone generation failed: {exc}", file=sys.stderr)
+            exit_code = 1
+            continue
+
+        codeplug = builder_cls(backend_config).build_codeplug(codeplug)
         zip_bytes = codeplug.to_zip_bytes()
         output_path = Path(output or f"{codeplug.name}.zip")
         output_path.write_bytes(zip_bytes)

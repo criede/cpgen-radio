@@ -23,7 +23,7 @@ import io
 import warnings
 from dataclasses import dataclass, field
 
-from codeplug import Codeplug, DEFAULT_NAME_CHARS, sanitize_channel_name
+from codeplug import Codeplug, DEFAULT_NAME_CHARS, GeneratedChannel, sanitize_channel_name
 from repeaters import Repeater
 
 
@@ -112,8 +112,9 @@ class OpenGD77Config:
 
 def channel_name(repeater: Repeater, mode: str, model: OpenGD77Model) -> str:
     """Build a channel name encoding callsign, band, mode and network for one repeater/mode
-    pair, sanitized and truncated to `model`'s naming limits. Used by zonegen.ZoneGenerator;
-    the internal channel-list building in this module uses its own simpler `_channel_name`.
+    pair, sanitized and truncated to `model`'s naming limits. Called by
+    Codeplug.generate_zones() to build codeplug.channels, which this module's own
+    build_channels() then reads.
     """
     network = "+".join(sorted(repeater.networks))
     parts = [repeater.callsign or "REPEATER", repeater.band, mode, network]
@@ -121,32 +122,32 @@ def channel_name(repeater: Repeater, mode: str, model: OpenGD77Model) -> str:
     return sanitize_channel_name(name, model.channel_name_allowed_chars, model.channel_name_max_length)
 
 
-def build_channels(repeaters: list[Repeater], config: OpenGD77Config) -> list[dict[str, str]]:
-    """Build Channels.csv rows: one per (repeater, mode) pair."""
+def build_channels(config: OpenGD77Config, codeplug: Codeplug) -> list[dict[str, str]]:
+    """Build Channels.csv rows from codeplug.channels (see Codeplug.generate_zones)."""
     channels: list[dict[str, str]] = []
-    for repeater in repeaters:
-        if "FM" in repeater.modes:
-            channels.append(_analog_channel(repeater, config))
-        if "DMR" in repeater.modes:
-            channels.append(_digital_channel(repeater, config))
+    for generated in codeplug.channels:
+        if generated.mode == "FM":
+            channels.append(_analog_channel(generated, config))
+        elif generated.mode == "DMR":
+            channels.append(_digital_channel(generated, config))
     for index, channel in enumerate(channels, start=1):
         channel["Channel Number"] = str(index)
     return channels
 
 
 class OpenGD77:
-    """Fills in a Codeplug for one OpenGD77-firmware radio from a Repeater list, per an OpenGD77Config."""
+    """Fills in a Codeplug for one OpenGD77-firmware radio from its already-generated zones/channels, per an OpenGD77Config."""
 
     def __init__(self, config: OpenGD77Config):
         self.config = config
 
-    def build_codeplug(self, repeaters: list[Repeater], codeplug: Codeplug) -> Codeplug:
-        """Populate and return `codeplug` (its callsign/device_id are already set)."""
+    def build_codeplug(self, codeplug: Codeplug) -> Codeplug:
+        """Populate and return `codeplug` (its channels/zones are already set by generate_zones())."""
         model = self.config.resolved_model()
         self.config.resolved_callsign()
         self.config.resolved_device_id()
 
-        channels = build_channels(repeaters, self.config)
+        channels = build_channels(self.config, codeplug)
         if len(channels) > model.max_channels:
             warnings.warn(
                 f"{self.config.model} supports at most {model.max_channels} channels; {len(channels)} were generated."
@@ -157,9 +158,10 @@ class OpenGD77:
         return codeplug
 
 
-def _analog_channel(repeater: Repeater, config: OpenGD77Config) -> dict[str, str]:
+def _analog_channel(generated: GeneratedChannel, config: OpenGD77Config) -> dict[str, str]:
+    repeater = generated.repeater
     row = {
-        "Channel Name": _channel_name(repeater.callsign, "FM"),
+        "Channel Name": generated.name,
         "Channel Type": "Analogue",
         "Rx Frequency": f"{repeater.rx_frequency:.5f}",
         "Tx Frequency": f"{repeater.tx_frequency:.5f}",
@@ -181,9 +183,10 @@ def _analog_channel(repeater: Repeater, config: OpenGD77Config) -> dict[str, str
     return row
 
 
-def _digital_channel(repeater: Repeater, config: OpenGD77Config) -> dict[str, str]:
+def _digital_channel(generated: GeneratedChannel, config: OpenGD77Config) -> dict[str, str]:
+    repeater = generated.repeater
     row = {
-        "Channel Name": _channel_name(repeater.callsign, "DMR"),
+        "Channel Name": generated.name,
         "Channel Type": "Digital",
         "Rx Frequency": f"{repeater.rx_frequency:.5f}",
         "Tx Frequency": f"{repeater.tx_frequency:.5f}",
@@ -220,11 +223,6 @@ def _common_fields() -> dict[str, str]:
 
 def _gps_fields() -> dict[str, str]:
     return {"APRS": "None", "Latitude": "0", "Longitude": "0"}
-
-
-def _channel_name(callsign: str, suffix: str) -> str:
-    base = (callsign or "REPEATER").strip().upper()
-    return f"{base}-{suffix}"[:16]
 
 
 def _tone(value: float | None) -> str:

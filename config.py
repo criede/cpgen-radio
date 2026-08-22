@@ -35,6 +35,7 @@ class CpgenConfig:
     radioid_api_token: str = ""
     anytone_settings: dict[str, Any] = field(default_factory=dict)
     opengd77_settings: dict[str, Any] = field(default_factory=dict)
+    zone_settings: dict[str, Any] = field(default_factory=dict)
     codeplug_definitions: list[dict[str, Any]] = field(default_factory=list)
 
     @classmethod
@@ -60,6 +61,7 @@ class CpgenConfig:
             radioid_api_token=radioid.get("api_token", ""),
             anytone_settings=dict(data.get("anytone") or {}),
             opengd77_settings=dict(data.get("opengd77") or {}),
+            zone_settings=dict(data.get("zones") or {}),
             codeplug_definitions=list(data.get("codeplugs") or []),
         )
 
@@ -130,6 +132,11 @@ class CpgenConfig:
         here, so one bad entry doesn't abort loading every other codeplug. With no "codeplugs:"
         list, a lone top-level "anytone:" block is treated as a single Anytone definition (with
         no Codeplug fields set, so it will fail that same validation).
+
+        An entry's own "zones:" sub-block (Codeplug.generate_zones()'s countries/bands/modes/
+        networks/split_zones_by) deep-merges onto the global "zones:" block (self.zone_settings)
+        to become that Codeplug's zone_filters - the same override-a-shared-default pattern as
+        "anytone:"/"opengd77:", just scoped to zone generation instead of the device config.
         """
         from codeplug import Codeplug
 
@@ -137,13 +144,15 @@ class CpgenConfig:
 
         codeplugs = []
         for entry in definitions:
-            overrides = {key: value for key, value in entry.items() if key != "output"}
-            codeplug_fields = {key: value for key, value in overrides.items() if key in self._CODEPLUG_FIELDS}
-            backend_overrides = {key: value for key, value in overrides.items() if key not in self._CODEPLUG_FIELDS}
+            raw = {key: value for key, value in entry.items() if key != "output"}
+            zone_overrides = raw.pop("zones", None) or {}
+            codeplug_fields = {key: value for key, value in raw.items() if key in self._CODEPLUG_FIELDS}
+            backend_overrides = {key: value for key, value in raw.items() if key not in self._CODEPLUG_FIELDS}
 
             codeplug_fields.setdefault("callsign", "")
             codeplug_fields.setdefault("device_id", "")
             codeplug_fields.setdefault("manufacturer", "Anytone")
+            codeplug_fields["zone_filters"] = _deep_merge(self.zone_settings, zone_overrides)
             codeplug = Codeplug(**codeplug_fields)
 
             config_class, shared_settings = self._manufacturer_backend(codeplug.manufacturer)

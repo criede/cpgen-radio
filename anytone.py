@@ -19,7 +19,7 @@ import re
 import warnings
 from dataclasses import dataclass, field
 
-from codeplug import Codeplug, DEFAULT_NAME_CHARS, sanitize_channel_name
+from codeplug import Codeplug, DEFAULT_NAME_CHARS, GeneratedChannel, sanitize_channel_name
 from repeaters import Repeater
 
 APRS_FALLBACK_FREQUENCY_MHZ = 144.8  # analog 2m APRS calling frequency, used when no digital APRS TG is configured
@@ -205,8 +205,9 @@ class AnytoneConfig:
 
 def channel_name(repeater: Repeater, mode: str, model: AnytoneModel) -> str:
     """Build a channel name encoding callsign, band, mode and network for one repeater/mode
-    pair, sanitized and truncated to `model`'s naming limits. Used by zonegen.ZoneGenerator;
-    the internal channel-list building in this module uses its own simpler `_channel_name`.
+    pair, sanitized and truncated to `model`'s naming limits. Called by
+    Codeplug.generate_zones() to build codeplug.channels; the synthetic APRS/fallback
+    channels added below use their own simpler `_channel_name` instead.
     """
     network = "+".join(sorted(repeater.networks))
     parts = [repeater.callsign or "REPEATER", repeater.band, mode, network]
@@ -214,33 +215,33 @@ def channel_name(repeater: Repeater, mode: str, model: AnytoneModel) -> str:
     return sanitize_channel_name(name, model.channel_name_allowed_chars, model.channel_name_max_length)
 
 
-def build_channels(repeaters: list[Repeater], config: AnytoneConfig, codeplug: Codeplug) -> list[dict[str, str]]:
-    """Build Channel.CSV rows: one per (repeater, mode) pair, plus one APRS channel per network."""
+def build_channels(config: AnytoneConfig, codeplug: Codeplug) -> list[dict[str, str]]:
+    """Build Channel.CSV rows from codeplug.channels (see Codeplug.generate_zones), plus one APRS channel per network."""
     channels: list[dict[str, str]] = []
-    for repeater in repeaters:
-        if "FM" in repeater.modes:
-            channels.append(_analog_channel(repeater, config))
-        if "DMR" in repeater.modes:
-            channels.append(_digital_channel(repeater, config))
-    channels.extend(_aprs_channels(repeaters, config, codeplug))
+    for generated in codeplug.channels:
+        if generated.mode == "FM":
+            channels.append(_analog_channel(generated, config))
+        elif generated.mode == "DMR":
+            channels.append(_digital_channel(generated, config))
+    channels.extend(_aprs_channels(config, codeplug))
     for index, channel in enumerate(channels, start=1):
         channel["No."] = str(index)
     return channels
 
 
 class Anytone:
-    """Fills in a Codeplug for one AnyTone radio from a Repeater list, per an AnytoneConfig."""
+    """Fills in a Codeplug for one AnyTone radio from its already-generated zones/channels, per an AnytoneConfig."""
 
     def __init__(self, config: AnytoneConfig):
         self.config = config
 
-    def build_codeplug(self, repeaters: list[Repeater], codeplug: Codeplug) -> Codeplug:
-        """Populate and return `codeplug` (its callsign/device_id/APRS identity are already set)."""
+    def build_codeplug(self, codeplug: Codeplug) -> Codeplug:
+        """Populate and return `codeplug` (its channels/zones are already set by generate_zones())."""
         model = self.config.resolved_model()
         self.config.resolved_callsign()
         self.config.resolved_device_id()
 
-        channels = build_channels(repeaters, self.config, codeplug)
+        channels = build_channels(self.config, codeplug)
         if len(channels) > model.max_channels:
             warnings.warn(
                 f"{self.config.model} supports at most {model.max_channels} channels; {len(channels)} were generated."
@@ -263,18 +264,20 @@ def _build_lst(filenames: list[str]) -> str:
     return "\r\n".join(lines) + "\r\n"
 
 
-def _analog_channel(repeater: Repeater, config: AnytoneConfig) -> dict[str, str]:
+def _analog_channel(generated: GeneratedChannel, config: AnytoneConfig) -> dict[str, str]:
+    repeater = generated.repeater
     channel = dict(ANALOG_ROW_TEMPLATE)
-    channel.update(_common_fields(repeater, config, suffix="FM"))
+    channel.update(_common_fields(generated, config))
     channel["CTCSS/DCS Decode"] = _ctcss(repeater.ctcss_downlink)
     channel["CTCSS/DCS Encode"] = _ctcss(repeater.ctcss_uplink)
     channel["Squelch Mode"] = "CTCSS/DCS" if repeater.ctcss_uplink or repeater.ctcss_downlink else "Carrier"
     return channel
 
 
-def _digital_channel(repeater: Repeater, config: AnytoneConfig) -> dict[str, str]:
+def _digital_channel(generated: GeneratedChannel, config: AnytoneConfig) -> dict[str, str]:
+    repeater = generated.repeater
     channel = dict(DIGITAL_ROW_TEMPLATE)
-    channel.update(_common_fields(repeater, config, suffix="DMR"))
+    channel.update(_common_fields(generated, config))
     if repeater.color_code is not None:
         channel["RX Color Code"] = str(repeater.color_code)
     channel["Contact/Talk Group"] = config.default_contact_name
@@ -283,17 +286,18 @@ def _digital_channel(repeater: Repeater, config: AnytoneConfig) -> dict[str, str
     return channel
 
 
-def _common_fields(repeater: Repeater, config: AnytoneConfig, suffix: str) -> dict[str, str]:
+def _common_fields(generated: GeneratedChannel, config: AnytoneConfig) -> dict[str, str]:
     return {
-        "Channel Name": _channel_name(repeater.callsign, suffix),
-        "Receive Frequency": f"{repeater.rx_frequency:.5f}",
-        "Transmit Frequency": f"{repeater.tx_frequency:.5f}",
+        "Channel Name": generated.name,
+        "Receive Frequency": f"{generated.repeater.rx_frequency:.5f}",
+        "Transmit Frequency": f"{generated.repeater.tx_frequency:.5f}",
         "Radio ID": config.resolved_radio_id(),
     }
 
 
-def _aprs_channels(repeaters: list[Repeater], config: AnytoneConfig, codeplug: Codeplug) -> list[dict[str, str]]:
-    networks = {network for repeater in repeaters for network in repeater.networks}
+def _aprs_channels(config: AnytoneConfig, codeplug: Codeplug) -> list[dict[str, str]]:
+    digital_channels = [generated for generated in codeplug.channels if generated.mode == "DMR"]
+    networks = {network for generated in digital_channels for network in generated.repeater.networks}
     channels: list[dict[str, str]] = []
     needs_analog_fallback = False
     for network in sorted(networks):
@@ -301,13 +305,16 @@ def _aprs_channels(repeaters: list[Repeater], config: AnytoneConfig, codeplug: C
         if not talkgroup:
             needs_analog_fallback = True
             continue
-        host = next((r for r in repeaters if network in r.networks and "DMR" in r.modes), None)
+        host = next((g for g in digital_channels if network in g.repeater.networks), None)
         if host is None:
             continue
         channel = dict(DIGITAL_ROW_TEMPLATE)
-        channel.update(_common_fields(host, config, suffix="APRS"))
-        if host.color_code is not None:
-            channel["RX Color Code"] = str(host.color_code)
+        channel["Channel Name"] = _channel_name(host.repeater.callsign, "APRS")
+        channel["Receive Frequency"] = f"{host.repeater.rx_frequency:.5f}"
+        channel["Transmit Frequency"] = f"{host.repeater.tx_frequency:.5f}"
+        channel["Radio ID"] = config.resolved_radio_id()
+        if host.repeater.color_code is not None:
+            channel["RX Color Code"] = str(host.repeater.color_code)
         channel["Contact/Talk Group"] = f"{network} APRS"
         channel["Contact/Talk Group Call Type"] = "Group Call"
         channel["Contact/Talk Group TG/DMR ID"] = str(talkgroup)
