@@ -1,0 +1,32 @@
+# Example cpgen configuration.
+#
+# Copy this file to one of the following locations (both are read; the
+# user config overrides the system one for any key it sets):
+#   /etc/cpgen/cpgen-config.yaml
+#   ~/.config/cpgen/cpgen-config.yaml
+
+# Your callsign, used to build a courteous User-Agent for repeaterbook.com,
+# radioid.net and BrandMeister.
+callsign: DB9CR
+
+# Contact email, used as a fallback in the User-Agent if callsign is unset.
+contact_email: you@example.com
+
+# Base directory for cached repeater data. Each source gets its own
+# subdirectory underneath (repeaterbook/, radioid/, brandmeister/).
+cache_dir: ~/.cache/cpgen
+
+# How many days a cached country's data stays valid before being re-fetched.
+max_cache_age_days: 90
+
+# HTTP request timeout in seconds.
+request_timeout: 30
+
+# repeaterbook.com now requires an app token (X-RB-App-Token header).
+# Request one via https://www.repeaterbook.com/api/token_request.php
+repeaterbook:
+  api_token: ""
+
+# radioid.net does not currently require a token, but supports one.
+radioid:
+  api_token: ""
