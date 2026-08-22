@@ -1,19 +1,22 @@
-"""Builds an OpenGD77-firmware codeplug (Channels.csv) from a Repeater list, packaged as a ZIP.
+"""Builds an OpenGD77-firmware codeplug (Channels.csv + Zones.csv) from a Repeater list,
+packaged as a ZIP.
 
-The 24-column base layout and each column's valid values are taken from the official
-"CSV Export and Import Features" documentation by G4EML
-(opengd77.com/downloads/PC_CPS/Latest/OpenGD77_CPS_CSV Features.pdf). Some newer CPS
-builds additionally expect three more columns - "APRS", "Latitude", "Longitude" - as
-seen in the working community generator umbertoragone/qdmr-yaml-to-opengd77-csv; this
-isn't covered by the official PDF, so it's opt-in via OpenGD77Config.include_gps_columns
-(see there). Header text for both the base and GPS columns is taken verbatim from that
-generator's source, since it's a real, working generator - safer than the PDF's prose,
-which appears to have at least one column name mangled in extraction ("TS2_TA+Tx").
+The 24-column Channels.csv base layout and each column's valid values are taken from the
+official "CSV Export and Import Features" documentation by G4EML
+(opengd77.com/downloads/PC_CPS/Latest/OpenGD77_CPS_CSV Features.pdf), which also documents
+Zones.csv directly: a "Zone Name" column followed by "Channel 1" .. "Channel 80", one
+column per member, blank if unused - ZONES_CSV_HEADER below is taken verbatim from that.
+Some newer CPS builds additionally expect three more Channels.csv columns - "APRS",
+"Latitude", "Longitude" - as seen in the working community generator
+umbertoragone/qdmr-yaml-to-opengd77-csv; this isn't covered by the official PDF, so it's
+opt-in via OpenGD77Config.include_gps_columns (see there). Header text for both the base
+and GPS columns is taken verbatim from that generator's source, since it's a real, working
+generator - safer than the PDF's prose, which appears to have at least one column name
+mangled in extraction ("TS2_TA+Tx").
 
-Only Channels.csv is built so far. Contacts.csv, TG_Lists.csv, Zones.csv and DTMF.csv
-are not yet implemented, so every digital channel references no named Contact/TG List
-("None" - "not used", per the docs), same as the reference generator does for the same
-reason.
+Contacts.csv, TG_Lists.csv and DTMF.csv are not yet implemented, so every digital channel
+references no named Contact/TG List ("None" - "not used", per the docs), same as the
+reference generator does for the same reason.
 """
 
 from __future__ import annotations
@@ -23,7 +26,7 @@ import io
 import warnings
 from dataclasses import dataclass, field
 
-from codeplug import Codeplug, DEFAULT_NAME_CHARS, GeneratedChannel, band_digits, sanitize_channel_name
+from codeplug import Codeplug, DEFAULT_NAME_CHARS, GeneratedChannel, GeneratedZone, band_digits, sanitize_channel_name
 from repeaters import Repeater
 
 
@@ -72,6 +75,8 @@ CHANNELS_CSV_HEADER = [
 ]
 # Only appended when OpenGD77Config.include_gps_columns is set - see the module docstring.
 CHANNELS_CSV_GPS_COLUMNS = ["APRS", "Latitude", "Longitude"]
+
+ZONES_CSV_HEADER = ["Zone Name"] + [f"Channel {n}" for n in range(1, 81)]
 
 
 @dataclass
@@ -157,7 +162,10 @@ class OpenGD77:
             )
 
         codeplug.device_type = model.name
-        codeplug.files = {"Channels.csv": _channels_to_csv(channels, self.config).encode("utf-8")}
+        codeplug.files = {
+            "Channels.csv": _channels_to_csv(channels, self.config).encode("utf-8"),
+            "Zones.csv": _zones_to_csv(build_zone_rows(codeplug.zones)).encode("utf-8"),
+        }
         return codeplug
 
 
@@ -238,4 +246,25 @@ def _channels_to_csv(channels: list[dict[str, str]], config: OpenGD77Config) -> 
     writer = csv.DictWriter(output, fieldnames=header, quoting=csv.QUOTE_ALL, lineterminator="\r\n")
     writer.writeheader()
     writer.writerows(channels)
+    return output.getvalue()
+
+
+def build_zone_rows(zones: list[GeneratedZone]) -> list[dict[str, str]]:
+    """Build Zones.csv rows from codeplug.zones (see Codeplug.generate_zones); each zone
+    is already sized to at most 80 members by generate_zones(), matching this format's
+    "Channel 1".."Channel 80" columns, but sliced defensively just in case."""
+    rows = []
+    for zone in zones:
+        row = {"Zone Name": zone.name}
+        for index, channel in enumerate(zone.channels[:80], start=1):
+            row[f"Channel {index}"] = channel.name
+        rows.append(row)
+    return rows
+
+
+def _zones_to_csv(rows: list[dict[str, str]]) -> str:
+    output = io.StringIO()
+    writer = csv.DictWriter(output, fieldnames=ZONES_CSV_HEADER, quoting=csv.QUOTE_ALL, lineterminator="\r\n")
+    writer.writeheader()
+    writer.writerows(rows)
     return output.getvalue()

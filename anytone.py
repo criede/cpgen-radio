@@ -1,14 +1,21 @@
-"""Builds an AnyTone codeplug (Channel.CSV + APRS.CSV) from a Repeater list, packaged as a ZIP with an Import-From-File-List manifest.
+"""Builds an AnyTone codeplug (Channel.CSV + Zone.CSV + APRS.CSV) from a Repeater list,
+packaged as a ZIP with an Import-From-File-List manifest.
 
-Column layouts and default values are taken verbatim from a real AnyTone CPS
-"Export All" (AT-D890UV) so the output re-imports cleanly via Tools -> Import
--> Import from File List. APRS.CSV's real exported row is 4 columns shorter
-than its own header - "APRS TG", "Call Type", "Repeater Activation Delay[ms]"
-and "APRS TX Tone" never appear in real data - and drops any "Receive
-FilterN/Call SignN/SSIDN" triplet beyond the last one actually populated.
-Since this generator sets up no DMR ID receive filters, its own APRS.CSV
-header is trimmed the same way, down to zero filter blocks, so header and
+Channel.CSV/APRS.CSV column layouts and default values are taken verbatim from a real
+AnyTone CPS "Export All" (AT-D890UV) so the output re-imports cleanly via Tools -> Import
+-> Import from File List. APRS.CSV's real exported row is 4 columns shorter than its own
+header - "APRS TG", "Call Type", "Repeater Activation Delay[ms]" and "APRS TX Tone" never
+appear in real data - and drops any "Receive FilterN/Call SignN/SSIDN" triplet beyond the
+last one actually populated. Since this generator sets up no DMR ID receive filters, its
+own APRS.CSV header is trimmed the same way, down to zero filter blocks, so header and
 data columns line up 1:1.
+
+Zone.CSV's format isn't from a real captured export - no sample was available - so it's
+taken from two independent, actively-used community codeplug generators
+(K7ABD/anytone-config-builder, n7ekb/cps-import-builder) that agree on the same columns
+and are both built specifically to produce AnyTone-CPS-importable files. Both distinguish
+an older AT-D868UV format (5 columns, no per-member frequency lists) from the D878UV/
+D578UV/D890UV format (11 columns, with them) - see AnytoneModel.zone_frequency_columns.
 """
 
 from __future__ import annotations
@@ -19,7 +26,7 @@ import re
 import warnings
 from dataclasses import dataclass, field
 
-from codeplug import Codeplug, DEFAULT_NAME_CHARS, GeneratedChannel, band_digits, sanitize_channel_name
+from codeplug import Codeplug, DEFAULT_NAME_CHARS, GeneratedChannel, GeneratedZone, band_digits, sanitize_channel_name
 from repeaters import Repeater
 
 APRS_FALLBACK_FREQUENCY_MHZ = 144.8  # analog 2m APRS calling frequency, used when no digital APRS TG is configured
@@ -42,6 +49,9 @@ class AnytoneModel:
     field-length limit, so treat it as a practical convention, not a verified spec.
     modes: this whole family is an analog-FM/DMR radio - it has no C4FM, D-Star, NXDN,
     P25, M17 or TETRA hardware, so those modes are never supported regardless of model.
+    zone_frequency_columns: False for the older AT-D868UV Zone.CSV layout (no per-member
+    RX/TX frequency lists); True for the D878UV/D578UV/D890UV layout that has them - see
+    the module docstring.
     """
 
     name: str
@@ -52,10 +62,11 @@ class AnytoneModel:
     channel_name_max_length: int = 16
     channel_name_allowed_chars: str = DEFAULT_NAME_CHARS
     modes: tuple[str, ...] = ("FM", "DMR")
+    zone_frequency_columns: bool = True
 
 
 HANDHELD_MODELS = [
-    AnytoneModel("AT-D868UV", "handheld", 4000),
+    AnytoneModel("AT-D868UV", "handheld", 4000, zone_frequency_columns=False),
     AnytoneModel("AT-D878UV", "handheld", 4000),
     AnytoneModel("AT-D878UV Plus", "handheld", 4000),
     AnytoneModel("AT-D878UV II", "handheld", 4000),
@@ -104,6 +115,15 @@ _DIGITAL_TEMPLATE_VALUES = [
 ]
 ANALOG_ROW_TEMPLATE = dict(zip(CHANNEL_CSV_HEADER, _ANALOG_TEMPLATE_VALUES))
 DIGITAL_ROW_TEMPLATE = dict(zip(CHANNEL_CSV_HEADER, _DIGITAL_TEMPLATE_VALUES))
+
+# See the module docstring - not from a real capture, taken from two independent
+# community generators. The D868UV format omits the per-member/A/B frequency columns.
+ZONE_CSV_HEADER_NO_FREQ = ["No.", "Zone Name", "Zone Channel Member", "A Channel", "B Channel"]
+ZONE_CSV_HEADER_WITH_FREQ = [
+    "No.", "Zone Name", "Zone Channel Member", "Zone Channel Member RX Frequency",
+    "Zone Channel Member TX Frequency", "A Channel", "A Channel RX Frequency", "A Channel TX Frequency",
+    "B Channel", "B Channel RX Frequency", "B Channel TX Frequency",
+]
 
 APRS_TOCALL = "APAT81"  # AnyTone's registered APRS destination callsign, verified from a real export
 
@@ -252,6 +272,7 @@ class Anytone:
 
         files = {
             "Channel.CSV": _channels_to_csv(channels).encode("utf-8"),
+            "Zone.CSV": _zones_to_csv(build_zone_rows(codeplug.zones, model), model).encode("utf-8"),
             "APRS.CSV": _aprs_to_csv(build_aprs_row(channels, self.config, codeplug)).encode("utf-8"),
         }
         files["Anytone.LST"] = _build_lst(list(files.keys())).encode("utf-8")
@@ -432,4 +453,42 @@ def _channels_to_csv(channels: list[dict[str, str]]) -> str:
     )
     writer.writeheader()
     writer.writerows(channels)
+    return output.getvalue()
+
+
+def build_zone_rows(zones: list[GeneratedZone], model: AnytoneModel) -> list[dict[str, str]]:
+    """Build Zone.CSV rows from codeplug.zones (see Codeplug.generate_zones); the first
+    member of each zone becomes its default "A"/"B" VFO channel, matching how the
+    community generators this format is drawn from (see the module docstring) do it."""
+    rows = []
+    for index, zone in enumerate(zones, start=1):
+        first = zone.channels[0]
+        row = {
+            "No.": str(index),
+            "Zone Name": zone.name,
+            "Zone Channel Member": "|".join(channel.name for channel in zone.channels),
+            "A Channel": first.name,
+            "B Channel": first.name,
+        }
+        if model.zone_frequency_columns:
+            row["Zone Channel Member RX Frequency"] = "|".join(
+                f"{channel.repeater.rx_frequency:.5f}" for channel in zone.channels
+            )
+            row["Zone Channel Member TX Frequency"] = "|".join(
+                f"{channel.repeater.tx_frequency:.5f}" for channel in zone.channels
+            )
+            row["A Channel RX Frequency"] = f"{first.repeater.rx_frequency:.5f}"
+            row["A Channel TX Frequency"] = f"{first.repeater.tx_frequency:.5f}"
+            row["B Channel RX Frequency"] = f"{first.repeater.rx_frequency:.5f}"
+            row["B Channel TX Frequency"] = f"{first.repeater.tx_frequency:.5f}"
+        rows.append(row)
+    return rows
+
+
+def _zones_to_csv(rows: list[dict[str, str]], model: AnytoneModel) -> str:
+    header = ZONE_CSV_HEADER_WITH_FREQ if model.zone_frequency_columns else ZONE_CSV_HEADER_NO_FREQ
+    output = io.StringIO()
+    writer = csv.DictWriter(output, fieldnames=header, quoting=csv.QUOTE_ALL, lineterminator="\r\n")
+    writer.writeheader()
+    writer.writerows(rows)
     return output.getvalue()
