@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass, field
 from typing import Any
 
 from brandmeister import Brandmeister, BrandmeisterConfig
-from repeaterbook import RepeaterBook, RepeaterBookConfig
+from repeaterbook import RepeaterBook, RepeaterBookConfig, RepeaterBookRateLimitedError
 
 # (low MHz, high MHz, band label), ordered low to high.
 BANDS = [
@@ -250,9 +251,18 @@ def build_country_repeaters(
     trusting either source's own raw field: radioid.net's is a full name ("Germany") while
     RepeaterBook's is an ISO 3166-1 alpha-2 code ("DE"), so leaving them as-is would silently
     split one country's repeaters across two differently-spelled `.country` values.
+
+    If RepeaterBook is rate-limited (see RepeaterBookRateLimitedError - it already falls back
+    to stale cache first, so this only triggers when there's no cache at all for `country`),
+    continues with radioid.net/BrandMeister data alone rather than losing it too - a warning
+    is issued, not an exception, so a whole multi-country run doesn't abort over one source.
     """
     digital_records = Brandmeister(brandmeister_config).get_country(country, force_refresh=force_refresh)
-    analog_records = RepeaterBook(repeaterbook_config).get_country(country, force_refresh=force_refresh)
+    try:
+        analog_records = RepeaterBook(repeaterbook_config).get_country(country, force_refresh=force_refresh)
+    except RepeaterBookRateLimitedError as exc:
+        warnings.warn(f"{exc} Continuing with radioid.net/BrandMeister data only for {country!r}.")
+        analog_records = []
 
     repeaters = [r for r in (_from_radioid(record) for record in digital_records) if r]
     for record in analog_records:

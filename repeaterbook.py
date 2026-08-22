@@ -15,9 +15,24 @@ US_CA_EXPORT_URL = "https://www.repeaterbook.com/api/export.php"
 ROW_EXPORT_URL = "https://www.repeaterbook.com/api/exportROW.php"
 US_CA_COUNTRIES = {"united states", "canada"}
 
+# repeaterbook.com's own API docs (https://www.repeaterbook.com/wiki/doku.php?id=api) say
+# rate limits are "intentionally unpublished" and only that a client "must back off
+# immediately" on a 429 - no specific cooldown duration is given anywhere, so this is a
+# reasonable default rather than a documented figure.
+RATE_LIMIT_COOLDOWN_HOURS = 4
+
+RATE_LIMIT_MARKER_FILENAME = "rate_limited_until.json"
+
 
 class RepeaterBookError(RuntimeError):
     """Raised when repeater data cannot be fetched from or parsed from repeaterbook.com."""
+
+
+class RepeaterBookRateLimitedError(RepeaterBookError):
+    """Raised when repeaterbook.com is rate-limiting requests (HTTP 429 / "error_code":
+    "rate_limited") - see RepeaterBook._download(). Once raised, no further request is even
+    attempted (from this process or a later one) until RATE_LIMIT_COOLDOWN_HOURS have
+    passed - see RepeaterBook._mark_rate_limited()/_rate_limited_until()."""
 
 
 @dataclass
@@ -54,16 +69,42 @@ class RepeaterBook:
         self.config.cache_dir.mkdir(parents=True, exist_ok=True)
 
     def get_country(self, country: str, force_refresh: bool = False) -> list[dict[str, Any]]:
-        """Return all repeaters for `country` as a list of dicts, refreshing the cache if stale."""
+        """Return all repeaters for `country` as a list of dicts, refreshing the cache if
+        stale. If repeaterbook.com is currently rate-limited (this call or an earlier one,
+        even from a previous process - see _mark_rate_limited()), falls back to this
+        country's cache even if stale/expired, rather than raising, as long as there's a
+        cache at all - "some (possibly outdated) data" beats none for a country the caller
+        still wants included in a codeplug."""
         cache_path = self._cache_path(country)
         if not force_refresh and self._is_cache_fresh(cache_path):
             return self._read_cache(cache_path)
-        data = self._download(country)
+        try:
+            data = self._download(country)
+        except RepeaterBookRateLimitedError:
+            if cache_path.exists():
+                return self._read_cache(cache_path)
+            raise
         self._write_cache(cache_path, data)
         return data
 
     def _cache_path(self, country: str) -> Path:
         return self.config.cache_dir / f"{_slugify(country)}.json"
+
+    def _rate_limit_marker_path(self) -> Path:
+        return self.config.cache_dir / RATE_LIMIT_MARKER_FILENAME
+
+    def _rate_limited_until(self) -> float | None:
+        path = self._rate_limit_marker_path()
+        if not path.exists():
+            return None
+        try:
+            return float(json.loads(path.read_text(encoding="utf-8"))["until"])
+        except (json.JSONDecodeError, KeyError, ValueError, OSError):
+            return None
+
+    def _mark_rate_limited(self) -> None:
+        until = time.time() + RATE_LIMIT_COOLDOWN_HOURS * 3600
+        self._rate_limit_marker_path().write_text(json.dumps({"until": until}), encoding="utf-8")
 
     def _is_cache_fresh(self, path: Path) -> bool:
         if not path.exists():
@@ -78,6 +119,13 @@ class RepeaterBook:
         path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
     def _download(self, country: str) -> list[dict[str, Any]]:
+        until = self._rate_limited_until()
+        if until is not None and time.time() < until:
+            raise RepeaterBookRateLimitedError(
+                f"repeaterbook.com is rate-limited until {time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(until))} "
+                f"({(until - time.time()) / 3600:.1f}h left) - skipping the request for {country!r}."
+            )
+
         base_url = US_CA_EXPORT_URL if country.strip().lower() in US_CA_COUNTRIES else ROW_EXPORT_URL
         url = f"{base_url}?{urllib.parse.urlencode({'country': country})}"
         headers = {"User-Agent": self.config.user_agent()}
@@ -89,6 +137,11 @@ class RepeaterBook:
                 payload = json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             body = exc.read().decode("utf-8", errors="replace")
+            if _is_rate_limited(exc.code, body):
+                self._mark_rate_limited()
+                raise RepeaterBookRateLimitedError(
+                    f"repeaterbook.com rate-limited the request for {country}: HTTP {exc.code}: {body}"
+                ) from exc
             raise RepeaterBookError(f"Failed to fetch repeaterbook data for {country}: HTTP {exc.code}: {body}") from exc
         except urllib.error.URLError as exc:
             raise RepeaterBookError(f"Failed to fetch repeaterbook data for {country}: {exc}") from exc
@@ -101,6 +154,15 @@ class RepeaterBook:
         if results is None:
             raise RepeaterBookError(f"Unexpected repeaterbook response for {country}: {payload}")
         return results
+
+
+def _is_rate_limited(status_code: int, body: str) -> bool:
+    if status_code == 429:
+        return True
+    try:
+        return json.loads(body).get("error_code") == "rate_limited"
+    except (json.JSONDecodeError, AttributeError):
+        return False
 
 
 def _default_config() -> RepeaterBookConfig:
