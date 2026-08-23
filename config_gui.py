@@ -3976,20 +3976,28 @@ class ChannelComparisonTab(QWidget):
         self._refresh_table()
 
     def _refresh_filter_labels(self) -> None:
-        """Each combo entry's own label carries live counts (see FILTER_OPTIONS) - absolute,
-        percentage of every compared channel, and percentage of every channel WITH a
-        conflict - among whatever _filtered_comparisons() currently lets through,
-        recomputed after every build()/source- or type-checkbox toggle as well as once at
-        __init__ (with every count at 0, since there's nothing to compare yet)."""
-        comparisons = self._filtered_comparisons()
-        total = len(comparisons)
-        conflict_total = sum(1 for c in comparisons if c.severity != "none")
+        """Each combo entry's own label carries live counts (see FILTER_OPTIONS): its own
+        count reflects both the source and conflict-type checkboxes (the same
+        _filtered_comparisons() _refresh_table() itself uses, so the number shown here
+        always matches how many rows picking that entry actually produces) - but the two
+        percentages' own denominators ("total"/"conflict_total") deliberately do NOT follow
+        the conflict-type filter, only the source one: narrowing to e.g. just "Color Code"
+        conflicts shouldn't make it look like there are fewer channels or fewer conflicts
+        overall, just that fewer of them are being shown right now. Recomputed after every
+        build()/source- or type-checkbox toggle as well as once at __init__ (with every
+        count at 0, since there's nothing to compare yet)."""
+        source_filtered = self._source_filtered_comparisons()
+        fully_filtered = self._type_filtered_comparisons(source_filtered)
+
+        total = len(source_filtered)
+        conflict_total = sum(1 for c in source_filtered if c.severity != "none")
+
         counts = {"critical": 0, "medium": 0, "low": 0}
-        for comparison in comparisons:
+        for comparison in fully_filtered:
             if comparison.severity in counts:
                 counts[comparison.severity] += 1
-        counts["conflicts"] = conflict_total
-        counts["all"] = total
+        counts["conflicts"] = sum(1 for c in fully_filtered if c.severity != "none")
+        counts["all"] = len(fully_filtered)
 
         current_key = self.filter_combo.currentData()
         self.filter_combo.blockSignals(True)
