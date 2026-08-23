@@ -31,8 +31,8 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from PySide6.QtCore import QEventLoop, QObject, QSize, Qt, QThread, QUrl, Signal
-from PySide6.QtGui import QColor, QFontMetrics, QIcon, QPixmap
+from PySide6.QtCore import QEvent, QEventLoop, QObject, QSize, Qt, QThread, QUrl, Signal
+from PySide6.QtGui import QColor, QFontMetrics, QIcon, QKeySequence, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -1362,17 +1362,17 @@ class RepeaterFetchWorker(QThread):
 
 
 class ChannelComparisonWorker(QThread):
-    """Cross-compares every already-cached country (repeaters.cached_countries() - whatever
-    BrandMeister/radioid.net or RepeaterBook has an on-disk cache file for, e.g. from a
-    previous codeplug generation) PLUS every country the current Zonen-/Codeplug-config
-    actually references (the global "Zonen (global)" countries and every codeplug's own
-    zones-override countries) - a country the config expects but whose cache is missing or
-    was invalidated gets fetched fresh right here (compare_country_channels()'s own
-    get_country() calls fetch on a cache miss exactly like any other cold-cache fetch, no
-    extra force_refresh needed) rather than silently being left out of the comparison. Uses
-    repeaters.compare_country_channels() - deliberately NOT build_country_repeaters(), which
-    would silently merge sources together and discard exactly the disagreements this is
-    meant to surface - on a background thread, for the "Kanäle (Quellenvergleich)" tab."""
+    """Cross-compares every country the current Zonen-/Codeplug-config actually references
+    (the global "Zonen (global)" countries and every codeplug's own zones-override
+    countries) - deliberately NOT "whatever happens to already be in the cache"
+    (repeaters.cached_countries()), since a country nobody's config wants anymore is just
+    noise here. A referenced country whose cache is missing or was invalidated gets fetched
+    fresh right here (compare_country_channels()'s own get_country() calls fetch on a cache
+    miss exactly like any other cold-cache fetch, no extra force_refresh needed) rather than
+    silently being left out. Uses repeaters.compare_country_channels() - deliberately NOT
+    build_country_repeaters(), which would silently merge sources together and discard
+    exactly the disagreements this is meant to surface - on a background thread, for the
+    "Kanäle (Quellenvergleich)" tab."""
 
     finished_compare = Signal(list)  # list[repeaters.ChannelComparison]
     failed = Signal(str)
@@ -1386,15 +1386,14 @@ class ChannelComparisonWorker(QThread):
             brandmeister_config = cpgen_config.brandmeister_config()
             repeaterbook_config = cpgen_config.repeaterbook_config()
             repeatermap_config = cpgen_config.repeatermap_config()
-            countries = set(repeaters_module.cached_countries(brandmeister_config, repeaterbook_config))
-            countries.update(cpgen_config.zone_settings.get("countries") or [])
+            countries = set(cpgen_config.zone_settings.get("countries") or [])
             for _output, _backend_config, codeplug in cpgen_config.codeplugs():
                 countries.update(codeplug.zone_filters.get("countries") or [])
             countries = sorted(countries)
             if not countries:
                 raise RuntimeError(
-                    "Noch keine Länder im Cache oder in \"Zonen (global)\"/den Codeplugs "
-                    "konfiguriert - es gibt nichts zum Vergleichen."
+                    "Keine Länder in \"Zonen (global)\" oder den Codeplugs konfiguriert - "
+                    "es gibt nichts zum Vergleichen."
                 )
             comparisons = []
             for country in countries:
@@ -3641,16 +3640,22 @@ class TalkgroupsTab(QWidget):
 
 class ChannelComparisonTab(QWidget):
     """Lists every channel radioid.net/BrandMeister, RepeaterBook and repeatermap.de report
-    for every already-cached country (repeaters.cached_countries() - no country picker here;
-    whatever's already been fetched at least once, e.g. by generating a codeplug, is what
-    gets compared), cross-compared (repeaters.compare_country_channels()) rather than merged
-    - so disagreements between sources (wrong frequency, a callsign spelling quirk, ...) are
-    visible instead of one source silently winning. "Nur Konflikte" hides every channel all
-    contributing sources already agree on (or that only one source knows about, which
-    trivially can't conflict); "Alle Kanäle" shows the full comparison."""
+    for every country the current Zonen-/Codeplug-config actually references (no country
+    picker here - see ChannelComparisonWorker), cross-compared
+    (repeaters.compare_country_channels()) rather than merged - so disagreements between
+    sources (wrong frequency, a callsign spelling quirk, ...) are visible instead of one
+    source silently winning. The "Anzeige" filter narrows to one severity tier, every
+    conflict regardless of tier, or the full comparison including channels with no conflict
+    at all."""
 
-    FILTER_CONFLICTS_ONLY = "Nur Konflikte"
-    FILTER_ALL = "Alle Kanäle"
+    # (key, base label) - FILTER_OPTIONS' order is also the combo's display order.
+    FILTER_OPTIONS = [
+        ("critical", "Konflikte kritisch"),
+        ("medium", "Konflikte mittel"),
+        ("low", "Konflikte harmlos"),
+        ("conflicts", "Alle Konflikte"),
+        ("all", "Alle Kanäle"),
+    ]
 
     SEVERITY_LABELS = {
         "critical": "Kritisch",
@@ -3673,13 +3678,15 @@ class ChannelComparisonTab(QWidget):
 
         self.build_btn = QPushButton("🔍 Vergleich berechnen")
         self.build_btn.clicked.connect(self._build)
+        cache_management_btn = QPushButton("🗄️ Cache-Management")
+        cache_management_btn.clicked.connect(lambda: CacheManagerDialog(self).exec())
         top_buttons = QHBoxLayout()
         top_buttons.addWidget(self.build_btn)
+        top_buttons.addWidget(cache_management_btn)
         top_buttons.addStretch(1)
 
         self.filter_combo = NoWheelComboBox()
-        self.filter_combo.addItems([self.FILTER_CONFLICTS_ONLY, self.FILTER_ALL])
-        self.filter_combo.currentTextChanged.connect(self._refresh_table)
+        self.filter_combo.currentIndexChanged.connect(self._refresh_table)
         self.status_label = QLabel("Noch nicht berechnet.")
 
         filter_row = QHBoxLayout()
@@ -3688,12 +3695,17 @@ class ChannelComparisonTab(QWidget):
         filter_row.addWidget(self.status_label)
         filter_row.addStretch(1)
 
-        self.table = QTableWidget(0, 5, self)
-        self.table.setHorizontalHeaderLabels(["Schweregrad", "Rufzeichen", "Land", "Quellen", "Details"])
+        self.table = QTableWidget(0, 6, self)
+        self.table.setHorizontalHeaderLabels(["Schweregrad", "Rufzeichen", "Land", "Quellen", "Details", "Warnungen"])
         self.table.verticalHeader().setVisible(False)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectItems)
+        self.table.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        # Qt gives a QTableWidget no built-in Ctrl+C - this catches it at the table's own
+        # key-press level (see eventFilter()) so the whole conflict list can be pasted into
+        # a spreadsheet/text editor for further triage without retyping anything by hand.
+        self.table.installEventFilter(self)
 
         layout = QVBoxLayout(self)
         layout.addWidget(_wrapped_label(
@@ -3701,17 +3713,39 @@ class ChannelComparisonTab(QWidget):
             "repeatermap.de hinweg, ohne sie zu einem einzigen Kanal zusammenzuführen wie "
             "es die eigentliche Codeplug-Generierung tut - Widersprüche zwischen den "
             "Quellen bleiben so sichtbar. \"Kritisch\" (rot) = unterschiedliche RX-Frequenz "
-            "zwischen den Quellen - würde den Kanal auf die falsche Frequenz legen. "
-            "\"Mittel\" (gelb) = TX-Frequenz oder Farbcode weichen ab. \"Harmlos\" (grün) = "
-            "z.B. nur die Rufzeichen-Schreibweise oder der Ortsname weicht ab. Manuelle "
-            "Kanäle sind hier nicht enthalten - es gibt nichts, womit sie im Widerspruch "
-            "stehen könnten. Verglichen werden alle Länder, die bereits im Cache liegen "
-            "(z.B. von einer vorherigen Codeplug-Generierung) - keine eigene Länderauswahl "
-            "nötig."
+            "oder Farbcode zwischen den Quellen - würde den Kanal auf die falsche Frequenz "
+            "bzw. den falschen Farbcode legen. \"Mittel\" (gelb) = TX-Frequenz weicht ab. "
+            "\"Harmlos\" (grün) = z.B. nur die Rufzeichen-Schreibweise oder der Ortsname "
+            "weicht ab. \"Warnungen\" sind kein Konflikt (z.B. dieselbe Quelle listet dasselbe "
+            "Rufzeichen nochmal bei einer anderen Frequenz - vermutlich ein eigenständiger "
+            "weiterer Kanal). Manuelle Kanäle sind hier nicht enthalten - es gibt nichts, "
+            "womit sie im Widerspruch stehen könnten. Verglichen werden die Länder aus "
+            "\"Zonen (global)\" und den Codeplugs - fehlt oder ist der Cache für eines davon "
+            "veraltet, wird er dabei automatisch aktualisiert. Über \"🗄️ Cache-Management\" "
+            "lässt sich der Cache auch unabhängig davon verwalten."
         ))
         layout.addLayout(top_buttons)
         layout.addLayout(filter_row)
         layout.addWidget(self.table)
+        self._refresh_filter_labels()
+
+    def eventFilter(self, obj, event) -> bool:
+        if obj is self.table and event.type() == QEvent.KeyPress and event.matches(QKeySequence.Copy):
+            self._copy_selection()
+            return True
+        return super().eventFilter(obj, event)
+
+    def _copy_selection(self) -> None:
+        ranges = self.table.selectedRanges()
+        if not ranges:
+            return
+        rows = sorted({r for rng in ranges for r in range(rng.topRow(), rng.bottomRow() + 1)})
+        cols = sorted({c for rng in ranges for c in range(rng.leftColumn(), rng.rightColumn() + 1)})
+        lines = []
+        for row in rows:
+            item_texts = [self.table.item(row, col).text() if self.table.item(row, col) else "" for col in cols]
+            lines.append("\t".join(item_texts))
+        QApplication.clipboard().setText("\n".join(lines))
 
     def _build(self) -> None:
         self.build_btn.setEnabled(False)
@@ -3726,6 +3760,7 @@ class ChannelComparisonTab(QWidget):
         self._comparisons = comparisons
         self.build_btn.setEnabled(True)
         self.build_btn.setText("🔍 Vergleich berechnen")
+        self._refresh_filter_labels()
         self._refresh_table()
 
     def _on_failed(self, message: str) -> None:
@@ -3734,9 +3769,47 @@ class ChannelComparisonTab(QWidget):
         self.status_label.setText("Fehler bei der Berechnung.")
         QMessageBox.warning(self, "Fehler beim Kanalvergleich", message)
 
+    def _refresh_filter_labels(self) -> None:
+        """Each combo entry's own label carries live counts (see FILTER_OPTIONS) - absolute,
+        percentage of every compared channel, and percentage of every channel WITH a
+        conflict - recomputed after every build() as well as once at __init__ (with every
+        count at 0, since there's nothing to compare yet)."""
+        total = len(self._comparisons)
+        conflict_total = sum(1 for c in self._comparisons if c.severity != "none")
+        counts = {"critical": 0, "medium": 0, "low": 0}
+        for comparison in self._comparisons:
+            if comparison.severity in counts:
+                counts[comparison.severity] += 1
+        counts["conflicts"] = conflict_total
+        counts["all"] = total
+
+        current_key = self.filter_combo.currentData()
+        self.filter_combo.blockSignals(True)
+        self.filter_combo.clear()
+        for key, label in self.FILTER_OPTIONS:
+            count = counts[key]
+            if total:
+                pct_total = count / total * 100
+                pct_conflicts = (count / conflict_total * 100) if conflict_total else 0.0
+                text = f"{label} ({count} · {pct_total:.1f}% aller Kanäle · {pct_conflicts:.1f}% aller Konflikte)"
+            else:
+                text = f"{label} (0)"
+            self.filter_combo.addItem(text, key)
+        # Preserve the current selection across a rebuild; the very first call (nothing
+        # selected yet, __init__) defaults to "conflicts" - every conflict at once, the
+        # most useful starting view - rather than the narrowest "critical" tier.
+        index = self.filter_combo.findData(current_key or "conflicts")
+        self.filter_combo.setCurrentIndex(index if index >= 0 else 0)
+        self.filter_combo.blockSignals(False)
+
     def _refresh_table(self) -> None:
-        conflicts_only = self.filter_combo.currentText() == self.FILTER_CONFLICTS_ONLY
-        rows = [c for c in self._comparisons if not conflicts_only or c.severity != "none"]
+        filter_key = self.filter_combo.currentData() or "conflicts"
+        if filter_key == "all":
+            rows = list(self._comparisons)
+        elif filter_key == "conflicts":
+            rows = [c for c in self._comparisons if c.severity != "none"]
+        else:
+            rows = [c for c in self._comparisons if c.severity == filter_key]
         rows.sort(key=lambda c: (self.SEVERITY_ORDER[c.severity], c.callsign))
 
         self.table.setRowCount(len(rows))
@@ -3750,6 +3823,7 @@ class ChannelComparisonTab(QWidget):
                 comparison.country,
                 ", ".join(sorted(comparison.per_source)),
                 details,
+                " | ".join(comparison.warnings),
             ]
             for col, value in enumerate(values):
                 item = QTableWidgetItem(value)
@@ -4030,7 +4104,7 @@ class GenerationDialog(QDialog):
 
 
 class CacheManagerDialog(QDialog):
-    """"Cache verwalten" (Tools menu) - per source (radioid.net/BrandMeister, RepeaterBook,
+    """"Cache-Management" (Tools menu) - per source (radioid.net/BrandMeister, RepeaterBook,
     repeatermap.de), either "Invalidieren" (deletes the on-disk cache file(s) only - that
     source is refetched lazily the next time it's actually used, e.g. by generating a
     codeplug or the "Kanäle (Quellenvergleich)" tab) or "Aktualisieren" (refetches live right
@@ -4040,7 +4114,7 @@ class CacheManagerDialog(QDialog):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Cache verwalten")
+        self.setWindowTitle("Cache-Management")
         self._worker: CacheRefreshWorker | None = None
         self._rows: dict[str, dict[str, Any]] = {}
 
@@ -4155,7 +4229,7 @@ class CacheManagerDialog(QDialog):
             QMessageBox.information(self, "Kein Land ausgewählt", "Bitte zuerst ein Land eingeben oder auswählen.")
             return
         self.setEnabled(False)
-        self.setWindowTitle("Cache verwalten - aktualisiere…")
+        self.setWindowTitle("Cache-Management - aktualisiere…")
         self._worker = CacheRefreshWorker(source, country, self)
         self._worker.finished_refresh.connect(self._on_refreshed)
         self._worker.failed.connect(self._on_refresh_failed)
@@ -4163,7 +4237,7 @@ class CacheManagerDialog(QDialog):
 
     def _on_refreshed(self, countries: list) -> None:
         self.setEnabled(True)
-        self.setWindowTitle("Cache verwalten")
+        self.setWindowTitle("Cache-Management")
         self._refresh_status()
         QMessageBox.information(
             self, "Aktualisiert",
@@ -4172,7 +4246,7 @@ class CacheManagerDialog(QDialog):
 
     def _on_refresh_failed(self, message: str) -> None:
         self.setEnabled(True)
-        self.setWindowTitle("Cache verwalten")
+        self.setWindowTitle("Cache-Management")
         QMessageBox.warning(self, "Fehler beim Aktualisieren", message)
 
 
@@ -4272,7 +4346,7 @@ class MainWindow(QMainWindow):
         geo_zones_map_action = tools_menu.addAction("🗺️ Alle Geo-Zonen (global) auf Karte anzeigen")
         geo_zones_map_action.triggered.connect(self.zones_tab.geo_zones_editor.show_map_window)
 
-        cache_action = tools_menu.addAction("🗄️ Cache verwalten…")
+        cache_action = tools_menu.addAction("🗄️ Cache-Management")
         cache_action.triggered.connect(lambda: CacheManagerDialog(self).exec())
 
     def _open_codeplug_folder(self) -> None:

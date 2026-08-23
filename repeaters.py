@@ -347,12 +347,16 @@ class ChannelComparison:
     RepeaterBook, repeatermap.de), grouped by compare_country_channels(). `per_source` has
     one entry per source that reported this channel at all - a channel only one source
     knows about has exactly one entry and, structurally, can never have a conflict (nothing
-    to disagree with)."""
+    to disagree with). `warnings` are informational notes that deliberately do NOT count as
+    conflicts and don't affect `severity` - e.g. the same source listing this callsign again
+    at a different frequency (two genuinely different channels sharing one callsign, not a
+    disagreement about either one)."""
 
     callsign: str
     country: str
     per_source: dict[str, Repeater]
     conflicts: list[ChannelConflict]
+    warnings: list[str] = field(default_factory=list)
 
     _SEVERITY_ORDER = {"critical": 3, "medium": 2, "low": 1}
 
@@ -465,6 +469,21 @@ def compare_country_channels(
         repeater.country = country
         per_source["repeatermap"].append(repeater)
 
+    # Same source, same exact callsign, genuinely different frequencies (e.g. one callsign
+    # covering a 2m AND a 70cm repeater at one site) - not a conflict (nothing to compare
+    # against another source, and a source disagreeing with itself makes no sense), but
+    # worth a warning: see the "warnings" loop below, after `groups` is built.
+    duplicate_frequencies: dict[tuple[str, str], list[float]] = {}
+    for source_name, source_repeaters in per_source.items():
+        by_callsign: dict[str, list[Repeater]] = {}
+        for repeater in source_repeaters:
+            if repeater.callsign:
+                by_callsign.setdefault(repeater.callsign, []).append(repeater)
+        for callsign, entries in by_callsign.items():
+            frequencies = sorted({round(entry.rx_frequency, 4) for entry in entries})
+            if len(frequencies) > 1:
+                duplicate_frequencies[(source_name, callsign)] = frequencies
+
     by_base: dict[str, list[tuple[str, Repeater]]] = {}
     for source_name, source_repeaters in per_source.items():
         for repeater in source_repeaters:
@@ -496,9 +515,25 @@ def compare_country_channels(
     comparisons = []
     for group in groups:
         conflicts = _compare_group(group, brandmeister_diffs)
+        group_warnings = []
+        for source_name, repeater in group.items():
+            other_frequencies = duplicate_frequencies.get((source_name, repeater.callsign))
+            if not other_frequencies:
+                continue
+            others = [
+                freq for freq in other_frequencies
+                if abs(freq - repeater.rx_frequency) > FREQUENCY_MATCH_TOLERANCE_MHZ
+            ]
+            if others:
+                freq_list = ", ".join(f"{freq:.4f} MHz" for freq in others)
+                group_warnings.append(
+                    f"{source_name} listet {repeater.callsign} auch bei {freq_list} - vermutlich ein "
+                    "eigenständiger weiterer Kanal, kein Widerspruch."
+                )
         representative = next(iter(group.values())).callsign
         comparisons.append(ChannelComparison(
-            callsign=representative, country=country, per_source=dict(group), conflicts=conflicts
+            callsign=representative, country=country, per_source=dict(group), conflicts=conflicts,
+            warnings=group_warnings,
         ))
     return comparisons
 

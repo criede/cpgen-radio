@@ -8,6 +8,7 @@ import time
 import unicodedata
 import urllib.error
 import urllib.request
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -283,26 +284,57 @@ def _values_differ(radioid_value: Any, brandmeister_value: Any) -> bool:
         return str(radioid_value).strip().lower() != str(brandmeister_value).strip().lower()
 
 
-def _city_values_differ(radioid_value: Any, brandmeister_value: Any) -> bool:
-    """Same as _values_differ(), but additionally treats "the other value plus a trailing
-    Maidenhead locator" (e.g. "Brocken/Harz" vs. "Brocken-Harz JO51HT") as agreement, not a
-    conflict - BrandMeister's own city field often has one appended, radioid.net's usually
-    doesn't, and the separator punctuation before it varies ("-", "/", ", ", a plain space,
-    ...) - none of that is a real data disagreement, just a cosmetic difference in how the
-    same city is written. Compares tokenized words (alphanumeric runs, lowercased, any
-    punctuation between them ignored) rather than the raw strings, so the separator
-    character itself never matters, only the words."""
-    a = str(radioid_value or "").strip()
-    b = str(brandmeister_value or "").strip()
-    a_words = re.findall(r"[A-Za-z0-9]+", a.lower())
-    b_words = re.findall(r"[A-Za-z0-9]+", b.lower())
+_POSTAL_CODE_RE = re.compile(r"^\d{4,5}$")
+
+
+def _harmless_extra_city_word(word: str) -> bool:
+    """A single extra word - a Maidenhead locator or a postal code - that doesn't make two
+    city values a real conflict when only one side has it. Position-agnostic (front, back,
+    wherever) - see _city_words_conflict(), which uses this against a plain word-count
+    difference, not a fixed "trailing word" slot."""
+    return bool(_LOCATOR_SUFFIX_RE.match(word) or _POSTAL_CODE_RE.match(word))
+
+
+def _city_words(value: str) -> list[str]:
+    return re.findall(r"[a-z0-9]+", value.lower())
+
+
+def _city_words_conflict(a: str, b: str) -> bool:
+    """Tokenized word comparison (alphanumeric runs, lowercased - so "-" vs. "/" vs. ", " vs.
+    a plain space between words never matters, only the words themselves) - True unless
+    both sides have the exact same words, or the only difference is one or more extra words
+    on the longer side that are each individually harmless (_harmless_extra_city_word()) -
+    a locator, a postal code - added anywhere, not just at the end."""
+    a_words = _city_words(a)
+    b_words = _city_words(b)
     if a_words == b_words:
         return False
     shorter, longer = (a_words, b_words) if len(a_words) <= len(b_words) else (b_words, a_words)
-    if shorter and longer[: len(shorter)] == shorter and len(longer) == len(shorter) + 1:
-        if _LOCATOR_SUFFIX_RE.match(longer[-1]):
-            return False
-    return True
+    shorter_counts = Counter(shorter)
+    longer_counts = Counter(longer)
+    if any(longer_counts[word] < count for word, count in shorter_counts.items()):
+        return True  # shorter has a word longer doesn't (or has more of it) - a real difference, not just an addition
+    extra_words = list((longer_counts - shorter_counts).elements())
+    return not (extra_words and all(_harmless_extra_city_word(word) for word in extra_words))
+
+
+def _city_values_differ(radioid_value: Any, brandmeister_value: Any) -> bool:
+    """Same as _values_differ(), but additionally treats these as agreement, not a conflict,
+    since none of them are a real disagreement about which city this is - just a cosmetic
+    difference in how the same city is written:
+    - A locator or postal code appended (or prepended) on either side, e.g. "Brocken/Harz"
+      vs. "Brocken-Harz JO51HT", or "12345 Musterstadt" vs. "Musterstadt" - see
+      _city_words_conflict().
+    - A "/"-introduced addition on either side, whatever it says, e.g. "Musterstadt /
+      Ortsteil" vs. "Musterstadt" - checked by also comparing each side's own text before
+      its first "/" (if any) against the other side's full value.
+    """
+    a = str(radioid_value or "").strip()
+    b = str(brandmeister_value or "").strip()
+    a_primary = a.split("/", 1)[0].strip()
+    b_primary = b.split("/", 1)[0].strip()
+    candidates = {(a, b), (a_primary, b), (a, b_primary), (a_primary, b_primary)}
+    return all(_city_words_conflict(one, other) for one, other in candidates)
 
 
 def _slugify(value: str) -> str:
