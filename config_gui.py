@@ -3797,14 +3797,19 @@ class ChannelComparisonTab(QWidget):
         current_key = self.filter_combo.currentData()
         self.filter_combo.blockSignals(True)
         self.filter_combo.clear()
+        texts = []
         for key, label in self.FILTER_OPTIONS:
             count = counts[key]
             if total:
                 pct_total = count / total * 100
                 pct_conflicts = (count / conflict_total * 100) if conflict_total else 0.0
-                text = f"{label} ({count} · {pct_total:.1f}% aller Kanäle · {pct_conflicts:.1f}% aller Konflikte)"
+                text = (
+                    f"{label} ({count} von {total} · {pct_total:.1f}% aller Kanäle · "
+                    f"{pct_conflicts:.1f}% aller Konflikte)"
+                )
             else:
-                text = f"{label} (0)"
+                text = f"{label} (0 von 0)"
+            texts.append(text)
             self.filter_combo.addItem(text, key)
         # Preserve the current selection across a rebuild; the very first call (nothing
         # selected yet, __init__) defaults to "conflicts" - every conflict at once, the
@@ -3812,6 +3817,11 @@ class ChannelComparisonTab(QWidget):
         index = self.filter_combo.findData(current_key or "conflicts")
         self.filter_combo.setCurrentIndex(index if index >= 0 else 0)
         self.filter_combo.blockSignals(False)
+        # Wide enough that the longest entry's own text never gets elided, whichever one
+        # ends up selected - QComboBox otherwise sizes itself to fit only the current item.
+        widest = max(QFontMetrics(self.filter_combo.font()).horizontalAdvance(text) for text in texts)
+        self.filter_combo.view().setMinimumWidth(widest + 40)
+        self.filter_combo.setMinimumWidth(widest + 40)
 
     def _refresh_table(self) -> None:
         filter_key = self.filter_combo.currentData() or "conflicts"
@@ -3842,13 +3852,12 @@ class ChannelComparisonTab(QWidget):
                     item.setBackground(color)
                 self.table.setItem(row, col, item)
 
-        total = len(self._comparisons)
-        shown = len(rows)
-        conflict_count = sum(1 for c in self._comparisons if c.severity != "none")
-        self.status_label.setText(
-            f"{shown} von {total} Kanälen angezeigt ({conflict_count} mit Konflikt)."
-            if total else "Noch nicht berechnet."
-        )
+        # No separate "N von M Kanälen angezeigt" text here - the filter combo's own
+        # per-entry counts (see _refresh_filter_labels()) already say that, and duplicating
+        # it in status_label would just be the same number twice. status_label itself is
+        # still used for the "Noch nicht berechnet."/"Berechne…"/error states.
+        if self._comparisons:
+            self.status_label.setText("")
 
 
 # --------------------------------------------------------------------------------------
