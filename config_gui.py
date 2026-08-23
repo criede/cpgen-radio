@@ -1739,6 +1739,10 @@ class MainWindow(QMainWindow):
         quit_action = menu.addAction("&Beenden")
         quit_action.triggered.connect(self.close)
 
+        tools_menu = self.menuBar().addMenu("&Tools")
+        generate_menu_action = tools_menu.addAction("▶ &Codeplugs generieren")
+        generate_menu_action.triggered.connect(self._generate_codeplugs)
+
     def _build_toolbar(self) -> None:
         toolbar = QToolBar("Aktionen", self)
         toolbar.setMovable(False)
