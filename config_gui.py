@@ -431,6 +431,10 @@ COUNTRY_SUGGESTIONS = sorted(repeaters.COUNTRY_INFO)
 BAND_SUGGESTIONS = [label for _low, _high, label in repeaters.BANDS]
 MODE_SUGGESTIONS = ["FM", "DMR", "C4FM", "D-Star", "NXDN", "P25", "M17", "TETRA"]
 NETWORK_SUGGESTIONS = sorted(repeaters.NETWORK_MODES)
+# Only the DMR-mode networks (repeaters.NETWORK_MODES), not FM-mode link systems like
+# EchoLink/IRLP/AllStar/WIRES-X - a DMR APRS talkgroup (see AprsTalkgroupsEditor) is
+# meaningless for those, since they carry no DMR traffic at all to beacon over.
+DMR_NETWORK_SUGGESTIONS = sorted(name for name, mode in repeaters.NETWORK_MODES.items() if mode == "DMR")
 MANUFACTURERS = ["Anytone", "OpenGD77"]
 
 # Conventional APRS SSID meanings (0-15) - shown as an editable combo box's suggestions
@@ -985,7 +989,15 @@ class KeyValueEditor(QWidget):
     AprsTalkgroupsEditor). The value column then also accepts NONE_VALUE_TEXT (case-
     insensitive), stored as a real Python None rather than being indistinguishable from
     "no entry at all" - an explicit None and a missing key mean different things to
-    anytone._resolve_aprs_talkgroup()."""
+    anytone._resolve_aprs_talkgroup().
+
+    `key_choices_provider` (a callable, evaluated fresh on every "+ Hinzufügen" click -
+    not a fixed list, since e.g. a codeplug's own known repeaters can change as its
+    channels get recomputed) restricts the key column to a strict pick-one-from-a-list
+    selection instead of the usual free-text-with-suggestions prompt, and the key column
+    is no longer directly editable in the table either - both needed together, since
+    QTableWidget's own in-place cell editing would otherwise still let free text back in
+    through the side door."""
 
     NONE_VALUE_TEXT = "Aus (kein APRS)"
 
@@ -994,12 +1006,14 @@ class KeyValueEditor(QWidget):
         key_suggestions: list[str] | None = None,
         key_label: str = "Netzwerk",
         allow_none: bool = False,
+        key_choices_provider=None,
         parent=None,
     ):
         super().__init__(parent)
         self._key_suggestions = key_suggestions or []
         self._key_label = key_label
         self._allow_none = allow_none
+        self._key_choices_provider = key_choices_provider
 
         self.table = QTableWidget(0, 2, self)
         self.table.setHorizontalHeaderLabels(
@@ -1046,17 +1060,46 @@ class KeyValueEditor(QWidget):
         for key, value in values.items():
             row = self.table.rowCount()
             self.table.insertRow(row)
-            self.table.setItem(row, 0, QTableWidgetItem(str(key)))
+            self._set_key_item(row, str(key))
             display = self.NONE_VALUE_TEXT if (self._allow_none and value is None) else str(value)
             self.table.setItem(row, 1, QTableWidgetItem(display))
 
+    def configure(self, key_choices_provider) -> None:
+        """Set/replace key_choices_provider after construction - needed wherever the
+        provider itself depends on something not built yet at __init__ time (e.g.
+        CodeplugWidget's own channels_map_panel, or MainWindow's whole codeplugs_tab for
+        the global "Talkgroups (global)" tab's own editor)."""
+        self._key_choices_provider = key_choices_provider
+
+    def _set_key_item(self, row: int, key: str) -> None:
+        item = QTableWidgetItem(key)
+        if self._key_choices_provider is not None:
+            # Selected from a closed list, not typed - editing the cell directly would be
+            # a free-text side door around that, so it's locked read-only; removing and
+            # re-adding the row is still how to change it.
+            item.setFlags(item.flags() & ~Qt.ItemIsEditable)
+        self.table.setItem(row, 0, item)
+
     def _add(self) -> None:
-        key = _prompt_value(self, "Hinzufügen", self._key_label, self._key_suggestions)
-        if not key:
-            return
+        if self._key_choices_provider is not None:
+            choices = [c for c in self._key_choices_provider() if c not in self.values()]
+            if not choices:
+                QMessageBox.information(
+                    self, "Keine Auswahl verfügbar",
+                    f"Keine (weiteren) {self._key_label} verfügbar. Zuerst über "
+                    '"🛰️ Kanäle berechnen" die tatsächlichen Kanäle ermitteln.',
+                )
+                return
+            key, ok = QInputDialog.getItem(self, "Hinzufügen", self._key_label, choices, 0, editable=False)
+            if not ok or not key:
+                return
+        else:
+            key = _prompt_value(self, "Hinzufügen", self._key_label, self._key_suggestions)
+            if not key:
+                return
         row = self.table.rowCount()
         self.table.insertRow(row)
-        self.table.setItem(row, 0, QTableWidgetItem(key))
+        self._set_key_item(row, key)
         self.table.setItem(row, 1, QTableWidgetItem("0"))
 
     def _remove(self) -> None:
@@ -1078,26 +1121,34 @@ class AprsTalkgroupsEditor(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.networks_editor = KeyValueEditor(NETWORK_SUGGESTIONS, "Netzwerk")
+        self.networks_editor = KeyValueEditor(DMR_NETWORK_SUGGESTIONS, "Netzwerk")
         self.repeaters_editor = KeyValueEditor(key_label="Rufzeichen", allow_none=True)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(_wrapped_label(
             "Talkgroup je Netzwerk - der Standard, den jedes Relais dieses Netzwerks für "
-            "sein digitales APRS verwendet. Gesetzt: Kanäle dieses Netzwerks (z.B. "
-            "BrandMeister) senden APRS digital über die angegebene Talkgroup-ID. Nicht "
-            "gesetzt: alle Kanäle dieses Netzwerks bekommen stattdessen analoges APRS "
-            "(2m, 144.800 MHz)."
+            "sein digitales APRS verwendet. Nur DMR-Netzwerke (z.B. BrandMeister, DMR+) "
+            "stehen zur Auswahl - FM-Netze wie EchoLink/AllStar/IRLP kennen kein "
+            "digitales APRS. Gesetzt: Kanäle dieses Netzwerks senden APRS digital über "
+            "die angegebene Talkgroup-ID. Nicht gesetzt: alle Kanäle dieses Netzwerks "
+            "bekommen stattdessen analoges APRS (2m, 144.800 MHz)."
         ))
         layout.addWidget(self.networks_editor)
         layout.addWidget(_wrapped_label(
             "Talkgroup je Relais - überschreibt die Netzwerk-Einstellung, wenn genau "
-            "dieses Relais als APRS-Kanal für sein Netzwerk verwendet wird. "
+            "dieses Relais als APRS-Kanal für sein Netzwerk verwendet wird. Auswahl nur "
+            "aus den tatsächlich generierten Kanälen (siehe \"🛰️ Kanäle berechnen\" unten "
+            "bzw. im Codeplug-Editor), keine Freitexteingabe. "
             f'"{KeyValueEditor.NONE_VALUE_TEXT}" deaktiviert digitales APRS für dieses '
             "Relais, auch wenn das Netzwerk selbst eine Talkgroup konfiguriert hat."
         ))
         layout.addWidget(self.repeaters_editor)
+
+    def configure(self, repeater_choices_provider) -> None:
+        """Set/replace what "+ Hinzufügen" offers for the repeaters editor's callsign
+        column - see KeyValueEditor.configure()."""
+        self.repeaters_editor.configure(repeater_choices_provider)
 
     def values(self) -> dict[str, Any]:
         result: dict[str, Any] = {}
@@ -2111,18 +2162,25 @@ class OverridableSection(QWidget):
     included in the saved codeplug entry (as an override of the matching global block) when
     checked - matching config.py's own "present -> replaces/deep-merges onto the global
     default, absent -> inherits it" behavior for a codeplug's own "zones:"/"contacts:"/
-    "talkgroups:"."""
+    "talkgroups:". The inner widget also collapses (hidden, not just disabled) while
+    unchecked, so a codeplug tab with several unused overrides doesn't carry their full
+    expanded height for nothing - it only takes real space once actually turned on."""
 
     def __init__(self, label: str, inner: QWidget, parent=None):
         super().__init__(parent)
         self.inner = inner
         self.checkbox = QCheckBox(label)
-        self.checkbox.toggled.connect(inner.setEnabled)
+        self.checkbox.toggled.connect(self._on_toggled)
         inner.setEnabled(False)
+        inner.setVisible(False)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.checkbox)
         layout.addWidget(inner)
+
+    def _on_toggled(self, checked: bool) -> None:
+        self.inner.setEnabled(checked)
+        self.inner.setVisible(checked)
 
     def enabled(self) -> bool:
         return self.checkbox.isChecked()
@@ -2130,6 +2188,7 @@ class OverridableSection(QWidget):
     def set_enabled(self, value: bool) -> None:
         self.checkbox.setChecked(value)
         self.inner.setEnabled(value)
+        self.inner.setVisible(value)
 
 
 class AnytoneBackendSettingsEditor(QWidget):
@@ -2523,6 +2582,15 @@ class CodeplugChannelsMapPanel(QWidget):
             return [channel for channel in self._channels if channel[0] in self._geo_zone_channel_names]
         return []
 
+    def known_callsigns(self) -> list[str]:
+        """Every repeater callsign among the last-computed full channel list (the callsign
+        prefix of a channel name, e.g. "DB0BT" from "DB0BT-70DMR" - see
+        anytone.channel_name()'s own naming scheme), regardless of the current "Kanäle
+        anzeigen" filter selection. Empty until "🛰️ Kanäle berechnen" has actually run
+        once - used by AprsTalkgroupsEditor's own repeater picker to offer only real,
+        currently-relevant callsigns instead of free text."""
+        return sorted({name.split("-", 1)[0] for name, _lat, _lon in self._channels if name})
+
     def _render_map(self) -> None:
         if self.map_view is None:
             return
@@ -2697,6 +2765,10 @@ class CodeplugWidget(QScrollArea):
         self.aprs_talkgroups_override = OverridableSection(
             "Eigene APRS-Talkgroups (statt der globalen)", AprsTalkgroupsEditor()
         )
+        # self.channels_map_panel doesn't exist yet at this point in __init__ - fine, the
+        # lambda only actually looks it up once "+ Hinzufügen" is clicked, by which time
+        # __init__ has long since finished.
+        self.aprs_talkgroups_override.inner.configure(lambda: self.channels_map_panel.known_callsigns())
         self.dmr_id_edit = QLineEdit()
         self.dmr_id_edit.setPlaceholderText("leer = kleinste registrierte ID des Rufzeichens")
 
@@ -3445,6 +3517,7 @@ class MainWindow(QMainWindow):
         self.talkgroups_tab = TalkgroupsTab()
         self.codeplugs_tab = CodeplugsEditor()
         self.codeplugs_tab.full_config_provider = self.collect
+        self.talkgroups_tab.aprs_talkgroups_editor.configure(self._all_known_callsigns)
 
         tabs = QTabWidget()
         tabs.addTab(self.general_tab, "Allgemein")
@@ -3526,6 +3599,18 @@ class MainWindow(QMainWindow):
             os.startfile(str(output_dir))  # noqa: S606 - Windows-only, guarded above
         except OSError as exc:
             QMessageBox.warning(self, "Ordner öffnen fehlgeschlagen", str(exc))
+
+    def _all_known_callsigns(self) -> list[str]:
+        """Union of every codeplug tab's own last-computed channel list (see
+        CodeplugChannelsMapPanel.known_callsigns()) - the global "Talkgroups (global)"
+        tab's own AprsTalkgroupsEditor has no single codeplug to draw from, so it offers
+        whatever's known across all of them instead. Empty until at least one codeplug's
+        own "🛰️ Kanäle berechnen" has actually run."""
+        callsigns: set[str] = set()
+        for index in range(self.codeplugs_tab.tabs.count()):
+            widget = self.codeplugs_tab.tabs.widget(index)
+            callsigns.update(widget.channels_map_panel.known_callsigns())
+        return sorted(callsigns)
 
     def _build_toolbar(self) -> None:
         toolbar = QToolBar("Aktionen", self)
