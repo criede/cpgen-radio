@@ -774,9 +774,12 @@ class ZonesEditor(QWidget):
         self.geo_zones_editor = GeoZonesEditor()
         self.hotspot_zones_editor = HotspotZonesEditor()
 
+        countries_box = QGroupBox("Länder (Positivliste - nur diese werden überhaupt berücksichtigt, leer = alle)")
+        countries_layout = QVBoxLayout(countries_box)
+        countries_layout.addWidget(self.countries_editor)
+
         filter_box = QGroupBox("Filter - nur Relais einschließen, die hierauf passen (leer = alle)")
         filter_form = QFormLayout(filter_box)
-        filter_form.addRow("Länder:", self.countries_editor)
         filter_form.addRow("Bänder:", self.bands_editor)
         filter_form.addRow("Modi:", self.modes_editor)
         filter_form.addRow("Netzwerke:", self.networks_editor)
@@ -794,6 +797,7 @@ class ZonesEditor(QWidget):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(countries_box)
         layout.addWidget(filter_box)
         layout.addLayout(form)
         layout.addWidget(license_free_box)
@@ -904,8 +908,6 @@ class CodeplugWidget(QScrollArea):
         self.dmr_id_edit = QLineEdit()
         self.dmr_id_edit.setPlaceholderText("leer = kleinste registrierte ID des Rufzeichens")
 
-        self.countries_editor = StringListEditor(COUNTRY_SUGGESTIONS, "Land")
-
         # Anytone-specific backend overrides
         self.default_contact_name_edit = QLineEdit()
         self.default_contact_call_type_edit = QLineEdit()
@@ -955,8 +957,6 @@ class CodeplugWidget(QScrollArea):
         layout.addLayout(identity_form)
         layout.addWidget(QLabel("APRS-Talkgroups je Netzwerk (digitales APRS/GPS-Beacon):"))
         layout.addWidget(self.aprs_talkgroups_editor)
-        layout.addWidget(QLabel("Länder, deren Relais-Daten für dieses Codeplug geladen werden:"))
-        layout.addWidget(self.countries_editor)
         layout.addWidget(self.anytone_group)
         layout.addWidget(self.opengd77_group)
         layout.addWidget(QLabel("Default-Talkgroup (ID oder Name, überschreibt global):"))
@@ -999,8 +999,12 @@ class CodeplugWidget(QScrollArea):
         if self.aprs_symbol_code_edit.text().strip():
             result["aprs_symbol_code"] = self.aprs_symbol_code_edit.text().strip()
         result["aprs_talkgroups"] = self.aprs_talkgroups_editor.values()
-        if self.countries_editor.values():
-            result["countries"] = self.countries_editor.values()
+        # "countries" is deliberately not set here - it's edited in the zones override's own
+        # "Laender (Positivliste)" section (or the global Zonen tab, if no override is set)
+        # and mirrored into this codeplug's own "countries:" key by MainWindow.collect(),
+        # since AnytoneConfig.countries/OpenGD77Config.countries (the repeater-data fetch
+        # list cpgen.py's own country-dropping loop works from) has no other way to pick up
+        # a "zones:" block's own filter - see MainWindow.collect()'s own docstring.
 
         if self.manufacturer_combo.currentText() == "Anytone":
             if self.default_contact_name_edit.text().strip():
@@ -1058,7 +1062,6 @@ class CodeplugWidget(QScrollArea):
         self.aprs_symbol_table_edit.setText(str(entry.get("aprs_symbol_table", "")))
         self.aprs_symbol_code_edit.setText(str(entry.get("aprs_symbol_code", "")))
         self.aprs_talkgroups_editor.set_values(entry.get("aprs_talkgroups") or {})
-        self.countries_editor.set_values(entry.get("countries") or [])
 
         self.default_contact_name_edit.setText(str(entry.get("default_contact_name", "")))
         self.default_contact_call_type_edit.setText(str(entry.get("default_contact_call_type", "")))
@@ -1075,6 +1078,14 @@ class CodeplugWidget(QScrollArea):
         if "zones" in entry:
             self.zones_override.set_enabled(True)
             self.zones_override.inner.set_values(entry.get("zones") or {})
+        top_level_countries = entry.get("countries") or []
+        if top_level_countries and not self.zones_override.inner.countries_editor.values():
+            # Older-format entry: "countries" used to live directly on the codeplug, now
+            # folded into the zones override's own "Laender (Positivliste)" section instead
+            # - migrate it there (enabling the override if it wasn't already) rather than
+            # losing it silently, since values() no longer reads this field at all.
+            self.zones_override.set_enabled(True)
+            self.zones_override.inner.countries_editor.set_values(top_level_countries)
         if "contacts" in entry:
             self.contacts_override.set_enabled(True)
             self.contacts_override.inner.set_values(entry.get("contacts") or [])
@@ -1649,6 +1660,13 @@ class MainWindow(QMainWindow):
         self.codeplugs_tab.set_values(data.get("codeplugs") or [])
 
     def collect(self) -> dict[str, Any]:
+        """Assemble the full config dict from every tab. Each codeplug's own "countries:"
+        key (AnytoneConfig.countries/OpenGD77Config.countries - the repeater-data fetch list
+        cpgen.py's country-dropping loop works from) is mirrored here from the "Laender"
+        Positivliste edited in its zones override (or, if it has none, the global Zonen
+        tab's own one) - the GUI only ever exposes that one list for editing (see
+        CodeplugWidget.values()' own comment), but the underlying config format still needs
+        it written to two different places to keep codeplug generation working."""
         data = dict(self.general_tab.values())
         anytone = self.device_defaults_tab.anytone_values()
         opengd77 = self.device_defaults_tab.opengd77_values()
@@ -1667,6 +1685,11 @@ class MainWindow(QMainWindow):
         if default_talkgroup is not None:
             data["default_talkgroup"] = default_talkgroup
         codeplugs = self.codeplugs_tab.values()
+        global_countries = zones.get("countries") or []
+        for codeplug in codeplugs:
+            effective_countries = (codeplug.get("zones") or {}).get("countries") or global_countries
+            if effective_countries:
+                codeplug["countries"] = list(effective_countries)
         if codeplugs:
             data["codeplugs"] = codeplugs
         return data
