@@ -39,6 +39,11 @@ class ManualChannelSpec:
     color_code: int | None = None
     ctcss_uplink: float | None = None
     ctcss_downlink: float | None = None
+    # True for a 25kHz-wide analog channel, False (default) for the project's normal
+    # 12.5kHz - same meaning as repeaters.Repeater.wide_band/codeplug.GeneratedChannel.wide_band,
+    # which this feeds via to_repeater(). Ignored for DMR (not enforced here, same tolerance
+    # as color_code/ctcss_uplink/ctcss_downlink above).
+    wide_band: bool = False
     city: str = ""
     state: str = ""
     latitude: float | None = None
@@ -86,6 +91,7 @@ class ManualChannelSpec:
             color_code=int(data["color_code"]) if data.get("color_code") is not None else None,
             ctcss_uplink=_optional_float("ctcss_uplink"),
             ctcss_downlink=_optional_float("ctcss_downlink"),
+            wide_band=bool(data.get("wide_band", False)),
             city=str(data.get("city") or ""),
             state=str(data.get("state") or ""),
             latitude=_optional_float("latitude"),
@@ -115,6 +121,7 @@ class ManualChannelSpec:
             ctcss_downlink=self.ctcss_downlink,
             notes=self.notes,
             sources={"manual": True},
+            wide_band=self.wide_band,
         )
 
 

@@ -528,10 +528,12 @@ def _build_channels(
             if mode_networks:
                 for network in mode_networks:
                     name = name_builder(repeater, mode, network, model)
-                    channels.append(GeneratedChannel(name=name, repeater=repeater, mode=mode, network=network))
+                    channels.append(GeneratedChannel(
+                        name=name, repeater=repeater, mode=mode, network=network, wide_band=repeater.wide_band
+                    ))
             else:
                 name = name_builder(repeater, mode, None, model)
-                channels.append(GeneratedChannel(name=name, repeater=repeater, mode=mode))
+                channels.append(GeneratedChannel(name=name, repeater=repeater, mode=mode, wide_band=repeater.wide_band))
     return channels
 
 

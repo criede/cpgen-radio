@@ -231,6 +231,12 @@ class Repeater:
     # repeater - excluded from the automatic country/prefix zones (see codeplug.py), only
     # ever included via an explicit "hotspot_zones:" callsign list.
     is_hotspot: bool = False
+    # True for a 25kHz-wide analog channel, same meaning and same project-wide 12.5kHz
+    # default as codeplug.GeneratedChannel.wide_band (which this feeds - see
+    # codeplug._build_channels()); ignored for digital channels. None of the live sources
+    # (BrandMeister/radioid.net, RepeaterBook, repeatermap.de) report real channel spacing,
+    # so this is only ever set by manual_channels.py (ManualChannelSpec.wide_band).
+    wide_band: bool = False
 
 
 @dataclass

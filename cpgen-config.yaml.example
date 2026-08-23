@@ -270,14 +270,16 @@ aprs_talkgroups:
 # defaults to rx_frequency - a simplex channel simply omits it), "mode" ("FM" analog or
 # "DMR" digital, defaults to "FM"), "network" (e.g. "BrandMeister" - see the "aprs_talkgroups"
 # and "talkgroups" networks above for further examples), "color_code" (DMR only),
-# "ctcss_uplink"/"ctcss_downlink" (Hz, FM only), "city", "state", "latitude", "longitude",
-# "notes".
+# "ctcss_uplink"/"ctcss_downlink" (Hz, FM only), "wide_band" (true = 25kHz channel spacing,
+# false/omitted = the project's normal 12.5kHz; FM only), "city", "state", "latitude",
+# "longitude", "notes".
 manual_channels:
-  # Simplex, analog (FM) - e.g. a club's own 2m calling frequency.
+  # Simplex, analog (FM) - e.g. a club's own 2m calling frequency, run 25kHz-wide.
   - callsign: DB0XX-S
     country: Germany
     rx_frequency: 145.500
     mode: FM
+    wide_band: true
   # Duplex, analog (FM) - a private/not-yet-listed repeater, with CTCSS on the uplink.
   - callsign: DB0YY
     country: Germany

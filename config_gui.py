@@ -2087,26 +2087,33 @@ class ManualChannelDialog(QDialog):
         self.color_code_spin.setSpecialValueText("(keine)")
 
         self.ctcss_uplink_edit = QLineEdit()
-        self.ctcss_uplink_edit.setPlaceholderText("Hz, z.B. 88.5 - leer = kein CTCSS")
+        self.ctcss_uplink_edit.setPlaceholderText("optional, Hz, z.B. 88.5 - leer = kein CTCSS")
         self.ctcss_downlink_edit = QLineEdit()
-        self.ctcss_downlink_edit.setPlaceholderText("Hz, z.B. 88.5 - leer = kein CTCSS")
+        self.ctcss_downlink_edit.setPlaceholderText("optional, Hz, z.B. 88.5 - leer = kein CTCSS")
+
+        self.wide_band_combo = NoWheelComboBox()
+        self.wide_band_combo.addItems(["12,5 kHz (Standard)", "25 kHz"])
 
         self.city_edit = QLineEdit()
+        self.city_edit.setPlaceholderText("optional")
         self.state_edit = QLineEdit()
+        self.state_edit.setPlaceholderText("optional")
         self.latitude_edit = QLineEdit()
         self.latitude_edit.setPlaceholderText("optional, z.B. 49.9500")
         self.longitude_edit = QLineEdit()
         self.longitude_edit.setPlaceholderText("optional, z.B. 11.5750")
         self.notes_edit = QLineEdit()
+        self.notes_edit.setPlaceholderText("optional")
 
         form = QFormLayout()
-        form.addRow("Rufzeichen:", self.callsign_edit)
+        form.addRow("Rufzeichen/Kurzbezeichnung:", self.callsign_edit)
         form.addRow("Land:", self.country_combo)
         form.addRow("RX-Frequenz (Radio empfängt):", self.rx_spin)
         form.addRow(self.simplex_check)
         form.addRow("TX-Frequenz (Radio sendet):", self.tx_spin)
         form.addRow("Modus:", self.mode_combo)
         form.addRow("Netzwerk:", self.network_combo)
+        form.addRow("Kanalabstand (nur FM):", self.wide_band_combo)
         form.addRow("Farbcode (nur DMR):", self.color_code_spin)
         form.addRow("CTCSS Uplink (nur FM):", self.ctcss_uplink_edit)
         form.addRow("CTCSS Downlink (nur FM):", self.ctcss_downlink_edit)
@@ -2141,6 +2148,7 @@ class ManualChannelDialog(QDialog):
         self.color_code_spin.setEnabled(is_dmr)
         self.ctcss_uplink_edit.setEnabled(not is_dmr)
         self.ctcss_downlink_edit.setEnabled(not is_dmr)
+        self.wide_band_combo.setEnabled(not is_dmr)
 
     def _on_accept(self) -> None:
         if not self.callsign_edit.text().strip():
@@ -2184,6 +2192,8 @@ class ManualChannelDialog(QDialog):
             downlink = self.ctcss_downlink_edit.text().strip()
             if downlink:
                 data["ctcss_downlink"] = float(downlink)
+            if self.wide_band_combo.currentIndex() == 1:
+                data["wide_band"] = True
         city = self.city_edit.text().strip()
         if city:
             data["city"] = city
@@ -2220,6 +2230,7 @@ class ManualChannelDialog(QDialog):
         self.ctcss_uplink_edit.setText("" if ctcss_uplink is None else str(ctcss_uplink))
         ctcss_downlink = entry.get("ctcss_downlink")
         self.ctcss_downlink_edit.setText("" if ctcss_downlink is None else str(ctcss_downlink))
+        self.wide_band_combo.setCurrentIndex(1 if entry.get("wide_band") else 0)
         self.city_edit.setText(str(entry.get("city", "")))
         self.state_edit.setText(str(entry.get("state", "")))
         latitude = entry.get("latitude")
