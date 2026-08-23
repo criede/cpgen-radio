@@ -1144,17 +1144,6 @@ class GeoZonesEditor(QWidget):
         self._entries: list[dict[str, Any]] = []
         self._map_window: "GeoZonesMapWindow | None" = None
 
-        map_btn = QPushButton("🗺️ Karte aller Geo-Zonen")
-        map_btn.setToolTip(
-            "Öffnet alle Geo-Zonen dieses Blocks auf einer Karte (in einem eigenen "
-            "Fenster) - Punkte, Radien, abgedeckte Fläche, und optional live geladene "
-            "Relais mit Kanalnamen."
-        )
-        map_btn.clicked.connect(self.show_map_window)
-        map_row = QHBoxLayout()
-        map_row.addWidget(map_btn)
-        map_row.addStretch(1)
-
         self.table = QTableWidget(0, 4, self)
         self.table.setHorizontalHeaderLabels(["Name", "Modus", "Radius (km)", "Punkte"])
         self.table.verticalHeader().setVisible(False)
@@ -1179,11 +1168,64 @@ class GeoZonesEditor(QWidget):
             buttons.addWidget(b)
         buttons.addStretch(1)
 
+        left = QWidget()
+        left_layout = QVBoxLayout(left)
+        left_layout.setContentsMargins(0, 0, 0, 0)
+        left_layout.addWidget(self.table)
+        left_layout.addLayout(buttons)
+
+        # Right: a small always-visible preview of every zone in this block (zones only,
+        # no repeaters/labels - kept light since it redraws on every add/edit/remove), with
+        # a button above it to open the same zones in the full GeoZonesMapWindow (bigger,
+        # with tile-provider choice and optional live repeater lookup).
+        map_open_btn = QPushButton("🗺️ In separatem Fenster öffnen")
+        map_open_btn.setToolTip(
+            "Öffnet alle Geo-Zonen dieses Blocks in einem eigenen, größeren Fenster - dort "
+            "auch mit Kartenanbieter-Auswahl und optional live geladenen Relais."
+        )
+        map_open_btn.clicked.connect(self.show_map_window)
+
+        right = QWidget()
+        right_layout = QVBoxLayout(right)
+        right_layout.setContentsMargins(0, 0, 0, 0)
+        right_layout.addWidget(map_open_btn)
+        if QWebEngineView is not None:
+            self.inline_map_view = QWebEngineView()
+            self.inline_map_view.setMinimumWidth(200)
+            right_layout.addWidget(self.inline_map_view)
+        else:
+            self.inline_map_view = None
+            right_layout.addWidget(QLabel(
+                "Kartenvorschau nicht verfügbar - PySide6-Addons (QtWebEngineWidgets) ist "
+                "nicht installiert."
+            ))
+
+        splitter = QSplitter(Qt.Horizontal)
+        splitter.addWidget(left)
+        splitter.addWidget(right)
+        splitter.setStretchFactor(0, 3)
+        splitter.setStretchFactor(1, 2)
+
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addLayout(map_row)
-        layout.addWidget(self.table)
-        layout.addLayout(buttons)
+        layout.addWidget(splitter)
+
+        self._refresh_inline_map()
+
+    def _refresh_inline_map(self) -> None:
+        if self.inline_map_view is None:
+            return
+        resolved_zones = []
+        for entry in self._entries:
+            points = _resolve_dialog_points(_render_zone_points_as_strings(entry.get("points") or []))
+            resolved_zones.append({
+                "name": str(entry.get("name", "")),
+                "mode": str(entry.get("mode", "area")),
+                "radius_km": float(entry.get("radius_km", 0) or 0),
+                "points": points,
+            })
+        html = _build_map_html(resolved_zones, "OpenStreetMap", None, False)
+        self.inline_map_view.setHtml(html, baseUrl=QUrl("https://cpgen.local/"))
 
     def _refresh_row(self, row: int) -> None:
         entry = self._entries[row]
@@ -1199,6 +1241,7 @@ class GeoZonesEditor(QWidget):
             row = self.table.rowCount()
             self.table.insertRow(row)
             self._refresh_row(row)
+            self._refresh_inline_map()
 
     def _edit(self) -> None:
         row = self.table.currentRow()
@@ -1209,6 +1252,7 @@ class GeoZonesEditor(QWidget):
         if dialog.exec() == QDialog.Accepted:
             self._entries[row] = dialog.to_dict()
             self._refresh_row(row)
+            self._refresh_inline_map()
 
     def show_map_window(self) -> None:
         if self._map_window is None:
@@ -1225,6 +1269,7 @@ class GeoZonesEditor(QWidget):
         if row >= 0:
             self.table.removeRow(row)
             del self._entries[row]
+            self._refresh_inline_map()
 
     def values(self) -> list[dict[str, Any]]:
         return list(self._entries)
@@ -1235,6 +1280,7 @@ class GeoZonesEditor(QWidget):
         for row in range(len(self._entries)):
             self.table.insertRow(row)
             self._refresh_row(row)
+        self._refresh_inline_map()
 
 
 class GeoZonesMapWindow(QDialog):
