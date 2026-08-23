@@ -115,6 +115,12 @@ class RepeaterMap:
             return True
         return False
 
+    def cache_status(self) -> dict[str, Any]:
+        """Whether the one shared cache file exists and, if so, how many days remain before
+        get_country() would consider it stale (config.max_cache_age_days) - used by
+        cache_admin.py's cache-management dialog."""
+        return _cache_file_status(self._cache_path(), self.config.max_cache_age_days)
+
     def _cache_path(self) -> Path:
         return self.config.cache_dir / CACHE_FILENAME
 
@@ -163,3 +169,19 @@ def _default_config() -> RepeaterMapConfig:
     from config import CpgenConfig
 
     return CpgenConfig.load().repeatermap_config()
+
+
+def _cache_file_status(path: Path, max_age_days: int) -> dict[str, Any]:
+    """{"exists", "age_days", "max_age_days", "remaining_days", "expired"} for one cache
+    file - "age_days"/"remaining_days"/"expired" are None when "exists" is False (nothing
+    to measure the age of). Duplicated (not shared) across brandmeister.py/repeaterbook.py/
+    repeatermapde.py, same as this module's own module-level helpers already are - a
+    handful of near-identical lines isn't worth a cross-module dependency for."""
+    if not path.exists():
+        return {"exists": False, "age_days": None, "max_age_days": max_age_days, "remaining_days": None, "expired": None}
+    age_days = (time.time() - path.stat().st_mtime) / 86400
+    remaining_days = max_age_days - age_days
+    return {
+        "exists": True, "age_days": age_days, "max_age_days": max_age_days,
+        "remaining_days": remaining_days, "expired": remaining_days <= 0,
+    }

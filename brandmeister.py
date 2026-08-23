@@ -254,6 +254,12 @@ class Brandmeister:
             raise BrandmeisterError(f"Invalid JSON from BrandMeister device list: {exc}") from exc
         return {device["id"]: device for device in devices}
 
+    def cache_status(self, country: str) -> dict[str, Any]:
+        """Whether this country's own cache file exists and, if so, how many days remain
+        before get_country() would consider it stale (config.max_cache_age_days) - used by
+        cache_admin.py's cache-management dialog."""
+        return _cache_file_status(self._cache_path(country), self.config.max_cache_age_days)
+
     def _cache_path(self, country: str) -> Path:
         return self.config.cache_dir / f"{_slugify(country)}.json"
 
@@ -274,6 +280,22 @@ def _default_config() -> BrandmeisterConfig:
     from config import CpgenConfig
 
     return CpgenConfig.load().brandmeister_config()
+
+
+def _cache_file_status(path: Path, max_age_days: int) -> dict[str, Any]:
+    """{"exists", "age_days", "max_age_days", "remaining_days", "expired"} for one cache
+    file - "age_days"/"remaining_days"/"expired" are None when "exists" is False (nothing
+    to measure the age of). Duplicated (not shared) across brandmeister.py/repeaterbook.py/
+    repeatermapde.py, same as _slugify() already is - a handful of near-identical lines
+    isn't worth a cross-module dependency for."""
+    if not path.exists():
+        return {"exists": False, "age_days": None, "max_age_days": max_age_days, "remaining_days": None, "expired": None}
+    age_days = (time.time() - path.stat().st_mtime) / 86400
+    remaining_days = max_age_days - age_days
+    return {
+        "exists": True, "age_days": age_days, "max_age_days": max_age_days,
+        "remaining_days": remaining_days, "expired": remaining_days <= 0,
+    }
 
 
 def _values_differ(radioid_value: Any, brandmeister_value: Any) -> bool:
@@ -318,19 +340,35 @@ def _city_words_conflict(a: str, b: str) -> bool:
     return not (extra_words and all(_harmless_extra_city_word(word) for word in extra_words))
 
 
+_MIN_HARMLESS_SUBSTRING_LENGTH = 6
+
+
 def _city_values_differ(radioid_value: Any, brandmeister_value: Any) -> bool:
     """Same as _values_differ(), but additionally treats these as agreement, not a conflict,
     since none of them are a real disagreement about which city this is - just a cosmetic
     difference in how the same city is written:
+    - One side, if longer than _MIN_HARMLESS_SUBSTRING_LENGTH characters, appearing
+      verbatim (case-insensitive) anywhere inside the other - whatever comes before/after
+      it, with or without a separator between them. A short (<=6 character) value isn't
+      trusted for this on its own - too easy to appear inside a same-length-ballpark but
+      genuinely different city name by coincidence.
     - A locator or postal code appended (or prepended) on either side, e.g. "Brocken/Harz"
       vs. "Brocken-Harz JO51HT", or "12345 Musterstadt" vs. "Musterstadt" - see
-      _city_words_conflict().
+      _city_words_conflict(), the fallback for what the plain-substring check above misses
+      (e.g. a short city name with a locator attached).
     - A "/"-introduced addition on either side, whatever it says, e.g. "Musterstadt /
       Ortsteil" vs. "Musterstadt" - checked by also comparing each side's own text before
       its first "/" (if any) against the other side's full value.
     """
     a = str(radioid_value or "").strip()
     b = str(brandmeister_value or "").strip()
+    a_lower, b_lower = a.lower(), b.lower()
+    if a_lower == b_lower:
+        return False
+    if len(a_lower) > _MIN_HARMLESS_SUBSTRING_LENGTH and a_lower in b_lower:
+        return False
+    if len(b_lower) > _MIN_HARMLESS_SUBSTRING_LENGTH and b_lower in a_lower:
+        return False
     a_primary = a.split("/", 1)[0].strip()
     b_primary = b.split("/", 1)[0].strip()
     candidates = {(a, b), (a_primary, b), (a, b_primary), (a_primary, b_primary)}

@@ -1,9 +1,9 @@
 """Cache inspection/invalidation/refresh across every live data source (BrandMeister/
-radioid.net, RepeaterBook, repeatermap.de) - powers config_gui.py's "Cache verwalten"
+radioid.net, RepeaterBook, repeatermap.de) - powers config_gui.py's "Cache-Management"
 dialog (Tools menu). Thin orchestration only: each source's own on-disk cache format stays
 fully owned by that source's own module (brandmeister.py/repeaterbook.py/repeatermapde.py/
 radioid.py) - this module just picks the right client and calls its own public
-cached_countries()/invalidate_country()/invalidate_all() methods.
+cached_countries()/cache_status()/invalidate_country()/invalidate_all() methods.
 """
 
 from __future__ import annotations
@@ -34,6 +34,11 @@ SOURCE_HAS_PER_COUNTRY_CACHE = {
 }
 
 
+class CacheAdminError(RuntimeError):
+    """Raised when a requested cache operation can't proceed as asked - e.g. invalidating a
+    country with no cache file to invalidate in the first place."""
+
+
 def cached_countries(
     source: str,
     brandmeister_config: "brandmeister.BrandmeisterConfig | None" = None,
@@ -50,48 +55,96 @@ def cached_countries(
     raise ValueError(f"Unknown source: {source!r}")
 
 
+def cache_status(
+    source: str,
+    country: str | None = None,
+    brandmeister_config: "brandmeister.BrandmeisterConfig | None" = None,
+    repeaterbook_config: "repeaterbook.RepeaterBookConfig | None" = None,
+    repeatermap_config: "repeatermapde.RepeaterMapConfig | None" = None,
+) -> dict:
+    """{"exists", "age_days", "max_age_days", "remaining_days", "expired"} for one cache
+    file. `country` is required for SOURCE_BRANDMEISTER/SOURCE_REPEATERBOOK, ignored for
+    SOURCE_REPEATERMAP (its one shared file, regardless of country)."""
+    if source == SOURCE_BRANDMEISTER:
+        return brandmeister.Brandmeister(brandmeister_config).cache_status(country)
+    if source == SOURCE_REPEATERBOOK:
+        return repeaterbook.RepeaterBook(repeaterbook_config).cache_status(country)
+    if source == SOURCE_REPEATERMAP:
+        return repeatermapde.RepeaterMap(repeatermap_config).cache_status()
+    raise ValueError(f"Unknown source: {source!r}")
+
+
+def expected_countries(cpgen_config) -> set[str]:
+    """Every country the current Zonen-/Codeplug-config actually references - the global
+    "Zonen (global)" countries plus every codeplug's own zones-override countries (same
+    resolution config.CpgenConfig.codeplugs() itself already does for each entry's own
+    zone_filters). Used to warn before refreshing a country nothing in the config currently
+    wants - not wrong to do, just probably not what was intended."""
+    countries = set(cpgen_config.zone_settings.get("countries") or [])
+    for _output, _backend_config, codeplug in cpgen_config.codeplugs():
+        countries.update(codeplug.zone_filters.get("countries") or [])
+    return countries
+
+
 def invalidate(
     source: str,
-    country: str | None,
+    countries: list[str] | None = None,
     brandmeister_config: "brandmeister.BrandmeisterConfig | None" = None,
     repeaterbook_config: "repeaterbook.RepeaterBookConfig | None" = None,
     repeatermap_config: "repeatermapde.RepeaterMapConfig | None" = None,
 ) -> int:
-    """Deletes the on-disk cache file(s) for `source` - one `country`, or every file for
-    that source (every country plus every non-country-specific file, e.g. BrandMeister's
-    own talkgroups.json) if `country` is None - WITHOUT fetching anything new. The next real
+    """Deletes the on-disk cache file(s) for `source` - `countries` (each of which must
+    already have a cache file - see CacheAdminError below), or every file for that source
+    (every country plus every non-country-specific file, e.g. BrandMeister's own
+    talkgroups.json) if `countries` is None - WITHOUT fetching anything new. The next real
     use (a codeplug generation, "Kanäle berechnen", the channel comparison tab, ...)
     refetches live and rebuilds the cache from scratch, same as any other cold-cache fetch.
-    Returns how many files were deleted. `country` is ignored for SOURCE_REPEATERMAP - it
-    only ever has the one shared file, so any invalidation clears all of it. Never touches
-    RepeaterBook's own rate-limit marker file (see RepeaterBook.invalidate_all()) -
-    deliberately: bypassing a real rate limit could get the configured callsign/IP blocked.
+    Returns how many files were deleted. `countries` is ignored for SOURCE_REPEATERMAP - it
+    only ever has the one shared file, so any invalidation clears all of it (still raises
+    CacheAdminError if there's nothing there to invalidate). Never touches RepeaterBook's
+    own rate-limit marker file (see RepeaterBook.invalidate_all()) - deliberately: bypassing
+    a real rate limit could get the configured callsign/IP blocked.
+
+    Raises CacheAdminError instead of silently doing nothing if any requested country has
+    no cache to invalidate - there's nothing useful "invalidating" would do for it, and
+    silently reporting "0 files deleted" back is easy to misread as success.
     """
-    if source == SOURCE_BRANDMEISTER:
-        client = brandmeister.Brandmeister(brandmeister_config)
-        return client.invalidate_country(country) if country else client.invalidate_all()
-    if source == SOURCE_REPEATERBOOK:
-        client = repeaterbook.RepeaterBook(repeaterbook_config)
-        if country:
-            return 1 if client.invalidate_country(country) else 0
-        return client.invalidate_all()
     if source == SOURCE_REPEATERMAP:
         client = repeatermapde.RepeaterMap(repeatermap_config)
+        if not client.is_cached():
+            raise CacheAdminError("repeatermap.de hat aktuell keinen Cache zu invalidieren.")
         return 1 if client.invalidate() else 0
-    raise ValueError(f"Unknown source: {source!r}")
+
+    if source == SOURCE_BRANDMEISTER:
+        client = brandmeister.Brandmeister(brandmeister_config)
+    elif source == SOURCE_REPEATERBOOK:
+        client = repeaterbook.RepeaterBook(repeaterbook_config)
+    else:
+        raise ValueError(f"Unknown source: {source!r}")
+
+    if countries is None:
+        return client.invalidate_all()
+
+    already_cached = set(cached_countries(source, brandmeister_config, repeaterbook_config))
+    missing = [country for country in countries if country not in already_cached]
+    if missing:
+        raise CacheAdminError(
+            f"Kein Cache vorhanden für: {', '.join(missing)} - nichts zu invalidieren."
+        )
+    return sum(1 for country in countries if client.invalidate_country(country))
 
 
 def refresh(
     source: str,
-    country: str | None,
+    countries: list[str] | None = None,
     brandmeister_config: "brandmeister.BrandmeisterConfig | None" = None,
     repeaterbook_config: "repeaterbook.RepeaterBookConfig | None" = None,
     repeatermap_config: "repeatermapde.RepeaterMapConfig | None" = None,
 ) -> list[str]:
     """Immediately re-fetches `source` live (force_refresh=True), overwriting whatever
-    cache exists - `country` alone, or every country already cached for `source`
-    (cached_countries()) if `country` is None. repeatermap.de has no country concept -
-    always just refetches its one shared file, regardless of `country`, returning
+    cache exists - `countries`, or every country already cached for `source`
+    (cached_countries()) if `countries` is None. repeatermap.de has no country concept -
+    always just refetches its one shared file, regardless of `countries`, returning
     SOURCE_LABELS[SOURCE_REPEATERMAP] as a stand-in. Returns the countries (or that
     stand-in) actually refetched. A fetch failure aborts immediately (not swallowed the way
     build_country_repeaters()'s own multi-source merge tolerates one source failing) - this
@@ -101,13 +154,15 @@ def refresh(
     if source == SOURCE_REPEATERMAP:
         repeatermapde.RepeaterMap(repeatermap_config).get_country("Germany", force_refresh=True)
         return [SOURCE_LABELS[SOURCE_REPEATERMAP]]
-    countries = [country] if country else cached_countries(source, brandmeister_config, repeaterbook_config)
+    target_countries = countries if countries is not None else cached_countries(
+        source, brandmeister_config, repeaterbook_config
+    )
     if source == SOURCE_BRANDMEISTER:
         client = brandmeister.Brandmeister(brandmeister_config)
     elif source == SOURCE_REPEATERBOOK:
         client = repeaterbook.RepeaterBook(repeaterbook_config)
     else:
         raise ValueError(f"Unknown source: {source!r}")
-    for one_country in countries:
-        client.get_country(one_country, force_refresh=True)
-    return countries
+    for country in target_countries:
+        client.get_country(country, force_refresh=True)
+    return target_countries
