@@ -2721,7 +2721,7 @@ class GenerationDialog(QDialog):
     unwound. The window's own close button/Escape do the same (see reject()), rather than
     being blocked while running as before. Once finished, shows a "Codeplug anzeigen"
     button (opens CodeplugViewerDialog for the generated output, without closing this
-    dialog) alongside either a Windows "Ordner öffnen" button (opens `output_dir` in
+    dialog) alongside either a Windows "📂 Codeplug-Ordner öffnen" button (opens `output_dir` in
     Explorer, without closing this dialog either) plus a plain "Schließen" button next to
     it, or, everywhere else, the output path as text next to an OK button."""
 
@@ -2747,7 +2747,7 @@ class GenerationDialog(QDialog):
         self.view_btn.setVisible(False)
         self.view_btn.clicked.connect(self._view_codeplug)
 
-        self.open_folder_btn = QPushButton("Ordner öffnen")
+        self.open_folder_btn = QPushButton("📂 Codeplug-Ordner öffnen")
         self.open_folder_btn.setVisible(False)
         self.open_folder_btn.clicked.connect(self._open_folder)
 
@@ -2916,8 +2916,28 @@ class MainWindow(QMainWindow):
         generate_menu_action = tools_menu.addAction("▶ &Codeplugs generieren")
         generate_menu_action.triggered.connect(self._generate_codeplugs)
 
+        open_folder_action = tools_menu.addAction("📂 Codeplug-Ordner öffnen")
+        open_folder_action.triggered.connect(self._open_codeplug_folder)
+
         geo_zones_map_action = tools_menu.addAction("🗺️ Alle Geo-Zonen (global) auf Karte anzeigen")
         geo_zones_map_action.triggered.connect(self.zones_tab.geo_zones_editor.show_map_window)
+
+    def _open_codeplug_folder(self) -> None:
+        """Same folder GenerationDialog's own "📂 Codeplug-Ordner öffnen" button opens after
+        a run - available here too so it doesn't require generating again just to get back
+        to already-generated files."""
+        output_dir = default_output_dir()
+        if platform.system() != "Windows":
+            QMessageBox.information(
+                self, "Nicht verfügbar",
+                f"Automatisches Öffnen wird nur unter Windows unterstützt. Codeplug-Ordner: {output_dir}",
+            )
+            return
+        output_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            os.startfile(str(output_dir))  # noqa: S606 - Windows-only, guarded above
+        except OSError as exc:
+            QMessageBox.warning(self, "Ordner öffnen fehlgeschlagen", str(exc))
 
     def _build_toolbar(self) -> None:
         toolbar = QToolBar("Aktionen", self)
