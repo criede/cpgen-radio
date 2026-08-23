@@ -344,12 +344,6 @@ def main() -> int:
         while generation_ok and len(codeplug.channels) > model.max_channels and country_repeaters:
             dropped_country, _ = country_repeaters.pop()
             dropped_countries.append(dropped_country)
-            print(
-                f"[{label}] {len(codeplug.channels)} channels exceed {model.name}'s {model.max_channels}-channel "
-                f"limit; dropping {dropped_country!r}, {len(country_repeaters)} "
-                f"{'country' if len(country_repeaters) == 1 else 'countries'} left.",
-                file=sys.stderr,
-            )
             generation_ok = _try_generate()
 
         if not generation_ok:
