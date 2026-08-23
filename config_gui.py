@@ -32,7 +32,7 @@ from typing import Any
 
 import yaml
 from PySide6.QtCore import QEvent, QEventLoop, QObject, QSize, Qt, QThread, QUrl, Signal
-from PySide6.QtGui import QColor, QFontMetrics, QIcon, QKeySequence, QPixmap
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QKeySequence, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -55,11 +55,13 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QPlainTextEdit,
+    QProxyStyle,
     QPushButton,
     QScrollArea,
     QSizePolicy,
     QSpinBox,
     QSplitter,
+    QStyle,
     QTableWidget,
     QTableWidgetItem,
     QTabWidget,
@@ -4184,13 +4186,29 @@ class GenerationDialog(QDialog):
         super().reject()
 
 
+def _format_duration(days: float) -> str:
+    """days -> "X Tag(e), Y Stunde(n), Z Minute(n)" (correct German singular/plural, zero
+    components omitted except minutes when everything else is also zero)."""
+    total_minutes = round(days * 24 * 60)
+    day_count, remainder_minutes = divmod(total_minutes, 24 * 60)
+    hour_count, minute_count = divmod(remainder_minutes, 60)
+    parts = []
+    if day_count:
+        parts.append(f"{day_count} Tag{'e' if day_count != 1 else ''}")
+    if hour_count:
+        parts.append(f"{hour_count} Stunde{'n' if hour_count != 1 else ''}")
+    if minute_count or not parts:
+        parts.append(f"{minute_count} Minute{'n' if minute_count != 1 else ''}")
+    return ", ".join(parts)
+
+
 def _format_cache_status(status: dict) -> str:
     if not status["exists"]:
         return "kein Cache"
     remaining = status["remaining_days"]
     if remaining <= 0:
-        return f"abgelaufen (vor {abs(remaining):.0f} Tagen)"
-    return f"noch {remaining:.0f} Tage gültig"
+        return f"abgelaufen (vor {_format_duration(abs(remaining))})"
+    return f"noch {_format_duration(remaining)} gültig"
 
 
 class CacheManagerDialog(QDialog):
@@ -4220,7 +4238,11 @@ class CacheManagerDialog(QDialog):
             "berechnen\", Kanäle-Quellenvergleich, ...) neu abgerufen. \"Aktualisieren\" "
             "ruft die Daten sofort live neu ab. Der Rate-Limit-Schutz von RepeaterBook "
             "bleibt in beiden Fällen unberührt. Mehrfachauswahl in den Länderlisten über "
-            "Strg/Umschalt-Klick."
+            "Strg/Umschalt-Klick. Schriftschnitt in den Länderlisten: <b>fett</b> = wird "
+            "aktuell in \"Zonen (global)\" oder einem Codeplug verwendet, <i>kursiv</i> = "
+            "hat einen Cache, wird aber aktuell nirgends verwendet, normal = weder "
+            "verwendet noch gecacht. repeatermap.de hat keine Länderliste (nur die eine "
+            "gemeinsame Datei) und wird deshalb immer fett angezeigt."
         ))
 
         import cache_admin
@@ -4260,6 +4282,12 @@ class CacheManagerDialog(QDialog):
             box_layout.addLayout(selection_row)
         else:
             status_label = _wrapped_label("…")
+            # No per-country list to distinguish "used"/"unused" for (repeatermap.de has
+            # the one shared file, not one per country) - always bold, same visual meaning
+            # as a "used" country elsewhere in this dialog.
+            font = status_label.font()
+            font.setBold(True)
+            status_label.setFont(font)
             box_layout.addWidget(status_label)
 
         all_row = QHBoxLayout()
@@ -4395,6 +4423,57 @@ class CacheManagerDialog(QDialog):
         QMessageBox.warning(self, "Fehler beim Aktualisieren", message)
 
 
+class _TabLabelStyle(QProxyStyle):
+    """Renders specific QTabBar tab labels bold/italic by exact text match - plain
+    QTabBar/QTabWidget has no per-tab font API at all (QSS only reaches :first/:last by
+    position, not an arbitrary tab), so this overrides CE_TabBarTabLabel's own paint step
+    instead: the base style already draws the label using whatever font is set on the
+    painter at that point, so temporarily swapping it in only for a matching tab's own draw
+    call is enough - no need to reimplement the drawing itself. Used for MainWindow's own
+    top-level tab bar (see __init__): "Codeplugs" bold, "Kanäle (Quellenvergleich)"
+    italic."""
+
+    def __init__(self, bold_labels: set[str] = frozenset(), italic_labels: set[str] = frozenset(), *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._bold_labels = bold_labels
+        self._italic_labels = italic_labels
+
+    def _styled_font(self, base_font: QFont, text: str) -> QFont:
+        font = QFont(base_font)
+        font.setBold(text in self._bold_labels)
+        font.setItalic(text in self._italic_labels)
+        return font
+
+    def drawControl(self, element, option, painter, widget=None) -> None:
+        text = getattr(option, "text", "")
+        if element == QStyle.CE_TabBarTabLabel and (text in self._bold_labels or text in self._italic_labels):
+            painter.save()
+            painter.setFont(self._styled_font(painter.font(), text))
+            super().drawControl(element, option, painter, widget)
+            painter.restore()
+            return
+        super().drawControl(element, option, painter, widget)
+
+    def sizeFromContents(self, contents_type, option, size, widget=None):
+        result = super().sizeFromContents(contents_type, option, size, widget)
+        text = getattr(option, "text", "")
+        if contents_type == QStyle.CT_TabBarTab and (text in self._bold_labels or text in self._italic_labels):
+            # sizeFromContents() itself is never told about drawControl()'s own font
+            # override above, so the tab bar reserves only the plain-font width for this
+            # tab's label - bold/italic text is wider than that, and would otherwise get
+            # clipped at both ends since it no longer fits the space actually allocated to
+            # it. Widen by exactly the difference the styled font needs over the plain one.
+            # (QFontMetrics has no way back to its own QFont in PySide6 - use the tab bar
+            # widget's own current font as the "plain" reference instead.)
+            base_font = widget.font() if widget is not None else QFont()
+            base_width = QFontMetrics(base_font).horizontalAdvance(text)
+            styled_width = QFontMetrics(self._styled_font(base_font, text)).horizontalAdvance(text)
+            extra = styled_width - base_width
+            if extra > 0:
+                result.setWidth(result.width() + extra)
+        return result
+
+
 # --------------------------------------------------------------------------------------
 # Main window
 # --------------------------------------------------------------------------------------
@@ -4441,8 +4520,16 @@ class MainWindow(QMainWindow):
         tabs.addTab(self.contacts_tab, "Kontakte (global)")
         tabs.addTab(self.talkgroups_tab, "Talkgroups (global)")
         tabs.addTab(self.manual_channels_tab, "Manuelle Kanäle")
-        tabs.addTab(self.channel_comparison_tab, "Kanäle (Quellenvergleich)")
         tabs.addTab(self.codeplugs_tab, "Codeplugs")
+        tabs.addTab(self.channel_comparison_tab, "Kanäle (Quellenvergleich)")
+        # setStyle() doesn't take Qt-level ownership of the style object, so a plain local
+        # variable here would get garbage-collected by Python once __init__ returns (with
+        # every tab label silently reverting to the default style) - keeping it on self
+        # instead ties its lifetime to MainWindow's own.
+        self._tab_bar_style = _TabLabelStyle(
+            bold_labels={"Codeplugs"}, italic_labels={"Kanäle (Quellenvergleich)"}
+        )
+        tabs.tabBar().setStyle(self._tab_bar_style)
         self.setCentralWidget(tabs)
 
         self._build_menu()
