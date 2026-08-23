@@ -1,4 +1,4 @@
-"""Central cpgen-config.yaml configuration, layered from /etc/cpgen and the user's home directory."""
+"""Central cpgen-config.yaml configuration, read from the user's home directory."""
 
 from __future__ import annotations
 
@@ -9,7 +9,6 @@ from typing import Any
 import yaml
 
 CONFIG_FILENAME = "cpgen-config.yaml"
-SYSTEM_CONFIG_PATH = Path("/etc/cpgen") / CONFIG_FILENAME
 USER_CONFIG_PATH = Path.home() / ".config" / "cpgen" / CONFIG_FILENAME
 
 DEFAULT_CACHE_DIR = Path.home() / ".cache" / "cpgen"
@@ -44,11 +43,9 @@ class CpgenConfig:
 
     @classmethod
     def load(cls) -> "CpgenConfig":
-        """Load cpgen-config.yaml, layering /etc/cpgen first and the user's config on top (user wins)."""
-        merged: dict[str, Any] = {}
-        for path in (SYSTEM_CONFIG_PATH, USER_CONFIG_PATH):
-            merged = _deep_merge(merged, _read_yaml(path))
-        return cls.from_dict(merged)
+        """Load cpgen-config.yaml from USER_CONFIG_PATH (missing file -> every field's own
+        default, same as an empty config)."""
+        return cls.from_dict(_read_yaml(USER_CONFIG_PATH))
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "CpgenConfig":

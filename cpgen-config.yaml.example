@@ -1,8 +1,6 @@
 # Example cpgen configuration.
 #
-# Copy this file to one of the following locations (both are read; the
-# user config overrides the system one for any key it sets):
-#   /etc/cpgen/cpgen-config.yaml
+# Copy this file to:
 #   ~/.config/cpgen/cpgen-config.yaml
 
 # Your callsign, used to build a courteous User-Agent for repeaterbook.com,

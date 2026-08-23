@@ -1,11 +1,12 @@
 """Graphical editor for cpgen-config.yaml (PySide6).
 
 Edits the raw YAML tree directly (a plain nested dict, loaded with yaml.safe_load) rather
-than going through config.CpgenConfig - CpgenConfig.load() deep-merges the system and user
-config files into one runtime view, which is the right shape for cpgen.py/cpgen-config's
-own consumers but the wrong one for an editor: this tool edits exactly one file (either
-SYSTEM_CONFIG_PATH or USER_CONFIG_PATH, picked via File -> Open) and must round-trip its
-content faithfully, not a merged view of both.
+than going through config.CpgenConfig, since that class's from_dict() only ever builds a
+resolved runtime view (Path objects, deep-merged zone overrides, ...) - lossy for editing.
+Normally opens/saves USER_CONFIG_PATH; if that file doesn't exist yet, the form is
+pre-filled from cpgen-config.yaml.example instead (see MainWindow.__init__) so a first run
+has something other than a blank form to start from - saving still writes to
+USER_CONFIG_PATH, never to the example file itself.
 
 PyYAML (this project's only existing YAML dependency) doesn't preserve comments or
 formatting on a load/dump round-trip, so saving from this editor rewrites the target file
@@ -20,12 +21,15 @@ Run directly: `python config_gui.py`.
 
 from __future__ import annotations
 
+import os
+import platform
 import shutil
 import sys
 from pathlib import Path
 from typing import Any
 
 import yaml
+from PySide6.QtCore import QObject, Qt, QThread, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -43,6 +47,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMainWindow,
     QMessageBox,
+    QPlainTextEdit,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -50,12 +55,15 @@ from PySide6.QtWidgets import (
     QTableWidget,
     QTableWidgetItem,
     QTabWidget,
+    QToolBar,
     QVBoxLayout,
     QWidget,
 )
 
 import repeaters
-from config import CONFIG_FILENAME, SYSTEM_CONFIG_PATH, USER_CONFIG_PATH
+from config import CONFIG_FILENAME, USER_CONFIG_PATH
+
+EXAMPLE_CONFIG_PATH = Path(__file__).parent / "cpgen-config.yaml.example"
 
 COUNTRY_SUGGESTIONS = sorted(repeaters.COUNTRY_INFO)
 BAND_SUGGESTIONS = [label for _low, _high, label in repeaters.BANDS]
@@ -89,16 +97,40 @@ def load_yaml(path: Path) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
+def backup_path_for(path: Path) -> Path:
+    return path.with_name(path.name + ".bak")
+
+
+def backup_existing(path: Path) -> Path | None:
+    """Copy `path` to backup_path_for(path) (overwriting a previous backup - only the most
+    recent pre-change version is kept), if `path` actually exists. Returns the backup path,
+    or None if there was nothing to back up."""
+    if not path.exists():
+        return None
+    backup_path = backup_path_for(path)
+    backup_path.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(path, backup_path)
+    return backup_path
+
+
 def save_yaml(path: Path, data: dict[str, Any]) -> None:
-    """Write `data` to `path` as YAML, first copying any existing file content to
-    "<name>.bak" alongside it (overwriting a previous backup - only the most recent
-    pre-edit version is kept). This is the only safety net against PyYAML's lossy
-    round-trip (see the module docstring) - not a full undo history."""
+    """Write `data` to `path` as YAML, first backing up any existing content (see
+    backup_existing()) - the only safety net against PyYAML's lossy round-trip (see the
+    module docstring), not a full undo history."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists():
-        shutil.copyfile(path, path.with_name(path.name + ".bak"))
+    backup_existing(path)
     with path.open("w", encoding="utf-8") as handle:
         yaml.safe_dump(data, handle, allow_unicode=True, sort_keys=False)
+
+
+# Every top-level key this editor understands - see MainWindow._check_structure(), which
+# offers to strip anything else out of a loaded file rather than silently dropping it the
+# first time the file gets saved back out (collect() only ever reconstructs these keys).
+KNOWN_TOP_LEVEL_KEYS = {
+    "callsign", "contact_email", "cache_dir", "max_cache_age_days", "request_timeout",
+    "repeaterbook", "radioid", "geoapi_world", "anytone", "opengd77", "zones",
+    "contacts", "talkgroups", "default_talkgroup", "codeplugs",
+}
 
 
 # --------------------------------------------------------------------------------------
@@ -1195,7 +1227,6 @@ class DeviceDefaultsTab(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.countries_editor = StringListEditor(COUNTRY_SUGGESTIONS, "Land")
         self.default_contact_name_edit = QLineEdit()
         self.default_contact_call_type_edit = QLineEdit()
         self.default_contact_id_edit = QLineEdit()
@@ -1205,7 +1236,6 @@ class DeviceDefaultsTab(QWidget):
         self.longitude_edit = QLineEdit()
 
         anytone_form = QFormLayout()
-        anytone_form.addRow("Länder:", self.countries_editor)
         anytone_form.addRow("Default-Kontaktname:", self.default_contact_name_edit)
         anytone_form.addRow("Default-Anrufart:", self.default_contact_call_type_edit)
         anytone_form.addRow("Default-Kontakt-ID:", self.default_contact_id_edit)
@@ -1216,12 +1246,8 @@ class DeviceDefaultsTab(QWidget):
         anytone_box = QGroupBox("AnyTone (gemeinsame Standardwerte)")
         anytone_box.setLayout(anytone_form)
 
-        self.opengd77_countries_editor = StringListEditor(COUNTRY_SUGGESTIONS, "Land")
         self.include_gps_columns_check = QCheckBox("APRS/Latitude/Longitude-Spalten in Channels.csv aufnehmen")
         opengd77_layout = QVBoxLayout()
-        opengd77_form = QFormLayout()
-        opengd77_form.addRow("Länder:", self.opengd77_countries_editor)
-        opengd77_layout.addLayout(opengd77_form)
         opengd77_layout.addWidget(self.include_gps_columns_check)
         opengd77_box = QGroupBox("OpenGD77 (gemeinsame Standardwerte)")
         opengd77_box.setLayout(opengd77_layout)
@@ -1233,8 +1259,6 @@ class DeviceDefaultsTab(QWidget):
 
     def anytone_values(self) -> dict[str, Any]:
         result: dict[str, Any] = {}
-        if self.countries_editor.values():
-            result["countries"] = self.countries_editor.values()
         if self.default_contact_name_edit.text().strip():
             result["default_contact_name"] = self.default_contact_name_edit.text().strip()
         if self.default_contact_call_type_edit.text().strip():
@@ -1259,14 +1283,11 @@ class DeviceDefaultsTab(QWidget):
 
     def opengd77_values(self) -> dict[str, Any]:
         result: dict[str, Any] = {}
-        if self.opengd77_countries_editor.values():
-            result["countries"] = self.opengd77_countries_editor.values()
         if self.include_gps_columns_check.isChecked():
             result["include_gps_columns"] = True
         return result
 
     def set_values(self, anytone: dict[str, Any], opengd77: dict[str, Any]) -> None:
-        self.countries_editor.set_values(anytone.get("countries") or [])
         self.default_contact_name_edit.setText(str(anytone.get("default_contact_name", "")))
         self.default_contact_call_type_edit.setText(str(anytone.get("default_contact_call_type", "")))
         self.default_contact_id_edit.setText(str(anytone.get("default_contact_id", "")))
@@ -1277,7 +1298,6 @@ class DeviceDefaultsTab(QWidget):
         self.latitude_edit.setText(str(lat) if lat is not None else "")
         self.longitude_edit.setText(str(lon) if lon is not None else "")
 
-        self.opengd77_countries_editor.set_values(opengd77.get("countries") or [])
         self.include_gps_columns_check.setChecked(bool(opengd77.get("include_gps_columns", False)))
 
 
@@ -1313,6 +1333,151 @@ class TalkgroupsTab(QWidget):
 
 
 # --------------------------------------------------------------------------------------
+# Codeplug generation
+# --------------------------------------------------------------------------------------
+
+
+def default_output_dir() -> Path:
+    """Windows: a dedicated folder under %LOCALAPPDATA% (falling back to
+    ~/AppData/Local if that variable is somehow unset) - keeps generated codeplugs out of
+    wherever this GUI happens to have been launched from. Everywhere else (Linux, ...): the
+    current directory, matching cpgen.py's own long-standing CLI default (relative
+    "output:"/the default "<name>.zip"/"<name>/" are resolved against the process's own
+    working directory there)."""
+    if platform.system() == "Windows":
+        base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+        return Path(base) / "cpgen" / "codeplugs"
+    return Path.cwd()
+
+
+class _StreamEmitter(QObject):
+    """A minimal, write()-only file-like object that re-emits everything written to it as a
+    Qt signal - used to redirect sys.stdout/sys.stderr into GenerationDialog's text view
+    while cpgen.main() runs on a background thread (see GenerationWorker)."""
+
+    text_written = Signal(str)
+
+    def write(self, text: str) -> None:
+        if text:
+            self.text_written.emit(text)
+
+    def flush(self) -> None:
+        pass
+
+
+class GenerationWorker(QThread):
+    """Runs cpgen.main(output_dir=...) on a background thread, so the GUI stays responsive
+    during what can be a slow, network-bound operation - and redirects sys.stdout/sys.stderr
+    (process-global, not thread-local, for the duration of run()) into output_written so
+    every print()/warnings.warn() call anywhere in the generation chain (cpgen.py,
+    codeplug.py, anytone.py, repeaterbook.py, ...) shows up in GenerationDialog's text view
+    instead of wherever this GUI's own stdout/stderr happen to go."""
+
+    output_written = Signal(str)
+    finished_generation = Signal(int)  # cpgen.main()'s own exit code
+
+    def __init__(self, output_dir: Path, parent=None):
+        super().__init__(parent)
+        self.output_dir = output_dir
+
+    def run(self) -> None:
+        import cpgen
+
+        stream = _StreamEmitter()
+        stream.text_written.connect(self.output_written)
+        original_stdout, original_stderr = sys.stdout, sys.stderr
+        sys.stdout, sys.stderr = stream, stream
+        try:
+            exit_code = cpgen.main(output_dir=self.output_dir)
+        except Exception as exc:  # noqa: BLE001 - reported in the dialog, not a crash
+            stream.write(f"\nFehler: {exc}\n")
+            exit_code = 1
+        finally:
+            sys.stdout, sys.stderr = original_stdout, original_stderr
+        self.finished_generation.emit(exit_code)
+
+
+class GenerationDialog(QDialog):
+    """Live stdout/stderr view for one GenerationWorker run. Not closable (X button/Escape)
+    while the worker is still running, so a background thread never outlives its dialog;
+    once finished, shows either a Windows "Ordner öffnen" button (opens `output_dir` in
+    Explorer, then closes) or, everywhere else, the output path as text next to an OK
+    button (closes) - either one is the only way to close the dialog at that point."""
+
+    def __init__(self, output_dir: Path, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Codeplugs werden erzeugt…")
+        self.resize(760, 520)
+        self.output_dir = output_dir
+
+        self.text_edit = QPlainTextEdit()
+        self.text_edit.setReadOnly(True)
+        self.text_edit.setLineWrapMode(QPlainTextEdit.NoWrap)
+
+        self.path_label = QLabel()
+        self.path_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.path_label.setVisible(False)
+
+        self.open_folder_btn = QPushButton("Ordner öffnen")
+        self.open_folder_btn.setVisible(False)
+        self.open_folder_btn.clicked.connect(self._open_folder_and_close)
+
+        self.ok_btn = QPushButton("OK")
+        self.ok_btn.setVisible(False)
+        self.ok_btn.clicked.connect(self.accept)
+
+        bottom = QHBoxLayout()
+        bottom.addWidget(self.path_label)
+        bottom.addStretch(1)
+        bottom.addWidget(self.open_folder_btn)
+        bottom.addWidget(self.ok_btn)
+
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.text_edit)
+        layout.addLayout(bottom)
+
+        self.worker = GenerationWorker(output_dir, self)
+        self.worker.output_written.connect(self._append_text)
+        self.worker.finished_generation.connect(self._on_finished)
+        self.worker.start()
+
+    def _append_text(self, text: str) -> None:
+        cursor = self.text_edit.textCursor()
+        cursor.movePosition(cursor.MoveOperation.End)
+        cursor.insertText(text)
+        self.text_edit.setTextCursor(cursor)
+        self.text_edit.ensureCursorVisible()
+
+    def _on_finished(self, exit_code: int) -> None:
+        self._append_text(f"\n--- Fertig (Exit-Code {exit_code}) ---\n")
+        if platform.system() == "Windows":
+            self.open_folder_btn.setVisible(True)
+        else:
+            self.path_label.setText(str(self.output_dir))
+            self.path_label.setVisible(True)
+            self.ok_btn.setVisible(True)
+
+    def _open_folder_and_close(self) -> None:
+        try:
+            os.startfile(str(self.output_dir))  # noqa: S606 - Windows-only, guarded above
+        except OSError as exc:
+            QMessageBox.warning(self, "Ordner öffnen fehlgeschlagen", str(exc))
+            return
+        self.accept()
+
+    def reject(self) -> None:
+        if self.worker.isRunning():
+            return
+        super().reject()
+
+    def closeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        if self.worker.isRunning():
+            event.ignore()
+        else:
+            event.accept()
+
+
+# --------------------------------------------------------------------------------------
 # Main window
 # --------------------------------------------------------------------------------------
 
@@ -1341,21 +1506,25 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(tabs)
 
         self._build_menu()
+        self._build_toolbar()
         self.statusBar().showMessage("Keine Datei geladen.")
 
         if USER_CONFIG_PATH.exists():
             self.load_file(USER_CONFIG_PATH)
         else:
             self.current_path = USER_CONFIG_PATH
+            if EXAMPLE_CONFIG_PATH.exists():
+                self._populate(load_yaml(EXAMPLE_CONFIG_PATH))
+                self.statusBar().showMessage(
+                    f"Keine Konfiguration unter {USER_CONFIG_PATH} gefunden - Formular mit der "
+                    f"Beispielkonfiguration vorbelegt. Speichern legt die Datei dort neu an."
+                )
 
     def _build_menu(self) -> None:
         menu = self.menuBar().addMenu("&Datei")
 
-        open_user = menu.addAction(f"&Benutzer-Konfiguration öffnen ({USER_CONFIG_PATH})")
+        open_user = menu.addAction(f"&Konfiguration öffnen ({USER_CONFIG_PATH})")
         open_user.triggered.connect(lambda: self.load_file(USER_CONFIG_PATH))
-
-        open_system = menu.addAction(f"&System-Konfiguration öffnen ({SYSTEM_CONFIG_PATH})")
-        open_system.triggered.connect(lambda: self.load_file(SYSTEM_CONFIG_PATH))
 
         open_other = menu.addAction("&Andere Datei öffnen…")
         open_other.triggered.connect(self._open_other)
@@ -1371,6 +1540,45 @@ class MainWindow(QMainWindow):
         menu.addSeparator()
         quit_action = menu.addAction("&Beenden")
         quit_action.triggered.connect(self.close)
+
+    def _build_toolbar(self) -> None:
+        toolbar = QToolBar("Aktionen", self)
+        toolbar.setMovable(False)
+        self.addToolBar(toolbar)
+        generate_action = toolbar.addAction("▶ Codeplugs generieren")
+        generate_action.triggered.connect(self._generate_codeplugs)
+
+    def _generate_codeplugs(self) -> None:
+        """Save the current form to self.current_path, then run cpgen.main() on a
+        background thread (GenerationWorker/GenerationDialog) with its output directed to
+        default_output_dir(). Saving first (rather than generating whatever was last saved)
+        means "Codeplugs generieren" always reflects what's currently shown, matching how a
+        person expects a "generate" button to behave - but cpgen.main() itself only ever
+        reads USER_CONFIG_PATH (see config.CpgenConfig.load()), so this only actually takes
+        effect when self.current_path is that file; anything else still gets saved, just
+        with a warning that generation won't see it."""
+        if self.current_path is None:
+            self.current_path = USER_CONFIG_PATH
+        try:
+            save_yaml(self.current_path, self.collect())
+        except Exception as exc:  # noqa: BLE001 - surfaced to the user, not a crash
+            QMessageBox.critical(self, "Fehler beim Speichern", f"{self.current_path}:\n{exc}")
+            return
+        self.statusBar().showMessage(f"Gespeichert: {self.current_path}")
+
+        if self.current_path != USER_CONFIG_PATH:
+            QMessageBox.information(
+                self,
+                "Hinweis",
+                f"Die Codeplug-Generierung liest immer aus:\n{USER_CONFIG_PATH}\n\n"
+                f"Nicht aus der gerade geöffneten/gespeicherten Datei:\n{self.current_path}\n\n"
+                "Die eben gespeicherten Änderungen wirken sich also erst aus, wenn diese "
+                "Datei dorthin kopiert oder unter diesem Pfad gespeichert wird.",
+            )
+
+        output_dir = default_output_dir()
+        dialog = GenerationDialog(output_dir, self)
+        dialog.exec()
 
     def _open_other(self) -> None:
         path_str, _ = QFileDialog.getOpenFileName(
@@ -1394,7 +1602,44 @@ class MainWindow(QMainWindow):
         except Exception as exc:  # noqa: BLE001 - surfaced to the user, not a crash
             QMessageBox.critical(self, "Fehler beim Laden", f"{path}:\n{exc}")
             return
+        data = self._check_structure(path, data)
         self.current_path = path
+        self._populate(data)
+        self.statusBar().showMessage(f"Geladen: {path}" if path.exists() else f"Neu (Datei existiert noch nicht): {path}")
+
+    def _check_structure(self, path: Path, data: dict[str, Any]) -> dict[str, Any]:
+        """If `data` has a top-level key this editor doesn't understand (KNOWN_TOP_LEVEL_KEYS)
+        - e.g. left over from an older config format - offer to strip it out, backing up the
+        original file first and telling the user exactly where that backup lands, since
+        collect() would otherwise silently drop that section the first time this file gets
+        saved back out. Declining ends the program without changing anything (`path` itself
+        is untouched either way - only a later Save would ever rewrite it)."""
+        unknown = sorted(set(data) - KNOWN_TOP_LEVEL_KEYS)
+        if not unknown:
+            return data
+
+        backup_path = backup_path_for(path)
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Warning)
+        box.setWindowTitle("Unbekannte Konfigurationsbereiche")
+        box.setText(
+            f"{path} enthält Bereiche, die dieser Editor nicht kennt:\n\n  "
+            + "\n  ".join(unknown)
+            + "\n\nBeim Speichern würden sie sonst stillschweigend verloren gehen. Vor dem "
+            f"Entfernen wird die Originaldatei gesichert unter:\n\n  {backup_path}"
+        )
+        remove_btn = box.addButton("Entfernen und fortfahren", QMessageBox.AcceptRole)
+        box.addButton("Abbrechen (Programm beenden)", QMessageBox.RejectRole)
+        box.setDefaultButton(remove_btn)
+        box.exec()
+
+        if box.clickedButton() is not remove_btn:
+            sys.exit(1)
+
+        backup_existing(path)
+        return {key: value for key, value in data.items() if key in KNOWN_TOP_LEVEL_KEYS}
+
+    def _populate(self, data: dict[str, Any]) -> None:
         self.general_tab.set_values(data)
         self.device_defaults_tab.set_values(data.get("anytone") or {}, data.get("opengd77") or {})
         self.zones_tab.set_values(data.get("zones") or {})
@@ -1402,7 +1647,6 @@ class MainWindow(QMainWindow):
         self.talkgroups_tab.talkgroups_editor.set_values(data.get("talkgroups") or [])
         self.talkgroups_tab.set_default_talkgroup(data.get("default_talkgroup"))
         self.codeplugs_tab.set_values(data.get("codeplugs") or [])
-        self.statusBar().showMessage(f"Geladen: {path}" if path.exists() else f"Neu (Datei existiert noch nicht): {path}")
 
     def collect(self) -> dict[str, Any]:
         data = dict(self.general_tab.values())

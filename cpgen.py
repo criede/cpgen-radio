@@ -233,7 +233,14 @@ def _load_ov_channels(
     return resolved
 
 
-def main() -> int:
+def main(output_dir: Path | None = None) -> int:
+    """Build every configured codeplug. `output_dir` (default: the current directory,
+    matching the CLI's own longstanding behavior) is the base a relative "output:"/the
+    default "<name>.zip" and "<name>/" files directory are resolved against - an absolute
+    "output:" path is used as-is regardless. Passing a custom `output_dir` is how a caller
+    other than this module's own __main__ block (e.g. config_gui.py's "generate" button)
+    places the generated files somewhere other than the process's own working directory."""
+    base_dir = output_dir or Path.cwd()
     cpgen_config = config.CpgenConfig.load()
     codeplugs = cpgen_config.codeplugs()
     if not codeplugs:
@@ -359,13 +366,13 @@ def main() -> int:
 
         codeplug = builder_cls(backend_config).build_codeplug(codeplug)
 
-        files_dir = Path(codeplug.name)
+        files_dir = base_dir / codeplug.name
         files_dir.mkdir(parents=True, exist_ok=True)
         for filename, content in codeplug.files.items():
             (files_dir / filename).write_bytes(content)
 
         zip_bytes = codeplug.to_zip_bytes()
-        output_path = Path(output or f"{codeplug.name}.zip")
+        output_path = base_dir / (output or f"{codeplug.name}.zip")
         output_path.write_bytes(zip_bytes)
         total_repeaters = sum(len(country_reps) for _, country_reps in country_repeaters)
         print(
