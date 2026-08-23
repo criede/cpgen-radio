@@ -1,16 +1,23 @@
 #!/usr/bin/env python3
-"""Build a portable Windows distribution of cpgen: a dist/cpgen/ folder containing
-cpgen.exe (launches config_gui.py's GUI directly, no console window) plus every DLL/Qt
-resource PyInstaller finds it needs, the example config, ovfrequenzen.yaml, and - unless
---no-cache-seed is passed - a copy of this machine's own ~/.cache/cpgen/ as dist/cpgen/
-cache/. That seed lets a copy of the folder placed on another machine start out with
+"""Build a portable distribution of cpgen for the current platform: a dist/cpgen/ folder
+containing cpgen(.exe on Windows) - launches config_gui.py's GUI directly, no console
+window - plus every DLL/shared-library/Qt resource PyInstaller finds it needs, the example
+config, ovfrequenzen.yaml, the bundled APRS symbol sprite sheets, and - unless
+--no-cache-seed is passed - a copy of this machine's own cache dir (config.DEFAULT_CACHE_DIR,
+"~/.cache/cpgen" on Linux/Mac, the platform equivalent on Windows) as dist/cpgen/cache/.
+That seed lets a copy of the folder placed on another machine start out with
 already-downloaded repeater/talkgroup/geocoding data instead of an empty cache - see
 config.bootstrap_cache_from_bundle(), which copies it into the real cache directory the
-first time the portable exe runs there and finds nothing.
+first time the portable build runs there and finds nothing. Runs on Windows, Linux and
+macOS alike (see .github/workflows/release.yml, which runs this on all three) - on macOS,
+PyInstaller's own --windowed/--onedir combination still produces a single dist/cpgen/
+folder (not a .app bundle; packaging/macos/build_dmg.sh wraps it into one for the .dmg).
 
-Not a true installer (nothing is written to Program Files or the registry) - "portable"
-here means the whole dist/cpgen/ folder can be copied anywhere (a USB stick, a network
-share, another machine) and cpgen.exe just runs from there.
+Not a true installer (nothing is written to Program Files/a package manager/the registry) -
+"portable" here means the whole dist/cpgen/ folder can be copied anywhere (a USB stick, a
+network share, another machine) and the cpgen executable inside it just runs from there. See
+packaging/ for the separate installable-package builds (Windows: Inno Setup; Linux: .deb;
+macOS: .dmg), which start from this same PyInstaller output.
 
 Usage:
     python build_portable.py [--no-cache-seed] [--zip]
@@ -38,9 +45,9 @@ APP_NAME = "cpgen"
 # breaking a feature (e.g. codeplug generation) only once packaged, not during normal
 # `python config_gui.py` development runs where every module is just importable from disk.
 HIDDEN_IMPORTS = [
-    "anytone", "brandmeister", "codeplug", "config", "cpgen", "geoapi_world",
-    "license_free", "opengd77", "ov_frequenzen", "radioid", "repeaterbook",
-    "repeatermapde", "repeaters",
+    "anytone", "brandmeister", "cache_admin", "codeplug", "config", "cpgen",
+    "geoapi_world", "license_free", "manual_channels", "opengd77", "ov_frequenzen",
+    "radioid", "repeaterbook", "repeatermapde", "repeaters",
 ]
 
 
@@ -112,7 +119,8 @@ def main() -> None:
         seed_cache(app_dir)
     if args.zip:
         zip_dist(app_dir)
-    print(f"\nPortable build ready: {app_dir}\\{APP_NAME}.exe")
+    exe_name = f"{APP_NAME}.exe" if sys.platform == "win32" else APP_NAME
+    print(f"\nPortable build ready: {app_dir / exe_name}")
 
 
 if __name__ == "__main__":

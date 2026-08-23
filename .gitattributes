@@ -1,0 +1,4 @@
+# Shell scripts must keep LF line endings regardless of a contributor's own Windows
+# core.autocrlf setting - a CRLF shebang line ("#!/usr/bin/env bash\r") makes Linux/macOS
+# CI runners fail with "bad interpreter" before the script ever runs.
+*.sh text eol=lf

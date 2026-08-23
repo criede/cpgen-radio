@@ -1,0 +1,135 @@
+# Builds cpgen (config_gui.py, packaged as "cpgen"/"cpgen.exe" - see build_portable.py) for
+# Windows, Linux and macOS on GitLab's own shared/SaaS runners: a portable .zip and an
+# installable package (Windows: Inno Setup .exe; Linux: .deb; macOS: .dmg) for each -
+# then, whenever a version tag (vX.Y.Z) is pushed, uploads all six files to the project's
+# Generic Package Registry and publishes a GitLab Release linking to them.
+#
+# Trigger a build without cutting a release via the "Run pipeline" button in
+# CI/CD > Pipelines - the build jobs run there too (CI_PIPELINE_SOURCE == "web"), only the
+# release job is tag-only.
+#
+# macOS shared runners (tags: saas-macos-medium-m1) are only available on paid GitLab.com
+# tiers (Premium/Ultimate, or purchased pipeline minutes) as of this writing, not the free
+# tier - build:macos will simply have no runner to pick it up on a free namespace. Delete
+# build:macos and its "needs"/asset-upload references below if that's the case here.
+
+stages:
+  - build
+  - release
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  # Debian package versions can't contain a leading "v" (from a tag like "v1.0.0") - strip
+  # it here once, shared by every job. Falls back to "0.0.0" for a manually-triggered
+  # (non-tag) pipeline, where CI_COMMIT_TAG is empty.
+  CPGEN_VERSION: "${CI_COMMIT_TAG:-0.0.0}"
+
+.build_rules:
+  rules:
+    - if: '$CI_COMMIT_TAG'
+    - if: '$CI_PIPELINE_SOURCE == "web"'
+
+.build_common:
+  extends: .build_rules
+  stage: build
+  artifacts:
+    expire_in: "30 days"
+
+build:windows:
+  extends: .build_common
+  tags:
+    - saas-windows-medium-amd64
+  before_script:
+    # GitLab's Windows shared runner image ships Chocolatey preinstalled but not Python or
+    # Inno Setup - both installed fresh here. Pin the Python version so a runner image
+    # update doesn't silently change what cpgen.exe gets built with.
+    - choco install python3 --version=3.12.7 -y --no-progress
+    - choco install innosetup -y --no-progress
+    - refreshenv
+    - python -m pip install --upgrade pip
+    - python -m pip install -r requirements.txt pyinstaller
+  script:
+    - python build_portable.py --no-cache-seed --zip
+    - Rename-Item dist\cpgen.zip cpgen-windows-portable.zip
+    - '& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging\windows\installer.iss'
+    - Rename-Item dist\cpgen-setup.exe cpgen-windows-setup.exe
+  artifacts:
+    paths:
+      - dist/cpgen-windows-portable.zip
+      - dist/cpgen-windows-setup.exe
+
+build:linux:
+  extends: .build_common
+  image: python:3.12-bookworm
+  before_script:
+    # PySide6's own Qt libraries need these system shared libraries present to even import
+    # (headless CI has none of them by default) - the usual suspects for a Debian/Ubuntu
+    # base image running a Qt Widgets app.
+    - apt-get update -qq
+    - >
+      apt-get install -y -qq --no-install-recommends
+      libgl1 libegl1 libxkbcommon0 libxcb-cursor0 libxcb-icccm4 libxcb-image0
+      libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0
+      libdbus-1-3 libnss3 libxcomposite1 libxdamage1 libxrandr2 libxi6 fontconfig
+    - python -m pip install --upgrade pip
+    - python -m pip install -r requirements.txt pyinstaller
+  script:
+    - python build_portable.py --no-cache-seed --zip
+    - mv dist/cpgen.zip dist/cpgen-linux-portable.zip
+    - bash packaging/linux/build_deb.sh
+  artifacts:
+    paths:
+      - dist/cpgen-linux-portable.zip
+      - dist/cpgen_*_amd64.deb
+
+build:macos:
+  extends: .build_common
+  tags:
+    - saas-macos-medium-m1
+  before_script:
+    - brew install python@3.12
+    - python3.12 -m venv .venv
+    - source .venv/bin/activate
+    - pip install --upgrade pip
+    - pip install -r requirements.txt pyinstaller
+  script:
+    - source .venv/bin/activate
+    - python build_portable.py --no-cache-seed --zip
+    - mv dist/cpgen.zip dist/cpgen-macos-portable.zip
+    - bash packaging/macos/build_dmg.sh
+  artifacts:
+    paths:
+      - dist/cpgen-macos-portable.zip
+      - dist/cpgen.dmg
+
+release:
+  stage: release
+  image: registry.gitlab.com/gitlab-org/release-cli:latest
+  rules:
+    - if: '$CI_COMMIT_TAG'
+  needs:
+    - build:windows
+    - build:linux
+    - build:macos
+  script:
+    - |
+      set -euo pipefail
+      REGISTRY_BASE="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/cpgen/${CI_COMMIT_TAG}"
+      for f in dist/cpgen-windows-portable.zip dist/cpgen-windows-setup.exe \
+               dist/cpgen-linux-portable.zip dist/cpgen_*_amd64.deb \
+               dist/cpgen-macos-portable.zip dist/cpgen.dmg; do
+        name="$(basename "$f")"
+        echo "Uploading ${name}..."
+        curl --fail --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file "$f" "${REGISTRY_BASE}/${name}"
+      done
+    - |
+      DEB_NAME="$(basename dist/cpgen_*_amd64.deb)"
+      release-cli create \
+        --tag-name "$CI_COMMIT_TAG" \
+        --name "cpgen $CI_COMMIT_TAG" \
+        --assets-link "{\"name\":\"Windows - Installer (setup.exe)\",\"url\":\"${REGISTRY_BASE}/cpgen-windows-setup.exe\"}" \
+        --assets-link "{\"name\":\"Windows - Portable (.zip)\",\"url\":\"${REGISTRY_BASE}/cpgen-windows-portable.zip\"}" \
+        --assets-link "{\"name\":\"Linux - Installer (.deb)\",\"url\":\"${REGISTRY_BASE}/${DEB_NAME}\"}" \
+        --assets-link "{\"name\":\"Linux - Portable (.zip)\",\"url\":\"${REGISTRY_BASE}/cpgen-linux-portable.zip\"}" \
+        --assets-link "{\"name\":\"macOS - Installer (.dmg)\",\"url\":\"${REGISTRY_BASE}/cpgen.dmg\"}" \
+        --assets-link "{\"name\":\"macOS - Portable (.zip)\",\"url\":\"${REGISTRY_BASE}/cpgen-macos-portable.zip\"}"
