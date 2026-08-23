@@ -532,17 +532,39 @@ def _nearest_to_centroid(channels: list[GeneratedChannel]) -> GeneratedChannel:
     return min(channels, key=lambda c: _distance_from_centroid(c, center))
 
 
+ROAMING_CHANNEL_NAME_MAX_LENGTH = 15  # AnyTone's own RoamingChannel.CSV "Name" field limit
+
+
 def build_roaming_channel_rows(codeplug: Codeplug) -> list[dict[str, str]]:
     """Build RoamingChannel.CSV rows from codeplug.roaming_channels (see
     Codeplug.generate_zones()/_build_roaming_channels() - one per distinct BrandMeister
     frequency/color-code combination among every geo_zones entry flagged roaming_zone=True).
-    "Name" is computed as "R<No.>-<Receive Frequency, 4 decimals>-<Transmit Frequency, 4
-    decimals>-<Color Code>" (i.e. the repeater's output frequency followed by its input
-    frequency) - see ROAMING_CHANNEL_CSV_HEADER."""
+    "Name" is computed as "<Receive Frequency, 1 decimal><+ or -><offset magnitude, 1
+    decimal>-<Color Code>" (e.g. "439,0-7,6-1" for a 70cm repeater with a 431.4/439.0 MHz
+    input/output pair, color code 1) - the offset is Transmit Frequency minus Receive
+    Frequency (matching the conventional ham-radio repeater-shift direction: positive when
+    the input sits above the output), and its sign becomes the separator between the two
+    numbers rather than a literal "+"/"-" prefix on the offset itself. Both parts are kept
+    to 1 decimal (rather than the CSV's own 5-decimal Receive/Transmit Frequency columns) to
+    fit ROAMING_CHANNEL_NAME_MAX_LENGTH - even a 4-digit-MHz 23cm channel with a 2-digit
+    color code stays within it. Two distinct roaming channels can still round to the same
+    name at that precision, so any repeat gets a disambiguating "-2"/"-3"/... suffix, same
+    pattern as codeplug._dedupe_channel_names() - see ROAMING_CHANNEL_CSV_HEADER."""
     rows = []
+    seen_names: dict[str, int] = {}
     for index, channel in enumerate(codeplug.roaming_channels, start=1):
-        rx = _roaming_frequency(channel.rx_frequency, decimals=4)
-        tx = _roaming_frequency(channel.tx_frequency, decimals=4)
+        offset = channel.tx_frequency - channel.rx_frequency
+        sign = "+" if offset >= 0 else "-"
+        rx = _roaming_frequency(channel.rx_frequency, decimals=1)
+        offset_magnitude = _roaming_frequency(abs(offset), decimals=1)
+        name = f"{rx}{sign}{offset_magnitude}-{channel.color_code}"[:ROAMING_CHANNEL_NAME_MAX_LENGTH]
+
+        seen_names[name] = seen_names.get(name, 0) + 1
+        occurrence = seen_names[name]
+        if occurrence > 1:
+            suffix = f"-{occurrence}"
+            name = name[: max(0, ROAMING_CHANNEL_NAME_MAX_LENGTH - len(suffix))] + suffix
+
         rows.append(
             {
                 "No.": str(index),
@@ -550,7 +572,7 @@ def build_roaming_channel_rows(codeplug: Codeplug) -> list[dict[str, str]]:
                 "Transmit Frequency": _roaming_frequency(channel.tx_frequency, decimals=5),
                 "Color Code": str(channel.color_code),
                 "Slot": ROAMING_CHANNEL_SLOT_DEFAULT,
-                "Name": f"R{index}-{rx}-{tx}-{channel.color_code}",
+                "Name": name,
             }
         )
     return rows
