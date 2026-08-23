@@ -321,6 +321,197 @@ def build_country_repeaters(
     return repeaters
 
 
+# Grouping tolerance for compare_country_channels() only - deliberately much wider than
+# FREQUENCY_MATCH_TOLERANCE_MHZ's own 0.01: the whole point of the comparison view is
+# catching "same real repeater, one source has a wrong/rounded/stale frequency", which
+# build_country_repeaters()'s own tight tolerance would instead treat as two unrelated
+# repeaters and silently list twice, never surfacing the disagreement at all.
+CHANNEL_COMPARISON_FREQUENCY_TOLERANCE_MHZ = 0.5
+
+
+@dataclass
+class ChannelConflict:
+    """One specific disagreement within a ChannelComparison group. `severity`: "critical"
+    (wrong frequency - would put a real channel on the wrong dial position, "sehr schlecht"),
+    "medium" (wrong but not frequency - color code, TX/input frequency), or "low" (a
+    harmless, easily-corrected quirk - callsign spelling/suffix, city name)."""
+
+    field: str
+    severity: str
+    description: str
+
+
+@dataclass
+class ChannelComparison:
+    """One real-world channel as reported by one or more sources (radioid.net/BrandMeister,
+    RepeaterBook, repeatermap.de), grouped by compare_country_channels(). `per_source` has
+    one entry per source that reported this channel at all - a channel only one source
+    knows about has exactly one entry and, structurally, can never have a conflict (nothing
+    to disagree with)."""
+
+    callsign: str
+    country: str
+    per_source: dict[str, Repeater]
+    conflicts: list[ChannelConflict]
+
+    _SEVERITY_ORDER = {"critical": 3, "medium": 2, "low": 1}
+
+    @property
+    def severity(self) -> str:
+        if not self.conflicts:
+            return "none"
+        return max(self.conflicts, key=lambda c: self._SEVERITY_ORDER[c.severity]).severity
+
+
+def _base_callsign(callsign: str) -> str:
+    """Strips a trailing "-something" suffix (module/site marker, e.g. "DB0XX-1" ->
+    "DB0XX") - used only to still group two sources' records together for comparison even
+    when they disagree on the exact suffix (itself then surfaced as a "low" conflict), not
+    to change any Repeater's own stored callsign."""
+    return callsign.split("-", 1)[0].strip().upper()
+
+
+def compare_country_channels(
+    country: str,
+    brandmeister_config: BrandmeisterConfig | None = None,
+    repeaterbook_config: RepeaterBookConfig | None = None,
+    repeatermap_config: RepeaterMapConfig | None = None,
+    force_refresh: bool = False,
+) -> list[ChannelComparison]:
+    """Compare the same country's data across radioid.net/BrandMeister, RepeaterBook and
+    repeatermap.de WITHOUT merging them into one Repeater per channel first (unlike
+    build_country_repeaters(), which silently keeps only the first source's own frequency
+    and discards the rest once a match is found) - for surfacing exactly where sources
+    disagree, e.g. in a GUI review tab, not for building a codeplug.
+
+    Grouping: every source's own records are bucketed by "base" callsign (_base_callsign() -
+    tolerates a differing/missing "-suffix" across sources), then within each bucket,
+    clustered by rx_frequency proximity (CHANNEL_COMPARISON_FREQUENCY_TOLERANCE_MHZ) so two
+    genuinely different repeaters sharing a base callsign (e.g. distinct "-1"/"-2" modules)
+    still end up as separate groups rather than one conflict-laden mess. A group with only
+    one source contributing has nothing to compare and so trivially has zero conflicts.
+
+    manual_channels.py entries are deliberately excluded - comparing a manually-entered
+    channel against itself is meaningless (there's only ever one "source" for it, the user's
+    own config), and it was never fetched from anywhere to disagree with.
+
+    Same tolerant fetch-failure handling as build_country_repeaters(): a rate-limited
+    RepeaterBook or failed repeatermap.de fetch is warned about and treated as an empty list
+    for that source, not fatal to the whole comparison.
+    """
+    digital_records = Brandmeister(brandmeister_config).get_country(country, force_refresh=force_refresh)
+    try:
+        analog_records = RepeaterBook(repeaterbook_config).get_country(country, force_refresh=force_refresh)
+    except RepeaterBookRateLimitedError as exc:
+        warnings.warn(f"{exc} Continuing without repeaterbook.com data for {country!r}.")
+        analog_records = []
+    try:
+        map_records = RepeaterMap(repeatermap_config).get_country(country, force_refresh=force_refresh)
+    except RepeaterMapError as exc:
+        warnings.warn(f"{exc} Continuing without repeatermap.de data for {country!r}.")
+        map_records = []
+
+    per_source: dict[str, list[Repeater]] = {"radioid": [], "repeaterbook": [], "repeatermap": []}
+    brandmeister_diffs: dict[str, dict[str, dict[str, Any]]] = {}
+    for record in digital_records:
+        repeater = _from_radioid(record)
+        if repeater is None:
+            continue
+        repeater.country = country
+        per_source["radioid"].append(repeater)
+        diffs = record.get("brandmeister_differences")
+        if diffs:
+            brandmeister_diffs[repeater.callsign] = diffs
+    for record in analog_records:
+        repeater = _from_repeaterbook(record)
+        if repeater is None:
+            continue
+        repeater.country = country
+        per_source["repeaterbook"].append(repeater)
+    for record in map_records:
+        repeater = _from_repeatermap(record)
+        if repeater is None:
+            continue
+        repeater.country = country
+        per_source["repeatermap"].append(repeater)
+
+    by_base: dict[str, list[tuple[str, Repeater]]] = {}
+    for source_name, source_repeaters in per_source.items():
+        for repeater in source_repeaters:
+            if not repeater.callsign:
+                continue
+            by_base.setdefault(_base_callsign(repeater.callsign), []).append((source_name, repeater))
+
+    groups: list[dict[str, Repeater]] = []
+    for entries in by_base.values():
+        clusters: list[dict[str, Repeater]] = []
+        for source_name, repeater in entries:
+            cluster = next(
+                (
+                    c for c in clusters
+                    if source_name not in c
+                    and any(
+                        abs(other.rx_frequency - repeater.rx_frequency) <= CHANNEL_COMPARISON_FREQUENCY_TOLERANCE_MHZ
+                        for other in c.values()
+                    )
+                ),
+                None,
+            )
+            if cluster is None:
+                clusters.append({source_name: repeater})
+            else:
+                cluster[source_name] = repeater
+        groups.extend(clusters)
+
+    comparisons = []
+    for group in groups:
+        conflicts = _compare_group(group, brandmeister_diffs)
+        representative = next(iter(group.values())).callsign
+        comparisons.append(ChannelComparison(
+            callsign=representative, country=country, per_source=dict(group), conflicts=conflicts
+        ))
+    return comparisons
+
+
+def _compare_group(
+    group: dict[str, Repeater], brandmeister_diffs: dict[str, dict[str, dict[str, Any]]]
+) -> list[ChannelConflict]:
+    conflicts: list[ChannelConflict] = []
+
+    callsigns = {source: repeater.callsign for source, repeater in group.items()}
+    if len(set(callsigns.values())) > 1:
+        detail = ", ".join(f"{source}: {value}" for source, value in sorted(callsigns.items()))
+        conflicts.append(ChannelConflict("callsign", "low", f"Rufzeichen-Schreibweise weicht ab - {detail}"))
+
+    rx_values = {source: repeater.rx_frequency for source, repeater in group.items()}
+    if max(rx_values.values()) - min(rx_values.values()) > FREQUENCY_MATCH_TOLERANCE_MHZ:
+        detail = ", ".join(f"{source}: {value:.4f} MHz" for source, value in sorted(rx_values.items()))
+        conflicts.append(ChannelConflict("rx_frequency", "critical", f"Unterschiedliche RX-Frequenz - {detail}"))
+
+    tx_values = {source: repeater.tx_frequency for source, repeater in group.items()}
+    if max(tx_values.values()) - min(tx_values.values()) > FREQUENCY_MATCH_TOLERANCE_MHZ:
+        detail = ", ".join(f"{source}: {value:.4f} MHz" for source, value in sorted(tx_values.items()))
+        conflicts.append(ChannelConflict("tx_frequency", "medium", f"Unterschiedliche TX-Frequenz - {detail}"))
+
+    color_codes = {source: repeater.color_code for source, repeater in group.items() if repeater.color_code is not None}
+    if len(set(color_codes.values())) > 1:
+        detail = ", ".join(f"{source}: {value}" for source, value in sorted(color_codes.items()))
+        conflicts.append(ChannelConflict("color_code", "medium", f"Unterschiedlicher Farbcode - {detail}"))
+
+    radioid_repeater = group.get("radioid")
+    if radioid_repeater is not None:
+        for field_name, values in brandmeister_diffs.get(radioid_repeater.callsign, {}).items():
+            severity = "low" if field_name in ("callsign", "city") else "medium"
+            conflicts.append(ChannelConflict(
+                f"brandmeister_{field_name}",
+                severity,
+                f"radioid.net vs. BrandMeister unterschiedlich bei {field_name}: "
+                f"{values.get('radioid')!r} vs. {values.get('brandmeister')!r}",
+            ))
+
+    return conflicts
+
+
 def hotspot_repeaters(callsigns: list[str], brandmeister_config: BrandmeisterConfig | None = None) -> list[Repeater]:
     """Return a Repeater (is_hotspot=True) for each of `callsigns` that currently has a
     live BrandMeister hotspot device online - see Brandmeister.get_hotspots(). A callsign

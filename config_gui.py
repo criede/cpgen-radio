@@ -32,7 +32,7 @@ from typing import Any
 
 import yaml
 from PySide6.QtCore import QEventLoop, QObject, QSize, Qt, QThread, QUrl, Signal
-from PySide6.QtGui import QFontMetrics, QIcon, QPixmap
+from PySide6.QtGui import QColor, QFontMetrics, QIcon, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -1357,6 +1357,40 @@ class RepeaterFetchWorker(QThread):
                     )
                 )
             self.fetched.emit(all_repeaters)
+        except Exception as exc:  # noqa: BLE001 - surfaced to the user, not swallowed
+            self.failed.emit(str(exc))
+
+
+class ChannelComparisonWorker(QThread):
+    """Fetches `countries` from every live source and cross-compares them
+    (repeaters.compare_country_channels() - deliberately NOT build_country_repeaters(),
+    which would silently merge sources together and discard exactly the disagreements this
+    is meant to surface) on a background thread, for the "Kanäle (Quellenvergleich)" tab."""
+
+    finished_compare = Signal(list)  # list[repeaters.ChannelComparison]
+    failed = Signal(str)
+
+    def __init__(self, countries: list[str], parent=None):
+        super().__init__(parent)
+        self.countries = countries
+
+    def run(self) -> None:
+        try:
+            import config as config_module
+            import repeaters as repeaters_module
+
+            cpgen_config = config_module.CpgenConfig.load()
+            brandmeister_config = cpgen_config.brandmeister_config()
+            repeaterbook_config = cpgen_config.repeaterbook_config()
+            repeatermap_config = cpgen_config.repeatermap_config()
+            comparisons = []
+            for country in self.countries:
+                comparisons.extend(
+                    repeaters_module.compare_country_channels(
+                        country, brandmeister_config, repeaterbook_config, repeatermap_config,
+                    )
+                )
+            self.finished_compare.emit(comparisons)
         except Exception as exc:  # noqa: BLE001 - surfaced to the user, not swallowed
             self.failed.emit(str(exc))
 
@@ -3553,6 +3587,160 @@ class TalkgroupsTab(QWidget):
 
 
 # --------------------------------------------------------------------------------------
+# Cross-source channel comparison ("Kanäle (Quellenvergleich)") - a pure review tool, not
+# part of the saved config at all (no values()/set_values(), never wired into
+# KNOWN_TOP_LEVEL_KEYS/_populate()/collect()): every run is a fresh live comparison,
+# nothing here is ever written back to cpgen-config.yaml.
+# --------------------------------------------------------------------------------------
+
+
+class ChannelComparisonTab(QWidget):
+    """Lists every channel radioid.net/BrandMeister, RepeaterBook and repeatermap.de report
+    for the selected countries, cross-compared (repeaters.compare_country_channels()) rather
+    than merged - so disagreements between sources (wrong frequency, a callsign spelling
+    quirk, ...) are visible instead of one source silently winning. "Nur Konflikte" hides
+    every channel all contributing sources already agree on (or that only one source knows
+    about, which trivially can't conflict); "Alle Kanäle" shows the full comparison."""
+
+    FILTER_CONFLICTS_ONLY = "Nur Konflikte"
+    FILTER_ALL = "Alle Kanäle"
+
+    SEVERITY_LABELS = {
+        "critical": "Kritisch",
+        "medium": "Mittel",
+        "low": "Harmlos",
+        "none": "Kein Konflikt",
+    }
+    SEVERITY_COLORS = {
+        "critical": QColor(248, 205, 205),
+        "medium": QColor(251, 232, 176),
+        "low": QColor(216, 240, 208),
+        "none": None,
+    }
+    SEVERITY_ORDER = {"critical": 0, "medium": 1, "low": 2, "none": 3}
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._comparisons: list = []
+        self._worker: ChannelComparisonWorker | None = None
+        self._countries_provider = None
+
+        self.countries_editor = MultiColumnStringListEditor(COUNTRY_SUGGESTIONS, "Land")
+
+        copy_countries_btn = QPushButton("Länder aus \"Zonen (global)\" übernehmen")
+        copy_countries_btn.clicked.connect(self._copy_countries)
+        self.build_btn = QPushButton("🔍 Vergleich berechnen")
+        self.build_btn.clicked.connect(self._build)
+        top_buttons = QHBoxLayout()
+        top_buttons.addWidget(copy_countries_btn)
+        top_buttons.addWidget(self.build_btn)
+        top_buttons.addStretch(1)
+
+        self.filter_combo = NoWheelComboBox()
+        self.filter_combo.addItems([self.FILTER_CONFLICTS_ONLY, self.FILTER_ALL])
+        self.filter_combo.currentTextChanged.connect(self._refresh_table)
+        self.status_label = QLabel("Noch nicht berechnet.")
+
+        filter_row = QHBoxLayout()
+        filter_row.addWidget(QLabel("Anzeige:"))
+        filter_row.addWidget(self.filter_combo)
+        filter_row.addWidget(self.status_label)
+        filter_row.addStretch(1)
+
+        self.table = QTableWidget(0, 5, self)
+        self.table.setHorizontalHeaderLabels(["Schweregrad", "Rufzeichen", "Land", "Quellen", "Details"])
+        self.table.verticalHeader().setVisible(False)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+
+        layout = QVBoxLayout(self)
+        layout.addWidget(_wrapped_label(
+            "Vergleicht dieselben Länder über radioid.net/BrandMeister, RepeaterBook und "
+            "repeatermap.de hinweg, ohne sie zu einem einzigen Kanal zusammenzuführen wie "
+            "es die eigentliche Codeplug-Generierung tut - Widersprüche zwischen den "
+            "Quellen bleiben so sichtbar. \"Kritisch\" (rot) = unterschiedliche RX-Frequenz "
+            "zwischen den Quellen - würde den Kanal auf die falsche Frequenz legen. "
+            "\"Mittel\" (gelb) = TX-Frequenz oder Farbcode weichen ab. \"Harmlos\" (grün) = "
+            "z.B. nur die Rufzeichen-Schreibweise oder der Ortsname weicht ab. Manuelle "
+            "Kanäle sind hier nicht enthalten - es gibt nichts, womit sie im Widerspruch "
+            "stehen könnten."
+        ))
+        layout.addWidget(self.countries_editor)
+        layout.addLayout(top_buttons)
+        layout.addLayout(filter_row)
+        layout.addWidget(self.table)
+
+    def configure(self, countries_provider) -> None:
+        """`countries_provider` returns the global "Zonen (global)" tab's own countries list -
+        used by the "Länder aus ... übernehmen" convenience button, evaluated fresh on every
+        click (not a fixed snapshot) since that tab's own list can change independently."""
+        self._countries_provider = countries_provider
+
+    def _copy_countries(self) -> None:
+        if self._countries_provider is not None:
+            self.countries_editor.set_values(self._countries_provider())
+
+    def _build(self) -> None:
+        countries = self.countries_editor.values()
+        if not countries:
+            QMessageBox.information(
+                self, "Keine Länder ausgewählt", "Bitte mindestens ein Land für den Vergleich angeben."
+            )
+            return
+        self.build_btn.setEnabled(False)
+        self.build_btn.setText("Berechne…")
+        self.status_label.setText("Berechne (kann je nach Cache einige Sekunden dauern)…")
+        self._worker = ChannelComparisonWorker(countries, self)
+        self._worker.finished_compare.connect(self._on_built)
+        self._worker.failed.connect(self._on_failed)
+        self._worker.start()
+
+    def _on_built(self, comparisons: list) -> None:
+        self._comparisons = comparisons
+        self.build_btn.setEnabled(True)
+        self.build_btn.setText("🔍 Vergleich berechnen")
+        self._refresh_table()
+
+    def _on_failed(self, message: str) -> None:
+        self.build_btn.setEnabled(True)
+        self.build_btn.setText("🔍 Vergleich berechnen")
+        self.status_label.setText("Fehler bei der Berechnung.")
+        QMessageBox.warning(self, "Fehler beim Kanalvergleich", message)
+
+    def _refresh_table(self) -> None:
+        conflicts_only = self.filter_combo.currentText() == self.FILTER_CONFLICTS_ONLY
+        rows = [c for c in self._comparisons if not conflicts_only or c.severity != "none"]
+        rows.sort(key=lambda c: (self.SEVERITY_ORDER[c.severity], c.callsign))
+
+        self.table.setRowCount(len(rows))
+        for row, comparison in enumerate(rows):
+            severity = comparison.severity
+            color = self.SEVERITY_COLORS.get(severity)
+            details = " | ".join(conflict.description for conflict in comparison.conflicts)
+            values = [
+                self.SEVERITY_LABELS.get(severity, severity),
+                comparison.callsign,
+                comparison.country,
+                ", ".join(sorted(comparison.per_source)),
+                details,
+            ]
+            for col, value in enumerate(values):
+                item = QTableWidgetItem(value)
+                if color is not None:
+                    item.setBackground(color)
+                self.table.setItem(row, col, item)
+
+        total = len(self._comparisons)
+        shown = len(rows)
+        conflict_count = sum(1 for c in self._comparisons if c.severity != "none")
+        self.status_label.setText(
+            f"{shown} von {total} Kanälen angezeigt ({conflict_count} mit Konflikt)."
+            if total else "Noch nicht berechnet."
+        )
+
+
+# --------------------------------------------------------------------------------------
 # Codeplug generation
 # --------------------------------------------------------------------------------------
 
@@ -3840,6 +4028,8 @@ class MainWindow(QMainWindow):
         self.contacts_tab = ContactsEditor()
         self.talkgroups_tab = TalkgroupsTab()
         self.manual_channels_tab = ManualChannelsEditor()
+        self.channel_comparison_tab = ChannelComparisonTab()
+        self.channel_comparison_tab.configure(lambda: self.zones_tab.countries_editor.values())
         self.codeplugs_tab = CodeplugsEditor()
         self.codeplugs_tab.full_config_provider = self.collect
         self.talkgroups_tab.aprs_talkgroups_editor.configure(self._all_known_callsigns)
@@ -3860,6 +4050,7 @@ class MainWindow(QMainWindow):
         tabs.addTab(self.contacts_tab, "Kontakte (global)")
         tabs.addTab(self.talkgroups_tab, "Talkgroups (global)")
         tabs.addTab(self.manual_channels_tab, "Manuelle Kanäle")
+        tabs.addTab(self.channel_comparison_tab, "Kanäle (Quellenvergleich)")
         tabs.addTab(self.codeplugs_tab, "Codeplugs")
         self.setCentralWidget(tabs)
 
