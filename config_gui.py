@@ -3697,6 +3697,22 @@ class ChannelComparisonTab(QWidget):
         top_buttons.addWidget(cache_management_btn)
         top_buttons.addStretch(1)
 
+        # One checkbox per repeaters.ChannelComparison.per_source key - all checked by
+        # default (no filtering, same as none checked at all: see
+        # _source_filtered_comparisons()). Unchecking a source hides every channel that
+        # source doesn't itself list, regardless of what any other (still-checked) source
+        # says about it.
+        self.source_checkboxes: dict[str, QCheckBox] = {}
+        source_row = QHBoxLayout()
+        source_row.addWidget(QLabel("Quellen:"))
+        for key in ("radioid", "repeaterbook", "repeatermap"):
+            checkbox = QCheckBox(self.SOURCE_DISPLAY_NAMES[key])
+            checkbox.setChecked(True)
+            checkbox.toggled.connect(self._on_source_filter_changed)
+            self.source_checkboxes[key] = checkbox
+            source_row.addWidget(checkbox)
+        source_row.addStretch(1)
+
         self.filter_combo = NoWheelComboBox()
         self.filter_combo.currentIndexChanged.connect(self._refresh_table)
         self.status_label = QLabel("Noch nicht berechnet.")
@@ -3746,6 +3762,7 @@ class ChannelComparisonTab(QWidget):
             "lässt sich der Cache auch unabhängig davon verwalten."
         ))
         layout.addLayout(top_buttons)
+        layout.addLayout(source_row)
         layout.addLayout(filter_row)
         layout.addWidget(self.table)
         self._refresh_filter_labels()
@@ -3790,15 +3807,32 @@ class ChannelComparisonTab(QWidget):
         self.status_label.setText("Fehler bei der Berechnung.")
         QMessageBox.warning(self, "Fehler beim Kanalvergleich", message)
 
+    def _source_filtered_comparisons(self) -> list:
+        """self._comparisons restricted to the checked source_checkboxes - a channel is
+        kept if it's listed by at least one checked source, regardless of what any
+        unchecked source also says about it. All checked (the default) and none checked
+        are equivalent - both mean "no source filter" - so unchecking every box doesn't
+        leave the table looking mysteriously empty."""
+        checked = {key for key, checkbox in self.source_checkboxes.items() if checkbox.isChecked()}
+        if not checked or checked == set(self.source_checkboxes):
+            return list(self._comparisons)
+        return [c for c in self._comparisons if set(c.per_source) & checked]
+
+    def _on_source_filter_changed(self) -> None:
+        self._refresh_filter_labels()
+        self._refresh_table()
+
     def _refresh_filter_labels(self) -> None:
         """Each combo entry's own label carries live counts (see FILTER_OPTIONS) - absolute,
         percentage of every compared channel, and percentage of every channel WITH a
-        conflict - recomputed after every build() as well as once at __init__ (with every
-        count at 0, since there's nothing to compare yet)."""
-        total = len(self._comparisons)
-        conflict_total = sum(1 for c in self._comparisons if c.severity != "none")
+        conflict - among whatever _source_filtered_comparisons() currently lets through,
+        recomputed after every build()/source-checkbox toggle as well as once at __init__
+        (with every count at 0, since there's nothing to compare yet)."""
+        comparisons = self._source_filtered_comparisons()
+        total = len(comparisons)
+        conflict_total = sum(1 for c in comparisons if c.severity != "none")
         counts = {"critical": 0, "medium": 0, "low": 0}
-        for comparison in self._comparisons:
+        for comparison in comparisons:
             if comparison.severity in counts:
                 counts[comparison.severity] += 1
         counts["conflicts"] = conflict_total
@@ -3834,13 +3868,14 @@ class ChannelComparisonTab(QWidget):
         self.filter_combo.setMinimumWidth(widest + 40)
 
     def _refresh_table(self) -> None:
+        comparisons = self._source_filtered_comparisons()
         filter_key = self.filter_combo.currentData() or "conflicts"
         if filter_key == "all":
-            rows = list(self._comparisons)
+            rows = list(comparisons)
         elif filter_key == "conflicts":
-            rows = [c for c in self._comparisons if c.severity != "none"]
+            rows = [c for c in comparisons if c.severity != "none"]
         else:
-            rows = [c for c in self._comparisons if c.severity == filter_key]
+            rows = [c for c in comparisons if c.severity == filter_key]
         rows.sort(key=lambda c: (self.SEVERITY_ORDER[c.severity], c.callsign))
 
         self.table.setRowCount(len(rows))
