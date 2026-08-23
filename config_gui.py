@@ -45,6 +45,7 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QGroupBox,
     QHBoxLayout,
+    QHeaderView,
     QInputDialog,
     QLabel,
     QLineEdit,
@@ -3709,7 +3710,16 @@ class ChannelComparisonTab(QWidget):
         self.table = QTableWidget(0, 6, self)
         self.table.setHorizontalHeaderLabels(["Schweregrad", "Rufzeichen", "Land", "Quellen", "Details", "Warnungen"])
         self.table.verticalHeader().setVisible(False)
-        self.table.horizontalHeader().setStretchLastSection(True)
+        header = self.table.horizontalHeader()
+        # "Schweregrad"/"Rufzeichen"/"Land"/"Quellen" (columns 0-3) always fit their own
+        # content in full (ResizeToContents recalculates as rows change, e.g. after every
+        # _refresh_table()) - "Details"/"Warnungen" (the free-text ones) share whatever
+        # width is left over between them (Stretch, equal by default with no stretch
+        # factor set).
+        for col in range(4):
+            header.setSectionResizeMode(col, QHeaderView.ResizeToContents)
+        for col in range(4, 6):
+            header.setSectionResizeMode(col, QHeaderView.Stretch)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectItems)
         self.table.setSelectionMode(QAbstractItemView.ExtendedSelection)
@@ -3851,6 +3861,14 @@ class ChannelComparisonTab(QWidget):
                 if color is not None:
                     item.setBackground(color)
                 self.table.setItem(row, col, item)
+        # QHeaderView's own ResizeToContents (columns 0-3, see __init__) only actually
+        # measures the first resizeContentsPrecision() rows (default 1000) for performance -
+        # with several thousand rows here, a wide value further down (e.g. "Bosnia and
+        # Herzegovina") would otherwise get silently truncated. Raising it to the real row
+        # count (not some large fixed constant, so a small filtered view stays cheap) before
+        # resizing makes every row actually count.
+        self.table.horizontalHeader().setResizeContentsPrecision(max(len(rows), 1))
+        self.table.resizeColumnsToContents()
 
         # No separate "N von M Kanälen angezeigt" text here - the filter combo's own
         # per-entry counts (see _refresh_filter_labels()) already say that, and duplicating
