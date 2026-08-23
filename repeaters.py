@@ -530,6 +530,15 @@ def compare_country_channels(
                     f"{source_name} listet {repeater.callsign} auch bei {freq_list} - vermutlich ein "
                     "eigenständiger weiterer Kanal, kein Widerspruch."
                 )
+        if group_warnings:
+            # A same-source callsign covering multiple real channels (the warning above)
+            # means the base-callsign+frequency clustering that built this group can
+            # occasionally pair the wrong two entries across sources (e.g. RepeaterBook's
+            # 70cm channel against radioid's 2m one, rather than each against its own real
+            # match) - any conflict here is then more likely that kind of clustering
+            # artifact than a genuine single-channel data disagreement, so it's downgraded
+            # to "low" rather than possibly alarming as "critical" over an ambiguous match.
+            conflicts = [ChannelConflict(conflict.field, "low", conflict.description) for conflict in conflicts]
         representative = next(iter(group.values())).callsign
         comparisons.append(ChannelComparison(
             callsign=representative, country=country, per_source=dict(group), conflicts=conflicts,
