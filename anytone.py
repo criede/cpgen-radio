@@ -498,10 +498,13 @@ def build_roaming_channel_rows(codeplug: Codeplug) -> list[dict[str, str]]:
     """Build RoamingChannel.CSV rows from codeplug.roaming_channels (see
     Codeplug.generate_zones()/_build_roaming_channels() - one per distinct BrandMeister
     frequency/color-code combination among every geo_zones entry flagged roaming_zone=True).
-    "Name" is computed as "R<No.>-<Receive Frequency, 4 decimals>-<Color Code>", matching a
-    real export - see ROAMING_CHANNEL_CSV_HEADER."""
+    "Name" is computed as "R<No.>-<Receive Frequency, 4 decimals>-<Transmit Frequency, 4
+    decimals>-<Color Code>" (i.e. the repeater's output frequency followed by its input
+    frequency) - see ROAMING_CHANNEL_CSV_HEADER."""
     rows = []
     for index, channel in enumerate(codeplug.roaming_channels, start=1):
+        rx = _roaming_frequency(channel.rx_frequency, decimals=4)
+        tx = _roaming_frequency(channel.tx_frequency, decimals=4)
         rows.append(
             {
                 "No.": str(index),
@@ -509,7 +512,7 @@ def build_roaming_channel_rows(codeplug: Codeplug) -> list[dict[str, str]]:
                 "Transmit Frequency": _roaming_frequency(channel.tx_frequency, decimals=5),
                 "Color Code": str(channel.color_code),
                 "Slot": ROAMING_CHANNEL_SLOT_DEFAULT,
-                "Name": f"R{index}-{_roaming_frequency(channel.rx_frequency, decimals=4)}-{channel.color_code}",
+                "Name": f"R{index}-{rx}-{tx}-{channel.color_code}",
             }
         )
     return rows
