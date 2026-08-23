@@ -569,7 +569,9 @@ class GeoZoneDialog(QDialog):
             "(nur aus der Scanliste - die Zonenmitgliedschaft selbst bleibt unverändert)."
         )
         self.roaming_zone_check = QCheckBox("Roaming-Zone erzeugen (AnyTone RoamingZone.CSV)")
-        self.read_static_talkgroups_check = QCheckBox("TGs auslesen und übernehmen")
+        self.read_static_talkgroups_check = QCheckBox(
+            "TGs aus den BrandMeister-Repeatern in der Zone auslesen und als angepinnte TGs hinzufügen"
+        )
         self.read_static_talkgroups_check.setToolTip(
             "Liest live von BrandMeister die statisch geschalteten Talkgroups jedes "
             "BrandMeister-Relais dieser Zone aus und pinnt sie zusätzlich in "
@@ -1419,10 +1421,11 @@ class TalkgroupsTab(QWidget):
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel(
             "Angepinnte Talkgroups (an den Anfang jeder DMRTalkGroups.CSV). Zusätzlich immer "
-            "angepinnt: 8 (Regional) und 9 (Local), sowie - wenn in einer Geo-Zone \"TGs "
-            "auslesen und übernehmen\" gesetzt ist - deren BrandMeister-Relais eigene, live "
-            "ausgelesene statische Talkgroups. Der Rest von BrandMeisters globaler "
-            "Talkgroup-Liste folgt weiter unten in der Liste:"
+            "angepinnt: 8 (Regional) und 9 (Local), sowie - wenn in einer Geo-Zone \"TGs aus "
+            "den BrandMeister-Repeatern in der Zone auslesen und als angepinnte TGs "
+            "hinzufügen\" gesetzt ist - deren BrandMeister-Relais eigene, live ausgelesene "
+            "statische Talkgroups. Der Rest von BrandMeisters globaler Talkgroup-Liste folgt "
+            "weiter unten in der Liste:"
         ))
         layout.addWidget(self.talkgroups_editor)
         layout.addWidget(QLabel("Default-Talkgroup (ID oder Name) für jeden digitalen Kanal:"))
