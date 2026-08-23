@@ -374,16 +374,25 @@ def build_codeplug_channels(
     return sum(len(country_reps) for _, country_reps in country_repeaters)
 
 
-def main(output_dir: Path | None = None) -> int:
+def main(output_dir: Path | None = None, ignore_codeplug_overrides: bool | None = None) -> int:
     """Build every configured codeplug. `output_dir` (default: the current directory,
     matching the CLI's own longstanding behavior) is the base a relative "output:"/the
     default "<name>.zip" and "<name>/" files directory are resolved against - an absolute
     "output:" path is used as-is regardless. Passing a custom `output_dir` is how a caller
     other than this module's own __main__ block (e.g. config_gui.py's "generate" button)
-    places the generated files somewhere other than the process's own working directory."""
+    places the generated files somewhere other than the process's own working directory.
+    `ignore_codeplug_overrides` (default None): passed straight through to
+    config.CpgenConfig.codeplugs(); None (the plain CLI's own default) instead derives it
+    from the loaded config's own "expert_mode" field (config_gui.py's "Expert-Modus"
+    checkbox - not True/False here means "on"/"off" wasn't given explicitly by a caller),
+    so a plain `python cpgen.py` run honors the same setting the GUI would have saved.
+    config_gui.py's own GenerationWorker still passes it explicitly (the live, possibly
+    not-yet-saved checkbox state at the moment "Generieren" was clicked)."""
     base_dir = output_dir or Path.cwd()
     cpgen_config = config.CpgenConfig.load()
-    codeplugs = cpgen_config.codeplugs()
+    if ignore_codeplug_overrides is None:
+        ignore_codeplug_overrides = not cpgen_config.expert_mode
+    codeplugs = cpgen_config.codeplugs(ignore_overrides=ignore_codeplug_overrides)
     if not codeplugs:
         print(
             "No codeplugs configured. Add an 'anytone:' or 'codeplugs:' section to cpgen-config.yaml.",

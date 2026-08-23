@@ -83,6 +83,13 @@ class CpgenConfig:
     # same as contact_definitions/talkgroup_definitions above.
     manual_channel_definitions: list[dict[str, Any]] = field(default_factory=list)
     codeplug_definitions: list[dict[str, Any]] = field(default_factory=list)
+    # config_gui.py's own "Expert-Modus" checkbox (GeneralTab) - defaults True so an
+    # existing config saved before this field existed keeps behaving exactly as before.
+    # False makes cpgen.main() build every codeplug as if none of its own per-codeplug
+    # overrides existed (see codeplugs()'s own ignore_overrides) - both for the GUI's
+    # "Codeplugs generieren" action and for a plain CLI run of this same config file, so
+    # the setting means the same thing either way it's used.
+    expert_mode: bool = True
 
     @classmethod
     def load(cls) -> "CpgenConfig":
@@ -118,6 +125,7 @@ class CpgenConfig:
             default_talkgroup=data.get("default_talkgroup"),
             manual_channel_definitions=list(data.get("manual_channels") or []),
             codeplug_definitions=list(data.get("codeplugs") or []),
+            expert_mode=bool(data.get("expert_mode", True)),
         )
 
     def repeatermap_config(self):
@@ -186,6 +194,20 @@ class CpgenConfig:
         "dmr_id",
     )
 
+    # The fields codeplugs()'s own `ignore_overrides` strips from a codeplug's own
+    # backend_overrides - AnytoneBackendSettingsEditor's/OpenGD77BackendSettingsEditor's own
+    # toggleable "Eigene AnyTone-/OpenGD77-Einstellungen" fields (config_gui.py), the ones
+    # genuinely presented as an optional override of the shared "anytone:"/"opengd77:"
+    # block. Deliberately does NOT include "model" (or "callsign"/"device_id", though those
+    # get set explicitly afterward regardless) - the GUI always shows "Modell" as a plain
+    # per-codeplug identity field outside any OverridableSection, never as part of the
+    # toggleable override section, even though at this raw-YAML level it ends up bucketed
+    # into backend_overrides the same way (anything not in _CODEPLUG_FIELDS is).
+    _BACKEND_OVERRIDE_FIELDS = frozenset({
+        "default_contact_id", "aprs_digipeater_path", "aprs_comment",  # Anytone
+        "include_gps_columns",  # OpenGD77
+    })
+
     # Maps Codeplug.manufacturer to (its config class, the shared-settings CpgenConfig attribute
     # its "codeplugs:" entries layer onto - e.g. "anytone" entries onto self.anytone_settings).
     def _manufacturer_backend(self, manufacturer: str):
@@ -199,8 +221,21 @@ class CpgenConfig:
             return OpenGD77Config, self.opengd77_settings
         return None, None
 
-    def codeplugs(self):
+    def codeplugs(self, ignore_overrides: bool = False):
         """Return (output_path_or_None, backend_config_or_None, Codeplug) for every "codeplugs:" entry.
+
+        `ignore_overrides` (default False): when True, every entry's own "zones:"/
+        "contacts:"/"talkgroups:"/"aprs_talkgroups:"/"default_talkgroup:" and its own
+        AnyTone-/OpenGD77-specific override fields (_BACKEND_OVERRIDE_FIELDS - not "model",
+        which stays; see that constant's own docstring) are skipped entirely - every
+        codeplug is built as if only the global defaults existed, even if the config file
+        itself still has local overrides for it. Only ever passed by cpgen.py's own
+        GenerationWorker when the GUI's "Expert-Modus" is off - never by the plain CLI or by
+        anything that also writes this config back out, since it would otherwise look like
+        every override had silently disappeared. Per-codeplug identity fields (callsign, device_id, manufacturer,
+        aprs_ssid/aprs_symbol_table/aprs_symbol_code, dmr_id) are unaffected either way -
+        they're not overrides of anything global, they're what makes each entry its own
+        codeplug in the first place.
 
         Each entry's fields (all but "output") are split by name: "callsign", "device_id",
         "manufacturer", "aprs_ssid", "aprs_symbol_table", "aprs_symbol_code" and "dmr_id"
@@ -280,6 +315,17 @@ class CpgenConfig:
             default_talkgroup_override = raw.pop("default_talkgroup", None)
             codeplug_fields = {key: value for key, value in raw.items() if key in self._CODEPLUG_FIELDS}
             backend_overrides = {key: value for key, value in raw.items() if key not in self._CODEPLUG_FIELDS}
+
+            if ignore_overrides:
+                zone_overrides = {}
+                aprs_talkgroups_override = {}
+                contacts_override = None
+                talkgroups_override = None
+                default_talkgroup_override = None
+                backend_overrides = {
+                    key: value for key, value in backend_overrides.items()
+                    if key not in self._BACKEND_OVERRIDE_FIELDS
+                }
 
             label = f"{codeplug_fields.get('callsign') or '?'}-{codeplug_fields.get('device_id') or '?'}"
             merged_aprs_talkgroups = _deep_merge(

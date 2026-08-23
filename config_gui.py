@@ -729,6 +729,7 @@ KNOWN_TOP_LEVEL_KEYS = {
     "callsign", "contact_email", "cache_dir", "max_cache_age_days", "request_timeout",
     "repeaterbook", "repeatermap", "radioid", "geoapi_world", "anytone", "opengd77", "zones",
     "contacts", "talkgroups", "aprs_talkgroups", "default_talkgroup", "manual_channels", "codeplugs",
+    "expert_mode",
 }
 
 
@@ -3499,20 +3500,27 @@ class CodeplugsEditor(QWidget):
 class GeneralTab(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
-        # Pure UI preference - never saved to cpgen-config.yaml (not read in set_values(),
-        # not written in values()), same "not part of the saved config" treatment as
-        # ChannelComparisonTab. Always defaults to on (expert view, matching every prior
-        # behavior of this editor) on every load/restart, not persisted across sessions.
+        # Saved as "expert_mode:" (config.CpgenConfig.expert_mode) - defaults True (see
+        # set_values() below) so an existing config saved before this field existed keeps
+        # behaving exactly as before. Affects two things: the GUI's own per-codeplug
+        # override sections (hidden entirely while off - see
+        # CodeplugsEditor/CodeplugWidget.set_expert_mode()) and codeplug generation itself
+        # (config.CpgenConfig.codeplugs(ignore_overrides=True) while off - see
+        # MainWindow._generate_codeplugs()/cpgen.main()'s own "expert_mode"-derived default
+        # for a plain CLI run of the same file).
         self.expert_mode_check = QCheckBox(
-            "Expert-Modus (zeigt Codeplug-eigene Überschreibungen der globalen Einstellungen)"
+            "Expert-Modus (zeigt Codeplug-eigene Überschreibungen der globalen Einstellungen "
+            "und macht sie bei der Codeplug-Generierung nutzbar)"
         )
         self.expert_mode_check.setChecked(True)
         self.expert_mode_check.setToolTip(
             "Aus: blendet auf Codeplug-Ebene alle Bereiche aus, in denen globale "
-            "Einstellungen überschrieben werden können (inkl. deren Aktivieren-Checkbox) - "
-            "für einen einfacheren Überblick, wenn keine dieser Überschreibungen gebraucht "
-            "wird. Bereits aktivierte Überschreibungen bleiben dabei unverändert in der "
-            "Konfiguration, sie werden nur nicht mehr angezeigt."
+            "Einstellungen überschrieben werden können (inkl. deren Aktivieren-Checkbox), "
+            "und die eigentliche Codeplug-Generierung baut jedes Codeplug so, als gäbe es "
+            "diese Überschreibungen gar nicht - nur die globalen Einstellungen zählen dann. "
+            "Bereits konfigurierte Überschreibungen bleiben dabei unverändert in der "
+            "gespeicherten Konfiguration erhalten, sie werden nur nicht angezeigt und nicht "
+            "verwendet, solange der Expert-Modus aus ist."
         )
         self.callsign_edit = QLineEdit()
         self.contact_email_edit = QLineEdit()
@@ -3570,6 +3578,7 @@ class GeneralTab(QWidget):
             "cache_dir": self.cache_dir_edit.text().strip() or "~/.cache/cpgen",
             "max_cache_age_days": self.max_cache_age_spin.value(),
             "request_timeout": self.request_timeout_spin.value(),
+            "expert_mode": self.expert_mode_check.isChecked(),
         }
         repeaterbook = {}
         if self.repeaterbook_token_edit.text().strip():
@@ -3592,6 +3601,10 @@ class GeneralTab(QWidget):
         self.cache_dir_edit.setText(str(data.get("cache_dir", "~/.cache/cpgen")))
         self.max_cache_age_spin.setValue(int(data.get("max_cache_age_days", 90) or 0))
         self.request_timeout_spin.setValue(float(data.get("request_timeout", 30) or 0))
+        # Missing key (a config saved before this field existed) defaults to True, same as
+        # config.CpgenConfig.expert_mode's own default - keeps every existing config's
+        # generation behavior exactly as it was before this field existed.
+        self.expert_mode_check.setChecked(bool(data.get("expert_mode", True)))
         repeaterbook = data.get("repeaterbook") or {}
         self.repeaterbook_token_edit.setText(str(repeaterbook.get("api_token", "")))
         self.repeaterbook_user_agent_edit.setText(str(repeaterbook.get("user_agent", "")))
@@ -4023,9 +4036,10 @@ class GenerationWorker(QThread):
     output_written = Signal(str)
     finished_generation = Signal(int)  # cpgen.main()'s own exit code
 
-    def __init__(self, output_dir: Path, parent=None):
+    def __init__(self, output_dir: Path, ignore_codeplug_overrides: bool = False, parent=None):
         super().__init__(parent)
         self.output_dir = output_dir
+        self.ignore_codeplug_overrides = ignore_codeplug_overrides
 
     def run(self) -> None:
         import cpgen
@@ -4035,7 +4049,9 @@ class GenerationWorker(QThread):
         original_stdout, original_stderr = sys.stdout, sys.stderr
         sys.stdout, sys.stderr = stream, stream
         try:
-            exit_code = cpgen.main(output_dir=self.output_dir)
+            exit_code = cpgen.main(
+                output_dir=self.output_dir, ignore_codeplug_overrides=self.ignore_codeplug_overrides
+            )
         except Exception as exc:  # noqa: BLE001 - reported in the dialog, not a crash
             stream.write(f"\nFehler: {exc}\n")
             exit_code = 1
@@ -4136,7 +4152,7 @@ class GenerationDialog(QDialog):
     Explorer, without closing this dialog either) plus a plain "Schließen" button next to
     it, or, everywhere else, the output path as text next to an OK button."""
 
-    def __init__(self, output_dir: Path, parent=None):
+    def __init__(self, output_dir: Path, ignore_codeplug_overrides: bool = False, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Codeplugs werden erzeugt…")
         self.resize(1200, 700)
@@ -4185,7 +4201,7 @@ class GenerationDialog(QDialog):
         layout.addWidget(self.text_edit)
         layout.addLayout(bottom)
 
-        self.worker = GenerationWorker(output_dir, self)
+        self.worker = GenerationWorker(output_dir, ignore_codeplug_overrides, self)
         self.worker.output_written.connect(self._append_text)
         self.worker.finished_generation.connect(self._on_finished)
         self.worker.start()
@@ -4712,7 +4728,13 @@ class MainWindow(QMainWindow):
         GenerationDialog) with its output directed to default_output_dir(). cpgen.main()
         itself only ever reads USER_CONFIG_PATH (see config.CpgenConfig.load()), so this
         only actually takes effect when self.current_path is that file - saving still
-        happens either way, just with a warning that generation won't see it."""
+        happens either way, just with a warning that generation won't see it.
+
+        Passes ignore_codeplug_overrides=True when "Expert-Modus" is off: the saved file on
+        disk keeps every per-codeplug override exactly as configured (Expert-Modus never
+        touches what gets written), but this generation run itself builds every codeplug as
+        if only the global defaults existed - "act as if the overrides don't even exist",
+        not "silently delete them"."""
         if self.is_dirty():
             box = QMessageBox(self)
             box.setIcon(QMessageBox.Warning)
@@ -4736,7 +4758,8 @@ class MainWindow(QMainWindow):
             )
 
         output_dir = default_output_dir()
-        dialog = GenerationDialog(output_dir, self)
+        ignore_overrides = not self.general_tab.expert_mode_check.isChecked()
+        dialog = GenerationDialog(output_dir, ignore_overrides, self)
         dialog.exec()
 
     def _open_other(self) -> None:

@@ -22,6 +22,16 @@ max_cache_age_days: 90
 # HTTP request timeout in seconds.
 request_timeout: 30
 
+# config_gui.py's own "Expert-Modus" checkbox (General tab). true (the default, kept for
+# every config saved before this field existed): the GUI shows every codeplug's own
+# override sections (its own zones/contacts/talkgroups/aprs_talkgroups/AnyTone-OpenGD77
+# settings) and codeplug generation actually uses them. false: the GUI hides those sections
+# entirely (any already-configured override underneath stays in this file untouched, it's
+# just not shown), and generation builds every codeplug as if only the global settings
+# below existed - a plain CLI run of this same file honors it too, not just the GUI's own
+# "Codeplugs generieren" button.
+expert_mode: false
+
 # repeaterbook.com now requires an app token (X-RB-App-Token header).
 # Request one via https://www.repeaterbook.com/api/token_request.php
 repeaterbook:
