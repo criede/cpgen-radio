@@ -39,6 +39,34 @@ class CacheAdminError(RuntimeError):
     country with no cache file to invalidate in the first place."""
 
 
+def _require_api_token(
+    source: str,
+    repeaterbook_config: "repeaterbook.RepeaterBookConfig | None",
+    repeatermap_config: "repeatermapde.RepeaterMapConfig | None",
+) -> None:
+    """Raises CacheAdminError for SOURCE_REPEATERBOOK/SOURCE_REPEATERMAP when no api_token
+    is configured. Both invalidate() and refresh() are explicit, user-initiated actions that
+    lead straight to a live refetch (refresh() directly; invalidate() indirectly, via the
+    next normal use) - without a token, repeatermap.de's own API returns no data at all (see
+    RepeaterMap.get_country()) and repeaterbook.com falls back to a stricter keyless rate
+    limit, so there is nothing useful either action would accomplish. Never applies to
+    SOURCE_BRANDMEISTER (radioid.net/BrandMeister need no token to begin with)."""
+    if source == SOURCE_REPEATERBOOK:
+        token = (repeaterbook_config or repeaterbook.RepeaterBookConfig()).api_token
+        if not token:
+            raise CacheAdminError(
+                "Kein API-Token für RepeaterBook konfiguriert - Invalidieren/Aktualisieren "
+                "ist ohne Token nicht möglich."
+            )
+    elif source == SOURCE_REPEATERMAP:
+        token = (repeatermap_config or repeatermapde.RepeaterMapConfig()).api_token
+        if not token:
+            raise CacheAdminError(
+                "Kein API-Token für repeatermap.de konfiguriert - Invalidieren/Aktualisieren "
+                "ist ohne Token nicht möglich."
+            )
+
+
 def cached_countries(
     source: str,
     brandmeister_config: "brandmeister.BrandmeisterConfig | None" = None,
@@ -107,8 +135,12 @@ def invalidate(
 
     Raises CacheAdminError instead of silently doing nothing if any requested country has
     no cache to invalidate - there's nothing useful "invalidating" would do for it, and
-    silently reporting "0 files deleted" back is easy to misread as success.
+    silently reporting "0 files deleted" back is easy to misread as success. Also raises
+    CacheAdminError up front for SOURCE_REPEATERBOOK/SOURCE_REPEATERMAP without a configured
+    api_token - see _require_api_token().
     """
+    _require_api_token(source, repeaterbook_config, repeatermap_config)
+
     if source == SOURCE_REPEATERMAP:
         client = repeatermapde.RepeaterMap(repeatermap_config)
         if not client.is_cached():
@@ -149,8 +181,12 @@ def refresh(
     stand-in) actually refetched. A fetch failure aborts immediately (not swallowed the way
     build_country_repeaters()'s own multi-source merge tolerates one source failing) - this
     is an explicit, user-initiated action, so a real failure should surface directly rather
-    than being silently skipped.
+    than being silently skipped. Also raises CacheAdminError up front for
+    SOURCE_REPEATERBOOK/SOURCE_REPEATERMAP without a configured api_token - see
+    _require_api_token().
     """
+    _require_api_token(source, repeaterbook_config, repeatermap_config)
+
     if source == SOURCE_REPEATERMAP:
         repeatermapde.RepeaterMap(repeatermap_config).get_country("Germany", force_refresh=True)
         return [SOURCE_LABELS[SOURCE_REPEATERMAP]]
