@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from brandmeister import Brandmeister, BrandmeisterConfig
+from manual_channels import ManualChannels, ManualChannelsConfig
 from repeaterbook import RepeaterBook, RepeaterBookConfig, RepeaterBookRateLimitedError
 from repeatermapde import RepeaterMap, RepeaterMapConfig, RepeaterMapError
 
@@ -245,10 +246,11 @@ def build_country_repeaters(
     brandmeister_config: BrandmeisterConfig | None = None,
     repeaterbook_config: RepeaterBookConfig | None = None,
     repeatermap_config: RepeaterMapConfig | None = None,
+    manual_channels_config: ManualChannelsConfig | None = None,
     force_refresh: bool = False,
 ) -> list[Repeater]:
     """Return the unified repeater list for `country`, merging BrandMeister/radioid.net,
-    RepeaterBook and repeatermap.de data.
+    RepeaterBook, repeatermap.de and manual_channels.py data.
 
     Every returned Repeater's `.country` is forced to `country` as passed in here, rather than
     trusting either source's own raw field: radioid.net's is a full name ("Germany") while
@@ -262,7 +264,9 @@ def build_country_repeaters(
     (see repeatermapde.RepeaterMap.get_country() - only ever contributes data for Germany, its
     own API's one documented default region; silently empty for every other country, and for
     no configured api_token, not an error either way) is merged the same tolerant way: a
-    genuine fetch failure (RepeaterMapError) is warned about, not fatal.
+    genuine fetch failure (RepeaterMapError) is warned about, not fatal. manual_channels.py's
+    own entries (see ManualChannels.get_country()) never fail this way - they're already
+    fully specified in the config itself, nothing to fetch or fail.
     """
     digital_records = Brandmeister(brandmeister_config).get_country(country, force_refresh=force_refresh)
     try:
@@ -275,6 +279,7 @@ def build_country_repeaters(
     except RepeaterMapError as exc:
         warnings.warn(f"{exc} Continuing without repeatermap.de data for {country!r}.")
         map_records = []
+    manual_repeaters = ManualChannels(manual_channels_config).get_country(country)
 
     repeaters = [r for r in (_from_radioid(record) for record in digital_records) if r]
     for record in analog_records:
@@ -290,6 +295,16 @@ def build_country_repeaters(
         candidate = _from_repeatermap(record)
         if candidate is None:
             continue
+        existing = _find_match(repeaters, candidate)
+        if existing is not None:
+            _merge_into(existing, candidate)
+        else:
+            repeaters.append(candidate)
+    for candidate in manual_repeaters:
+        # Already a full Repeater (ManualChannelSpec.to_repeater()), not a raw record
+        # needing a _from_X() conversion first - but still worth matching against what's
+        # already here, in case a manual entry is meant to enrich/correct a repeater the
+        # live sources already found (same callsign+frequency) rather than add a new one.
         existing = _find_match(repeaters, candidate)
         if existing is not None:
             _merge_into(existing, candidate)

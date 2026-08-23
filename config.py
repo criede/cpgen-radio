@@ -78,6 +78,10 @@ class CpgenConfig:
     contact_definitions: list[Any] = field(default_factory=list)
     talkgroup_definitions: list[Any] = field(default_factory=list)
     default_talkgroup: Any = None
+    # Raw "manual_channels:" entries - see manual_channels.py, validated lazily by
+    # manual_channels_config() (ManualChannelSpec.from_dict() per entry) rather than here,
+    # same as contact_definitions/talkgroup_definitions above.
+    manual_channel_definitions: list[dict[str, Any]] = field(default_factory=list)
     codeplug_definitions: list[dict[str, Any]] = field(default_factory=list)
 
     @classmethod
@@ -112,6 +116,7 @@ class CpgenConfig:
             contact_definitions=list(data.get("contacts") or []),
             talkgroup_definitions=list(data.get("talkgroups") or []),
             default_talkgroup=data.get("default_talkgroup"),
+            manual_channel_definitions=list(data.get("manual_channels") or []),
             codeplug_definitions=list(data.get("codeplugs") or []),
         )
 
@@ -126,6 +131,11 @@ class CpgenConfig:
             max_cache_age_days=self.max_cache_age_days,
             request_timeout=self.request_timeout,
         )
+
+    def manual_channels_config(self):
+        from manual_channels import ManualChannelsConfig
+
+        return ManualChannelsConfig.from_list(self.manual_channel_definitions)
 
     def repeaterbook_config(self):
         from repeaterbook import RepeaterBookConfig

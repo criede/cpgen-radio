@@ -436,6 +436,7 @@ NETWORK_SUGGESTIONS = sorted(repeaters.NETWORK_MODES)
 # meaningless for those, since they carry no DMR traffic at all to beacon over.
 DMR_NETWORK_SUGGESTIONS = sorted(name for name, mode in repeaters.NETWORK_MODES.items() if mode == "DMR")
 MANUFACTURERS = ["Anytone", "OpenGD77"]
+MANUAL_CHANNEL_MODES = ["FM", "DMR"]
 
 # Conventional APRS SSID meanings (0-15) - shown as an editable combo box's suggestions
 # for aprs_ssid, not a closed set: the field stores just the leading digits (parsed back
@@ -724,7 +725,7 @@ def save_yaml(path: Path, data: dict[str, Any]) -> None:
 KNOWN_TOP_LEVEL_KEYS = {
     "callsign", "contact_email", "cache_dir", "max_cache_age_days", "request_timeout",
     "repeaterbook", "repeatermap", "radioid", "geoapi_world", "anytone", "opengd77", "zones",
-    "contacts", "talkgroups", "aprs_talkgroups", "default_talkgroup", "codeplugs",
+    "contacts", "talkgroups", "aprs_talkgroups", "default_talkgroup", "manual_channels", "codeplugs",
 }
 
 
@@ -1343,11 +1344,13 @@ class RepeaterFetchWorker(QThread):
             brandmeister_config = cpgen_config.brandmeister_config()
             repeaterbook_config = cpgen_config.repeaterbook_config()
             repeatermap_config = cpgen_config.repeatermap_config()
+            manual_channels_config = cpgen_config.manual_channels_config()
             all_repeaters = []
             for country in self.countries:
                 all_repeaters.extend(
                     repeaters_module.build_country_repeaters(
-                        country, brandmeister_config, repeaterbook_config, repeatermap_config
+                        country, brandmeister_config, repeaterbook_config, repeatermap_config,
+                        manual_channels_config,
                     )
                 )
             self.fetched.emit(all_repeaters)
@@ -2035,6 +2038,281 @@ class HotspotZonesEditor(QWidget):
 
 
 # --------------------------------------------------------------------------------------
+# Manual channels ("manual_channels:" - see manual_channels.py) - a flat global list, no
+# per-codeplug override tier (unlike zones/contacts/talkgroups): a manually-defined
+# repeater or simplex frequency joins the same country repeater pool every codeplug draws
+# from, exactly like one fetched live from BrandMeister/RepeaterBook/repeatermap.de.
+# --------------------------------------------------------------------------------------
+
+
+class ManualChannelDialog(QDialog):
+    """One "manual_channels:" entry - every field manual_channels.ManualChannelSpec
+    understands. "Simplex" just keeps tx_frequency mirrored to rx_frequency as the latter
+    changes (both are still plain independent fields once unchecked) - manual_channels.py
+    itself has no separate simplex flag, tx==rx is all "simplex" ever means to it."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Manueller Kanal")
+
+        self.callsign_edit = QLineEdit()
+        self.callsign_edit.setPlaceholderText("z.B. DB0XX oder DB0XX-S")
+        self.country_combo = NoWheelComboBox()
+        self.country_combo.setEditable(True)
+        self.country_combo.addItems(COUNTRY_SUGGESTIONS)
+        self.country_combo.setCurrentText("")
+
+        self.rx_spin = QDoubleSpinBox()
+        self.rx_spin.setRange(0, 10000)
+        self.rx_spin.setDecimals(4)
+        self.rx_spin.setSuffix(" MHz")
+        self.tx_spin = QDoubleSpinBox()
+        self.tx_spin.setRange(0, 10000)
+        self.tx_spin.setDecimals(4)
+        self.tx_spin.setSuffix(" MHz")
+        self.simplex_check = QCheckBox("Simplex (TX = RX)")
+        self.simplex_check.toggled.connect(self._on_simplex_toggled)
+        self.rx_spin.valueChanged.connect(self._sync_simplex_tx)
+
+        self.mode_combo = NoWheelComboBox()
+        self.mode_combo.addItems(MANUAL_CHANNEL_MODES)
+        self.mode_combo.currentTextChanged.connect(self._on_mode_changed)
+        self.network_combo = NoWheelComboBox()
+        self.network_combo.setEditable(True)
+        self.network_combo.addItems(NETWORK_SUGGESTIONS)
+        self.network_combo.setCurrentText("")
+
+        self.color_code_spin = QSpinBox()
+        self.color_code_spin.setRange(0, 15)
+        self.color_code_spin.setSpecialValueText("(keine)")
+
+        self.ctcss_uplink_edit = QLineEdit()
+        self.ctcss_uplink_edit.setPlaceholderText("Hz, z.B. 88.5 - leer = kein CTCSS")
+        self.ctcss_downlink_edit = QLineEdit()
+        self.ctcss_downlink_edit.setPlaceholderText("Hz, z.B. 88.5 - leer = kein CTCSS")
+
+        self.city_edit = QLineEdit()
+        self.state_edit = QLineEdit()
+        self.latitude_edit = QLineEdit()
+        self.latitude_edit.setPlaceholderText("optional, z.B. 49.9500")
+        self.longitude_edit = QLineEdit()
+        self.longitude_edit.setPlaceholderText("optional, z.B. 11.5750")
+        self.notes_edit = QLineEdit()
+
+        form = QFormLayout()
+        form.addRow("Rufzeichen:", self.callsign_edit)
+        form.addRow("Land:", self.country_combo)
+        form.addRow("RX-Frequenz (Radio empfängt):", self.rx_spin)
+        form.addRow(self.simplex_check)
+        form.addRow("TX-Frequenz (Radio sendet):", self.tx_spin)
+        form.addRow("Modus:", self.mode_combo)
+        form.addRow("Netzwerk:", self.network_combo)
+        form.addRow("Farbcode (nur DMR):", self.color_code_spin)
+        form.addRow("CTCSS Uplink (nur FM):", self.ctcss_uplink_edit)
+        form.addRow("CTCSS Downlink (nur FM):", self.ctcss_downlink_edit)
+        form.addRow("Ort:", self.city_edit)
+        form.addRow("Bundesland/Kanton:", self.state_edit)
+        form.addRow("Breitengrad:", self.latitude_edit)
+        form.addRow("Längengrad:", self.longitude_edit)
+        form.addRow("Notizen:", self.notes_edit)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self._on_accept)
+        buttons.rejected.connect(self.reject)
+
+        layout = QVBoxLayout(self)
+        layout.addLayout(form)
+        layout.addWidget(buttons)
+        self.resize(420, 600)
+
+        self._on_mode_changed(self.mode_combo.currentText())
+
+    def _on_simplex_toggled(self, checked: bool) -> None:
+        self.tx_spin.setEnabled(not checked)
+        if checked:
+            self._sync_simplex_tx()
+
+    def _sync_simplex_tx(self) -> None:
+        if self.simplex_check.isChecked():
+            self.tx_spin.setValue(self.rx_spin.value())
+
+    def _on_mode_changed(self, mode: str) -> None:
+        is_dmr = mode == "DMR"
+        self.color_code_spin.setEnabled(is_dmr)
+        self.ctcss_uplink_edit.setEnabled(not is_dmr)
+        self.ctcss_downlink_edit.setEnabled(not is_dmr)
+
+    def _on_accept(self) -> None:
+        if not self.callsign_edit.text().strip():
+            QMessageBox.warning(self, "Fehlt", "Bitte ein Rufzeichen angeben.")
+            return
+        if not self.country_combo.currentText().strip():
+            QMessageBox.warning(self, "Fehlt", "Bitte ein Land angeben.")
+            return
+        for edit, label in (
+            (self.ctcss_uplink_edit, "CTCSS Uplink"),
+            (self.ctcss_downlink_edit, "CTCSS Downlink"),
+            (self.latitude_edit, "Breitengrad"),
+            (self.longitude_edit, "Längengrad"),
+        ):
+            text = edit.text().strip()
+            if text:
+                try:
+                    float(text)
+                except ValueError:
+                    QMessageBox.warning(self, "Ungültiger Wert", f"{label}: {text!r} ist keine Zahl.")
+                    return
+        self.accept()
+
+    def to_dict(self) -> dict[str, Any]:
+        data: dict[str, Any] = {
+            "callsign": self.callsign_edit.text().strip(),
+            "country": self.country_combo.currentText().strip(),
+            "rx_frequency": self.rx_spin.value(),
+            "tx_frequency": self.tx_spin.value(),
+            "mode": self.mode_combo.currentText(),
+        }
+        network = self.network_combo.currentText().strip()
+        if network:
+            data["network"] = network
+        if self.mode_combo.currentText() == "DMR" and self.color_code_spin.value() > 0:
+            data["color_code"] = self.color_code_spin.value()
+        if self.mode_combo.currentText() == "FM":
+            uplink = self.ctcss_uplink_edit.text().strip()
+            if uplink:
+                data["ctcss_uplink"] = float(uplink)
+            downlink = self.ctcss_downlink_edit.text().strip()
+            if downlink:
+                data["ctcss_downlink"] = float(downlink)
+        city = self.city_edit.text().strip()
+        if city:
+            data["city"] = city
+        state = self.state_edit.text().strip()
+        if state:
+            data["state"] = state
+        latitude = self.latitude_edit.text().strip()
+        if latitude:
+            data["latitude"] = float(latitude)
+        longitude = self.longitude_edit.text().strip()
+        if longitude:
+            data["longitude"] = float(longitude)
+        notes = self.notes_edit.text().strip()
+        if notes:
+            data["notes"] = notes
+        return data
+
+    def load(self, entry: dict[str, Any]) -> None:
+        self.callsign_edit.setText(str(entry.get("callsign", "")))
+        self.country_combo.setCurrentText(str(entry.get("country", "")))
+        rx = entry.get("rx_frequency")
+        self.rx_spin.setValue(float(rx) if rx is not None else 0.0)
+        tx = entry.get("tx_frequency")
+        tx_value = float(tx) if tx is not None else self.rx_spin.value()
+        self.simplex_check.setChecked(tx_value == self.rx_spin.value())
+        self.tx_spin.setValue(tx_value)
+        mode = str(entry.get("mode") or "FM").upper()
+        if mode in MANUAL_CHANNEL_MODES:
+            self.mode_combo.setCurrentText(mode)
+        self.network_combo.setCurrentText(str(entry.get("network", "")))
+        color_code = entry.get("color_code")
+        self.color_code_spin.setValue(int(color_code) if color_code is not None else 0)
+        ctcss_uplink = entry.get("ctcss_uplink")
+        self.ctcss_uplink_edit.setText("" if ctcss_uplink is None else str(ctcss_uplink))
+        ctcss_downlink = entry.get("ctcss_downlink")
+        self.ctcss_downlink_edit.setText("" if ctcss_downlink is None else str(ctcss_downlink))
+        self.city_edit.setText(str(entry.get("city", "")))
+        self.state_edit.setText(str(entry.get("state", "")))
+        latitude = entry.get("latitude")
+        self.latitude_edit.setText("" if latitude is None else str(latitude))
+        longitude = entry.get("longitude")
+        self.longitude_edit.setText("" if longitude is None else str(longitude))
+        self.notes_edit.setText(str(entry.get("notes", "")))
+
+
+class ManualChannelsEditor(QWidget):
+    """Global "manual_channels:" list - manually-defined repeaters/simplex frequencies with
+    no entry in any live source at all, merged into the same country repeater pool every
+    codeplug draws from (see manual_channels.py, repeaters.build_country_repeaters())."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._entries: list[dict[str, Any]] = []
+
+        self.table = QTableWidget(0, 6, self)
+        self.table.setHorizontalHeaderLabels(["Rufzeichen", "Land", "RX (MHz)", "TX (MHz)", "Modus", "Netzwerk"])
+        self.table.verticalHeader().setVisible(False)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.doubleClicked.connect(self._edit)
+
+        add_btn = QPushButton("+ Neuer Kanal")
+        edit_btn = QPushButton("Bearbeiten")
+        remove_btn = QPushButton("Entfernen")
+        add_btn.clicked.connect(self._add)
+        edit_btn.clicked.connect(self._edit)
+        remove_btn.clicked.connect(self._remove)
+        buttons = QHBoxLayout()
+        for b in (add_btn, edit_btn, remove_btn):
+            buttons.addWidget(b)
+        buttons.addStretch(1)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(_wrapped_label(
+            "Kanäle ohne Eintrag bei BrandMeister/repeaterbook.com/repeatermap.de (privates "
+            "Relais, Vereins-Simplexfrequenz, noch nicht gelistetes neues Relais, ...) - "
+            "werden der globalen Kanalliste jedes Codeplugs hinzugefügt, wie ein live "
+            "gefundenes Relais."
+        ))
+        layout.addWidget(self.table)
+        layout.addLayout(buttons)
+
+    def _refresh_row(self, row: int) -> None:
+        entry = self._entries[row]
+        self.table.setItem(row, 0, QTableWidgetItem(str(entry.get("callsign", ""))))
+        self.table.setItem(row, 1, QTableWidgetItem(str(entry.get("country", ""))))
+        self.table.setItem(row, 2, QTableWidgetItem(str(entry.get("rx_frequency", ""))))
+        self.table.setItem(row, 3, QTableWidgetItem(str(entry.get("tx_frequency", ""))))
+        self.table.setItem(row, 4, QTableWidgetItem(str(entry.get("mode", ""))))
+        self.table.setItem(row, 5, QTableWidgetItem(str(entry.get("network", ""))))
+
+    def _add(self) -> None:
+        dialog = ManualChannelDialog(self)
+        if dialog.exec() == QDialog.Accepted:
+            self._entries.append(dialog.to_dict())
+            row = self.table.rowCount()
+            self.table.insertRow(row)
+            self._refresh_row(row)
+
+    def _edit(self) -> None:
+        row = self.table.currentRow()
+        if row < 0:
+            return
+        dialog = ManualChannelDialog(self)
+        dialog.load(self._entries[row])
+        if dialog.exec() == QDialog.Accepted:
+            self._entries[row] = dialog.to_dict()
+            self._refresh_row(row)
+
+    def _remove(self) -> None:
+        row = self.table.currentRow()
+        if row >= 0:
+            self.table.removeRow(row)
+            del self._entries[row]
+
+    def values(self) -> list[dict[str, Any]]:
+        return list(self._entries)
+
+    def set_values(self, entries: list[dict[str, Any]]) -> None:
+        self._entries = [dict(e) for e in entries]
+        self.table.setRowCount(0)
+        for row in range(len(self._entries)):
+            self.table.insertRow(row)
+            self._refresh_row(row)
+
+
+# --------------------------------------------------------------------------------------
 # Zones block (used both for the global "zones:" and each codeplug's own override)
 # --------------------------------------------------------------------------------------
 
@@ -2389,6 +2667,7 @@ class CodeplugChannelsWorker(QThread):
             total_repeaters = cpgen_module.build_codeplug_channels(
                 self.codeplug, self.model, self.cpgen_config.repeaterbook_config(),
                 self.cpgen_config.brandmeister_config(), self.cpgen_config.repeatermap_config(),
+                self.cpgen_config.manual_channels_config(),
                 geoapi_world_client, ov_channels, self.label,
             )
             if total_repeaters is None:
@@ -3515,6 +3794,7 @@ class MainWindow(QMainWindow):
         self.zones_tab = ZonesEditor()
         self.contacts_tab = ContactsEditor()
         self.talkgroups_tab = TalkgroupsTab()
+        self.manual_channels_tab = ManualChannelsEditor()
         self.codeplugs_tab = CodeplugsEditor()
         self.codeplugs_tab.full_config_provider = self.collect
         self.talkgroups_tab.aprs_talkgroups_editor.configure(self._all_known_callsigns)
@@ -3534,6 +3814,7 @@ class MainWindow(QMainWindow):
         tabs.addTab(zones_scroll, "Zonen (global)")
         tabs.addTab(self.contacts_tab, "Kontakte (global)")
         tabs.addTab(self.talkgroups_tab, "Talkgroups (global)")
+        tabs.addTab(self.manual_channels_tab, "Manuelle Kanäle")
         tabs.addTab(self.codeplugs_tab, "Codeplugs")
         self.setCentralWidget(tabs)
 
@@ -3748,6 +4029,7 @@ class MainWindow(QMainWindow):
         self.talkgroups_tab.talkgroups_editor.set_values(data.get("talkgroups") or [])
         self.talkgroups_tab.set_default_talkgroup(data.get("default_talkgroup"))
         self.talkgroups_tab.aprs_talkgroups_editor.set_values(_normalize_aprs_talkgroups(data.get("aprs_talkgroups")))
+        self.manual_channels_tab.set_values(data.get("manual_channels") or [])
         self.codeplugs_tab.set_values(data.get("codeplugs") or [])
 
     def collect(self) -> dict[str, Any]:
@@ -3775,6 +4057,9 @@ class MainWindow(QMainWindow):
         aprs_talkgroups = self.talkgroups_tab.aprs_talkgroups_editor.values()
         if aprs_talkgroups:
             data["aprs_talkgroups"] = aprs_talkgroups
+        manual_channels = self.manual_channels_tab.values()
+        if manual_channels:
+            data["manual_channels"] = manual_channels
         codeplugs = self.codeplugs_tab.values()
         if codeplugs:
             data["codeplugs"] = codeplugs

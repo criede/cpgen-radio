@@ -256,6 +256,50 @@ aprs_talkgroups:
   networks:
     BrandMeister: 262999
 
+# Manually-defined channels (see manual_channels.py) - repeaters or simplex frequencies
+# with no entry in BrandMeister/repeaterbook.com/repeatermap.de at all (a private link, a
+# club's own simplex frequency, a not-yet-listed new repeater, ...). A flat global list, no
+# per-codeplug override tier: every entry here joins the same country repeater pool every
+# codeplug draws from, exactly like a repeater fetched live - it goes through the same
+# band/mode/network filtering, zone grouping and geo-zone matching as everything else.
+#
+# Required: "callsign", "country" (must match one of the "countries:" positive-listed under
+# "zones:" for the entry to actually be used), "rx_frequency" (MHz, from the operator's own
+# radio's perspective - what it receives, i.e. the repeater's output).
+# Optional: "tx_frequency" (MHz, what the radio transmits, i.e. the repeater's input;
+# defaults to rx_frequency - a simplex channel simply omits it), "mode" ("FM" analog or
+# "DMR" digital, defaults to "FM"), "network" (e.g. "BrandMeister" - see the "aprs_talkgroups"
+# and "talkgroups" networks above for further examples), "color_code" (DMR only),
+# "ctcss_uplink"/"ctcss_downlink" (Hz, FM only), "city", "state", "latitude", "longitude",
+# "notes".
+manual_channels:
+  # Simplex, analog (FM) - e.g. a club's own 2m calling frequency.
+  - callsign: DB0XX-S
+    country: Germany
+    rx_frequency: 145.500
+    mode: FM
+  # Duplex, analog (FM) - a private/not-yet-listed repeater, with CTCSS on the uplink.
+  - callsign: DB0YY
+    country: Germany
+    rx_frequency: 439.000
+    tx_frequency: 431.400
+    mode: FM
+    ctcss_uplink: 88.5
+  # Simplex, digital (DMR) - e.g. a DMR simplex/hotspot-style calling frequency.
+  - callsign: DB0ZZ-DS
+    country: Germany
+    rx_frequency: 439.9875
+    mode: DMR
+    color_code: 1
+  # Duplex, digital (DMR) - a private/not-yet-listed DMR repeater on BrandMeister.
+  - callsign: DB0WW
+    country: Germany
+    rx_frequency: 438.000
+    tx_frequency: 430.400
+    mode: DMR
+    color_code: 3
+    network: BrandMeister
+
 # One entry per codeplug cpgen.py should build. A codeplug's name is always
 # "<callsign>-<device_id>" (e.g. "DB9CR-HT1") - both are required per entry
 # and are NOT inherited from the top-level "callsign" above, since a codeplug
