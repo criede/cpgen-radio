@@ -140,35 +140,91 @@ def _resolve_dialog_points(raw_points: list[str]) -> list[tuple[float, float]]:
     return resolved
 
 
-def _build_map_html(points: list[tuple[float, float]], mode: str, radius_km: float, provider_name: str) -> str:
-    """A self-contained Leaflet.js HTML page showing `points` as filled circle markers, a
-    real geographic circle of `radius_km` around each one, and the exact coverage area
+# Cycled through for each zone when _build_map_html() renders more than one at once (the
+# main-window "all geo-zones" map) so overlapping zones stay visually distinguishable;
+# irrelevant (always index 0, the same blue as before) for the single-zone case.
+ZONE_COLORS = ["#1e6fff", "#e3342f", "#38a169", "#d69e2e", "#805ad5", "#dd6b20", "#319795", "#d53f8c"]
+
+
+def _render_zone_points_as_strings(raw_points: list[Any]) -> list[str]:
+    """Normalize one geo_zones entry's own "points" list (as GeoZonesEditor.values()/
+    GeoZoneDialog.to_dict() store it - each entry already a [lat, lon] pair or a
+    place-name string) into the flat "lat, lon" / place-name string form
+    _resolve_dialog_points() expects, so both can share one geocoding path instead of a
+    second near-duplicate resolver."""
+    rendered = []
+    for point in raw_points:
+        if isinstance(point, (list, tuple)) and len(point) == 2:
+            rendered.append(f"{point[0]}, {point[1]}")
+        else:
+            rendered.append(str(point))
+    return rendered
+
+
+def _build_map_html(
+    zones: list[dict[str, Any]],
+    provider_name: str,
+    repeater_markers: list[tuple[str, float, float]] | None = None,
+) -> str:
+    """A self-contained Leaflet.js HTML page showing each of `zones` (dicts with "points"
+    [(lat, lon), ...], "mode" and "radius_km") as filled circle markers, a real geographic
+    circle of its radius_km around each point, and the exact coverage area
     codeplug._repeaters_in_geo_zone() would match against (via codeplug._geo_zone_hulls()/
     _xy_to_latlon() - the same hull computation, not a reimplementation) as a dashed
-    outline. Points use L.circleMarker() (a plain vector shape Leaflet draws itself)
-    instead of L.marker()'s default pin icon - that icon is a separate PNG Leaflet tries to
-    locate next to its own CSS file, which doesn't reliably resolve inside a QWebEngineView
-    (no marker ever appeared as a result, even though the underlying image URLs are fine on
-    their own); circleMarker has no such external-image dependency and its size is a plain
-    pixel radius, easy to make prominent. Leaflet itself and the map tiles are loaded live
-    from public CDNs/tile servers - fine for a desktop app with normal internet access."""
+    outline - each zone in its own color (ZONE_COLORS, cycled) so overlapping zones stay
+    distinguishable when several are shown at once. `repeater_markers`
+    ([(callsign, lat, lon), ...], already filtered to whichever zones the caller cares
+    about - this function does no zone matching itself) are drawn as small dots with a
+    permanent callsign label; labels use a greedy candidate-offset placement (tried in JS,
+    once Leaflet has real pixel positions to check against) that picks the first of a few
+    preset offsets whose estimated bounding box doesn't overlap an already-placed label,
+    connecting a thin leader line back to the marker whenever the label had to be moved
+    off its default position - real repeater density can pack markers close enough that
+    labels would otherwise overlap into an unreadable smear. Points use L.circleMarker()
+    (a plain vector shape Leaflet draws itself) instead of L.marker()'s default pin icon -
+    that icon is a separate PNG Leaflet tries to locate next to its own CSS file, which
+    doesn't reliably resolve inside a QWebEngineView (no marker ever appeared as a result,
+    even though the underlying image URLs are fine on their own); circleMarker has no such
+    external-image dependency and its size is a plain pixel radius, easy to make
+    prominent. Leaflet itself and the map tiles are loaded live from public CDNs/tile
+    servers - fine for a desktop app with normal internet access."""
     provider = TILE_PROVIDERS.get(provider_name, TILE_PROVIDERS["OpenStreetMap"])
+    repeater_markers = repeater_markers or []
 
-    hulls_latlon: list[list[tuple[float, float]]] = []
-    if len(points) >= 1 and radius_km > 0:
-        spec = GeoZoneSpec(name="", mode=mode, radius_km=radius_km, points=points)
-        hulls_xy, origin_lat, origin_lon = _geo_zone_hulls(spec)
-        hulls_latlon = [[_xy_to_latlon(x, y, origin_lat, origin_lon) for x, y in hull] for hull in hulls_xy]
+    zone_payloads = []
+    bounds_points: list[tuple[float, float]] = []
+    for index, zone in enumerate(zones):
+        points = zone["points"]
+        radius_km = zone.get("radius_km") or 0
+        hulls_latlon: list[list[tuple[float, float]]] = []
+        if len(points) >= 1 and radius_km > 0:
+            spec = GeoZoneSpec(name="", mode=zone.get("mode", "area"), radius_km=radius_km, points=points)
+            hulls_xy, origin_lat, origin_lon = _geo_zone_hulls(spec)
+            hulls_latlon = [[_xy_to_latlon(x, y, origin_lat, origin_lon) for x, y in hull] for hull in hulls_xy]
+        zone_payloads.append({
+            "name": zone.get("name", ""),
+            "points": [[lat, lon] for lat, lon in points],
+            "radiusMeters": radius_km * 1000,
+            "hulls": [[[lat, lon] for lat, lon in hull] for hull in hulls_latlon],
+            "color": ZONE_COLORS[index % len(ZONE_COLORS)],
+        })
+        bounds_points.extend(points)
 
-    center = points[0] if points else (51.1657, 10.4515)  # fallback: roughly the center of Germany
-    zoom = 6 if points else 5
+    center = bounds_points[0] if bounds_points else (51.1657, 10.4515)  # fallback: roughly the center of Germany
+    zoom = 6 if bounds_points else 5
 
     return f"""<!DOCTYPE html>
 <html><head>
 <meta charset="utf-8">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<style>html, body, #map {{ height: 100%; margin: 0; }}</style>
+<style>
+  html, body, #map {{ height: 100%; margin: 0; }}
+  .cpgen-repeater-label {{
+    background: rgba(255, 255, 255, 0.85); border: 1px solid #888; border-radius: 3px;
+    padding: 1px 4px; font-size: 11px; font-weight: 600; color: #222;
+  }}
+</style>
 </head><body>
 <div id="map"></div>
 <script>
@@ -179,29 +235,89 @@ def _build_map_html(points: list[tuple[float, float]], mode: str, radius_km: flo
     maxZoom: 19
   }}).addTo(map);
   var bounds = [];
-  var markers = {json.dumps([[lat, lon] for lat, lon in points])};
-  var radiusMeters = {radius_km * 1000};
-  markers.forEach(function(p, i) {{
-    L.circleMarker(p, {{
-      radius: 10, color: '#ffffff', weight: 2, fillColor: '#1e6fff', fillOpacity: 1
-    }}).addTo(map).bindTooltip('Punkt ' + (i + 1));
-    if (radiusMeters > 0) {{
-      L.circle(p, {{
-        radius: radiusMeters, color: '#1e6fff', weight: 2, fillColor: '#1e6fff', fillOpacity: 0.12
-      }}).addTo(map);
+
+  var zones = {json.dumps(zone_payloads)};
+  zones.forEach(function(zone) {{
+    zone.points.forEach(function(p, i) {{
+      L.circleMarker(p, {{
+        radius: 10, color: '#ffffff', weight: 2, fillColor: zone.color, fillOpacity: 1
+      }}).addTo(map).bindTooltip((zone.name || 'Punkt') + ' ' + (i + 1));
+      if (zone.radiusMeters > 0) {{
+        L.circle(p, {{
+          radius: zone.radiusMeters, color: zone.color, weight: 2, fillColor: zone.color, fillOpacity: 0.12
+        }}).addTo(map);
+      }}
+      bounds.push(p);
+    }});
+    if (zone.points.length >= 2) {{
+      L.polyline(zone.points, {{color: zone.color, weight: 3, dashArray: '4 6'}}).addTo(map);
     }}
-    bounds.push(p);
+    zone.hulls.forEach(function(h) {{
+      L.polygon(h, {{color: zone.color, weight: 3, dashArray: '8 5', fillColor: zone.color, fillOpacity: 0.1}}).addTo(map);
+      h.forEach(function(p) {{ bounds.push(p); }});
+    }});
   }});
-  if (markers.length >= 2) {{
-    L.polyline(markers, {{color: '#1e6fff', weight: 3, dashArray: '4 6'}}).addTo(map);
+
+  var repeaters = {json.dumps([[callsign, lat, lon] for callsign, lat, lon in repeater_markers])};
+  var repeaterEntries = [];
+  repeaters.forEach(function(r) {{
+    var marker = L.circleMarker([r[1], r[2]], {{
+      radius: 5, color: '#222222', weight: 1, fillColor: '#ffb400', fillOpacity: 1
+    }}).addTo(map);
+    repeaterEntries.push({{marker: marker, text: r[0]}});
+    bounds.push([r[1], r[2]]);
+  }});
+
+  // Greedy label placement: for each repeater marker, try a handful of preset offsets (in
+  // screen pixels, so this has to run after Leaflet actually knows where things are on
+  // screen - see the whenReady()/fitBounds() ordering below) until one's estimated
+  // bounding box doesn't overlap an already-placed label; if none of them are free, just
+  // use the last candidate and accept the overlap rather than looping forever. A leader
+  // line is only drawn when the chosen offset moved the label meaningfully off the
+  // marker's default spot.
+  function placeRepeaterLabels(entries) {{
+    var placedRects = [];
+    var candidateOffsets = [
+      [12, 0], [12, -14], [12, 14], [-12, -14], [-12, 14], [-12, 0],
+      [12, -28], [12, 28], [-12, -28], [-12, 28]
+    ];
+    entries.forEach(function(entry) {{
+      var base = map.latLngToLayerPoint(entry.marker.getLatLng());
+      var textWidth = Math.max(28, entry.text.length * 6.5);
+      var textHeight = 16;
+      var chosen = candidateOffsets[0];
+      for (var i = 0; i < candidateOffsets.length; i++) {{
+        var offset = candidateOffsets[i];
+        var left = base.x + offset[0];
+        var top = base.y + offset[1] - textHeight / 2;
+        var rect = {{left: left, top: top, right: left + textWidth, bottom: top + textHeight}};
+        var overlaps = placedRects.some(function(placed) {{
+          return !(rect.right < placed.left || rect.left > placed.right ||
+                    rect.bottom < placed.top || rect.top > placed.bottom);
+        }});
+        chosen = offset;
+        if (!overlaps) {{ placedRects.push(rect); break; }}
+        if (i === candidateOffsets.length - 1) {{ placedRects.push(rect); }}
+      }}
+      entry.marker.bindTooltip(entry.text, {{
+        permanent: true, direction: (chosen[0] >= 0 ? 'right' : 'left'),
+        offset: L.point(chosen[0], chosen[1]), className: 'cpgen-repeater-label'
+      }});
+      if (Math.abs(chosen[1]) > 1 || Math.abs(chosen[0]) > 14) {{
+        var labelPoint = L.point(base.x + chosen[0] + (chosen[0] >= 0 ? 2 : -2), base.y + chosen[1]);
+        var labelLatLng = map.layerPointToLatLng(labelPoint);
+        L.polyline([entry.marker.getLatLng(), labelLatLng], {{
+          color: '#888888', weight: 1, dashArray: '2 3'
+        }}).addTo(map);
+      }}
+    }});
   }}
-  var hulls = {json.dumps([[[lat, lon] for lat, lon in hull] for hull in hulls_latlon])};
-  hulls.forEach(function(h) {{
-    L.polygon(h, {{color: '#e3342f', weight: 3, dashArray: '8 5', fillColor: '#e3342f', fillOpacity: 0.1}}).addTo(map);
-    h.forEach(function(p) {{ bounds.push(p); }});
-  }});
+
   if (bounds.length > 0) {{
     map.fitBounds(bounds, {{padding: [30, 30]}});
+  }}
+  if (repeaterEntries.length > 0) {{
+    map.whenReady(function() {{ setTimeout(function() {{ placeRepeaterLabels(repeaterEntries); }}, 0); }});
   }}
 </script>
 </body></html>"""
@@ -705,14 +821,52 @@ class TalkgroupsEditor(QWidget):
 # --------------------------------------------------------------------------------------
 
 
+class RepeaterFetchWorker(QThread):
+    """Fetches every repeater for `countries` (repeaters.build_country_repeaters() - the
+    exact same source cpgen.py's own generator reads) on a background thread, since a cold
+    cache means several live BrandMeister/RepeaterBook lookups that would otherwise freeze
+    the GUI. Shared by GeoZoneDialog (a single zone's own map) and GeoZonesMapWindow (every
+    configured geo-zone at once) - both only need the raw repeater list, then do their own
+    (fast, local) codeplug._repeaters_in_geo_zone() filtering once this returns."""
+
+    fetched = Signal(list)
+    failed = Signal(str)
+
+    def __init__(self, countries: list[str], parent=None):
+        super().__init__(parent)
+        self.countries = countries
+
+    def run(self) -> None:
+        try:
+            import config as config_module
+            import repeaters as repeaters_module
+
+            cpgen_config = config_module.CpgenConfig.load()
+            brandmeister_config = cpgen_config.brandmeister_config()
+            repeaterbook_config = cpgen_config.repeaterbook_config()
+            all_repeaters = []
+            for country in self.countries:
+                all_repeaters.extend(
+                    repeaters_module.build_country_repeaters(country, brandmeister_config, repeaterbook_config)
+                )
+            self.fetched.emit(all_repeaters)
+        except Exception as exc:  # noqa: BLE001 - surfaced to the user, not swallowed
+            self.failed.emit(str(exc))
+
+
 class GeoZoneDialog(QDialog):
     """One geo_zones entry: name, mode (area/waypoints), radius_km, points (place-name
     strings or "lat, lon" pairs - order matters for "waypoints" mode, since each
     consecutive pair of points becomes one leg of the route), scan_list, roaming_zone,
-    read_static_talkgroups."""
+    read_static_talkgroups. `countries_provider` (from the parent ZonesEditor's own
+    "Länder"-Positivliste - this dialog has no country list of its own) enables the "Relais
+    laden und anzeigen" button on the map panel; without one, that button is hidden."""
 
-    def __init__(self, parent=None):
+    def __init__(self, countries_provider=None, parent=None):
         super().__init__(parent)
+        self._countries_provider = countries_provider
+        self._matched_repeaters: list[tuple[str, float, float]] = []
+        self._fetch_worker: RepeaterFetchWorker | None = None
         self.setWindowTitle("Geo-Zone")
         self.name_edit = QLineEdit()
         self.mode_combo = QComboBox()
@@ -795,6 +949,15 @@ class GeoZoneDialog(QDialog):
         )
         refresh_btn.clicked.connect(self._refresh_map)
         top.addWidget(refresh_btn)
+        if self._countries_provider is not None:
+            self.load_repeaters_btn = QPushButton("🛰️ Relais laden und anzeigen")
+            self.load_repeaters_btn.setToolTip(
+                "Lädt live alle Relais der konfigurierten Länder (kann - je nach Cache - "
+                "einige Sekunden dauern) und zeigt die, die innerhalb dieser Zone liegen, "
+                "mit Rufzeichen an."
+            )
+            self.load_repeaters_btn.clicked.connect(self._load_repeaters)
+            top.addWidget(self.load_repeaters_btn)
         top.addStretch(1)
         layout.addLayout(top)
 
@@ -813,12 +976,55 @@ class GeoZoneDialog(QDialog):
         self.points_editor.changed.connect(self._refresh_map)
         return panel
 
+    def _current_zone_payload(self) -> dict[str, Any]:
+        return {
+            "name": self.name_edit.text().strip() or "Zone",
+            "mode": self.mode_combo.currentText(),
+            "radius_km": self.radius_spin.value(),
+            "points": _resolve_dialog_points(self.points_editor.values()),
+        }
+
     def _refresh_map(self) -> None:
         if self.map_view is None:
             return
-        points = _resolve_dialog_points(self.points_editor.values())
-        html = _build_map_html(points, self.mode_combo.currentText(), self.radius_spin.value(), self.map_provider_combo.currentText())
+        html = _build_map_html([self._current_zone_payload()], self.map_provider_combo.currentText(), self._matched_repeaters)
         self.map_view.setHtml(html, baseUrl=QUrl("https://cpgen.local/"))
+
+    def _load_repeaters(self) -> None:
+        countries = self._countries_provider() if self._countries_provider else []
+        if not countries:
+            QMessageBox.information(
+                self, "Keine Länder",
+                "Für die Relais-Suche werden Länder benötigt - bitte zuerst in der "
+                "Länder-Positivliste mindestens ein Land aktivieren.",
+            )
+            return
+        self.load_repeaters_btn.setEnabled(False)
+        self.load_repeaters_btn.setText("Lade Relais…")
+        self._fetch_worker = RepeaterFetchWorker(countries, self)
+        self._fetch_worker.fetched.connect(self._on_repeaters_fetched)
+        self._fetch_worker.failed.connect(self._on_repeaters_failed)
+        self._fetch_worker.start()
+
+    def _on_repeaters_fetched(self, all_repeaters: list) -> None:
+        import codeplug as codeplug_module
+
+        zone = self._current_zone_payload()
+        matched: list[tuple[str, float, float]] = []
+        if zone["points"] and zone["radius_km"]:
+            spec = GeoZoneSpec(name="", mode=zone["mode"], radius_km=zone["radius_km"], points=zone["points"])
+            for repeater in codeplug_module._repeaters_in_geo_zone(all_repeaters, spec):
+                if repeater.latitude is not None and repeater.longitude is not None:
+                    matched.append((repeater.callsign, repeater.latitude, repeater.longitude))
+        self._matched_repeaters = matched
+        self.load_repeaters_btn.setEnabled(True)
+        self.load_repeaters_btn.setText(f"🛰️ Relais laden und anzeigen ({len(matched)} gefunden)")
+        self._refresh_map()
+
+    def _on_repeaters_failed(self, message: str) -> None:
+        self.load_repeaters_btn.setEnabled(True)
+        self.load_repeaters_btn.setText("🛰️ Relais laden und anzeigen")
+        QMessageBox.warning(self, "Fehler beim Laden der Relais", message)
 
     def _on_accept(self) -> None:
         if not self.name_edit.text().strip():
@@ -870,11 +1076,27 @@ class GeoZoneDialog(QDialog):
 
 
 class GeoZonesEditor(QWidget):
-    """List of geo_zones entries, each edited via GeoZoneDialog."""
+    """List of geo_zones entries, each edited via GeoZoneDialog. `countries_provider` (from
+    the parent ZonesEditor's own "Länder"-Positivliste) is threaded through to every
+    GeoZoneDialog this opens, and powers the "Karte aller Geo-Zonen" overview window's own
+    live repeater lookup."""
 
-    def __init__(self, parent=None):
+    def __init__(self, countries_provider=None, parent=None):
         super().__init__(parent)
+        self._countries_provider = countries_provider
         self._entries: list[dict[str, Any]] = []
+        self._map_window: "GeoZonesMapWindow | None" = None
+
+        map_btn = QPushButton("🗺️ Karte aller Geo-Zonen")
+        map_btn.setToolTip(
+            "Öffnet alle Geo-Zonen dieses Blocks auf einer Karte (in einem eigenen "
+            "Fenster) - Punkte, Radien, abgedeckte Fläche, und optional live geladene "
+            "Relais mit Rufzeichen."
+        )
+        map_btn.clicked.connect(self.show_map_window)
+        map_row = QHBoxLayout()
+        map_row.addWidget(map_btn)
+        map_row.addStretch(1)
 
         self.table = QTableWidget(0, 4, self)
         self.table.setHorizontalHeaderLabels(["Name", "Modus", "Radius (km)", "Punkte"])
@@ -902,6 +1124,7 @@ class GeoZonesEditor(QWidget):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        layout.addLayout(map_row)
         layout.addWidget(self.table)
         layout.addLayout(buttons)
 
@@ -913,7 +1136,7 @@ class GeoZonesEditor(QWidget):
         self.table.setItem(row, 3, QTableWidgetItem(str(len(entry.get("points") or []))))
 
     def _add(self) -> None:
-        dialog = GeoZoneDialog(self)
+        dialog = GeoZoneDialog(countries_provider=self._countries_provider, parent=self)
         if dialog.exec() == QDialog.Accepted:
             self._entries.append(dialog.to_dict())
             row = self.table.rowCount()
@@ -924,11 +1147,21 @@ class GeoZonesEditor(QWidget):
         row = self.table.currentRow()
         if row < 0:
             return
-        dialog = GeoZoneDialog(self)
+        dialog = GeoZoneDialog(countries_provider=self._countries_provider, parent=self)
         dialog.load(self._entries[row])
         if dialog.exec() == QDialog.Accepted:
             self._entries[row] = dialog.to_dict()
             self._refresh_row(row)
+
+    def show_map_window(self) -> None:
+        if self._map_window is None:
+            self._map_window = GeoZonesMapWindow(
+                zones_provider=self.values, countries_provider=self._countries_provider, parent=self
+            )
+        self._map_window.refresh_from_source()
+        self._map_window.show()
+        self._map_window.raise_()
+        self._map_window.activateWindow()
 
     def _remove(self) -> None:
         row = self.table.currentRow()
@@ -945,6 +1178,135 @@ class GeoZonesEditor(QWidget):
         for row in range(len(self._entries)):
             self.table.insertRow(row)
             self._refresh_row(row)
+
+
+class GeoZonesMapWindow(QDialog):
+    """A separate, non-modal, resizable window showing every geo-zone `zones_provider()`
+    currently returns at once on one map (points, per-point radius circles, coverage hull,
+    each zone in its own color) plus, once "Relais laden und anzeigen" is clicked, every
+    matching repeater with a decluttered callsign label. Opened from the "Karte aller
+    Geo-Zonen" button at the top of GeoZonesEditor and from the main window's Tools menu -
+    a separate window rather than embedding it inline, so it can stay open (and be resized
+    or maximized independently) while the zones list underneath keeps being edited."""
+
+    def __init__(self, zones_provider, countries_provider=None, parent=None):
+        super().__init__(parent)
+        self._zones_provider = zones_provider
+        self._countries_provider = countries_provider
+        self._current_zones: list[dict[str, Any]] = []
+        self._matched_repeaters: list[tuple[str, float, float]] = []
+        self._fetch_worker: RepeaterFetchWorker | None = None
+
+        self.setWindowTitle("Geo-Zonen - Kartenübersicht")
+        self.setWindowFlags(self.windowFlags() | Qt.WindowMaximizeButtonHint | Qt.WindowMinimizeButtonHint)
+        self.resize(1200, 850)
+
+        layout = QVBoxLayout(self)
+
+        top = QHBoxLayout()
+        top.addWidget(QLabel("Karte:"))
+        self.provider_combo = QComboBox()
+        self.provider_combo.addItems(list(TILE_PROVIDERS))
+        self.provider_combo.currentTextChanged.connect(self._render_map)
+        top.addWidget(self.provider_combo)
+        refresh_btn = QPushButton("🔄 Zonen + Karte aktualisieren")
+        refresh_btn.setToolTip("Liest die Geo-Zonen-Liste erneut ein (z.B. nach dem Bearbeiten einer Zone) und zeichnet die Karte neu.")
+        refresh_btn.clicked.connect(self.refresh_from_source)
+        top.addWidget(refresh_btn)
+        if self._countries_provider is not None:
+            self.load_repeaters_btn = QPushButton("🛰️ Relais laden und anzeigen")
+            self.load_repeaters_btn.setToolTip(
+                "Lädt live alle Relais der konfigurierten Länder (kann - je nach Cache - "
+                "einige Sekunden dauern) und zeigt die, die innerhalb irgendeiner der "
+                "Zonen liegen, mit Rufzeichen an."
+            )
+            self.load_repeaters_btn.clicked.connect(self._load_repeaters)
+            top.addWidget(self.load_repeaters_btn)
+        top.addStretch(1)
+        layout.addLayout(top)
+
+        if QWebEngineView is not None:
+            self.map_view = QWebEngineView()
+            layout.addWidget(self.map_view)
+        else:
+            self.map_view = None
+            layout.addWidget(QLabel(
+                "Kartenvorschau nicht verfügbar - PySide6-Addons (QtWebEngineWidgets) ist "
+                "nicht installiert."
+            ))
+
+        close_btn = QPushButton("Schließen")
+        close_btn.clicked.connect(self.close)
+        close_row = QHBoxLayout()
+        close_row.addStretch(1)
+        close_row.addWidget(close_btn)
+        layout.addLayout(close_row)
+
+    def refresh_from_source(self) -> None:
+        """Re-reads zones_provider() (geocoding any place-name points - cached, so only
+        genuinely new points cost a live lookup) and redraws. Called on open and by the
+        refresh button; deliberately does NOT re-run the repeater match automatically -
+        that's a live API round-trip per country, only worth paying again on request."""
+        resolved_zones = []
+        for entry in self._zones_provider():
+            points = _resolve_dialog_points(_render_zone_points_as_strings(entry.get("points") or []))
+            resolved_zones.append({
+                "name": str(entry.get("name", "")),
+                "mode": str(entry.get("mode", "area")),
+                "radius_km": float(entry.get("radius_km", 0) or 0),
+                "points": points,
+            })
+        self._current_zones = resolved_zones
+        self._render_map()
+
+    def _render_map(self) -> None:
+        if self.map_view is None:
+            return
+        html = _build_map_html(self._current_zones, self.provider_combo.currentText(), self._matched_repeaters)
+        self.map_view.setHtml(html, baseUrl=QUrl("https://cpgen.local/"))
+
+    def _load_repeaters(self) -> None:
+        countries = self._countries_provider() if self._countries_provider else []
+        if not countries:
+            QMessageBox.information(
+                self, "Keine Länder",
+                "Für die Relais-Suche werden Länder benötigt - bitte zuerst in der "
+                "Länder-Positivliste mindestens ein Land aktivieren.",
+            )
+            return
+        self.load_repeaters_btn.setEnabled(False)
+        self.load_repeaters_btn.setText("Lade Relais…")
+        self._fetch_worker = RepeaterFetchWorker(countries, self)
+        self._fetch_worker.fetched.connect(self._on_repeaters_fetched)
+        self._fetch_worker.failed.connect(self._on_repeaters_failed)
+        self._fetch_worker.start()
+
+    def _on_repeaters_fetched(self, all_repeaters: list) -> None:
+        import codeplug as codeplug_module
+
+        seen: set[tuple[str, float, float]] = set()
+        matched: list[tuple[str, float, float]] = []
+        for zone in self._current_zones:
+            if not zone["points"] or not zone["radius_km"]:
+                continue
+            spec = GeoZoneSpec(name="", mode=zone["mode"], radius_km=zone["radius_km"], points=zone["points"])
+            for repeater in codeplug_module._repeaters_in_geo_zone(all_repeaters, spec):
+                if repeater.latitude is None or repeater.longitude is None:
+                    continue
+                key = (repeater.callsign, repeater.latitude, repeater.longitude)
+                if key in seen:
+                    continue
+                seen.add(key)
+                matched.append((repeater.callsign, repeater.latitude, repeater.longitude))
+        self._matched_repeaters = matched
+        self.load_repeaters_btn.setEnabled(True)
+        self.load_repeaters_btn.setText(f"🛰️ Relais laden und anzeigen ({len(matched)} gefunden)")
+        self._render_map()
+
+    def _on_repeaters_failed(self, message: str) -> None:
+        self.load_repeaters_btn.setEnabled(True)
+        self.load_repeaters_btn.setText("🛰️ Relais laden und anzeigen")
+        QMessageBox.warning(self, "Fehler beim Laden der Relais", message)
 
 
 class HotspotZoneDialog(QDialog):
@@ -1081,7 +1443,7 @@ class ZonesEditor(QWidget):
         self.freenet_check = QCheckBox("Freenet")
         self.lpd_check = QCheckBox("LPD433")
 
-        self.geo_zones_editor = GeoZonesEditor()
+        self.geo_zones_editor = GeoZonesEditor(countries_provider=lambda: self.countries_editor.values())
         self.hotspot_zones_editor = HotspotZonesEditor()
 
         countries_box = QGroupBox(
@@ -1948,7 +2310,16 @@ class MainWindow(QMainWindow):
         tabs = QTabWidget()
         tabs.addTab(self.general_tab, "Allgemein")
         tabs.addTab(self.device_defaults_tab, "Geräte-Standardwerte")
-        tabs.addTab(self.zones_tab, "Zonen (global)")
+        # ZonesEditor is a plain QWidget stacking several group boxes (Länder, Filter,
+        # Aufteilung, Lizenzfreie Zonen, Geo-Zonen mit einer mindestens 320px hohen
+        # Tabelle, Hotspot-Zonen) - their combined preferred height regularly exceeds the
+        # window, and with no scroll wrapper here the tab simply clipped everything below
+        # that point with no way to reach it. The per-codeplug zones override doesn't need
+        # this fix - it already scrolls, since CodeplugWidget itself is a QScrollArea.
+        zones_scroll = QScrollArea()
+        zones_scroll.setWidgetResizable(True)
+        zones_scroll.setWidget(self.zones_tab)
+        tabs.addTab(zones_scroll, "Zonen (global)")
         tabs.addTab(self.contacts_tab, "Kontakte (global)")
         tabs.addTab(self.talkgroups_tab, "Talkgroups (global)")
         tabs.addTab(self.codeplugs_tab, "Codeplugs")
@@ -1993,6 +2364,9 @@ class MainWindow(QMainWindow):
         tools_menu = self.menuBar().addMenu("&Tools")
         generate_menu_action = tools_menu.addAction("▶ &Codeplugs generieren")
         generate_menu_action.triggered.connect(self._generate_codeplugs)
+
+        geo_zones_map_action = tools_menu.addAction("🗺️ Alle Geo-Zonen (global) auf Karte anzeigen")
+        geo_zones_map_action.triggered.connect(self.zones_tab.geo_zones_editor.show_map_window)
 
     def _build_toolbar(self) -> None:
         toolbar = QToolBar("Aktionen", self)
