@@ -439,36 +439,59 @@ def _distance_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return math.hypot(dx, dy)
 
 
+def _centroid(channels: list[GeneratedChannel]) -> tuple[float, float] | None:
+    """The average latitude/longitude of `channels`' members with known coordinates, or None
+    if none have any (e.g. a license-free/CALL-APRS zone, built from fixed frequencies with
+    no real location)."""
+    known_coordinates = [
+        (c.repeater.latitude, c.repeater.longitude)
+        for c in channels
+        if c.repeater.latitude is not None and c.repeater.longitude is not None
+    ]
+    if not known_coordinates:
+        return None
+    return (
+        sum(lat for lat, _ in known_coordinates) / len(known_coordinates),
+        sum(lon for _, lon in known_coordinates) / len(known_coordinates),
+    )
+
+
+def _distance_from_centroid(channel: GeneratedChannel, center: tuple[float, float]) -> float:
+    if channel.repeater.latitude is None or channel.repeater.longitude is None:
+        return float("inf")
+    return _distance_km(center[0], center[1], channel.repeater.latitude, channel.repeater.longitude)
+
+
 def _trim_scan_list_to_capacity(
     members: list[GeneratedChannel], max_channels: int
 ) -> list[GeneratedChannel]:
     """Trim `members` down to `max_channels`, dropping whichever are farthest from the
-    list's own centroid (the average latitude/longitude of its members with known
-    coordinates) first - used for the AT-D868UV/AT-D878UV family's own ScanList.CSV
-    capacity limit (AnytoneModel.max_scan_list_channels), smaller than their normal zone
-    capacity. Keeps the surviving members in their original relative order, not distance
-    order. A member with no coordinates at all (shouldn't happen - see
-    codeplug._repeaters_in_geo_zone(), which already requires one to ever reach a scan
-    list) is treated as infinitely far, i.e. dropped first."""
+    list's own centroid (_centroid()) first - used for the AT-D868UV/AT-D878UV/AT-D890UV
+    family's own ScanList.CSV capacity limit (AnytoneModel.max_scan_list_channels), smaller
+    than their normal zone capacity. Keeps the surviving members in their original relative
+    order, not distance order. A member with no coordinates (e.g. a CALL-APRS zone's calling
+    channel, added to every geo-zone regardless of geography - see
+    codeplug._build_geo_zones()) is treated as infinitely far, i.e. dropped first."""
     if len(members) <= max_channels:
         return members
-    known_coordinates = [
-        (c.repeater.latitude, c.repeater.longitude)
-        for c in members
-        if c.repeater.latitude is not None and c.repeater.longitude is not None
-    ]
-    if not known_coordinates:
+    center = _centroid(members)
+    if center is None:
         return members[:max_channels]
-    center_lat = sum(lat for lat, _ in known_coordinates) / len(known_coordinates)
-    center_lon = sum(lon for _, lon in known_coordinates) / len(known_coordinates)
 
-    def distance(channel: GeneratedChannel) -> float:
-        if channel.repeater.latitude is None or channel.repeater.longitude is None:
-            return float("inf")
-        return _distance_km(center_lat, center_lon, channel.repeater.latitude, channel.repeater.longitude)
-
-    keep_ids = {id(channel) for channel in sorted(members, key=distance)[:max_channels]}
+    keep_ids = {
+        id(channel) for channel in sorted(members, key=lambda c: _distance_from_centroid(c, center))[:max_channels]
+    }
     return [channel for channel in members if id(channel) in keep_ids]
+
+
+def _nearest_to_centroid(channels: list[GeneratedChannel]) -> GeneratedChannel:
+    """The zone member closest to _centroid() - used as the zone's default A/B VFO channel
+    (see build_zone_rows()). Falls back to the first member if none have coordinates (e.g. a
+    license-free/CALL-APRS/country zone with no geographic members at all)."""
+    center = _centroid(channels)
+    if center is None:
+        return channels[0]
+    return min(channels, key=lambda c: _distance_from_centroid(c, center))
 
 
 def build_roaming_channel_rows(codeplug: Codeplug) -> list[dict[str, str]]:
@@ -856,18 +879,19 @@ def _roaming_zones_to_csv(rows: list[dict[str, str]]) -> str:
 
 
 def build_zone_rows(zones: list[GeneratedZone], model: AnytoneModel) -> list[dict[str, str]]:
-    """Build DMRZone.CSV rows from codeplug.zones (see Codeplug.generate_zones); the first
-    member of each zone becomes its default "A"/"B" VFO channel, matching how the
-    community generators this format is drawn from (see the module docstring) do it."""
+    """Build DMRZone.CSV rows from codeplug.zones (see Codeplug.generate_zones); the member
+    closest to the zone's own geographic centroid (_nearest_to_centroid()) becomes its
+    default "A"/"B" VFO channel - falling back to the first member for a zone with no
+    geographic members at all (e.g. license-free/CALL-APRS/country zones)."""
     rows = []
     for index, zone in enumerate(zones, start=1):
-        first = zone.channels[0]
+        default_channel = _nearest_to_centroid(zone.channels)
         row = {
             "No.": str(index),
             "Zone Name": zone.name,
             "Zone Channel Member": "|".join(channel.name for channel in zone.channels),
-            "A Channel": first.name,
-            "B Channel": first.name,
+            "A Channel": default_channel.name,
+            "B Channel": default_channel.name,
         }
         if model.zone_frequency_columns:
             row["Zone Channel Member RX Frequency"] = "|".join(
@@ -876,10 +900,10 @@ def build_zone_rows(zones: list[GeneratedZone], model: AnytoneModel) -> list[dic
             row["Zone Channel Member TX Frequency"] = "|".join(
                 f"{channel.repeater.tx_frequency:.5f}" for channel in zone.channels
             )
-            row["A Channel RX Frequency"] = f"{first.repeater.rx_frequency:.5f}"
-            row["A Channel TX Frequency"] = f"{first.repeater.tx_frequency:.5f}"
-            row["B Channel RX Frequency"] = f"{first.repeater.rx_frequency:.5f}"
-            row["B Channel TX Frequency"] = f"{first.repeater.tx_frequency:.5f}"
+            row["A Channel RX Frequency"] = f"{default_channel.repeater.rx_frequency:.5f}"
+            row["A Channel TX Frequency"] = f"{default_channel.repeater.tx_frequency:.5f}"
+            row["B Channel RX Frequency"] = f"{default_channel.repeater.rx_frequency:.5f}"
+            row["B Channel TX Frequency"] = f"{default_channel.repeater.tx_frequency:.5f}"
             row["Zone Hide "] = "0"
         rows.append(row)
     return rows

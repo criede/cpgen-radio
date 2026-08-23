@@ -40,13 +40,24 @@ license-free channel plan (Marine VHF/PMR446/Freenet/LPD433 - see license_free.p
 than from `repeaters` at all - see _build_license_free_zones(). Every channel in these
 zones is transmit-prohibited in the generated CSV.
 
+One more fixed zone (marker ".") always holds the IARU Region 1 2m/70cm FM calling
+frequencies (25kHz-wide) and the established German 2m/70cm APRS gateway frequencies
+(12.5kHz) - see _CALL_FREQUENCIES/_APRS_FREQUENCIES/_build_call_aprs_zone(). Unlike
+marine/pmr/freenet/lpd, these are genuine amateur-radio frequencies (not
+transmit-prohibited) and are subject to the normal model.bands filter. The two calling
+channels (not the APRS ones) are also added to every geo_zones entry, regardless of
+whether any repeater actually matched it geographically - see _build_geo_zones().
+
 codeplug.channels is sorted alphabetically by name, and so is each zone's own channels
-list (independently - a zone's member order has no bearing on codeplug.channels' own).
+list - except that within a geo-zone, any OV channel (see ov_channels below) and the two
+calling-frequency channels are moved to the end of that zone's list instead of being
+sorted in among the rest, so they consistently appear after a geo-zone's "real" repeater
+channels (see generate_zones()'s own tail_channel_ids handling).
 codeplug.zones lists every geo-zone (name prefixed "+"), then every hotspot zone (name
-prefixed "*"), then every license-free listen zone (name prefixed "_"), then every
-country/prefix zone (name prefixed "#") - each group alphabetical among itself - see
-GEO_ZONE_NAME_MARKER/HOTSPOT_ZONE_NAME_MARKER/LICENSE_FREE_ZONE_NAME_MARKER/
-COUNTRY_ZONE_NAME_MARKER.
+prefixed "*"), then every license-free listen zone (name prefixed "_"), then the
+CALL/APRS zone (name prefixed "."), then every country/prefix zone (name prefixed "#") -
+each group alphabetical among itself - see GEO_ZONE_NAME_MARKER/HOTSPOT_ZONE_NAME_MARKER/
+LICENSE_FREE_ZONE_NAME_MARKER/CALL_APRS_ZONE_NAME_MARKER/COUNTRY_ZONE_NAME_MARKER.
 """
 
 from __future__ import annotations
@@ -80,6 +91,10 @@ COUNTRY_ZONE_NAME_MARKER = "#"  # prefix marking an auto-generated country/prefi
 # than a new character, since only "+"/"*" are confirmed from a real export and "#" is this
 # project's own unverified-but-consistent addition; "_" is already in DEFAULT_NAME_CHARS.
 LICENSE_FREE_ZONE_NAME_MARKER = "_"
+# Prefix marking the fixed CALL/APRS zone (see _build_call_aprs_zone) - "." for the same
+# reason "_" was chosen for LICENSE_FREE_ZONE_NAME_MARKER: unconfirmed against a real
+# export, but already in DEFAULT_NAME_CHARS and not yet used as a marker.
+CALL_APRS_ZONE_NAME_MARKER = "."
 
 _CALLSIGN_PREFIX_RE = re.compile(r"^[A-Z]+[0-9]+[A-Z]?")
 _BAND_UNIT_RE = re.compile(r"(cm|m)$")
@@ -314,6 +329,13 @@ class Codeplug:
         each one has a real latitude/longitude (its Ortsverband's geocoded city), so it
         automatically joins any geo_zones entry its city falls within, exactly like a normal
         repeater would - see _build_ov_channels().
+
+        Always (not behind any flag): a fixed CALL/APRS zone holding the IARU Region 1
+        2m/70cm FM calling frequencies and the established German 2m/70cm APRS gateway
+        frequencies (see _CALL_FREQUENCIES/_APRS_FREQUENCIES/_build_call_aprs_zone()) - real
+        amateur-radio frequencies, so subject to model.bands like ov_channels, and never
+        part of any country/prefix zone. The two calling channels are additionally added to
+        every geo_zones entry, regardless of what matched geographically.
         """
         name_builder = _channel_name_builder(self.manufacturer)
         if name_builder is None:
@@ -340,15 +362,23 @@ class Codeplug:
         ov_channel_ids = {id(channel) for channel in ov_channel_list}
         channels.extend(ov_channel_list)
 
+        call_channels = _build_call_aprs_channels(_CALL_FREQUENCIES, model)
+        aprs_channels = _build_call_aprs_channels(_APRS_FREQUENCIES, model)
+        call_aprs_zone = _build_call_aprs_zone(call_channels, aprs_channels, model)
+        call_aprs_channel_ids = {id(channel) for channel in call_channels + aprs_channels}
+        channels.extend(call_channels)
+        channels.extend(aprs_channels)
+
         channels.sort(key=lambda c: c.name)
         _dedupe_channel_names(channels, model)
 
-        geo_zone_list = _build_geo_zones(channels, geo_zones or [], model)
+        geo_zone_list = _build_geo_zones(channels, geo_zones or [], model, call_channels)
         geo_zone_list.sort(key=lambda z: z.name)
         hotspot_zone_list = _build_hotspot_zones(channels, hotspot_zones or [], model)
         hotspot_zone_list.sort(key=lambda z: z.name)
         license_free_zone_list.sort(key=lambda z: z.name)
-        excluded_from_country_zones = license_free_channel_ids | ov_channel_ids
+        call_aprs_zone_list = [call_aprs_zone] if call_aprs_zone else []
+        excluded_from_country_zones = license_free_channel_ids | ov_channel_ids | call_aprs_channel_ids
         country_channels = [
             channel
             for channel in channels
@@ -358,11 +388,19 @@ class Codeplug:
             country_channels, split_zones_by, model, max_channels_per_zone, min_channels_to_split or 0
         )
         country_zone_list.sort(key=lambda z: z.name)
-        # Geo-zones, then hotspot zones, then license-free listen zones, then the
-        # auto-generated country/prefix zones - each group alphabetical within itself.
-        zones = geo_zone_list + hotspot_zone_list + license_free_zone_list + country_zone_list
+        # Geo-zones, then hotspot zones, then license-free listen zones, then the CALL/APRS
+        # zone, then the auto-generated country/prefix zones - each group alphabetical
+        # within itself.
+        zones = geo_zone_list + hotspot_zone_list + license_free_zone_list + call_aprs_zone_list + country_zone_list
+        # Within each zone, sort alphabetically as usual, except that an OV channel or
+        # calling-frequency channel (only ever present in a geo-zone - see
+        # _build_geo_zones()) is moved to the end instead, so a geo-zone's "real" repeater
+        # channels always come first.
+        tail_channel_ids = ov_channel_ids | {id(channel) for channel in call_channels}
         for zone in zones:
-            zone.channels.sort(key=lambda c: c.name)
+            head = sorted((c for c in zone.channels if id(c) not in tail_channel_ids), key=lambda c: c.name)
+            tail = sorted((c for c in zone.channels if id(c) in tail_channel_ids), key=lambda c: c.name)
+            zone.channels = head + tail
         _dedupe_zone_names(zones, model)
         _check_limits(model, channels, zones)
 
@@ -803,7 +841,10 @@ def _repeaters_in_geo_zone(repeaters: list[Repeater], spec: GeoZoneSpec) -> list
 
 
 def _build_geo_zones(
-    channels: list[GeneratedChannel], geo_zone_entries: list[dict[str, Any]], model
+    channels: list[GeneratedChannel],
+    geo_zone_entries: list[dict[str, Any]],
+    model,
+    call_channels: list[GeneratedChannel],
 ) -> list[GeneratedZone]:
     if not geo_zone_entries:
         return []
@@ -820,6 +861,9 @@ def _build_geo_zones(
         if not zone_channels:
             warnings.warn(f"Geo-zone {spec.name!r} matched no repeaters.")
             continue
+        # Every geo-zone also gets the two FM calling channels (not the APRS ones),
+        # regardless of what actually matched geographically - see the module docstring.
+        zone_channels = zone_channels + call_channels
         name = sanitize_channel_name(
             GEO_ZONE_NAME_MARKER + spec.name, model.channel_name_allowed_chars, model.channel_name_max_length
         )
@@ -954,6 +998,59 @@ def _build_license_free_zones(marine: bool, pmr: bool, freenet: bool, lpd: bool,
         )
         zones.append(GeneratedZone(name=zone_name, channels=channels))
     return zones
+
+
+# (label, band, frequency MHz, wide_band) - the IARU Region 1 VHF/UHF band plan's FM calling
+# frequencies (145.500 MHz on 2m, 433.500 MHz on 70cm - see
+# https://www.iaru-r1.org/wp-content/uploads/2021/03/UHF-Bandplan.pdf and its VHF
+# counterpart), conventionally run 25kHz-wide like the OV channels above (wide_band=True).
+_CALL_FREQUENCIES = [
+    ("CALL 2M", "2m", 145.500, True),
+    ("CALL 70CM", "70cm", 433.500, True),
+]
+# (label, band, frequency MHz, wide_band) - established APRS gateway/digipeater
+# frequencies: 144.800 MHz on 2m (this project's own existing
+# anytone.APRS_FALLBACK_FREQUENCY_MHZ, not imported here to avoid a circular import - just
+# duplicated as a literal); 432.500 MHz on 70cm is the frequency German 70cm APRS
+# digipeaters/gateways (DB0INS, DB0ASE, DB0SBN, DM0HRO, DL4ALI) actually use. Both stay at
+# the project's normal 12.5kHz default (wide_band=False), unlike the calling channels above.
+_APRS_FREQUENCIES = [
+    ("APRS 2M", "2m", 144.800, False),
+    ("APRS 70CM", "70cm", 432.500, False),
+]
+
+
+def _build_call_aprs_channels(plan: list[tuple[str, str, float, bool]], model) -> list[GeneratedChannel]:
+    """One simplex GeneratedChannel per (label, band, frequency, wide_band) entry in `plan`
+    (_CALL_FREQUENCIES or _APRS_FREQUENCIES) - like _build_ov_channels(), subject to the
+    normal model.bands filter (these are genuine amateur-radio frequencies, unlike the
+    license-free plans, which deliberately bypass it)."""
+    device_bands = set(getattr(model, "bands", ())) or None
+    channels = []
+    for label, band, frequency, wide_band in plan:
+        if device_bands and band not in device_bands:
+            continue
+        repeater = Repeater(
+            callsign=label, rx_frequency=frequency, tx_frequency=frequency, band=band, modes={"FM"}
+        )
+        name = sanitize_channel_name(label, model.channel_name_allowed_chars, model.channel_name_max_length)
+        channels.append(GeneratedChannel(name=name, repeater=repeater, mode="FM", wide_band=wide_band))
+    return channels
+
+
+def _build_call_aprs_zone(
+    call_channels: list[GeneratedChannel], aprs_channels: list[GeneratedChannel], model
+) -> GeneratedZone | None:
+    """The fixed CALL/APRS zone - both calling channels plus both APRS channels (whichever
+    of the four survived model.bands filtering in _build_call_aprs_channels()), or None if
+    the device's bands ruled out every one of them."""
+    zone_channels = call_channels + aprs_channels
+    if not zone_channels:
+        return None
+    name = sanitize_channel_name(
+        CALL_APRS_ZONE_NAME_MARKER + "CALL APRS", model.channel_name_allowed_chars, model.channel_name_max_length
+    )
+    return GeneratedZone(name=name, channels=zone_channels)
 
 
 def _build_ov_channels(ov_channels: list[ov_frequenzen.OvChannelSpec], model) -> list[GeneratedChannel]:
