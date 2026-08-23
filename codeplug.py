@@ -801,6 +801,16 @@ def _local_xy(lat: float, lon: float, origin_lat: float, origin_lon: float) -> t
     return x, y
 
 
+def _xy_to_latlon(x: float, y: float, origin_lat: float, origin_lon: float) -> tuple[float, float]:
+    """Inverse of _local_xy() - turns a local-xy km-offset from `origin` back into
+    (latitude, longitude). Not used by matching itself (that stays in local-xy throughout),
+    only by config_gui.py's geo-zone map preview, to render _geo_zone_hulls()' own
+    local-xy polygons on a real map."""
+    lat = origin_lat + y / _KM_PER_DEGREE_LAT
+    lon = origin_lon + x / (_KM_PER_DEGREE_LAT * math.cos(math.radians(origin_lat)))
+    return lat, lon
+
+
 def _circle_xy(lat: float, lon: float, radius_km: float, origin_lat: float, origin_lon: float) -> list[tuple[float, float]]:
     """Local-xy boundary points approximating the circle of `radius_km` around (lat, lon)."""
     cx, cy = _local_xy(lat, lon, origin_lat, origin_lon)
@@ -846,7 +856,12 @@ def _point_in_polygon(point: tuple[float, float], polygon: list[tuple[float, flo
     return inside
 
 
-def _repeaters_in_geo_zone(repeaters: list[Repeater], spec: GeoZoneSpec) -> list[Repeater]:
+def _geo_zone_hulls(spec: GeoZoneSpec) -> tuple[list[list[tuple[float, float]]], float, float]:
+    """The local-xy convex hull(s) a geo-zone matches repeaters against, plus the (origin_lat,
+    origin_lon) they're offset from - factored out of _repeaters_in_geo_zone() so
+    config_gui.py's geo-zone map preview can render the exact same coverage area the
+    generator itself uses (via _xy_to_latlon()), rather than reimplementing the "area" vs
+    "waypoints" hull logic a second time and risking it drifting out of sync."""
     origin_lat = sum(lat for lat, _ in spec.points) / len(spec.points)
     origin_lon = sum(lon for _, lon in spec.points) / len(spec.points)
 
@@ -863,7 +878,11 @@ def _repeaters_in_geo_zone(repeaters: list[Repeater], spec: GeoZoneSpec) -> list
             boundary = _circle_xy(lat1, lon1, spec.radius_km, origin_lat, origin_lon)
             boundary += _circle_xy(lat2, lon2, spec.radius_km, origin_lat, origin_lon)
             hulls.append(_convex_hull(boundary))
+    return hulls, origin_lat, origin_lon
 
+
+def _repeaters_in_geo_zone(repeaters: list[Repeater], spec: GeoZoneSpec) -> list[Repeater]:
+    hulls, origin_lat, origin_lon = _geo_zone_hulls(spec)
     matched = []
     for repeater in repeaters:
         if repeater.latitude is None or repeater.longitude is None:

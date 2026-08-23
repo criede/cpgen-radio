@@ -22,6 +22,7 @@ Run directly: `python config_gui.py`.
 from __future__ import annotations
 
 import csv
+import json
 import os
 import platform
 import shutil
@@ -30,7 +31,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from PySide6.QtCore import QObject, Qt, QThread, Signal
+from PySide6.QtCore import QObject, Qt, QThread, QUrl, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -55,6 +56,7 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSizePolicy,
     QSpinBox,
+    QSplitter,
     QTableWidget,
     QTableWidgetItem,
     QTabWidget,
@@ -63,10 +65,131 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+try:
+    from PySide6.QtWebEngineWidgets import QWebEngineView
+except ImportError:  # pragma: no cover - PySide6-Addons not installed
+    QWebEngineView = None
+
 import repeaters
+from codeplug import GeoZoneSpec, _geo_zone_hulls, _xy_to_latlon
 from config import CONFIG_FILENAME, USER_CONFIG_PATH
 
 EXAMPLE_CONFIG_PATH = Path(__file__).parent / "cpgen-config.yaml.example"
+
+# Free XYZ tile providers needing no API key/token - all verified reachable directly.
+# (name -> (URL template, attribution text, subdomain letters for "{s}" - empty if the
+# provider doesn't use one)).
+TILE_PROVIDERS: dict[str, dict[str, Any]] = {
+    "OpenStreetMap": {
+        "url": "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+        "attribution": "© OpenStreetMap contributors",
+        "subdomains": ["a", "b", "c"],
+    },
+    "OpenTopoMap": {
+        "url": "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
+        "attribution": "© OpenStreetMap contributors, SRTM | © OpenTopoMap (CC-BY-SA)",
+        "subdomains": ["a", "b", "c"],
+    },
+    "CartoDB Positron": {
+        "url": "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png",
+        "attribution": "© OpenStreetMap contributors © CARTO",
+        "subdomains": ["a", "b", "c", "d"],
+    },
+    "Esri Satellit": {
+        "url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        "attribution": "Esri, Maxar, Earthstar Geographics, and the GIS User Community",
+        "subdomains": [],
+    },
+}
+
+_geoapi_world_client_instance = None
+
+
+def _geoapi_world_client():
+    """Lazy, process-wide GeoApiWorld client (same config/cache as cpgen.py's own geocoding)
+    - built once on first use rather than per-dialog, since geoapi_world.GeoApiWorld already
+    caches results to disk itself."""
+    global _geoapi_world_client_instance
+    if _geoapi_world_client_instance is None:
+        import config as config_module
+        import geoapi_world
+
+        _geoapi_world_client_instance = geoapi_world.GeoApiWorld(config_module.CpgenConfig.load().geoapi_world_config())
+    return _geoapi_world_client_instance
+
+
+def _resolve_dialog_points(raw_points: list[str]) -> list[tuple[float, float]]:
+    """Parse GeoZoneDialog's own points_editor values (each either "lat, lon" or a place
+    name) into real (lat, lon) pairs for the map preview, geocoding place names via
+    geoapi.world - same client/cache _geoapi_world_client() and cpgen.py's own
+    _resolve_geo_zones() use. A name that fails to geocode is silently skipped (the map
+    just won't show that point, rather than blocking the preview over one bad entry)."""
+    resolved = []
+    for raw in raw_points:
+        parts = [p.strip() for p in raw.split(",")]
+        if len(parts) == 2:
+            try:
+                resolved.append((float(parts[0]), float(parts[1])))
+                continue
+            except ValueError:
+                pass
+        coordinates = _geoapi_world_client().geocode(raw)
+        if coordinates:
+            resolved.append(coordinates)
+    return resolved
+
+
+def _build_map_html(points: list[tuple[float, float]], mode: str, radius_km: float, provider_name: str) -> str:
+    """A self-contained Leaflet.js HTML page showing `points` as markers and the exact
+    coverage area codeplug._repeaters_in_geo_zone() would match against (via
+    codeplug._geo_zone_hulls()/_xy_to_latlon() - the same hull computation, not a
+    reimplementation) as a red outline. Leaflet itself and the map tiles are loaded live
+    from public CDNs/tile servers - fine for a desktop app with normal internet access."""
+    provider = TILE_PROVIDERS.get(provider_name, TILE_PROVIDERS["OpenStreetMap"])
+
+    hulls_latlon: list[list[tuple[float, float]]] = []
+    if len(points) >= 1 and radius_km > 0:
+        spec = GeoZoneSpec(name="", mode=mode, radius_km=radius_km, points=points)
+        hulls_xy, origin_lat, origin_lon = _geo_zone_hulls(spec)
+        hulls_latlon = [[_xy_to_latlon(x, y, origin_lat, origin_lon) for x, y in hull] for hull in hulls_xy]
+
+    center = points[0] if points else (51.1657, 10.4515)  # fallback: roughly the center of Germany
+    zoom = 6 if points else 5
+
+    return f"""<!DOCTYPE html>
+<html><head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>html, body, #map {{ height: 100%; margin: 0; }}</style>
+</head><body>
+<div id="map"></div>
+<script>
+  var map = L.map('map').setView({json.dumps(list(center))}, {zoom});
+  L.tileLayer({json.dumps(provider["url"])}, {{
+    attribution: {json.dumps(provider["attribution"])},
+    subdomains: {json.dumps(provider["subdomains"])},
+    maxZoom: 19
+  }}).addTo(map);
+  var bounds = [];
+  var markers = {json.dumps([[lat, lon] for lat, lon in points])};
+  markers.forEach(function(p) {{
+    L.marker(p).addTo(map);
+    bounds.push(p);
+  }});
+  if (markers.length >= 2) {{
+    L.polyline(markers, {{color: 'blue', weight: 2, dashArray: '4 6'}}).addTo(map);
+  }}
+  var hulls = {json.dumps([[[lat, lon] for lat, lon in hull] for hull in hulls_latlon])};
+  hulls.forEach(function(h) {{
+    L.polygon(h, {{color: 'red', weight: 2, fillOpacity: 0.15}}).addTo(map);
+    h.forEach(function(p) {{ bounds.push(p); }});
+  }});
+  if (bounds.length > 0) {{
+    map.fitBounds(bounds, {{padding: [20, 20]}});
+  }}
+</script>
+</body></html>"""
 
 COUNTRY_SUGGESTIONS = sorted(repeaters.COUNTRY_INFO)
 BAND_SUGGESTIONS = [label for _low, _high, label in repeaters.BANDS]
@@ -590,12 +713,72 @@ class GeoZoneDialog(QDialog):
         buttons.accepted.connect(self._on_accept)
         buttons.rejected.connect(self.reject)
 
+        left = QWidget()
+        left_layout = QVBoxLayout(left)
+        left_layout.setContentsMargins(0, 0, 0, 0)
+        left_layout.addLayout(form)
+        left_layout.addWidget(QLabel("Punkte (Reihenfolge zählt bei \"waypoints\"):"))
+        left_layout.addWidget(self.points_editor)
+        left_layout.addWidget(buttons)
+
+        splitter = QSplitter(Qt.Horizontal)
+        splitter.addWidget(left)
+        splitter.addWidget(self._build_map_panel())
+        splitter.setStretchFactor(0, 2)
+        splitter.setStretchFactor(1, 3)
+
         layout = QVBoxLayout(self)
-        layout.addLayout(form)
-        layout.addWidget(QLabel("Punkte (Reihenfolge zählt bei \"waypoints\"):"))
-        layout.addWidget(self.points_editor)
-        layout.addWidget(buttons)
-        self.resize(640, 520)
+        layout.addWidget(splitter)
+        self.resize(1400, 800)
+        self._refresh_map()
+
+    def _build_map_panel(self) -> QWidget:
+        """The right-hand side of the dialog: a tile-provider picker, a manual refresh
+        button (points/mode/radius edits don't auto-refresh - StringListEditor has no
+        "changed" signal to hook, and reloading the WebEngine view on every keystroke would
+        be wasteful anyway), and the map itself (or, if PySide6's WebEngine addon isn't
+        installed, an explanatory label instead of crashing the whole editor over one
+        missing optional piece)."""
+        panel = QWidget()
+        layout = QVBoxLayout(panel)
+        layout.setContentsMargins(0, 0, 0, 0)
+
+        top = QHBoxLayout()
+        top.addWidget(QLabel("Karte:"))
+        self.map_provider_combo = QComboBox()
+        self.map_provider_combo.addItems(list(TILE_PROVIDERS))
+        self.map_provider_combo.currentTextChanged.connect(self._refresh_map)
+        top.addWidget(self.map_provider_combo)
+        refresh_btn = QPushButton("🔄 Karte aktualisieren")
+        refresh_btn.setToolTip(
+            "Punkte-Änderungen (hinzufügen/bearbeiten/entfernen) aktualisieren die Karte "
+            "nicht von selbst - hier klicken, um sie neu zu laden."
+        )
+        refresh_btn.clicked.connect(self._refresh_map)
+        top.addWidget(refresh_btn)
+        top.addStretch(1)
+        layout.addLayout(top)
+
+        if QWebEngineView is not None:
+            self.map_view = QWebEngineView()
+            layout.addWidget(self.map_view)
+        else:
+            self.map_view = None
+            layout.addWidget(QLabel(
+                "Kartenvorschau nicht verfügbar - PySide6-Addons (QtWebEngineWidgets) ist "
+                "nicht installiert."
+            ))
+
+        self.mode_combo.currentTextChanged.connect(self._refresh_map)
+        self.radius_spin.valueChanged.connect(self._refresh_map)
+        return panel
+
+    def _refresh_map(self) -> None:
+        if self.map_view is None:
+            return
+        points = _resolve_dialog_points(self.points_editor.values())
+        html = _build_map_html(points, self.mode_combo.currentText(), self.radius_spin.value(), self.map_provider_combo.currentText())
+        self.map_view.setHtml(html, baseUrl=QUrl("https://cpgen.local/"))
 
     def _on_accept(self) -> None:
         if not self.name_edit.text().strip():
@@ -1250,7 +1433,7 @@ class CodeplugsEditor(QWidget):
         self.tabs.setTabsClosable(True)
         self.tabs.tabCloseRequested.connect(self._remove_tab)
 
-        add_btn = QPushButton("+ Neues Codeplug")
+        add_btn = QPushButton("+ Neuer Codeplug")
         add_btn.clicked.connect(lambda: self._add_tab({}))
 
         layout = QVBoxLayout(self)
