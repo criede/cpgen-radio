@@ -128,6 +128,7 @@ class StringListEditor(QWidget):
 
         self.table = QTableWidget(0, 1, self)
         self.table.horizontalHeader().setVisible(False)
+        self.table.horizontalHeader().setStretchLastSection(True)
         self.table.verticalHeader().setVisible(False)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
@@ -478,7 +479,7 @@ class GeoZoneDialog(QDialog):
         layout.addWidget(QLabel("Punkte (Reihenfolge zählt bei \"waypoints\"):"))
         layout.addWidget(self.points_editor)
         layout.addWidget(buttons)
-        self.resize(480, 480)
+        self.resize(640, 520)
 
     def _on_accept(self) -> None:
         if not self.name_edit.text().strip():
