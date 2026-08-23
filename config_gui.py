@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from PySide6.QtCore import QObject, QSize, Qt, QThread, QUrl, Signal
+from PySide6.QtCore import QEventLoop, QObject, QSize, Qt, QThread, QUrl, Signal
 from PySide6.QtGui import QFontMetrics, QIcon, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -1087,8 +1087,10 @@ class KeyValueEditor(QWidget):
             if not choices:
                 QMessageBox.information(
                     self, "Keine Auswahl verfügbar",
-                    f"Keine (weiteren) {self._key_label} verfügbar. Zuerst über "
-                    '"🛰️ Kanäle berechnen" die tatsächlichen Kanäle ermitteln.',
+                    f"Keine (weiteren) {self._key_label} verfügbar - die tatsächlichen Kanäle "
+                    "wurden gerade automatisch berechnet, aber keiner passt (z.B. weil noch "
+                    "keine Länder konfiguriert sind, oder schon jedes gefundene Rufzeichen "
+                    "hier eingetragen ist).",
                 )
                 return
             key, ok = QInputDialog.getItem(self, "Hinzufügen", self._key_label, choices, 0, editable=False)
@@ -1139,8 +1141,9 @@ class AprsTalkgroupsEditor(QWidget):
         layout.addWidget(_wrapped_label(
             "Talkgroup je Relais - überschreibt die Netzwerk-Einstellung, wenn genau "
             "dieses Relais als APRS-Kanal für sein Netzwerk verwendet wird. Auswahl nur "
-            "aus den tatsächlich generierten Kanälen (siehe \"🛰️ Kanäle berechnen\" unten "
-            "bzw. im Codeplug-Editor), keine Freitexteingabe. "
+            "aus den tatsächlich generierten Kanälen (werden beim Hinzufügen bei Bedarf "
+            "automatisch berechnet - kann je nach Cache einen Moment dauern), keine "
+            "Freitexteingabe. "
             f'"{KeyValueEditor.NONE_VALUE_TEXT}" deaktiviert digitales APRS für dieses '
             "Relais, auch wenn das Netzwerk selbst eine Talkgroup konfiguriert hat."
         ))
@@ -2881,6 +2884,37 @@ class CodeplugChannelsMapPanel(QWidget):
         currently-relevant callsigns instead of free text."""
         return sorted({name.split("-", 1)[0] for name, _lat, _lon in self._channels if name})
 
+    def ensure_built(self) -> list[str]:
+        """known_callsigns(), running "🛰️ Kanäle berechnen" first (blocking - via a nested
+        QEventLoop, so the UI stays responsive/repainting - not a plain function call, since
+        the actual computation runs on CodeplugChannelsWorker's own background thread) if it
+        hasn't been run yet. Used by AprsTalkgroupsEditor's own repeater picker so the user
+        is never told to go click a button elsewhere first - it's simply computed on demand,
+        right when a choice list needs it. A no-op (besides the immediate return) once
+        _channels is already populated, so re-opening the picker doesn't re-fetch every time."""
+        if self._channels:
+            return self.known_callsigns()
+        if self._config_provider is None or self._match_provider is None:
+            return []
+        try:
+            cpgen_config, model, codeplug, label = _resolve_codeplug_for_map(
+                self._config_provider(), self._match_provider()
+            )
+        except ValueError:
+            return []
+        self.build_btn.setEnabled(False)
+        self.build_btn.setText("Berechne…")
+        worker = CodeplugChannelsWorker(cpgen_config, model, codeplug, label, self)
+        self._worker = worker
+        loop = QEventLoop()
+        worker.finished_build.connect(self._on_built)
+        worker.failed.connect(self._on_failed)
+        worker.finished_build.connect(lambda *_args: loop.quit())
+        worker.failed.connect(lambda *_args: loop.quit())
+        worker.start()
+        loop.exec()
+        return self.known_callsigns()
+
     def _render_map(self) -> None:
         if self.map_view is None:
             return
@@ -3058,7 +3092,7 @@ class CodeplugWidget(QScrollArea):
         # self.channels_map_panel doesn't exist yet at this point in __init__ - fine, the
         # lambda only actually looks it up once "+ Hinzufügen" is clicked, by which time
         # __init__ has long since finished.
-        self.aprs_talkgroups_override.inner.configure(lambda: self.channels_map_panel.known_callsigns())
+        self.aprs_talkgroups_override.inner.configure(lambda: self.channels_map_panel.ensure_built())
         self.dmr_id_edit = QLineEdit()
         self.dmr_id_edit.setPlaceholderText("leer = kleinste registrierte ID des Rufzeichens")
 
@@ -3893,15 +3927,17 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Ordner öffnen fehlgeschlagen", str(exc))
 
     def _all_known_callsigns(self) -> list[str]:
-        """Union of every codeplug tab's own last-computed channel list (see
-        CodeplugChannelsMapPanel.known_callsigns()) - the global "Talkgroups (global)"
-        tab's own AprsTalkgroupsEditor has no single codeplug to draw from, so it offers
-        whatever's known across all of them instead. Empty until at least one codeplug's
-        own "🛰️ Kanäle berechnen" has actually run."""
+        """Union of every codeplug tab's own channel list (see
+        CodeplugChannelsMapPanel.ensure_built()) - the global "Talkgroups (global)" tab's
+        own AprsTalkgroupsEditor has no single codeplug to draw from, so it offers whatever's
+        known across all of them instead. Computes on demand (blocking, one codeplug tab at
+        a time) for any tab that hasn't had "🛰️ Kanäle berechnen" run yet, rather than just
+        returning whatever's already there - so this is never empty just because nobody
+        happened to visit a codeplug tab and click that button first."""
         callsigns: set[str] = set()
         for index in range(self.codeplugs_tab.tabs.count()):
             widget = self.codeplugs_tab.tabs.widget(index)
-            callsigns.update(widget.channels_map_panel.known_callsigns())
+            callsigns.update(widget.channels_map_panel.ensure_built())
         return sorted(callsigns)
 
     def _build_toolbar(self) -> None:
