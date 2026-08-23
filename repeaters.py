@@ -332,9 +332,10 @@ CHANNEL_COMPARISON_FREQUENCY_TOLERANCE_MHZ = 0.5
 @dataclass
 class ChannelConflict:
     """One specific disagreement within a ChannelComparison group. `severity`: "critical"
-    (wrong frequency - would put a real channel on the wrong dial position, "sehr schlecht"),
-    "medium" (wrong but not frequency - color code, TX/input frequency), or "low" (a
-    harmless, easily-corrected quirk - callsign spelling/suffix, city name)."""
+    (RX/TX frequency or color code - would put a real channel on the wrong dial position or
+    DMR color code, "sehr schlecht"), "medium" (currently unused - kept as the fallback for
+    any COMPARABLE_FIELD_SEVERITY-less field a future comparable field might add), or "low"
+    (a harmless, easily-corrected quirk - callsign spelling/suffix, city name)."""
 
     field: str
     severity: str
@@ -565,7 +566,7 @@ def _compare_group(
     tx_values = {source: repeater.tx_frequency for source, repeater in group.items()}
     if max(tx_values.values()) - min(tx_values.values()) > FREQUENCY_MATCH_TOLERANCE_MHZ:
         detail = ", ".join(f"{source}: {value:.4f} MHz" for source, value in sorted(tx_values.items()))
-        conflicts.append(ChannelConflict("tx_frequency", "medium", f"Unterschiedliche TX-Frequenz - {detail}"))
+        conflicts.append(ChannelConflict("tx_frequency", "critical", f"Unterschiedliche TX-Frequenz - {detail}"))
 
     color_codes = {source: repeater.color_code for source, repeater in group.items() if repeater.color_code is not None}
     if len(set(color_codes.values())) > 1:
