@@ -2459,17 +2459,21 @@ class CodeplugChannelsMapPanel(QWidget):
 
 
 class AprsSymbolPickerDialog(QDialog):
-    """Lets the user pick an APRS symbol by description instead of needing to already know
-    its two-character table+code by heart - a searchable list of all 188 entries (94
-    primary "/" + 94 alternate "\\", see APRS_PRIMARY_SYMBOLS/APRS_ALTERNATE_SYMBOLS),
-    each shown as "/X - Description" or "\\X - Description". Construct with the currently
-    configured table/code to pre-select it; after exec() == Accepted, selected_table_and_code()
-    returns (table_char, code_char)."""
+    """Lets the user pick an APRS symbol visually instead of needing to already know its
+    two-character table+code by heart - a searchable icon grid of all 188 entries (94
+    primary "/" + 94 alternate "\\", see APRS_PRIMARY_SYMBOLS/APRS_ALTERNATE_SYMBOLS).
+    Only the icon is shown (QListView.IconMode, no item text) - each entry's description
+    (searched against even though not displayed) is a tooltip instead, so the grid stays
+    dense rather than turning into a single narrow text column. Flow/wrap/Adjust reflows
+    the grid live as the dialog is resized, fitting as many columns as the current width
+    allows, the same pattern MultiColumnStringListEditor already uses for the (text-only)
+    countries list. Construct with the currently configured table/code to pre-select it;
+    after exec() == Accepted, selected_table_and_code() returns (table_char, code_char)."""
 
     def __init__(self, current_table: str = "", current_code: str = "", parent=None):
         super().__init__(parent)
         self.setWindowTitle("APRS-Symbol auswählen")
-        self.resize(560, 640)
+        self.resize(640, 640)
         self.setWindowFlags(self.windowFlags() | Qt.WindowMaximizeButtonHint | Qt.WindowMinimizeButtonHint)
 
         self._entries: list[tuple[str, str, str]] = (
@@ -2482,7 +2486,15 @@ class AprsSymbolPickerDialog(QDialog):
         self.search_edit.textChanged.connect(self._refresh_list)
 
         self.list_widget = QListWidget()
-        self.list_widget.setIconSize(QSize(32, 32))
+        self.list_widget.setViewMode(QListView.IconMode)
+        self.list_widget.setFlow(QListView.LeftToRight)
+        self.list_widget.setWrapping(True)
+        self.list_widget.setResizeMode(QListView.Adjust)
+        self.list_widget.setMovement(QListView.Static)
+        self.list_widget.setUniformItemSizes(True)
+        self.list_widget.setIconSize(QSize(40, 40))
+        self.list_widget.setGridSize(QSize(56, 56))
+        self.list_widget.setSelectionMode(QAbstractItemView.SingleSelection)
         self.list_widget.itemDoubleClicked.connect(self._accept_if_valid)
 
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
@@ -2498,20 +2510,20 @@ class AprsSymbolPickerDialog(QDialog):
         self._select(current_table, current_code)
         self.search_edit.setFocus()
 
-    def _label_for(self, table: str, code: str, description: str) -> str:
-        return f"{table}{code}   —   {description}"
+    def _search_key_for(self, table: str, code: str, description: str) -> str:
+        return f"{table}{code}   {description}".lower()
 
     def _refresh_list(self) -> None:
         previously_selected = self._selected_entry()
         query = self.search_edit.text().strip().lower()
         self.list_widget.clear()
         for table, code, description in self._entries:
-            label = self._label_for(table, code, description)
-            if query and query not in label.lower():
+            if query and query not in self._search_key_for(table, code, description):
                 continue
-            item = QListWidgetItem(label)
+            item = QListWidgetItem()
+            item.setToolTip(f"{table}{code}  —  {description}")
             item.setData(Qt.UserRole, (table, code))
-            pixmap = aprs_symbol_pixmap(table, code, size=32)
+            pixmap = aprs_symbol_pixmap(table, code, size=40)
             if pixmap is not None:
                 item.setIcon(QIcon(pixmap))
             self.list_widget.addItem(item)
