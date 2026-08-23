@@ -1031,7 +1031,13 @@ class CodeplugWidget(QScrollArea):
 
         layout = QVBoxLayout(body)
         layout.addLayout(identity_form)
-        layout.addWidget(QLabel("APRS-Talkgroups je Netzwerk (digitales APRS/GPS-Beacon):"))
+        layout.addWidget(QLabel(
+            "APRS-Talkgroups je Netzwerk:\n"
+            "Gesetzt: Kanäle dieses Netzwerks (z.B. BrandMeister) senden APRS digital über "
+            "die angegebene Talkgroup-ID.\n"
+            "Nicht gesetzt: alle Kanäle dieses Netzwerks bekommen stattdessen analoges APRS "
+            "(2m, 144.800 MHz)."
+        ))
         layout.addWidget(self.aprs_talkgroups_editor)
         layout.addWidget(self.anytone_group)
         layout.addWidget(self.opengd77_group)
