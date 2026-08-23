@@ -6,7 +6,7 @@ import warnings
 from dataclasses import dataclass, field
 from typing import Any
 
-from brandmeister import Brandmeister, BrandmeisterConfig
+from brandmeister import COMPARABLE_FIELD_SEVERITY, Brandmeister, BrandmeisterConfig
 from manual_channels import ManualChannels, ManualChannelsConfig
 from repeaterbook import RepeaterBook, RepeaterBookConfig, RepeaterBookRateLimitedError
 from repeatermapde import RepeaterMap, RepeaterMapConfig, RepeaterMapError
@@ -526,12 +526,12 @@ def _compare_group(
     color_codes = {source: repeater.color_code for source, repeater in group.items() if repeater.color_code is not None}
     if len(set(color_codes.values())) > 1:
         detail = ", ".join(f"{source}: {value}" for source, value in sorted(color_codes.items()))
-        conflicts.append(ChannelConflict("color_code", "medium", f"Unterschiedlicher Farbcode - {detail}"))
+        conflicts.append(ChannelConflict("color_code", "critical", f"Unterschiedlicher Farbcode - {detail}"))
 
     radioid_repeater = group.get("radioid")
     if radioid_repeater is not None:
         for field_name, values in brandmeister_diffs.get(radioid_repeater.callsign, {}).items():
-            severity = "low" if field_name in ("callsign", "city") else "medium"
+            severity = COMPARABLE_FIELD_SEVERITY.get(field_name, "medium")
             conflicts.append(ChannelConflict(
                 f"brandmeister_{field_name}",
                 severity,

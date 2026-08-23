@@ -103,6 +103,18 @@ class RepeaterMap:
         self._write_cache(cache_path, data)
         return data
 
+    def is_cached(self) -> bool:
+        """Whether the one shared cache file exists - used by cache_admin.py's
+        cache-management dialog (there's no per-country concept here to enumerate)."""
+        return self._cache_path().exists()
+
+    def invalidate(self) -> bool:
+        path = self._cache_path()
+        if path.exists():
+            path.unlink()
+            return True
+        return False
+
     def _cache_path(self) -> Path:
         return self.config.cache_dir / CACHE_FILENAME
 

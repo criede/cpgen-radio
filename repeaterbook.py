@@ -87,6 +87,34 @@ class RepeaterBook:
         self._write_cache(cache_path, data)
         return data
 
+    def cached_countries(self) -> list[str]:
+        """Countries with an on-disk cache file - used by cache_admin.py's cache-management
+        dialog."""
+        from repeaters import COUNTRY_INFO  # local import - repeaters.py imports this module at load time
+
+        return sorted(country for country in COUNTRY_INFO if self._cache_path(country).exists())
+
+    def invalidate_country(self, country: str) -> bool:
+        path = self._cache_path(country)
+        if path.exists():
+            path.unlink()
+            return True
+        return False
+
+    def invalidate_all(self) -> int:
+        """Deletes every per-country cache file - deliberately leaves the rate-limit
+        marker (_rate_limit_marker_path()) alone: bypassing a real rate limit here could get
+        the configured callsign/IP blocked by repeaterbook.com. Returns how many files were
+        deleted."""
+        count = 0
+        marker = self._rate_limit_marker_path()
+        for path in self.config.cache_dir.glob("*.json"):
+            if path == marker:
+                continue
+            path.unlink()
+            count += 1
+        return count
+
     def _cache_path(self, country: str) -> Path:
         return self.config.cache_dir / f"{_slugify(country)}.json"
 

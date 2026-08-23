@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 import unicodedata
 import urllib.error
@@ -47,6 +48,23 @@ COMPARABLE_FIELDS = [
     ("color_code", "colorcode"),
     ("frequency", "tx"),
 ]
+
+# How much a mismatch in each COMPARABLE_FIELDS entry actually matters - surfaced by
+# repeaters.compare_country_channels() alongside its own cross-source conflicts.
+# "critical" (color_code/frequency): would put a channel on the wrong DMR color code or
+# frequency - a real functional problem. "low" (callsign/city): cosmetic - spelling or an
+# appended locator, not something that breaks anything.
+COMPARABLE_FIELD_SEVERITY = {
+    "callsign": "low",
+    "city": "low",
+    "color_code": "critical",
+    "frequency": "critical",
+}
+
+# A trailing 4- or 6-character Maidenhead locator (e.g. "JO51HT") - used by
+# _city_values_differ() to recognize "city name plus an appended locator" as the same city,
+# not a real disagreement between radioid.net and BrandMeister.
+_LOCATOR_SUFFIX_RE = re.compile(r"^[A-R]{2}[0-9]{2}([A-X]{2})?$", re.IGNORECASE)
 
 
 class BrandmeisterError(RuntimeError):
@@ -157,6 +175,38 @@ class Brandmeister:
             if "talkgroup" in entry and "slot" in entry
         ]
 
+    def cached_countries(self) -> list[str]:
+        """Countries with an on-disk cache file for this (outer, BrandMeister-enriched)
+        layer - used by cache_admin.py's cache-management dialog."""
+        from repeaters import COUNTRY_INFO  # local import - repeaters.py imports this module at load time
+
+        return sorted(country for country in COUNTRY_INFO if self._cache_path(country).exists())
+
+    def invalidate_country(self, country: str) -> int:
+        """Deletes this country's own cache file AND the underlying raw radioid.net one
+        (self._radioid) - both must go for the next fetch to be genuinely fresh, not just
+        re-enriched on top of a still-stale radioid.net layer. Returns how many files were
+        actually deleted (0, 1 or 2)."""
+        count = 0
+        path = self._cache_path(country)
+        if path.exists():
+            path.unlink()
+            count += 1
+        if self._radioid.invalidate_country(country):
+            count += 1
+        return count
+
+    def invalidate_all(self) -> int:
+        """Deletes every cache file this client (and its own underlying Radioid client) has
+        ever written - every country's own enriched cache, plus get_talkgroups()'s own
+        cache and every raw radioid.net cache file. Returns how many files were deleted."""
+        count = 0
+        for path in self.config.cache_dir.glob("*.json"):
+            path.unlink()
+            count += 1
+        count += self._radioid.invalidate_all()
+        return count
+
     def _download_talkgroups(self) -> dict[str, str]:
         request = urllib.request.Request(TALKGROUP_API_URL, headers={"User-Agent": self.config.user_agent()})
         try:
@@ -184,7 +234,11 @@ class Brandmeister:
         for radioid_field, brandmeister_field in COMPARABLE_FIELDS:
             radioid_value = repeater.get(radioid_field)
             brandmeister_value = device.get(brandmeister_field)
-            if _values_differ(radioid_value, brandmeister_value):
+            differs = (
+                _city_values_differ(radioid_value, brandmeister_value) if radioid_field == "city"
+                else _values_differ(radioid_value, brandmeister_value)
+            )
+            if differs:
                 differences[radioid_field] = {"radioid": radioid_value, "brandmeister": brandmeister_value}
         return differences
 
@@ -225,7 +279,30 @@ def _values_differ(radioid_value: Any, brandmeister_value: Any) -> bool:
     try:
         return float(radioid_value) != float(brandmeister_value)
     except (TypeError, ValueError):
-        return str(radioid_value).strip() != str(brandmeister_value).strip()
+        # Case differences alone don't count - "db0xx" and "DB0XX" aren't a real conflict.
+        return str(radioid_value).strip().lower() != str(brandmeister_value).strip().lower()
+
+
+def _city_values_differ(radioid_value: Any, brandmeister_value: Any) -> bool:
+    """Same as _values_differ(), but additionally treats "the other value plus a trailing
+    Maidenhead locator" (e.g. "Brocken/Harz" vs. "Brocken-Harz JO51HT") as agreement, not a
+    conflict - BrandMeister's own city field often has one appended, radioid.net's usually
+    doesn't, and the separator punctuation before it varies ("-", "/", ", ", a plain space,
+    ...) - none of that is a real data disagreement, just a cosmetic difference in how the
+    same city is written. Compares tokenized words (alphanumeric runs, lowercased, any
+    punctuation between them ignored) rather than the raw strings, so the separator
+    character itself never matters, only the words."""
+    a = str(radioid_value or "").strip()
+    b = str(brandmeister_value or "").strip()
+    a_words = re.findall(r"[A-Za-z0-9]+", a.lower())
+    b_words = re.findall(r"[A-Za-z0-9]+", b.lower())
+    if a_words == b_words:
+        return False
+    shorter, longer = (a_words, b_words) if len(a_words) <= len(b_words) else (b_words, a_words)
+    if shorter and longer[: len(shorter)] == shorter and len(longer) == len(shorter) + 1:
+        if _LOCATOR_SUFFIX_RE.match(longer[-1]):
+            return False
+    return True
 
 
 def _slugify(value: str) -> str:

@@ -67,6 +67,27 @@ class Radioid:
         )
         return sorted({int(record["id"]) for record in records if record.get("id") is not None})
 
+    def invalidate_country(self, country: str) -> bool:
+        """Deletes this country's own cache file, if any - used by
+        Brandmeister.invalidate_country() to make sure both cache layers (the outer
+        BrandMeister-enriched one and this inner raw radioid.net one) go stale together,
+        not just the outer one. Returns whether a file actually existed to delete."""
+        path = self._cache_path(country)
+        if path.exists():
+            path.unlink()
+            return True
+        return False
+
+    def invalidate_all(self) -> int:
+        """Deletes every cache file this client has ever written - per-country repeater
+        lists, get_all()'s own "_all" cache, and every get_dmr_ids() per-callsign cache.
+        Returns how many files were deleted."""
+        count = 0
+        for path in self.config.cache_dir.glob("*.json"):
+            path.unlink()
+            count += 1
+        return count
+
     def _get(
         self, cache_path: Path, params: dict[str, str], force_refresh: bool, base_url: str = REPEATER_API_URL
     ) -> list[dict[str, Any]]:

@@ -1364,7 +1364,12 @@ class RepeaterFetchWorker(QThread):
 class ChannelComparisonWorker(QThread):
     """Cross-compares every already-cached country (repeaters.cached_countries() - whatever
     BrandMeister/radioid.net or RepeaterBook has an on-disk cache file for, e.g. from a
-    previous codeplug generation; nothing is fetched fresh here) via
+    previous codeplug generation) PLUS every country the current Zonen-/Codeplug-config
+    actually references (the global "Zonen (global)" countries and every codeplug's own
+    zones-override countries) - a country the config expects but whose cache is missing or
+    was invalidated gets fetched fresh right here (compare_country_channels()'s own
+    get_country() calls fetch on a cache miss exactly like any other cold-cache fetch, no
+    extra force_refresh needed) rather than silently being left out of the comparison. Uses
     repeaters.compare_country_channels() - deliberately NOT build_country_repeaters(), which
     would silently merge sources together and discard exactly the disagreements this is
     meant to surface - on a background thread, for the "Kanäle (Quellenvergleich)" tab."""
@@ -1381,11 +1386,15 @@ class ChannelComparisonWorker(QThread):
             brandmeister_config = cpgen_config.brandmeister_config()
             repeaterbook_config = cpgen_config.repeaterbook_config()
             repeatermap_config = cpgen_config.repeatermap_config()
-            countries = repeaters_module.cached_countries(brandmeister_config, repeaterbook_config)
+            countries = set(repeaters_module.cached_countries(brandmeister_config, repeaterbook_config))
+            countries.update(cpgen_config.zone_settings.get("countries") or [])
+            for _output, _backend_config, codeplug in cpgen_config.codeplugs():
+                countries.update(codeplug.zone_filters.get("countries") or [])
+            countries = sorted(countries)
             if not countries:
                 raise RuntimeError(
-                    "Noch keine Länder im Cache - zuerst ein Codeplug generieren oder eine "
-                    "Geo-Zonen-Karte laden, damit es etwas zum Vergleichen gibt."
+                    "Noch keine Länder im Cache oder in \"Zonen (global)\"/den Codeplugs "
+                    "konfiguriert - es gibt nichts zum Vergleichen."
                 )
             comparisons = []
             for country in countries:
@@ -1395,6 +1404,38 @@ class ChannelComparisonWorker(QThread):
                     )
                 )
             self.finished_compare.emit(comparisons)
+        except Exception as exc:  # noqa: BLE001 - surfaced to the user, not swallowed
+            self.failed.emit(str(exc))
+
+
+class CacheRefreshWorker(QThread):
+    """Runs cache_admin.refresh() on a background thread - a live re-fetch (potentially of
+    every currently-cached country in sequence, for "Alle aktualisieren") that would
+    otherwise freeze the GUI, same reasoning as every other live-fetch worker in this file.
+    Used by CacheManagerDialog; invalidate() itself (plain file deletion, no network
+    involved) runs directly on the GUI thread instead, since it's fast enough not to need
+    one."""
+
+    finished_refresh = Signal(list)  # countries (or repeatermap.de's own stand-in) actually refreshed
+    failed = Signal(str)
+
+    def __init__(self, source: str, country: str | None, parent=None):
+        super().__init__(parent)
+        self.source = source
+        self.country = country
+
+    def run(self) -> None:
+        try:
+            import cache_admin
+            import config as config_module
+
+            cpgen_config = config_module.CpgenConfig.load()
+            result = cache_admin.refresh(
+                self.source, self.country,
+                cpgen_config.brandmeister_config(), cpgen_config.repeaterbook_config(),
+                cpgen_config.repeatermap_config(),
+            )
+            self.finished_refresh.emit(result)
         except Exception as exc:  # noqa: BLE001 - surfaced to the user, not swallowed
             self.failed.emit(str(exc))
 
@@ -3988,6 +4029,153 @@ class GenerationDialog(QDialog):
         super().reject()
 
 
+class CacheManagerDialog(QDialog):
+    """"Cache verwalten" (Tools menu) - per source (radioid.net/BrandMeister, RepeaterBook,
+    repeatermap.de), either "Invalidieren" (deletes the on-disk cache file(s) only - that
+    source is refetched lazily the next time it's actually used, e.g. by generating a
+    codeplug or the "Kanäle (Quellenvergleich)" tab) or "Aktualisieren" (refetches live right
+    now), each either for one entered country or for the whole source at once. Never touches
+    manual_channels.py (nothing to cache - it's already fully in the config) or
+    RepeaterBook's own rate-limit marker file (see cache_admin.invalidate())."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Cache verwalten")
+        self._worker: CacheRefreshWorker | None = None
+        self._rows: dict[str, dict[str, Any]] = {}
+
+        layout = QVBoxLayout(self)
+        layout.addWidget(_wrapped_label(
+            "\"Invalidieren\" löscht nur die Cache-Datei(en) - die jeweilige Quelle wird "
+            "erst bei der nächsten tatsächlichen Nutzung (Codeplug generieren, \"Kanäle "
+            "berechnen\", Kanäle-Quellenvergleich, ...) neu abgerufen. \"Aktualisieren\" "
+            "ruft die Daten sofort live neu ab. Der Rate-Limit-Schutz von RepeaterBook "
+            "bleibt in beiden Fällen unberührt."
+        ))
+
+        import cache_admin
+
+        for source in cache_admin.SOURCES:
+            layout.addWidget(self._build_source_box(source))
+
+        buttons = QDialogButtonBox(QDialogButtonBox.Close)
+        buttons.rejected.connect(self.reject)
+        buttons.button(QDialogButtonBox.Close).clicked.connect(self.accept)
+        layout.addWidget(buttons)
+        self.resize(600, 480)
+        self._refresh_status()
+
+    def _build_source_box(self, source: str) -> QGroupBox:
+        import cache_admin
+
+        box = QGroupBox(cache_admin.SOURCE_LABELS[source])
+        box_layout = QVBoxLayout(box)
+        status_label = _wrapped_label("…")
+        box_layout.addWidget(status_label)
+
+        country_combo = None
+        if cache_admin.SOURCE_HAS_PER_COUNTRY_CACHE[source]:
+            row = QHBoxLayout()
+            row.addWidget(QLabel("Land:"))
+            country_combo = NoWheelComboBox()
+            country_combo.setEditable(True)
+            country_combo.addItems(COUNTRY_SUGGESTIONS)
+            country_combo.setCurrentText("")
+            row.addWidget(country_combo, 1)
+            invalidate_one_btn = QPushButton("Invalidieren")
+            invalidate_one_btn.clicked.connect(lambda _checked=False, s=source: self._invalidate(s, one=True))
+            refresh_one_btn = QPushButton("Aktualisieren")
+            refresh_one_btn.clicked.connect(lambda _checked=False, s=source: self._refresh(s, one=True))
+            row.addWidget(invalidate_one_btn)
+            row.addWidget(refresh_one_btn)
+            box_layout.addLayout(row)
+
+        all_row = QHBoxLayout()
+        invalidate_all_btn = QPushButton("Alle invalidieren" if country_combo is not None else "Invalidieren")
+        invalidate_all_btn.clicked.connect(lambda _checked=False, s=source: self._invalidate(s, one=False))
+        refresh_all_btn = QPushButton("Alle aktualisieren" if country_combo is not None else "Aktualisieren")
+        refresh_all_btn.clicked.connect(lambda _checked=False, s=source: self._refresh(s, one=False))
+        all_row.addWidget(invalidate_all_btn)
+        all_row.addWidget(refresh_all_btn)
+        all_row.addStretch(1)
+        box_layout.addLayout(all_row)
+
+        self._rows[source] = {"status_label": status_label, "country_combo": country_combo}
+        return box
+
+    def _refresh_status(self) -> None:
+        import cache_admin
+        import config as config_module
+        import repeatermapde
+
+        cpgen_config = config_module.CpgenConfig.load()
+        brandmeister_config = cpgen_config.brandmeister_config()
+        repeaterbook_config = cpgen_config.repeaterbook_config()
+        repeatermap_config = cpgen_config.repeatermap_config()
+        for source, widgets in self._rows.items():
+            if cache_admin.SOURCE_HAS_PER_COUNTRY_CACHE[source]:
+                countries = cache_admin.cached_countries(source, brandmeister_config, repeaterbook_config)
+                if countries:
+                    shown = ", ".join(countries[:8]) + (", …" if len(countries) > 8 else "")
+                    text = f"{len(countries)} Land/Länder im Cache: {shown}"
+                else:
+                    text = "Cache leer."
+            else:
+                cached = repeatermapde.RepeaterMap(repeatermap_config).is_cached()
+                text = "Cache-Datei vorhanden." if cached else "Cache leer."
+            widgets["status_label"].setText(text)
+
+    def _selected_country(self, source: str) -> str | None:
+        combo = self._rows[source]["country_combo"]
+        if combo is None:
+            return None
+        text = combo.currentText().strip()
+        return text or None
+
+    def _invalidate(self, source: str, one: bool) -> None:
+        import cache_admin
+        import config as config_module
+
+        country = self._selected_country(source) if one else None
+        if one and not country:
+            QMessageBox.information(self, "Kein Land ausgewählt", "Bitte zuerst ein Land eingeben oder auswählen.")
+            return
+        cpgen_config = config_module.CpgenConfig.load()
+        deleted = cache_admin.invalidate(
+            source, country,
+            cpgen_config.brandmeister_config(), cpgen_config.repeaterbook_config(),
+            cpgen_config.repeatermap_config(),
+        )
+        self._refresh_status()
+        QMessageBox.information(self, "Invalidiert", f"{deleted} Cache-Datei(en) gelöscht.")
+
+    def _refresh(self, source: str, one: bool) -> None:
+        country = self._selected_country(source) if one else None
+        if one and not country:
+            QMessageBox.information(self, "Kein Land ausgewählt", "Bitte zuerst ein Land eingeben oder auswählen.")
+            return
+        self.setEnabled(False)
+        self.setWindowTitle("Cache verwalten - aktualisiere…")
+        self._worker = CacheRefreshWorker(source, country, self)
+        self._worker.finished_refresh.connect(self._on_refreshed)
+        self._worker.failed.connect(self._on_refresh_failed)
+        self._worker.start()
+
+    def _on_refreshed(self, countries: list) -> None:
+        self.setEnabled(True)
+        self.setWindowTitle("Cache verwalten")
+        self._refresh_status()
+        QMessageBox.information(
+            self, "Aktualisiert",
+            f"Aktualisiert: {', '.join(countries)}" if countries else "Nichts zu aktualisieren."
+        )
+
+    def _on_refresh_failed(self, message: str) -> None:
+        self.setEnabled(True)
+        self.setWindowTitle("Cache verwalten")
+        QMessageBox.warning(self, "Fehler beim Aktualisieren", message)
+
+
 # --------------------------------------------------------------------------------------
 # Main window
 # --------------------------------------------------------------------------------------
@@ -4083,6 +4271,9 @@ class MainWindow(QMainWindow):
 
         geo_zones_map_action = tools_menu.addAction("🗺️ Alle Geo-Zonen (global) auf Karte anzeigen")
         geo_zones_map_action.triggered.connect(self.zones_tab.geo_zones_editor.show_map_window)
+
+        cache_action = tools_menu.addAction("🗄️ Cache verwalten…")
+        cache_action.triggered.connect(lambda: CacheManagerDialog(self).exec())
 
     def _open_codeplug_folder(self) -> None:
         """Same folder GenerationDialog's own "📂 Codeplug-Ordner öffnen" button opens after
