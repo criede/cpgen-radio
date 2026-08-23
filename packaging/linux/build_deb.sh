@@ -3,12 +3,14 @@
 # output at dist/cpgen/ (see build_portable.py, which must be run first). Run from the
 # repository root:
 #   CPGEN_VERSION=1.0.0 packaging/linux/build_deb.sh
-# CPGEN_VERSION defaults to "0.0.0" for a local test build (Debian package versions can't
-# be empty or contain characters like "v" from a git tag such as "v1.0.0", so
-# .gitlab-ci.yml strips the "v" before setting it).
+# CPGEN_VERSION defaults to "0.0.0" for a local test build. A leading "v"/"V" (as in a git
+# tag like "v1.0.0") is stripped here, not by the caller - Debian package versions must
+# start with a digit.
 set -euo pipefail
 
 VERSION="${CPGEN_VERSION:-0.0.0}"
+VERSION="${VERSION#v}"
+VERSION="${VERSION#V}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SRC_APP="$ROOT/dist/cpgen"
 PKG_DIR="$ROOT/dist/cpgen_${VERSION}_amd64"
