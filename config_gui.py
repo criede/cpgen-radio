@@ -45,6 +45,8 @@ from PySide6.QtWidgets import (
     QInputDialog,
     QLabel,
     QLineEdit,
+    QListView,
+    QListWidget,
     QMainWindow,
     QMessageBox,
     QPlainTextEdit,
@@ -227,6 +229,72 @@ class StringListEditor(QWidget):
         self.table.item(row, 0).setText(b)
         self.table.item(target, 0).setText(a)
         self.table.setCurrentCell(target, 0)
+
+
+class MultiColumnStringListEditor(QWidget):
+    """Like StringListEditor, but flows its items into as many columns as the widget's
+    current width allows (QListWidget's own wrapping flow, reflowing live on resize)
+    instead of a single narrow column - suited to a long, order-independent flat list of
+    short strings (e.g. countries) where StringListEditor's one-row-per-entry layout would
+    otherwise force a lot of scrolling. No up/down reordering, unlike StringListEditor -
+    there's nothing here for an order to mean."""
+
+    def __init__(self, suggestions: list[str] | None = None, add_label: str = "Wert", parent=None):
+        super().__init__(parent)
+        self._suggestions = suggestions or []
+        self._add_label = add_label
+
+        self.list_widget = QListWidget(self)
+        self.list_widget.setFlow(QListView.TopToBottom)
+        self.list_widget.setWrapping(True)
+        self.list_widget.setResizeMode(QListView.Adjust)
+        self.list_widget.setUniformItemSizes(True)
+        self.list_widget.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.list_widget.setMinimumHeight(160)
+        self.list_widget.itemDoubleClicked.connect(lambda _item: self._edit())
+
+        add_btn = QPushButton("+ Hinzufügen")
+        edit_btn = QPushButton("Bearbeiten")
+        remove_btn = QPushButton("Entfernen")
+        add_btn.clicked.connect(self._add)
+        edit_btn.clicked.connect(self._edit)
+        remove_btn.clicked.connect(self._remove)
+
+        buttons = QHBoxLayout()
+        for b in (add_btn, edit_btn, remove_btn):
+            buttons.addWidget(b)
+        buttons.addStretch(1)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.list_widget)
+        layout.addLayout(buttons)
+
+    def values(self) -> list[str]:
+        return [self.list_widget.item(i).text() for i in range(self.list_widget.count())]
+
+    def set_values(self, values: list[str]) -> None:
+        self.list_widget.clear()
+        for value in values:
+            self.list_widget.addItem(str(value))
+
+    def _add(self) -> None:
+        value = _prompt_value(self, "Hinzufügen", self._add_label, self._suggestions)
+        if value:
+            self.list_widget.addItem(value)
+
+    def _edit(self) -> None:
+        item = self.list_widget.currentItem()
+        if item is None:
+            return
+        value = _prompt_value(self, "Bearbeiten", self._add_label, self._suggestions, item.text())
+        if value:
+            item.setText(value)
+
+    def _remove(self) -> None:
+        row = self.list_widget.currentRow()
+        if row >= 0:
+            self.list_widget.takeItem(row)
 
 
 class OptionalInt(QWidget):
@@ -755,7 +823,7 @@ class ZonesEditor(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.countries_editor = StringListEditor(COUNTRY_SUGGESTIONS, "Land")
+        self.countries_editor = MultiColumnStringListEditor(COUNTRY_SUGGESTIONS, "Land")
         self.bands_editor = StringListEditor(BAND_SUGGESTIONS, "Band")
         self.modes_editor = StringListEditor(MODE_SUGGESTIONS, "Modus")
         self.networks_editor = StringListEditor(NETWORK_SUGGESTIONS, "Netzwerk")
@@ -784,10 +852,11 @@ class ZonesEditor(QWidget):
         filter_form.addRow("Modi:", self.modes_editor)
         filter_form.addRow("Netzwerke:", self.networks_editor)
 
-        form = QFormLayout()
-        form.addRow("Zonen zusätzlich aufteilen nach:", self.split_zones_by_combo)
-        form.addRow("Max. Kanäle je Zone:", self.max_channels_per_zone)
-        form.addRow("Min. Kanäle, ab denen aufgeteilt wird:", self.min_channels_to_split)
+        split_box = QGroupBox("Aufteilung der Zonen")
+        split_form = QFormLayout(split_box)
+        split_form.addRow("Zonen zusätzlich aufteilen nach:", self.split_zones_by_combo)
+        split_form.addRow("Max. Kanäle je Zone:", self.max_channels_per_zone)
+        split_form.addRow("Min. Kanäle, ab denen aufgeteilt wird:", self.min_channels_to_split)
 
         license_free_box = QGroupBox("Lizenzfreie Zonen (Listen-only)")
         license_free_layout = QHBoxLayout(license_free_box)
@@ -795,16 +864,22 @@ class ZonesEditor(QWidget):
             license_free_layout.addWidget(cb)
         license_free_layout.addStretch(1)
 
+        geo_zones_box = QGroupBox("Geo-Zonen")
+        geo_zones_layout = QVBoxLayout(geo_zones_box)
+        geo_zones_layout.addWidget(self.geo_zones_editor)
+
+        hotspot_zones_box = QGroupBox("Hotspot-Zonen")
+        hotspot_zones_layout = QVBoxLayout(hotspot_zones_box)
+        hotspot_zones_layout.addWidget(self.hotspot_zones_editor)
+
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(countries_box)
         layout.addWidget(filter_box)
-        layout.addLayout(form)
+        layout.addWidget(split_box)
         layout.addWidget(license_free_box)
-        layout.addWidget(QLabel("Geo-Zonen:"))
-        layout.addWidget(self.geo_zones_editor)
-        layout.addWidget(QLabel("Hotspot-Zonen:"))
-        layout.addWidget(self.hotspot_zones_editor)
+        layout.addWidget(geo_zones_box)
+        layout.addWidget(hotspot_zones_box)
 
     def values(self) -> dict[str, Any]:
         result: dict[str, Any] = {}
@@ -1496,6 +1571,13 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("cpgen-config.yaml Editor")
         self.resize(1000, 800)
         self.current_path: Path | None = None
+        # The dict collect() produced right after the last successful load or save - used by
+        # is_dirty() to detect unsaved changes (closeEvent()/_generate_codeplugs() both warn
+        # on those) rather than trying to wire a "changed" signal through every one of this
+        # form's many nested widgets. None (its initial value, and the state whenever the
+        # form was pre-filled from EXAMPLE_CONFIG_PATH rather than an actual load/save of
+        # USER_CONFIG_PATH) always counts as dirty, since nothing has been saved yet.
+        self._saved_snapshot: dict[str, Any] | None = None
 
         self.general_tab = GeneralTab()
         self.device_defaults_tab = DeviceDefaultsTab()
@@ -1553,26 +1635,55 @@ class MainWindow(QMainWindow):
         toolbar = QToolBar("Aktionen", self)
         toolbar.setMovable(False)
         self.addToolBar(toolbar)
+        save_action = toolbar.addAction("💾 Speichern")
+        save_action.triggered.connect(self.save_file)
         generate_action = toolbar.addAction("▶ Codeplugs generieren")
         generate_action.triggered.connect(self._generate_codeplugs)
 
-    def _generate_codeplugs(self) -> None:
-        """Save the current form to self.current_path, then run cpgen.main() on a
-        background thread (GenerationWorker/GenerationDialog) with its output directed to
-        default_output_dir(). Saving first (rather than generating whatever was last saved)
-        means "Codeplugs generieren" always reflects what's currently shown, matching how a
-        person expects a "generate" button to behave - but cpgen.main() itself only ever
-        reads USER_CONFIG_PATH (see config.CpgenConfig.load()), so this only actually takes
-        effect when self.current_path is that file; anything else still gets saved, just
-        with a warning that generation won't see it."""
-        if self.current_path is None:
-            self.current_path = USER_CONFIG_PATH
-        try:
-            save_yaml(self.current_path, self.collect())
-        except Exception as exc:  # noqa: BLE001 - surfaced to the user, not a crash
-            QMessageBox.critical(self, "Fehler beim Speichern", f"{self.current_path}:\n{exc}")
+    def is_dirty(self) -> bool:
+        return self.collect() != self._saved_snapshot
+
+    def closeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        if not self.is_dirty():
+            event.accept()
             return
-        self.statusBar().showMessage(f"Gespeichert: {self.current_path}")
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Warning)
+        box.setWindowTitle("Ungespeicherte Änderungen")
+        box.setText("Es gibt ungespeicherte Änderungen. Vor dem Beenden speichern?")
+        save_btn = box.addButton("Speichern", QMessageBox.AcceptRole)
+        discard_btn = box.addButton("Verwerfen", QMessageBox.DestructiveRole)
+        box.addButton("Abbrechen", QMessageBox.RejectRole)
+        box.setDefaultButton(save_btn)
+        box.exec()
+        clicked = box.clickedButton()
+        if clicked is save_btn:
+            event.accept() if self.save_file() else event.ignore()
+        elif clicked is discard_btn:
+            event.accept()
+        else:
+            event.ignore()
+
+    def _generate_codeplugs(self) -> None:
+        """If there are unsaved changes, ask whether to save them or cancel (rather than
+        silently saving - a person who typo'd the "generate" trigger should get a chance to
+        back out, not have their half-finished edit persisted for them); confirmed or
+        already clean, runs cpgen.main() on a background thread (GenerationWorker/
+        GenerationDialog) with its output directed to default_output_dir(). cpgen.main()
+        itself only ever reads USER_CONFIG_PATH (see config.CpgenConfig.load()), so this
+        only actually takes effect when self.current_path is that file - saving still
+        happens either way, just with a warning that generation won't see it."""
+        if self.is_dirty():
+            box = QMessageBox(self)
+            box.setIcon(QMessageBox.Warning)
+            box.setWindowTitle("Ungespeicherte Änderungen")
+            box.setText("Es gibt ungespeicherte Änderungen. Vor dem Generieren speichern?")
+            save_btn = box.addButton("Speichern", QMessageBox.AcceptRole)
+            box.addButton("Abbrechen", QMessageBox.RejectRole)
+            box.setDefaultButton(save_btn)
+            box.exec()
+            if box.clickedButton() is not save_btn or not self.save_file():
+                return
 
         if self.current_path != USER_CONFIG_PATH:
             QMessageBox.information(
@@ -1613,6 +1724,7 @@ class MainWindow(QMainWindow):
         data = self._check_structure(path, data)
         self.current_path = path
         self._populate(data)
+        self._saved_snapshot = self.collect()
         self.statusBar().showMessage(f"Geladen: {path}" if path.exists() else f"Neu (Datei existiert noch nicht): {path}")
 
     def _check_structure(self, path: Path, data: dict[str, Any]) -> dict[str, Any]:
@@ -1683,17 +1795,50 @@ class MainWindow(QMainWindow):
             data["codeplugs"] = codeplugs
         return data
 
-    def save_file(self) -> None:
+    def _countries_validation_errors(self) -> list[str]:
+        """One message per codeplug whose effective countries list (its own zones
+        override's Positivliste, falling back to the global Zonen tab's one, same
+        precedence config.CpgenConfig.codeplugs() uses for the deep-merge) ends up empty -
+        cpgen.py's own main() skips such a codeplug entirely with a "no countries
+        configured" warning, so catching it here gives a much clearer signal before that
+        point, right when it's saved."""
+        global_countries = self.zones_tab.countries_editor.values()
+        errors = []
+        for index in range(self.codeplugs_tab.tabs.count()):
+            widget = self.codeplugs_tab.tabs.widget(index)
+            own_countries = (
+                widget.zones_override.inner.countries_editor.values() if widget.zones_override.enabled() else []
+            )
+            if not (own_countries or global_countries):
+                label = f"{widget.callsign_edit.text().strip() or '?'}-{widget.device_id_edit.text().strip() or '?'}"
+                errors.append(
+                    f"Codeplug {label!r} hat keine Länder - weder in seiner eigenen "
+                    f"Zonen-Überschreibung noch global."
+                )
+        return errors
+
+    def save_file(self) -> bool:
+        errors = self._countries_validation_errors()
+        if errors:
+            QMessageBox.warning(
+                self,
+                "Keine Länder konfiguriert",
+                "Jede Zonen-Definition (global oder je Codeplug) braucht mindestens ein Land "
+                "- ohne das wird beim Erzeugen gar nichts generiert:\n\n" + "\n".join(errors),
+            )
+            return False
         if self.current_path is None:
             self._save_as()
-            return
+            return not self.is_dirty()
         data = self.collect()
         try:
             save_yaml(self.current_path, data)
         except Exception as exc:  # noqa: BLE001 - surfaced to the user, not a crash
             QMessageBox.critical(self, "Fehler beim Speichern", f"{self.current_path}:\n{exc}")
-            return
+            return False
+        self._saved_snapshot = data
         self.statusBar().showMessage(f"Gespeichert: {self.current_path} (vorherige Version als .bak gesichert)")
+        return True
 
 
 def main() -> int:
