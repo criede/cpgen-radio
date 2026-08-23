@@ -1507,26 +1507,52 @@ def _load_csv_into_table(path: Path) -> QTableWidget:
     return table
 
 
+def _sorted_csv_files(codeplug_dir: Path) -> list[Path]:
+    """CSV files directly in `codeplug_dir`, ordered to match Anytone.LST (see
+    anytone._build_lst()) when that file is present - the order AnyTone's own CPS "Import
+    from File List" actually reads them in - rather than plain alphabetical. Falls back to
+    alphabetical entirely (e.g. an OpenGD77 codeplug, which never has an LST file) or for
+    any CSV present but not listed in the LST (shouldn't normally happen), appended after
+    the LST-ordered ones."""
+    by_name = {p.name: p for p in codeplug_dir.iterdir() if p.is_file() and p.suffix.lower() == ".csv"}
+    lst_path = codeplug_dir / "Anytone.LST"
+    ordered_names: list[str] = []
+    if lst_path.exists():
+        lines = lst_path.read_text(encoding="utf-8").splitlines()[1:]  # first line is just the count
+        for line in lines:
+            _, _, rest = line.partition(",")
+            name = rest.strip().strip('"')
+            if name in by_name:
+                ordered_names.append(name)
+    remaining = sorted(name for name in by_name if name not in ordered_names)
+    return [by_name[name] for name in ordered_names] + [by_name[name] for name in remaining]
+
+
 class CodeplugViewerDialog(QDialog):
-    """Shows one generated codeplug's CSV files - a tab per file, on the left edge
-    (QTabWidget.West), each a read-only table of that file's actual header/rows."""
+    """Shows every generated codeplug's CSV files - one tab per codeplug along the top
+    (QTabWidget's default position), each containing a further tab per CSV file on the left
+    edge (QTabWidget.West, ordered per _sorted_csv_files()), each a read-only table of that
+    file's actual header/rows. Maximize is enabled, since a wide CSV like Channel.CSV
+    benefits from all the screen space a viewer can get."""
 
-    def __init__(self, codeplug_dir: Path, parent=None):
+    def __init__(self, codeplug_dirs: list[Path], parent=None):
         super().__init__(parent)
-        self.setWindowTitle(f"Codeplug: {codeplug_dir.name}")
-        self.resize(1100, 700)
-
-        tabs = QTabWidget()
-        tabs.setTabPosition(QTabWidget.West)
-        csv_files = sorted(
-            (p for p in codeplug_dir.iterdir() if p.is_file() and p.suffix.lower() == ".csv"),
-            key=lambda p: p.name.lower(),
+        self.setWindowTitle(
+            f"Codeplug: {codeplug_dirs[0].name}" if len(codeplug_dirs) == 1 else "Codeplug-Ansicht"
         )
-        for csv_path in csv_files:
-            tabs.addTab(_load_csv_into_table(csv_path), csv_path.name)
+        self.resize(1100, 700)
+        self.setWindowFlags(self.windowFlags() | Qt.WindowMaximizeButtonHint | Qt.WindowMinimizeButtonHint)
+
+        codeplug_tabs = QTabWidget()
+        for codeplug_dir in codeplug_dirs:
+            file_tabs = QTabWidget()
+            file_tabs.setTabPosition(QTabWidget.West)
+            for csv_path in _sorted_csv_files(codeplug_dir):
+                file_tabs.addTab(_load_csv_into_table(csv_path), csv_path.name)
+            codeplug_tabs.addTab(file_tabs, codeplug_dir.name)
 
         layout = QVBoxLayout(self)
-        layout.addWidget(tabs)
+        layout.addWidget(codeplug_tabs)
 
 
 class GenerationDialog(QDialog):
@@ -1620,15 +1646,7 @@ class GenerationDialog(QDialog):
                 self, "Kein Codeplug gefunden", f"Keine generierten CSV-Dateien unter {self.output_dir} gefunden."
             )
             return
-        if len(codeplug_dirs) == 1:
-            chosen = codeplug_dirs[0]
-        else:
-            names = [p.name for p in codeplug_dirs]
-            name, ok = QInputDialog.getItem(self, "Codeplug wählen", "Welcher Codeplug?", names, 0, editable=False)
-            if not ok:
-                return
-            chosen = next(p for p in codeplug_dirs if p.name == name)
-        CodeplugViewerDialog(chosen, self).exec()
+        CodeplugViewerDialog(codeplug_dirs, self).exec()
 
     def _open_folder_and_close(self) -> None:
         try:
