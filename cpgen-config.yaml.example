@@ -112,6 +112,11 @@ opengd77: {}
 #                repeaters in the same zone are simply not included - roaming is a
 #                BrandMeister-network feature. A device's max_roaming_channels_per_zone
 #                caps how many members one RoamingZone.CSV entry can hold.
+#     read_static_talkgroups: optional, default false - also read this zone's own
+#                BrandMeister repeaters' statically-subscribed talkgroups live from
+#                BrandMeister and pin them at the top of DMRTalkGroups.CSV, alongside
+#                whatever "talkgroups:" itself configures. Costs one live BrandMeister API
+#                call per BrandMeister repeater the zone actually matches, hence opt-in.
 #   A repeater's channel can end up in a geo-zone AND its normal country/prefix zone -
 #   that's expected, zones just reference channels, they don't own them exclusively.
 #   hotspot_zones: named zones by personal BrandMeister hotspot rather than geography or

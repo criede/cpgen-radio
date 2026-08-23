@@ -35,7 +35,11 @@ entry for each distinct frequency/color-code combination among its BrandMeister 
 (regular or hotspot) - see _build_roaming(). Since the geo-zone itself is already split by
 country by the time either of these runs, its derived scan list/roaming zone naturally
 comes out single-country too; anytone._split_scan_list_zone_by_country()/_build_roaming()
-still carry their own equivalent split logic, as a no-op safety net.
+still carry their own equivalent split logic, as a no-op safety net. A geo-zone entry's
+optional "read_static_talkgroups" flag (default false) additionally pins every one of its
+BrandMeister repeaters' own statically-subscribed talkgroups (read live from BrandMeister)
+into DMRTalkGroups.CSV - see cpgen.py's _collect_geo_zone_static_talkgroups(); opt-in
+since it costs one live API call per BrandMeister repeater the zone matches.
 
 "hotspot_zones" defines explicit zones by callsign rather than geography or country: each
 entry is a HotspotZoneSpec (name, callsigns) matching Repeaters flagged is_hotspot=True -
@@ -159,6 +163,12 @@ class GeneratedZone:
     # see _build_roaming()) alongside its normal zone entry. Only ever set for geo-zones (via
     # GeoZoneSpec.roaming_zone below) - country/prefix and hotspot zones never are.
     roaming_zone: bool = False
+    # True if cpgen.py should read this zone's own BrandMeister repeaters' statically-
+    # subscribed talkgroups live (Brandmeister.get_static_talkgroups()) and pin them in
+    # DMRTalkGroups.CSV - see cpgen.py's _collect_geo_zone_static_talkgroups(). Only ever
+    # set for geo-zones (via GeoZoneSpec.read_static_talkgroups below); opt-in, since it
+    # costs one live API call per BrandMeister repeater in the zone.
+    read_static_talkgroups: bool = False
 
 
 @dataclass
@@ -171,6 +181,11 @@ class GeoZoneSpec:
     points: list[tuple[float, float]]  # (latitude, longitude), WGS84 degrees
     scan_list: bool = False  # also generate a device scan list for this zone's channels
     roaming_zone: bool = False  # also generate roaming channels for this zone's BrandMeister repeaters
+    # Also read this zone's own BrandMeister repeaters' statically-subscribed talkgroups
+    # live via the BrandMeister API and pin them in DMRTalkGroups.CSV - see cpgen.py's
+    # _collect_geo_zone_static_talkgroups(). Opt-in (default false): costs one live API
+    # call per BrandMeister repeater the zone actually matches.
+    read_static_talkgroups: bool = False
 
 
 @dataclass
@@ -758,6 +773,7 @@ def _parse_geo_zone(entry: dict[str, Any]) -> GeoZoneSpec:
         points = [(float(point[0]), float(point[1])) for point in entry["points"]]
         scan_list = bool(entry.get("scan_list", False))
         roaming_zone = bool(entry.get("roaming_zone", False))
+        read_static_talkgroups = bool(entry.get("read_static_talkgroups", False))
     except (KeyError, TypeError, ValueError, IndexError) as exc:
         raise CodeplugError(f"Invalid geo_zones entry {entry!r}: {exc}") from exc
     if mode not in ("waypoints", "area"):
@@ -768,7 +784,13 @@ def _parse_geo_zone(entry: dict[str, Any]) -> GeoZoneSpec:
     # _repeaters_in_geo_zone() - so "waypoints" only actually needs >= 2 points once
     # there's more than one to draw a leg between.
     return GeoZoneSpec(
-        name=name, mode=mode, radius_km=radius_km, points=points, scan_list=scan_list, roaming_zone=roaming_zone
+        name=name,
+        mode=mode,
+        radius_km=radius_km,
+        points=points,
+        scan_list=scan_list,
+        roaming_zone=roaming_zone,
+        read_static_talkgroups=read_static_talkgroups,
     )
 
 
@@ -909,6 +931,7 @@ def _build_geo_zones(
                     channels=country_channels + call_channels,
                     scan_list=spec.scan_list,
                     roaming_zone=spec.roaming_zone,
+                    read_static_talkgroups=spec.read_static_talkgroups,
                 )
             )
     return zones

@@ -548,7 +548,8 @@ class TalkgroupsEditor(QWidget):
 class GeoZoneDialog(QDialog):
     """One geo_zones entry: name, mode (area/waypoints), radius_km, points (place-name
     strings or "lat, lon" pairs - order matters for "waypoints" mode, since each
-    consecutive pair of points becomes one leg of the route), scan_list, roaming_zone."""
+    consecutive pair of points becomes one leg of the route), scan_list, roaming_zone,
+    read_static_talkgroups."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -568,6 +569,12 @@ class GeoZoneDialog(QDialog):
             "(nur aus der Scanliste - die Zonenmitgliedschaft selbst bleibt unverändert)."
         )
         self.roaming_zone_check = QCheckBox("Roaming-Zone erzeugen (AnyTone RoamingZone.CSV)")
+        self.read_static_talkgroups_check = QCheckBox("TGs auslesen und übernehmen")
+        self.read_static_talkgroups_check.setToolTip(
+            "Liest live von BrandMeister die statisch geschalteten Talkgroups jedes "
+            "BrandMeister-Relais dieser Zone aus und pinnt sie zusätzlich in "
+            "DMRTalkGroups.CSV. Kostet einen API-Aufruf pro BrandMeister-Relais der Zone."
+        )
 
         form = QFormLayout()
         form.addRow("Name:", self.name_edit)
@@ -575,6 +582,7 @@ class GeoZoneDialog(QDialog):
         form.addRow("Radius:", self.radius_spin)
         form.addRow(self.scan_list_check)
         form.addRow(self.roaming_zone_check)
+        form.addRow(self.read_static_talkgroups_check)
 
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self._on_accept)
@@ -614,6 +622,7 @@ class GeoZoneDialog(QDialog):
             "points": points,
             "scan_list": self.scan_list_check.isChecked(),
             "roaming_zone": self.roaming_zone_check.isChecked(),
+            "read_static_talkgroups": self.read_static_talkgroups_check.isChecked(),
         }
 
     def load(self, entry: dict[str, Any]) -> None:
@@ -624,6 +633,7 @@ class GeoZoneDialog(QDialog):
         self.radius_spin.setValue(float(entry.get("radius_km", 50) or 0))
         self.scan_list_check.setChecked(bool(entry.get("scan_list", False)))
         self.roaming_zone_check.setChecked(bool(entry.get("roaming_zone", False)))
+        self.read_static_talkgroups_check.setChecked(bool(entry.get("read_static_talkgroups", False)))
         rendered = []
         for point in entry.get("points") or []:
             if isinstance(point, (list, tuple)) and len(point) == 2:
@@ -848,7 +858,10 @@ class ZonesEditor(QWidget):
         self.geo_zones_editor = GeoZonesEditor()
         self.hotspot_zones_editor = HotspotZonesEditor()
 
-        countries_box = QGroupBox("Länder (Positivliste - nur diese werden überhaupt berücksichtigt, leer = alle)")
+        countries_box = QGroupBox(
+            "Länder (Positivliste - nur diese werden überhaupt berücksichtigt; darf nicht leer sein, "
+            "mindestens ein Land muss aktiv sein)"
+        )
         countries_layout = QVBoxLayout(countries_box)
         countries_layout.addWidget(self.countries_editor)
 
@@ -960,6 +973,84 @@ class OverridableSection(QWidget):
         self.inner.setEnabled(value)
 
 
+class AnytoneBackendSettingsEditor(QWidget):
+    """The AnyTone-specific backend fields (AnytoneConfig, minus model/callsign/device_id,
+    which are handled elsewhere) - used both as the shared "Geraete-Standardwerte" defaults
+    and, wrapped in an OverridableSection, as a codeplug's own override of them."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.default_contact_name_edit = QLineEdit()
+        self.default_contact_call_type_edit = QLineEdit()
+        self.default_contact_id_edit = QLineEdit()
+        self.aprs_digipeater_path_edit = QLineEdit()
+        self.aprs_comment_edit = QLineEdit()
+        self.latitude_edit = QLineEdit()
+        self.longitude_edit = QLineEdit()
+
+        form = QFormLayout(self)
+        form.addRow("Default-Kontaktname:", self.default_contact_name_edit)
+        form.addRow("Default-Anrufart:", self.default_contact_call_type_edit)
+        form.addRow("Default-Kontakt-ID:", self.default_contact_id_edit)
+        form.addRow("APRS-Digipeater-Pfad:", self.aprs_digipeater_path_edit)
+        form.addRow("APRS-Kommentar:", self.aprs_comment_edit)
+        form.addRow("Breitengrad:", self.latitude_edit)
+        form.addRow("Längengrad:", self.longitude_edit)
+
+    def values(self) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        if self.default_contact_name_edit.text().strip():
+            result["default_contact_name"] = self.default_contact_name_edit.text().strip()
+        if self.default_contact_call_type_edit.text().strip():
+            result["default_contact_call_type"] = self.default_contact_call_type_edit.text().strip()
+        if self.default_contact_id_edit.text().strip():
+            result["default_contact_id"] = self.default_contact_id_edit.text().strip()
+        if self.aprs_digipeater_path_edit.text().strip():
+            result["aprs_digipeater_path"] = self.aprs_digipeater_path_edit.text().strip()
+        if self.aprs_comment_edit.text().strip():
+            result["aprs_comment"] = self.aprs_comment_edit.text().strip()
+        if self.latitude_edit.text().strip():
+            try:
+                result["latitude"] = float(self.latitude_edit.text().strip())
+            except ValueError:
+                pass
+        if self.longitude_edit.text().strip():
+            try:
+                result["longitude"] = float(self.longitude_edit.text().strip())
+            except ValueError:
+                pass
+        return result
+
+    def set_values(self, data: dict[str, Any]) -> None:
+        self.default_contact_name_edit.setText(str(data.get("default_contact_name", "")))
+        self.default_contact_call_type_edit.setText(str(data.get("default_contact_call_type", "")))
+        self.default_contact_id_edit.setText(str(data.get("default_contact_id", "")))
+        self.aprs_digipeater_path_edit.setText(str(data.get("aprs_digipeater_path", "")))
+        self.aprs_comment_edit.setText(str(data.get("aprs_comment", "")))
+        lat = data.get("latitude")
+        lon = data.get("longitude")
+        self.latitude_edit.setText(str(lat) if lat is not None else "")
+        self.longitude_edit.setText(str(lon) if lon is not None else "")
+
+
+class OpenGD77BackendSettingsEditor(QWidget):
+    """The OpenGD77-specific backend field (OpenGD77Config.include_gps_columns) - used both
+    as the shared "Geraete-Standardwerte" default and, wrapped in an OverridableSection, as
+    a codeplug's own override of it."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.include_gps_columns_check = QCheckBox("APRS/Latitude/Longitude-Spalten in Channels.csv aufnehmen")
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.include_gps_columns_check)
+
+    def values(self) -> dict[str, Any]:
+        return {"include_gps_columns": True} if self.include_gps_columns_check.isChecked() else {}
+
+    def set_values(self, data: dict[str, Any]) -> None:
+        self.include_gps_columns_check.setChecked(bool(data.get("include_gps_columns", False)))
+
+
 # --------------------------------------------------------------------------------------
 # One codeplug entry
 # --------------------------------------------------------------------------------------
@@ -989,31 +1080,17 @@ class CodeplugWidget(QScrollArea):
         self.dmr_id_edit = QLineEdit()
         self.dmr_id_edit.setPlaceholderText("leer = kleinste registrierte ID des Rufzeichens")
 
-        # Anytone-specific backend overrides
-        self.default_contact_name_edit = QLineEdit()
-        self.default_contact_call_type_edit = QLineEdit()
-        self.default_contact_id_edit = QLineEdit()
-        self.aprs_digipeater_path_edit = QLineEdit()
-        self.aprs_comment_edit = QLineEdit()
-        self.latitude_edit = QLineEdit()
-        self.longitude_edit = QLineEdit()
-
-        # OpenGD77-specific backend override
-        self.include_gps_columns_check = QCheckBox("APRS/Latitude/Longitude-Spalten in Channels.csv aufnehmen")
-
-        self.anytone_group = QGroupBox("AnyTone-spezifische Einstellungen (überschreiben die gemeinsamen)")
-        anytone_form = QFormLayout(self.anytone_group)
-        anytone_form.addRow("Default-Kontaktname:", self.default_contact_name_edit)
-        anytone_form.addRow("Default-Anrufart:", self.default_contact_call_type_edit)
-        anytone_form.addRow("Default-Kontakt-ID:", self.default_contact_id_edit)
-        anytone_form.addRow("APRS-Digipeater-Pfad:", self.aprs_digipeater_path_edit)
-        anytone_form.addRow("APRS-Kommentar:", self.aprs_comment_edit)
-        anytone_form.addRow("Breitengrad:", self.latitude_edit)
-        anytone_form.addRow("Längengrad:", self.longitude_edit)
-
-        self.opengd77_group = QGroupBox("OpenGD77-spezifische Einstellungen")
-        opengd77_layout = QVBoxLayout(self.opengd77_group)
-        opengd77_layout.addWidget(self.include_gps_columns_check)
+        # Anytone-/OpenGD77-specific backend settings - each behind its own checkbox, same
+        # "unchecked -> inherit the shared default" pattern as zones_override/
+        # contacts_override/talkgroups_override below, instead of the old per-field "blank
+        # text means inherit" convention (which couldn't tell "inherit" apart from "override
+        # to an explicit empty string", and wasn't obviously an override at a glance).
+        self.anytone_override = OverridableSection(
+            "Eigene AnyTone-Einstellungen (statt der globalen)", AnytoneBackendSettingsEditor()
+        )
+        self.opengd77_override = OverridableSection(
+            "Eigene OpenGD77-Einstellungen (statt der globalen)", OpenGD77BackendSettingsEditor()
+        )
 
         identity_form = QFormLayout()
         identity_form.addRow("Rufzeichen:", self.callsign_edit)
@@ -1044,8 +1121,8 @@ class CodeplugWidget(QScrollArea):
             "(2m, 144.800 MHz)."
         ))
         layout.addWidget(self.aprs_talkgroups_editor)
-        layout.addWidget(self.anytone_group)
-        layout.addWidget(self.opengd77_group)
+        layout.addWidget(self.anytone_override)
+        layout.addWidget(self.opengd77_override)
         layout.addWidget(QLabel("Default-Talkgroup (ID oder Name, überschreibt global):"))
         layout.addWidget(self.default_talkgroup_edit)
         layout.addWidget(self.zones_override)
@@ -1062,8 +1139,8 @@ class CodeplugWidget(QScrollArea):
         self.model_combo.addItems(models)
         if current in models:
             self.model_combo.setCurrentText(current)
-        self.anytone_group.setVisible(manufacturer == "Anytone")
-        self.opengd77_group.setVisible(manufacturer == "OpenGD77")
+        self.anytone_override.setVisible(manufacturer == "Anytone")
+        self.opengd77_override.setVisible(manufacturer == "OpenGD77")
 
     def values(self) -> dict[str, Any]:
         result: dict[str, Any] = {
@@ -1091,29 +1168,11 @@ class CodeplugWidget(QScrollArea):
         # ZonesEditor's "Laender (Positivliste)" section - see cpgen.py's own main().
 
         if self.manufacturer_combo.currentText() == "Anytone":
-            if self.default_contact_name_edit.text().strip():
-                result["default_contact_name"] = self.default_contact_name_edit.text().strip()
-            if self.default_contact_call_type_edit.text().strip():
-                result["default_contact_call_type"] = self.default_contact_call_type_edit.text().strip()
-            if self.default_contact_id_edit.text().strip():
-                result["default_contact_id"] = self.default_contact_id_edit.text().strip()
-            if self.aprs_digipeater_path_edit.text().strip():
-                result["aprs_digipeater_path"] = self.aprs_digipeater_path_edit.text().strip()
-            if self.aprs_comment_edit.text().strip():
-                result["aprs_comment"] = self.aprs_comment_edit.text().strip()
-            if self.latitude_edit.text().strip():
-                try:
-                    result["latitude"] = float(self.latitude_edit.text().strip())
-                except ValueError:
-                    pass
-            if self.longitude_edit.text().strip():
-                try:
-                    result["longitude"] = float(self.longitude_edit.text().strip())
-                except ValueError:
-                    pass
+            if self.anytone_override.enabled():
+                result.update(self.anytone_override.inner.values())
         else:
-            if self.include_gps_columns_check.isChecked():
-                result["include_gps_columns"] = True
+            if self.opengd77_override.enabled():
+                result.update(self.opengd77_override.inner.values())
 
         if self.default_talkgroup_edit.text().strip():
             text = self.default_talkgroup_edit.text().strip()
@@ -1147,14 +1206,16 @@ class CodeplugWidget(QScrollArea):
         self.aprs_symbol_code_edit.setText(str(entry.get("aprs_symbol_code", "")))
         self.aprs_talkgroups_editor.set_values(entry.get("aprs_talkgroups") or {})
 
-        self.default_contact_name_edit.setText(str(entry.get("default_contact_name", "")))
-        self.default_contact_call_type_edit.setText(str(entry.get("default_contact_call_type", "")))
-        self.default_contact_id_edit.setText(str(entry.get("default_contact_id", "")))
-        self.aprs_digipeater_path_edit.setText(str(entry.get("aprs_digipeater_path", "")))
-        self.aprs_comment_edit.setText(str(entry.get("aprs_comment", "")))
-        self.latitude_edit.setText(str(entry.get("latitude", "")) if entry.get("latitude") is not None else "")
-        self.longitude_edit.setText(str(entry.get("longitude", "")) if entry.get("longitude") is not None else "")
-        self.include_gps_columns_check.setChecked(bool(entry.get("include_gps_columns", False)))
+        anytone_keys = (
+            "default_contact_name", "default_contact_call_type", "default_contact_id",
+            "aprs_digipeater_path", "aprs_comment", "latitude", "longitude",
+        )
+        if any(key in entry for key in anytone_keys):
+            self.anytone_override.set_enabled(True)
+            self.anytone_override.inner.set_values(entry)
+        if "include_gps_columns" in entry:
+            self.opengd77_override.set_enabled(True)
+            self.opengd77_override.inner.set_values(entry)
 
         default_talkgroup = entry.get("default_talkgroup")
         self.default_talkgroup_edit.setText(str(default_talkgroup) if default_talkgroup is not None else "")
@@ -1322,30 +1383,13 @@ class DeviceDefaultsTab(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.default_contact_name_edit = QLineEdit()
-        self.default_contact_call_type_edit = QLineEdit()
-        self.default_contact_id_edit = QLineEdit()
-        self.aprs_digipeater_path_edit = QLineEdit()
-        self.aprs_comment_edit = QLineEdit()
-        self.latitude_edit = QLineEdit()
-        self.longitude_edit = QLineEdit()
-
-        anytone_form = QFormLayout()
-        anytone_form.addRow("Default-Kontaktname:", self.default_contact_name_edit)
-        anytone_form.addRow("Default-Anrufart:", self.default_contact_call_type_edit)
-        anytone_form.addRow("Default-Kontakt-ID:", self.default_contact_id_edit)
-        anytone_form.addRow("APRS-Digipeater-Pfad:", self.aprs_digipeater_path_edit)
-        anytone_form.addRow("APRS-Kommentar:", self.aprs_comment_edit)
-        anytone_form.addRow("Breitengrad:", self.latitude_edit)
-        anytone_form.addRow("Längengrad:", self.longitude_edit)
+        self.anytone_editor = AnytoneBackendSettingsEditor()
         anytone_box = QGroupBox("AnyTone (gemeinsame Standardwerte)")
-        anytone_box.setLayout(anytone_form)
+        QVBoxLayout(anytone_box).addWidget(self.anytone_editor)
 
-        self.include_gps_columns_check = QCheckBox("APRS/Latitude/Longitude-Spalten in Channels.csv aufnehmen")
-        opengd77_layout = QVBoxLayout()
-        opengd77_layout.addWidget(self.include_gps_columns_check)
+        self.opengd77_editor = OpenGD77BackendSettingsEditor()
         opengd77_box = QGroupBox("OpenGD77 (gemeinsame Standardwerte)")
-        opengd77_box.setLayout(opengd77_layout)
+        QVBoxLayout(opengd77_box).addWidget(self.opengd77_editor)
 
         layout = QVBoxLayout(self)
         layout.addWidget(anytone_box)
@@ -1353,47 +1397,14 @@ class DeviceDefaultsTab(QWidget):
         layout.addStretch(1)
 
     def anytone_values(self) -> dict[str, Any]:
-        result: dict[str, Any] = {}
-        if self.default_contact_name_edit.text().strip():
-            result["default_contact_name"] = self.default_contact_name_edit.text().strip()
-        if self.default_contact_call_type_edit.text().strip():
-            result["default_contact_call_type"] = self.default_contact_call_type_edit.text().strip()
-        if self.default_contact_id_edit.text().strip():
-            result["default_contact_id"] = self.default_contact_id_edit.text().strip()
-        if self.aprs_digipeater_path_edit.text().strip():
-            result["aprs_digipeater_path"] = self.aprs_digipeater_path_edit.text().strip()
-        if self.aprs_comment_edit.text().strip():
-            result["aprs_comment"] = self.aprs_comment_edit.text().strip()
-        if self.latitude_edit.text().strip():
-            try:
-                result["latitude"] = float(self.latitude_edit.text().strip())
-            except ValueError:
-                pass
-        if self.longitude_edit.text().strip():
-            try:
-                result["longitude"] = float(self.longitude_edit.text().strip())
-            except ValueError:
-                pass
-        return result
+        return self.anytone_editor.values()
 
     def opengd77_values(self) -> dict[str, Any]:
-        result: dict[str, Any] = {}
-        if self.include_gps_columns_check.isChecked():
-            result["include_gps_columns"] = True
-        return result
+        return self.opengd77_editor.values()
 
     def set_values(self, anytone: dict[str, Any], opengd77: dict[str, Any]) -> None:
-        self.default_contact_name_edit.setText(str(anytone.get("default_contact_name", "")))
-        self.default_contact_call_type_edit.setText(str(anytone.get("default_contact_call_type", "")))
-        self.default_contact_id_edit.setText(str(anytone.get("default_contact_id", "")))
-        self.aprs_digipeater_path_edit.setText(str(anytone.get("aprs_digipeater_path", "")))
-        self.aprs_comment_edit.setText(str(anytone.get("aprs_comment", "")))
-        lat = anytone.get("latitude")
-        lon = anytone.get("longitude")
-        self.latitude_edit.setText(str(lat) if lat is not None else "")
-        self.longitude_edit.setText(str(lon) if lon is not None else "")
-
-        self.include_gps_columns_check.setChecked(bool(opengd77.get("include_gps_columns", False)))
+        self.anytone_editor.set_values(anytone)
+        self.opengd77_editor.set_values(opengd77)
 
 
 class TalkgroupsTab(QWidget):

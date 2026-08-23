@@ -165,16 +165,17 @@ def _collect_geo_zone_static_talkgroups(
 ) -> set[int]:
     """Every geo-zone repeater's own statically-subscribed talkgroups (Brandmeister.
     get_static_talkgroups(), reading https://api.brandmeister.network/v2/device/<id>/
-    talkgroup) - only geo-zones (codeplug.zones entries named with GEO_ZONE_NAME_MARKER,
-    e.g. "+BT-Gardasee DL"), not the auto-generated country/prefix zones, since those cover
-    a whole country's worth of repeaters rather than the specific ones a geo-zone was set
-    up around. A repeater with no live BrandMeister device (Repeater.sources["brandmeister"]
-    is None - not every repeater in a geo-zone is BrandMeister-networked) is silently
-    skipped; a device the API lookup fails for is skipped with a warning, not fatal - one
-    broken lookup shouldn't drop every other geo-zone's static talkgroups."""
+    talkgroup) - only geo-zones flagged "read_static_talkgroups" (GeoZoneSpec.
+    read_static_talkgroups, opt-in - this costs one live API call per BrandMeister repeater
+    the zone matches), never the auto-generated country/prefix zones, which cover a whole
+    country's worth of repeaters rather than the specific ones a geo-zone was set up around.
+    A repeater with no live BrandMeister device (Repeater.sources["brandmeister"] is None -
+    not every repeater in a geo-zone is BrandMeister-networked) is silently skipped; a
+    device the API lookup fails for is skipped with a warning, not fatal - one broken
+    lookup shouldn't drop every other geo-zone's static talkgroups."""
     device_ids: set[int] = set()
     for zone in zones:
-        if not zone.name.startswith(GEO_ZONE_NAME_MARKER):
+        if not zone.name.startswith(GEO_ZONE_NAME_MARKER) or not zone.read_static_talkgroups:
             continue
         for channel in zone.channels:
             device_id = channel.repeater.sources.get("brandmeister")
