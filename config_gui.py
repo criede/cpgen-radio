@@ -3139,6 +3139,10 @@ class CodeplugWidget(QScrollArea):
         body = QWidget()
         self.setWidget(body)
 
+        # Read by _refresh_models() (also called from set_expert_mode() itself) - must
+        # exist before _refresh_models() first runs at the end of __init__.
+        self._expert_mode = True
+
         self.callsign_edit = QLineEdit()
         self.device_id_edit = QLineEdit()
         self.output_edit = QLineEdit()
@@ -3257,8 +3261,23 @@ class CodeplugWidget(QScrollArea):
         self.model_combo.addItems(models)
         if current in models:
             self.model_combo.setCurrentText(current)
-        self.anytone_override.setVisible(manufacturer == "Anytone")
-        self.opengd77_override.setVisible(manufacturer == "OpenGD77")
+        self.anytone_override.setVisible(self._expert_mode and manufacturer == "Anytone")
+        self.opengd77_override.setVisible(self._expert_mode and manufacturer == "OpenGD77")
+
+    def set_expert_mode(self, enabled: bool) -> None:
+        """Off: hides every "Eigene ... (statt der globalen)" OverridableSection entirely -
+        checkbox included, not just its inner content - for a simpler view when none of
+        this codeplug's own overrides are actually used. Doesn't touch what's actually
+        configured underneath (values()/is_dirty() are unaffected either way) - a
+        previously-enabled override stays enabled in the saved config, it's just not shown
+        while expert mode is off."""
+        self._expert_mode = enabled
+        for section in (
+            self.aprs_talkgroups_override, self.zones_override,
+            self.contacts_override, self.talkgroups_override,
+        ):
+            section.setVisible(enabled)
+        self._refresh_models(self.manufacturer_combo.currentText())
 
     def _pick_aprs_symbol(self) -> None:
         dialog = AprsSymbolPickerDialog(
@@ -3395,6 +3414,7 @@ class CodeplugsEditor(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.full_config_provider = None
+        self._expert_mode = True
         self.tabs = QTabWidget()
         self.tabs.setTabsClosable(True)
         self.tabs.tabCloseRequested.connect(self._on_tab_close_requested)
@@ -3414,6 +3434,7 @@ class CodeplugsEditor(QWidget):
 
     def _add_tab(self, entry: dict[str, Any]) -> CodeplugWidget:
         widget = CodeplugWidget()
+        widget.set_expert_mode(self._expert_mode)
         widget.channels_map_panel.configure(
             config_provider=lambda: (self.full_config_provider() if self.full_config_provider else {}),
             match_provider=lambda w=widget: self.tabs.indexOf(w),
@@ -3464,6 +3485,11 @@ class CodeplugsEditor(QWidget):
         for entry in entries:
             self._add_tab(entry)
 
+    def set_expert_mode(self, enabled: bool) -> None:
+        self._expert_mode = enabled
+        for i in range(self.tabs.count()):
+            self.tabs.widget(i).set_expert_mode(enabled)
+
 
 # --------------------------------------------------------------------------------------
 # General settings tab
@@ -3473,6 +3499,21 @@ class CodeplugsEditor(QWidget):
 class GeneralTab(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
+        # Pure UI preference - never saved to cpgen-config.yaml (not read in set_values(),
+        # not written in values()), same "not part of the saved config" treatment as
+        # ChannelComparisonTab. Always defaults to on (expert view, matching every prior
+        # behavior of this editor) on every load/restart, not persisted across sessions.
+        self.expert_mode_check = QCheckBox(
+            "Expert-Modus (zeigt Codeplug-eigene Überschreibungen der globalen Einstellungen)"
+        )
+        self.expert_mode_check.setChecked(True)
+        self.expert_mode_check.setToolTip(
+            "Aus: blendet auf Codeplug-Ebene alle Bereiche aus, in denen globale "
+            "Einstellungen überschrieben werden können (inkl. deren Aktivieren-Checkbox) - "
+            "für einen einfacheren Überblick, wenn keine dieser Überschreibungen gebraucht "
+            "wird. Bereits aktivierte Überschreibungen bleiben dabei unverändert in der "
+            "Konfiguration, sie werden nur nicht mehr angezeigt."
+        )
         self.callsign_edit = QLineEdit()
         self.contact_email_edit = QLineEdit()
         self.cache_dir_edit = QLineEdit()
@@ -3497,6 +3538,7 @@ class GeneralTab(QWidget):
         self.geoapi_world_key_edit = QLineEdit()
 
         form = QFormLayout(self)
+        form.addRow(self.expert_mode_check)
         form.addRow("Rufzeichen (für API-Zugriffe):", self.callsign_edit)
         form.addRow("Kontakt-E-Mail (Fallback für User-Agent):", self.contact_email_edit)
         form.addRow("Cache-Verzeichnis:", cache_dir_row)
@@ -4502,6 +4544,8 @@ class MainWindow(QMainWindow):
         self.channel_comparison_tab = ChannelComparisonTab()
         self.codeplugs_tab = CodeplugsEditor()
         self.codeplugs_tab.full_config_provider = self.collect
+        self.codeplugs_tab.set_expert_mode(self.general_tab.expert_mode_check.isChecked())
+        self.general_tab.expert_mode_check.toggled.connect(self.codeplugs_tab.set_expert_mode)
         self.talkgroups_tab.aprs_talkgroups_editor.configure(self._all_known_callsigns)
 
         tabs = QTabWidget()
