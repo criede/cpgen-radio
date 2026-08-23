@@ -2,6 +2,7 @@
 # eine Lists von Ortsverbänden mit Kennung und OV-Frequenz 
 # als yaml mit einet Liste von Dictionaries
 # Im Dicitonary: DOK, Ortsverband, 2m-Frequenz, 70cm-Frequenz, 23cm-Frequenz, Relais
+# ergänze 145.300 bei bayreuth
 
 ortsverbaende:
 - DOK: A01
@@ -66,7 +67,7 @@ ortsverbaende:
   23cm_Frequenz: '1298.650'
 - DOK: B06
   Ortsverband: Bayreuth
-  2m_Frequenz: '145.275'
+  2m_Frequenz: 145.275 / 145.300
   70cm_Frequenz: '438.800'
   23cm_Frequenz: ''
 - DOK: B07
