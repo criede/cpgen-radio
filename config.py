@@ -70,6 +70,11 @@ class CpgenConfig:
     anytone_settings: dict[str, Any] = field(default_factory=dict)
     opengd77_settings: dict[str, Any] = field(default_factory=dict)
     zone_settings: dict[str, Any] = field(default_factory=dict)
+    # Global default for which DMR talkgroup each network's (or, overriding that, each
+    # specific repeater's) synthetic APRS-via-DMR channel uses - see codeplugs()'s own
+    # docstring for the merge-with-a-codeplug's-own-override lifecycle, same pattern as
+    # zone_settings above.
+    aprs_talkgroups_settings: dict[str, Any] = field(default_factory=dict)
     contact_definitions: list[Any] = field(default_factory=list)
     talkgroup_definitions: list[Any] = field(default_factory=list)
     default_talkgroup: Any = None
@@ -103,6 +108,7 @@ class CpgenConfig:
             anytone_settings=dict(data.get("anytone") or {}),
             opengd77_settings=dict(data.get("opengd77") or {}),
             zone_settings=dict(data.get("zones") or {}),
+            aprs_talkgroups_settings=_normalize_aprs_talkgroups(data.get("aprs_talkgroups")),
             contact_definitions=list(data.get("contacts") or []),
             talkgroup_definitions=list(data.get("talkgroups") or []),
             default_talkgroup=data.get("default_talkgroup"),
@@ -162,9 +168,11 @@ class CpgenConfig:
 
     # Fields that belong to the device-agnostic Codeplug, never to a manufacturer's own config.
     # These are deliberately per-codeplug-entry only - never sourced from a shared settings block.
+    # "aprs_talkgroups" is deliberately NOT here - see codeplugs()'s own handling of it,
+    # merged with the global "aprs_talkgroups:" block the same way "zones:" is.
     _CODEPLUG_FIELDS = (
         "callsign", "device_id", "manufacturer",
-        "aprs_ssid", "aprs_symbol_table", "aprs_symbol_code", "aprs_talkgroups",
+        "aprs_ssid", "aprs_symbol_table", "aprs_symbol_code",
         "dmr_id",
     )
 
@@ -185,13 +193,29 @@ class CpgenConfig:
         """Return (output_path_or_None, backend_config_or_None, Codeplug) for every "codeplugs:" entry.
 
         Each entry's fields (all but "output") are split by name: "callsign", "device_id",
-        "manufacturer", "aprs_ssid", "aprs_symbol_table", "aprs_symbol_code",
-        "aprs_talkgroups" and "dmr_id" become the Codeplug - taken only from that entry
-        itself, with no shared default across codeplugs, since a codeplug's identity and
-        APRS/DMR-ID setup are specific to the operator/device it's built for. "callsign"/
-        "device_id" are deliberately NOT inherited from this CpgenConfig's own (API-auth)
-        callsign either, so each entry must set them explicitly - a missing one surfaces as
-        an error once the codeplug is built.
+        "manufacturer", "aprs_ssid", "aprs_symbol_table", "aprs_symbol_code" and "dmr_id"
+        become the Codeplug - taken only from that entry itself, with no shared default
+        across codeplugs, since a codeplug's identity and APRS/DMR-ID setup are specific to
+        the operator/device it's built for. "callsign"/"device_id" are deliberately NOT
+        inherited from this CpgenConfig's own (API-auth) callsign either, so each entry
+        must set them explicitly - a missing one surfaces as an error once the codeplug is
+        built.
+
+        An entry's own "aprs_talkgroups:" (if present) deep-merges onto the global
+        "aprs_talkgroups:" block (self.aprs_talkgroups_settings) - same override-a-shared-
+        default pattern as "zones:" - to become that Codeplug's aprs_network_talkgroups/
+        aprs_repeater_talkgroups. Shape: {networks: {<network name>: <talkgroup id>},
+        repeaters: {<repeater callsign>: <talkgroup id or null>}}. "networks" is the
+        default every repeater on that network uses for its network-wide synthetic
+        APRS-via-DMR channel (see anytone._aprs_channels()); "repeaters" overrides that for
+        one specific repeater if it's the one anytone.py ends up using as a given network's
+        APRS channel host - an explicit null there means "no digital APRS for this
+        repeater" even if the network itself has a talkgroup configured, distinct from the
+        callsign simply not being a key at all (which means "inherit the network's own
+        setting"). The older, flat "aprs_talkgroups: {<network>: <id>}" shape (every
+        codeplug's own field before this became a global-default-plus-override block) is
+        still accepted and migrated to {networks: <that same mapping>} - see
+        _normalize_aprs_talkgroups().
 
         "manufacturer" (default "Anytone") selects both which builder class cpgen.py uses and
         which shared settings block ("anytone:" or "opengd77:") the entry's remaining fields
@@ -240,25 +264,26 @@ class CpgenConfig:
         for entry in definitions:
             raw = {key: value for key, value in entry.items() if key != "output"}
             zone_overrides = raw.pop("zones", None) or {}
+            aprs_talkgroups_override = _normalize_aprs_talkgroups(raw.pop("aprs_talkgroups", None))
             contacts_override = raw.pop("contacts", None)
             talkgroups_override = raw.pop("talkgroups", None)
             default_talkgroup_override = raw.pop("default_talkgroup", None)
             codeplug_fields = {key: value for key, value in raw.items() if key in self._CODEPLUG_FIELDS}
             backend_overrides = {key: value for key, value in raw.items() if key not in self._CODEPLUG_FIELDS}
 
-            aprs_talkgroups = codeplug_fields.get("aprs_talkgroups")
-            if aprs_talkgroups is not None and not isinstance(aprs_talkgroups, dict):
-                if not aprs_talkgroups:
-                    # "aprs_talkgroups: []" is an easy typo for an empty mapping - both
-                    # mean "no network has a mapped talkgroup", so treat them the same
-                    # rather than crashing deep inside anytone.py's own .get() call on it.
-                    codeplug_fields["aprs_talkgroups"] = {}
-                else:
-                    label = f"{codeplug_fields.get('callsign') or '?'}-{codeplug_fields.get('device_id') or '?'}"
+            label = f"{codeplug_fields.get('callsign') or '?'}-{codeplug_fields.get('device_id') or '?'}"
+            merged_aprs_talkgroups = _deep_merge(
+                _normalize_aprs_talkgroups(self.aprs_talkgroups_settings), aprs_talkgroups_override
+            )
+            for sub_key in ("networks", "repeaters"):
+                sub_value = merged_aprs_talkgroups.get(sub_key)
+                if sub_value is not None and not isinstance(sub_value, dict):
                     raise CpgenConfigError(
-                        f"codeplug {label}: 'aprs_talkgroups' must be a mapping of network name to talkgroup ID "
-                        f"(e.g. {{BrandMeister: 262999}}), got {aprs_talkgroups!r}."
+                        f"codeplug {label}: 'aprs_talkgroups: {sub_key}:' must be a mapping "
+                        f"(e.g. {{BrandMeister: 262999}}), got {sub_value!r}."
                     )
+            codeplug_fields["aprs_network_talkgroups"] = merged_aprs_talkgroups.get("networks") or {}
+            codeplug_fields["aprs_repeater_talkgroups"] = merged_aprs_talkgroups.get("repeaters") or {}
 
             codeplug_fields.setdefault("callsign", "")
             codeplug_fields.setdefault("device_id", "")
@@ -318,6 +343,31 @@ def _read_yaml(path: Path) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise CpgenConfigError(f"{path} must contain a YAML mapping at the top level")
     return data
+
+
+def _normalize_aprs_talkgroups(value: Any) -> dict[str, Any]:
+    """Accepts the current "aprs_talkgroups: {networks: {...}, repeaters: {...}}" shape
+    as-is, and migrates the older flat "aprs_talkgroups: {<network>: <id>, ...}" shape
+    (every codeplug's own field before it became a global-default-plus-override block,
+    like "zones:") into {"networks": <that same dict>} - so an existing config's per-
+    codeplug mapping keeps meaning exactly what it always did, network name to talkgroup
+    ID, rather than being silently reinterpreted as repeater callsigns. Distinguished by
+    key: only "networks"/"repeaters" (or nothing at all) means it's already the new
+    shape; any other key present means it's the old flat shape."""
+    if not value:
+        # "aprs_talkgroups: []" is an easy typo for an empty mapping - both mean "no
+        # network/repeater has a configured talkgroup", so treat them the same rather
+        # than raising over it.
+        return {}
+    if not isinstance(value, dict):
+        raise CpgenConfigError(
+            "'aprs_talkgroups:' must be a mapping - either {networks: {...}, repeaters: {...}} "
+            "or, for backward compatibility, a flat {<network>: <id>} mapping, got "
+            f"{value!r}."
+        )
+    if set(value) <= {"networks", "repeaters"}:
+        return dict(value)
+    return {"networks": dict(value)}
 
 
 def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:

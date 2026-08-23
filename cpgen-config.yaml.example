@@ -56,10 +56,12 @@ geoapi_world:
 # AnyTone-specific generation settings (see anytone.py and cpgen.py). Shared
 # defaults for every "manufacturer: Anytone" codeplug below - any field here
 # can be overridden per codeplug. Does NOT cover APRS/identity settings
-# (callsign, device_id, aprs_ssid, aprs_symbol_table, aprs_symbol_code,
-# aprs_talkgroups) - those live on the device-agnostic Codeplug and must be
-# set per codeplug entry below, since they're specific to the operator/device
-# a codeplug is built for and have no sensible shared default.
+# (callsign, device_id, aprs_ssid, aprs_symbol_table, aprs_symbol_code) - those
+# live on the device-agnostic Codeplug and must be set per codeplug entry
+# below, since they're specific to the operator/device a codeplug is built
+# for and have no sensible shared default. "aprs_talkgroups" is the
+# exception: it DOES have a global default - see "aprs_talkgroups:" below,
+# near "talkgroups:".
 anytone:
   # Default DMR contact ID every digital channel's "Contact/Talk Group" falls back to
   # unless "default_talkgroup:" (below) or a per-codeplug override says otherwise - "8"
@@ -234,6 +236,26 @@ talkgroups:
 # manufacturer default rather than failing the whole codeplug.
 default_talkgroup: 8
 
+# Global default for which DMR talkgroup each network's (or, overriding that, each
+# specific repeater's) synthetic APRS-via-DMR channel uses (Anytone only, for now - see
+# anytone._aprs_channels()). Deep-merged (not replaced) per codeplug via that entry's own
+# "aprs_talkgroups:" - same override pattern as "zones:" - so a codeplug can add/override
+# just one network or repeater without repeating this whole block.
+#   networks: {<network name>: <talkgroup id>} - the default every repeater on that
+#     network uses for its network-wide APRS channel. Unset for a network with active DMR
+#     channels: those channels fall back to analog APRS (2m, 144.800 MHz) instead.
+#   repeaters: {<repeater callsign>: <talkgroup id or null>} - overrides "networks:" for
+#     one specific repeater, if it's the one cpgen.py ends up using as a given network's
+#     APRS channel host. null explicitly disables digital APRS for that repeater (falls
+#     back to analog) even though its network has a talkgroup configured - different from
+#     the callsign simply not being listed here at all, which inherits the network's own
+#     setting.
+# (A flat {<network>: <id>} mapping - this field's own shape before it gained a global
+# default - is still accepted per codeplug and treated as "networks:".)
+aprs_talkgroups:
+  networks:
+    BrandMeister: 262999
+
 # One entry per codeplug cpgen.py should build. A codeplug's name is always
 # "<callsign>-<device_id>" (e.g. "DB9CR-HT1") - both are required per entry
 # and are NOT inherited from the top-level "callsign" above, since a codeplug
@@ -242,20 +264,16 @@ default_talkgroup: 8
 # "<callsign>-<device_id>.zip" in the current directory.
 #
 # "callsign", "device_id", "manufacturer", "aprs_ssid", "aprs_symbol_table",
-# "aprs_symbol_code", "aprs_talkgroups" and "dmr_id" become the Codeplug - set them
-# per entry, there is no shared default. "manufacturer" selects both which
-# builder generates this codeplug and which settings block below its other
-# fields layer onto ("Anytone" -> "anytone:", "OpenGD77" -> "opengd77:");
-# it defaults to "Anytone" if omitted. aprs_talkgroups maps a network name
-# (as repeaters.py assigns - BrandMeister, DMR+, ...) to the DMR talkgroup
-# used for digital APRS/GPS beaconing on that network; a network with no
-# entry (or value 0) falls back to analog APRS on 2m 144.8 MHz - as does a
-# codeplug with no DMR network at all (nothing left for aprs_talkgroups to
-# cover). Defaults
-# below for aprs_ssid/aprs_symbol_table/aprs_symbol_code match a real AnyTone
-# CPS export's APRS.CSV (SSID -7 = HT/handheld per APRS SSID convention;
-# "/[" = the "person" symbol). OpenGD77 codeplugs ignore aprs_talkgroups for
-# now, since only Channels.csv is generated so far.
+# "aprs_symbol_code" and "dmr_id" become the Codeplug - set them per entry, there is no
+# shared default. "manufacturer" selects both which builder generates this codeplug and
+# which settings block below its other fields layer onto ("Anytone" -> "anytone:",
+# "OpenGD77" -> "opengd77:"); it defaults to "Anytone" if omitted. Defaults below for
+# aprs_ssid/aprs_symbol_table/aprs_symbol_code match a real AnyTone CPS export's APRS.CSV
+# (SSID -7 = HT/handheld per APRS SSID convention; "/[" = the "person" symbol).
+# "aprs_talkgroups" (see the global "aprs_talkgroups:" above) DOES have a shared default -
+# an entry's own value here deep-merges onto it instead of replacing it outright, same
+# override pattern as "zones:". OpenGD77 codeplugs ignore it for now, since only
+# Channels.csv is generated so far.
 #
 # "dmr_id" (Anytone only, for now) picks which of the callsign's own DMR IDs (radioid.net's
 # per-operator database, which cpgen.py looks up automatically - an operator can have more
@@ -276,8 +294,13 @@ codeplugs:
     aprs_ssid: "7"
     aprs_symbol_table: "/"
     aprs_symbol_code: "["
+    # Inherits the global "aprs_talkgroups: networks: {BrandMeister: 262999}" default for
+    # every repeater EXCEPT DB0BT, which explicitly gets no digital APRS at all (falls
+    # back to analog) even though BrandMeister itself has a talkgroup configured globally -
+    # e.g. because that particular repeater's own local convention differs.
     aprs_talkgroups:
-      BrandMeister: 262999
+      repeaters:
+        DB0BT: null
     # Overrides the default "My Hotspots" (own callsign) zone with a zone for a few
     # friends' personal hotspots instead - inserted between the geo-zones and the
     # country/prefix zones, same as the default would be - see hotspot_zones above.
@@ -310,8 +333,8 @@ codeplugs:
     aprs_ssid: "9"  # -9 = mobile, per APRS SSID convention
     aprs_symbol_table: "/"
     aprs_symbol_code: ">"  # car
-    aprs_talkgroups:
-      BrandMeister: 262999
+    # No "aprs_talkgroups:" override here - inherits the global
+    # "networks: {BrandMeister: 262999}" default as-is.
     # Overrides the global "zones:" block above for this codeplug only - e.g. a
     # mobile rig only cares about FM/DMR, split into separate zones per mode, plus
     # an extra zone for repeaters along a driving route from Munich to Liechtenstein.
@@ -344,6 +367,9 @@ codeplugs:
     aprs_ssid: "7"
     aprs_symbol_table: "/"
     aprs_symbol_code: "["
+    # A different network-wide talkgroup than the global default, for this codeplug only -
+    # the older, flat {<network>: <id>} shape (no "networks:"/"repeaters:" keys) still
+    # works, migrated automatically to {networks: {BrandMeister: 23299}}.
     aprs_talkgroups:
       BrandMeister: 23299
     zones:

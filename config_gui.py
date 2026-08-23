@@ -74,7 +74,7 @@ except ImportError:  # pragma: no cover - PySide6-Addons not installed
 
 import repeaters
 from codeplug import GeoZoneSpec, _geo_zone_hulls, _xy_to_latlon
-from config import CONFIG_FILENAME, USER_CONFIG_PATH
+from config import CONFIG_FILENAME, USER_CONFIG_PATH, _normalize_aprs_talkgroups
 
 # sys._MEIPASS (set only by a PyInstaller-frozen build - see build_portable.py) is where
 # --add-data bundles this file; Path(__file__).parent is the right fallback for a normal
@@ -433,6 +433,29 @@ MODE_SUGGESTIONS = ["FM", "DMR", "C4FM", "D-Star", "NXDN", "P25", "M17", "TETRA"
 NETWORK_SUGGESTIONS = sorted(repeaters.NETWORK_MODES)
 MANUFACTURERS = ["Anytone", "OpenGD77"]
 
+# Conventional APRS SSID meanings (0-15) - shown as an editable combo box's suggestions
+# for aprs_ssid, not a closed set: the field stores just the leading digits (parsed back
+# out of whichever of these labels was picked, or typed freely) since that's the plain
+# numeric string AnytoneConfig/the "aprs_ssid" YAML field itself expects.
+APRS_SSID_OPTIONS = [
+    ("0", "0 – Primärstation / Hauptgerät"),
+    ("1", "1 – alternative Station / oft zweites Gerät"),
+    ("2", "2 – alternative Station / experimentell"),
+    ("3", "3 – alternative Station"),
+    ("4", "4 – alternative Station"),
+    ("5", "5 – sonstige/mobile spezielle Nutzung"),
+    ("6", "6 – Satelliten-/Sonderanwendung, teils experimentell"),
+    ("7", "7 – Handfunkgerät / HT"),
+    ("8", "8 – Boot / maritime mobile Station"),
+    ("9", "9 – Mobilstation / Fahrzeug"),
+    ("10", "10 – Internet-/Gateway-Anwendung, teils experimentell"),
+    ("11", "11 – Ballon / Flugobjekt"),
+    ("12", "12 – APRStt / DTMF-Anwendung"),
+    ("13", "13 – Wetterstation"),
+    ("14", "14 – Truck / großes Fahrzeug"),
+    ("15", "15 – weitere alternative Station"),
+]
+
 # Every APRS symbol table/code character pair and its description, both tables (primary
 # "/" - mostly stations - and alternate "\" - mostly objects), 94 entries each - the full
 # set defined by the APRS protocol spec. Transcribed from the authoritative source, Bob
@@ -697,7 +720,7 @@ def save_yaml(path: Path, data: dict[str, Any]) -> None:
 KNOWN_TOP_LEVEL_KEYS = {
     "callsign", "contact_email", "cache_dir", "max_cache_age_days", "request_timeout",
     "repeaterbook", "repeatermap", "radioid", "geoapi_world", "anytone", "opengd77", "zones",
-    "contacts", "talkgroups", "default_talkgroup", "codeplugs",
+    "contacts", "talkgroups", "aprs_talkgroups", "default_talkgroup", "codeplugs",
 }
 
 
@@ -717,6 +740,19 @@ def _wrapped_label(text: str, parent: QWidget | None = None) -> QLabel:
     label = QLabel(text, parent)
     label.setWordWrap(True)
     return label
+
+
+def _leading_digits(text: str) -> str:
+    """Extracts just the leading digits of `text`, e.g. "7 – Handfunkgerät / HT" -> "7" -
+    used to turn an APRS_SSID_OPTIONS combo box selection (or a freely-typed number, for
+    which this is a no-op) back into the plain numeric string aprs_ssid itself stores."""
+    digits = ""
+    for char in text.strip():
+        if char.isdigit():
+            digits += char
+        else:
+            break
+    return digits
 
 
 def _prompt_value(parent: QWidget, title: str, label: str, suggestions: list[str], current: str = "") -> str | None:
@@ -944,15 +980,31 @@ class OptionalInt(QWidget):
 
 class KeyValueEditor(QWidget):
     """A two-column QTableWidget editor for a dict[str, int] (aprs_talkgroups: network name
-    -> talkgroup ID)."""
+    -> talkgroup ID), or - with allow_none=True - dict[str, int | None] (aprs_talkgroups:
+    repeaters: callsign -> talkgroup ID or explicit "none"/disabled, see
+    AprsTalkgroupsEditor). The value column then also accepts NONE_VALUE_TEXT (case-
+    insensitive), stored as a real Python None rather than being indistinguishable from
+    "no entry at all" - an explicit None and a missing key mean different things to
+    anytone._resolve_aprs_talkgroup()."""
 
-    def __init__(self, key_suggestions: list[str] | None = None, key_label: str = "Netzwerk", parent=None):
+    NONE_VALUE_TEXT = "Aus (kein APRS)"
+
+    def __init__(
+        self,
+        key_suggestions: list[str] | None = None,
+        key_label: str = "Netzwerk",
+        allow_none: bool = False,
+        parent=None,
+    ):
         super().__init__(parent)
         self._key_suggestions = key_suggestions or []
         self._key_label = key_label
+        self._allow_none = allow_none
 
         self.table = QTableWidget(0, 2, self)
-        self.table.setHorizontalHeaderLabels([key_label, "Talkgroup-ID"])
+        self.table.setHorizontalHeaderLabels(
+            [key_label, f"Talkgroup-ID{' (oder \"' + self.NONE_VALUE_TEXT + '\")' if allow_none else ''}"]
+        )
         self.table.verticalHeader().setVisible(False)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setEditTriggers(QAbstractItemView.AllEditTriggers)
@@ -971,15 +1023,20 @@ class KeyValueEditor(QWidget):
         layout.addWidget(self.table)
         layout.addLayout(buttons)
 
-    def values(self) -> dict[str, int]:
-        result: dict[str, int] = {}
+    def values(self) -> dict[str, int | None]:
+        result: dict[str, int | None] = {}
         for row in range(self.table.rowCount()):
             key_item = self.table.item(row, 0)
             value_item = self.table.item(row, 1)
             if not key_item or not key_item.text().strip():
                 continue
+            key = key_item.text().strip()
+            text = value_item.text().strip() if value_item else ""
+            if self._allow_none and text.lower() == self.NONE_VALUE_TEXT.lower():
+                result[key] = None
+                continue
             try:
-                result[key_item.text().strip()] = int(value_item.text()) if value_item else 0
+                result[key] = int(text) if text else 0
             except ValueError:
                 continue
         return result
@@ -990,7 +1047,8 @@ class KeyValueEditor(QWidget):
             row = self.table.rowCount()
             self.table.insertRow(row)
             self.table.setItem(row, 0, QTableWidgetItem(str(key)))
-            self.table.setItem(row, 1, QTableWidgetItem(str(value)))
+            display = self.NONE_VALUE_TEXT if (self._allow_none and value is None) else str(value)
+            self.table.setItem(row, 1, QTableWidgetItem(display))
 
     def _add(self) -> None:
         key = _prompt_value(self, "Hinzufügen", self._key_label, self._key_suggestions)
@@ -1005,6 +1063,53 @@ class KeyValueEditor(QWidget):
         row = self.table.currentRow()
         if row >= 0:
             self.table.removeRow(row)
+
+
+class AprsTalkgroupsEditor(QWidget):
+    """Which DMR talkgroup each network's synthetic APRS-via-DMR channel uses (see
+    anytone._aprs_channels()), plus an optional per-repeater override: if the repeater
+    anytone.py ends up using as a given network's APRS channel host has its own entry
+    here, it wins over that network's own setting - including an explicit "Aus" entry
+    (KeyValueEditor.NONE_VALUE_TEXT), which disables digital APRS for that network
+    entirely (falls back to analog APRS) for that specific repeater, even though the
+    network itself has a talkgroup configured - see anytone._resolve_aprs_talkgroup().
+    Used both as the shared "Talkgroups (global)" default and, wrapped in an
+    OverridableSection, as a codeplug's own override of it."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.networks_editor = KeyValueEditor(NETWORK_SUGGESTIONS, "Netzwerk")
+        self.repeaters_editor = KeyValueEditor(key_label="Rufzeichen", allow_none=True)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(_wrapped_label(
+            "Talkgroup je Netzwerk - der Standard, den jedes Relais dieses Netzwerks für "
+            "sein digitales APRS verwendet. Gesetzt: Kanäle dieses Netzwerks (z.B. "
+            "BrandMeister) senden APRS digital über die angegebene Talkgroup-ID. Nicht "
+            "gesetzt: alle Kanäle dieses Netzwerks bekommen stattdessen analoges APRS "
+            "(2m, 144.800 MHz)."
+        ))
+        layout.addWidget(self.networks_editor)
+        layout.addWidget(_wrapped_label(
+            "Talkgroup je Relais - überschreibt die Netzwerk-Einstellung, wenn genau "
+            "dieses Relais als APRS-Kanal für sein Netzwerk verwendet wird. "
+            f'"{KeyValueEditor.NONE_VALUE_TEXT}" deaktiviert digitales APRS für dieses '
+            "Relais, auch wenn das Netzwerk selbst eine Talkgroup konfiguriert hat."
+        ))
+        layout.addWidget(self.repeaters_editor)
+
+    def values(self) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        if self.networks_editor.values():
+            result["networks"] = self.networks_editor.values()
+        if self.repeaters_editor.values():
+            result["repeaters"] = self.repeaters_editor.values()
+        return result
+
+    def set_values(self, data: dict[str, Any]) -> None:
+        self.networks_editor.set_values(data.get("networks") or {})
+        self.repeaters_editor.set_values(data.get("repeaters") or {})
 
 
 # --------------------------------------------------------------------------------------
@@ -2569,7 +2674,11 @@ class CodeplugWidget(QScrollArea):
         self.model_combo = NoWheelComboBox()
         self.manufacturer_combo.currentTextChanged.connect(self._refresh_models)
 
-        self.aprs_ssid_edit = QLineEdit()
+        self.aprs_ssid_edit = NoWheelComboBox()
+        self.aprs_ssid_edit.setEditable(True)
+        for value, label in APRS_SSID_OPTIONS:
+            self.aprs_ssid_edit.addItem(label, value)
+        self.aprs_ssid_edit.setCurrentText("")
         self.aprs_symbol_table_edit = QLineEdit()
         self.aprs_symbol_table_edit.setReadOnly(True)
         self.aprs_symbol_code_edit = QLineEdit()
@@ -2578,14 +2687,16 @@ class CodeplugWidget(QScrollArea):
         # the button's own icon IS the live preview (updated in
         # _update_aprs_symbol_preview()), so there's exactly one thing to click and one
         # thing to look at instead of two.
-        self.aprs_symbol_pick_btn = QPushButton("APRS Symbol auswählen")
+        self.aprs_symbol_pick_btn = QPushButton("APRS\nSymbol\nauswählen")
         self.aprs_symbol_pick_btn.setIconSize(QSize(32, 32))
         self.aprs_symbol_pick_btn.setToolTip(
             "Öffnet eine durchsuchbare Liste aller 188 APRS-Symbole (94 in der Standard- "
             "und 94 in der Alternativ-Tabelle) und übernimmt Tabelle und Code der Auswahl."
         )
         self.aprs_symbol_pick_btn.clicked.connect(self._pick_aprs_symbol)
-        self.aprs_talkgroups_editor = KeyValueEditor(NETWORK_SUGGESTIONS, "Netzwerk")
+        self.aprs_talkgroups_override = OverridableSection(
+            "Eigene APRS-Talkgroups (statt der globalen)", AprsTalkgroupsEditor()
+        )
         self.dmr_id_edit = QLineEdit()
         self.dmr_id_edit.setPlaceholderText("leer = kleinste registrierte ID des Rufzeichens")
 
@@ -2613,9 +2724,21 @@ class CodeplugWidget(QScrollArea):
             "über DMR/BrandMeister kommt nicht von hier, sondern aus der DMR-ID selbst."
         )
         identity_form.addRow("Analog-APRS-SSID:", self.aprs_ssid_edit)
-        identity_form.addRow("APRS-Symboltabelle:", self.aprs_symbol_table_edit)
-        identity_form.addRow("APRS-Symbolcode:", self.aprs_symbol_code_edit)
-        identity_form.addRow("", self.aprs_symbol_pick_btn)
+
+        # Symboltabelle/-code fields on the left, the pick button (icon = live preview) on
+        # the right, spanning both fields' combined height - inserted as one full-width
+        # QFormLayout row (addRow(QLayout) - no separate row label of its own) rather than
+        # two ordinary label/field rows, since QFormLayout has no native way to make a
+        # widget span more than one of its own rows.
+        symbol_fields = QFormLayout()
+        symbol_fields.addRow("APRS-Symboltabelle:", self.aprs_symbol_table_edit)
+        symbol_fields.addRow("APRS-Symbolcode:", self.aprs_symbol_code_edit)
+        symbol_row = QHBoxLayout()
+        symbol_row.addLayout(symbol_fields)
+        self.aprs_symbol_pick_btn.setMinimumHeight(48)
+        symbol_row.addWidget(self.aprs_symbol_pick_btn)
+        symbol_row.addStretch(1)
+        identity_form.addRow(symbol_row)
 
         self.zones_override = OverridableSection(
             "Eigene Zonen-Einstellung (statt der globalen)", ZonesEditor(show_geo_zones_map=False)
@@ -2629,14 +2752,7 @@ class CodeplugWidget(QScrollArea):
 
         layout = QVBoxLayout(body)
         layout.addLayout(identity_form)
-        layout.addWidget(_wrapped_label(
-            "APRS-Talkgroups je Netzwerk:\n"
-            "Gesetzt: Kanäle dieses Netzwerks (z.B. BrandMeister) senden APRS digital über "
-            "die angegebene Talkgroup-ID.\n"
-            "Nicht gesetzt: alle Kanäle dieses Netzwerks bekommen stattdessen analoges APRS "
-            "(2m, 144.800 MHz)."
-        ))
-        layout.addWidget(self.aprs_talkgroups_editor)
+        layout.addWidget(self.aprs_talkgroups_override)
         layout.addWidget(self.anytone_override)
         layout.addWidget(self.opengd77_override)
         layout.addWidget(QLabel("Default-Talkgroup (ID oder Name, überschreibt global):"))
@@ -2699,13 +2815,15 @@ class CodeplugWidget(QScrollArea):
                 result["dmr_id"] = int(self.dmr_id_edit.text().strip())
             except ValueError:
                 pass
-        if self.aprs_ssid_edit.text().strip():
-            result["aprs_ssid"] = self.aprs_ssid_edit.text().strip()
+        ssid = _leading_digits(self.aprs_ssid_edit.currentText())
+        if ssid:
+            result["aprs_ssid"] = ssid
         if self.aprs_symbol_table_edit.text().strip():
             result["aprs_symbol_table"] = self.aprs_symbol_table_edit.text().strip()
         if self.aprs_symbol_code_edit.text().strip():
             result["aprs_symbol_code"] = self.aprs_symbol_code_edit.text().strip()
-        result["aprs_talkgroups"] = self.aprs_talkgroups_editor.values()
+        if self.aprs_talkgroups_override.enabled():
+            result["aprs_talkgroups"] = self.aprs_talkgroups_override.inner.values()
         # No "countries" key here at all - it lives entirely under "zones:" now (this
         # widget's own zones override, or the global Zonen tab if that's not set), edited in
         # ZonesEditor's "Laender (Positivliste)" section - see cpgen.py's own main().
@@ -2744,11 +2862,18 @@ class CodeplugWidget(QScrollArea):
             self.model_combo.setCurrentText(model)
         self.output_edit.setText(str(entry.get("output", "")))
         self.dmr_id_edit.setText(str(entry.get("dmr_id", "")) if entry.get("dmr_id") is not None else "")
-        self.aprs_ssid_edit.setText(str(entry.get("aprs_ssid", "")))
+        ssid = str(entry.get("aprs_ssid", ""))
+        ssid_index = self.aprs_ssid_edit.findData(ssid)
+        if ssid_index >= 0:
+            self.aprs_ssid_edit.setCurrentIndex(ssid_index)
+        else:
+            self.aprs_ssid_edit.setCurrentText(ssid)
         self.aprs_symbol_table_edit.setText(str(entry.get("aprs_symbol_table", "")))
         self.aprs_symbol_code_edit.setText(str(entry.get("aprs_symbol_code", "")))
         self._update_aprs_symbol_preview()
-        self.aprs_talkgroups_editor.set_values(entry.get("aprs_talkgroups") or {})
+        if entry.get("aprs_talkgroups"):
+            self.aprs_talkgroups_override.set_enabled(True)
+            self.aprs_talkgroups_override.inner.set_values(_normalize_aprs_talkgroups(entry.get("aprs_talkgroups")))
 
         anytone_keys = (
             "default_contact_name", "default_contact_call_type", "default_contact_id",
@@ -2990,13 +3115,15 @@ class DeviceDefaultsTab(QWidget):
 
 
 class TalkgroupsTab(QWidget):
-    """Global "talkgroups:" pin list plus "default_talkgroup"."""
+    """Global "talkgroups:" pin list plus "default_talkgroup", plus the global
+    "aprs_talkgroups:" default (network- and repeater-level DMR APRS talkgroups)."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.talkgroups_editor = TalkgroupsEditor()
         self.default_talkgroup_edit = QLineEdit()
         self.default_talkgroup_edit.setPlaceholderText("leer = Hersteller-Default (z.B. AnyTones XLX/7)")
+        self.aprs_talkgroups_editor = AprsTalkgroupsEditor()
 
         layout = QVBoxLayout(self)
         layout.addWidget(_wrapped_label(
@@ -3010,6 +3137,11 @@ class TalkgroupsTab(QWidget):
         layout.addWidget(self.talkgroups_editor)
         layout.addWidget(QLabel("Default-Talkgroup (ID oder Name) für jeden digitalen Kanal:"))
         layout.addWidget(self.default_talkgroup_edit)
+
+        aprs_talkgroups_box = QGroupBox("APRS-Talkgroups (global)")
+        aprs_talkgroups_layout = QVBoxLayout(aprs_talkgroups_box)
+        aprs_talkgroups_layout.addWidget(self.aprs_talkgroups_editor)
+        layout.addWidget(aprs_talkgroups_box)
 
     def default_talkgroup_value(self) -> Any:
         text = self.default_talkgroup_edit.text().strip()
@@ -3530,6 +3662,7 @@ class MainWindow(QMainWindow):
         self.contacts_tab.set_values(data.get("contacts") or [])
         self.talkgroups_tab.talkgroups_editor.set_values(data.get("talkgroups") or [])
         self.talkgroups_tab.set_default_talkgroup(data.get("default_talkgroup"))
+        self.talkgroups_tab.aprs_talkgroups_editor.set_values(_normalize_aprs_talkgroups(data.get("aprs_talkgroups")))
         self.codeplugs_tab.set_values(data.get("codeplugs") or [])
 
     def collect(self) -> dict[str, Any]:
@@ -3554,6 +3687,9 @@ class MainWindow(QMainWindow):
         default_talkgroup = self.talkgroups_tab.default_talkgroup_value()
         if default_talkgroup is not None:
             data["default_talkgroup"] = default_talkgroup
+        aprs_talkgroups = self.talkgroups_tab.aprs_talkgroups_editor.values()
+        if aprs_talkgroups:
+            data["aprs_talkgroups"] = aprs_talkgroups
         codeplugs = self.codeplugs_tab.values()
         if codeplugs:
             data["codeplugs"] = codeplugs

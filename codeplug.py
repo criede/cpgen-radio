@@ -228,7 +228,18 @@ class Codeplug:
     aprs_ssid: str = "0"
     aprs_symbol_table: str = "/"
     aprs_symbol_code: str = "["
-    aprs_talkgroups: dict[str, int] = field(default_factory=dict)  # network name -> DMR APRS/GPS talkgroup id
+    # network name -> DMR APRS/GPS talkgroup id, resolved from the global "aprs_talkgroups:
+    # networks:" block deep-merged with this codeplug's own override (see
+    # config.CpgenConfig.codeplugs()) - the default every repeater on that network uses for
+    # its network-wide synthetic APRS-via-DMR channel (see anytone._aprs_channels()).
+    aprs_network_talkgroups: dict[str, int] = field(default_factory=dict)
+    # repeater callsign -> DMR APRS/GPS talkgroup id, same merge lifecycle as
+    # aprs_network_talkgroups (from "aprs_talkgroups: repeaters:"). Overrides the network
+    # default for specifically that repeater, if it's the one anytone.py picks to host a
+    # given network's APRS channel - an explicit None means "no digital APRS for this
+    # repeater", distinct from the callsign simply not being a key here at all (which
+    # means "no override, inherit the network's own setting").
+    aprs_repeater_talkgroups: dict[str, int | None] = field(default_factory=dict)
     # Preferred DMR ID (as a string) for the device's own DMR-ID/Radio-ID list (e.g.
     # AnyTone's RadioIDList.CSV); empty = use the smallest of available_dmr_ids. Must be one of
     # available_dmr_ids or a manually-registered one not in radioid.net's ham database.

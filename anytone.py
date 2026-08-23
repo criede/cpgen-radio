@@ -782,6 +782,19 @@ def _common_fields(generated: GeneratedChannel, radio_id_name: str) -> dict[str,
     }
 
 
+def _resolve_aprs_talkgroup(codeplug: Codeplug, network: str, callsign: str) -> int | None:
+    """A repeater-level entry in codeplug.aprs_repeater_talkgroups wins over the network's
+    own codeplug.aprs_network_talkgroups default if `callsign` has one at all - including
+    an explicit None there ("no digital APRS for this repeater"), which is why this checks
+    key presence (via "in") rather than just calling .get(callsign) and treating a falsy
+    result as "no override" the same way as "no key" - those two need to stay
+    distinguishable. No repeater-level entry at all falls back to the network's own
+    setting (itself possibly unset)."""
+    if callsign in codeplug.aprs_repeater_talkgroups:
+        return codeplug.aprs_repeater_talkgroups[callsign]
+    return codeplug.aprs_network_talkgroups.get(network)
+
+
 def _aprs_channels(config: AnytoneConfig, codeplug: Codeplug, radio_id_name: str) -> list[dict[str, str]]:
     digital_channels = [generated for generated in codeplug.channels if generated.mode == "DMR"]
     networks = {generated.network for generated in digital_channels if generated.network}
@@ -792,12 +805,15 @@ def _aprs_channels(config: AnytoneConfig, codeplug: Codeplug, radio_id_name: str
     # starts this out already true rather than requiring the loop below to ever run.
     needs_analog_fallback = not networks
     for network in sorted(networks):
-        talkgroup = codeplug.aprs_talkgroups.get(network)
-        if not talkgroup:
-            needs_analog_fallback = True
-            continue
         host = next((g for g in digital_channels if g.network == network), None)
         if host is None:
+            continue
+        talkgroup = _resolve_aprs_talkgroup(codeplug, network, host.repeater.callsign)
+        if not talkgroup:
+            # Either nothing configured for this network at all, or this specific host
+            # repeater's own entry explicitly disables it (aprs_repeater_talkgroups[call]
+            # is None) - either way, this network doesn't get its own digital APRS channel.
+            needs_analog_fallback = True
             continue
         channel = dict(DIGITAL_ROW_TEMPLATE)
         channel["Channel Name"] = _channel_name(host.repeater.callsign, "APRS")
