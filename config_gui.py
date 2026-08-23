@@ -1560,10 +1560,9 @@ class GenerationDialog(QDialog):
     while the worker is still running, so a background thread never outlives its dialog;
     once finished, shows a "Codeplug anzeigen" button (opens CodeplugViewerDialog for the
     generated output, without closing this dialog) alongside either a Windows "Ordner
-    öffnen" button (opens `output_dir` in Explorer, then closes) plus a plain "Schließen"
-    button next to it (closes without opening Explorer), or, everywhere else, the output
-    path as text next to an OK button (closes) - one of those closing buttons is the only
-    way to close the dialog at that point."""
+    öffnen" button (opens `output_dir` in Explorer, without closing this dialog either) plus
+    a plain "Schließen" button next to it, or, everywhere else, the output path as text next
+    to an OK button - "Schließen"/"OK" is the only way to close the dialog at that point."""
 
     def __init__(self, output_dir: Path, parent=None):
         super().__init__(parent)
@@ -1585,7 +1584,7 @@ class GenerationDialog(QDialog):
 
         self.open_folder_btn = QPushButton("Ordner öffnen")
         self.open_folder_btn.setVisible(False)
-        self.open_folder_btn.clicked.connect(self._open_folder_and_close)
+        self.open_folder_btn.clicked.connect(self._open_folder)
 
         # Windows-only, next to open_folder_btn - closes without opening Explorer, for
         # anyone who doesn't want a new window popping up just to dismiss this dialog.
@@ -1648,13 +1647,11 @@ class GenerationDialog(QDialog):
             return
         CodeplugViewerDialog(codeplug_dirs, self).exec()
 
-    def _open_folder_and_close(self) -> None:
+    def _open_folder(self) -> None:
         try:
             os.startfile(str(self.output_dir))  # noqa: S606 - Windows-only, guarded above
         except OSError as exc:
             QMessageBox.warning(self, "Ordner öffnen fehlgeschlagen", str(exc))
-            return
-        self.accept()
 
     def reject(self) -> None:
         if self.worker.isRunning():
