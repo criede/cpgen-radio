@@ -376,6 +376,16 @@ def _base_callsign(callsign: str) -> str:
     return callsign.split("-", 1)[0].strip().upper()
 
 
+def _strip_harmless_callsign_suffix(callsign: str) -> str:
+    """Strips a trailing "-L"/"-R" suffix (case-insensitive) - a routine cross-band-link
+    marker (the linked/repeated side of a cross-band repeater), not a real disagreement
+    about which repeater this is - see _compare_group()'s own callsign comparison, the only
+    caller. Never changes any Repeater's own stored callsign."""
+    if callsign[-2:].upper() in ("-L", "-R"):
+        return callsign[:-2]
+    return callsign
+
+
 def cached_countries(
     brandmeister_config: BrandmeisterConfig | None = None,
     repeaterbook_config: RepeaterBookConfig | None = None,
@@ -554,7 +564,8 @@ def _compare_group(
     conflicts: list[ChannelConflict] = []
 
     callsigns = {source: repeater.callsign for source, repeater in group.items()}
-    if len(set(callsigns.values())) > 1:
+    normalized_callsigns = {source: _strip_harmless_callsign_suffix(value) for source, value in callsigns.items()}
+    if len(set(normalized_callsigns.values())) > 1:
         detail = ", ".join(f"{source}: {value}" for source, value in sorted(callsigns.items()))
         conflicts.append(ChannelConflict("callsign", "low", f"Rufzeichen-Schreibweise weicht ab - {detail}"))
 
