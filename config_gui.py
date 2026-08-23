@@ -21,6 +21,7 @@ Run directly: `python config_gui.py`.
 
 from __future__ import annotations
 
+import csv
 import os
 import platform
 import shutil
@@ -1480,12 +1481,57 @@ class GenerationWorker(QThread):
         self.finished_generation.emit(exit_code)
 
 
+def _load_csv_into_table(path: Path) -> QTableWidget:
+    """Parse `path` (one of the generator's own CSV outputs) into a read-only QTableWidget -
+    exactly the header/rows actually written to disk, nothing added or filtered."""
+    with path.open("r", encoding="utf-8", newline="") as handle:
+        rows = list(csv.reader(handle))
+    table = QTableWidget()
+    table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+    if not rows:
+        return table
+    header, *data_rows = rows
+    table.setColumnCount(len(header))
+    table.setHorizontalHeaderLabels(header)
+    table.setRowCount(len(data_rows))
+    for row_index, row in enumerate(data_rows):
+        for col_index, value in enumerate(row):
+            table.setItem(row_index, col_index, QTableWidgetItem(value))
+    table.resizeColumnsToContents()
+    return table
+
+
+class CodeplugViewerDialog(QDialog):
+    """Shows one generated codeplug's CSV files - a tab per file, on the left edge
+    (QTabWidget.West), each a read-only table of that file's actual header/rows."""
+
+    def __init__(self, codeplug_dir: Path, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(f"Codeplug: {codeplug_dir.name}")
+        self.resize(1100, 700)
+
+        tabs = QTabWidget()
+        tabs.setTabPosition(QTabWidget.West)
+        csv_files = sorted(
+            (p for p in codeplug_dir.iterdir() if p.is_file() and p.suffix.lower() == ".csv"),
+            key=lambda p: p.name.lower(),
+        )
+        for csv_path in csv_files:
+            tabs.addTab(_load_csv_into_table(csv_path), csv_path.name)
+
+        layout = QVBoxLayout(self)
+        layout.addWidget(tabs)
+
+
 class GenerationDialog(QDialog):
     """Live stdout/stderr view for one GenerationWorker run. Not closable (X button/Escape)
     while the worker is still running, so a background thread never outlives its dialog;
-    once finished, shows either a Windows "Ordner öffnen" button (opens `output_dir` in
-    Explorer, then closes) or, everywhere else, the output path as text next to an OK
-    button (closes) - either one is the only way to close the dialog at that point."""
+    once finished, shows a "Codeplug anzeigen" button (opens CodeplugViewerDialog for the
+    generated output, without closing this dialog) alongside either a Windows "Ordner
+    öffnen" button (opens `output_dir` in Explorer, then closes) plus a plain "Schließen"
+    button next to it (closes without opening Explorer), or, everywhere else, the output
+    path as text next to an OK button (closes) - one of those closing buttons is the only
+    way to close the dialog at that point."""
 
     def __init__(self, output_dir: Path, parent=None):
         super().__init__(parent)
@@ -1501,9 +1547,19 @@ class GenerationDialog(QDialog):
         self.path_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.path_label.setVisible(False)
 
+        self.view_btn = QPushButton("📄 Codeplug anzeigen")
+        self.view_btn.setVisible(False)
+        self.view_btn.clicked.connect(self._view_codeplug)
+
         self.open_folder_btn = QPushButton("Ordner öffnen")
         self.open_folder_btn.setVisible(False)
         self.open_folder_btn.clicked.connect(self._open_folder_and_close)
+
+        # Windows-only, next to open_folder_btn - closes without opening Explorer, for
+        # anyone who doesn't want a new window popping up just to dismiss this dialog.
+        self.close_btn = QPushButton("Schließen")
+        self.close_btn.setVisible(False)
+        self.close_btn.clicked.connect(self.accept)
 
         self.ok_btn = QPushButton("OK")
         self.ok_btn.setVisible(False)
@@ -1511,8 +1567,10 @@ class GenerationDialog(QDialog):
 
         bottom = QHBoxLayout()
         bottom.addWidget(self.path_label)
+        bottom.addWidget(self.view_btn)
         bottom.addStretch(1)
         bottom.addWidget(self.open_folder_btn)
+        bottom.addWidget(self.close_btn)
         bottom.addWidget(self.ok_btn)
 
         layout = QVBoxLayout(self)
@@ -1533,12 +1591,38 @@ class GenerationDialog(QDialog):
 
     def _on_finished(self, exit_code: int) -> None:
         self._append_text(f"\n--- Fertig (Exit-Code {exit_code}) ---\n")
+        self.view_btn.setVisible(exit_code == 0)
         if platform.system() == "Windows":
             self.open_folder_btn.setVisible(True)
+            self.close_btn.setVisible(True)
         else:
             self.path_label.setText(str(self.output_dir))
             self.path_label.setVisible(True)
             self.ok_btn.setVisible(True)
+
+    def _view_codeplug(self) -> None:
+        codeplug_dirs = sorted(
+            (
+                p
+                for p in self.output_dir.iterdir()
+                if p.is_dir() and any(f.suffix.lower() == ".csv" for f in p.iterdir() if f.is_file())
+            ),
+            key=lambda p: p.name.lower(),
+        ) if self.output_dir.exists() else []
+        if not codeplug_dirs:
+            QMessageBox.information(
+                self, "Kein Codeplug gefunden", f"Keine generierten CSV-Dateien unter {self.output_dir} gefunden."
+            )
+            return
+        if len(codeplug_dirs) == 1:
+            chosen = codeplug_dirs[0]
+        else:
+            names = [p.name for p in codeplug_dirs]
+            name, ok = QInputDialog.getItem(self, "Codeplug wählen", "Welcher Codeplug?", names, 0, editable=False)
+            if not ok:
+                return
+            chosen = next(p for p in codeplug_dirs if p.name == name)
+        CodeplugViewerDialog(chosen, self).exec()
 
     def _open_folder_and_close(self) -> None:
         try:

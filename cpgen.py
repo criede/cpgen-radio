@@ -365,9 +365,10 @@ def main(output_dir: Path | None = None) -> int:
 
         if dropped_countries:
             kept = ", ".join(country for country, _ in country_repeaters) or "(none)"
+            print(f"[{label}] countries in: {kept}")
             print(
-                f"[{label}] countries in: {kept} | countries out (didn't fit {model.name}'s "
-                f"{model.max_channels}-channel limit): {', '.join(dropped_countries)}"
+                f"[{label}] countries out (didn't fit {model.name}'s {model.max_channels}-channel "
+                f"limit): {', '.join(dropped_countries)}"
             )
 
         codeplug = builder_cls(backend_config).build_codeplug(codeplug)
