@@ -2574,16 +2574,17 @@ class CodeplugWidget(QScrollArea):
         self.aprs_symbol_table_edit.setReadOnly(True)
         self.aprs_symbol_code_edit = QLineEdit()
         self.aprs_symbol_code_edit.setReadOnly(True)
-        self.aprs_symbol_pick_btn = QPushButton("Symbol auswählen…")
+        # Combines what used to be a separate "pick" button and preview icon into one -
+        # the button's own icon IS the live preview (updated in
+        # _update_aprs_symbol_preview()), so there's exactly one thing to click and one
+        # thing to look at instead of two.
+        self.aprs_symbol_pick_btn = QPushButton("APRS Symbol auswählen")
+        self.aprs_symbol_pick_btn.setIconSize(QSize(32, 32))
         self.aprs_symbol_pick_btn.setToolTip(
             "Öffnet eine durchsuchbare Liste aller 188 APRS-Symbole (94 in der Standard- "
             "und 94 in der Alternativ-Tabelle) und übernimmt Tabelle und Code der Auswahl."
         )
         self.aprs_symbol_pick_btn.clicked.connect(self._pick_aprs_symbol)
-        self.aprs_symbol_preview_label = QLabel()
-        self.aprs_symbol_preview_label.setFixedSize(64, 64)
-        self.aprs_symbol_preview_label.setAlignment(Qt.AlignCenter)
-        self.aprs_symbol_preview_label.setStyleSheet("border: 1px solid palette(mid);")
         self.aprs_talkgroups_editor = KeyValueEditor(NETWORK_SUGGESTIONS, "Netzwerk")
         self.dmr_id_edit = QLineEdit()
         self.dmr_id_edit.setPlaceholderText("leer = kleinste registrierte ID des Rufzeichens")
@@ -2612,21 +2613,9 @@ class CodeplugWidget(QScrollArea):
             "über DMR/BrandMeister kommt nicht von hier, sondern aus der DMR-ID selbst."
         )
         identity_form.addRow("Analog-APRS-SSID:", self.aprs_ssid_edit)
-
-        # Symboltabelle/-code fields + pick button on the left, a large live preview of the
-        # resulting icon on the right, spanning both fields' combined height - inserted as
-        # one full-width QFormLayout row (addRow(QLayout) - no separate row label of its
-        # own) rather than two ordinary label/field rows, since QFormLayout has no native
-        # way to make a widget span more than one of its own rows.
-        symbol_fields = QFormLayout()
-        symbol_fields.addRow("APRS-Symboltabelle:", self.aprs_symbol_table_edit)
-        symbol_fields.addRow("APRS-Symbolcode:", self.aprs_symbol_code_edit)
-        symbol_fields.addRow("", self.aprs_symbol_pick_btn)
-        symbol_row = QHBoxLayout()
-        symbol_row.addLayout(symbol_fields)
-        symbol_row.addWidget(self.aprs_symbol_preview_label)
-        symbol_row.addStretch(1)
-        identity_form.addRow(symbol_row)
+        identity_form.addRow("APRS-Symboltabelle:", self.aprs_symbol_table_edit)
+        identity_form.addRow("APRS-Symbolcode:", self.aprs_symbol_code_edit)
+        identity_form.addRow("", self.aprs_symbol_pick_btn)
 
         self.zones_override = OverridableSection(
             "Eigene Zonen-Einstellung (statt der globalen)", ZonesEditor(show_geo_zones_map=False)
@@ -2693,8 +2682,8 @@ class CodeplugWidget(QScrollArea):
     def _update_aprs_symbol_preview(self) -> None:
         table = self.aprs_symbol_table_edit.text()
         code = self.aprs_symbol_code_edit.text()
-        pixmap = aprs_symbol_pixmap(table, code, size=64) if table and code else None
-        self.aprs_symbol_preview_label.setPixmap(pixmap if pixmap is not None else QPixmap())
+        pixmap = aprs_symbol_pixmap(table, code, size=32) if table and code else None
+        self.aprs_symbol_pick_btn.setIcon(QIcon(pixmap) if pixmap is not None else QIcon())
 
     def values(self) -> dict[str, Any]:
         result: dict[str, Any] = {
