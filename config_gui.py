@@ -31,7 +31,8 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from PySide6.QtCore import QObject, Qt, QThread, QUrl, Signal
+from PySide6.QtCore import QObject, QSize, Qt, QThread, QUrl, Signal
+from PySide6.QtGui import QFontMetrics
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -376,6 +377,7 @@ class MultiColumnStringListEditor(QWidget):
         self.list_widget.setSelectionMode(QAbstractItemView.SingleSelection)
         self.list_widget.setMinimumHeight(160)
         self.list_widget.itemDoubleClicked.connect(lambda _item: self._edit())
+        self._update_grid_size()
 
         add_btn = QPushButton("+ Hinzufügen")
         edit_btn = QPushButton("Bearbeiten")
@@ -401,11 +403,23 @@ class MultiColumnStringListEditor(QWidget):
         self.list_widget.clear()
         for value in values:
             self.list_widget.addItem(str(value))
+        self._update_grid_size()
+
+    def _update_grid_size(self) -> None:
+        """Size each cell to fit its widest text in full (suggestions and current values
+        both, so the width doesn't jump around as entries are added/removed) rather than
+        Qt's own default grid, which can be too narrow and clip long entries (e.g. "Bosnia
+        and Herzegovina") - fewer, wider columns fit as a result, which is the point."""
+        metrics = QFontMetrics(self.list_widget.font())
+        texts = self._suggestions + self.values()
+        widest = max((metrics.horizontalAdvance(text) for text in texts), default=80)
+        self.list_widget.setGridSize(QSize(widest + 32, metrics.height() + 10))
 
     def _add(self) -> None:
         value = _prompt_value(self, "Hinzufügen", self._add_label, self._suggestions)
         if value:
             self.list_widget.addItem(value)
+            self._update_grid_size()
 
     def _edit(self) -> None:
         item = self.list_widget.currentItem()
@@ -414,6 +428,7 @@ class MultiColumnStringListEditor(QWidget):
         value = _prompt_value(self, "Bearbeiten", self._add_label, self._suggestions, item.text())
         if value:
             item.setText(value)
+            self._update_grid_size()
 
     def _remove(self) -> None:
         row = self.list_widget.currentRow()
