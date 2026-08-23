@@ -3739,6 +3739,10 @@ class ChannelComparisonTab(QWidget):
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectItems)
         self.table.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        # "Details"/"Warnungen" (columns 4-5) can hold several conflict/warning descriptions
+        # at once - wrapped across multiple lines (word wrap + a per-row height that grows
+        # to fit, both applied in _refresh_table()) rather than one long single-line cell.
+        self.table.setWordWrap(True)
         # Qt gives a QTableWidget no built-in Ctrl+C - this catches it at the table's own
         # key-press level (see eventFilter()) so the whole conflict list can be pasted into
         # a spreadsheet/text editor for further triage without retyping anything by hand.
@@ -3882,14 +3886,14 @@ class ChannelComparisonTab(QWidget):
         for row, comparison in enumerate(rows):
             severity = comparison.severity
             color = self.SEVERITY_COLORS.get(severity)
-            details = " | ".join(conflict.description for conflict in comparison.conflicts)
+            details = "\n".join(conflict.description for conflict in comparison.conflicts)
             values = [
                 self.SEVERITY_LABELS.get(severity, severity),
                 comparison.callsign,
                 comparison.country,
                 ", ".join(self.SOURCE_DISPLAY_NAMES.get(s, s) for s in sorted(comparison.per_source)),
                 details,
-                " | ".join(comparison.warnings),
+                "\n".join(comparison.warnings),
             ]
             for col, value in enumerate(values):
                 item = QTableWidgetItem(value)
@@ -3904,6 +3908,10 @@ class ChannelComparisonTab(QWidget):
         # resizing makes every row actually count.
         self.table.horizontalHeader().setResizeContentsPrecision(max(len(rows), 1))
         self.table.resizeColumnsToContents()
+        # Row heights follow the now-final column widths (columns 4/5's own Stretch width
+        # decides how many lines a multi-line "Details"/"Warnungen" cell wraps to) - must
+        # run after resizeColumnsToContents(), not before.
+        self.table.resizeRowsToContents()
 
         # No separate "N von M Kanälen angezeigt" text here - the filter combo's own
         # per-entry counts (see _refresh_filter_labels()) already say that, and duplicating
