@@ -188,6 +188,7 @@ def _build_map_html(
     provider_name: str,
     repeater_markers: list[tuple[str, float, float]] | None = None,
     show_repeater_labels: bool = True,
+    fit_to_zones_only: bool = False,
 ) -> str:
     """A self-contained Leaflet.js HTML page showing each of `zones` (dicts with "points"
     [(lat, lon), ...], "mode" and "radius_km") as filled circle markers, a real geographic
@@ -211,7 +212,12 @@ def _build_map_html(
     even though the underlying image URLs are fine on their own); circleMarker has no such
     external-image dependency and its size is a plain pixel radius, easy to make
     prominent. Leaflet itself and the map tiles are loaded live from public CDNs/tile
-    servers - fine for a desktop app with normal internet access."""
+    servers - fine for a desktop app with normal internet access. `fit_to_zones_only`
+    excludes `repeater_markers` from the initial zoom/pan fit (they're still drawn) -
+    for a caller whose markers can span a much wider area than its zones (e.g.
+    CodeplugChannelsMapPanel's "alle Kanäle" selection, potentially every channel across
+    several countries), where fitting to everything would zoom out past the point the
+    zones themselves are recognizable."""
     provider = TILE_PROVIDERS.get(provider_name, TILE_PROVIDERS["OpenStreetMap"])
     repeater_markers = repeater_markers or []
 
@@ -284,12 +290,13 @@ def _build_map_html(
 
   var repeaters = {json.dumps([[callsign, lat, lon] for callsign, lat, lon in repeater_markers])};
   var repeaterEntries = [];
+  var fitToZonesOnly = {json.dumps(fit_to_zones_only)};
   repeaters.forEach(function(r) {{
     var marker = L.circleMarker([r[1], r[2]], {{
       radius: 5, color: '#222222', weight: 1, fillColor: '#ffb400', fillOpacity: 1
     }}).addTo(map);
     repeaterEntries.push({{marker: marker, text: r[0]}});
-    bounds.push([r[1], r[2]]);
+    if (!fitToZonesOnly) {{ bounds.push([r[1], r[2]]); }}
   }});
 
   // Greedy label placement: for each repeater marker, try a handful of preset offsets (in
@@ -1822,6 +1829,56 @@ def _resolve_codeplug_for_map(full_config: dict[str, Any], match: int | str):
     return cpgen_config, model, codeplug, label
 
 
+def _geo_zones_to_map_payload(geo_zones: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Convert an already-resolved "geo_zones" list (place names turned into [lat, lon]
+    pairs, e.g. by cpgen._resolve_geo_zones()) into the zone-payload shape _build_map_html()
+    expects - shared by CodeplugChannelsWorker (which gets its geo_zones resolved as a side
+    effect of the full channel build) and GeoZoneShapesWorker (which resolves only this,
+    nothing else, for a fast just-the-outline preview)."""
+    return [
+        {
+            "name": str(entry.get("name", "")),
+            "mode": str(entry.get("mode", "area")),
+            "radius_km": float(entry.get("radius_km", 0) or 0),
+            "points": [tuple(point) for point in (entry.get("points") or [])],
+        }
+        for entry in geo_zones
+    ]
+
+
+class GeoZoneShapesWorker(QThread):
+    """Resolves just a codeplug's own effective geo-zones' place-name points to real
+    coordinates (cpgen._resolve_geo_zones() - cached geocoding, same client/cache as
+    everywhere else in this file) on a background thread, without fetching any country's
+    repeaters or calling generate_zones() (see CodeplugChannelsWorker for that - much
+    slower, and only ever started on explicit request). Lets CodeplugChannelsMapPanel zoom
+    to the geo-zones' own outline as soon as it's shown, before any channel has been
+    computed - a geocode lookup is only a live HTTP call the first time a given place name
+    is seen, but even a cache hit is still worth keeping off the GUI thread here."""
+
+    finished_build = Signal(list)  # geo-zone shapes, see _geo_zones_to_map_payload()
+    failed = Signal(str)
+
+    def __init__(self, cpgen_config, codeplug, label: str, parent=None):
+        super().__init__(parent)
+        self.cpgen_config = cpgen_config
+        self.codeplug = codeplug
+        self.label = label
+
+    def run(self) -> None:
+        try:
+            import cpgen as cpgen_module
+            import geoapi_world
+
+            geoapi_world_client = geoapi_world.GeoApiWorld(self.cpgen_config.geoapi_world_config())
+            resolved = cpgen_module._resolve_geo_zones(
+                self.codeplug.zone_filters.get("geo_zones") or [], geoapi_world_client, self.label
+            )
+            self.finished_build.emit(_geo_zones_to_map_payload(resolved))
+        except Exception as exc:  # noqa: BLE001 - surfaced to the user, not swallowed
+            self.failed.emit(str(exc))
+
+
 class CodeplugChannelsWorker(QThread):
     """Runs cpgen.build_codeplug_channels() on a background thread for one already-resolved
     (cpgen_config, model, codeplug) triple (live BrandMeister/RepeaterBook/geocoding calls,
@@ -1831,7 +1888,10 @@ class CodeplugChannelsWorker(QThread):
     with what cpgen.main() itself would produce rather than a second, possibly-diverging
     implementation."""
 
-    finished_build = Signal(list, list)  # (channels [(name, lat, lon)], geo-zone shapes)
+    # (all channels [(name, lat, lon)], geo-zone shapes, names of channels that belong to
+    # a geo-zone specifically - see codeplug.GEO_ZONE_NAME_MARKER - as opposed to a
+    # country/prefix or hotspot zone; powers the "Nur in Geo-Zonen" channel filter)
+    finished_build = Signal(list, list, list)
     failed = Signal(str)
 
     def __init__(self, cpgen_config, model, codeplug, label: str, parent=None):
@@ -1843,6 +1903,7 @@ class CodeplugChannelsWorker(QThread):
 
     def run(self) -> None:
         try:
+            import codeplug as codeplug_module
             import cpgen as cpgen_module
             import geoapi_world
 
@@ -1860,22 +1921,20 @@ class CodeplugChannelsWorker(QThread):
                 for channel in self.codeplug.channels
                 if channel.repeater.latitude is not None and channel.repeater.longitude is not None
             ]
+            geo_zone_channel_names = [
+                channel.name
+                for zone in self.codeplug.zones
+                if zone.name.startswith(codeplug_module.GEO_ZONE_NAME_MARKER)
+                for channel in zone.channels
+            ]
             # codeplug.zone_filters["geo_zones"] was resolved in place by
             # build_codeplug_channels() (place names -> [lat, lon] pairs, see cpgen.py's
             # _resolve_geo_zones()) - the effective geo-zones for THIS codeplug specifically
             # (its own override if it has one, otherwise the global ones, already merged by
             # config.CpgenConfig.codeplugs() before this worker ever ran), ready to draw
             # straight onto the map without geocoding a second time.
-            zones = [
-                {
-                    "name": str(entry.get("name", "")),
-                    "mode": str(entry.get("mode", "area")),
-                    "radius_km": float(entry.get("radius_km", 0) or 0),
-                    "points": [tuple(point) for point in (entry.get("points") or [])],
-                }
-                for entry in (self.codeplug.zone_filters.get("geo_zones") or [])
-            ]
-            self.finished_build.emit(result, zones)
+            zones = _geo_zones_to_map_payload(self.codeplug.zone_filters.get("geo_zones") or [])
+            self.finished_build.emit(result, zones, geo_zone_channel_names)
         except Exception as exc:  # noqa: BLE001 - surfaced to the user, not swallowed
             self.failed.emit(str(exc))
 
@@ -1894,16 +1953,27 @@ class CodeplugChannelsMapPanel(QWidget):
     inside the override's OverridableSection and is disabled along with the rest of it when
     the override is off). Configured after construction (via configure()) rather than in
     __init__, since the codeplug editor's own instance needs its own tab index - not known
-    until CodeplugsEditor actually adds the tab."""
+    until CodeplugsEditor actually adds the tab. As soon as this panel is actually shown
+    (showEvent(), not merely constructed - most codeplug tabs are never the active one),
+    it resolves just the geo-zones' own shapes (GeoZoneShapesWorker - fast, no repeater
+    fetch) and zooms to them, before any channel has been computed; the channel filter
+    combo starts on "Keine" until the (slower, explicit) "Kanäle berechnen" build runs."""
 
-    def __init__(self, parent=None):
+    CHANNEL_FILTER_NONE = "Keine"
+    CHANNEL_FILTER_GEO_ZONES = "Nur in Geo-Zonen"
+    CHANNEL_FILTER_ALL = "Alle"
+
+    def __init__(self, show_open_window_button: bool = True, parent=None):
         super().__init__(parent)
         self._config_provider = None
         self._match_provider = None
         self._channels: list[tuple[str, float, float]] = []
+        self._geo_zone_channel_names: set[str] = set()
         self._zones: list[dict[str, Any]] = []
         self._worker: CodeplugChannelsWorker | None = None
+        self._shapes_worker: GeoZoneShapesWorker | None = None
         self._window: QDialog | None = None
+        self._shapes_resolved_once = False
 
         top = QHBoxLayout()
         top.addWidget(QLabel("Karte:"))
@@ -1911,25 +1981,39 @@ class CodeplugChannelsMapPanel(QWidget):
         self.provider_combo.addItems(list(TILE_PROVIDERS))
         self.provider_combo.currentTextChanged.connect(self._render_map)
         top.addWidget(self.provider_combo)
-        self.build_btn = QPushButton("🛰️ Kanäle berechnen und auf Karte anzeigen")
+        self.build_btn = QPushButton("🛰️ Kanäle berechnen")
         self.build_btn.setToolTip(
             "Berechnet live, welche Kanäle mit den aktuellen Filtern (Länder/Bänder/Modi/"
             "Netzwerke, Geräte-Kapazitätsgrenzen, wirksame Geo-Zonen) tatsächlich generiert "
-            "würden, und zeigt sie mit Kanalnamen auf der Karte."
+            "würden - danach über die Auswahl rechts daneben anzeigbar."
         )
         self.build_btn.clicked.connect(self._build)
         top.addWidget(self.build_btn)
+        top.addWidget(QLabel("Kanäle anzeigen:"))
+        self.channel_filter_combo = QComboBox()
+        self.channel_filter_combo.addItems(
+            [self.CHANNEL_FILTER_NONE, self.CHANNEL_FILTER_GEO_ZONES, self.CHANNEL_FILTER_ALL]
+        )
+        self.channel_filter_combo.setToolTip(
+            "\"Keine\": nur die Geo-Zonen-Umrisse. \"Nur in Geo-Zonen\": zusätzlich die "
+            "Kanäle, deren Relais tatsächlich in einer Geo-Zone landen. \"Alle\": jeder "
+            "generierte Kanal, auch weit außerhalb jeder Geo-Zone (z.B. andere Länder) - "
+            "verändert nur die Anzeige, kein erneutes Berechnen nötig."
+        )
+        self.channel_filter_combo.currentTextChanged.connect(self._render_map)
+        top.addWidget(self.channel_filter_combo)
         self.show_labels_check = QCheckBox("Kanalnamen anzeigen")
         self.show_labels_check.setChecked(True)
         self.show_labels_check.toggled.connect(self._render_map)
         top.addWidget(self.show_labels_check)
-        open_window_btn = QPushButton("🗺️ In separatem Fenster öffnen")
-        open_window_btn.setToolTip(
-            "Öffnet dieselbe Karte größer in einem eigenen Fenster - unabhängig davon, ob "
-            "eine eigene Zonen-Überschreibung für dieses Codeplug aktiv ist."
-        )
-        open_window_btn.clicked.connect(self._open_in_window)
-        top.addWidget(open_window_btn)
+        if show_open_window_button:
+            open_window_btn = QPushButton("🗺️ In separatem Fenster öffnen")
+            open_window_btn.setToolTip(
+                "Öffnet dieselbe Karte größer in einem eigenen Fenster - unabhängig davon, "
+                "ob eine eigene Zonen-Überschreibung für dieses Codeplug aktiv ist."
+            )
+            open_window_btn.clicked.connect(self._open_in_window)
+            top.addWidget(open_window_btn)
         top.addStretch(1)
 
         layout = QVBoxLayout(self)
@@ -1954,6 +2038,31 @@ class CodeplugChannelsMapPanel(QWidget):
         self._config_provider = config_provider
         self._match_provider = match_provider
 
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if not self._shapes_resolved_once:
+            self._shapes_resolved_once = True
+            self._resolve_shapes_only()
+
+    def _resolve_shapes_only(self) -> None:
+        if self.map_view is None or self._config_provider is None or self._match_provider is None:
+            return
+        try:
+            cpgen_config, _model, codeplug, _label = _resolve_codeplug_for_map(
+                self._config_provider(), self._match_provider()
+            )
+        except ValueError:
+            return  # not resolvable yet (e.g. a brand-new, still-empty codeplug tab) - fine, stay on the fallback view
+        label = f"{codeplug.callsign or '?'}-{codeplug.device_id or '?'}"
+        self._shapes_worker = GeoZoneShapesWorker(cpgen_config, codeplug, label, self)
+        self._shapes_worker.finished_build.connect(self._on_shapes_built)
+        self._shapes_worker.start()
+
+    def _on_shapes_built(self, zones: list) -> None:
+        if not self._zones:  # a full _build() may already have produced richer data by now - don't clobber it
+            self._zones = zones
+            self._render_map()
+
     def _build(self) -> None:
         if self._config_provider is None or self._match_provider is None:
             return
@@ -1971,33 +2080,49 @@ class CodeplugChannelsMapPanel(QWidget):
         self._worker.failed.connect(self._on_failed)
         self._worker.start()
 
-    def _on_built(self, channels: list, zones: list) -> None:
+    def _on_built(self, channels: list, zones: list, geo_zone_channel_names: list) -> None:
         self._channels = channels
+        self._geo_zone_channel_names = set(geo_zone_channel_names)
         self._zones = zones
         self.build_btn.setEnabled(True)
-        self.build_btn.setText(f"🛰️ Kanäle berechnen und auf Karte anzeigen ({len(channels)} Kanäle)")
-        self._render_map()
+        self.build_btn.setText(f"🛰️ Kanäle berechnen ({len(channels)} gefunden)")
+        if self.channel_filter_combo.currentText() == self.CHANNEL_FILTER_NONE:
+            self.channel_filter_combo.setCurrentText(self.CHANNEL_FILTER_GEO_ZONES)
+        else:
+            self._render_map()
 
     def _on_failed(self, message: str) -> None:
         self.build_btn.setEnabled(True)
-        self.build_btn.setText("🛰️ Kanäle berechnen und auf Karte anzeigen")
+        self.build_btn.setText("🛰️ Kanäle berechnen")
         QMessageBox.warning(self, "Fehler bei der Kanal-Berechnung", message)
+
+    def _visible_channels(self) -> list[tuple[str, float, float]]:
+        selection = self.channel_filter_combo.currentText()
+        if selection == self.CHANNEL_FILTER_ALL:
+            return self._channels
+        if selection == self.CHANNEL_FILTER_GEO_ZONES:
+            return [channel for channel in self._channels if channel[0] in self._geo_zone_channel_names]
+        return []
 
     def _render_map(self) -> None:
         if self.map_view is None:
             return
         html = _build_map_html(
-            self._zones, self.provider_combo.currentText(), self._channels, self.show_labels_check.isChecked()
+            self._zones, self.provider_combo.currentText(), self._visible_channels(),
+            self.show_labels_check.isChecked(), fit_to_zones_only=True,
         )
         self.map_view.setHtml(html, baseUrl=QUrl("https://cpgen.local/"))
 
-    def seed(self, channels: list[tuple[str, float, float]], zones: list[dict[str, Any]]) -> None:
+    def seed(self, channels: list[tuple[str, float, float]], geo_zone_channel_names: set[str], zones: list[dict[str, Any]], channel_filter: str) -> None:
         """Pre-fill already-computed data (from another panel's own last successful build)
         and draw it immediately, without a redundant live re-fetch - used when opening the
         "in separatem Fenster" popup right after this panel already has fresh results."""
         self._channels = channels
+        self._geo_zone_channel_names = geo_zone_channel_names
         self._zones = zones
-        self.build_btn.setText(f"🛰️ Kanäle berechnen und auf Karte anzeigen ({len(channels)} Kanäle)")
+        self._shapes_resolved_once = True  # seeded already - showEvent()'s own fetch would be redundant
+        self.channel_filter_combo.setCurrentText(channel_filter)
+        self.build_btn.setText(f"🛰️ Kanäle berechnen ({len(channels)} gefunden)")
         self._render_map()
 
     def _open_in_window(self) -> None:
@@ -2008,10 +2133,10 @@ class CodeplugChannelsMapPanel(QWidget):
                 self._window.windowFlags() | Qt.WindowMaximizeButtonHint | Qt.WindowMinimizeButtonHint
             )
             self._window.resize(1200, 850)
-            panel = CodeplugChannelsMapPanel()
+            panel = CodeplugChannelsMapPanel(show_open_window_button=False)
             panel.configure(self._config_provider, self._match_provider)
             if self._channels or self._zones:
-                panel.seed(self._channels, self._zones)
+                panel.seed(self._channels, self._geo_zone_channel_names, self._zones, self.channel_filter_combo.currentText())
             layout = QVBoxLayout(self._window)
             layout.addWidget(panel)
         self._window.show()
@@ -2558,7 +2683,7 @@ class CodeplugViewerDialog(QDialog):
             file_tabs.setTabPosition(QTabWidget.West)
             for csv_path in _sorted_csv_files(codeplug_dir):
                 file_tabs.addTab(_load_csv_into_table(csv_path), csv_path.name)
-            map_panel = CodeplugChannelsMapPanel()
+            map_panel = CodeplugChannelsMapPanel(show_open_window_button=False)
             map_panel.configure(
                 config_provider=lambda: load_yaml(USER_CONFIG_PATH),
                 match_provider=lambda name=codeplug_dir.name: name,
