@@ -141,10 +141,16 @@ def _resolve_dialog_points(raw_points: list[str]) -> list[tuple[float, float]]:
 
 
 def _build_map_html(points: list[tuple[float, float]], mode: str, radius_km: float, provider_name: str) -> str:
-    """A self-contained Leaflet.js HTML page showing `points` as markers and the exact
-    coverage area codeplug._repeaters_in_geo_zone() would match against (via
-    codeplug._geo_zone_hulls()/_xy_to_latlon() - the same hull computation, not a
-    reimplementation) as a red outline. Leaflet itself and the map tiles are loaded live
+    """A self-contained Leaflet.js HTML page showing `points` as filled circle markers, a
+    real geographic circle of `radius_km` around each one, and the exact coverage area
+    codeplug._repeaters_in_geo_zone() would match against (via codeplug._geo_zone_hulls()/
+    _xy_to_latlon() - the same hull computation, not a reimplementation) as a dashed
+    outline. Points use L.circleMarker() (a plain vector shape Leaflet draws itself)
+    instead of L.marker()'s default pin icon - that icon is a separate PNG Leaflet tries to
+    locate next to its own CSS file, which doesn't reliably resolve inside a QWebEngineView
+    (no marker ever appeared as a result, even though the underlying image URLs are fine on
+    their own); circleMarker has no such external-image dependency and its size is a plain
+    pixel radius, easy to make prominent. Leaflet itself and the map tiles are loaded live
     from public CDNs/tile servers - fine for a desktop app with normal internet access."""
     provider = TILE_PROVIDERS.get(provider_name, TILE_PROVIDERS["OpenStreetMap"])
 
@@ -174,20 +180,28 @@ def _build_map_html(points: list[tuple[float, float]], mode: str, radius_km: flo
   }}).addTo(map);
   var bounds = [];
   var markers = {json.dumps([[lat, lon] for lat, lon in points])};
-  markers.forEach(function(p) {{
-    L.marker(p).addTo(map);
+  var radiusMeters = {radius_km * 1000};
+  markers.forEach(function(p, i) {{
+    L.circleMarker(p, {{
+      radius: 10, color: '#ffffff', weight: 2, fillColor: '#1e6fff', fillOpacity: 1
+    }}).addTo(map).bindTooltip('Punkt ' + (i + 1));
+    if (radiusMeters > 0) {{
+      L.circle(p, {{
+        radius: radiusMeters, color: '#1e6fff', weight: 2, fillColor: '#1e6fff', fillOpacity: 0.12
+      }}).addTo(map);
+    }}
     bounds.push(p);
   }});
   if (markers.length >= 2) {{
-    L.polyline(markers, {{color: 'blue', weight: 2, dashArray: '4 6'}}).addTo(map);
+    L.polyline(markers, {{color: '#1e6fff', weight: 3, dashArray: '4 6'}}).addTo(map);
   }}
   var hulls = {json.dumps([[[lat, lon] for lat, lon in hull] for hull in hulls_latlon])};
   hulls.forEach(function(h) {{
-    L.polygon(h, {{color: 'red', weight: 2, fillOpacity: 0.15}}).addTo(map);
+    L.polygon(h, {{color: '#e3342f', weight: 3, dashArray: '8 5', fillColor: '#e3342f', fillOpacity: 0.1}}).addTo(map);
     h.forEach(function(p) {{ bounds.push(p); }});
   }});
   if (bounds.length > 0) {{
-    map.fitBounds(bounds, {{padding: [20, 20]}});
+    map.fitBounds(bounds, {{padding: [30, 30]}});
   }}
 </script>
 </body></html>"""
@@ -278,7 +292,11 @@ def _prompt_value(parent: QWidget, title: str, label: str, suggestions: list[str
 class StringListEditor(QWidget):
     """A QListWidget-like editor for a flat list[str] (countries, bands, modes, networks,
     callsigns, ...), with Add/Edit/Remove/Up/Down buttons. `suggestions` (if given)
-    populates an editable combo box when adding/editing, instead of a plain text prompt."""
+    populates an editable combo box when adding/editing, instead of a plain text prompt.
+    Emits `changed` after add/edit/remove/reorder, for a caller that needs to react live
+    (e.g. GeoZoneDialog's map preview) rather than only reading values() on demand."""
+
+    changed = Signal()
 
     def __init__(self, suggestions: list[str] | None = None, add_label: str = "Wert", parent=None):
         super().__init__(parent)
@@ -330,6 +348,7 @@ class StringListEditor(QWidget):
         value = _prompt_value(self, "Hinzufügen", self._add_label, self._suggestions)
         if value:
             self._append_row(value)
+            self.changed.emit()
 
     def _edit(self) -> None:
         row = self.table.currentRow()
@@ -339,11 +358,13 @@ class StringListEditor(QWidget):
         value = _prompt_value(self, "Bearbeiten", self._add_label, self._suggestions, current)
         if value:
             self.table.item(row, 0).setText(value)
+            self.changed.emit()
 
     def _remove(self) -> None:
         row = self.table.currentRow()
         if row >= 0:
             self.table.removeRow(row)
+            self.changed.emit()
 
     def _move(self, delta: int) -> None:
         row = self.table.currentRow()
@@ -354,6 +375,7 @@ class StringListEditor(QWidget):
         self.table.item(row, 0).setText(b)
         self.table.item(target, 0).setText(a)
         self.table.setCurrentCell(target, 0)
+        self.changed.emit()
 
 
 class MultiColumnStringListEditor(QWidget):
@@ -749,10 +771,12 @@ class GeoZoneDialog(QDialog):
 
     def _build_map_panel(self) -> QWidget:
         """The right-hand side of the dialog: a tile-provider picker, a manual refresh
-        button (points/mode/radius edits don't auto-refresh - StringListEditor has no
-        "changed" signal to hook, and reloading the WebEngine view on every keystroke would
-        be wasteful anyway), and the map itself (or, if PySide6's WebEngine addon isn't
-        installed, an explanatory label instead of crashing the whole editor over one
+        button (adding/editing/removing/reordering a point, or changing mode/radius/tile
+        provider, already refreshes the map on its own via points_editor's own "changed"
+        signal plus the other widgets' native ones - this button is a fallback for
+        anything that doesn't, e.g. a stale geocoding result once geoapi.world's cache
+        picks up a better match), and the map itself (or, if PySide6's WebEngine addon
+        isn't installed, an explanatory label instead of crashing the whole editor over one
         missing optional piece)."""
         panel = QWidget()
         layout = QVBoxLayout(panel)
@@ -766,8 +790,8 @@ class GeoZoneDialog(QDialog):
         top.addWidget(self.map_provider_combo)
         refresh_btn = QPushButton("🔄 Karte aktualisieren")
         refresh_btn.setToolTip(
-            "Punkte-Änderungen (hinzufügen/bearbeiten/entfernen) aktualisieren die Karte "
-            "nicht von selbst - hier klicken, um sie neu zu laden."
+            "Die Karte aktualisiert sich bei Punkte-/Modus-/Radius-Änderungen bereits von "
+            "selbst - dieser Knopf lädt sie nur zur Sicherheit erneut."
         )
         refresh_btn.clicked.connect(self._refresh_map)
         top.addWidget(refresh_btn)
@@ -786,6 +810,7 @@ class GeoZoneDialog(QDialog):
 
         self.mode_combo.currentTextChanged.connect(self._refresh_map)
         self.radius_spin.valueChanged.connect(self._refresh_map)
+        self.points_editor.changed.connect(self._refresh_map)
         return panel
 
     def _refresh_map(self) -> None:
@@ -841,6 +866,7 @@ class GeoZoneDialog(QDialog):
             else:
                 rendered.append(str(point))
         self.points_editor.set_values(rendered)
+        self._refresh_map()
 
 
 class GeoZonesEditor(QWidget):
