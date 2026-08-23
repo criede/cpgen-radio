@@ -26,7 +26,14 @@ the same channels (e.g. AnyTone's ScanList.CSV - see anytone.build_scan_list_row
 country/prefix and hotspot zones never get one. A geo-zone entry's optional "roaming_zone"
 flag (default false) additionally adds a codeplug.roaming_zones entry referencing a
 codeplug.roaming_channels entry for each distinct frequency/color-code combination among
-its BrandMeister repeaters (regular or hotspot) - see _build_roaming().
+its BrandMeister repeaters (regular or hotspot) - see _build_roaming(). Both a scan list
+and a roaming zone are split into one per country instead of a single mixed one whenever
+their source geo-zone's repeaters actually span more than one country (e.g. a zone
+straddling the German/Swedish border) - different countries permit different frequency
+ranges on the same band (70cm notably differs between Sweden and Germany), so mixing them
+into one list/zone could offer a channel that isn't actually licensed for use in every
+country the zone covers. See anytone._split_scan_list_zone_by_country() and
+_build_roaming()'s own docstring.
 
 "hotspot_zones" defines explicit zones by callsign rather than geography or country: each
 entry is a HotspotZoneSpec (name, callsigns) matching Repeaters flagged is_hotspot=True -
@@ -404,7 +411,7 @@ class Codeplug:
         _dedupe_zone_names(zones, model)
         _check_limits(model, channels, zones)
 
-        roaming_channels, roaming_zones = _build_roaming(zones)
+        roaming_channels, roaming_zones = _build_roaming(zones, model)
 
         self.channels = channels
         self.zones = zones
@@ -873,7 +880,7 @@ def _build_geo_zones(
     return zones
 
 
-def _build_roaming(zones: list[GeneratedZone]) -> tuple[list[RoamingChannel], list[GeneratedRoamingZone]]:
+def _build_roaming(zones: list[GeneratedZone], model) -> tuple[list[RoamingChannel], list[GeneratedRoamingZone]]:
     """From every zone flagged roaming_zone=True (see GeneratedZone.roaming_zone -
     GeneratedZone.name is already final/deduped by the time this runs, so it matches that
     zone's DMRZone.CSV/ScanList.CSV entry exactly), build:
@@ -884,14 +891,23 @@ def _build_roaming(zones: list[GeneratedZone]) -> tuple[list[RoamingChannel], li
       repeaters._from_hotspot_device()) behind any roaming zone's channels. Two repeaters
       that agree on all three values collapse into the same RoamingChannel, wherever they
       appear - order follows first appearance, zones considered in `zones`' own order.
-    - one GeneratedRoamingZone per roaming zone, referencing that zone's own repeaters (one
-      entry per distinct repeater, in the zone's own channel order - a repeater with e.g.
-      both FM and DMR channels in the zone still only contributes once) by their index into
-      the RoamingChannel list above - hence a zone can reference the same index more than
-      once, whenever two of its repeaters share a roaming channel.
+    - one GeneratedRoamingZone per (roaming zone, country) combination among its own
+      repeaters (one entry per distinct repeater, in the zone's own channel order - a
+      repeater with e.g. both FM and DMR channels in the zone still only contributes once),
+      referencing the RoamingChannel list above by index - hence a zone can reference the
+      same index more than once, whenever two of its repeaters share a roaming channel. A
+      zone whose repeaters span more than one country is split into one GeneratedRoamingZone
+      per country instead of one mixed zone, name suffixed with that country's
+      amateur-radio prefix (e.g. "+ALPINE DL"/"+ALPINE OE") - different countries permit
+      different frequency ranges on the same band (70cm notably differs between e.g. Sweden
+      and Germany), so a single roaming zone spanning several could have AnyTone
+      auto-select a repeater whose frequency isn't actually licensed for use in the country
+      the radio is currently in. A zone with at most one country among its repeaters keeps
+      its plain, unsuffixed name.
 
     A repeater with no color code can't produce a roaming channel and is skipped with a
-    warning; a roaming zone left with no members that way is dropped, also with a warning.
+    warning; a (zone, country) combination left with no members that way is dropped, also
+    with a warning.
     """
     key_to_index: dict[tuple[float, float, int], int] = {}
     roaming_channels: list[RoamingChannel] = []
@@ -904,23 +920,46 @@ def _build_roaming(zones: list[GeneratedZone]) -> tuple[list[RoamingChannel], li
         for channel in zone.channels:
             seen_repeaters.setdefault(id(channel.repeater), channel.repeater)
 
-        member_indexes: list[int] = []
-        for repeater in seen_repeaters.values():
-            if "BrandMeister" not in repeater.networks:
-                continue
-            if repeater.color_code is None:
-                warnings.warn(f"Roaming zone {zone.name!r}: repeater {repeater.callsign!r} has no color code, skipping.")
-                continue
-            key = (repeater.rx_frequency, repeater.tx_frequency, repeater.color_code)
-            if key not in key_to_index:
-                key_to_index[key] = len(roaming_channels)
-                roaming_channels.append(RoamingChannel(rx_frequency=key[0], tx_frequency=key[1], color_code=key[2]))
-            member_indexes.append(key_to_index[key])
-
-        if not member_indexes:
+        # Filtered to BrandMeister-networked repeaters before grouping by country, so a
+        # geo-zone's non-BrandMeister members (e.g. an FM-only CALL/APRS calling channel,
+        # appended to every geo-zone regardless of geography and carrying no country of its
+        # own - see _build_geo_zones()) never manufacture a bogus, always-empty country
+        # group of their own.
+        brandmeister_repeaters = [r for r in seen_repeaters.values() if "BrandMeister" in r.networks]
+        if not brandmeister_repeaters:
             warnings.warn(f"Roaming zone {zone.name!r} matched no BrandMeister repeaters.")
             continue
-        roaming_zones.append(GeneratedRoamingZone(name=zone.name, channel_indexes=member_indexes))
+
+        by_country: dict[str, list[Repeater]] = {}
+        for repeater in brandmeister_repeaters:
+            by_country.setdefault(repeater.country, []).append(repeater)
+        multi_country = len(by_country) > 1
+
+        for country, country_repeaters in by_country.items():
+            zone_label = f"{zone.name!r} in {country!r}" if multi_country else repr(zone.name)
+            member_indexes: list[int] = []
+            for repeater in country_repeaters:
+                if repeater.color_code is None:
+                    warnings.warn(f"Roaming zone {zone_label}: repeater {repeater.callsign!r} has no color code, skipping.")
+                    continue
+                key = (repeater.rx_frequency, repeater.tx_frequency, repeater.color_code)
+                if key not in key_to_index:
+                    key_to_index[key] = len(roaming_channels)
+                    roaming_channels.append(RoamingChannel(rx_frequency=key[0], tx_frequency=key[1], color_code=key[2]))
+                member_indexes.append(key_to_index[key])
+
+            if not member_indexes:
+                warnings.warn(f"Roaming zone {zone_label} matched no repeaters with a color code.")
+                continue
+
+            name = zone.name
+            if multi_country:
+                name = sanitize_channel_name(
+                    f"{zone.name} {country_prefix(country)}",
+                    model.channel_name_allowed_chars,
+                    model.channel_name_max_length,
+                )
+            roaming_zones.append(GeneratedRoamingZone(name=name, channel_indexes=member_indexes))
 
     return roaming_channels, roaming_zones
 

@@ -44,7 +44,7 @@ from codeplug import (
     band_digits,
     sanitize_channel_name,
 )
-from repeaters import Repeater
+from repeaters import Repeater, country_prefix
 
 APRS_FALLBACK_FREQUENCY_MHZ = 144.8  # analog 2m APRS calling frequency, used when no digital APRS TG is configured
 
@@ -384,10 +384,17 @@ def build_scan_list_rows(codeplug: Codeplug, model: AnytoneModel) -> list[dict[s
     """Build ScanList.CSV rows: one per zone flagged scan_list=True (geo_zones' own
     "scan_list" option - see GeoZoneSpec/Codeplug.generate_zones()), in codeplug.zones'
     order, with that zone's channels as the scan list's members - same name and (before
-    _deduplicate_scan_list_overlaps()/_trim_scan_list_to_capacity() below) member/frequency
-    lists as its DMRZone.CSV entry. The remaining columns are fixed defaults taken verbatim
-    from a real export - see SCAN_LIST_ROW_DEFAULTS."""
-    scan_zones = [zone for zone in codeplug.zones if zone.scan_list]
+    _split_scan_list_zone_by_country()/_deduplicate_scan_list_overlaps()/
+    _trim_scan_list_to_capacity() below) member/frequency lists as its DMRZone.CSV entry. A
+    zone spanning more than one country becomes several rows instead, one per country - see
+    _split_scan_list_zone_by_country(). The remaining columns are fixed defaults taken
+    verbatim from a real export - see SCAN_LIST_ROW_DEFAULTS."""
+    scan_zones = [
+        split_zone
+        for zone in codeplug.zones
+        if zone.scan_list
+        for split_zone in _split_scan_list_zone_by_country(zone, model)
+    ]
     member_lists = _deduplicate_scan_list_overlaps(scan_zones)
     member_lists = [
         _trim_scan_list_to_capacity(members, model.max_scan_list_channels) for members in member_lists
@@ -408,6 +415,37 @@ def build_scan_list_rows(codeplug: Codeplug, model: AnytoneModel) -> list[dict[s
     for index, row in enumerate(rows, start=1):
         row["No."] = str(index)
     return rows
+
+
+def _split_scan_list_zone_by_country(zone: GeneratedZone, model: AnytoneModel) -> list[GeneratedZone]:
+    """Split `zone`'s members into one synthetic GeneratedZone per repeater.country, if more
+    than one is actually present among them - different countries permit different
+    frequency ranges on the same band (70cm notably differs between e.g. Sweden and
+    Germany), so a single scan list spanning several countries could list a channel outside
+    what's actually licensed for use in some of them. A member with no country of its own
+    (e.g. a CALL/APRS calling channel, appended to every geo-zone regardless of geography -
+    see codeplug._build_geo_zones()) isn't tied to any particular country and joins every
+    split. A zone with at most one real country present is returned unchanged, as a
+    single-element list - so an ordinary, single-country geo-zone's scan list keeps its
+    plain name."""
+    by_country: dict[str, list[GeneratedChannel]] = {}
+    borderless: list[GeneratedChannel] = []
+    for channel in zone.channels:
+        country = channel.repeater.country
+        if country:
+            by_country.setdefault(country, []).append(channel)
+        else:
+            borderless.append(channel)
+    if len(by_country) <= 1:
+        return [zone]
+
+    split_zones = []
+    for country, members in by_country.items():
+        name = sanitize_channel_name(
+            f"{zone.name} {country_prefix(country)}", model.channel_name_allowed_chars, model.channel_name_max_length
+        )
+        split_zones.append(GeneratedZone(name=name, channels=members + borderless, scan_list=True))
+    return split_zones
 
 
 def _deduplicate_scan_list_overlaps(zones: list[GeneratedZone]) -> list[list[GeneratedChannel]]:
