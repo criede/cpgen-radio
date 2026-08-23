@@ -6,6 +6,11 @@ name: Release
 # tag (vX.Y.Z) additionally publishes all six files as a GitHub Release. The three build
 # jobs also run on a manual trigger (Actions tab > Release > Run workflow) without
 # publishing anything, to test a build without cutting a release.
+#
+# Every package ships pre-seeded with seed_cache/'s repeater/talkgroup/geocoding data (see
+# build_portable.py's seed_cache()) so a fresh install has usable data immediately instead
+# of an empty cache - update seed_cache/ by hand (see seed_cache/README.md) before cutting a
+# release if it's grown stale.
 
 on:
   push:
@@ -29,7 +34,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt pyinstaller
       - name: Build portable distribution
-        run: python build_portable.py --no-cache-seed --zip
+        run: python build_portable.py --zip
       - name: Rename portable archive
         run: Rename-Item dist\cpgen.zip cpgen-windows-portable.zip
       - name: Build installer
@@ -67,7 +72,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt pyinstaller
       - name: Build portable distribution
-        run: python build_portable.py --no-cache-seed --zip
+        run: python build_portable.py --zip
       - name: Rename portable archive
         run: mv dist/cpgen.zip dist/cpgen-linux-portable.zip
       - name: Build .deb package
@@ -93,7 +98,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt pyinstaller
       - name: Build portable distribution
-        run: python build_portable.py --no-cache-seed --zip
+        run: python build_portable.py --zip
       - name: Rename portable archive
         run: mv dist/cpgen.zip dist/cpgen-macos-portable.zip
       # PyInstaller's own --onedir --windowed combination (build_portable.py) produces

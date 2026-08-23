@@ -1,0 +1,4057 @@
+[
+  {
+    "callsign": "OE9XXH",
+    "city": "Hard",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Peer",
+    "details": "22828,228,20,2280,2320,2329",
+    "frequency": "438.46250",
+    "identity_id": 17125,
+    "ipsc_network": "DMR+",
+    "last_master": null,
+    "locator": 232001,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Vorarlberg",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9SDB"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE9XFV",
+    "city": "Bregenz",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Peer",
+    "details": "None",
+    "frequency": "438.52500",
+    "identity_id": 17621,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 232002,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Vorarlberg",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE9AFV"
+    ],
+    "brandmeister": {
+      "id": 232002,
+      "callsign": "OE9XFV",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM_HBlink",
+      "firmware": "20260320",
+      "tx": "438.5250",
+      "rx": "430.9250",
+      "colorcode": 1,
+      "status": 2,
+      "lastKnownMaster": 2322,
+      "lat": 47.4904,
+      "lng": 9.7465,
+      "city": "Quantar Bridge Vorar",
+      "pep": 20,
+      "agl": 15,
+      "last_seen": "2026-08-22 21:02:18"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Bregenz",
+        "brandmeister": "Quantar Bridge Vorar"
+      }
+    }
+  },
+  {
+    "callsign": "OE0XMP",
+    "city": "Wien",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.50000",
+    "identity_id": 1822,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232069,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE1KBC"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE1XHP",
+    "city": "Wien-Donaustadt",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.92500",
+    "identity_id": 1823,
+    "ipsc_network": "DMR-plus, BM",
+    "last_master": null,
+    "locator": 232070,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Wien",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE1LHP"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE3XVA",
+    "city": "St. Valentin",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.62500",
+    "identity_id": 1824,
+    "ipsc_network": "BM, DMR-MARC",
+    "last_master": null,
+    "locator": 232071,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "Niederoesterreich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE3OCC"
+    ],
+    "brandmeister": {
+      "id": 232071,
+      "callsign": "OE3XVA",
+      "linkname": "Hytera Multi-Site Connect",
+      "hardware": "HRA65-0000000S-0000DC-U1-0-A",
+      "firmware": "A2.5.08.011",
+      "tx": "438.6250",
+      "rx": "431.0250",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2322,
+      "lat": 48.15825,
+      "lng": 14.54889,
+      "city": "Sankt Valentin",
+      "pep": 25,
+      "agl": 20,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "St. Valentin",
+        "brandmeister": "Sankt Valentin"
+      }
+    }
+  },
+  {
+    "callsign": "OE8XGK",
+    "city": "dmraustria-at",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "0.00000",
+    "identity_id": 1825,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 232072,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "Kaernten",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE8VIK"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE9TEV",
+    "city": "Klaus",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.82500",
+    "identity_id": 1826,
+    "ipsc_network": "P25 MMDVM",
+    "last_master": null,
+    "locator": 232073,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Vorarlberg",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE9TEV"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE3XFP",
+    "city": "Heidenreichstein",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.32500",
+    "identity_id": 1827,
+    "ipsc_network": "IPSC2",
+    "last_master": null,
+    "locator": 232074,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "Niederoesterreich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE3DZW"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE3XSR",
+    "city": "Haugschlag",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.61250",
+    "identity_id": 1828,
+    "ipsc_network": "IPSC2",
+    "last_master": null,
+    "locator": 232075,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "Niederoesterreich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE3DZW"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE7XOT",
+    "city": "Tarrenz",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "TS1 / 232, 2329, 23298, 232112, TG8 OE-West Cluster<br>TS2 / 2327, 23277, 23279",
+    "frequency": "439.10000",
+    "identity_id": 1829,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 232076,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Tirol",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Tirol",
+        "discovery": 0,
+        "talkgroup": 2327,
+        "timeslot": 2
+      },
+      {
+        "description": "Tiroler Oberland",
+        "discovery": 0,
+        "talkgroup": 23279,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "OE7RMT"
+    ],
+    "brandmeister": {
+      "id": 232076,
+      "callsign": "OE7XOT",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20260726_WPSD",
+      "tx": "439.1000",
+      "rx": "431.5000",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2322,
+      "lat": 47.2792,
+      "lng": 10.7674,
+      "city": "Obtarrenz JN57JG",
+      "pep": 10,
+      "agl": 0,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Tarrenz",
+        "brandmeister": "Obtarrenz JN57JG"
+      }
+    }
+  },
+  {
+    "callsign": "OE9XKV",
+    "city": "Dornbirn",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.50000",
+    "identity_id": 1831,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 232078,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Vorarlberg",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "DL, OE, HB9",
+        "discovery": 0,
+        "talkgroup": 920,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 232112,
+        "timeslot": 1
+      },
+      {
+        "description": "Vorarlberg",
+        "discovery": 0,
+        "talkgroup": 2329,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "OE9MNR"
+    ],
+    "brandmeister": {
+      "id": 232078,
+      "callsign": "OE9XKV Dornbirn",
+      "linkname": "Motorola IP Site Connect",
+      "hardware": "R10QCGANQ1AN",
+      "firmware": "R20.25.01.10",
+      "tx": "438.5000",
+      "rx": "430.9000",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2322,
+      "lat": 47.38815,
+      "lng": 9.7508,
+      "city": "Dornbirn",
+      "pep": 4,
+      "agl": 10,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "callsign": {
+        "radioid": "OE9XKV",
+        "brandmeister": "OE9XKV Dornbirn"
+      }
+    }
+  },
+  {
+    "callsign": "OE8XFK",
+    "city": "Bad Bleiberg",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.90000",
+    "identity_id": 1832,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 232079,
+    "manufacturer": null,
+    "offset": "-0.7600",
+    "state": "Kaernten",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE8URQ"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE3XQQ",
+    "city": "Hollabrunn",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.07500",
+    "identity_id": 1834,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 232081,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "Niederoesterreich",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Worldwide, active during World-Wide-Check-In",
+        "discovery": 0,
+        "talkgroup": 91,
+        "timeslot": 2
+      },
+      {
+        "description": "Niederoesterreich",
+        "discovery": 0,
+        "talkgroup": 2323,
+        "timeslot": 2
+      },
+      {
+        "description": "ADL328",
+        "discovery": 0,
+        "talkgroup": 232081,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "OE3TEC"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE3XVR",
+    "city": "Krems an der Donau",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.35000",
+    "identity_id": 1835,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 232082,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Niederoesterreich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE3MUC"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE2XSE",
+    "city": "Mittersill",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "439.00000",
+    "identity_id": 1836,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 232083,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Salzburg",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Austria",
+        "discovery": 0,
+        "talkgroup": 232,
+        "timeslot": 1
+      },
+      {
+        "description": "OE-Master",
+        "discovery": 0,
+        "talkgroup": 2320,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 232112,
+        "timeslot": 1
+      },
+      {
+        "description": "Salzburg",
+        "discovery": 0,
+        "talkgroup": 2322,
+        "timeslot": 2
+      },
+      {
+        "description": "Tirol",
+        "discovery": 0,
+        "talkgroup": 2327,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "OE2MNM"
+    ],
+    "brandmeister": {
+      "id": 232083,
+      "callsign": "OE2XSE",
+      "linkname": "Motorola IP Site Connect",
+      "hardware": "M27QNR9JA7AN",
+      "firmware": "R20.22.03.06",
+      "tx": "439.0000",
+      "rx": "431.4000",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2322,
+      "lat": 47.28791,
+      "lng": 12.4771,
+      "city": "Mittersill",
+      "pep": 20,
+      "agl": 949,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "OE3XKU",
+    "city": "Sieghartskirchen",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "TG 232, 2321, 2323, 2329",
+    "frequency": "431.70000",
+    "identity_id": 1837,
+    "ipsc_network": "BM, DMR-AMRC, M17",
+    "last_master": null,
+    "locator": 232084,
+    "manufacturer": null,
+    "offset": "-0.600",
+    "state": "Niederoesterreich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE3BIA"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE3XVJ",
+    "city": "Wiener Neustadt",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.22500",
+    "identity_id": 1838,
+    "ipsc_network": "IPSC2",
+    "last_master": null,
+    "locator": 232085,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Niederoesterreich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE3XFH"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE9PKV",
+    "city": "Bludesch",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Peer",
+    "details": "2329",
+    "frequency": "438.82500",
+    "identity_id": 1839,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 232086,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Vorarlberg",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE9PKV"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE3XRB",
+    "city": "Sonntagberg",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.55000",
+    "identity_id": 1840,
+    "ipsc_network": "IPSC2",
+    "last_master": null,
+    "locator": 232087,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "Niederoesterreich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE3OCC"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE9XXD",
+    "city": "Dornbirn",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Peer",
+    "details": "232 TS1 2329 TS2",
+    "frequency": "438.58750",
+    "identity_id": 1841,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 232088,
+    "manufacturer": null,
+    "offset": "-7.60",
+    "state": "Vorarlberg",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "TS1 2329 TS2",
+        "discovery": 0,
+        "talkgroup": 232,
+        "timeslot": 1
+      }
+    ],
+    "trustee": [
+      "OE9KHJ"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE3XTC",
+    "city": "Hollabrunn",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "This repeater is a temporary replacement when OE3XQQ is not operational. Therefore it uses the same frequencies as OE3XQQ.",
+    "frequency": "438.07500",
+    "identity_id": 1842,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 232089,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "Niederoesterreich",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Worldwide, active during World-Wide-Check-In",
+        "discovery": 0,
+        "talkgroup": 91,
+        "timeslot": 2
+      },
+      {
+        "description": "Niederoesterreich",
+        "discovery": 0,
+        "talkgroup": 2323,
+        "timeslot": 2
+      },
+      {
+        "description": "ADL328",
+        "discovery": 0,
+        "talkgroup": 232081,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "OE3TEC"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE7XTI",
+    "city": "Innsbruck",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.28750",
+    "identity_id": 1843,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 232090,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Tirol",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Austria",
+        "discovery": 0,
+        "talkgroup": 232,
+        "timeslot": 2
+      },
+      {
+        "description": "Tirol",
+        "discovery": 0,
+        "talkgroup": 2327,
+        "timeslot": 2
+      },
+      {
+        "description": "Suedtirol",
+        "discovery": 0,
+        "talkgroup": 23207,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 23277,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "OE7AAI"
+    ],
+    "brandmeister": {
+      "id": 232090,
+      "callsign": "OE7XTI",
+      "linkname": "Hytera Multi-Site Connect",
+      "hardware": "RD625-00000000-000000-U1-0-U",
+      "firmware": "A9.02.03.009",
+      "tx": "438.2875",
+      "rx": "430.6875",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2322,
+      "lat": 47.20828,
+      "lng": 11.461,
+      "city": "Innsbruck",
+      "pep": 25,
+      "agl": 10,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "OE1XAR",
+    "city": "Wien/Bisamberg",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.50000",
+    "identity_id": 1844,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232100,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE1KBC"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE3XDB",
+    "city": "Bad Voeslau/Harzberg",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.47500",
+    "identity_id": 1845,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232101,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Niederoesterreich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE3FLU"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE1XQU",
+    "city": "Wien/Wienerberg",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.82500",
+    "identity_id": 1846,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232102,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Wien",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE1KBC"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE3XWU",
+    "city": "Hochwechsel",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "439.07500",
+    "identity_id": 1847,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232103,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Niederoesterreich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE4KMU"
+    ],
+    "brandmeister": {
+      "id": 232103,
+      "callsign": "OE3XWU",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20260726_WPSD",
+      "tx": "439.0750",
+      "rx": "431.4750",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2322,
+      "lat": 47.5304,
+      "lng": 15.9146,
+      "city": "Hochwechsel",
+      "pep": 10,
+      "agl": 0,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "OE3XQA",
+    "city": "Wien/Exelberg",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.67500",
+    "identity_id": 1848,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232104,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE1KBC"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE1XUR",
+    "city": "Wien/Laaerberg",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.45000",
+    "identity_id": 1849,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232105,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE1KBC"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE8XKK",
+    "city": "Pyramidenkogel",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.60000",
+    "identity_id": 1850,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232108,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Kaernten",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE8HJK"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE1XIK",
+    "city": "Wien 22",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.50000",
+    "identity_id": 1851,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232110,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Wien",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE1KBC"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE1XIK",
+    "city": "Wien 22",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.37500",
+    "identity_id": 1852,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232112,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Wien",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE1KBC"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE1XDT",
+    "city": "Wien/Donauturm",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.33750",
+    "identity_id": 1853,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232116,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Wien",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE1CMW"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE1XKW",
+    "city": "Wien",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.35000",
+    "identity_id": 1854,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232131,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Wien",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE1BAD"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE1XIK",
+    "city": "Wien 22",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.42500",
+    "identity_id": 1856,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232191,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Wien",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE1KBC"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE1XQU",
+    "city": "Wienerberg",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.45000",
+    "identity_id": 1857,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232192,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Wien",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE1KBC"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE1XQU",
+    "city": "Laaerberg",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.20000",
+    "identity_id": 1858,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232193,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Wien",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE1KBC"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE1XAR",
+    "city": "Wien/Bisamberg",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.33750",
+    "identity_id": 1859,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232197,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Wien",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE1CMW"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE2XSV",
+    "city": "Sonnblick",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "439.08750",
+    "identity_id": 1860,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232201,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE7JTK"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE2XZR",
+    "city": "Salzburg JN67NT",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.18500",
+    "identity_id": 1861,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232222,
+    "manufacturer": null,
+    "offset": "-8.000",
+    "state": "Salzburg",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE2RPL"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE2XAP",
+    "city": "Tannberg",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.60000",
+    "identity_id": 1862,
+    "ipsc_network": "Brandmeister",
+    "last_master": null,
+    "locator": 232223,
+    "manufacturer": null,
+    "offset": "7.600",
+    "state": "Salzburg",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE2WAO"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE3XWJ",
+    "city": "Jauerling",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.42500",
+    "identity_id": 1863,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232301,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE1KBC"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE3XRB",
+    "city": "Sonntagberg",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.55000",
+    "identity_id": 1864,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232302,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE3NRS"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE3XHB",
+    "city": "Jauerling",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.42500",
+    "identity_id": 1865,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232303,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Niederoesterreich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE3NRS"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE3XKC",
+    "city": "Kirchberg an der Pielach",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.50000",
+    "identity_id": 1866,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 232304,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Niederoesterreich",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Austria",
+        "discovery": 0,
+        "talkgroup": 232,
+        "timeslot": 1
+      },
+      {
+        "description": "German",
+        "discovery": 0,
+        "talkgroup": 910,
+        "timeslot": 1
+      },
+      {
+        "description": "DL, OE, HB9",
+        "discovery": 0,
+        "talkgroup": 920,
+        "timeslot": 1
+      },
+      {
+        "description": "Emcom EU",
+        "discovery": 0,
+        "talkgroup": 9112,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 232112,
+        "timeslot": 1
+      },
+      {
+        "description": "(Un)Wetter Netz",
+        "discovery": 0,
+        "talkgroup": 263113,
+        "timeslot": 1
+      },
+      {
+        "description": "Niederoesterreich",
+        "discovery": 0,
+        "talkgroup": 2323,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "OE3KSS"
+    ],
+    "brandmeister": {
+      "id": 232304,
+      "callsign": "OE3XKC",
+      "linkname": "Hytera Multi-Site Connect",
+      "hardware": "HRA65-0000000S-0000DC-U1-0-A",
+      "firmware": "A2.5.15.027",
+      "tx": "438.5000",
+      "rx": "430.9000",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2322,
+      "lat": 48.0364,
+      "lng": 15.43239,
+      "city": "Kirchberg an der Pielach",
+      "pep": 25,
+      "agl": 10,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "OE3XNR",
+    "city": "Nebelstein",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.61250",
+    "identity_id": 1867,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232305,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Niederoesterreich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE3GWU"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE3XNK",
+    "city": "Hohe Wand",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.22500",
+    "identity_id": 1868,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232306,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Niederoesterreich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE3RPU"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE3XWW",
+    "city": "Moenichkirchen MMDVM",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.57500",
+    "identity_id": 1869,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232307,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Niederoesterreich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE3RPU"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE3XWW",
+    "city": "Moenichkirchen MMDVM",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "145.76250",
+    "identity_id": 1870,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232308,
+    "manufacturer": null,
+    "offset": "-0.600",
+    "state": "Niederoesterreich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE3RPU"
+    ],
+    "brandmeister": {
+      "id": 232308,
+      "callsign": "OE3XWW",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20240210_PS4",
+      "tx": "145.7625",
+      "rx": "145.1625",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2001,
+      "lat": 47.51556,
+      "lng": 16.00103,
+      "city": "Moenichk.Schwaig2m",
+      "pep": 1,
+      "agl": 0,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Moenichkirchen MMDVM",
+        "brandmeister": "Moenichk.Schwaig2m"
+      }
+    }
+  },
+  {
+    "callsign": "OE3XDA",
+    "city": "Hochkogelberg",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "145.57500",
+    "identity_id": 1871,
+    "ipsc_network": "None",
+    "last_master": null,
+    "locator": 232309,
+    "manufacturer": null,
+    "offset": "-0.600",
+    "state": "Niederoesterreich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE3JWC"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE3XCR",
+    "city": "Hutwisch",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.85000",
+    "identity_id": 1872,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232310,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Niederoesterreich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE1KBC"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE3XMC",
+    "city": "Schwechat",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "145.78750",
+    "identity_id": 1873,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232320,
+    "manufacturer": null,
+    "offset": "-0.600",
+    "state": "Niederoesterreich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE3KLU"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE3XMC",
+    "city": "Schwechat",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.98750",
+    "identity_id": 1874,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232330,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Niederoesterreich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE3KLU"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE3XKV",
+    "city": "Hochkar",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.20000",
+    "identity_id": 1875,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232333,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Niederoesterreich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE3CDW"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE3XPC",
+    "city": "Hinteralm",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.70000",
+    "identity_id": 1876,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 232341,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Niederoesterreich",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Austria",
+        "discovery": 0,
+        "talkgroup": 232,
+        "timeslot": 1
+      },
+      {
+        "description": "DL, OE, HB9",
+        "discovery": 0,
+        "talkgroup": 920,
+        "timeslot": 1
+      },
+      {
+        "description": "Emcom EU",
+        "discovery": 0,
+        "talkgroup": 9112,
+        "timeslot": 1
+      },
+      {
+        "description": "(Un)Wetter Netz",
+        "discovery": 0,
+        "talkgroup": 263113,
+        "timeslot": 1
+      },
+      {
+        "description": "Niederoesterreich",
+        "discovery": 0,
+        "talkgroup": 2323,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "OE3KSS"
+    ],
+    "brandmeister": {
+      "id": 232341,
+      "callsign": "OE3XPC",
+      "linkname": "Hytera Multi-Site Connect",
+      "hardware": "RD625-00000000-001000-U1-0-B",
+      "firmware": "A8.05.07.001",
+      "tx": "438.7000",
+      "rx": "431.1000",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2322,
+      "lat": 47.972,
+      "lng": 15.6097,
+      "city": "Lilienfeld",
+      "pep": 15,
+      "agl": 15,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Hinteralm",
+        "brandmeister": "Lilienfeld"
+      }
+    }
+  },
+  {
+    "callsign": "OE3XAV",
+    "city": "Kleinhadersdorf",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.72500",
+    "identity_id": 1877,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232358,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Niederoesterreich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE3PKB"
+    ],
+    "brandmeister": {
+      "id": 232358,
+      "callsign": "OE3XAV",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20230312_W0CHP-PiStar-Dash",
+      "tx": "438.7250",
+      "rx": "431.1250",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2322,
+      "lat": 48.6634,
+      "lng": 16.5929,
+      "city": "Kleinhadersdorf",
+      "pep": 1,
+      "agl": 0,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "OE3XTR",
+    "city": "Hohe Wand",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.40000",
+    "identity_id": 1878,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232391,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE3KLU"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE3XYR",
+    "city": "St. Poelten",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.37500",
+    "identity_id": 1879,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232392,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Niederoesterreich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE3CDW"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE3XPA",
+    "city": "Kaiserkogel",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.45000",
+    "identity_id": 1880,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232393,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Niederoesterreich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE3CTS"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE3XSA",
+    "city": "Sandl",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.35000",
+    "identity_id": 1881,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 232394,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Niederoesterreich",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Austria",
+        "discovery": 0,
+        "talkgroup": 232,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 23223,
+        "timeslot": 1
+      },
+      {
+        "description": "Niederoesterreich",
+        "discovery": 0,
+        "talkgroup": 2323,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "OE3MUC"
+    ],
+    "brandmeister": {
+      "id": 232394,
+      "callsign": "OE3XSA",
+      "linkname": "Hytera Multi-Site Connect (TellusAgent)",
+      "hardware": "RD985-00000000-001000-U1-0-F",
+      "firmware": "A8.01.03.001",
+      "tx": "438.3500",
+      "rx": "430.7500",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2621,
+      "lat": 48.4334,
+      "lng": 15.47133,
+      "city": "Weinzierl",
+      "pep": 50,
+      "agl": 30,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Sandl",
+        "brandmeister": "Weinzierl"
+      }
+    }
+  },
+  {
+    "callsign": "OE3XKQ",
+    "city": "Egelsee",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.40000",
+    "identity_id": 1882,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 232395,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Niederoesterreich",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Austria",
+        "discovery": 0,
+        "talkgroup": 232,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 23223,
+        "timeslot": 1
+      },
+      {
+        "description": "Niederoesterreich",
+        "discovery": 0,
+        "talkgroup": 2323,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "OE3MUC"
+    ],
+    "brandmeister": {
+      "id": 232395,
+      "callsign": "OE3XKQ",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20240210_PS4",
+      "tx": "438.5750",
+      "rx": "430.9750",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2621,
+      "lat": 48.42329,
+      "lng": 15.57903,
+      "city": "Egelsee",
+      "pep": 1,
+      "agl": 6,
+      "last_seen": "2026-08-23 12:40:13"
+    },
+    "brandmeister_differences": {
+      "frequency": {
+        "radioid": "438.40000",
+        "brandmeister": "438.5750"
+      }
+    }
+  },
+  {
+    "callsign": "OE4XUB",
+    "city": "Brentenriegl",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.55000",
+    "identity_id": 1883,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232401,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Burgenland",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE1KBC"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE4XSB",
+    "city": "Sonnenberg",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.72500",
+    "identity_id": 1884,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232402,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Burgenland",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE4JHW"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE4XBJ",
+    "city": "Markt Allhau",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.32500",
+    "identity_id": 1885,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232403,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Burgenland",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE4KMU"
+    ],
+    "brandmeister": {
+      "id": 232403,
+      "callsign": "OE4XBJ",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20260726_WPSD",
+      "tx": "438.3250",
+      "rx": "430.7250",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2322,
+      "lat": 47.2949,
+      "lng": 16.094,
+      "city": "Markt Allhau",
+      "pep": 10,
+      "agl": 0,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "OE5XLL",
+    "city": "Lichtenberg",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.47500",
+    "identity_id": 1886,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232501,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE5RNL"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE5XGL",
+    "city": "Gmunden",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.80000",
+    "identity_id": 1887,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232502,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Oberoesterreich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE5PON"
+    ],
+    "brandmeister": {
+      "id": 232502,
+      "callsign": "OE5XGL",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "DMRGateway-20200421",
+      "tx": "438.8000",
+      "rx": "431.2000",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2322,
+      "lat": 47.8981,
+      "lng": 13.8222,
+      "city": "Gruenberg",
+      "pep": 10,
+      "agl": 0,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Gmunden",
+        "brandmeister": "Gruenberg"
+      }
+    }
+  },
+  {
+    "callsign": "OE5XKL",
+    "city": "Krippenstein",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.50000",
+    "identity_id": 1888,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232504,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Oberoesterreich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE5VFM"
+    ],
+    "brandmeister": {
+      "id": 232504,
+      "callsign": "OE5XKL",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20240930",
+      "tx": "438.5000",
+      "rx": "430.9000",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2622,
+      "lat": 47.5242,
+      "lng": 13.6922,
+      "city": "Krippenstein 2100m",
+      "pep": 15,
+      "agl": 8,
+      "last_seen": "2026-08-23 12:40:13"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Krippenstein",
+        "brandmeister": "Krippenstein 2100m"
+      }
+    }
+  },
+  {
+    "callsign": "OE5XIM",
+    "city": "Sternstein",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.25000",
+    "identity_id": 1889,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232518,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Oberoesterreich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE5KPN"
+    ],
+    "brandmeister": {
+      "id": 232518,
+      "callsign": "OE5XIM",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "DMRGateway-20200421",
+      "tx": "438.2500",
+      "rx": "430.6500",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2001,
+      "lat": 48.5597,
+      "lng": 14.269,
+      "city": "Sternstein",
+      "pep": 10,
+      "agl": 0,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "OE5XDN",
+    "city": "Senftenbach Wolfau",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.42500",
+    "identity_id": 1890,
+    "ipsc_network": "None",
+    "last_master": null,
+    "locator": 232555,
+    "manufacturer": null,
+    "offset": "7.600",
+    "state": "Oberoesterreich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE5RLN"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE6XAG",
+    "city": "Schoeckl",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.60000",
+    "identity_id": 1891,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232601,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Steiermark",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE6DJG"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE6XBG",
+    "city": "Bruck an der Mur",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.92500",
+    "identity_id": 1892,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232602,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Steiermark",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE6MKD"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE6XAR",
+    "city": "Schoenbergkopf",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.07500",
+    "identity_id": 1893,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232603,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE6POD"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE6XBF",
+    "city": "Stradner Kogel",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "IPSC+:  https://ipsc2.oevsv.at/#",
+    "frequency": "438.91250",
+    "identity_id": 1894,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232604,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Steiermark",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE6JWD"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE6XCD",
+    "city": "Stuhleck/Test",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.97500",
+    "identity_id": 1895,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232605,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Steiermark",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE3KLU"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE6XIG",
+    "city": "Oberaich",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.35000",
+    "identity_id": 1896,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 232606,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Steiermark",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "World-wide",
+        "discovery": 0,
+        "talkgroup": 91,
+        "timeslot": 1
+      },
+      {
+        "description": "Europe",
+        "discovery": 0,
+        "talkgroup": 92,
+        "timeslot": 1
+      },
+      {
+        "description": "North America",
+        "discovery": 0,
+        "talkgroup": 93,
+        "timeslot": 1
+      },
+      {
+        "description": "Asia, Middle East",
+        "discovery": 0,
+        "talkgroup": 94,
+        "timeslot": 1
+      },
+      {
+        "description": "Australia, New Zealand",
+        "discovery": 0,
+        "talkgroup": 95,
+        "timeslot": 1
+      },
+      {
+        "description": "Radio Test",
+        "discovery": 0,
+        "talkgroup": 98,
+        "timeslot": 1
+      },
+      {
+        "description": "Austria",
+        "discovery": 0,
+        "talkgroup": 232,
+        "timeslot": 1
+      },
+      {
+        "description": "Deutschland",
+        "discovery": 0,
+        "talkgroup": 262,
+        "timeslot": 1
+      },
+      {
+        "description": "MultiMode DL",
+        "discovery": 0,
+        "talkgroup": 263,
+        "timeslot": 1
+      },
+      {
+        "description": "German",
+        "discovery": 0,
+        "talkgroup": 910,
+        "timeslot": 1
+      },
+      {
+        "description": "DL, OE, HB9",
+        "discovery": 0,
+        "talkgroup": 920,
+        "timeslot": 1
+      },
+      {
+        "description": "Worldwide Maritime",
+        "discovery": 0,
+        "talkgroup": 9101,
+        "timeslot": 1
+      },
+      {
+        "description": "Worldwide Aviation",
+        "discovery": 0,
+        "talkgroup": 9102,
+        "timeslot": 1
+      },
+      {
+        "description": "Emcom EU",
+        "discovery": 0,
+        "talkgroup": 9112,
+        "timeslot": 1
+      },
+      {
+        "description": "EURAO",
+        "discovery": 0,
+        "talkgroup": 9201,
+        "timeslot": 1
+      },
+      {
+        "description": "Cafe Gratis",
+        "discovery": 0,
+        "talkgroup": 9800,
+        "timeslot": 1
+      },
+      {
+        "description": "Emcom US",
+        "discovery": 0,
+        "talkgroup": 9911,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 23298,
+        "timeslot": 1
+      },
+      {
+        "description": "Chaoswelle",
+        "discovery": 0,
+        "talkgroup": 26223,
+        "timeslot": 1
+      },
+      {
+        "description": "9-DACH",
+        "discovery": 0,
+        "talkgroup": 93224,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 98977,
+        "timeslot": 1
+      },
+      {
+        "description": "Radio Test",
+        "discovery": 0,
+        "talkgroup": 98,
+        "timeslot": 2
+      },
+      {
+        "description": "Austria",
+        "discovery": 0,
+        "talkgroup": 232,
+        "timeslot": 2
+      },
+      {
+        "description": "Deutschland",
+        "discovery": 0,
+        "talkgroup": 262,
+        "timeslot": 2
+      },
+      {
+        "description": "OE-Master",
+        "discovery": 0,
+        "talkgroup": 2320,
+        "timeslot": 2
+      },
+      {
+        "description": "Wien",
+        "discovery": 0,
+        "talkgroup": 2321,
+        "timeslot": 2
+      },
+      {
+        "description": "Salzburg",
+        "discovery": 0,
+        "talkgroup": 2322,
+        "timeslot": 2
+      },
+      {
+        "description": "Niederoesterreich",
+        "discovery": 0,
+        "talkgroup": 2323,
+        "timeslot": 2
+      },
+      {
+        "description": "Burgenland",
+        "discovery": 0,
+        "talkgroup": 2324,
+        "timeslot": 2
+      },
+      {
+        "description": "Oberoesterreich",
+        "discovery": 0,
+        "talkgroup": 2325,
+        "timeslot": 2
+      },
+      {
+        "description": "Steiermark",
+        "discovery": 0,
+        "talkgroup": 2326,
+        "timeslot": 2
+      },
+      {
+        "description": "Tirol",
+        "discovery": 0,
+        "talkgroup": 2327,
+        "timeslot": 2
+      },
+      {
+        "description": "Kaernten",
+        "discovery": 0,
+        "talkgroup": 2328,
+        "timeslot": 2
+      },
+      {
+        "description": "Vorarlberg",
+        "discovery": 0,
+        "talkgroup": 2329,
+        "timeslot": 2
+      },
+      {
+        "description": "TAC 1 Austria",
+        "discovery": 0,
+        "talkgroup": 23200,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 23201,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 23202,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 23203,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 23204,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 23205,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 23206,
+        "timeslot": 2
+      },
+      {
+        "description": "Suedtirol",
+        "discovery": 0,
+        "talkgroup": 23207,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 23208,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 23209,
+        "timeslot": 2
+      },
+      {
+        "description": "P25 Austria",
+        "discovery": 0,
+        "talkgroup": 23225,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 23227,
+        "timeslot": 2
+      },
+      {
+        "description": "Vorarlberg Tech",
+        "discovery": 0,
+        "talkgroup": 23229,
+        "timeslot": 2
+      },
+      {
+        "description": "BM OE",
+        "discovery": 0,
+        "talkgroup": 23290,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 23298,
+        "timeslot": 2
+      },
+      {
+        "description": "TAC 2 Austria",
+        "discovery": 0,
+        "talkgroup": 23299,
+        "timeslot": 2
+      },
+      {
+        "description": "Chaoswelle",
+        "discovery": 0,
+        "talkgroup": 26223,
+        "timeslot": 2
+      },
+      {
+        "description": "9-DACH",
+        "discovery": 0,
+        "talkgroup": 93224,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 98977,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 232112,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 232606,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 262691,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "OE6JFG"
+    ],
+    "brandmeister": {
+      "id": 232606,
+      "callsign": "OE6XIG",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM_MMDVM_HS_Dual_Hat",
+      "firmware": "20260726_WPSD",
+      "tx": "438.3500",
+      "rx": "430.7500",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2322,
+      "lat": 47,
+      "lng": 15,
+      "city": "Town, L0C4T0R",
+      "pep": 1,
+      "agl": 0,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Oberaich",
+        "brandmeister": "Town, L0C4T0R"
+      }
+    }
+  },
+  {
+    "callsign": "OE6XAG",
+    "city": "Schoeckl",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "437.97500",
+    "identity_id": 1897,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232607,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Steiermark",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE6DJG"
+    ],
+    "brandmeister": {
+      "id": 232607,
+      "callsign": "OE6XAG",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20240210_PS4",
+      "tx": "437.9750",
+      "rx": "430.3750",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2322,
+      "lat": 47.19885,
+      "lng": 15.46692,
+      "city": "Schoeckl-Graz",
+      "pep": 25,
+      "agl": 10,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Schoeckl",
+        "brandmeister": "Schoeckl-Graz"
+      }
+    }
+  },
+  {
+    "callsign": "OE6XDG",
+    "city": "Zeltweg",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.07500",
+    "identity_id": 1898,
+    "ipsc_network": "DMR+",
+    "last_master": null,
+    "locator": 232608,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Steiermark",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE6POD"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE6XME",
+    "city": "Kindberg",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.52500",
+    "identity_id": 1899,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 232609,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Steiermark",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "World-wide",
+        "discovery": 0,
+        "talkgroup": 91,
+        "timeslot": 1
+      },
+      {
+        "description": "Europe",
+        "discovery": 0,
+        "talkgroup": 92,
+        "timeslot": 1
+      },
+      {
+        "description": "Radio Test",
+        "discovery": 0,
+        "talkgroup": 98,
+        "timeslot": 1
+      },
+      {
+        "description": "Austria",
+        "discovery": 0,
+        "talkgroup": 232,
+        "timeslot": 1
+      },
+      {
+        "description": "Deutschland",
+        "discovery": 0,
+        "talkgroup": 262,
+        "timeslot": 1
+      },
+      {
+        "description": "German",
+        "discovery": 0,
+        "talkgroup": 910,
+        "timeslot": 1
+      },
+      {
+        "description": "DL, OE, HB9",
+        "discovery": 0,
+        "talkgroup": 920,
+        "timeslot": 1
+      },
+      {
+        "description": "Emcom EU",
+        "discovery": 0,
+        "talkgroup": 9112,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 23298,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 98011,
+        "timeslot": 1
+      },
+      {
+        "description": "Radio Test",
+        "discovery": 0,
+        "talkgroup": 98,
+        "timeslot": 2
+      },
+      {
+        "description": "Austria",
+        "discovery": 0,
+        "talkgroup": 232,
+        "timeslot": 2
+      },
+      {
+        "description": "Deutschland",
+        "discovery": 0,
+        "talkgroup": 262,
+        "timeslot": 2
+      },
+      {
+        "description": "OE-Master",
+        "discovery": 0,
+        "talkgroup": 2320,
+        "timeslot": 2
+      },
+      {
+        "description": "Wien",
+        "discovery": 0,
+        "talkgroup": 2321,
+        "timeslot": 2
+      },
+      {
+        "description": "Salzburg",
+        "discovery": 0,
+        "talkgroup": 2322,
+        "timeslot": 2
+      },
+      {
+        "description": "Niederoesterreich",
+        "discovery": 0,
+        "talkgroup": 2323,
+        "timeslot": 2
+      },
+      {
+        "description": "Oberoesterreich",
+        "discovery": 0,
+        "talkgroup": 2325,
+        "timeslot": 2
+      },
+      {
+        "description": "Steiermark",
+        "discovery": 0,
+        "talkgroup": 2326,
+        "timeslot": 2
+      },
+      {
+        "description": "Tirol",
+        "discovery": 0,
+        "talkgroup": 2327,
+        "timeslot": 2
+      },
+      {
+        "description": "Kaernten",
+        "discovery": 0,
+        "talkgroup": 2328,
+        "timeslot": 2
+      },
+      {
+        "description": "Vorarlberg",
+        "discovery": 0,
+        "talkgroup": 2329,
+        "timeslot": 2
+      },
+      {
+        "description": "TAC 1 Austria",
+        "discovery": 0,
+        "talkgroup": 23200,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 23201,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 23202,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 23203,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 23204,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 23205,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 23206,
+        "timeslot": 2
+      },
+      {
+        "description": "Suedtirol",
+        "discovery": 0,
+        "talkgroup": 23207,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 23208,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 23209,
+        "timeslot": 2
+      },
+      {
+        "description": "P25 Austria",
+        "discovery": 0,
+        "talkgroup": 23225,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 23227,
+        "timeslot": 2
+      },
+      {
+        "description": "Vorarlberg Tech",
+        "discovery": 0,
+        "talkgroup": 23229,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 23277,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 23279,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 23287,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 23298,
+        "timeslot": 2
+      },
+      {
+        "description": "TAC 2 Austria",
+        "discovery": 0,
+        "talkgroup": 23299,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 26300,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 26399,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 232112,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 232609,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 232805,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 262691,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "OE6JFG"
+    ],
+    "brandmeister": {
+      "id": 232609,
+      "callsign": "OE6XME",
+      "linkname": "Hytera Multi-Site Connect",
+      "hardware": "RD625-00000000-001000-U1-0-B",
+      "firmware": "A9.02.01.004",
+      "tx": "438.5250",
+      "rx": "430.9250",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2322,
+      "lat": 47.5055,
+      "lng": 15.44947,
+      "city": "JN77RM",
+      "pep": 10,
+      "agl": 20,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Kindberg",
+        "brandmeister": "JN77RM"
+      }
+    }
+  },
+  {
+    "callsign": "OE6XDG",
+    "city": "Lachtal",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.67500",
+    "identity_id": 1900,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232610,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Steiermark",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE6POD"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE6XAR",
+    "city": "Schoenbergkopf",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.67500",
+    "identity_id": 1901,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232611,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Steiermark",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE6POD"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE6XLR",
+    "city": "Mugel",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.25000",
+    "identity_id": 1902,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232622,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Steiermark",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE6SQD"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE6XAR",
+    "city": "Zeltweg",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.07500",
+    "identity_id": 1903,
+    "ipsc_network": "None",
+    "last_master": null,
+    "locator": 232666,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Steiermark",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE6POD"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE7XZH",
+    "city": "Bruckerberg/Zillert.",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.45000",
+    "identity_id": 1904,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232701,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Tirol",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE7FMI"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE7XBI",
+    "city": "Rangger Koepfl",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "439.07500",
+    "identity_id": 1905,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232702,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Tirol",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE7WSH"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE7XTT",
+    "city": "Penken/Zillertal",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.35000",
+    "identity_id": 1906,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232703,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Tirol",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE7FMI"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE7XWJ",
+    "city": "Mayrhofen",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.50000",
+    "identity_id": 1907,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232704,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Tirol",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE7FMI"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE7XGR",
+    "city": "Gefrorene Wand",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.92500",
+    "identity_id": 1908,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232705,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Tirol",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE7FMI"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE7XCJ",
+    "city": "Innsbruck",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.40000",
+    "identity_id": 1909,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232706,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Tirol",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE7JVT"
+    ],
+    "brandmeister": {
+      "id": 232706,
+      "callsign": "OE7XCJ",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20240210_PS4",
+      "tx": "438.4000",
+      "rx": "430.8000",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2001,
+      "lat": 47.2649,
+      "lng": 11.3989,
+      "city": "Innsbruck",
+      "pep": 1,
+      "agl": 0,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "OE7XUT",
+    "city": "St Ulrich am Pillers",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.62500",
+    "identity_id": 1910,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 232707,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Tirol",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Austria",
+        "discovery": 0,
+        "talkgroup": 232,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 232112,
+        "timeslot": 1
+      },
+      {
+        "description": "Salzburg",
+        "discovery": 0,
+        "talkgroup": 2322,
+        "timeslot": 2
+      },
+      {
+        "description": "Tirol",
+        "discovery": 0,
+        "talkgroup": 2327,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 23277,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "OE7MFI"
+    ],
+    "brandmeister": {
+      "id": 232707,
+      "callsign": "OE7XUT",
+      "linkname": "Motorola IP Site Connect",
+      "hardware": "M27QNR9JA7AN",
+      "firmware": "R20.22.03.06",
+      "tx": "438.6250",
+      "rx": "431.0250",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2322,
+      "lat": 47.48378,
+      "lng": 12.58966,
+      "city": "St.Ulrich",
+      "pep": 20,
+      "agl": 10,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "St Ulrich am Pillers",
+        "brandmeister": "St.Ulrich"
+      }
+    }
+  },
+  {
+    "callsign": "OE7XLH",
+    "city": "Lienz/Osttirol",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.87500",
+    "identity_id": 1911,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232708,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Tirol",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE7JTK"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE7XLI",
+    "city": "Hochstein",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.27500",
+    "identity_id": 1912,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232709,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Tirol",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE7JTK"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE7XLI",
+    "city": "Hochstein",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.87500",
+    "identity_id": 1913,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232710,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Tirol",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE7JTK"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE7XKT",
+    "city": "Kaltenbach",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.40000",
+    "identity_id": 1914,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232711,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Tirol",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE7SBH"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE7XFJ",
+    "city": "St. Johann i. Tirol",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.25000",
+    "identity_id": 1915,
+    "ipsc_network": "None",
+    "last_master": null,
+    "locator": 232712,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Tirol",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE7AOT"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE7XXR",
+    "city": "Kramsach / Rofan",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.22500",
+    "identity_id": 1916,
+    "ipsc_network": "None",
+    "last_master": null,
+    "locator": 232713,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Tirol",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE7SRI"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE7XKH",
+    "city": "Zams",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.50000",
+    "identity_id": 1917,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232714,
+    "manufacturer": null,
+    "offset": "7.600",
+    "state": "Tirol",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE7ERJ"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE7XXR",
+    "city": "Kramsach / Rofan",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.27500",
+    "identity_id": 1918,
+    "ipsc_network": "None",
+    "last_master": null,
+    "locator": 232715,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Tirol",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE7SRI"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE7XKT",
+    "city": "Kaltenbach",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.40000",
+    "identity_id": 1919,
+    "ipsc_network": "None",
+    "last_master": null,
+    "locator": 232721,
+    "manufacturer": null,
+    "offset": "7.600",
+    "state": "Tirol",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE7SBH"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE7XWT",
+    "city": "Weinbergerhaus KU",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.47500",
+    "identity_id": 1920,
+    "ipsc_network": "DMR",
+    "last_master": null,
+    "locator": 232750,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Tirol",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE7MPI"
+    ],
+    "brandmeister": {
+      "id": 232750,
+      "callsign": "OE7XWT",
+      "linkname": "Hytera Multi-Site Connect",
+      "hardware": "RD985-00000000-001000-U1-0-F",
+      "firmware": "A8.05.07.004",
+      "tx": "438.4750",
+      "rx": "430.8750",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2322,
+      "lat": 47.57762,
+      "lng": 12.20946,
+      "city": "Kufstein",
+      "pep": 20,
+      "agl": 10,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Weinbergerhaus KU",
+        "brandmeister": "Kufstein"
+      }
+    }
+  },
+  {
+    "callsign": "OE8XPK",
+    "city": "Petzen",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.50000",
+    "identity_id": 1921,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232802,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Kaernten",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE8HJK"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE8XMK",
+    "city": "Magdalensberg",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.85000",
+    "identity_id": 1922,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232803,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Kaernten",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE8HJK"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE8XMK",
+    "city": "Magdalensberg",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "145.62500",
+    "identity_id": 1923,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232804,
+    "manufacturer": null,
+    "offset": "-0.600",
+    "state": "Kaernten",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE8HJK"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE8XWK",
+    "city": "St.Georgen/Laengsee",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.95000",
+    "identity_id": 1924,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232805,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Kaernten",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE8BAD"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE8XVK",
+    "city": "Kopein",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.55000",
+    "identity_id": 1925,
+    "ipsc_network": "Hytera",
+    "last_master": null,
+    "locator": 232822,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Kaernten",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE8PKR"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE8XGK",
+    "city": "Goedersdorf",
+    "color_code": 8,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.45000",
+    "identity_id": 1926,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 232836,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "Kaernten",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 232802,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "OE8VIK"
+    ],
+    "brandmeister": {
+      "id": 232836,
+      "callsign": "OE8XGK",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20171220",
+      "tx": "438.4500",
+      "rx": "430.8500",
+      "colorcode": 17,
+      "status": 3,
+      "lastKnownMaster": 2322,
+      "lat": 46.5657,
+      "lng": 13.8458,
+      "city": "Gödersdorf         M",
+      "pep": 25,
+      "agl": 0,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Goedersdorf",
+        "brandmeister": "Gödersdorf         M"
+      },
+      "color_code": {
+        "radioid": 8,
+        "brandmeister": 17
+      }
+    }
+  },
+  {
+    "callsign": "OE8XGK",
+    "city": "Goedersdorf",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.45000",
+    "identity_id": 1927,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 232839,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "Kaernten",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE8VIK"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE8XWZ",
+    "city": "Woelfnitz",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.77500",
+    "identity_id": 1928,
+    "ipsc_network": "None",
+    "last_master": null,
+    "locator": 232861,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Kaernten",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE8LCK"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE8XIK",
+    "city": "Saurachberg",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.60000",
+    "identity_id": 1929,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232893,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Kaernten",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE1KBC"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE8XPK",
+    "city": "Petzen",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "145.62500",
+    "identity_id": 1930,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232894,
+    "manufacturer": null,
+    "offset": "-0.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE8HJK"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE8XFK",
+    "city": "Dobratsch",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.90000",
+    "identity_id": 1931,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 232895,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Kaernten",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 23205,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 232112,
+        "timeslot": 1
+      },
+      {
+        "description": "Tirol",
+        "discovery": 0,
+        "talkgroup": 2327,
+        "timeslot": 2
+      },
+      {
+        "description": "Kaernten",
+        "discovery": 0,
+        "talkgroup": 2328,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 23298,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 232805,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "OE8PKR"
+    ],
+    "brandmeister": {
+      "id": 232895,
+      "callsign": "OE8XFK",
+      "linkname": "Hytera Multi-Site Connect",
+      "hardware": "RD985-00000000-000000-U1-0-F",
+      "firmware": "A8.05.07.004",
+      "tx": "438.9000",
+      "rx": "431.3000",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2322,
+      "lat": 46.60348,
+      "lng": 13.67088,
+      "city": "Dobratsch  JN66UO",
+      "pep": 25,
+      "agl": 25,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "OE8XLK",
+    "city": "Koralm",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.70000",
+    "identity_id": 1932,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 232896,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Kaernten",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "OE8URQ"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "OE9XVI",
+    "city": "Frastanz",
+    "color_code": 1,
+    "country": "Austria",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.28750",
+    "identity_id": 1933,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 232902,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Vorarlberg",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "DL, OE, HB9",
+        "discovery": 0,
+        "talkgroup": 920,
+        "timeslot": 1
+      },
+      {
+        "description": "OE-Master",
+        "discovery": 0,
+        "talkgroup": 2320,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 23298,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 232112,
+        "timeslot": 1
+      },
+      {
+        "description": "Vorarlberg",
+        "discovery": 0,
+        "talkgroup": 2329,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 23279,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "OE9PKV"
+    ],
+    "brandmeister": {
+      "id": 232902,
+      "callsign": "OE9XVI Frastanz",
+      "linkname": "Motorola IP Site Connect",
+      "hardware": "M27QNR9JA7AN",
+      "firmware": "R20.22.03.06",
+      "tx": "438.2875",
+      "rx": "430.6875",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2322,
+      "lat": 47.2092,
+      "lng": 9.59109,
+      "city": "Frastanz JN47tf",
+      "pep": 10,
+      "agl": 10,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "callsign": {
+        "radioid": "OE9XVI",
+        "brandmeister": "OE9XVI Frastanz"
+      }
+    }
+  }
+]

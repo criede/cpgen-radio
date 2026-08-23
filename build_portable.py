@@ -3,15 +3,17 @@
 containing cpgen(.exe on Windows) - launches config_gui.py's GUI directly, no console
 window - plus every DLL/shared-library/Qt resource PyInstaller finds it needs, the example
 config, ovfrequenzen.yaml, the bundled APRS symbol sprite sheets, and - unless
---no-cache-seed is passed - a copy of this machine's own cache dir (config.DEFAULT_CACHE_DIR,
-"~/.cache/cpgen" on Linux/Mac, the platform equivalent on Windows) as dist/cpgen/cache/.
-That seed lets a copy of the folder placed on another machine start out with
-already-downloaded repeater/talkgroup/geocoding data instead of an empty cache - see
+--no-cache-seed is passed - a copy of seed_cache/ (checked into the repo - a curated,
+DACH-focused snapshot of BrandMeister/radioid.net/RepeaterBook/repeatermap.de/geoapi.world
+data, refreshed occasionally by hand; see seed_cache/README.md) as dist/cpgen/cache/. That
+seed lets a copy of the folder placed on another machine start out with already-downloaded
+repeater/talkgroup/geocoding data instead of an empty cache - see
 config.bootstrap_cache_from_bundle(), which copies it into the real cache directory the
 first time the portable build runs there and finds nothing. Runs on Windows, Linux and
-macOS alike (see .github/workflows/release.yml, which runs this on all three) - on macOS,
-PyInstaller's own --windowed/--onedir combination still produces a single dist/cpgen/
-folder (not a .app bundle; packaging/macos/build_dmg.sh wraps it into one for the .dmg).
+macOS alike (see .github/workflows/release.yml, which runs this on all three, without
+--no-cache-seed, so every official release ships this seed) - on macOS, PyInstaller's own
+--windowed/--onedir combination still produces a single dist/cpgen/ folder (not a .app
+bundle; packaging/macos/build_dmg.sh wraps it into one for the .dmg).
 
 Not a true installer (nothing is written to Program Files/a package manager/the registry) -
 "portable" here means the whole dist/cpgen/ folder can be copied anywhere (a USB stick, a
@@ -87,16 +89,19 @@ def build_exe() -> Path:
 
 
 def seed_cache(app_dir: Path) -> None:
-    import config as config_module
-
-    source = config_module.DEFAULT_CACHE_DIR
+    source = ROOT / "seed_cache"
     if not source.is_dir():
-        print(f"No cache directory at {source} - building without a seed (--no-cache-seed behavior).")
+        print(f"No seed_cache/ directory at {source} - building without a seed (--no-cache-seed behavior).")
         return
     dest = app_dir / "cache"
     if dest.exists():
         shutil.rmtree(dest)
-    shutil.copytree(source, dest)
+    dest.mkdir(parents=True)
+    # Only the per-source subdirectories - not seed_cache/README.md, which documents this
+    # directory itself and has no business sitting in a live cache/ folder.
+    for entry in source.iterdir():
+        if entry.is_dir():
+            shutil.copytree(entry, dest / entry.name)
     total_bytes = sum(f.stat().st_size for f in dest.rglob("*") if f.is_file())
     print(f"Seeded {dest} from {source} ({total_bytes / 1_000_000:.1f} MB).")
 
@@ -110,7 +115,7 @@ def zip_dist(app_dir: Path) -> Path:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--no-cache-seed", action="store_true", help="Don't bundle this machine's own cache/.")
+    parser.add_argument("--no-cache-seed", action="store_true", help="Don't bundle seed_cache/.")
     parser.add_argument("--zip", action="store_true", help="Also produce dist/cpgen.zip.")
     args = parser.parse_args()
 

@@ -1,0 +1,48 @@
+[
+  {
+    "callsign": "HB0FL",
+    "city": "Gaflei",
+    "color_code": 1,
+    "country": "Liechtenstein",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.45000",
+    "identity_id": 4462,
+    "ipsc_network": "BrandMeister",
+    "last_master": null,
+    "locator": 295999,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "Liechtenstein",
+        "discovery": 0,
+        "talkgroup": 295,
+        "timeslot": 1
+      },
+      {
+        "description": "Schweiz Deutsch",
+        "discovery": 0,
+        "talkgroup": 2280,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 2950,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB0TR"
+    ]
+  }
+]

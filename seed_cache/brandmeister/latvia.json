@@ -1,0 +1,676 @@
+[
+  {
+    "callsign": "YL2RLI",
+    "city": "Dunalka",
+    "color_code": 1,
+    "country": "Latvia",
+    "coverage": null,
+    "details": "",
+    "frequency": "145.75000",
+    "identity_id": 2790,
+    "ipsc_network": "None",
+    "last_master": null,
+    "locator": 247001,
+    "manufacturer": null,
+    "offset": "-0.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YL2UI"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YL2RRN",
+    "city": "Bauska  Bauskas Novads",
+    "color_code": 5,
+    "country": "Latvia",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "439.90000",
+    "identity_id": 2791,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 247002,
+    "manufacturer": null,
+    "offset": "-0.6",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YL2RN"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YL3RIM",
+    "city": "Riga",
+    "color_code": 1,
+    "country": "Latvia",
+    "coverage": "Master",
+    "details": "Public DMR repeater in Rīga. Covers the east side of Rīga, Dreiliņi, Ulbroka and Salaspils.<br><br>TG 24706 is interconnected with XLX636 multi-modal reflector.<br><br>Dear visitors, if you're about to stay in the city for a while and would like to have your favorite TGs as static, please contact YL3IM.",
+    "frequency": "438.40000",
+    "identity_id": 2792,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 247003,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "All Regions",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Latvian MultiMode",
+        "discovery": 0,
+        "talkgroup": 24706,
+        "timeslot": 1
+      }
+    ],
+    "trustee": [
+      "YL3IM"
+    ],
+    "brandmeister": {
+      "id": 247003,
+      "callsign": "YL3RIM",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20240210_PS4",
+      "tx": "438.4000",
+      "rx": "430.8000",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2402,
+      "lat": 56.9282,
+      "lng": 24.1674,
+      "city": "Riga, KO26CW",
+      "pep": 5,
+      "agl": 45,
+      "last_seen": "2026-08-23 12:40:13"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "YL3RCL",
+    "city": "Riga",
+    "color_code": 1,
+    "country": "Latvia",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.67500",
+    "identity_id": 2793,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 247004,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "All Regions",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Local Latvian Group",
+        "discovery": 0,
+        "talkgroup": 2470,
+        "timeslot": 1
+      }
+    ],
+    "trustee": [
+      "YL3CL"
+    ],
+    "brandmeister": {
+      "id": 247004,
+      "callsign": "YL3RCL",
+      "linkname": "Hytera Multi-Site Connect",
+      "hardware": "RD985-00000000-000000-U1-0-F",
+      "firmware": "A9.00.08.508.iM",
+      "tx": "438.6750",
+      "rx": "431.0750",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2602,
+      "lat": 56.9218,
+      "lng": 24.0969,
+      "city": "Riga, KO26BX",
+      "pep": 20,
+      "agl": 50,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "YL3RIM",
+    "city": "Sigulda",
+    "color_code": 1,
+    "country": "Latvia",
+    "coverage": "Master",
+    "details": "Public DMR repeater in Sigulda.<br><br>TG 24706 is interconnected with XLX636 multi-modal reflector.<br><br>Dear visitors, if you're about to stay in the city for a while and would like to have your favorite TGs as static, please contact YL3IM.",
+    "frequency": "438.60000",
+    "identity_id": 2795,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 247006,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "All Regions",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Latvian MultiMode",
+        "discovery": 0,
+        "talkgroup": 24706,
+        "timeslot": 1
+      }
+    ],
+    "trustee": [
+      "YL3IM"
+    ],
+    "brandmeister": {
+      "id": 247006,
+      "callsign": "YL3RIM",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20240210_PS4",
+      "tx": "438.6000",
+      "rx": "431.0000",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2402,
+      "lat": 57.1509,
+      "lng": 24.857,
+      "city": "Sigulda, KO27KD",
+      "pep": 15,
+      "agl": 15,
+      "last_seen": "2026-08-23 00:33:24"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "YL3ROO",
+    "city": "Carnikava",
+    "color_code": 1,
+    "country": "Latvia",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.50000",
+    "identity_id": 2796,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 247007,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 24701,
+        "timeslot": 1
+      },
+      {
+        "description": "Latvian MultiMode",
+        "discovery": 0,
+        "talkgroup": 24706,
+        "timeslot": 1
+      }
+    ],
+    "trustee": [
+      "YL3OO"
+    ],
+    "brandmeister": {
+      "id": 247007,
+      "callsign": "YL3ROO",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20250924_WPSD",
+      "tx": "438.5000",
+      "rx": "430.9000",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2402,
+      "lat": 57.1265,
+      "lng": 24.288,
+      "city": "Carnikava, KO27dd",
+      "pep": 25,
+      "agl": 15,
+      "last_seen": "2026-08-23 12:40:13"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "YL3RKT",
+    "city": "Valmiera",
+    "color_code": 1,
+    "country": "Latvia",
+    "coverage": "Master",
+    "details": "TS-1, TG:247",
+    "frequency": "438.30000",
+    "identity_id": 2797,
+    "ipsc_network": "YL-DMR",
+    "last_master": null,
+    "locator": 247008,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "All Regions",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YL3KT"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YL3RMS",
+    "city": "Daugavpils  Latvia",
+    "color_code": 1,
+    "country": "Latvia",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.30000",
+    "identity_id": 2798,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 247009,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 2470,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 24701,
+        "timeslot": 1
+      }
+    ],
+    "trustee": [
+      "YL3MS"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YL3RIM",
+    "city": "Lielvarde",
+    "color_code": 1,
+    "country": "Latvia",
+    "coverage": "Master",
+    "details": "Public DMR repeater in Lielvārde.<br><br>TG 24706 is interconnected with XLX636 multi-modal reflector.<br><br>Dear visitors, if you're about to stay in the city for a while and would like to have your favorite TGs as static, please contact YL3IM.",
+    "frequency": "438.55000",
+    "identity_id": 2799,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 247010,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "All Regions",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Latvian MultiMode",
+        "discovery": 0,
+        "talkgroup": 24706,
+        "timeslot": 1
+      }
+    ],
+    "trustee": [
+      "YL3IM"
+    ],
+    "brandmeister": {
+      "id": 247010,
+      "callsign": "YL3RIM",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20240210_PS4",
+      "tx": "438.5500",
+      "rx": "430.9500",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2402,
+      "lat": 56.7307,
+      "lng": 24.7943,
+      "city": "Lielvarde, KO26JR",
+      "pep": 15,
+      "agl": 10,
+      "last_seen": "2026-08-22 19:54:00"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "YL3RIM",
+    "city": "Malpils",
+    "color_code": 1,
+    "country": "Latvia",
+    "coverage": "Peer",
+    "details": "Public DMR repeater in Mālpils.<br><br>TG 24706 is interconnected with XLX636 multi-modal reflector.<br><br>Dear visitors, if you're about to stay in the city for a while and would like to have your favorite TGs as static, please contact YL3IM.",
+    "frequency": "438.42500",
+    "identity_id": 2800,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 247011,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "All Regions",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Latvian MultiMode",
+        "discovery": 0,
+        "talkgroup": 24706,
+        "timeslot": 1
+      }
+    ],
+    "trustee": [
+      "YL3IM"
+    ],
+    "brandmeister": {
+      "id": 247011,
+      "callsign": "YL3RIM",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20240210_PS4",
+      "tx": "438.4250",
+      "rx": "430.8250",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2402,
+      "lat": 57.0138,
+      "lng": 24.9572,
+      "city": "Malpils, KO27LA",
+      "pep": 20,
+      "agl": 25,
+      "last_seen": "2026-08-23 12:40:13"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "YL3RIM",
+    "city": "Riga",
+    "color_code": 1,
+    "country": "Latvia",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.57500",
+    "identity_id": 2801,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 247012,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "All Regions",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Latvian MultiMode",
+        "discovery": 0,
+        "talkgroup": 24706,
+        "timeslot": 1
+      }
+    ],
+    "trustee": [
+      "YL3IM"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YL3RKT",
+    "city": "Cesis",
+    "color_code": 1,
+    "country": "Latvia",
+    "coverage": "Master",
+    "details": "TS-1, TG:247",
+    "frequency": "438.35000",
+    "identity_id": 2802,
+    "ipsc_network": "YL-DMR",
+    "last_master": null,
+    "locator": 247013,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "All Regions",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YL3KT"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YL3RMO",
+    "city": "Jelgava",
+    "color_code": 1,
+    "country": "Latvia",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.30000",
+    "identity_id": 2803,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 247014,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 2470,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 24701,
+        "timeslot": 1
+      },
+      {
+        "description": "Latvian MultiMode",
+        "discovery": 0,
+        "talkgroup": 24706,
+        "timeslot": 1
+      }
+    ],
+    "trustee": [
+      "YL3MO"
+    ],
+    "brandmeister": {
+      "id": 247014,
+      "callsign": "YL3RMO",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20260726_WPSD",
+      "tx": "438.3000",
+      "rx": "430.7000",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2402,
+      "lat": 56.6574,
+      "lng": 23.6989,
+      "city": "Jelgava, KO16up",
+      "pep": 25,
+      "agl": 30,
+      "last_seen": "2026-08-23 12:40:13"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "YL3RMZ",
+    "city": "Lapsas",
+    "color_code": 1,
+    "country": "Latvia",
+    "coverage": "Master",
+    "details": " 247,2470, 24701,24706",
+    "frequency": "438.47500",
+    "identity_id": 2804,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 247015,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "All Regions",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 2470,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 24701,
+        "timeslot": 1
+      },
+      {
+        "description": "Latvian MultiMode",
+        "discovery": 0,
+        "talkgroup": 24706,
+        "timeslot": 1
+      }
+    ],
+    "trustee": [
+      "YL3MZ"
+    ],
+    "brandmeister": {
+      "id": 247015,
+      "callsign": "YL3RMZ",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20240210_PS4",
+      "tx": "438.4750",
+      "rx": "430.8750",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2341,
+      "lat": 56.905,
+      "lng": 23.8366,
+      "city": "Lapsas, KO16wv",
+      "pep": 10,
+      "agl": 10,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "YL3RQY",
+    "city": "Inciems",
+    "color_code": 1,
+    "country": "Latvia",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.45000",
+    "identity_id": 2806,
+    "ipsc_network": "DMR",
+    "last_master": null,
+    "locator": 247017,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "All Regions",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YL3QY"
+    ],
+    "brandmeister": {
+      "id": 247017,
+      "callsign": "YL3RQY",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20260726_WPSD",
+      "tx": "438.4500",
+      "rx": "430.8500",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2402,
+      "lat": 57.256,
+      "lng": 24.878,
+      "city": "Inciems",
+      "pep": 20,
+      "agl": 10,
+      "last_seen": "2026-08-23 12:29:30"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "YL3RKT",
+    "city": "ZILAISKALNS",
+    "color_code": 1,
+    "country": "Latvia",
+    "coverage": "Master",
+    "details": "TS-1, TG:247",
+    "frequency": "438.52500",
+    "identity_id": 2807,
+    "ipsc_network": "YL-DMR",
+    "last_master": null,
+    "locator": 247018,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "All Regions",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YL3KT"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YL3RPD",
+    "city": "Sigulda",
+    "color_code": 1,
+    "country": "Latvia",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.65000",
+    "identity_id": 2808,
+    "ipsc_network": "BM, YL-DMR",
+    "last_master": null,
+    "locator": 247019,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "All Regions",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YL3PD"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YL3RIY",
+    "city": "Riga",
+    "color_code": 1,
+    "country": "Latvia",
+    "coverage": "Master",
+    "details": "TS-1, TG:247",
+    "frequency": "438.20000",
+    "identity_id": 16991,
+    "ipsc_network": "YL-DMR",
+    "last_master": null,
+    "locator": 247020,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "All Regions",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YL3IY",
+      "YL3KT"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  }
+]

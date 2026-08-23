@@ -1,0 +1,2573 @@
+[
+  {
+    "callsign": "YO7UVM",
+    "city": "Targu Jiu",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "439.85000",
+    "identity_id": 1532,
+    "ipsc_network": "DMR",
+    "last_master": null,
+    "locator": 226001,
+    "manufacturer": null,
+    "offset": "-9.4",
+    "state": "Alba / Bihor / Bistrita-Nasaud / Cluj / Maramures / Salaj / Satu Mare",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO7UVM"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO5A",
+    "city": "Cluj-Napoca",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "439.42500",
+    "identity_id": 1533,
+    "ipsc_network": "DMR+",
+    "last_master": null,
+    "locator": 226002,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "Alba / Bihor / Bistrita-Nasaud / Cluj / Maramures / Salaj / Satu Mare",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO5OMT"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO3CAT",
+    "city": "Baia Mare",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "439.32500",
+    "identity_id": 1534,
+    "ipsc_network": "D-Star YO Network",
+    "last_master": null,
+    "locator": 226003,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Alba / Bihor / Bistrita-Nasaud / Cluj / Maramures / Salaj / Satu Mare",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO3CAT"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO3CAT",
+    "city": "Baia Mare",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "439.35000",
+    "identity_id": 1535,
+    "ipsc_network": "FreeDMR Romania",
+    "last_master": null,
+    "locator": 226004,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Alba / Bihor / Bistrita-Nasaud / Cluj / Maramures / Salaj / Satu Mare",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO3CAT"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO3CAT",
+    "city": "Baia Mare",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "439.37500",
+    "identity_id": 1536,
+    "ipsc_network": "D-Star YO Network",
+    "last_master": null,
+    "locator": 226005,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Alba / Bihor / Bistrita-Nasaud / Cluj / Maramures / Salaj / Satu Mare",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO3CAT"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO6NAM",
+    "city": "Brasov",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Peer",
+    "details": "Bucuresti",
+    "frequency": "439.87500",
+    "identity_id": 1537,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 226006,
+    "manufacturer": null,
+    "offset": "-8.000",
+    "state": "Bucuresti / Ilfov",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Romania",
+        "discovery": 0,
+        "talkgroup": 226,
+        "timeslot": 1
+      },
+      {
+        "description": "MULTIPROTO YO",
+        "discovery": 0,
+        "talkgroup": 2260,
+        "timeslot": 2
+      },
+      {
+        "description": "District YO2",
+        "discovery": 0,
+        "talkgroup": 2262,
+        "timeslot": 2
+      },
+      {
+        "description": "District YO3",
+        "discovery": 0,
+        "talkgroup": 2263,
+        "timeslot": 2
+      },
+      {
+        "description": "District YO4",
+        "discovery": 0,
+        "talkgroup": 2264,
+        "timeslot": 2
+      },
+      {
+        "description": "District YO5",
+        "discovery": 0,
+        "talkgroup": 2265,
+        "timeslot": 2
+      },
+      {
+        "description": "District YO6",
+        "discovery": 0,
+        "talkgroup": 2266,
+        "timeslot": 2
+      },
+      {
+        "description": "District YO7",
+        "discovery": 0,
+        "talkgroup": 2267,
+        "timeslot": 2
+      },
+      {
+        "description": "District YO8",
+        "discovery": 0,
+        "talkgroup": 2268,
+        "timeslot": 2
+      },
+      {
+        "description": "District YO9",
+        "discovery": 0,
+        "talkgroup": 2269,
+        "timeslot": 2
+      },
+      {
+        "description": "Cafe Gratis",
+        "discovery": 0,
+        "talkgroup": 9800,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "YO6NAM"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO2MPL",
+    "city": "Caporal Alexa",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Master",
+    "details": "TG226",
+    "frequency": "438.87500",
+    "identity_id": 1538,
+    "ipsc_network": "DMR",
+    "last_master": null,
+    "locator": 226007,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Hunedoara / Timis",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO2DA"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO3DSG",
+    "city": "Bacau",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "439.90000",
+    "identity_id": 1539,
+    "ipsc_network": "Brandmeister",
+    "last_master": null,
+    "locator": 226008,
+    "manufacturer": null,
+    "offset": "-8.0",
+    "state": "Bacau / Botosani / Iasi / Neamt / Suceava / Vaslui",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Romania",
+        "discovery": 0,
+        "talkgroup": 226,
+        "timeslot": 1
+      },
+      {
+        "description": "Cafe Gratis",
+        "discovery": 0,
+        "talkgroup": 9800,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "YO3DSG"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO3DSG",
+    "city": "Neamt",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "439.75000",
+    "identity_id": 1540,
+    "ipsc_network": "Brandmeister",
+    "last_master": null,
+    "locator": 226009,
+    "manufacturer": null,
+    "offset": "-8.0",
+    "state": "Bacau / Botosani / Iasi / Neamt / Suceava / Vaslui",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Romania",
+        "discovery": 0,
+        "talkgroup": 226,
+        "timeslot": 1
+      },
+      {
+        "description": "Cafe Gratis",
+        "discovery": 0,
+        "talkgroup": 9800,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "YO3DSG"
+    ],
+    "brandmeister": {
+      "id": 226009,
+      "callsign": "YO3DSG",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20220523-Ceahlau-Toaca",
+      "tx": "439.7500",
+      "rx": "431.7500",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2262,
+      "lat": 46.95666,
+      "lng": 26.41139,
+      "city": "Masivul Ceahlau, vf.",
+      "pep": 25,
+      "agl": 999,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Neamt",
+        "brandmeister": "Masivul Ceahlau, vf."
+      }
+    }
+  },
+  {
+    "callsign": "YO3DSG",
+    "city": "Valcea",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "430.65000",
+    "identity_id": 1541,
+    "ipsc_network": "Brandmeister",
+    "last_master": null,
+    "locator": 226010,
+    "manufacturer": null,
+    "offset": "-8.0",
+    "state": "Arges / Dolj / Gorj / Mehedinti / Olt / Valcea",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Romania",
+        "discovery": 0,
+        "talkgroup": 226,
+        "timeslot": 1
+      },
+      {
+        "description": "Cafe Gratis",
+        "discovery": 0,
+        "talkgroup": 9800,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "YO3DSG"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO3DSG",
+    "city": "Bucharest",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "439.85000",
+    "identity_id": 1542,
+    "ipsc_network": "Brandmeister",
+    "last_master": null,
+    "locator": 226011,
+    "manufacturer": null,
+    "offset": "-8.0",
+    "state": "Bucuresti / Ilfov",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Romania",
+        "discovery": 0,
+        "talkgroup": 226,
+        "timeslot": 1
+      },
+      {
+        "description": "District YO3",
+        "discovery": 0,
+        "talkgroup": 2263,
+        "timeslot": 2
+      },
+      {
+        "description": "Cafe Gratis",
+        "discovery": 0,
+        "talkgroup": 9800,
+        "timeslot": 2
+      },
+      {
+        "description": "Zello YO",
+        "discovery": 0,
+        "talkgroup": 22610,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "YO3DSG"
+    ],
+    "brandmeister": {
+      "id": 226011,
+      "callsign": "YO3DSG",
+      "linkname": "Motorola IP Site Connect",
+      "hardware": "M27QNR9JA7AN",
+      "firmware": "R20.22.03.06",
+      "tx": "439.7500",
+      "rx": "431.7500",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2262,
+      "lat": 44.40672,
+      "lng": 26.06542,
+      "city": "Bucuresti, RO",
+      "pep": 30,
+      "agl": 10,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Bucharest",
+        "brandmeister": "Bucuresti, RO"
+      },
+      "frequency": {
+        "radioid": "439.85000",
+        "brandmeister": "439.7500"
+      }
+    }
+  },
+  {
+    "callsign": "YO2OCP",
+    "city": "Satu Mare",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "439.82500",
+    "identity_id": 1544,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 226013,
+    "manufacturer": null,
+    "offset": "-8.000",
+    "state": "Alba / Bihor / Bistrita-Nasaud / Cluj / Maramures / Salaj / Satu Mare",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Romania",
+        "discovery": 0,
+        "talkgroup": 226,
+        "timeslot": 1
+      },
+      {
+        "description": "EMCOMM 112 YO",
+        "discovery": 0,
+        "talkgroup": 226112,
+        "timeslot": 1
+      },
+      {
+        "description": "MULTIPROTO YO",
+        "discovery": 0,
+        "talkgroup": 2260,
+        "timeslot": 2
+      },
+      {
+        "description": "Cafe Gratis YO",
+        "discovery": 0,
+        "talkgroup": 2261,
+        "timeslot": 2
+      },
+      {
+        "description": "District YO2",
+        "discovery": 0,
+        "talkgroup": 2262,
+        "timeslot": 2
+      },
+      {
+        "description": "District YO5",
+        "discovery": 0,
+        "talkgroup": 2265,
+        "timeslot": 2
+      },
+      {
+        "description": "Cafe Gratis",
+        "discovery": 0,
+        "talkgroup": 9800,
+        "timeslot": 2
+      },
+      {
+        "description": "Diaspora YO",
+        "discovery": 0,
+        "talkgroup": 22601,
+        "timeslot": 2
+      },
+      {
+        "description": "Zello YO",
+        "discovery": 0,
+        "talkgroup": 22610,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 22622,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 22623,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 226599,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "YO2OCP"
+    ],
+    "brandmeister": {
+      "id": 226013,
+      "callsign": "YO2OCP-1",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20200809_Satu_Mare",
+      "tx": "439.8250",
+      "rx": "431.8250",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2262,
+      "lat": 47.79325,
+      "lng": 22.88267,
+      "city": "Satu Mare",
+      "pep": 10,
+      "agl": 100,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {
+      "callsign": {
+        "radioid": "YO2OCP",
+        "brandmeister": "YO2OCP-1"
+      }
+    }
+  },
+  {
+    "callsign": "YO6NAM",
+    "city": "Brasov",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Peer",
+    "details": "226",
+    "frequency": "439.87500",
+    "identity_id": 1545,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 226014,
+    "manufacturer": null,
+    "offset": "-8.0",
+    "state": "Brasov / Covasna / Harghita / Mures / Sibiu",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Romania",
+        "discovery": 0,
+        "talkgroup": 226,
+        "timeslot": 1
+      }
+    ],
+    "trustee": [
+      "YO6NAM"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO6NAM",
+    "city": "Brasov",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "439.77500",
+    "identity_id": 1546,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 226015,
+    "manufacturer": null,
+    "offset": "-9.4",
+    "state": "Brasov / Covasna / Harghita / Mures / Sibiu",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Romania",
+        "discovery": 0,
+        "talkgroup": 226,
+        "timeslot": 1
+      }
+    ],
+    "trustee": [
+      "YO6NAM"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO2KQT",
+    "city": "Dumbravita",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "439.00000",
+    "identity_id": 1548,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 226017,
+    "manufacturer": null,
+    "offset": "-9.4",
+    "state": "Hunedoara / Timis",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Romania",
+        "discovery": 0,
+        "talkgroup": 226,
+        "timeslot": 1
+      },
+      {
+        "description": "District YO2",
+        "discovery": 0,
+        "talkgroup": 2262,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 22622,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "YO2LLQ"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO2KQT",
+    "city": "Timisoara",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "439.87500",
+    "identity_id": 1549,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 226018,
+    "manufacturer": null,
+    "offset": "-9.4",
+    "state": "Hunedoara / Timis",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Romania",
+        "discovery": 0,
+        "talkgroup": 226,
+        "timeslot": 1
+      },
+      {
+        "description": "District YO2",
+        "discovery": 0,
+        "talkgroup": 2262,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 22622,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "YO2LLQ"
+    ],
+    "brandmeister": {
+      "id": 226018,
+      "callsign": "YO2KQT",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20181107_Pi-Star",
+      "tx": "439.8750",
+      "rx": "430.4750",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2262,
+      "lat": 45.75758,
+      "lng": 21.22415,
+      "city": "Timisoara",
+      "pep": 10,
+      "agl": 20,
+      "last_seen": "2026-08-23 01:03:14"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "YO2KQT",
+    "city": "Semenic",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "439.20000",
+    "identity_id": 1550,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 226019,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "Hunedoara / Timis",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Romania",
+        "discovery": 0,
+        "talkgroup": 226,
+        "timeslot": 1
+      },
+      {
+        "description": "District YO2",
+        "discovery": 0,
+        "talkgroup": 2262,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 22622,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "YO2LLQ"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO2KQT",
+    "city": "Parangul Mic",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "439.82500",
+    "identity_id": 1551,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 226020,
+    "manufacturer": null,
+    "offset": "-9.4",
+    "state": "Hunedoara / Timis",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Romania",
+        "discovery": 0,
+        "talkgroup": 226,
+        "timeslot": 1
+      },
+      {
+        "description": "District YO2",
+        "discovery": 0,
+        "talkgroup": 2262,
+        "timeslot": 2
+      },
+      {
+        "description": "District YO7",
+        "discovery": 0,
+        "talkgroup": 2267,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "YO2LLQ"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO2KQT",
+    "city": "Jimbolia",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "439.90000",
+    "identity_id": 1552,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 226021,
+    "manufacturer": null,
+    "offset": "-9.4",
+    "state": "Hunedoara / Timis",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO2LLQ"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO3DSG",
+    "city": "Pitesti",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "439.75000",
+    "identity_id": 1553,
+    "ipsc_network": "Brandmeister",
+    "last_master": null,
+    "locator": 226022,
+    "manufacturer": null,
+    "offset": "-8.0",
+    "state": "Bucuresti / Ilfov",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Romania",
+        "discovery": 0,
+        "talkgroup": 226,
+        "timeslot": 1
+      },
+      {
+        "description": "Cafe Gratis",
+        "discovery": 0,
+        "talkgroup": 9800,
+        "timeslot": 2
+      },
+      {
+        "description": "Zello YO",
+        "discovery": 0,
+        "talkgroup": 22610,
+        "timeslot": 2
+      },
+      {
+        "description": "TetraPack",
+        "discovery": 0,
+        "talkgroup": 226777,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "YO3DSG"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO8X",
+    "city": "Bacau",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "439.77500",
+    "identity_id": 1554,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 226023,
+    "manufacturer": null,
+    "offset": "-5.000",
+    "state": "Bacau / Botosani / Iasi / Neamt / Suceava / Vaslui",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Romania",
+        "discovery": 0,
+        "talkgroup": 226,
+        "timeslot": 1
+      },
+      {
+        "description": "EMCOMM 112 YO",
+        "discovery": 0,
+        "talkgroup": 226112,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 2261313,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 2261414,
+        "timeslot": 1
+      },
+      {
+        "description": "District YO8",
+        "discovery": 0,
+        "talkgroup": 2268,
+        "timeslot": 2
+      },
+      {
+        "description": "Zello YO",
+        "discovery": 0,
+        "talkgroup": 22610,
+        "timeslot": 2
+      },
+      {
+        "description": "9-TETRA",
+        "discovery": 0,
+        "talkgroup": 983872,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "YO8TEH"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO9BX",
+    "city": "Campina",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.95000",
+    "identity_id": 1555,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 226024,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Buzau / Calarasi / Dambovita / Giurgiu / Ialomita / Prahova / Teleorman",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "PensioNET",
+        "discovery": 0,
+        "talkgroup": 22603,
+        "timeslot": 1
+      },
+      {
+        "description": "District YO9",
+        "discovery": 0,
+        "talkgroup": 2269,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 22624,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "YO9BX"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO7Z",
+    "city": "Orsova",
+    "color_code": 2,
+    "country": "Romania",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "431.55000",
+    "identity_id": 1556,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 226025,
+    "manufacturer": null,
+    "offset": "-0.0",
+    "state": "Arges / Dolj / Gorj / Mehedinti / Olt / Valcea",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Romania",
+        "discovery": 0,
+        "talkgroup": 226,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 226007,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "YO7ZRO"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO4CIL",
+    "city": "Mangalia",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Master",
+    "details": "TS1 = Brandmeister<br>TS2 = DMR+/IPSC2<br>TG9 Local on TS2",
+    "frequency": "439.90000",
+    "identity_id": 1557,
+    "ipsc_network": "TS1 = Brandmeister TS2 = DMR+/IPSC2",
+    "last_master": null,
+    "locator": 226026,
+    "manufacturer": null,
+    "offset": "-8.000",
+    "state": "Braila / Constanta / Galati / Tulcea / Vrancea",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Local on TS2",
+        "discovery": 0,
+        "talkgroup": 9,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "YO4CIL"
+    ],
+    "brandmeister": {
+      "id": 226026,
+      "callsign": "YO4CIL",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20240210_PS4",
+      "tx": "439.9000",
+      "rx": "431.9000",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2262,
+      "lat": 43.8177,
+      "lng": 28.5792,
+      "city": "REP Mangalia CT",
+      "pep": 1,
+      "agl": 60,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Mangalia",
+        "brandmeister": "REP Mangalia CT"
+      }
+    }
+  },
+  {
+    "callsign": "YO2OCP",
+    "city": "Dumbravita",
+    "color_code": 3,
+    "country": "Romania",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "439.92500",
+    "identity_id": 1558,
+    "ipsc_network": "DMR+",
+    "last_master": null,
+    "locator": 226027,
+    "manufacturer": null,
+    "offset": "-8.000",
+    "state": "Hunedoara / Timis",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO2OCP"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO6RZV",
+    "city": "Targu Mures",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "439.10000",
+    "identity_id": 1559,
+    "ipsc_network": "TETRA TMO",
+    "last_master": null,
+    "locator": 226028,
+    "manufacturer": null,
+    "offset": "-5.000",
+    "state": "Brasov / Covasna / Harghita / Mures / Sibiu",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO6RZV"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO6RZV",
+    "city": "Targu Mures",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "439.90000",
+    "identity_id": 1560,
+    "ipsc_network": "BrandMeister",
+    "last_master": null,
+    "locator": 226029,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Brasov / Covasna / Harghita / Mures / Sibiu",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "World-wide",
+        "discovery": 0,
+        "talkgroup": 91,
+        "timeslot": 1
+      },
+      {
+        "description": "Romania",
+        "discovery": 0,
+        "talkgroup": 226,
+        "timeslot": 1
+      },
+      {
+        "description": "District YO6",
+        "discovery": 0,
+        "talkgroup": 2266,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "YO6RZV"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO2OCP",
+    "city": "Dumbravita",
+    "color_code": 5,
+    "country": "Romania",
+    "coverage": "Peer",
+    "details": "TS1/ 226<br>TS2/ 2260; 2261; 2262; 2265; 9800; 22601; 22610; 22622; 22623; 226112",
+    "frequency": "439.82500",
+    "identity_id": 1561,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 226030,
+    "manufacturer": null,
+    "offset": "-8.000",
+    "state": "Hunedoara / Timis",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Cafe Gratis YO",
+        "discovery": 0,
+        "talkgroup": 2261,
+        "timeslot": 2
+      },
+      {
+        "description": "District YO2",
+        "discovery": 0,
+        "talkgroup": 2262,
+        "timeslot": 2
+      },
+      {
+        "description": "District YO5",
+        "discovery": 0,
+        "talkgroup": 2265,
+        "timeslot": 2
+      },
+      {
+        "description": "Cafe Gratis",
+        "discovery": 0,
+        "talkgroup": 9800,
+        "timeslot": 2
+      },
+      {
+        "description": "Diaspora YO",
+        "discovery": 0,
+        "talkgroup": 22601,
+        "timeslot": 2
+      },
+      {
+        "description": "Zello YO",
+        "discovery": 0,
+        "talkgroup": 22610,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 22622,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 22623,
+        "timeslot": 2
+      },
+      {
+        "description": "EMCOMM 112 YO",
+        "discovery": 0,
+        "talkgroup": 226112,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "YO2OCP"
+    ],
+    "brandmeister": {
+      "id": 226030,
+      "callsign": "YO2OCP",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20260726_WPSD",
+      "tx": "439.8250",
+      "rx": "431.8250",
+      "colorcode": 5,
+      "status": 3,
+      "lastKnownMaster": 2262,
+      "lat": 45.8075,
+      "lng": 21.2294,
+      "city": "Dumbravita, KN05OT",
+      "pep": 1,
+      "agl": 0,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "YO2CK",
+    "city": "Deva",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "439.80000",
+    "identity_id": 1562,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 226031,
+    "manufacturer": null,
+    "offset": "-8.0",
+    "state": "Hunedoara / Timis",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Romania",
+        "discovery": 0,
+        "talkgroup": 226,
+        "timeslot": 1
+      },
+      {
+        "description": "District YO2",
+        "discovery": 0,
+        "talkgroup": 2262,
+        "timeslot": 2
+      },
+      {
+        "description": "Cafe Gratis",
+        "discovery": 0,
+        "talkgroup": 9800,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "YO2CK"
+    ],
+    "brandmeister": {
+      "id": 226031,
+      "callsign": "YO2CK",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20200230_Xpander_(Hateg)",
+      "tx": "439.8000",
+      "rx": "431.8000",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2262,
+      "lat": 45.60889,
+      "lng": 22.9488,
+      "city": "Deva",
+      "pep": 10,
+      "agl": 5,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "YO8Q",
+    "city": "Bacau",
+    "color_code": 13,
+    "country": "Romania",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "439.37500",
+    "identity_id": 1563,
+    "ipsc_network": "HTR",
+    "last_master": null,
+    "locator": 226032,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "Bacau / Botosani / Iasi / Neamt / Suceava / Vaslui",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO8TEH"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO8U",
+    "city": "Bacau",
+    "color_code": 13,
+    "country": "Romania",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "431.37500",
+    "identity_id": 1564,
+    "ipsc_network": "HTR",
+    "last_master": null,
+    "locator": 226033,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "Bacau / Botosani / Iasi / Neamt / Suceava / Vaslui",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO8TEH"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO8P",
+    "city": "Bacau",
+    "color_code": 8,
+    "country": "Romania",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "433.71250",
+    "identity_id": 1565,
+    "ipsc_network": "HTR",
+    "last_master": null,
+    "locator": 226034,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "Bacau / Botosani / Iasi / Neamt / Suceava / Vaslui",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO8TEH"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO8I",
+    "city": "Bacau",
+    "color_code": 14,
+    "country": "Romania",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "431.73750",
+    "identity_id": 1566,
+    "ipsc_network": "HTR",
+    "last_master": null,
+    "locator": 226035,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "Bacau / Botosani / Iasi / Neamt / Suceava / Vaslui",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO8TEH"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO5YD",
+    "city": "Tarnaveni",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Master",
+    "details": "226 2265 2266",
+    "frequency": "439.70000",
+    "identity_id": 1567,
+    "ipsc_network": "DMR+",
+    "last_master": null,
+    "locator": 226036,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "Brasov / Covasna / Harghita / Mures / Sibiu",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO6YD"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO4CIL",
+    "city": "Constanta",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Master",
+    "details": "TS1 = Brandmeister TS2 = DMR+/IPSC2",
+    "frequency": "439.00000",
+    "identity_id": 1568,
+    "ipsc_network": "TS1 = Brandmeister TS2 = DMR+/IPSC2",
+    "last_master": null,
+    "locator": 226037,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "Braila / Constanta / Galati / Tulcea / Vrancea",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Romania",
+        "discovery": 0,
+        "talkgroup": 226,
+        "timeslot": 1
+      },
+      {
+        "description": "District YO4",
+        "discovery": 0,
+        "talkgroup": 2264,
+        "timeslot": 1
+      },
+      {
+        "description": "EMCOMM 112 YO",
+        "discovery": 0,
+        "talkgroup": 226112,
+        "timeslot": 1
+      }
+    ],
+    "trustee": [
+      "YO4CIL"
+    ],
+    "brandmeister": {
+      "id": 226037,
+      "callsign": "YO4CIL",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20240210_PS4",
+      "tx": "439.0000",
+      "rx": "431.4000",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2262,
+      "lat": 44.18,
+      "lng": 28.633,
+      "city": "REP Constanta CT",
+      "pep": 1,
+      "agl": 60,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Constanta",
+        "brandmeister": "REP Constanta CT"
+      }
+    }
+  },
+  {
+    "callsign": "YO8KGL",
+    "city": "Mun  Botosani Jud Botosani",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Peer",
+    "details": "Repeater for digital mode DMR  Brandmaister. Power 10 W Active TG1 And TG2 Sysop YO8RFS",
+    "frequency": "439.02500",
+    "identity_id": 1569,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 226038,
+    "manufacturer": null,
+    "offset": "-7.60000",
+    "state": "Bacau / Botosani / Iasi / Neamt / Suceava / Vaslui",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Romania",
+        "discovery": 0,
+        "talkgroup": 226,
+        "timeslot": 1
+      }
+    ],
+    "trustee": [
+      "YO8KGL"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO3IGR",
+    "city": "Bucharest",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "439.98750",
+    "identity_id": 1570,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 226039,
+    "manufacturer": null,
+    "offset": "-8.700",
+    "state": "Bucuresti / Ilfov",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Romania",
+        "discovery": 0,
+        "talkgroup": 226,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 2261414,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "YO3IGR"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO7IUM",
+    "city": "pitesti",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Peer",
+    "details": "None",
+    "frequency": "438.70000",
+    "identity_id": 17188,
+    "ipsc_network": "dmr",
+    "last_master": null,
+    "locator": 226040,
+    "manufacturer": null,
+    "offset": "-7.500",
+    "state": "Arges / Dolj / Gorj / Mehedinti / Olt / Valcea",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO7IUM"
+    ],
+    "brandmeister": {
+      "id": 226040,
+      "callsign": "YO7IUM",
+      "linkname": "Motorola IP Site Connect",
+      "hardware": "M27QNR9JA7AN",
+      "firmware": "R20.22.03.06",
+      "tx": "438.7000",
+      "rx": "431.2000",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2262,
+      "lat": 44.86047,
+      "lng": 24.87101,
+      "city": "Pitesti",
+      "pep": 10,
+      "agl": 20,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "YO9ION",
+    "city": "Ploiesti",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Master",
+    "details": "None",
+    "frequency": "431.21250",
+    "identity_id": 17253,
+    "ipsc_network": "Tetrapak",
+    "last_master": null,
+    "locator": 226041,
+    "manufacturer": null,
+    "offset": "0.000",
+    "state": "Buzau / Calarasi / Dambovita / Giurgiu / Ialomita / Prahova / Teleorman",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO9ION"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO3G",
+    "city": "Otopeni",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Master",
+    "details": "https://t.me/HamRadioInFo<br>yo3inq@gmail.com<br>yo3inq@outlook.com",
+    "frequency": "439.87500",
+    "identity_id": 17282,
+    "ipsc_network": "BrandMeister",
+    "last_master": null,
+    "locator": 226042,
+    "manufacturer": null,
+    "offset": "7.600",
+    "state": "Bucuresti / Ilfov",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "National YO",
+        "discovery": 0,
+        "talkgroup": 226,
+        "timeslot": 1
+      },
+      {
+        "description": "YO3 Local",
+        "discovery": 0,
+        "talkgroup": 2263,
+        "timeslot": 2
+      },
+      {
+        "description": "Cafe Gratis",
+        "discovery": 0,
+        "talkgroup": 9800,
+        "timeslot": 2
+      },
+      {
+        "description": "BM-HTR",
+        "discovery": 0,
+        "talkgroup": 22626,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "YO3INQ",
+      "YO3IFO"
+    ],
+    "brandmeister": {
+      "id": 226042,
+      "callsign": "YO3G",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20190131_Otopeni",
+      "tx": "439.8750",
+      "rx": "432.2750",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2262,
+      "lat": 44.551050000000004,
+      "lng": 26.07072,
+      "city": "Otopeni",
+      "pep": 10,
+      "agl": 10,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "YO9G",
+    "city": "Traisteni",
+    "color_code": 0,
+    "country": "Romania",
+    "coverage": "Peer",
+    "details": "None",
+    "frequency": "439.22500",
+    "identity_id": 17356,
+    "ipsc_network": "Brandmeister",
+    "last_master": null,
+    "locator": 226043,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Buzau / Calarasi / Dambovita / Giurgiu / Ialomita / Prahova / Teleorman",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO9GOO"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO2KQT",
+    "city": "Dumbravita Timis",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.02500",
+    "identity_id": 1571,
+    "ipsc_network": "BrandMeister",
+    "last_master": null,
+    "locator": 226201,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Romania",
+        "discovery": 0,
+        "talkgroup": 226,
+        "timeslot": 1
+      },
+      {
+        "description": "District YO2",
+        "discovery": 0,
+        "talkgroup": 2262,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 22622,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "YO2LLQ"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO2KQT",
+    "city": "Jimbolia Timis",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.90000",
+    "identity_id": 1572,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 226202,
+    "manufacturer": null,
+    "offset": "-9.400",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO2LLQ"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO2Q",
+    "city": "Timisoara",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.50000",
+    "identity_id": 1573,
+    "ipsc_network": "BrandMeister",
+    "last_master": null,
+    "locator": 226203,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO2LLQ"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO2KQT",
+    "city": "Urseni Timis",
+    "color_code": 2,
+    "country": "Romania",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.90000",
+    "identity_id": 1574,
+    "ipsc_network": "BrandMeister",
+    "last_master": null,
+    "locator": 226206,
+    "manufacturer": null,
+    "offset": "-9.400",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Romania",
+        "discovery": 0,
+        "talkgroup": 226,
+        "timeslot": 1
+      },
+      {
+        "description": "EMCOMM 112 YO",
+        "discovery": 0,
+        "talkgroup": 226112,
+        "timeslot": 1
+      },
+      {
+        "description": "District YO2",
+        "discovery": 0,
+        "talkgroup": 2262,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 22622,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "YO2LLQ"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO2KCB",
+    "city": "Resita",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Peer",
+    "details": "226<br>2262",
+    "frequency": "439.32500",
+    "identity_id": 1575,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 226210,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Hunedoara / Timis",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Romania",
+        "discovery": 0,
+        "talkgroup": 226,
+        "timeslot": 1
+      },
+      {
+        "description": "District YO2",
+        "discovery": 0,
+        "talkgroup": 2262,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 22623,
+        "timeslot": 1
+      }
+    ],
+    "trustee": [
+      "YO2LYN"
+    ],
+    "brandmeister": {
+      "id": 226210,
+      "callsign": "YO2KCB",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20240210_PS4",
+      "tx": "439.3250",
+      "rx": "431.7250",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2262,
+      "lat": 45.28868,
+      "lng": 21.86729,
+      "city": "Resita, KN05WG",
+      "pep": 10,
+      "agl": 15,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "YO2KJG",
+    "city": "Oravita",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "439.92500",
+    "identity_id": 1577,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 226220,
+    "manufacturer": null,
+    "offset": "-9.400",
+    "state": "Hunedoara / Timis",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Romania",
+        "discovery": 0,
+        "talkgroup": 226,
+        "timeslot": 1
+      },
+      {
+        "description": "District YO2",
+        "discovery": 0,
+        "talkgroup": 2262,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 22623,
+        "timeslot": 1
+      }
+    ],
+    "trustee": [
+      "YO2LYN"
+    ],
+    "brandmeister": {
+      "id": 226220,
+      "callsign": "YO2KJG",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20240210_PS4",
+      "tx": "439.9250",
+      "rx": "430.5250",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2262,
+      "lat": 45.05593,
+      "lng": 21.73261,
+      "city": "Oravita, KN05UB",
+      "pep": 10,
+      "agl": 60,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "YO3D",
+    "city": "Bucharest",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "439.90000",
+    "identity_id": 1578,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 226300,
+    "manufacturer": null,
+    "offset": "-9.400",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO3HJV"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO3B",
+    "city": "Bucharest",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.60000",
+    "identity_id": 1579,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 226310,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO3HJV"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO3CAT",
+    "city": "Baia Mare",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "439.30000",
+    "identity_id": 1580,
+    "ipsc_network": "FreeDMR Romania",
+    "last_master": null,
+    "locator": 226330,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Alba / Bihor / Bistrita-Nasaud / Cluj / Maramures / Salaj / Satu Mare",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO3CAT"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO3DSG",
+    "city": "Bucharest",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "439.87500",
+    "identity_id": 1581,
+    "ipsc_network": "Brandmeister",
+    "last_master": null,
+    "locator": 226333,
+    "manufacturer": null,
+    "offset": "-8.0",
+    "state": "Bucuresti / Ilfov",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Romania",
+        "discovery": 0,
+        "talkgroup": 226,
+        "timeslot": 1
+      },
+      {
+        "description": "Cafe Gratis",
+        "discovery": 0,
+        "talkgroup": 9800,
+        "timeslot": 2
+      },
+      {
+        "description": "PensioNET",
+        "discovery": 0,
+        "talkgroup": 22603,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "YO3DSG"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO3IRA",
+    "city": "Sectorul 1",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.75000",
+    "identity_id": 1582,
+    "ipsc_network": "None",
+    "last_master": null,
+    "locator": 226337,
+    "manufacturer": null,
+    "offset": "9.400",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO3IRE"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO3DSG",
+    "city": "Adjud",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Peer",
+    "details": "226 TS1<br>9800 TS2",
+    "frequency": "439.90000",
+    "identity_id": 1583,
+    "ipsc_network": "Brandmeister",
+    "last_master": null,
+    "locator": 226444,
+    "manufacturer": null,
+    "offset": "-8.0",
+    "state": "Braila / Constanta / Galati / Tulcea / Vrancea",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "TS1",
+        "discovery": 0,
+        "talkgroup": 226,
+        "timeslot": 1
+      },
+      {
+        "description": "TS2",
+        "discovery": 0,
+        "talkgroup": 9800,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "YO3DSG"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO3DSG",
+    "city": "Bucharest",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "439.62500",
+    "identity_id": 1584,
+    "ipsc_network": "Brandmeister",
+    "last_master": null,
+    "locator": 226501,
+    "manufacturer": null,
+    "offset": "-8.0",
+    "state": "Bucuresti / Ilfov",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Romania",
+        "discovery": 0,
+        "talkgroup": 226,
+        "timeslot": 1
+      },
+      {
+        "description": "Cafe Gratis",
+        "discovery": 0,
+        "talkgroup": 9800,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "YO3DSG"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO5X",
+    "city": "Oradea",
+    "color_code": 8,
+    "country": "Romania",
+    "coverage": "Peer",
+    "details": "226555",
+    "frequency": "438.32500",
+    "identity_id": 1588,
+    "ipsc_network": "BM2162",
+    "last_master": null,
+    "locator": 226555,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Alba / Bihor / Bistrita-Nasaud / Cluj / Maramures / Salaj / Satu Mare",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO5OHH"
+    ],
+    "brandmeister": {
+      "id": 226555,
+      "callsign": "YO5X",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20240210_PS4",
+      "tx": "438.8500",
+      "rx": "431.2500",
+      "colorcode": 8,
+      "status": 3,
+      "lastKnownMaster": 2262,
+      "lat": 47.05889,
+      "lng": 21.9694,
+      "city": "Oradea-Nagyvarad",
+      "pep": 18,
+      "agl": 245,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Oradea",
+        "brandmeister": "Oradea-Nagyvarad"
+      },
+      "frequency": {
+        "radioid": "438.32500",
+        "brandmeister": "438.8500"
+      }
+    }
+  },
+  {
+    "callsign": "YO2OCP",
+    "city": "Satu Mare",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.82500",
+    "identity_id": 1589,
+    "ipsc_network": "None",
+    "last_master": null,
+    "locator": 226599,
+    "manufacturer": null,
+    "offset": "-8.000",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO5MDA"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO6D",
+    "city": "Sfantu Gheorghe",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "145.72500",
+    "identity_id": 1590,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 226601,
+    "manufacturer": null,
+    "offset": "-0.600",
+    "state": "Brasov / Covasna / Harghita / Mures / Sibiu",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO6HEG"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO6OFL",
+    "city": "Targu Mures",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.80000",
+    "identity_id": 1591,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 226602,
+    "manufacturer": null,
+    "offset": "-9.400",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO6OFL"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO6NAM",
+    "city": "Tampa",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": null,
+    "details": "",
+    "frequency": "145.72500",
+    "identity_id": 1592,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 226603,
+    "manufacturer": null,
+    "offset": "-0.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Romania",
+        "discovery": 0,
+        "talkgroup": 226,
+        "timeslot": 1
+      },
+      {
+        "description": "District YO6",
+        "discovery": 0,
+        "talkgroup": 2266,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "YO6OSC"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO6NAM",
+    "city": "Tampa",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.82500",
+    "identity_id": 1593,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 226604,
+    "manufacturer": null,
+    "offset": "-9.400",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO6FLW"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO6NAM",
+    "city": "Tampa",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.85000",
+    "identity_id": 1594,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 226605,
+    "manufacturer": null,
+    "offset": "-9.400",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO6FLW"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO6F",
+    "city": "Targu Mures",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": null,
+    "details": "",
+    "frequency": "145.67500",
+    "identity_id": 1595,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 226606,
+    "manufacturer": null,
+    "offset": "-0.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO6OSC"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO6PWD",
+    "city": "Paltinis",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.85000",
+    "identity_id": 1597,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 226608,
+    "manufacturer": null,
+    "offset": "-9.400",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO2LLQ"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO6R",
+    "city": "Reghin",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": null,
+    "details": "",
+    "frequency": "145.60000",
+    "identity_id": 1598,
+    "ipsc_network": "None",
+    "last_master": null,
+    "locator": 226609,
+    "manufacturer": null,
+    "offset": "-0.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO6SM"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO6HDJ",
+    "city": "FAGARAS BRASOV",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": null,
+    "details": "",
+    "frequency": "431.40000",
+    "identity_id": 1599,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 226610,
+    "manufacturer": null,
+    "offset": "7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO6Z"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO6C",
+    "city": "Targu Mures",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.80000",
+    "identity_id": 1600,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 226612,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO6OSC"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO6KEK",
+    "city": "REGHIN",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.95000",
+    "identity_id": 1601,
+    "ipsc_network": "None",
+    "last_master": null,
+    "locator": 226699,
+    "manufacturer": null,
+    "offset": "-9.400",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO6ORO"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "YO8KIS",
+    "city": "Str. Voinesti nr. 38",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.85000",
+    "identity_id": 1602,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 226801,
+    "manufacturer": null,
+    "offset": "-9.400",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO8OY"
+    ],
+    "brandmeister": {
+      "id": 226801,
+      "callsign": "YO8KIS",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20240210_PS4",
+      "tx": "439.5000",
+      "rx": "431.9000",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2262,
+      "lat": 47.1481,
+      "lng": 27.5456,
+      "city": "IASI, KN37SE",
+      "pep": 1,
+      "agl": 0,
+      "last_seen": "2026-08-23 11:39:16"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Str. Voinesti nr. 38",
+        "brandmeister": "IASI, KN37SE"
+      },
+      "frequency": {
+        "radioid": "439.85000",
+        "brandmeister": "439.5000"
+      }
+    }
+  },
+  {
+    "callsign": "YO9D",
+    "city": "Ploiesti",
+    "color_code": 1,
+    "country": "Romania",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.77500",
+    "identity_id": 1604,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 226901,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "YO3HJV"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  }
+]

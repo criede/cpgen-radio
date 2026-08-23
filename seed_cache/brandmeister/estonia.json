@@ -1,0 +1,556 @@
+[
+  {
+    "callsign": "ES1DMR",
+    "city": "Tallinn",
+    "color_code": 1,
+    "country": "Estonia",
+    "coverage": "Master",
+    "details": "FM CTCSS 82,5<br>TS1 TG24804<br>TS2 TG248",
+    "frequency": "434.58750",
+    "identity_id": 2809,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 248001,
+    "manufacturer": null,
+    "offset": "-2.000",
+    "state": "All Regions",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "ES4 Narva Region",
+        "discovery": 0,
+        "talkgroup": 24804,
+        "timeslot": 1
+      },
+      {
+        "description": "Estonia",
+        "discovery": 0,
+        "talkgroup": 248,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "ES2AST"
+    ],
+    "brandmeister": {
+      "id": 248001,
+      "callsign": "ES1DMR",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20240429",
+      "tx": "434.5875",
+      "rx": "432.5875",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2402,
+      "lat": 59.42688,
+      "lng": 24.82144,
+      "city": "Tallinn",
+      "pep": 10,
+      "agl": 30,
+      "last_seen": "2026-08-23 12:40:13"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "ES2DMR",
+    "city": "Kose",
+    "color_code": 1,
+    "country": "Estonia",
+    "coverage": "Master",
+    "details": "FM CTCSS 82,5<br>TS1 TG24804<br>TS2 TG248",
+    "frequency": "434.58750",
+    "identity_id": 2810,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 248002,
+    "manufacturer": null,
+    "offset": "-2.000",
+    "state": "All Regions",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "ES4 Narva Region",
+        "discovery": 0,
+        "talkgroup": 24804,
+        "timeslot": 1
+      },
+      {
+        "description": "Estonia",
+        "discovery": 0,
+        "talkgroup": 248,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "ES2AST"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "ES4RVN",
+    "city": "Narva",
+    "color_code": 1,
+    "country": "Estonia",
+    "coverage": "Master",
+    "details": "24804",
+    "frequency": "145.67500",
+    "identity_id": 2811,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 248003,
+    "manufacturer": null,
+    "offset": "-0.600",
+    "state": "All Regions",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Estonia",
+        "discovery": 0,
+        "talkgroup": 248,
+        "timeslot": 1
+      },
+      {
+        "description": "Emcom EU",
+        "discovery": 0,
+        "talkgroup": 9112,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 248112,
+        "timeslot": 1
+      },
+      {
+        "description": "ES4 Narva Region",
+        "discovery": 0,
+        "talkgroup": 24804,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "ES4RM"
+    ],
+    "brandmeister": {
+      "id": 248003,
+      "callsign": "ES4RVN",
+      "linkname": "Hytera Multi-Site Connect",
+      "hardware": "HRA65-00000000-0000DC-V1-0-A",
+      "firmware": "A2.5.07.009",
+      "tx": "145.6750",
+      "rx": "145.0750",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2441,
+      "lat": 59.3741,
+      "lng": 28.1903,
+      "city": "NARVA, KO49CI",
+      "pep": 50,
+      "agl": 49,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "ES4RUN",
+    "city": "Narva",
+    "color_code": 1,
+    "country": "Estonia",
+    "coverage": "Master",
+    "details": "24814",
+    "frequency": "438.72500",
+    "identity_id": 2812,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 248004,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "All Regions",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 248112,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 24814,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "ES4RM"
+    ],
+    "brandmeister": {
+      "id": 248004,
+      "callsign": "ES4RUN",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "DMRGateway-20200421",
+      "tx": "438.7250",
+      "rx": "431.1250",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2621,
+      "lat": 59.3741,
+      "lng": 28.19031,
+      "city": "Narva, Estonia",
+      "pep": 50,
+      "agl": 49,
+      "last_seen": "2026-08-23 12:40:13"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Narva",
+        "brandmeister": "Narva, Estonia"
+      }
+    }
+  },
+  {
+    "callsign": "ES5DMR",
+    "city": "Tartu",
+    "color_code": 1,
+    "country": "Estonia",
+    "coverage": "Peer",
+    "details": "TG248",
+    "frequency": "438.97500",
+    "identity_id": 2813,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 248005,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 2485,
+        "timeslot": 1
+      },
+      {
+        "description": "Estonia",
+        "discovery": 0,
+        "talkgroup": 248,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "ES5TO"
+    ],
+    "brandmeister": {
+      "id": 248005,
+      "callsign": "ES5DMR",
+      "linkname": "Motorola IP Site Connect",
+      "hardware": "M27QNR9JA7AN",
+      "firmware": "R20.22.03.06",
+      "tx": "438.9750",
+      "rx": "431.3750",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2441,
+      "lat": 58.36665,
+      "lng": 26.69058,
+      "city": "Tartu",
+      "pep": 5,
+      "agl": 30,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "ES1RVA",
+    "city": "Tallinn",
+    "color_code": 1,
+    "country": "Estonia",
+    "coverage": "Master",
+    "details": "FM CTCSS 82,5<br>TS1 TG24804<br>TS2 TG248",
+    "frequency": "145.77500",
+    "identity_id": 2814,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 248006,
+    "manufacturer": null,
+    "offset": "-0.600",
+    "state": "All Regions",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "ES4 Narva Region",
+        "discovery": 0,
+        "talkgroup": 24804,
+        "timeslot": 1
+      },
+      {
+        "description": "Estonia",
+        "discovery": 0,
+        "talkgroup": 248,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "ES2AST"
+    ],
+    "brandmeister": {
+      "id": 248006,
+      "callsign": "ES1RVA",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20240930",
+      "tx": "145.7750",
+      "rx": "145.1750",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2402,
+      "lat": 0,
+      "lng": 0,
+      "city": "Tallinn",
+      "pep": 10,
+      "agl": 10,
+      "last_seen": "2026-08-23 12:40:13"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "ES4RVK",
+    "city": "Kohtla-Jarve",
+    "color_code": 1,
+    "country": "Estonia",
+    "coverage": "Master",
+    "details": "248, 24804, 24814, 248112",
+    "frequency": "145.72500",
+    "identity_id": 2815,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 248007,
+    "manufacturer": null,
+    "offset": "-0.600",
+    "state": "All Regions",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Estonia",
+        "discovery": 0,
+        "talkgroup": 248,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 248112,
+        "timeslot": 1
+      },
+      {
+        "description": "ES4 Narva Region",
+        "discovery": 0,
+        "talkgroup": 24804,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 24814,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "ES4RM"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "ES8DMR",
+    "city": "Lihula",
+    "color_code": 1,
+    "country": "Estonia",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.65000",
+    "identity_id": 2816,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 248008,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "All Regions",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Estonia",
+        "discovery": 0,
+        "talkgroup": 248,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "ES8AT"
+    ],
+    "brandmeister": {
+      "id": 248008,
+      "callsign": "ES8DMR",
+      "linkname": "Hytera Multi-Site Connect",
+      "hardware": "RD985-0000000S-000000-U1-0-C",
+      "firmware": "A9.02.03.009",
+      "tx": "438.6500",
+      "rx": "431.0500",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2441,
+      "lat": 58.69262,
+      "lng": 23.84017,
+      "city": "Lihula",
+      "pep": 20,
+      "agl": 30,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "ES3DMR",
+    "city": "Rapla",
+    "color_code": 1,
+    "country": "Estonia",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.80000",
+    "identity_id": 2817,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 248009,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "All Regions",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Finland",
+        "discovery": 0,
+        "talkgroup": 244,
+        "timeslot": 1
+      },
+      {
+        "description": "Emcom EU",
+        "discovery": 0,
+        "talkgroup": 9112,
+        "timeslot": 1
+      },
+      {
+        "description": "ES4 Narva Region",
+        "discovery": 0,
+        "talkgroup": 24804,
+        "timeslot": 1
+      },
+      {
+        "description": "Estonia",
+        "discovery": 0,
+        "talkgroup": 248,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 248112,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 248446,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "ES2AST"
+    ],
+    "brandmeister": {
+      "id": 248009,
+      "callsign": "ES3DMR",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20250607",
+      "tx": "438.8000",
+      "rx": "431.2000",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2441,
+      "lat": 58.94348,
+      "lng": 24.73334,
+      "city": "Rapla",
+      "pep": 2,
+      "agl": 2,
+      "last_seen": "2026-08-23 12:40:13"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "ES3DMRA",
+    "city": "Märjamaa",
+    "color_code": 1,
+    "country": "Estonia",
+    "coverage": "Peer",
+    "details": "TS1: Dynamic<br>TS2: TG248 - Estonia",
+    "frequency": "438.75000",
+    "identity_id": 2818,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 248010,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 2481,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 2483,
+        "timeslot": 1
+      },
+      {
+        "description": "Estonia",
+        "discovery": 0,
+        "talkgroup": 248,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "ES1KRM"
+    ],
+    "brandmeister": {
+      "id": 248010,
+      "callsign": "ES3DMRA",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20250709",
+      "tx": "438.7500",
+      "rx": "431.1500",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2402,
+      "lat": 58.90519,
+      "lng": 24.4325,
+      "city": "Marjamaa",
+      "pep": 10,
+      "agl": 25,
+      "last_seen": "2026-08-23 12:40:13"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Märjamaa",
+        "brandmeister": "Marjamaa"
+      }
+    }
+  }
+]

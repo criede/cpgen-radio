@@ -1,0 +1,5901 @@
+[
+  {
+    "callsign": "HB9DR",
+    "city": "ZH",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "430.00000",
+    "identity_id": 1605,
+    "ipsc_network": "DMR+",
+    "last_master": null,
+    "locator": 228001,
+    "manufacturer": null,
+    "offset": "0.000",
+    "state": "Zurich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9SDB"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9DR",
+    "city": "zurich",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "430.00000",
+    "identity_id": 1606,
+    "ipsc_network": "DMR+",
+    "last_master": null,
+    "locator": 228002,
+    "manufacturer": null,
+    "offset": "0.000",
+    "state": "Zurich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9SDB"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9DR",
+    "city": "zurich",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "430.00000",
+    "identity_id": 1607,
+    "ipsc_network": "DMR+",
+    "last_master": null,
+    "locator": 228003,
+    "manufacturer": null,
+    "offset": "0.000",
+    "state": "Zurich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9SDB"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9DR",
+    "city": "Waedenswil",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "Test",
+    "frequency": "438.50000",
+    "identity_id": 1608,
+    "ipsc_network": "DMR+",
+    "last_master": null,
+    "locator": 228004,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "Zurich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9SDB"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9DR",
+    "city": "Waedenswil",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Master",
+    "details": "For Test Only / Local",
+    "frequency": "438.50000",
+    "identity_id": 1609,
+    "ipsc_network": "DMR+",
+    "last_master": null,
+    "locator": 228005,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "Zurich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9SDB"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9DR",
+    "city": "Waedenswil",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Master",
+    "details": "Test System",
+    "frequency": "438.50000",
+    "identity_id": 1610,
+    "ipsc_network": "DMR+",
+    "last_master": null,
+    "locator": 228006,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "Zurich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9SDB"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9GE",
+    "city": "Geneva",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "145.62500",
+    "identity_id": 1611,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228007,
+    "manufacturer": null,
+    "offset": "-0.600",
+    "state": "Geneva",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Uruguay",
+        "discovery": 0,
+        "talkgroup": 748,
+        "timeslot": 1
+      },
+      {
+        "description": "Hamradio UY",
+        "discovery": 0,
+        "talkgroup": 7489,
+        "timeslot": 1
+      },
+      {
+        "description": "Dépt Doubs",
+        "discovery": 0,
+        "talkgroup": 20825,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 74800,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 228112,
+        "timeslot": 1
+      },
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 2
+      },
+      {
+        "description": "Suisse Romande",
+        "discovery": 0,
+        "talkgroup": 2281,
+        "timeslot": 2
+      },
+      {
+        "description": "Genève",
+        "discovery": 0,
+        "talkgroup": 22812,
+        "timeslot": 2
+      },
+      {
+        "description": "Neuchâtel",
+        "discovery": 0,
+        "talkgroup": 22815,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9IBG"
+    ],
+    "brandmeister": {
+      "id": 228007,
+      "callsign": "HB9GE-4",
+      "linkname": "Motorola IP Site Connect",
+      "hardware": "M27JNR9JA7BN",
+      "firmware": "R02.09.00.13",
+      "tx": "145.6250",
+      "rx": "145.0250",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2282,
+      "lat": 46.22372,
+      "lng": 6.12568,
+      "city": "Geneva",
+      "pep": 1,
+      "agl": 1,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "callsign": {
+        "radioid": "HB9GE",
+        "brandmeister": "HB9GE-4"
+      }
+    }
+  },
+  {
+    "callsign": "HB9OK",
+    "city": "Poschiavo",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "439.05000",
+    "identity_id": 1612,
+    "ipsc_network": "Bm",
+    "last_master": null,
+    "locator": 228008,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "Grigioni Grisons",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Brescia Network",
+        "discovery": 0,
+        "talkgroup": 22222,
+        "timeslot": 1
+      },
+      {
+        "description": "Poschiavo",
+        "discovery": 0,
+        "talkgroup": 22877,
+        "timeslot": 1
+      },
+      {
+        "description": "Schweiz Deutsch",
+        "discovery": 0,
+        "talkgroup": 2280,
+        "timeslot": 2
+      },
+      {
+        "description": "Graubünden",
+        "discovery": 0,
+        "talkgroup": 2287,
+        "timeslot": 2
+      },
+      {
+        "description": "Poschiavo",
+        "discovery": 0,
+        "talkgroup": 22877,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9FPO"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9OK",
+    "city": "Caslano",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "439.88750",
+    "identity_id": 1613,
+    "ipsc_network": "Bm",
+    "last_master": null,
+    "locator": 228009,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "Ticino",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Brescia Network",
+        "discovery": 0,
+        "talkgroup": 22222,
+        "timeslot": 1
+      },
+      {
+        "description": "Rete D2ALP",
+        "discovery": 0,
+        "talkgroup": 22215,
+        "timeslot": 2
+      },
+      {
+        "description": "Poschiavo",
+        "discovery": 0,
+        "talkgroup": 22877,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9FPO"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9OK",
+    "city": "Caslano",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "439.05000",
+    "identity_id": 1614,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228010,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "Ticino",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9FPO"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9OK",
+    "city": "Caslano",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "145.62500",
+    "identity_id": 1615,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228011,
+    "manufacturer": null,
+    "offset": "-0.6",
+    "state": "Ticino",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9FPO"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9GE",
+    "city": "Geneva",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "439.50000",
+    "identity_id": 1616,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228012,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "Geneva",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Uruguay",
+        "discovery": 0,
+        "talkgroup": 748,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 228112,
+        "timeslot": 1
+      },
+      {
+        "description": "Suisse Romande",
+        "discovery": 0,
+        "talkgroup": 2281,
+        "timeslot": 2
+      },
+      {
+        "description": "Genève",
+        "discovery": 0,
+        "talkgroup": 22812,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 74888,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9IBG"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9PS",
+    "city": "Martigny",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Master",
+    "details": "Time Slot # 2 - Group Call 2282 = Valais<br>Time Slot # 2 - Group Call 22813 = Alpes vaudoises<br>Time Slot # 2 - Group Call 22814 = Alpes valaisannes<br>Time Slot # 2 - Group Call 6 = XLX",
+    "frequency": "144.90000",
+    "identity_id": 1617,
+    "ipsc_network": "BM, multimode XLX",
+    "last_master": null,
+    "locator": 228013,
+    "manufacturer": null,
+    "offset": "+0.000",
+    "state": "Valais",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "XLX",
+        "discovery": 0,
+        "talkgroup": 6,
+        "timeslot": 2
+      },
+      {
+        "description": "Valais",
+        "discovery": 0,
+        "talkgroup": 2282,
+        "timeslot": 2
+      },
+      {
+        "description": "Alpes vaudoises",
+        "discovery": 0,
+        "talkgroup": 22813,
+        "timeslot": 2
+      },
+      {
+        "description": "Alpes valaisannes",
+        "discovery": 0,
+        "talkgroup": 22814,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9PS"
+    ],
+    "brandmeister": {
+      "id": 228013,
+      "callsign": "HB9PS",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM_DMO",
+      "firmware": "20240210_PS4",
+      "tx": "144.9000",
+      "rx": "144.9000",
+      "colorcode": 1,
+      "status": 4,
+      "lastKnownMaster": 2282,
+      "lat": 46.103,
+      "lng": 7.072,
+      "city": "Martigny, JN36MC",
+      "pep": 25,
+      "agl": 0,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "HB9MM",
+    "city": "1148  La Praz",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.85000",
+    "identity_id": 1618,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228014,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "Vaud",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "ATV Talk",
+        "discovery": 0,
+        "talkgroup": 9410,
+        "timeslot": 1
+      },
+      {
+        "description": "Suisse Romande",
+        "discovery": 0,
+        "talkgroup": 2281,
+        "timeslot": 2
+      },
+      {
+        "description": "Genève",
+        "discovery": 0,
+        "talkgroup": 22812,
+        "timeslot": 2
+      },
+      {
+        "description": "Neuchâtel",
+        "discovery": 0,
+        "talkgroup": 22815,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9TOB"
+    ],
+    "brandmeister": {
+      "id": 228014,
+      "callsign": "HB9MM",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20240210_PS4",
+      "tx": "438.8500",
+      "rx": "431.2500",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2282,
+      "lat": 46.66899,
+      "lng": 6.425,
+      "city": "La Praz",
+      "pep": 1,
+      "agl": 10,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "HB9RN",
+    "city": "Lugano   Sonvico ",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Master",
+    "details": "HB9RN Repeater- zona di copertura: Lugano città<br><br>--- STILL WORK IN PROGRES! ---",
+    "frequency": "145.87500",
+    "identity_id": 1620,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228016,
+    "manufacturer": null,
+    "offset": "-1.6",
+    "state": "Ticino",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 9899,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 228112,
+        "timeslot": 1
+      },
+      {
+        "description": "Ticino",
+        "discovery": 0,
+        "talkgroup": 2286,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9RN"
+    ],
+    "brandmeister": {
+      "id": 228016,
+      "callsign": "HB9RN",
+      "linkname": "Motorola IP Site Connect",
+      "hardware": "M27JNR9JA7AN",
+      "firmware": "R02.30.12",
+      "tx": "145.6500",
+      "rx": "145.0500",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2282,
+      "lat": 45.98292,
+      "lng": 8.94908,
+      "city": "Monte San Salvatore, Lugano",
+      "pep": 2,
+      "agl": 10,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Lugano   Sonvico ",
+        "brandmeister": "Monte San Salvatore, Lugano"
+      },
+      "frequency": {
+        "radioid": "145.87500",
+        "brandmeister": "145.6500"
+      }
+    }
+  },
+  {
+    "callsign": "HB9RN",
+    "city": "Lugano   Sonvico ",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "145.60000",
+    "identity_id": 1621,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228017,
+    "manufacturer": null,
+    "offset": "-0.6",
+    "state": "Ticino",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 9899,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 228112,
+        "timeslot": 1
+      },
+      {
+        "description": "Ticino",
+        "discovery": 0,
+        "talkgroup": 2286,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9RN"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9FG",
+    "city": "Les Geneveys sur coffrane",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.45000",
+    "identity_id": 1622,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228018,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Fribourg",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 228018,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9TUK"
+    ],
+    "brandmeister": {
+      "id": 228018,
+      "callsign": "HB9FG",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20240210_PS4",
+      "tx": "438.4500",
+      "rx": "430.8500",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2282,
+      "lat": 47.01781,
+      "lng": 6.84961,
+      "city": "Les Geneveys s Coffr",
+      "pep": 1,
+      "agl": 0,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Les Geneveys sur coffrane",
+        "brandmeister": "Les Geneveys s Coffr"
+      }
+    }
+  },
+  {
+    "callsign": "HB9GE",
+    "city": "Geneva",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.67500",
+    "identity_id": 1623,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228101,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Geneva",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Uruguay",
+        "discovery": 0,
+        "talkgroup": 748,
+        "timeslot": 1
+      },
+      {
+        "description": "Hamradio UY",
+        "discovery": 0,
+        "talkgroup": 7489,
+        "timeslot": 1
+      },
+      {
+        "description": "Genève",
+        "discovery": 0,
+        "talkgroup": 22812,
+        "timeslot": 1
+      },
+      {
+        "description": "Neuchâtel",
+        "discovery": 0,
+        "talkgroup": 22815,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 74800,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 228112,
+        "timeslot": 1
+      },
+      {
+        "description": "Suisse Romande",
+        "discovery": 0,
+        "talkgroup": 2281,
+        "timeslot": 2
+      },
+      {
+        "description": "Genève",
+        "discovery": 0,
+        "talkgroup": 22812,
+        "timeslot": 2
+      },
+      {
+        "description": "Neuchâtel",
+        "discovery": 0,
+        "talkgroup": 22815,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 74800,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 74860,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 74888,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9IBG"
+    ],
+    "brandmeister": {
+      "id": 228101,
+      "callsign": "HB9GE-1",
+      "linkname": "Motorola IP Site Connect",
+      "hardware": "M27QPR9JA7BN",
+      "firmware": "R02.40.01",
+      "tx": "438.6750",
+      "rx": "431.0750",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2282,
+      "lat": 46.2245,
+      "lng": 6.12372,
+      "city": "Genève",
+      "pep": 1,
+      "agl": 1,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "callsign": {
+        "radioid": "HB9GE",
+        "brandmeister": "HB9GE-1"
+      },
+      "city": {
+        "radioid": "Geneva",
+        "brandmeister": "Genève"
+      }
+    }
+  },
+  {
+    "callsign": "HB9GE",
+    "city": "Geneva-left bank",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.55000",
+    "identity_id": 1624,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228102,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Geneva",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 228112,
+        "timeslot": 1
+      },
+      {
+        "description": "Suisse Romande",
+        "discovery": 0,
+        "talkgroup": 2281,
+        "timeslot": 2
+      },
+      {
+        "description": "Genève",
+        "discovery": 0,
+        "talkgroup": 22812,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9IBG"
+    ],
+    "brandmeister": {
+      "id": 228102,
+      "callsign": "HB9GE-2",
+      "linkname": "Motorola IP Site Connect",
+      "hardware": "R10QCGANQ1AN",
+      "firmware": "R02.06.00.08",
+      "tx": "438.5500",
+      "rx": "430.9500",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2282,
+      "lat": 46.1878,
+      "lng": 6.15966,
+      "city": "Geneva",
+      "pep": 13,
+      "agl": 51,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "callsign": {
+        "radioid": "HB9GE",
+        "brandmeister": "HB9GE-2"
+      },
+      "city": {
+        "radioid": "Geneva-left bank",
+        "brandmeister": "Geneva"
+      }
+    }
+  },
+  {
+    "callsign": "HB9AE",
+    "city": "Lutry",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "439.20000",
+    "identity_id": 1625,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228103,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Vaud",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 228112,
+        "timeslot": 1
+      },
+      {
+        "description": "Suisse Romande",
+        "discovery": 0,
+        "talkgroup": 2281,
+        "timeslot": 2
+      },
+      {
+        "description": "Alpes Vaudoises",
+        "discovery": 0,
+        "talkgroup": 22813,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9DBB",
+      "HB9VJS"
+    ],
+    "brandmeister": {
+      "id": 228103,
+      "callsign": "HB9AE-1",
+      "linkname": "Motorola IP Site Connect",
+      "hardware": "M27QPR9JA7AN",
+      "firmware": "R02.40.01",
+      "tx": "439.2000",
+      "rx": "431.6000",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2282,
+      "lat": 46.52346,
+      "lng": 6.71664,
+      "city": "Lutry VD",
+      "pep": 25,
+      "agl": 35,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "callsign": {
+        "radioid": "HB9AE",
+        "brandmeister": "HB9AE-1"
+      },
+      "city": {
+        "radioid": "Lutry",
+        "brandmeister": "Lutry VD"
+      }
+    }
+  },
+  {
+    "callsign": "HB9RD",
+    "city": "Châtonnaye",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.56250",
+    "identity_id": 1626,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 228104,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9PCF"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9RAR",
+    "city": "Morlon",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.73750",
+    "identity_id": 1627,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 228105,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9HFF"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9PE",
+    "city": "Pays-d Enhaut VD",
+    "color_code": 2,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.66250",
+    "identity_id": 1628,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 228106,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9FMF"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9PE",
+    "city": "Pays-d Enhaut VD",
+    "color_code": 5,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "145.78750",
+    "identity_id": 1629,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 228107,
+    "manufacturer": null,
+    "offset": "-0.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9FMF"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9RD",
+    "city": "Chatonnaye",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "145.62500",
+    "identity_id": 1630,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228108,
+    "manufacturer": null,
+    "offset": "-0.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9PCF"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9IAP",
+    "city": "La Barillette VD",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.25000",
+    "identity_id": 1632,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228110,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Vaud",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "ATV Talk",
+        "discovery": 0,
+        "talkgroup": 9410,
+        "timeslot": 1
+      },
+      {
+        "description": "Vaud",
+        "discovery": 0,
+        "talkgroup": 22811,
+        "timeslot": 1
+      },
+      {
+        "description": "Genève",
+        "discovery": 0,
+        "talkgroup": 22812,
+        "timeslot": 1
+      },
+      {
+        "description": "Suisse Romande",
+        "discovery": 0,
+        "talkgroup": 2281,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9DRX"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9VSD",
+    "city": "Verbier / VS",
+    "color_code": 2,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.53750",
+    "identity_id": 1633,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228111,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "France",
+        "discovery": 0,
+        "talkgroup": 208,
+        "timeslot": 1
+      },
+      {
+        "description": "Suisse Romande",
+        "discovery": 0,
+        "talkgroup": 2281,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 20821,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB3YRB"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9RD",
+    "city": "Chatonnaye",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.66250",
+    "identity_id": 1634,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228112,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9PCF"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9PE",
+    "city": "Pays-d Enhaut VD",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.66250",
+    "identity_id": 1635,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 228113,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9FMF"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9RAR",
+    "city": "Morlon",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.73750",
+    "identity_id": 1636,
+    "ipsc_network": "Motorola",
+    "last_master": null,
+    "locator": 228114,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9HFF"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9PE",
+    "city": "Pays-d Enhaut VD",
+    "color_code": 4,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.23750",
+    "identity_id": 1637,
+    "ipsc_network": "Motorola",
+    "last_master": null,
+    "locator": 228115,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9FMF"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9RD",
+    "city": "Chatonnaye",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.66250",
+    "identity_id": 1638,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 228116,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9PCF"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9GE",
+    "city": "Geneva",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "439.42500",
+    "identity_id": 1639,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228117,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Geneva",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "HB9-BM-WIRESX",
+        "discovery": 0,
+        "talkgroup": 22810,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 228112,
+        "timeslot": 1
+      },
+      {
+        "description": "Suisse Romande",
+        "discovery": 0,
+        "talkgroup": 2281,
+        "timeslot": 2
+      },
+      {
+        "description": "Vaud",
+        "discovery": 0,
+        "talkgroup": 22811,
+        "timeslot": 2
+      },
+      {
+        "description": "Genève",
+        "discovery": 0,
+        "talkgroup": 22812,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9IBG"
+    ],
+    "brandmeister": {
+      "id": 228117,
+      "callsign": "HB9GE-3",
+      "linkname": "Motorola IP Site Connect",
+      "hardware": "M27QPR9JA7AN",
+      "firmware": "R02.06.00.07",
+      "tx": "439.4250",
+      "rx": "431.8250",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2282,
+      "lat": 46.23053,
+      "lng": 6.0686,
+      "city": "Geneva, JN36AF",
+      "pep": 15,
+      "agl": 51,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "callsign": {
+        "radioid": "HB9GE",
+        "brandmeister": "HB9GE-3"
+      }
+    }
+  },
+  {
+    "callsign": "HB4FL",
+    "city": "AIGUILLE",
+    "color_code": 2,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.25000",
+    "identity_id": 1640,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228118,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 228112,
+        "timeslot": 1
+      },
+      {
+        "description": "Suisse Romande",
+        "discovery": 0,
+        "talkgroup": 2281,
+        "timeslot": 2
+      },
+      {
+        "description": "Alpes Vaudoises",
+        "discovery": 0,
+        "talkgroup": 22813,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9ADJ"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9PE",
+    "city": "Pays-d Enhaut VD",
+    "color_code": 2,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.66250",
+    "identity_id": 1641,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 228119,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9FMF"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9PE",
+    "city": "Pays-d Enhaut VD",
+    "color_code": 2,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.66250",
+    "identity_id": 1642,
+    "ipsc_network": "Motorola",
+    "last_master": null,
+    "locator": 228120,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9FMF"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9VSD",
+    "city": "Verbier",
+    "color_code": 2,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.56250",
+    "identity_id": 1643,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 228121,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB3YRB"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9MM",
+    "city": "Les Pliades-Blonay",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "439.56250",
+    "identity_id": 1644,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228122,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Vaud",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "ATV Talk",
+        "discovery": 0,
+        "talkgroup": 9410,
+        "timeslot": 1
+      },
+      {
+        "description": "Suisse Romande",
+        "discovery": 0,
+        "talkgroup": 2281,
+        "timeslot": 2
+      },
+      {
+        "description": "Valais / Wallis",
+        "discovery": 0,
+        "talkgroup": 2282,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9TOB"
+    ],
+    "brandmeister": {
+      "id": 228122,
+      "callsign": "HB9MM-1",
+      "linkname": "Hytera Multi-Site Connect",
+      "hardware": "RD625-00000000-001000-U1-0-B",
+      "firmware": "A7.06.04.000",
+      "tx": "439.5625",
+      "rx": "431.9625",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2282,
+      "lat": 46.48236,
+      "lng": 6.90855,
+      "city": "Les Pléiades VD",
+      "pep": 25,
+      "agl": 10,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "callsign": {
+        "radioid": "HB9MM",
+        "brandmeister": "HB9MM-1"
+      },
+      "city": {
+        "radioid": "Les Pliades-Blonay",
+        "brandmeister": "Les Pléiades VD"
+      }
+    }
+  },
+  {
+    "callsign": "HB9PE",
+    "city": "Pays-d Enhaut VD",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.66250",
+    "identity_id": 1645,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228123,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9FMF"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB4FL",
+    "city": "LA BERNEUSE",
+    "color_code": 2,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.57500",
+    "identity_id": 1646,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228124,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9ADJ"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9VD",
+    "city": "Le Chasseron",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.33750",
+    "identity_id": 1647,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228125,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "Vaud",
+        "discovery": 0,
+        "talkgroup": 22811,
+        "timeslot": 1
+      },
+      {
+        "description": "Suisse Romande",
+        "discovery": 0,
+        "talkgroup": 2281,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9TJU"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9PE",
+    "city": "Pays-d Enhaut VD",
+    "color_code": 5,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "145.78750",
+    "identity_id": 1648,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228126,
+    "manufacturer": null,
+    "offset": "-0.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Suisse Romande",
+        "discovery": 0,
+        "talkgroup": 2281,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9FMF"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9Y",
+    "city": "Sion",
+    "color_code": 3,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.52500",
+    "identity_id": 1649,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228127,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "Suisse Romande",
+        "discovery": 0,
+        "talkgroup": 2281,
+        "timeslot": 2
+      },
+      {
+        "description": "Valais / Wallis",
+        "discovery": 0,
+        "talkgroup": 2282,
+        "timeslot": 2
+      },
+      {
+        "description": "Alpes Valaisannes",
+        "discovery": 0,
+        "talkgroup": 22814,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9UQC"
+    ],
+    "brandmeister": {
+      "id": 228127,
+      "callsign": "HB9Y-6",
+      "linkname": "Motorola IP Site Connect",
+      "hardware": "M27QNR9JA7AN",
+      "firmware": "R02.40.20",
+      "tx": "439.5250",
+      "rx": "431.9250",
+      "colorcode": 3,
+      "status": 3,
+      "lastKnownMaster": 2282,
+      "lat": 46.32438,
+      "lng": 7.63039,
+      "city": "Leuk",
+      "pep": 99,
+      "agl": 6,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "callsign": {
+        "radioid": "HB9Y",
+        "brandmeister": "HB9Y-6"
+      },
+      "city": {
+        "radioid": "Sion",
+        "brandmeister": "Leuk"
+      }
+    }
+  },
+  {
+    "callsign": "HB9AS",
+    "city": "Leysin",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.42500",
+    "identity_id": 1650,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228128,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Vaud",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "Suisse Romande",
+        "discovery": 0,
+        "talkgroup": 2281,
+        "timeslot": 2
+      },
+      {
+        "description": "Alpes Vaudoises",
+        "discovery": 0,
+        "talkgroup": 22813,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9DBB",
+      "HB9VJS"
+    ],
+    "brandmeister": {
+      "id": 228128,
+      "callsign": "HB9AS-1",
+      "linkname": "Motorola IP Site Connect",
+      "hardware": "M27QNR9JA7AN",
+      "firmware": "R02.40.20",
+      "tx": "438.4250",
+      "rx": "430.8250",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2282,
+      "lat": 46.36032,
+      "lng": 7.00147,
+      "city": "La Berneuse VD",
+      "pep": 15,
+      "agl": 5,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "callsign": {
+        "radioid": "HB9AS",
+        "brandmeister": "HB9AS-1"
+      },
+      "city": {
+        "radioid": "Leysin",
+        "brandmeister": "La Berneuse VD"
+      }
+    }
+  },
+  {
+    "callsign": "HB9PE",
+    "city": "Pays-d Enhaut VD",
+    "color_code": 2,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.43750",
+    "identity_id": 1651,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228129,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Suisse Romande",
+        "discovery": 0,
+        "talkgroup": 2281,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9FMF"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9G",
+    "city": "JN36CE",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.32500",
+    "identity_id": 1652,
+    "ipsc_network": "None",
+    "last_master": null,
+    "locator": 228130,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9IBI"
+    ],
+    "brandmeister": {
+      "id": 228130,
+      "callsign": "HB9G",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20240210_PS4",
+      "tx": "438.2000",
+      "rx": "430.6000",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2282,
+      "lat": 46.1906,
+      "lng": 6.1191,
+      "city": "Geneva, JN36be",
+      "pep": 10,
+      "agl": 50,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "JN36CE",
+        "brandmeister": "Geneva, JN36be"
+      },
+      "frequency": {
+        "radioid": "439.32500",
+        "brandmeister": "438.2000"
+      }
+    }
+  },
+  {
+    "callsign": "HB9UCQ",
+    "city": "Le Paquier Montbarry ",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.37500",
+    "identity_id": 1653,
+    "ipsc_network": "BM ",
+    "last_master": null,
+    "locator": 228131,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Fribourg",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 228131,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9TUK"
+    ],
+    "brandmeister": {
+      "id": 228131,
+      "callsign": "HB9UCQ",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20240210_PS4",
+      "tx": "438.3750",
+      "rx": "430.7750",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2081,
+      "lat": 46.9169,
+      "lng": 7.112,
+      "city": "MoratMurten",
+      "pep": 1,
+      "agl": 0,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Le Paquier Montbarry ",
+        "brandmeister": "MoratMurten"
+      }
+    }
+  },
+  {
+    "callsign": "HB9BR",
+    "city": "Lutry",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "439.40000",
+    "identity_id": 1654,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228132,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Vaud",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 228112,
+        "timeslot": 1
+      },
+      {
+        "description": "Suisse Romande",
+        "discovery": 0,
+        "talkgroup": 2281,
+        "timeslot": 2
+      },
+      {
+        "description": "Alpes Vaudoises",
+        "discovery": 0,
+        "talkgroup": 22813,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9DBB",
+      "HB9VJS"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9FG",
+    "city": "Le Berra Sommet",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "439.00000",
+    "identity_id": 1655,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228201,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Fribourg",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 228201,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9TUK"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9LC",
+    "city": "La Chaux-de-Fonds",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.52500",
+    "identity_id": 1656,
+    "ipsc_network": "None",
+    "last_master": null,
+    "locator": 228202,
+    "manufacturer": null,
+    "offset": "7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9HLI"
+    ],
+    "brandmeister": {
+      "id": 228202,
+      "callsign": "HB9LC",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20240210_PS4",
+      "tx": "430.9250",
+      "rx": "438.5250",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2282,
+      "lat": 47.10628,
+      "lng": 6.82313,
+      "city": "La Chaux-de-Fonds",
+      "pep": 1,
+      "agl": 0,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {
+      "frequency": {
+        "radioid": "438.52500",
+        "brandmeister": "430.9250"
+      }
+    }
+  },
+  {
+    "callsign": "HB9BO",
+    "city": "Interlaken",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "439.56250",
+    "identity_id": 1657,
+    "ipsc_network": "SwissDMR",
+    "last_master": null,
+    "locator": 228300,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Bern",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9DUU"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9F",
+    "city": "Brienzer-Rothorn",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "439.50000",
+    "identity_id": 1658,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228301,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Bern",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "Schweiz Deutsch",
+        "discovery": 0,
+        "talkgroup": 2280,
+        "timeslot": 2
+      },
+      {
+        "description": "Bern / Solothurn",
+        "discovery": 0,
+        "talkgroup": 2283,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9DUU"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9F",
+    "city": "Schilth./Piz Gloria",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.21250",
+    "identity_id": 1659,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228302,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "Austria",
+        "discovery": 0,
+        "talkgroup": 232,
+        "timeslot": 1
+      },
+      {
+        "description": "German",
+        "discovery": 0,
+        "talkgroup": 910,
+        "timeslot": 1
+      },
+      {
+        "description": "DL, OE, HB9",
+        "discovery": 0,
+        "talkgroup": 920,
+        "timeslot": 1
+      },
+      {
+        "description": "Baden-Württemberg",
+        "discovery": 0,
+        "talkgroup": 2627,
+        "timeslot": 1
+      },
+      {
+        "description": "ATV Talk",
+        "discovery": 0,
+        "talkgroup": 9410,
+        "timeslot": 1
+      },
+      {
+        "description": "Schweiz Deutsch",
+        "discovery": 0,
+        "talkgroup": 2280,
+        "timeslot": 2
+      },
+      {
+        "description": "Bern / Solothurn",
+        "discovery": 0,
+        "talkgroup": 2283,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9DUU"
+    ],
+    "brandmeister": {
+      "id": 228302,
+      "callsign": "HB9F-2",
+      "linkname": "Motorola IP Site Connect",
+      "hardware": "R10QCGANQ1AN",
+      "firmware": "R20.24.01.03",
+      "tx": "438.2125",
+      "rx": "430.6125",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2282,
+      "lat": 46.557339999999996,
+      "lng": 7.8354099999999995,
+      "city": "Schilthorn BE",
+      "pep": 25,
+      "agl": 10,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "callsign": {
+        "radioid": "HB9F",
+        "brandmeister": "HB9F-2"
+      },
+      "city": {
+        "radioid": "Schilth./Piz Gloria",
+        "brandmeister": "Schilthorn BE"
+      }
+    }
+  },
+  {
+    "callsign": "HB9BO",
+    "city": "Brienzer-Rothorn",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "145.61250",
+    "identity_id": 1660,
+    "ipsc_network": "SwissDMR",
+    "last_master": null,
+    "locator": 228303,
+    "manufacturer": null,
+    "offset": "-0.600",
+    "state": "Bern",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9DUU"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9BO",
+    "city": "Interlaken",
+    "color_code": 2,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "145.68750",
+    "identity_id": 1661,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228304,
+    "manufacturer": null,
+    "offset": "-0.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9DUU"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9F",
+    "city": "Bern-City",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.58750",
+    "identity_id": 1662,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228305,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "ATV Talk",
+        "discovery": 0,
+        "talkgroup": 9410,
+        "timeslot": 1
+      },
+      {
+        "description": "Schweiz Deutsch",
+        "discovery": 0,
+        "talkgroup": 2280,
+        "timeslot": 2
+      },
+      {
+        "description": "Bern / Solothurn",
+        "discovery": 0,
+        "talkgroup": 2283,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9DUU"
+    ],
+    "brandmeister": {
+      "id": 228305,
+      "callsign": "HB9F-3 Bern-City",
+      "linkname": "Motorola IP Site Connect",
+      "hardware": "M27QNR9JA7AN",
+      "firmware": "R02.06.00.07",
+      "tx": "438.5875",
+      "rx": "430.9875",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2282,
+      "lat": 46.959,
+      "lng": 7.42766,
+      "city": "Bern-Lindenhof BE",
+      "pep": 25,
+      "agl": 30,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "callsign": {
+        "radioid": "HB9F",
+        "brandmeister": "HB9F-3 Bern-City"
+      },
+      "city": {
+        "radioid": "Bern-City",
+        "brandmeister": "Bern-Lindenhof BE"
+      }
+    }
+  },
+  {
+    "callsign": "HB9BG",
+    "city": "Belp (BE)",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.23750",
+    "identity_id": 1663,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 228306,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9DTZ"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9BG",
+    "city": "Falkenfluh (BE)",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.32500",
+    "identity_id": 1664,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 228307,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9DTZ"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9HRQ",
+    "city": "HB9HRQ",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "0.00000",
+    "identity_id": 1665,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228308,
+    "manufacturer": null,
+    "offset": "-0.00",
+    "state": "Zurich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9HRQ"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9F",
+    "city": "Test / Entwicklung",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.15000",
+    "identity_id": 1666,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228309,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9DUU"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9DC",
+    "city": "Muenster VS",
+    "color_code": 5,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.57500",
+    "identity_id": 1667,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228310,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Valais",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9DRX"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9F",
+    "city": "Bern-Wankdorf",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "145.68750",
+    "identity_id": 1668,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228311,
+    "manufacturer": null,
+    "offset": "-0.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "ATV Talk",
+        "discovery": 0,
+        "talkgroup": 9410,
+        "timeslot": 1
+      },
+      {
+        "description": "Schweiz Deutsch",
+        "discovery": 0,
+        "talkgroup": 2280,
+        "timeslot": 2
+      },
+      {
+        "description": "Bern / Solothurn",
+        "discovery": 0,
+        "talkgroup": 2283,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9DUU"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9BO",
+    "city": "Niesen",
+    "color_code": 2,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.41250",
+    "identity_id": 1669,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228312,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "Schweiz Deutsch",
+        "discovery": 0,
+        "talkgroup": 2280,
+        "timeslot": 2
+      },
+      {
+        "description": "Bern / Solothurn",
+        "discovery": 0,
+        "talkgroup": 2283,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9DUU"
+    ],
+    "brandmeister": {
+      "id": 228312,
+      "callsign": "HB9BO Niesen",
+      "linkname": "Hytera Multi-Site Connect",
+      "hardware": "RD985-00000000-001000-U1-0-F",
+      "firmware": "A8.00.09.001",
+      "tx": "439.4125",
+      "rx": "431.8125",
+      "colorcode": 2,
+      "status": 3,
+      "lastKnownMaster": 2282,
+      "lat": 46.64601,
+      "lng": 7.65275,
+      "city": "Niesen BE",
+      "pep": 25,
+      "agl": 10,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "callsign": {
+        "radioid": "HB9BO",
+        "brandmeister": "HB9BO Niesen"
+      },
+      "city": {
+        "radioid": "Niesen",
+        "brandmeister": "Niesen BE"
+      }
+    }
+  },
+  {
+    "callsign": "HB9Y",
+    "city": "Moosalp",
+    "color_code": 3,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.57500",
+    "identity_id": 1670,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228313,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "Schweiz Deutsch",
+        "discovery": 0,
+        "talkgroup": 2280,
+        "timeslot": 2
+      },
+      {
+        "description": "Valais / Wallis",
+        "discovery": 0,
+        "talkgroup": 2282,
+        "timeslot": 2
+      },
+      {
+        "description": "Alpes Valaisannes",
+        "discovery": 0,
+        "talkgroup": 22814,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9UQC"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9Y",
+    "city": "Bagnes",
+    "color_code": 3,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.45000",
+    "identity_id": 1671,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228314,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "Valle d’Aosta",
+        "discovery": 0,
+        "talkgroup": 22213,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 22826,
+        "timeslot": 1
+      },
+      {
+        "description": "Suisse Romande",
+        "discovery": 0,
+        "talkgroup": 2281,
+        "timeslot": 2
+      },
+      {
+        "description": "Valais / Wallis",
+        "discovery": 0,
+        "talkgroup": 2282,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9UQC"
+    ],
+    "brandmeister": {
+      "id": 228314,
+      "callsign": "HB9Y-5",
+      "linkname": "Motorola IP Site Connect",
+      "hardware": "M27QNR9JA7AN",
+      "firmware": "R02.40.20",
+      "tx": "439.4500",
+      "rx": "431.8500",
+      "colorcode": 3,
+      "status": 3,
+      "lastKnownMaster": 2282,
+      "lat": 46.08631,
+      "lng": 7.17027,
+      "city": "Vollèges VS",
+      "pep": 10,
+      "agl": 10,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "callsign": {
+        "radioid": "HB9Y",
+        "brandmeister": "HB9Y-5"
+      },
+      "city": {
+        "radioid": "Bagnes",
+        "brandmeister": "Vollèges VS"
+      }
+    }
+  },
+  {
+    "callsign": "HB9Y",
+    "city": "Zermatt",
+    "color_code": 3,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.50000",
+    "identity_id": 1672,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228315,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 22826,
+        "timeslot": 1
+      },
+      {
+        "description": "Schweiz Deutsch",
+        "discovery": 0,
+        "talkgroup": 2280,
+        "timeslot": 2
+      },
+      {
+        "description": "Valais / Wallis",
+        "discovery": 0,
+        "talkgroup": 2282,
+        "timeslot": 2
+      },
+      {
+        "description": "Alpes Valaisannes",
+        "discovery": 0,
+        "talkgroup": 22814,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 22826,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9UQC"
+    ],
+    "brandmeister": {
+      "id": 228315,
+      "callsign": "HB9Y-3",
+      "linkname": "Motorola IP Site Connect",
+      "hardware": "M27QNR9JA7AN",
+      "firmware": "R02.40.20",
+      "tx": "439.5000",
+      "rx": "431.9000",
+      "colorcode": 3,
+      "status": 3,
+      "lastKnownMaster": 2282,
+      "lat": 45.97146,
+      "lng": 7.72252,
+      "city": "Zermatt Trockener Steg",
+      "pep": 15,
+      "agl": 18,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "callsign": {
+        "radioid": "HB9Y",
+        "brandmeister": "HB9Y-3"
+      },
+      "city": {
+        "radioid": "Zermatt",
+        "brandmeister": "Zermatt Trockener Steg"
+      }
+    }
+  },
+  {
+    "callsign": "HB9Y",
+    "city": "Oberwald",
+    "color_code": 3,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.48750",
+    "identity_id": 1673,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228316,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "German",
+        "discovery": 0,
+        "talkgroup": 910,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 22826,
+        "timeslot": 1
+      },
+      {
+        "description": "Schweiz Deutsch",
+        "discovery": 0,
+        "talkgroup": 2280,
+        "timeslot": 2
+      },
+      {
+        "description": "Valais / Wallis",
+        "discovery": 0,
+        "talkgroup": 2282,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9UQC"
+    ],
+    "brandmeister": {
+      "id": 228316,
+      "callsign": "HB9Y-1",
+      "linkname": "Motorola IP Site Connect",
+      "hardware": "M27QNR9JA7AN",
+      "firmware": "R02.40.20",
+      "tx": "439.4875",
+      "rx": "431.8875",
+      "colorcode": 3,
+      "status": 3,
+      "lastKnownMaster": 2282,
+      "lat": 46.5354,
+      "lng": 8.3696,
+      "city": "Hungerberg",
+      "pep": 15,
+      "agl": 4,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "callsign": {
+        "radioid": "HB9Y",
+        "brandmeister": "HB9Y-1"
+      },
+      "city": {
+        "radioid": "Oberwald",
+        "brandmeister": "Hungerberg"
+      }
+    }
+  },
+  {
+    "callsign": "HB9BO",
+    "city": "Niesen",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.58750",
+    "identity_id": 1674,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228391,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9DUU"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9EAS",
+    "city": "Bruderholz",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.57500",
+    "identity_id": 1675,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228401,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Basel-Country",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "Schweiz Deutsch",
+        "discovery": 0,
+        "talkgroup": 2280,
+        "timeslot": 2
+      },
+      {
+        "description": "Basel",
+        "discovery": 0,
+        "talkgroup": 2284,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9TQJ"
+    ],
+    "brandmeister": {
+      "id": 228401,
+      "callsign": "HB9EAS Basel",
+      "linkname": "Motorola IP Site Connect",
+      "hardware": "M27QPR9JA7AN",
+      "firmware": "R02.09.00.13",
+      "tx": "438.5750",
+      "rx": "430.9750",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2282,
+      "lat": 47.52824,
+      "lng": 7.58152,
+      "city": "Binningen-Bruderholz BL",
+      "pep": 25,
+      "agl": 40,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "callsign": {
+        "radioid": "HB9EAS",
+        "brandmeister": "HB9EAS Basel"
+      },
+      "city": {
+        "radioid": "Bruderholz",
+        "brandmeister": "Binningen-Bruderholz BL"
+      }
+    }
+  },
+  {
+    "callsign": "HB9BA",
+    "city": "Weissenstein",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "Permanent talk groups:<br><br>Time Slot 1:<br>TG 228 Schweiz national<br><br>Time Slot 2:<br>TG 2280 Deutschschweiz<br>TG 2283 Bern / Solothurn, verlinkt mit Niesen, Brienzer Rothorn und Bern-City",
+    "frequency": "438.22500",
+    "identity_id": 1676,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228402,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Solothurn",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Schweiz national",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "Deutschschweiz",
+        "discovery": 0,
+        "talkgroup": 2280,
+        "timeslot": 2
+      },
+      {
+        "description": "Bern / Solothurn, verlinkt mit Niesen, Brienzer Rothorn und Bern-City",
+        "discovery": 0,
+        "talkgroup": 2283,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9FGU"
+    ],
+    "brandmeister": {
+      "id": 228402,
+      "callsign": "HB9BA",
+      "linkname": "Motorola IP Site Connect",
+      "hardware": "M27QPR9JA7AN",
+      "firmware": "R02.09.00.03",
+      "tx": "438.2250",
+      "rx": "430.6250",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2282,
+      "lat": 47.25243,
+      "lng": 7.51043,
+      "city": "Solothurn / Oberdorf / Weissenstein",
+      "pep": 15,
+      "agl": 13,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Weissenstein",
+        "brandmeister": "Solothurn / Oberdorf / Weissenstein"
+      }
+    }
+  },
+  {
+    "callsign": "HB9FX",
+    "city": "Oftringen",
+    "color_code": 2,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.45000",
+    "identity_id": 1677,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228403,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "Schweiz Deutsch",
+        "discovery": 0,
+        "talkgroup": 2280,
+        "timeslot": 2
+      },
+      {
+        "description": "Aargau / Zentralschweiz",
+        "discovery": 0,
+        "talkgroup": 2285,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9BHU"
+    ],
+    "brandmeister": {
+      "id": 228403,
+      "callsign": "HB9FX",
+      "linkname": "Hytera Multi-Site Connect",
+      "hardware": "RD985-00000000-001000-U1-0-F",
+      "firmware": "A9.02.02.000",
+      "tx": "438.4500",
+      "rx": "430.8500",
+      "colorcode": 2,
+      "status": 3,
+      "lastKnownMaster": 2282,
+      "lat": 47.3078,
+      "lng": 7.97522,
+      "city": "Zofingen-Hochwacht AG",
+      "pep": 25,
+      "agl": 50,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Oftringen",
+        "brandmeister": "Zofingen-Hochwacht AG"
+      }
+    }
+  },
+  {
+    "callsign": "HB9DM",
+    "city": "Liestal",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.43750",
+    "identity_id": 1678,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228404,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Basel-Country",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 22822,
+        "timeslot": 1
+      },
+      {
+        "description": "Schweiz Deutsch",
+        "discovery": 0,
+        "talkgroup": 2280,
+        "timeslot": 2
+      },
+      {
+        "description": "Bern / Solothurn",
+        "discovery": 0,
+        "talkgroup": 2283,
+        "timeslot": 2
+      },
+      {
+        "description": "Basel",
+        "discovery": 0,
+        "talkgroup": 2284,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9FEF"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9CSR",
+    "city": "Basel",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.55000",
+    "identity_id": 1679,
+    "ipsc_network": "Brandmeister",
+    "last_master": null,
+    "locator": 228405,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Basel-City",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "Schweiz Deutsch",
+        "discovery": 0,
+        "talkgroup": 2280,
+        "timeslot": 1
+      },
+      {
+        "description": "Basel",
+        "discovery": 0,
+        "talkgroup": 2284,
+        "timeslot": 1
+      },
+      {
+        "description": "Ticino",
+        "discovery": 0,
+        "talkgroup": 2286,
+        "timeslot": 1
+      },
+      {
+        "description": "Graubünden",
+        "discovery": 0,
+        "talkgroup": 2287,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 22292,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 22825,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9TVW"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9EAS",
+    "city": "Nenzlingen",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.35000",
+    "identity_id": 1680,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228406,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Basel-Country",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "Schweiz Deutsch",
+        "discovery": 0,
+        "talkgroup": 2280,
+        "timeslot": 2
+      },
+      {
+        "description": "Basel",
+        "discovery": 0,
+        "talkgroup": 2284,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9TQJ"
+    ],
+    "brandmeister": {
+      "id": 228406,
+      "callsign": "HB9EAS-2 Nenzlin",
+      "linkname": "Hytera Multi-Site Connect",
+      "hardware": "RD625-00000000-001000-U1-0-B",
+      "firmware": "A9.02.02.000",
+      "tx": "438.3500",
+      "rx": "430.7500",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2282,
+      "lat": 47.45609,
+      "lng": 7.56072,
+      "city": "Nenzlingen BL",
+      "pep": 25,
+      "agl": 20,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "callsign": {
+        "radioid": "HB9EAS",
+        "brandmeister": "HB9EAS-2 Nenzlin"
+      },
+      "city": {
+        "radioid": "Nenzlingen",
+        "brandmeister": "Nenzlingen BL"
+      }
+    }
+  },
+  {
+    "callsign": "HB9DR",
+    "city": "Zurich",
+    "color_code": 2,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.22500",
+    "identity_id": 1681,
+    "ipsc_network": "DMR+",
+    "last_master": null,
+    "locator": 228407,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Zurich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9SDB"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9NFB",
+    "city": "Reinach (BL)",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.37500",
+    "identity_id": 1682,
+    "ipsc_network": "None",
+    "last_master": null,
+    "locator": 228408,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9FWC"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9DM",
+    "city": "Langenbruck",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.38750",
+    "identity_id": 1683,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228409,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Basel-Country",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "Schweiz Deutsch",
+        "discovery": 0,
+        "talkgroup": 2280,
+        "timeslot": 2
+      },
+      {
+        "description": "Bern / Solothurn",
+        "discovery": 0,
+        "talkgroup": 2283,
+        "timeslot": 2
+      },
+      {
+        "description": "Basel",
+        "discovery": 0,
+        "talkgroup": 2284,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9FEF"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9CSR",
+    "city": "Laufen",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.31250",
+    "identity_id": 1684,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228410,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Basel-Country",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "Schweiz Deutsch",
+        "discovery": 0,
+        "talkgroup": 2280,
+        "timeslot": 1
+      },
+      {
+        "description": "Ticino",
+        "discovery": 0,
+        "talkgroup": 2286,
+        "timeslot": 1
+      },
+      {
+        "description": "Graubünden",
+        "discovery": 0,
+        "talkgroup": 2287,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 22822,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 22825,
+        "timeslot": 1
+      }
+    ],
+    "trustee": [
+      "HB9TVW"
+    ],
+    "brandmeister": {
+      "id": 228410,
+      "callsign": "HB9CSR-1",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "DMRGateway-20200421",
+      "tx": "438.3125",
+      "rx": "430.7125",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2282,
+      "lat": 47.1234,
+      "lng": 8.1234,
+      "city": "Laufen",
+      "pep": 25,
+      "agl": 0,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {
+      "callsign": {
+        "radioid": "HB9CSR",
+        "brandmeister": "HB9CSR-1"
+      }
+    }
+  },
+  {
+    "callsign": "HB9EAS",
+    "city": "Sunneberg",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.41250",
+    "identity_id": 1685,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228411,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Basel-Country",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "Schweiz Deutsch",
+        "discovery": 0,
+        "talkgroup": 2280,
+        "timeslot": 2
+      },
+      {
+        "description": "Basel",
+        "discovery": 0,
+        "talkgroup": 2284,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9TQJ"
+    ],
+    "brandmeister": {
+      "id": 228411,
+      "callsign": "HB9EAS-3 Sunnebg",
+      "linkname": "Hytera Multi-Site Connect",
+      "hardware": "RD625-00000000-001000-U1-0-B",
+      "firmware": "A9.02.02.000",
+      "tx": "438.4125",
+      "rx": "430.8125",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2282,
+      "lat": 47.53266,
+      "lng": 7.84644,
+      "city": "Maisprach BL / Möhlin AG",
+      "pep": 25,
+      "agl": 30,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "callsign": {
+        "radioid": "HB9EAS",
+        "brandmeister": "HB9EAS-3 Sunnebg"
+      },
+      "city": {
+        "radioid": "Sunneberg",
+        "brandmeister": "Maisprach BL / Möhlin AG"
+      }
+    }
+  },
+  {
+    "callsign": "HB9DM",
+    "city": "Eptingen TEST",
+    "color_code": 2,
+    "country": "Switzerland",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.38750",
+    "identity_id": 1686,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228412,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9FEF"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9EAS",
+    "city": "Binningen-Bruderholz",
+    "color_code": 2,
+    "country": "Switzerland",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "439.53750",
+    "identity_id": 1687,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228413,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Basel-Country",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9TQJ"
+    ],
+    "brandmeister": {
+      "id": 228413,
+      "callsign": "HB9EAS",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20240210_PS4",
+      "tx": "439.5375",
+      "rx": "431.9375",
+      "colorcode": 2,
+      "status": 3,
+      "lastKnownMaster": 2282,
+      "lat": 47.52817,
+      "lng": 7.5815,
+      "city": "Basel",
+      "pep": 25,
+      "agl": 40,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Binningen-Bruderholz",
+        "brandmeister": "Basel"
+      }
+    }
+  },
+  {
+    "callsign": "HB9DM",
+    "city": "Eptingen",
+    "color_code": 2,
+    "country": "Switzerland",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.32500",
+    "identity_id": 1688,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228414,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "Schweiz Deutsch",
+        "discovery": 0,
+        "talkgroup": 2280,
+        "timeslot": 2
+      },
+      {
+        "description": "Bern / Solothurn",
+        "discovery": 0,
+        "talkgroup": 2283,
+        "timeslot": 2
+      },
+      {
+        "description": "Basel",
+        "discovery": 0,
+        "talkgroup": 2284,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9FEF"
+    ],
+    "brandmeister": {
+      "id": 228414,
+      "callsign": "HB9DM-3 Eptingen",
+      "linkname": "Hytera Multi-Site Connect",
+      "hardware": "RD625-00000000-001000-U1-0-B",
+      "firmware": "A9.02.02.000",
+      "tx": "438.3250",
+      "rx": "430.7250",
+      "colorcode": 2,
+      "status": 3,
+      "lastKnownMaster": 2282,
+      "lat": 47.38185,
+      "lng": 7.84404,
+      "city": "Eptingen",
+      "pep": 10,
+      "agl": 16,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "callsign": {
+        "radioid": "HB9DM",
+        "brandmeister": "HB9DM-3 Eptingen"
+      }
+    }
+  },
+  {
+    "callsign": "HB9BC",
+    "city": "Laeufelfingen",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "145.75000",
+    "identity_id": 1689,
+    "ipsc_network": "None",
+    "last_master": null,
+    "locator": 228417,
+    "manufacturer": null,
+    "offset": "-0.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9GHC"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9DR",
+    "city": "Wohlen",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.20000",
+    "identity_id": 1690,
+    "ipsc_network": "DMR+",
+    "last_master": null,
+    "locator": 228501,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Aargau",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9SDB"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9DR",
+    "city": "PEGASUS",
+    "color_code": 2,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.22500",
+    "identity_id": 1691,
+    "ipsc_network": "DMR+",
+    "last_master": null,
+    "locator": 228502,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Aargau",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9SDB"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9DD",
+    "city": "Monte Generoso",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.48750",
+    "identity_id": 1692,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228601,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Ticino",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Lombardia",
+        "discovery": 0,
+        "talkgroup": 22221,
+        "timeslot": 1
+      },
+      {
+        "description": "Ticino",
+        "discovery": 0,
+        "talkgroup": 2286,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9ODP"
+    ],
+    "brandmeister": {
+      "id": 228601,
+      "callsign": "HB9DD-1",
+      "linkname": "Hytera Multi-Site Connect",
+      "hardware": "RD625-00000000-001000-U1-0-B",
+      "firmware": "A9.02.03.009",
+      "tx": "438.4375",
+      "rx": "430.8375",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2222,
+      "lat": 45.92675,
+      "lng": 9.01555,
+      "city": "MONTE GENEROSO VETTA",
+      "pep": 15,
+      "agl": 20,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "callsign": {
+        "radioid": "HB9DD",
+        "brandmeister": "HB9DD-1"
+      },
+      "city": {
+        "radioid": "Monte Generoso",
+        "brandmeister": "MONTE GENEROSO VETTA"
+      },
+      "frequency": {
+        "radioid": "438.48750",
+        "brandmeister": "438.4375"
+      }
+    }
+  },
+  {
+    "callsign": "HB9DD",
+    "city": "Mt Tamaro",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.46250",
+    "identity_id": 1693,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228602,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Ticino",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Lombardia",
+        "discovery": 0,
+        "talkgroup": 22221,
+        "timeslot": 1
+      },
+      {
+        "description": "Ticino",
+        "discovery": 0,
+        "talkgroup": 2286,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9ODP"
+    ],
+    "brandmeister": {
+      "id": 228602,
+      "callsign": "HB9DD-2 Tamaro",
+      "linkname": "Motorola IP Site Connect",
+      "hardware": "M27QPR9JA7AN",
+      "firmware": "R02.30.02",
+      "tx": "438.4625",
+      "rx": "430.8625",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2622,
+      "lat": 46.10751,
+      "lng": 8.8794,
+      "city": "",
+      "pep": 25,
+      "agl": 15,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "callsign": {
+        "radioid": "HB9DD",
+        "brandmeister": "HB9DD-2 Tamaro"
+      },
+      "city": {
+        "radioid": "Mt Tamaro",
+        "brandmeister": ""
+      }
+    }
+  },
+  {
+    "callsign": "HB9DD",
+    "city": "Airolo",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.48750",
+    "identity_id": 1694,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228603,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Ticino",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "Ticino",
+        "discovery": 0,
+        "talkgroup": 2286,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9ODP"
+    ],
+    "brandmeister": {
+      "id": 228603,
+      "callsign": "HB9DD-3 Airolo",
+      "linkname": "Motorola IP Site Connect",
+      "hardware": "M27QPR9JA7AN",
+      "firmware": "R02.06.00.07",
+      "tx": "438.4875",
+      "rx": "430.8875",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2622,
+      "lat": 46.54036,
+      "lng": 8.59719,
+      "city": "Finestra 4 - Stanga",
+      "pep": 25,
+      "agl": 12,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "callsign": {
+        "radioid": "HB9DD",
+        "brandmeister": "HB9DD-3 Airolo"
+      },
+      "city": {
+        "radioid": "Airolo",
+        "brandmeister": "Finestra 4 - Stanga"
+      }
+    }
+  },
+  {
+    "callsign": "HB9DD",
+    "city": "Biasca",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.43750",
+    "identity_id": 1695,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228604,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Ticino",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "Ticino",
+        "discovery": 0,
+        "talkgroup": 2286,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9ODP"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9DD",
+    "city": "Monte Generoso",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.43750",
+    "identity_id": 1696,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228605,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Ticino",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Lombardia",
+        "discovery": 0,
+        "talkgroup": 22221,
+        "timeslot": 1
+      },
+      {
+        "description": "Ticino",
+        "discovery": 0,
+        "talkgroup": 2286,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9ODP"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9CF",
+    "city": "Seelisberg UR",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "nicht mehr in Betrieb",
+    "frequency": "438.41250",
+    "identity_id": 1697,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228606,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Uri",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9HJJ"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9DD",
+    "city": "San Bernardino",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.51250",
+    "identity_id": 1698,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228607,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Ticino",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "Graubünden",
+        "discovery": 0,
+        "talkgroup": 2287,
+        "timeslot": 1
+      },
+      {
+        "description": "Ticino",
+        "discovery": 0,
+        "talkgroup": 2286,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 22861,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9ODP"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9DD",
+    "city": "Mendrisio",
+    "color_code": 2,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "145.63750",
+    "identity_id": 1699,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228609,
+    "manufacturer": null,
+    "offset": "-0.600",
+    "state": "Ticino",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Lombardia",
+        "discovery": 0,
+        "talkgroup": 22221,
+        "timeslot": 1
+      },
+      {
+        "description": "Ticino",
+        "discovery": 0,
+        "talkgroup": 2286,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9ODP"
+    ],
+    "brandmeister": {
+      "id": 228609,
+      "callsign": "HB9DD",
+      "linkname": "Motorola IP Site Connect",
+      "hardware": "M27JNR9JA7AN",
+      "firmware": "R02.30.02",
+      "tx": "145.6375",
+      "rx": "145.0375",
+      "colorcode": 2,
+      "status": 3,
+      "lastKnownMaster": 2222,
+      "lat": 45.87607,
+      "lng": 8.95625,
+      "city": "Mendrisio, JN45LV",
+      "pep": 7,
+      "agl": 3,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "HB9DD",
+    "city": "Locarno",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.51250",
+    "identity_id": 1700,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228610,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Ticino",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9ODP"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9RL",
+    "city": "Avegno (Cimetta)",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.77500",
+    "identity_id": 1701,
+    "ipsc_network": "None",
+    "last_master": null,
+    "locator": 228611,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9TUO"
+    ],
+    "brandmeister": {
+      "id": 228611,
+      "callsign": "HB9RL",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20250925_PS4",
+      "tx": "438.7750",
+      "rx": "431.1750",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2222,
+      "lat": 46.20087,
+      "lng": 8.78931,
+      "city": "Locarno, JN46JE",
+      "pep": 20,
+      "agl": 999,
+      "last_seen": "2026-08-23 04:41:01"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Avegno (Cimetta)",
+        "brandmeister": "Locarno, JN46JE"
+      }
+    }
+  },
+  {
+    "callsign": "HB9CF",
+    "city": "Andermatt UR",
+    "color_code": 3,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "2280<br>2285<br>228",
+    "frequency": "438.22500",
+    "identity_id": 1702,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228612,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Uri",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "Schweiz Deutsch",
+        "discovery": 0,
+        "talkgroup": 2280,
+        "timeslot": 2
+      },
+      {
+        "description": "Aargau / Zentralschweiz",
+        "discovery": 0,
+        "talkgroup": 2285,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9HJJ"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9LU",
+    "city": "Sonnenberg - Luzern",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.62500",
+    "identity_id": 1703,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228613,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 22827,
+        "timeslot": 1
+      },
+      {
+        "description": "Schweiz Deutsch",
+        "discovery": 0,
+        "talkgroup": 2280,
+        "timeslot": 2
+      },
+      {
+        "description": "Aargau / Zentralschweiz",
+        "discovery": 0,
+        "talkgroup": 2285,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 22859,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9TLX"
+    ],
+    "brandmeister": {
+      "id": 228613,
+      "callsign": "HB9LU Sonnenberg",
+      "linkname": "Hytera Multi-Site Connect",
+      "hardware": "RD625-00000000-001000-U1-0-B",
+      "firmware": "A8.05.07.004",
+      "tx": "438.6250",
+      "rx": "431.0250",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2282,
+      "lat": 47.04424,
+      "lng": 8.27349,
+      "city": "Kriens LU",
+      "pep": 25,
+      "agl": 15,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "callsign": {
+        "radioid": "HB9LU",
+        "brandmeister": "HB9LU Sonnenberg"
+      },
+      "city": {
+        "radioid": "Sonnenberg - Luzern",
+        "brandmeister": "Kriens LU"
+      }
+    }
+  },
+  {
+    "callsign": "HB9DS",
+    "city": "Pi-STAR-Hotspot",
+    "color_code": 15,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "433.45000",
+    "identity_id": 1704,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 228614,
+    "manufacturer": null,
+    "offset": "0.000",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9TRT"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9DS",
+    "city": "Grosswangen",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "433.42500",
+    "identity_id": 1705,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 228615,
+    "manufacturer": null,
+    "offset": "0.000",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9TRT"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9DS",
+    "city": "Pi-STAR-Hotspot",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "433.47500",
+    "identity_id": 1706,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 228616,
+    "manufacturer": null,
+    "offset": "0.000",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9TRT"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9DS",
+    "city": "Grosswangen / LU",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "433.47500",
+    "identity_id": 1707,
+    "ipsc_network": "None",
+    "last_master": null,
+    "locator": 228617,
+    "manufacturer": null,
+    "offset": "0.000",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9TRT"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9RL",
+    "city": "Avegno (Cimetta)",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.45000",
+    "identity_id": 1708,
+    "ipsc_network": "None",
+    "last_master": null,
+    "locator": 228618,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9TUO"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9DD",
+    "city": "Pizzo Castello",
+    "color_code": 2,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.43750",
+    "identity_id": 1709,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228619,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Ticino",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "Ticino",
+        "discovery": 0,
+        "talkgroup": 2286,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9ODP"
+    ],
+    "brandmeister": {
+      "id": 228619,
+      "callsign": "HB9DD-9 V.Maggia",
+      "linkname": "Hytera Multi-Site Connect",
+      "hardware": "RD625-00000000-001000-U1-0-B",
+      "firmware": "A9.02.01.004",
+      "tx": "438.4375",
+      "rx": "430.8375",
+      "colorcode": 2,
+      "status": 3,
+      "lastKnownMaster": 2622,
+      "lat": 46.3185,
+      "lng": 8.6373,
+      "city": "Pizzo Castello - Costa Piana",
+      "pep": 25,
+      "agl": 8,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "callsign": {
+        "radioid": "HB9DD",
+        "brandmeister": "HB9DD-9 V.Maggia"
+      },
+      "city": {
+        "radioid": "Pizzo Castello",
+        "brandmeister": "Pizzo Castello - Costa Piana"
+      }
+    }
+  },
+  {
+    "callsign": "HB9ZG",
+    "city": "Rigi-Scheidegg",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Master",
+    "details": "Locator: JN47GA26JP 1661 M. ü. M.<br><br>Funkhaus HB9ZG Rigi-Scheidegg SZ<br><br><br><br>Permanente Sprechgruppen:<br><br>TS 1 TG228 Schweiz national<br><br><br><br>TS 2 TG2280 Deutschschweiz für Anrufe<br><br>TS 2 TG2285 Zentralschweiz<br><br>TS 2 TG22859 Zug / Luzern",
+    "frequency": "439.53750",
+    "identity_id": 1710,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228620,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Zug",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Schweiz national",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "Deutschschweiz für Anrufe",
+        "discovery": 0,
+        "talkgroup": 2280,
+        "timeslot": 2
+      },
+      {
+        "description": "Zentralschweiz",
+        "discovery": 0,
+        "talkgroup": 2285,
+        "timeslot": 2
+      },
+      {
+        "description": "Zug / Luzern",
+        "discovery": 0,
+        "talkgroup": 22859,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9BMC"
+    ],
+    "brandmeister": {
+      "id": 228620,
+      "callsign": "HB9ZG",
+      "linkname": "Motorola IP Site Connect",
+      "hardware": "M27QNR9JA7AN",
+      "firmware": "R02.10.00.13",
+      "tx": "439.5375",
+      "rx": "431.9375",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2282,
+      "lat": 47.02749,
+      "lng": 8.51957,
+      "city": "Rigi-Scheidegg / SZ  1661 m",
+      "pep": 25,
+      "agl": 10,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "HB9GF",
+    "city": "Sursee",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.28750",
+    "identity_id": 1711,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228621,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Schweiz Deutsch",
+        "discovery": 0,
+        "talkgroup": 2280,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9EKV"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9DS",
+    "city": "Grosswangen",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.58750",
+    "identity_id": 1712,
+    "ipsc_network": "None",
+    "last_master": null,
+    "locator": 228622,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9TRT"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9H",
+    "city": "Ticino",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.97500",
+    "identity_id": 1713,
+    "ipsc_network": "None",
+    "last_master": null,
+    "locator": 228623,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9TUO"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9DS",
+    "city": "Grosswangen / LU",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "439.51250",
+    "identity_id": 1714,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 228693,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9TRT"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9DD",
+    "city": "Poschiavo ",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.48750",
+    "identity_id": 1715,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228701,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Grigioni Grisons",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9FPO"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9HAI",
+    "city": "Weissfluh GR",
+    "color_code": 7,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "439.47500",
+    "identity_id": 1716,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 228702,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Grigioni Grisons",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9DRX"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9DR",
+    "city": "Chur",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.26250",
+    "identity_id": 1717,
+    "ipsc_network": "DMR+",
+    "last_master": null,
+    "locator": 228703,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Grigioni Grisons",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9SDB"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9OK",
+    "city": "Piz Nair ",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "439.56250",
+    "identity_id": 1718,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228704,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Grigioni Grisons",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Schweiz Deutsch",
+        "discovery": 0,
+        "talkgroup": 2280,
+        "timeslot": 2
+      },
+      {
+        "description": "Graubünden",
+        "discovery": 0,
+        "talkgroup": 2287,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9FPO"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9GR",
+    "city": "Valens",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "439.42500",
+    "identity_id": 1719,
+    "ipsc_network": "BrandMeister",
+    "last_master": null,
+    "locator": 228705,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "St. Gallen",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9EZW"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9DR",
+    "city": "Spluegen / GR",
+    "color_code": 2,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.56250",
+    "identity_id": 1720,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228706,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Schweiz Deutsch",
+        "discovery": 0,
+        "talkgroup": 2280,
+        "timeslot": 2
+      },
+      {
+        "description": "Ticino",
+        "discovery": 0,
+        "talkgroup": 2286,
+        "timeslot": 2
+      },
+      {
+        "description": "Graubünden",
+        "discovery": 0,
+        "talkgroup": 2287,
+        "timeslot": 2
+      },
+      {
+        "description": "Poschiavo",
+        "discovery": 0,
+        "talkgroup": 22877,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB3YNL"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9OK",
+    "city": "Poschiavo",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.45000",
+    "identity_id": 1721,
+    "ipsc_network": "DMR+",
+    "last_master": null,
+    "locator": 228707,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Grigioni Grisons",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9SDB"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9OK",
+    "city": "Poschiavo",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "439.45000",
+    "identity_id": 1722,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228708,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Grigioni Grisons",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Brescia Network",
+        "discovery": 0,
+        "talkgroup": 22222,
+        "timeslot": 1
+      },
+      {
+        "description": "Graubünden",
+        "discovery": 0,
+        "talkgroup": 2287,
+        "timeslot": 2
+      },
+      {
+        "description": "Rete D2ALP",
+        "discovery": 0,
+        "talkgroup": 22215,
+        "timeslot": 2
+      },
+      {
+        "description": "Lombardia",
+        "discovery": 0,
+        "talkgroup": 22221,
+        "timeslot": 2
+      },
+      {
+        "description": "Poschiavo",
+        "discovery": 0,
+        "talkgroup": 22877,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9FPO"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9OK",
+    "city": "Poschiavo",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "145.62500",
+    "identity_id": 1723,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228709,
+    "manufacturer": null,
+    "offset": "-0.600",
+    "state": "Grigioni Grisons",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Brescia Network",
+        "discovery": 0,
+        "talkgroup": 22222,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 228112,
+        "timeslot": 1
+      },
+      {
+        "description": "Schweiz Deutsch",
+        "discovery": 0,
+        "talkgroup": 2280,
+        "timeslot": 2
+      },
+      {
+        "description": "Graubünden",
+        "discovery": 0,
+        "talkgroup": 2287,
+        "timeslot": 2
+      },
+      {
+        "description": "Rete D2ALP",
+        "discovery": 0,
+        "talkgroup": 22215,
+        "timeslot": 2
+      },
+      {
+        "description": "Poschiavo",
+        "discovery": 0,
+        "talkgroup": 22877,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 228112,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9FPO"
+    ],
+    "brandmeister": {
+      "id": 228709,
+      "callsign": "HB9OK-4",
+      "linkname": "Hytera Multi-Site Connect",
+      "hardware": "RD985-00000000-001000-V1-0-F",
+      "firmware": "A9.02.03.009",
+      "tx": "145.6250",
+      "rx": "145.0250",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2222,
+      "lat": 46.3148,
+      "lng": 10.05245,
+      "city": "7742 Poschiavo Capanna APE",
+      "pep": 10,
+      "agl": 8,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "callsign": {
+        "radioid": "HB9OK",
+        "brandmeister": "HB9OK-4"
+      },
+      "city": {
+        "radioid": "Poschiavo",
+        "brandmeister": "7742 Poschiavo Capanna APE"
+      }
+    }
+  },
+  {
+    "callsign": "HB9DC",
+    "city": "Hoch-Etzel",
+    "color_code": 5,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.31250",
+    "identity_id": 1724,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 228801,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Schwyz",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9DRX"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9DC",
+    "city": "Maennedorf ZH",
+    "color_code": 5,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.21250",
+    "identity_id": 1725,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228802,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Zurich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9DRX"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9DC",
+    "city": "Maennedorf ZH",
+    "color_code": 5,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.57500",
+    "identity_id": 1726,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 228803,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Zurich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9DRX"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9SP",
+    "city": "Zuerich City",
+    "color_code": 5,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "Allways active TG's:<br>TS1: 2, 20, 228, 22828, 9<br>TS2: 2280, 2288, 9",
+    "frequency": "439.00000",
+    "identity_id": 1727,
+    "ipsc_network": "DMR-plus / IPSC2",
+    "last_master": null,
+    "locator": 228804,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Zurich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9ZIC"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9DC",
+    "city": "Maennedorf ZH",
+    "color_code": 5,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "439.17500",
+    "identity_id": 1728,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 228806,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Zurich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9DRX"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9ZF",
+    "city": "Bachtel / ZH",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.10000",
+    "identity_id": 1729,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228807,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "Schweiz Deutsch",
+        "discovery": 0,
+        "talkgroup": 2280,
+        "timeslot": 2
+      },
+      {
+        "description": "Zürich",
+        "discovery": 0,
+        "talkgroup": 2288,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 2280111,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9MNP"
+    ],
+    "brandmeister": {
+      "id": 228807,
+      "callsign": "HB9ZF",
+      "linkname": "Motorola IP Site Connect",
+      "hardware": "M27QNR9JA7AN",
+      "firmware": "R02.10.00.13",
+      "tx": "439.1000",
+      "rx": "431.5000",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2282,
+      "lat": 47.28818,
+      "lng": 8.88142,
+      "city": "Hinwil ZH",
+      "pep": 15,
+      "agl": 42,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Bachtel / ZH",
+        "brandmeister": "Hinwil ZH"
+      }
+    }
+  },
+  {
+    "callsign": "HB9DC",
+    "city": "Maennedorf ZH",
+    "color_code": 5,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.57500",
+    "identity_id": 1730,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228808,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Zurich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9DRX"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9AK",
+    "city": "Hoernli",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.60000",
+    "identity_id": 1731,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228809,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Zurich",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "Schweiz Deutsch",
+        "discovery": 0,
+        "talkgroup": 2280,
+        "timeslot": 2
+      },
+      {
+        "description": "Zürich",
+        "discovery": 0,
+        "talkgroup": 2288,
+        "timeslot": 2
+      },
+      {
+        "description": "Ostschweiz",
+        "discovery": 0,
+        "talkgroup": 2289,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9AK"
+    ],
+    "brandmeister": {
+      "id": 228809,
+      "callsign": "HB9AK-1 Hörnli",
+      "linkname": "Hytera Multi-Site Connect",
+      "hardware": "RD985-00000000-001000-U1-0-F",
+      "firmware": "A8.01.03.001",
+      "tx": "438.6000",
+      "rx": "431.0000",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2282,
+      "lat": 47.37103,
+      "lng": 8.94157,
+      "city": "Hörnli (ZH)",
+      "pep": 15,
+      "agl": 15,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "callsign": {
+        "radioid": "HB9AK",
+        "brandmeister": "HB9AK-1 Hörnli"
+      },
+      "city": {
+        "radioid": "Hoernli",
+        "brandmeister": "Hörnli (ZH)"
+      }
+    }
+  },
+  {
+    "callsign": "HB9ZF",
+    "city": "Uetliberg / ZH",
+    "color_code": 2,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.26250",
+    "identity_id": 1732,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228811,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "Schweiz Deutsch",
+        "discovery": 0,
+        "talkgroup": 2280,
+        "timeslot": 2
+      },
+      {
+        "description": "Zürich",
+        "discovery": 0,
+        "talkgroup": 2288,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 2280111,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9MNP"
+    ],
+    "brandmeister": {
+      "id": 228811,
+      "callsign": "HB9ZF-1",
+      "linkname": "Motorola IP Site Connect",
+      "hardware": "M27QNR9JA7AN",
+      "firmware": "R02.10.00.13",
+      "tx": "438.2625",
+      "rx": "430.6625",
+      "colorcode": 2,
+      "status": 3,
+      "lastKnownMaster": 2282,
+      "lat": 47.35301,
+      "lng": 8.48963,
+      "city": "Uetliberg ZH",
+      "pep": 15,
+      "agl": 30,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "callsign": {
+        "radioid": "HB9ZF",
+        "brandmeister": "HB9ZF-1"
+      }
+    }
+  },
+  {
+    "callsign": "HB9SP",
+    "city": "Siblinger Randen",
+    "color_code": 5,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "Allways active TG's:<br>TS1: 2, 20, 228, 22828, 9<br>TS2: 2280, 2288, 2289, 9",
+    "frequency": "438.47500",
+    "identity_id": 1733,
+    "ipsc_network": "DMR-plus / IPSC2",
+    "last_master": null,
+    "locator": 228812,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Schaffhausen",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9ZIC"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9AK",
+    "city": "Kloten Kaserne",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "0.00000",
+    "identity_id": 1734,
+    "ipsc_network": "IPSC2+BM",
+    "last_master": null,
+    "locator": 228813,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "Zurich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9HRQ"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9TG",
+    "city": "Immenberg",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "439.43750",
+    "identity_id": 1735,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228814,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Thurgau",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "Schweiz Deutsch",
+        "discovery": 0,
+        "talkgroup": 2280,
+        "timeslot": 2
+      },
+      {
+        "description": "Ostschweiz",
+        "discovery": 0,
+        "talkgroup": 2289,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9EIY"
+    ],
+    "brandmeister": {
+      "id": 228814,
+      "callsign": "HB9TG-1",
+      "linkname": "Hytera Multi-Site Connect",
+      "hardware": "RD985-00000000-001000-U1-0-F",
+      "firmware": "A8.05.07.001",
+      "tx": "439.4375",
+      "rx": "431.8375",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2282,
+      "lat": 47.49419,
+      "lng": 9.19638,
+      "city": "Schweizersholz",
+      "pep": 25,
+      "agl": 8,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "callsign": {
+        "radioid": "HB9TG",
+        "brandmeister": "HB9TG-1"
+      },
+      "city": {
+        "radioid": "Immenberg",
+        "brandmeister": "Schweizersholz"
+      }
+    }
+  },
+  {
+    "callsign": "HB9DC",
+    "city": "Maennedorf ZH",
+    "color_code": 5,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.21250",
+    "identity_id": 1736,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228815,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Zurich",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "Francophonie",
+        "discovery": 0,
+        "talkgroup": 937,
+        "timeslot": 1
+      },
+      {
+        "description": "Vaud",
+        "discovery": 0,
+        "talkgroup": 22811,
+        "timeslot": 1
+      },
+      {
+        "description": "Genève",
+        "discovery": 0,
+        "talkgroup": 22812,
+        "timeslot": 1
+      },
+      {
+        "description": "Schweiz Deutsch",
+        "discovery": 0,
+        "talkgroup": 2280,
+        "timeslot": 2
+      },
+      {
+        "description": "Graubünden",
+        "discovery": 0,
+        "talkgroup": 2287,
+        "timeslot": 2
+      },
+      {
+        "description": "Zürich",
+        "discovery": 0,
+        "talkgroup": 2288,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9DRX"
+    ],
+    "brandmeister": {
+      "id": 228815,
+      "callsign": "HB9DC BM3",
+      "linkname": "Hytera Multi-Site Connect",
+      "hardware": "RD985-0000000S-000000-U1-0-C",
+      "firmware": "A9.02.02.000",
+      "tx": "438.2125",
+      "rx": "430.6125",
+      "colorcode": 5,
+      "status": 3,
+      "lastKnownMaster": 2081,
+      "lat": 47.26216,
+      "lng": 8.70175,
+      "city": "Maennedorf/ ZH",
+      "pep": 99,
+      "agl": 15,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "callsign": {
+        "radioid": "HB9DC",
+        "brandmeister": "HB9DC BM3"
+      }
+    }
+  },
+  {
+    "callsign": "HB9TG",
+    "city": "Sulgen",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "439.57500",
+    "identity_id": 1737,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228816,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Thurgau",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 22822,
+        "timeslot": 1
+      },
+      {
+        "description": "Schweiz Deutsch",
+        "discovery": 0,
+        "talkgroup": 2280,
+        "timeslot": 2
+      },
+      {
+        "description": "Ostschweiz",
+        "discovery": 0,
+        "talkgroup": 2289,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9EIY"
+    ],
+    "brandmeister": {
+      "id": 228816,
+      "callsign": "HB9TG-2",
+      "linkname": "Hytera Multi-Site Connect",
+      "hardware": "RD625-00000000-001000-U1-0-B",
+      "firmware": "A8.00.09.001",
+      "tx": "439.5750",
+      "rx": "431.9750",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2282,
+      "lat": 47.53346,
+      "lng": 9.18976,
+      "city": "Sulgen",
+      "pep": 15,
+      "agl": 12,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "callsign": {
+        "radioid": "HB9TG",
+        "brandmeister": "HB9TG-2"
+      }
+    }
+  },
+  {
+    "callsign": "HB9AK",
+    "city": "Kloten Kaserne",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "0.00000",
+    "identity_id": 1738,
+    "ipsc_network": "IPSC2+BM",
+    "last_master": null,
+    "locator": 228819,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "Zurich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9HRQ"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9SDB",
+    "city": "Portable-Hotspot",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": null,
+    "details": "",
+    "frequency": "433.72500",
+    "identity_id": 1739,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 228822,
+    "manufacturer": null,
+    "offset": "0.000",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9DR"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9DR",
+    "city": "Waedenswil",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.50000",
+    "identity_id": 1740,
+    "ipsc_network": "DMR+",
+    "last_master": null,
+    "locator": 228891,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Zurich",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9SDB"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9DR",
+    "city": "SankGallenWest",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.22500",
+    "identity_id": 1741,
+    "ipsc_network": "DMR+",
+    "last_master": null,
+    "locator": 228901,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "St. Gallen",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9SDB"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9JEZ",
+    "city": "Sankgallen",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "434.72500",
+    "identity_id": 1742,
+    "ipsc_network": "DMR+",
+    "last_master": null,
+    "locator": 228902,
+    "manufacturer": null,
+    "offset": "0.000",
+    "state": "St. Gallen",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9SDB"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9DR",
+    "city": "Gallen",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.21250",
+    "identity_id": 1743,
+    "ipsc_network": "DMR+",
+    "last_master": null,
+    "locator": 228903,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "St. Gallen",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9SDB"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "HB9SG",
+    "city": "Hoher Kasten",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.36250",
+    "identity_id": 1744,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 228904,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "St. Gallen",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Switzerland",
+        "discovery": 0,
+        "talkgroup": 228,
+        "timeslot": 1
+      },
+      {
+        "description": "Austria",
+        "discovery": 0,
+        "talkgroup": 232,
+        "timeslot": 1
+      },
+      {
+        "description": "DL, OE, HB9",
+        "discovery": 0,
+        "talkgroup": 920,
+        "timeslot": 1
+      },
+      {
+        "description": "Schweiz Deutsch",
+        "discovery": 0,
+        "talkgroup": 2280,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "HB9KOM"
+    ],
+    "brandmeister": {
+      "id": 228904,
+      "callsign": "HB9SG Hoher Kast",
+      "linkname": "KAIROS External Server",
+      "hardware": "KA-450",
+      "firmware": "1.6.9.0",
+      "tx": "438.3625",
+      "rx": "430.7625",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2282,
+      "lat": 47.28395,
+      "lng": 9.48536,
+      "city": "Brülisau AI",
+      "pep": 10,
+      "agl": 10,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "callsign": {
+        "radioid": "HB9SG",
+        "brandmeister": "HB9SG Hoher Kast"
+      },
+      "city": {
+        "radioid": "Hoher Kasten",
+        "brandmeister": "Brülisau AI"
+      }
+    }
+  },
+  {
+    "callsign": "HB9DR",
+    "city": "Rheineck",
+    "color_code": 1,
+    "country": "Switzerland",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.67500",
+    "identity_id": 1745,
+    "ipsc_network": "DMR+",
+    "last_master": null,
+    "locator": 228905,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "St. Gallen",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "HB9SDB"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  }
+]

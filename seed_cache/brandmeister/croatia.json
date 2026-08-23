@@ -1,0 +1,1537 @@
+[
+  {
+    "callsign": "9A0DSK",
+    "city": "Cepelis Petrinja",
+    "color_code": 1,
+    "country": "Croatia",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.25000",
+    "identity_id": 872,
+    "ipsc_network": "BrandMeister",
+    "last_master": null,
+    "locator": 219001,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Sisak-Moslavina",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Croatia",
+        "discovery": 0,
+        "talkgroup": 219,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 219112,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "9A6NVI"
+    ],
+    "brandmeister": {
+      "id": 219001,
+      "callsign": "9A0DSK",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20180223",
+      "tx": "438.2500",
+      "rx": "430.6500",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2302,
+      "lat": 45.3958,
+      "lng": 16.27091,
+      "city": "Cepelis",
+      "pep": 10,
+      "agl": 25,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Cepelis Petrinja",
+        "brandmeister": "Cepelis"
+      }
+    }
+  },
+  {
+    "callsign": "9A0DJP",
+    "city": "Japetic",
+    "color_code": 1,
+    "country": "Croatia",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "439.40000",
+    "identity_id": 873,
+    "ipsc_network": "BrandMeister",
+    "last_master": null,
+    "locator": 219002,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Karlovac",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Croatia",
+        "discovery": 0,
+        "talkgroup": 219,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 219112,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "9A6NVI"
+    ],
+    "brandmeister": {
+      "id": 219002,
+      "callsign": "9A0DJP",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM_Unknown",
+      "firmware": "20210921",
+      "tx": "438.4500",
+      "rx": "430.8500",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2302,
+      "lat": 45.74192,
+      "lng": 15.60537,
+      "city": "Japetic",
+      "pep": 15,
+      "agl": 10,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {
+      "frequency": {
+        "radioid": "439.40000",
+        "brandmeister": "438.4500"
+      }
+    }
+  },
+  {
+    "callsign": "9A0DNM",
+    "city": "Novi Marof",
+    "color_code": 1,
+    "country": "Croatia",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.41250",
+    "identity_id": 874,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 219003,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Croatia",
+        "discovery": 0,
+        "talkgroup": 219,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 219112,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 2190,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 2194,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 21966,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 21998,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 219003,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "9A6NVI"
+    ],
+    "brandmeister": {
+      "id": 219003,
+      "callsign": "9A0DNM",
+      "linkname": "Hytera Multi-Site Connect",
+      "hardware": "RD985-00000000-000000-U1-0-F",
+      "firmware": "A9.00.10.100.iM",
+      "tx": "438.4125",
+      "rx": "430.8125",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2302,
+      "lat": 46.18252,
+      "lng": 16.12671,
+      "city": "IVANŠĆICA (1061 m.n/m)",
+      "pep": 15,
+      "agl": 30,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Novi Marof",
+        "brandmeister": "IVANŠĆICA (1061 m.n/m)"
+      }
+    }
+  },
+  {
+    "callsign": "9A0UKS",
+    "city": "Pustike",
+    "color_code": 1,
+    "country": "Croatia",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.06250",
+    "identity_id": 875,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 219004,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "9A1BN"
+    ],
+    "brandmeister": {
+      "id": 219004,
+      "callsign": "9A0UKS",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20180223",
+      "tx": "439.0625",
+      "rx": "431.4625",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2302,
+      "lat": 45.38135,
+      "lng": 16.12088,
+      "city": "Hađer, Glina       S",
+      "pep": 10,
+      "agl": 25,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Pustike",
+        "brandmeister": "Hađer, Glina       S"
+      }
+    }
+  },
+  {
+    "callsign": "9A0DDJ",
+    "city": "Djakovo",
+    "color_code": 1,
+    "country": "Croatia",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.35000",
+    "identity_id": 876,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 219005,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Croatia",
+        "discovery": 0,
+        "talkgroup": 219,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 219005,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 219112,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "9A5DAT"
+    ],
+    "brandmeister": {
+      "id": 219005,
+      "callsign": "9A0DDJ",
+      "linkname": "Hytera Multi-Site Connect",
+      "hardware": "RD625-00000000-001000-U1-0-B",
+      "firmware": "A9.02.02.000",
+      "tx": "438.3500",
+      "rx": "430.7500",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2302,
+      "lat": 45.31953,
+      "lng": 18.4186,
+      "city": "Djakovo",
+      "pep": 15,
+      "agl": 69,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "9A0DTG",
+    "city": "Split",
+    "color_code": 1,
+    "country": "Croatia",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.20000",
+    "identity_id": 877,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 219006,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Split-Dalmatia",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Croatia",
+        "discovery": 0,
+        "talkgroup": 219,
+        "timeslot": 1
+      },
+      {
+        "description": "SOTA",
+        "discovery": 0,
+        "talkgroup": 973,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 2192,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 219006,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 219112,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "9A6PDM"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "9A0DKT",
+    "city": "Kutina Mramor brdo",
+    "color_code": 1,
+    "country": "Croatia",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.25000",
+    "identity_id": 878,
+    "ipsc_network": "None",
+    "last_master": null,
+    "locator": 219007,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "9A4AM"
+    ],
+    "brandmeister": {
+      "id": 219007,
+      "callsign": "9A0DKT",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20220523",
+      "tx": "439.2500",
+      "rx": "431.6500",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2302,
+      "lat": 45.5215,
+      "lng": 16.7296,
+      "city": "JN85IM, KUTINA",
+      "pep": 15,
+      "agl": 12,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Kutina Mramor brdo",
+        "brandmeister": "JN85IM, KUTINA"
+      }
+    }
+  },
+  {
+    "callsign": "9A0DOG",
+    "city": "Josipdol",
+    "color_code": 1,
+    "country": "Croatia",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.42500",
+    "identity_id": 879,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 219008,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Croatia",
+        "discovery": 0,
+        "talkgroup": 219,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 21966,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 219008,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 219193,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "9A3MAJ"
+    ],
+    "brandmeister": {
+      "id": 219008,
+      "callsign": "9A0DOG",
+      "linkname": "Hytera Multi-Site Connect",
+      "hardware": "RD985-00000000-001000-U1-0-F",
+      "firmware": "A9.00.10.100.iM",
+      "tx": "438.4250",
+      "rx": "430.8250",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2302,
+      "lat": 45.21077,
+      "lng": 15.29975,
+      "city": "JN75PF,  Josipdol",
+      "pep": 15,
+      "agl": 6,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "9A0DBJ",
+    "city": "Novoseljanska 9 Bj",
+    "color_code": 1,
+    "country": "Croatia",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.55000",
+    "identity_id": 880,
+    "ipsc_network": "None",
+    "last_master": null,
+    "locator": 219009,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "9A7BL"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "9A0DZG",
+    "city": "Zagreb - Sljeme",
+    "color_code": 1,
+    "country": "Croatia",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.57500",
+    "identity_id": 881,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 219010,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "9A2JY"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "9A0DZA",
+    "city": "Zagreb - Sljeme",
+    "color_code": 1,
+    "country": "Croatia",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.57500",
+    "identity_id": 882,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 219011,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Croatia",
+        "discovery": 0,
+        "talkgroup": 219,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 2191,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 2194,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 219011,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 219112,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "9A6A"
+    ],
+    "brandmeister": {
+      "id": 219011,
+      "callsign": "9A0DZA",
+      "linkname": "Hytera Multi-Site Connect",
+      "hardware": "RD985-00000000-001000-U1-0-F",
+      "firmware": "A9.00.10.100.iM",
+      "tx": "438.5750",
+      "rx": "430.9750",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2302,
+      "lat": 45.89947,
+      "lng": 15.9482,
+      "city": "Zagreb, Sljeme",
+      "pep": 15,
+      "agl": 50,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "9A0DHV",
+    "city": "Hvar",
+    "color_code": 1,
+    "country": "Croatia",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.35000",
+    "identity_id": 883,
+    "ipsc_network": "None",
+    "last_master": null,
+    "locator": 219012,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "9A6A"
+    ],
+    "brandmeister": {
+      "id": 219012,
+      "callsign": "9A0DHV",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM_Unknown",
+      "firmware": "20210921",
+      "tx": "438.3500",
+      "rx": "430.7500",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2302,
+      "lat": 43.16919,
+      "lng": 16.53253,
+      "city": "Hvar",
+      "pep": 10,
+      "agl": 8,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "9A0DDP",
+    "city": "Greda 328 Sela",
+    "color_code": 1,
+    "country": "Croatia",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.92500",
+    "identity_id": 884,
+    "ipsc_network": "None",
+    "last_master": null,
+    "locator": 219013,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "9A8PDA"
+    ],
+    "brandmeister": {
+      "id": 219013,
+      "callsign": "9A0DDP",
+      "linkname": "Motorola IP Site Connect",
+      "hardware": "M27QNR9JA7AN",
+      "firmware": "R02.40.01",
+      "tx": "438.9250",
+      "rx": "431.3250",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2622,
+      "lat": 45.5311,
+      "lng": 16.27177,
+      "city": "HR GREDA",
+      "pep": 1,
+      "agl": 0,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Greda 328 Sela",
+        "brandmeister": "HR GREDA"
+      }
+    }
+  },
+  {
+    "callsign": "9A0DKR",
+    "city": "Sv. Kriz Zacretje",
+    "color_code": 1,
+    "country": "Croatia",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.15000",
+    "identity_id": 885,
+    "ipsc_network": "None",
+    "last_master": null,
+    "locator": 219014,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "9A9HI"
+    ],
+    "brandmeister": {
+      "id": 219014,
+      "callsign": "9A0DKR",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20210101",
+      "tx": "439.1500",
+      "rx": "431.5500",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2302,
+      "lat": 46.06916,
+      "lng": 15.8775,
+      "city": "Sv. Kriz Zacretje",
+      "pep": 10,
+      "agl": 5,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "9A0DVR",
+    "city": "Lisina",
+    "color_code": 1,
+    "country": "Croatia",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.98750",
+    "identity_id": 886,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 219015,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Zagreb",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 2195,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 21998,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "9A7KXP"
+    ],
+    "brandmeister": {
+      "id": 219015,
+      "callsign": "9A0DVR",
+      "linkname": "Hytera Multi-Site Connect",
+      "hardware": "RD625-00000000-000000-U1-0-U",
+      "firmware": "A9.02.03.009",
+      "tx": "438.9875",
+      "rx": "431.3875",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2222,
+      "lat": 45.3814,
+      "lng": 15.0145,
+      "city": "Vrbovsko",
+      "pep": 15,
+      "agl": 10,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Lisina",
+        "brandmeister": "Vrbovsko"
+      }
+    }
+  },
+  {
+    "callsign": "9A0DDL",
+    "city": "Dalj",
+    "color_code": 1,
+    "country": "Croatia",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.20000",
+    "identity_id": 887,
+    "ipsc_network": "None",
+    "last_master": null,
+    "locator": 219016,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "9A2M"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "9A0URV",
+    "city": "ROVINJ",
+    "color_code": 1,
+    "country": "Croatia",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.77500",
+    "identity_id": 888,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 219017,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Istria",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Croatia",
+        "discovery": 0,
+        "talkgroup": 219,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 2195,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 2196,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 21998,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 219017,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 219112,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 2191121,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 2191125,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "9A7BBD"
+    ],
+    "brandmeister": {
+      "id": 219017,
+      "callsign": "9A0URV",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20240210_PS4",
+      "tx": "438.7750",
+      "rx": "431.1750",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2222,
+      "lat": 45.068,
+      "lng": 13.64,
+      "city": "Rovinj,JN65TB",
+      "pep": 15,
+      "agl": 10,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "9A0DVI",
+    "city": "Vinkovci",
+    "color_code": 1,
+    "country": "Croatia",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.72500",
+    "identity_id": 889,
+    "ipsc_network": "None",
+    "last_master": null,
+    "locator": 219018,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "9A5ADR"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "9A0DVK",
+    "city": "Vinkovci",
+    "color_code": 1,
+    "country": "Croatia",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.12500",
+    "identity_id": 890,
+    "ipsc_network": "None",
+    "last_master": null,
+    "locator": 219019,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "9A6ICN"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "9A0DRI",
+    "city": "Ucka",
+    "color_code": 1,
+    "country": "Croatia",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.20000",
+    "identity_id": 891,
+    "ipsc_network": "DMR-plus",
+    "last_master": null,
+    "locator": 219020,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "9A2JY"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "9A0DNG",
+    "city": "Psunj",
+    "color_code": 1,
+    "country": "Croatia",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.80000",
+    "identity_id": 892,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 219021,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Croatia",
+        "discovery": 0,
+        "talkgroup": 219,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 2193,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 219021,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 219112,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "9A5R"
+    ],
+    "brandmeister": {
+      "id": 219021,
+      "callsign": "9A0DNG",
+      "linkname": "Motorola IP Site Connect",
+      "hardware": "M27QPR9JA7AN",
+      "firmware": "R02.08.00.07",
+      "tx": "438.8000",
+      "rx": "431.2000",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2302,
+      "lat": 45.38578,
+      "lng": 17.33236,
+      "city": "Psunj, JN85PJ",
+      "pep": 15,
+      "agl": 70,
+      "last_seen": "2026-08-23 12:40:15"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "9A0DSL",
+    "city": "Slatina",
+    "color_code": 1,
+    "country": "Croatia",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.42500",
+    "identity_id": 893,
+    "ipsc_network": "None",
+    "last_master": null,
+    "locator": 219022,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "9A7DI"
+    ],
+    "brandmeister": {
+      "id": 219022,
+      "callsign": "9A0DSL",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20190131",
+      "tx": "438.4250",
+      "rx": "430.8250",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2302,
+      "lat": 45.69188,
+      "lng": 17.68897,
+      "city": "SLATINA",
+      "pep": 0,
+      "agl": 12,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "9A0DOZ",
+    "city": "Ozalj",
+    "color_code": 1,
+    "country": "Croatia",
+    "coverage": "Peer",
+    "details": "",
+    "frequency": "438.36250",
+    "identity_id": 894,
+    "ipsc_network": "DMR-MARC",
+    "last_master": null,
+    "locator": 219023,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "Karlovac",
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "9A1CEU"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "9A0DRJ",
+    "city": "Omisalj",
+    "color_code": 1,
+    "country": "Croatia",
+    "coverage": "Master",
+    "details": "Croatia Digital Group<br>Motorola GM360X2-Multimode repetitor 9A0DRJ<br><br>C4FM>Soba HR 9A C4FM---------Mijenjanje soba omoguceno po Wires X metodi-vracanje u HR sobu za 10 minuta ukoliko nema aktivnosti<br>D-STAR >Your CQCQCQ, RPT1-9A0DRJ B / RPT2-9A0DRJ G Grupa HR D218 --------Mijenjanje grupa omoguceno po Dtmf metodi-vracanje u HR grupu za 10 minuta ukoliko nema aktivnosti<br>DMR > Slot 1 -----219 Dinamicki----- / Slot 2<br>Nakon razgovora u bilo kojem modu repetitor drži 10 sekundi korišteni mod.",
+    "frequency": "438.98750",
+    "identity_id": 895,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 219024,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Primorje-Gorski Kotar",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 21998,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "9A3EJJ"
+    ],
+    "brandmeister": {
+      "id": 219024,
+      "callsign": "9A0DRJ",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20240210_PS4",
+      "tx": "438.9875",
+      "rx": "431.3875",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2222,
+      "lat": 45.21523,
+      "lng": 14.55991,
+      "city": "Omisalj",
+      "pep": 15,
+      "agl": 20,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "9A0DKL",
+    "city": "Kalnik",
+    "color_code": 1,
+    "country": "Croatia",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.70000",
+    "identity_id": 896,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 219025,
+    "manufacturer": null,
+    "offset": "-7.6",
+    "state": "Varaždin",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Croatia",
+        "discovery": 0,
+        "talkgroup": 219,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 219112,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 2194,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 21966,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 21998,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "9A6NVI"
+    ],
+    "brandmeister": {
+      "id": 219025,
+      "callsign": "9A0DKL",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20260726_WPSD",
+      "tx": "438.7000",
+      "rx": "431.1000",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2302,
+      "lat": 46.1312,
+      "lng": 16.4556,
+      "city": "Kalnik",
+      "pep": 10,
+      "agl": 40,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {}
+  },
+  {
+    "callsign": "9A0DVZ",
+    "city": "Varaždin",
+    "color_code": 1,
+    "country": "Croatia",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "439.10000",
+    "identity_id": 898,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 219027,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Varaždin",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Croatia",
+        "discovery": 0,
+        "talkgroup": 219,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 219112,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 2190,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 2194,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 219027,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "9A6NVI"
+    ],
+    "brandmeister": {
+      "id": 219027,
+      "callsign": "9A0DVZ",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20201215",
+      "tx": "439.1000",
+      "rx": "431.5000",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2302,
+      "lat": 46.34342,
+      "lng": 16.31576,
+      "city": "Varazdin",
+      "pep": 15,
+      "agl": 35,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Varaždin",
+        "brandmeister": "Varazdin"
+      }
+    }
+  },
+  {
+    "callsign": "9A0DRR",
+    "city": "Rijeka",
+    "color_code": 8,
+    "country": "Croatia",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.43750",
+    "identity_id": 900,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 219029,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Primorje-Gorski Kotar",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 2195,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "9A7KXP"
+    ],
+    "brandmeister": {
+      "id": 219029,
+      "callsign": "9A0DRR",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20240210_PS4",
+      "tx": "438.4375",
+      "rx": "430.8375",
+      "colorcode": 8,
+      "status": 3,
+      "lastKnownMaster": 2222,
+      "lat": 44.82757,
+      "lng": 14.99258,
+      "city": "Velebitska Pljeivica",
+      "pep": 4,
+      "agl": 999,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Rijeka",
+        "brandmeister": "Velebitska Pljeivica"
+      }
+    }
+  },
+  {
+    "callsign": "9A0DOS",
+    "city": "Kapovac na Papuku",
+    "color_code": 1,
+    "country": "Croatia",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.27500",
+    "identity_id": 901,
+    "ipsc_network": "BrandMeister",
+    "last_master": null,
+    "locator": 219030,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "9A2JY"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "9A0DZD",
+    "city": "Zadar - Celavac",
+    "color_code": 1,
+    "country": "Croatia",
+    "coverage": null,
+    "details": "",
+    "frequency": "439.27500",
+    "identity_id": 904,
+    "ipsc_network": "BrandMeister",
+    "last_master": null,
+    "locator": 219040,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Croatia",
+        "discovery": 0,
+        "talkgroup": 219,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 2192,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 219005,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 219040,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 219112,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "9A2JY"
+    ],
+    "brandmeister": {
+      "id": 219040,
+      "callsign": "9A0DZD",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20190131",
+      "tx": "438.2750",
+      "rx": "430.6750",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2302,
+      "lat": 44.06919,
+      "lng": 15.16431,
+      "city": "Ugljan",
+      "pep": 15,
+      "agl": 60,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {
+      "city": {
+        "radioid": "Zadar - Celavac",
+        "brandmeister": "Ugljan"
+      },
+      "frequency": {
+        "radioid": "439.27500",
+        "brandmeister": "438.2750"
+      }
+    }
+  },
+  {
+    "callsign": "9A0LKA",
+    "city": "Karlovac",
+    "color_code": 1,
+    "country": "Croatia",
+    "coverage": null,
+    "details": "",
+    "frequency": "438.41250",
+    "identity_id": 905,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 219047,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "9A3PG"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "9A0DST",
+    "city": "Brac - Vidova Gora",
+    "color_code": 1,
+    "country": "Croatia",
+    "coverage": null,
+    "details": "",
+    "frequency": "433.45000",
+    "identity_id": 906,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 219050,
+    "manufacturer": null,
+    "offset": "-0.100",
+    "state": null,
+    "status": "on-air",
+    "talkgroups": [],
+    "trustee": [
+      "9A2JY"
+    ],
+    "brandmeister": null,
+    "brandmeister_differences": null
+  },
+  {
+    "callsign": "9A0DDS",
+    "city": "Dugo Selo",
+    "color_code": 1,
+    "country": "Croatia",
+    "coverage": "Master",
+    "details": "",
+    "frequency": "438.46250",
+    "identity_id": 908,
+    "ipsc_network": "BM",
+    "last_master": null,
+    "locator": 219999,
+    "manufacturer": null,
+    "offset": "-7.600",
+    "state": "Zagreb",
+    "status": "on-air",
+    "talkgroups": [
+      {
+        "description": "Croatia",
+        "discovery": 0,
+        "talkgroup": 219,
+        "timeslot": 1
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 21966,
+        "timeslot": 2
+      },
+      {
+        "description": "",
+        "discovery": 0,
+        "talkgroup": 219999,
+        "timeslot": 2
+      }
+    ],
+    "trustee": [
+      "9A7KXP"
+    ],
+    "brandmeister": {
+      "id": 219999,
+      "callsign": "9A0DDS",
+      "linkname": "MMDVM Host",
+      "hardware": "MMDVM",
+      "firmware": "20240210_PS4",
+      "tx": "438.4625",
+      "rx": "430.8625",
+      "colorcode": 1,
+      "status": 3,
+      "lastKnownMaster": 2222,
+      "lat": 45.8535,
+      "lng": 16.28,
+      "city": "Dugo Selo",
+      "pep": 15,
+      "agl": 50,
+      "last_seen": "2026-08-23 12:40:12"
+    },
+    "brandmeister_differences": {}
+  }
+]
