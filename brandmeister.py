@@ -135,6 +135,28 @@ class Brandmeister:
             int(talkgroup_id): ascii_safe_name(name, talkgroup_id) for talkgroup_id, name in raw.items()
         }
 
+    def get_static_talkgroups(self, device_id: int) -> list[tuple[int, int]]:
+        """Return [(talkgroup_id, slot), ...] for `device_id`'s own statically-subscribed
+        talkgroups (https://api.brandmeister.network/v2/device/<id>/talkgroup) - live, not
+        cached, since this is only ever looked up for a handful of geo-zone repeaters per
+        run rather than the whole country list get_country() enriches. An empty list means
+        the device genuinely has none configured, not necessarily an error."""
+        request = urllib.request.Request(
+            f"{DEVICE_API_URL}/{device_id}/talkgroup", headers={"User-Agent": self.config.user_agent()}
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=self.config.request_timeout) as response:
+                raw = json.loads(response.read().decode("utf-8"))
+        except (urllib.error.URLError, urllib.error.HTTPError) as exc:
+            raise BrandmeisterError(f"Failed to fetch static talkgroups for device {device_id}: {exc}") from exc
+        except json.JSONDecodeError as exc:
+            raise BrandmeisterError(f"Invalid JSON for device {device_id}'s static talkgroups: {exc}") from exc
+        return [
+            (int(entry["talkgroup"]), int(entry["slot"]))
+            for entry in raw
+            if "talkgroup" in entry and "slot" in entry
+        ]
+
     def _download_talkgroups(self) -> dict[str, str]:
         request = urllib.request.Request(TALKGROUP_API_URL, headers={"User-Agent": self.config.user_agent()})
         try:

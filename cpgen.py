@@ -27,7 +27,7 @@ import ov_frequenzen
 import radioid
 import repeaters
 from brandmeister import ascii_safe_name
-from codeplug import CodeplugError
+from codeplug import GEO_ZONE_NAME_MARKER, CodeplugError
 
 # Maps Codeplug.manufacturer to the builder class that generates it.
 BUILDERS = {"Anytone": anytone.Anytone, "OpenGD77": opengd77.OpenGD77}
@@ -158,6 +158,41 @@ def _resolve_default_talkgroup(
         print(f"[{label}] unknown talkgroup ID {talkgroup_id} for 'default_talkgroup', ignoring.", file=sys.stderr)
         return None
     return talkgroup_id, f"{talkgroup_id}/{name}"
+
+
+def _collect_geo_zone_static_talkgroups(
+    zones: list, brandmeister_client: "brandmeister.Brandmeister", label: str
+) -> set[int]:
+    """Every geo-zone repeater's own statically-subscribed talkgroups (Brandmeister.
+    get_static_talkgroups(), reading https://api.brandmeister.network/v2/device/<id>/
+    talkgroup) - only geo-zones (codeplug.zones entries named with GEO_ZONE_NAME_MARKER,
+    e.g. "+BT-Gardasee DL"), not the auto-generated country/prefix zones, since those cover
+    a whole country's worth of repeaters rather than the specific ones a geo-zone was set
+    up around. A repeater with no live BrandMeister device (Repeater.sources["brandmeister"]
+    is None - not every repeater in a geo-zone is BrandMeister-networked) is silently
+    skipped; a device the API lookup fails for is skipped with a warning, not fatal - one
+    broken lookup shouldn't drop every other geo-zone's static talkgroups."""
+    device_ids: set[int] = set()
+    for zone in zones:
+        if not zone.name.startswith(GEO_ZONE_NAME_MARKER):
+            continue
+        for channel in zone.channels:
+            device_id = channel.repeater.sources.get("brandmeister")
+            if device_id is not None:
+                device_ids.add(int(device_id))
+
+    talkgroup_ids: set[int] = set()
+    for device_id in sorted(device_ids):
+        try:
+            talkgroup_ids.update(
+                talkgroup_id for talkgroup_id, _slot in brandmeister_client.get_static_talkgroups(device_id)
+            )
+        except brandmeister.BrandmeisterError as exc:
+            print(
+                f"[{label}] could not read static talkgroups for BrandMeister device {device_id}: {exc}",
+                file=sys.stderr,
+            )
+    return talkgroup_ids
 
 
 def _resolve_geo_zones(geo_zones: list, geoapi_world_client: "geoapi_world.GeoApiWorld", label: str) -> list:
@@ -329,18 +364,6 @@ def main(output_dir: Path | None = None) -> int:
         radioid_client = radioid.Radioid(radioid_config)
         codeplug.available_dmr_ids = radioid_client.get_dmr_ids(codeplug.callsign)
         codeplug.resolved_contacts = _resolve_contacts(codeplug.contacts, radioid_client, label)
-        # 8 ("Regional"/Cluster) and 9 ("Local") are DMR-MARC/BrandMeister-wide standard
-        # talkgroups nearly every repeater carries statically - always pinned, on top of
-        # whatever "talkgroups:" itself configures, not just when one happens to be listed
-        # there. (BrandMeister has no structured API for a repeater's own static-talkgroup
-        # list - it only ever appears as free-text in each repeater's own description, in
-        # no consistent format - so this is a fixed pin rather than something read per
-        # repeater.)
-        pinned_talkgroups = list(codeplug.talkgroups) + [8, 9]
-        codeplug.resolved_talkgroups = _resolve_talkgroups(pinned_talkgroups, talkgroup_catalog, label)
-        codeplug.resolved_default_talkgroup = _resolve_default_talkgroup(
-            codeplug.default_talkgroup, pinned_talkgroups, talkgroup_catalog, label
-        )
 
         def _try_generate() -> bool:
             combined = [repeater for _, country_reps in country_repeaters for repeater in country_reps]
@@ -378,6 +401,19 @@ def main(output_dir: Path | None = None) -> int:
                 f"[{label}] countries out (didn't fit {model.name}'s {model.max_channels}-channel "
                 f"limit): {', '.join(dropped_countries)}"
             )
+
+        # 8 ("Regional"/Cluster) and 9 ("Local") are DMR-MARC/BrandMeister-wide standard
+        # talkgroups nearly every repeater carries statically - always pinned, on top of
+        # whatever "talkgroups:" itself configures, plus every geo-zone repeater's own
+        # actual static talkgroups (read live from BrandMeister - see
+        # _collect_geo_zone_static_talkgroups()). Only possible now, after generate_zones()
+        # has populated codeplug.zones with the final geo-zone membership.
+        static_talkgroups = _collect_geo_zone_static_talkgroups(codeplug.zones, brandmeister_client, label)
+        pinned_talkgroups = list(codeplug.talkgroups) + [8, 9] + sorted(static_talkgroups)
+        codeplug.resolved_talkgroups = _resolve_talkgroups(pinned_talkgroups, talkgroup_catalog, label)
+        codeplug.resolved_default_talkgroup = _resolve_default_talkgroup(
+            codeplug.default_talkgroup, pinned_talkgroups, talkgroup_catalog, label
+        )
 
         codeplug = builder_cls(backend_config).build_codeplug(codeplug)
 

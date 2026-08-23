@@ -562,6 +562,11 @@ class GeoZoneDialog(QDialog):
         self.radius_spin.setSuffix(" km")
         self.points_editor = StringListEditor(add_label='Ort ("Stadt, Land") oder "lat, lon"')
         self.scan_list_check = QCheckBox("Scanliste erzeugen (AnyTone ScanList.CSV)")
+        self.scan_list_check.setToolTip(
+            "Scanlisten dürfen sich nicht überlappen: landet ein Relais in zwei "
+            "scanlisten-aktivierten Zonen, wird es aus der größeren der beiden entfernt "
+            "(nur aus der Scanliste - die Zonenmitgliedschaft selbst bleibt unverändert)."
+        )
         self.roaming_zone_check = QCheckBox("Roaming-Zone erzeugen (AnyTone RoamingZone.CSV)")
 
         form = QFormLayout()
