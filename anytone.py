@@ -465,7 +465,11 @@ def _deduplicate_scan_list_overlaps(zones: list[GeneratedZone]) -> list[list[Gen
     whichever of those zones has the fewest members overall (a tie keeps the first zone
     encountered, in `zones`' own order) and dropped from every other - only for this
     ScanList.CSV output, never touching the zones' own DMRZone.CSV membership (zone.channels
-    itself is left untouched)."""
+    itself is left untouched). Every actual removal is reported, grouped by (zone lost
+    from, zone kept in) pair rather than one warning per channel - a large zone can easily
+    overlap dozens or hundreds of channels from many small ones at once, and per-channel
+    warnings would just bury the useful information (which smaller list a given zone's
+    channels ended up in) in noise."""
     original_sizes = {id(zone): len(zone.channels) for zone in zones}
     owner_zone_id: dict[int, int] = {}
     for zone in zones:
@@ -473,6 +477,24 @@ def _deduplicate_scan_list_overlaps(zones: list[GeneratedZone]) -> list[list[Gen
             current_owner = owner_zone_id.get(id(channel))
             if current_owner is None or original_sizes[id(zone)] < original_sizes[current_owner]:
                 owner_zone_id[id(channel)] = id(zone)
+
+    zones_by_id = {id(zone): zone for zone in zones}
+    removed_counts: dict[tuple[int, int], int] = {}
+    for zone in zones:
+        for channel in zone.channels:
+            owner_id = owner_zone_id[id(channel)]
+            if owner_id != id(zone):
+                pair = (id(zone), owner_id)
+                removed_counts[pair] = removed_counts.get(pair, 0) + 1
+    for (removed_from_id, kept_in_id), count in removed_counts.items():
+        removed_from = zones_by_id[removed_from_id]
+        kept_in = zones_by_id[kept_in_id]
+        warnings.warn(
+            f"Scan list {removed_from.name!r}: {count} channel(s) also matched the smaller "
+            f"scan list {kept_in.name!r} ({original_sizes[kept_in_id]} channels vs. this "
+            f"one's {original_sizes[removed_from_id]}) and are kept only there, removed from "
+            f"{removed_from.name!r}."
+        )
 
     return [[channel for channel in zone.channels if owner_zone_id[id(channel)] == id(zone)] for zone in zones]
 
