@@ -2432,6 +2432,16 @@ class ZonesEditor(QWidget):
         self.max_channels_per_zone = OptionalInt(1, 100000)
         self.min_channels_to_split = OptionalInt(0, 100000)
 
+        self.generate_country_zones_check = QCheckBox("Alphabetische Länder-/Präfix-Zonen generieren")
+        self.generate_country_zones_check.setChecked(True)
+        self.generate_country_zones_check.setToolTip(
+            "Aus: die automatischen Länder-/Rufzeichenpräfix-Zonen (\"#\"-Zonen) werden "
+            "nicht erzeugt - nur die anderen Zonen (Geo-Zonen, Hotspot-Zonen, lizenzfreie "
+            "Zonen, ...) bleiben bestehen. Ein Relais, das dabei in keiner anderen Zone "
+            "landet, wird dann gar nicht erst als Kanal erzeugt - kein verschwendeter "
+            "Kanalspeicher für nirgends sichtbare Kanäle."
+        )
+
         self.marine_check = QCheckBox("Marine (VHF)")
         self.pmr_check = QCheckBox("PMR446")
         self.freenet_check = QCheckBox("Freenet")
@@ -2457,6 +2467,7 @@ class ZonesEditor(QWidget):
 
         split_box = QGroupBox("Aufteilung der Zonen")
         split_form = QFormLayout(split_box)
+        split_form.addRow(self.generate_country_zones_check)
         split_form.addRow("Zonen zusätzlich aufteilen nach:", self.split_zones_by_combo)
         split_form.addRow("Max. Kanäle je Zone:", self.max_channels_per_zone)
         split_form.addRow("Min. Kanäle, ab denen aufgeteilt wird:", self.min_channels_to_split)
@@ -2496,6 +2507,8 @@ class ZonesEditor(QWidget):
             result["networks"] = self.networks_editor.values()
         if self.split_zones_by_combo.currentText() != "(keine)":
             result["split_zones_by"] = self.split_zones_by_combo.currentText()
+        if not self.generate_country_zones_check.isChecked():
+            result["generate_country_zones"] = False
         if self.max_channels_per_zone.value() is not None:
             result["max_channels_per_zone"] = self.max_channels_per_zone.value()
         if self.min_channels_to_split.value() is not None:
@@ -2521,6 +2534,7 @@ class ZonesEditor(QWidget):
         self.networks_editor.set_values(data.get("networks") or [])
         split_by = data.get("split_zones_by")
         self.split_zones_by_combo.setCurrentText(split_by if split_by in ("mode", "network") else "(keine)")
+        self.generate_country_zones_check.setChecked(bool(data.get("generate_country_zones", True)))
         self.max_channels_per_zone.set_value(data.get("max_channels_per_zone"))
         self.min_channels_to_split.set_value(data.get("min_channels_to_split"))
         self.marine_check.setChecked(bool(data.get("marine", False)))

@@ -105,6 +105,12 @@ opengd77: {}
 #              OpenGD77Model.bands) is always excluded, whether or not "bands:" is set.
 #   modes:     only include these modes, e.g. ["FM", "DMR"]
 #   networks:  only include repeaters linked to these networks, e.g. ["BrandMeister"]
+#   generate_country_zones: true (default) - false skips the automatic country/prefix
+#     zones entirely, keeping only geo_zones/hotspot_zones/marine/pmr/freenet/lpd (and the
+#     always-present CALL/APRS zone). A repeater channel that would only ever have ended up
+#     in a country/prefix zone - not ALSO covered by a geo_zones entry, the one case a
+#     channel can belong to both at once - is then dropped from the codeplug entirely
+#     instead of being generated as a channel no zone references at all.
 #   split_zones_by: null (default), "mode" or "network" - split each country's zones
 #     further before packing them to the device's max_channels_per_zone
 #   max_channels_per_zone: caps how big an auto-generated country/prefix zone gets. Can

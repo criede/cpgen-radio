@@ -316,6 +316,7 @@ class Codeplug:
         freenet: bool = False,
         lpd: bool = False,
         ov_channels: list[ov_frequenzen.OvChannelSpec] | None = None,
+        generate_country_zones: bool = True,
     ) -> "Codeplug":
         """Filter `repeaters`, build one channel per (repeater, mode) pair named per this
         codeplug's manufacturer, group them into zones, and store the result on
@@ -371,6 +372,14 @@ class Codeplug:
         amateur-radio frequencies, so subject to model.bands like ov_channels, and never
         part of any country/prefix zone. The two calling channels are additionally added to
         every geo_zones entry, regardless of what matched geographically.
+
+        `generate_country_zones` (default True): False skips the automatic country/prefix
+        zones entirely - only geo_zones/hotspot_zones/license-free/CALL-APRS zones are still
+        built. A repeater channel that would only ever have ended up in a country/prefix
+        zone (i.e. it isn't ALSO covered by a geo_zones entry - the one case where a channel
+        can belong to both a geo-zone and a country zone at once) is then dropped from the
+        codeplug entirely instead of being generated as a channel no zone references at all -
+        see the "generate_country_zones" branch below, right after geo_zone_list is built.
         """
         name_builder = _channel_name_builder(self.manufacturer)
         if name_builder is None:
@@ -419,10 +428,19 @@ class Codeplug:
             for channel in channels
             if not channel.repeater.is_hotspot and id(channel) not in excluded_from_country_zones
         ]
-        country_zone_list = _build_zones(
-            country_channels, split_zones_by, model, max_channels_per_zone, min_channels_to_split or 0
-        )
-        country_zone_list.sort(key=lambda z: z.name)
+        if generate_country_zones:
+            country_zone_list = _build_zones(
+                country_channels, split_zones_by, model, max_channels_per_zone, min_channels_to_split or 0
+            )
+            country_zone_list.sort(key=lambda z: z.name)
+        else:
+            country_zone_list = []
+            # A country_channels entry not ALSO picked up by a geo-zone would otherwise end
+            # up in self.channels (counted against model.max_channels) while appearing in
+            # zero zones - drop it instead, since nothing on the radio could ever reach it.
+            geo_zone_channel_ids = {id(channel) for zone in geo_zone_list for channel in zone.channels}
+            orphaned_ids = {id(channel) for channel in country_channels} - geo_zone_channel_ids
+            channels = [channel for channel in channels if id(channel) not in orphaned_ids]
         # Geo-zones, then hotspot zones, then license-free listen zones, then the CALL/APRS
         # zone, then the auto-generated country/prefix zones - each group alphabetical
         # within itself.
