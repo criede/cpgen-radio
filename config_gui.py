@@ -146,6 +146,28 @@ def _resolve_dialog_points(raw_points: list[str]) -> list[tuple[float, float]]:
 ZONE_COLORS = ["#1e6fff", "#e3342f", "#38a169", "#d69e2e", "#805ad5", "#dd6b20", "#319795", "#d53f8c"]
 
 
+def _repeater_channel_label(repeater: Any) -> str:
+    """A representative channel-name-style label for `repeater` on the map, e.g.
+    "DB0BT-70DMR" or "DB0BT-70BRANDMEI" - the same "<callsign>-<band digits><network-or-
+    mode>" format anytone.channel_name() builds, but without a specific device model's own
+    character-set/length truncation, since the map has no model context here and this is
+    only ever a visual label, not a real Channel.CSV row. A repeater can produce several
+    real channels (one per mode/network); this picks the first (sorted) mode - the same
+    one codeplug._build_channels() would generate first - and, if the repeater belongs to
+    a network for that mode, that network's name instead of the bare mode, matching real
+    channel naming's own priority, so one label per repeater rather than one per channel."""
+    import codeplug as codeplug_module
+    import repeaters as repeaters_module
+
+    modes = sorted(repeater.modes)
+    if not modes:
+        return repeater.callsign or "?"
+    mode = modes[0]
+    network = next((n for n in sorted(repeater.networks) if repeaters_module.NETWORK_MODES.get(n) == mode), None)
+    label = network if network else mode
+    return f"{repeater.callsign or 'REPEATER'}-{codeplug_module.band_digits(repeater.band)}{label}"
+
+
 def _render_zone_points_as_strings(raw_points: list[Any]) -> list[str]:
     """Normalize one geo_zones entry's own "points" list (as GeoZonesEditor.values()/
     GeoZoneDialog.to_dict() store it - each entry already a [lat, lon] pair or a
@@ -165,6 +187,7 @@ def _build_map_html(
     zones: list[dict[str, Any]],
     provider_name: str,
     repeater_markers: list[tuple[str, float, float]] | None = None,
+    show_repeater_labels: bool = True,
 ) -> str:
     """A self-contained Leaflet.js HTML page showing each of `zones` (dicts with "points"
     [(lat, lon), ...], "mode" and "radius_km") as filled circle markers, a real geographic
@@ -173,9 +196,10 @@ def _build_map_html(
     _xy_to_latlon() - the same hull computation, not a reimplementation) as a dashed
     outline - each zone in its own color (ZONE_COLORS, cycled) so overlapping zones stay
     distinguishable when several are shown at once. `repeater_markers`
-    ([(callsign, lat, lon), ...], already filtered to whichever zones the caller cares
-    about - this function does no zone matching itself) are drawn as small dots with a
-    permanent callsign label; labels use a greedy candidate-offset placement (tried in JS,
+    ([(label, lat, lon), ...] - label is a channel-name-style string, see
+    _repeater_channel_label(), not the bare callsign; already filtered to whichever zones
+    the caller cares about - this function does no zone matching itself) are drawn as
+    small dots with a permanent label; labels use a greedy candidate-offset placement (tried in JS,
     once Leaflet has real pixel positions to check against) that picks the first of a few
     preset offsets whose estimated bounding box doesn't overlap an already-placed label,
     connecting a thin leader line back to the marker whenever the label had to be moved
@@ -316,7 +340,7 @@ def _build_map_html(
   if (bounds.length > 0) {{
     map.fitBounds(bounds, {{padding: [30, 30]}});
   }}
-  if (repeaterEntries.length > 0) {{
+  if (repeaterEntries.length > 0 && {json.dumps(show_repeater_labels)}) {{
     map.whenReady(function() {{ setTimeout(function() {{ placeRepeaterLabels(repeaterEntries); }}, 0); }});
   }}
 </script>
@@ -922,6 +946,7 @@ class GeoZoneDialog(QDialog):
         layout.addWidget(splitter)
         self.resize(1400, 800)
         self._refresh_map()
+        self._maybe_load_repeaters()
 
     def _build_map_panel(self) -> QWidget:
         """The right-hand side of the dialog: a tile-provider picker, a manual refresh
@@ -954,10 +979,28 @@ class GeoZoneDialog(QDialog):
             self.load_repeaters_btn.setToolTip(
                 "Lädt live alle Relais der konfigurierten Länder (kann - je nach Cache - "
                 "einige Sekunden dauern) und zeigt die, die innerhalb dieser Zone liegen, "
-                "mit Rufzeichen an."
+                "mit Kanalnamen an."
             )
             self.load_repeaters_btn.clicked.connect(self._load_repeaters)
             top.addWidget(self.load_repeaters_btn)
+            self.show_repeaters_check = QCheckBox("Relais anzeigen")
+            self.show_repeaters_check.setChecked(True)
+            self.show_repeaters_check.setToolTip(
+                "Blendet bereits geladene Relais auf der Karte aus/ein, ohne sie erneut zu laden."
+            )
+            self.show_repeaters_check.toggled.connect(self._refresh_map)
+            top.addWidget(self.show_repeaters_check)
+            self.show_repeater_labels_check = QCheckBox("Kanalnamen anzeigen")
+            self.show_repeater_labels_check.setChecked(True)
+            self.show_repeater_labels_check.setToolTip(
+                "Blendet nur die Kanalnamen-Beschriftung der Relais-Punkte aus/ein - die "
+                "Punkte selbst bleiben sichtbar, praktisch bei sehr vielen Relais."
+            )
+            self.show_repeater_labels_check.toggled.connect(self._refresh_map)
+            top.addWidget(self.show_repeater_labels_check)
+        else:
+            self.show_repeaters_check = None
+            self.show_repeater_labels_check = None
         top.addStretch(1)
         layout.addLayout(top)
 
@@ -987,8 +1030,22 @@ class GeoZoneDialog(QDialog):
     def _refresh_map(self) -> None:
         if self.map_view is None:
             return
-        html = _build_map_html([self._current_zone_payload()], self.map_provider_combo.currentText(), self._matched_repeaters)
+        show_repeaters = self.show_repeaters_check is None or self.show_repeaters_check.isChecked()
+        show_labels = self.show_repeater_labels_check is None or self.show_repeater_labels_check.isChecked()
+        repeaters = self._matched_repeaters if show_repeaters else []
+        html = _build_map_html(
+            [self._current_zone_payload()], self.map_provider_combo.currentText(), repeaters, show_labels
+        )
         self.map_view.setHtml(html, baseUrl=QUrl("https://cpgen.local/"))
+
+    def _maybe_load_repeaters(self) -> None:
+        """Auto-triggers the repeater lookup as soon as this dialog opens (add or edit),
+        rather than making the user click "Relais laden und anzeigen" first. Silent no-op
+        if there's no countries_provider (button doesn't exist then either) or no
+        countries configured yet - the "please pick a country first" notice only makes
+        sense as a response to an explicit click, not as a popup greeting an empty dialog."""
+        if self._countries_provider is not None and self._countries_provider():
+            self._load_repeaters()
 
     def _load_repeaters(self) -> None:
         countries = self._countries_provider() if self._countries_provider else []
@@ -1015,7 +1072,7 @@ class GeoZoneDialog(QDialog):
             spec = GeoZoneSpec(name="", mode=zone["mode"], radius_km=zone["radius_km"], points=zone["points"])
             for repeater in codeplug_module._repeaters_in_geo_zone(all_repeaters, spec):
                 if repeater.latitude is not None and repeater.longitude is not None:
-                    matched.append((repeater.callsign, repeater.latitude, repeater.longitude))
+                    matched.append((_repeater_channel_label(repeater), repeater.latitude, repeater.longitude))
         self._matched_repeaters = matched
         self.load_repeaters_btn.setEnabled(True)
         self.load_repeaters_btn.setText(f"🛰️ Relais laden und anzeigen ({len(matched)} gefunden)")
@@ -1091,7 +1148,7 @@ class GeoZonesEditor(QWidget):
         map_btn.setToolTip(
             "Öffnet alle Geo-Zonen dieses Blocks auf einer Karte (in einem eigenen "
             "Fenster) - Punkte, Radien, abgedeckte Fläche, und optional live geladene "
-            "Relais mit Rufzeichen."
+            "Relais mit Kanalnamen."
         )
         map_btn.clicked.connect(self.show_map_window)
         map_row = QHBoxLayout()
@@ -1184,7 +1241,7 @@ class GeoZonesMapWindow(QDialog):
     """A separate, non-modal, resizable window showing every geo-zone `zones_provider()`
     currently returns at once on one map (points, per-point radius circles, coverage hull,
     each zone in its own color) plus, once "Relais laden und anzeigen" is clicked, every
-    matching repeater with a decluttered callsign label. Opened from the "Karte aller
+    matching repeater with a decluttered channel-name label. Opened from the "Karte aller
     Geo-Zonen" button at the top of GeoZonesEditor and from the main window's Tools menu -
     a separate window rather than embedding it inline, so it can stay open (and be resized
     or maximized independently) while the zones list underneath keeps being edited."""
@@ -1218,10 +1275,28 @@ class GeoZonesMapWindow(QDialog):
             self.load_repeaters_btn.setToolTip(
                 "Lädt live alle Relais der konfigurierten Länder (kann - je nach Cache - "
                 "einige Sekunden dauern) und zeigt die, die innerhalb irgendeiner der "
-                "Zonen liegen, mit Rufzeichen an."
+                "Zonen liegen, mit Kanalnamen an."
             )
             self.load_repeaters_btn.clicked.connect(self._load_repeaters)
             top.addWidget(self.load_repeaters_btn)
+            self.show_repeaters_check = QCheckBox("Relais anzeigen")
+            self.show_repeaters_check.setChecked(True)
+            self.show_repeaters_check.setToolTip(
+                "Blendet bereits geladene Relais auf der Karte aus/ein, ohne sie erneut zu laden."
+            )
+            self.show_repeaters_check.toggled.connect(self._render_map)
+            top.addWidget(self.show_repeaters_check)
+            self.show_repeater_labels_check = QCheckBox("Kanalnamen anzeigen")
+            self.show_repeater_labels_check.setChecked(True)
+            self.show_repeater_labels_check.setToolTip(
+                "Blendet nur die Kanalnamen-Beschriftung der Relais-Punkte aus/ein - die "
+                "Punkte selbst bleiben sichtbar, praktisch bei sehr vielen Relais."
+            )
+            self.show_repeater_labels_check.toggled.connect(self._render_map)
+            top.addWidget(self.show_repeater_labels_check)
+        else:
+            self.show_repeaters_check = None
+            self.show_repeater_labels_check = None
         top.addStretch(1)
         layout.addLayout(top)
 
@@ -1262,7 +1337,10 @@ class GeoZonesMapWindow(QDialog):
     def _render_map(self) -> None:
         if self.map_view is None:
             return
-        html = _build_map_html(self._current_zones, self.provider_combo.currentText(), self._matched_repeaters)
+        show_repeaters = self.show_repeaters_check is None or self.show_repeaters_check.isChecked()
+        show_labels = self.show_repeater_labels_check is None or self.show_repeater_labels_check.isChecked()
+        repeaters = self._matched_repeaters if show_repeaters else []
+        html = _build_map_html(self._current_zones, self.provider_combo.currentText(), repeaters, show_labels)
         self.map_view.setHtml(html, baseUrl=QUrl("https://cpgen.local/"))
 
     def _load_repeaters(self) -> None:
@@ -1297,7 +1375,7 @@ class GeoZonesMapWindow(QDialog):
                 if key in seen:
                     continue
                 seen.add(key)
-                matched.append((repeater.callsign, repeater.latitude, repeater.longitude))
+                matched.append((_repeater_channel_label(repeater), repeater.latitude, repeater.longitude))
         self._matched_repeaters = matched
         self.load_repeaters_btn.setEnabled(True)
         self.load_repeaters_btn.setText(f"🛰️ Relais laden und anzeigen ({len(matched)} gefunden)")
