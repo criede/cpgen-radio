@@ -442,7 +442,7 @@ def save_yaml(path: Path, data: dict[str, Any]) -> None:
 # first time the file gets saved back out (collect() only ever reconstructs these keys).
 KNOWN_TOP_LEVEL_KEYS = {
     "callsign", "contact_email", "cache_dir", "max_cache_age_days", "request_timeout",
-    "repeaterbook", "radioid", "geoapi_world", "anytone", "opengd77", "zones",
+    "repeaterbook", "repeatermap", "radioid", "geoapi_world", "anytone", "opengd77", "zones",
     "contacts", "talkgroups", "default_talkgroup", "codeplugs",
 }
 
@@ -881,7 +881,7 @@ class TalkgroupsEditor(QWidget):
 class RepeaterFetchWorker(QThread):
     """Fetches every repeater for `countries` (repeaters.build_country_repeaters() - the
     exact same source cpgen.py's own generator reads) on a background thread, since a cold
-    cache means several live BrandMeister/RepeaterBook lookups that would otherwise freeze
+    cache means several live BrandMeister/RepeaterBook/repeatermap.de lookups that would otherwise freeze
     the GUI. Shared by GeoZoneDialog (a single zone's own map) and GeoZonesMapWindow (every
     configured geo-zone at once) - both only need the raw repeater list, then do their own
     (fast, local) codeplug._repeaters_in_geo_zone() filtering once this returns."""
@@ -901,10 +901,13 @@ class RepeaterFetchWorker(QThread):
             cpgen_config = config_module.CpgenConfig.load()
             brandmeister_config = cpgen_config.brandmeister_config()
             repeaterbook_config = cpgen_config.repeaterbook_config()
+            repeatermap_config = cpgen_config.repeatermap_config()
             all_repeaters = []
             for country in self.countries:
                 all_repeaters.extend(
-                    repeaters_module.build_country_repeaters(country, brandmeister_config, repeaterbook_config)
+                    repeaters_module.build_country_repeaters(
+                        country, brandmeister_config, repeaterbook_config, repeatermap_config
+                    )
                 )
             self.fetched.emit(all_repeaters)
         except Exception as exc:  # noqa: BLE001 - surfaced to the user, not swallowed
@@ -1884,7 +1887,7 @@ class GeoZoneShapesWorker(QThread):
 
 class CodeplugChannelsWorker(QThread):
     """Runs cpgen.build_codeplug_channels() on a background thread for one already-resolved
-    (cpgen_config, model, codeplug) triple (live BrandMeister/RepeaterBook/geocoding calls,
+    (cpgen_config, model, codeplug) triple (live BrandMeister/RepeaterBook/repeatermap.de/geocoding calls,
     same as a real generation run), then emits the resulting channels as (channel name,
     lat, lon) tuples - shared by the codeplug editor's own live "what would actually
     generate" preview and the generated-codeplug viewer's map tab, so both agree exactly
@@ -1914,7 +1917,8 @@ class CodeplugChannelsWorker(QThread):
             ov_channels = cpgen_module._load_ov_channels(geoapi_world_client, "ovfrequenzen")
             total_repeaters = cpgen_module.build_codeplug_channels(
                 self.codeplug, self.model, self.cpgen_config.repeaterbook_config(),
-                self.cpgen_config.brandmeister_config(), geoapi_world_client, ov_channels, self.label,
+                self.cpgen_config.brandmeister_config(), self.cpgen_config.repeatermap_config(),
+                geoapi_world_client, ov_channels, self.label,
             )
             if total_repeaters is None:
                 self.failed.emit(f"[{self.label}] Kanal-Generierung fehlgeschlagen (siehe Konsole/Terminal-Log).")
@@ -2430,6 +2434,7 @@ class GeneralTab(QWidget):
 
         self.repeaterbook_token_edit = QLineEdit()
         self.repeaterbook_user_agent_edit = QLineEdit()
+        self.repeatermap_token_edit = QLineEdit()
         self.radioid_token_edit = QLineEdit()
         self.geoapi_world_key_edit = QLineEdit()
 
@@ -2442,6 +2447,12 @@ class GeneralTab(QWidget):
         form.addRow(QLabel("<b>repeaterbook.com</b>"))
         form.addRow("App-Token:", self.repeaterbook_token_edit)
         form.addRow("User-Agent (optional):", self.repeaterbook_user_agent_edit)
+        form.addRow(QLabel("<b>repeatermap.de</b> (parallel zu repeaterbook.com, nur Deutschland)"))
+        self.repeatermap_token_edit.setToolTip(
+            "Token auf Anfrage über das Kontaktformular auf repeatermap.de - keine "
+            "Selbstregistrierung. Ohne Token wird diese Quelle einfach übersprungen."
+        )
+        form.addRow("API-Token (optional):", self.repeatermap_token_edit)
         form.addRow(QLabel("<b>radioid.net</b>"))
         form.addRow("API-Token (optional):", self.radioid_token_edit)
         form.addRow(QLabel("<b>geoapi.world</b> (Ortsnamen in geo_zones/OV-Frequenzen)"))
@@ -2467,6 +2478,8 @@ class GeneralTab(QWidget):
             repeaterbook["user_agent"] = self.repeaterbook_user_agent_edit.text().strip()
         if repeaterbook:
             result["repeaterbook"] = repeaterbook
+        if self.repeatermap_token_edit.text().strip():
+            result["repeatermap"] = {"api_token": self.repeatermap_token_edit.text().strip()}
         if self.radioid_token_edit.text().strip():
             result["radioid"] = {"api_token": self.radioid_token_edit.text().strip()}
         if self.geoapi_world_key_edit.text().strip():
@@ -2482,6 +2495,8 @@ class GeneralTab(QWidget):
         repeaterbook = data.get("repeaterbook") or {}
         self.repeaterbook_token_edit.setText(str(repeaterbook.get("api_token", "")))
         self.repeaterbook_user_agent_edit.setText(str(repeaterbook.get("user_agent", "")))
+        repeatermap = data.get("repeatermap") or {}
+        self.repeatermap_token_edit.setText(str(repeatermap.get("api_token", "")))
         radioid = data.get("radioid") or {}
         self.radioid_token_edit.setText(str(radioid.get("api_token", "")))
         geoapi_world = data.get("geoapi_world") or {}

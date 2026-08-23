@@ -25,6 +25,7 @@ import geoapi_world
 import opengd77
 import ov_frequenzen
 import radioid
+import repeatermapde
 import repeaters
 from brandmeister import ascii_safe_name
 from codeplug import GEO_ZONE_NAME_MARKER, CodeplugError
@@ -274,6 +275,7 @@ def build_codeplug_channels(
     model,
     repeaterbook_config: "repeaterbook.RepeaterBookConfig",
     brandmeister_config: "brandmeister.BrandmeisterConfig",
+    repeatermap_config: "repeatermapde.RepeaterMapConfig",
     geoapi_world_client: geoapi_world.GeoApiWorld,
     ov_channels: list[ov_frequenzen.OvChannelSpec],
     label: str,
@@ -306,7 +308,10 @@ def build_codeplug_channels(
         (
             country,
             repeaters.build_country_repeaters(
-                country, repeaterbook_config=repeaterbook_config, brandmeister_config=brandmeister_config
+                country,
+                repeaterbook_config=repeaterbook_config,
+                brandmeister_config=brandmeister_config,
+                repeatermap_config=repeatermap_config,
             ),
         )
         for country in countries
@@ -385,6 +390,7 @@ def main(output_dir: Path | None = None) -> int:
 
     repeaterbook_config = cpgen_config.repeaterbook_config()
     brandmeister_config = cpgen_config.brandmeister_config()
+    repeatermap_config = cpgen_config.repeatermap_config()
     radioid_config = cpgen_config.radioid_config()
 
     brandmeister_client = brandmeister.Brandmeister(brandmeister_config)
@@ -422,7 +428,8 @@ def main(output_dir: Path | None = None) -> int:
         codeplug.resolved_contacts = _resolve_contacts(codeplug.contacts, radioid_client, label)
 
         total_repeaters = build_codeplug_channels(
-            codeplug, model, repeaterbook_config, brandmeister_config, geoapi_world_client, ov_channels, label
+            codeplug, model, repeaterbook_config, brandmeister_config, repeatermap_config,
+            geoapi_world_client, ov_channels, label,
         )
         if total_repeaters is None:
             exit_code = 1

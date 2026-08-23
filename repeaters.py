@@ -8,6 +8,7 @@ from typing import Any
 
 from brandmeister import Brandmeister, BrandmeisterConfig
 from repeaterbook import RepeaterBook, RepeaterBookConfig, RepeaterBookRateLimitedError
+from repeatermapde import RepeaterMap, RepeaterMapConfig, RepeaterMapError
 
 # (low MHz, high MHz, band label), ordered low to high.
 BANDS = [
@@ -243,9 +244,11 @@ def build_country_repeaters(
     country: str,
     brandmeister_config: BrandmeisterConfig | None = None,
     repeaterbook_config: RepeaterBookConfig | None = None,
+    repeatermap_config: RepeaterMapConfig | None = None,
     force_refresh: bool = False,
 ) -> list[Repeater]:
-    """Return the unified repeater list for `country`, merging BrandMeister/radioid.net and RepeaterBook data.
+    """Return the unified repeater list for `country`, merging BrandMeister/radioid.net,
+    RepeaterBook and repeatermap.de data.
 
     Every returned Repeater's `.country` is forced to `country` as passed in here, rather than
     trusting either source's own raw field: radioid.net's is a full name ("Germany") while
@@ -254,19 +257,37 @@ def build_country_repeaters(
 
     If RepeaterBook is rate-limited (see RepeaterBookRateLimitedError - it already falls back
     to stale cache first, so this only triggers when there's no cache at all for `country`),
-    continues with radioid.net/BrandMeister data alone rather than losing it too - a warning
-    is issued, not an exception, so a whole multi-country run doesn't abort over one source.
+    continues without it rather than losing every other source too - a warning is issued, not
+    an exception, so a whole multi-country run doesn't abort over one source. repeatermap.de
+    (see repeatermapde.RepeaterMap.get_country() - only ever contributes data for Germany, its
+    own API's one documented default region; silently empty for every other country, and for
+    no configured api_token, not an error either way) is merged the same tolerant way: a
+    genuine fetch failure (RepeaterMapError) is warned about, not fatal.
     """
     digital_records = Brandmeister(brandmeister_config).get_country(country, force_refresh=force_refresh)
     try:
         analog_records = RepeaterBook(repeaterbook_config).get_country(country, force_refresh=force_refresh)
     except RepeaterBookRateLimitedError as exc:
-        warnings.warn(f"{exc} Continuing with radioid.net/BrandMeister data only for {country!r}.")
+        warnings.warn(f"{exc} Continuing without repeaterbook.com data for {country!r}.")
         analog_records = []
+    try:
+        map_records = RepeaterMap(repeatermap_config).get_country(country, force_refresh=force_refresh)
+    except RepeaterMapError as exc:
+        warnings.warn(f"{exc} Continuing without repeatermap.de data for {country!r}.")
+        map_records = []
 
     repeaters = [r for r in (_from_radioid(record) for record in digital_records) if r]
     for record in analog_records:
         candidate = _from_repeaterbook(record)
+        if candidate is None:
+            continue
+        existing = _find_match(repeaters, candidate)
+        if existing is not None:
+            _merge_into(existing, candidate)
+        else:
+            repeaters.append(candidate)
+    for record in map_records:
+        candidate = _from_repeatermap(record)
         if candidate is None:
             continue
         existing = _find_match(repeaters, candidate)
@@ -431,6 +452,32 @@ def _from_repeaterbook(record: dict[str, Any]) -> Repeater | None:
     )
 
 
+def _from_repeatermap(record: dict[str, Any]) -> Repeater | None:
+    """"rx"/"tx" are already from the operator's own radio's perspective, same convention
+    as Repeater.rx_frequency/tx_frequency itself - see repeatermapde.py's own module
+    docstring for how that was confirmed against qdmr's source, not assumed."""
+    rx = _to_float(record.get("rx"))
+    tx = _to_float(record.get("tx"))
+    if rx is None or tx is None:
+        return None
+
+    mode = str(record.get("mode") or "").strip().upper()
+    lat, lon = _plausible_coordinates(_to_float(record.get("lat")), _to_float(record.get("lon")))
+
+    return Repeater(
+        callsign=_clean_callsign(record.get("call")),
+        rx_frequency=rx,
+        tx_frequency=tx,
+        band=_band_for(rx),
+        modes={mode} if mode in ("FM", "DMR") else set(),
+        city=record.get("qth") or "",
+        latitude=lat,
+        longitude=lon,
+        grid_square=_maidenhead(lat, lon) if lat is not None and lon is not None else "",
+        sources={"repeatermap": record.get("call")},
+    )
+
+
 def _modes_from_repeaterbook(record: dict[str, Any]) -> set[str]:
     modes = set()
     if _truthy(record.get(RB_FM_ANALOG)):
@@ -488,11 +535,15 @@ def _find_match(repeaters: list[Repeater], candidate: Repeater) -> Repeater | No
 
 
 def _merge_into(target: Repeater, extra: Repeater) -> None:
-    """Merge a RepeaterBook-derived `extra` into a radioid.net/BrandMeister-derived `target`
-    (the only direction this is ever called in - `target` always comes from `_from_radioid`).
+    """Merge a RepeaterBook- or repeatermap.de-derived `extra` into an already-existing
+    `target` found via _find_match() - build_country_repeaters() calls this once per
+    RepeaterBook record and once per repeatermap.de record, each against whatever's already
+    in the growing `repeaters` list at that point (radioid.net/BrandMeister-derived first,
+    then possibly a RepeaterBook-derived entry a repeatermap.de record then matches too).
 
-    Deliberately does NOT touch target.rx_frequency/tx_frequency - radioid.net stays
-    authoritative for frequency, RepeaterBook's is discarded once a match is found.
+    Deliberately does NOT touch target.rx_frequency/tx_frequency - whichever source got
+    there first (radioid.net, if it has this repeater at all) stays authoritative for
+    frequency; a later match's own frequency is discarded once a match is found.
 
     Deliberately does NOT let RepeaterBook contribute a "BrandMeister" network tag -
     _networks_from_repeaterbook() only ever produces EchoLink/IRLP/AllStar/WIRES-X, so the

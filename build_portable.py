@@ -39,7 +39,8 @@ APP_NAME = "cpgen"
 # `python config_gui.py` development runs where every module is just importable from disk.
 HIDDEN_IMPORTS = [
     "anytone", "brandmeister", "codeplug", "config", "cpgen", "geoapi_world",
-    "license_free", "opengd77", "ov_frequenzen", "radioid", "repeaterbook", "repeaters",
+    "license_free", "opengd77", "ov_frequenzen", "radioid", "repeaterbook",
+    "repeatermapde", "repeaters",
 ]
 
 

@@ -64,6 +64,7 @@ class CpgenConfig:
     request_timeout: float = DEFAULT_REQUEST_TIMEOUT
     repeaterbook_api_token: str = ""
     repeaterbook_user_agent: str = ""
+    repeatermap_api_token: str = ""
     radioid_api_token: str = ""
     geoapi_world_api_key: str = ""
     anytone_settings: dict[str, Any] = field(default_factory=dict)
@@ -83,6 +84,7 @@ class CpgenConfig:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "CpgenConfig":
         repeaterbook = data.get("repeaterbook") or {}
+        repeatermap = data.get("repeatermap") or {}
         radioid = data.get("radioid") or {}
         geoapi_world = data.get("geoapi_world") or {}
         cache_dir = Path(data["cache_dir"]).expanduser() if "cache_dir" in data else DEFAULT_CACHE_DIR
@@ -95,6 +97,7 @@ class CpgenConfig:
             request_timeout=data.get("request_timeout", DEFAULT_REQUEST_TIMEOUT),
             repeaterbook_api_token=repeaterbook.get("api_token", ""),
             repeaterbook_user_agent=repeaterbook.get("user_agent", ""),
+            repeatermap_api_token=repeatermap.get("api_token", ""),
             radioid_api_token=radioid.get("api_token", ""),
             geoapi_world_api_key=geoapi_world.get("api_key", ""),
             anytone_settings=dict(data.get("anytone") or {}),
@@ -104,6 +107,18 @@ class CpgenConfig:
             talkgroup_definitions=list(data.get("talkgroups") or []),
             default_talkgroup=data.get("default_talkgroup"),
             codeplug_definitions=list(data.get("codeplugs") or []),
+        )
+
+    def repeatermap_config(self):
+        from repeatermapde import RepeaterMapConfig
+
+        return RepeaterMapConfig(
+            callsign=self.callsign,
+            contact_email=self.contact_email,
+            api_token=self.repeatermap_api_token,
+            cache_dir=self.cache_dir / "repeatermap",
+            max_cache_age_days=self.max_cache_age_days,
+            request_timeout=self.request_timeout,
         )
 
     def repeaterbook_config(self):

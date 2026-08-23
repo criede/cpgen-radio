@@ -30,6 +30,18 @@ repeaterbook:
   # User-Agent sent with every request. Leave unset to use the default.
   user_agent: ""
 
+# repeatermap.de (https://repeatermap.de) - an independent German repeater database,
+# fetched in parallel with repeaterbook.com and merged with it (and BrandMeister/
+# radioid.net) into one Repeater per callsign/frequency - see repeaters.py's
+# build_country_repeaters(). Its own API is not self-service: a token is granted on
+# request via the contact form on repeatermap.de, scoped by the site's operator to one
+# region (Germany for every publicly documented token so far) - so this only ever
+# contributes data for "countries: [Germany, ...]", silently nothing for any other
+# country. Leave api_token empty (the default) to skip this source entirely - every other
+# source still works without it.
+repeatermap:
+  api_token: ""
+
 # radioid.net does not currently require a token, but supports one.
 radioid:
   api_token: ""
