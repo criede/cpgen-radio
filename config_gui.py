@@ -1568,57 +1568,29 @@ class AnytoneBackendSettingsEditor(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.default_contact_name_edit = QLineEdit()
-        self.default_contact_call_type_edit = QLineEdit()
         self.default_contact_id_edit = QLineEdit()
         self.aprs_digipeater_path_edit = QLineEdit()
         self.aprs_comment_edit = QLineEdit()
-        self.latitude_edit = QLineEdit()
-        self.longitude_edit = QLineEdit()
 
         form = QFormLayout(self)
-        form.addRow("Default-Kontaktname:", self.default_contact_name_edit)
-        form.addRow("Default-Anrufart:", self.default_contact_call_type_edit)
         form.addRow("Default-Kontakt-ID:", self.default_contact_id_edit)
         form.addRow("APRS-Digipeater-Pfad:", self.aprs_digipeater_path_edit)
         form.addRow("APRS-Kommentar:", self.aprs_comment_edit)
-        form.addRow("Breitengrad:", self.latitude_edit)
-        form.addRow("Längengrad:", self.longitude_edit)
 
     def values(self) -> dict[str, Any]:
         result: dict[str, Any] = {}
-        if self.default_contact_name_edit.text().strip():
-            result["default_contact_name"] = self.default_contact_name_edit.text().strip()
-        if self.default_contact_call_type_edit.text().strip():
-            result["default_contact_call_type"] = self.default_contact_call_type_edit.text().strip()
         if self.default_contact_id_edit.text().strip():
             result["default_contact_id"] = self.default_contact_id_edit.text().strip()
         if self.aprs_digipeater_path_edit.text().strip():
             result["aprs_digipeater_path"] = self.aprs_digipeater_path_edit.text().strip()
         if self.aprs_comment_edit.text().strip():
             result["aprs_comment"] = self.aprs_comment_edit.text().strip()
-        if self.latitude_edit.text().strip():
-            try:
-                result["latitude"] = float(self.latitude_edit.text().strip())
-            except ValueError:
-                pass
-        if self.longitude_edit.text().strip():
-            try:
-                result["longitude"] = float(self.longitude_edit.text().strip())
-            except ValueError:
-                pass
         return result
 
     def set_values(self, data: dict[str, Any]) -> None:
-        self.default_contact_name_edit.setText(str(data.get("default_contact_name", "")))
-        self.default_contact_call_type_edit.setText(str(data.get("default_contact_call_type", "")))
         self.default_contact_id_edit.setText(str(data.get("default_contact_id", "")))
         self.aprs_digipeater_path_edit.setText(str(data.get("aprs_digipeater_path", "")))
         self.aprs_comment_edit.setText(str(data.get("aprs_comment", "")))
-        lat = data.get("latitude")
-        lon = data.get("longitude")
-        self.latitude_edit.setText(str(lat) if lat is not None else "")
-        self.longitude_edit.setText(str(lon) if lon is not None else "")
 
 
 class OpenGD77BackendSettingsEditor(QWidget):
