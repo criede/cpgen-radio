@@ -7,7 +7,7 @@
 # radioid.net and BrandMeister API requests. This has nothing to do with any
 # codeplug's own callsign below - cpgen can build codeplugs for OMs other
 # than whoever's API credentials are configured here.
-callsign: DB9CR
+callsign: DL1TEST
 
 # Contact email, used as a fallback in the User-Agent if callsign is unset.
 contact_email: you@example.com
@@ -25,7 +25,7 @@ request_timeout: 30
 # repeaterbook.com now requires an app token (X-RB-App-Token header).
 # Request one via https://www.repeaterbook.com/api/token_request.php
 repeaterbook:
-  api_token: ""
+  api_token: "portable installer contains preloaded cache files - api key only needed when updating the cache"
   # Overrides the auto-built "cpgen-repeaterbook-client/1.0 (<callsign>)"
   # User-Agent sent with every request. Leave unset to use the default.
   user_agent: ""
@@ -149,7 +149,26 @@ opengd77: {}
 #       freenet: Freenet/"Jedermannfunk" (German-only license-free VHF), 6 channels
 #       lpd:     LPD433 (European license-free UHF), 69 channels
 zones:
+  # Positive list - only repeaters from these countries are fetched/considered at all.
+  # Every codeplug below happens to override this with its own "zones:countries" (see
+  # e.g. DB9CR-HT1's "Germany" or DB9CR-Mobile's "Germany"/"Liechtenstein"), so this
+  # particular list is never actually used by them - shown here as an example of the
+  # fallback a codeplug with no "countries:" of its own would fall back to.
+  countries:
+    - Germany
+    - Austria
+    - Switzerland
   min_channels_to_split: 50
+  # Example global geo-zone in "area" mode (a single circle/hull around one point,
+  # as opposed to the "waypoints" route example on DB9CR-Mobile below) - one extra
+  # zone/scan list around a home QTH, on top of the normal country/prefix zones.
+  geo_zones:
+    - name: "Home QTH"
+      mode: area
+      radius_km: 30
+      points:
+        - "Nuernberg, Germany"
+      scan_list: true
 
 # Global default list of DMR contacts added to every codeplug's DMRTalkGroups.CSV
 # (Anytone only, for now) as "Private Call" entries, after all the Group Call
