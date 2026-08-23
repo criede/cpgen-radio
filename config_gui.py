@@ -1572,13 +1572,16 @@ class CodeplugViewerDialog(QDialog):
 
 
 class GenerationDialog(QDialog):
-    """Live stdout/stderr view for one GenerationWorker run. Not closable (X button/Escape)
-    while the worker is still running, so a background thread never outlives its dialog;
-    once finished, shows a "Codeplug anzeigen" button (opens CodeplugViewerDialog for the
-    generated output, without closing this dialog) alongside either a Windows "Ordner
-    öffnen" button (opens `output_dir` in Explorer, without closing this dialog either) plus
-    a plain "Schließen" button next to it, or, everywhere else, the output path as text next
-    to an OK button - "Schließen"/"OK" is the only way to close the dialog at that point."""
+    """Live stdout/stderr view for one GenerationWorker run. An "Abbrechen" button (visible
+    only while the worker is running) hard-terminates it - cpgen.main() is a fully
+    synchronous call chain with no cooperative cancellation points, so there's no clean way
+    to stop it mid-flight; whatever network call was in progress is simply abandoned, not
+    unwound. The window's own close button/Escape do the same (see reject()), rather than
+    being blocked while running as before. Once finished, shows a "Codeplug anzeigen"
+    button (opens CodeplugViewerDialog for the generated output, without closing this
+    dialog) alongside either a Windows "Ordner öffnen" button (opens `output_dir` in
+    Explorer, without closing this dialog either) plus a plain "Schließen" button next to
+    it, or, everywhere else, the output path as text next to an OK button."""
 
     def __init__(self, output_dir: Path, parent=None):
         super().__init__(parent)
@@ -1590,6 +1593,9 @@ class GenerationDialog(QDialog):
         self.text_edit = QPlainTextEdit()
         self.text_edit.setReadOnly(True)
         self.text_edit.setLineWrapMode(QPlainTextEdit.NoWrap)
+
+        self.cancel_btn = QPushButton("Abbrechen")
+        self.cancel_btn.clicked.connect(self.reject)
 
         self.path_label = QLabel()
         self.path_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
@@ -1614,6 +1620,7 @@ class GenerationDialog(QDialog):
         self.ok_btn.clicked.connect(self.accept)
 
         bottom = QHBoxLayout()
+        bottom.addWidget(self.cancel_btn)
         bottom.addWidget(self.path_label)
         bottom.addWidget(self.view_btn)
         bottom.addStretch(1)
@@ -1639,6 +1646,7 @@ class GenerationDialog(QDialog):
 
     def _on_finished(self, exit_code: int) -> None:
         self._append_text(f"\n--- Fertig (Exit-Code {exit_code}) ---\n")
+        self.cancel_btn.setVisible(False)
         self.view_btn.setVisible(exit_code == 0)
         if platform.system() == "Windows":
             self.open_folder_btn.setVisible(True)
@@ -1671,15 +1679,14 @@ class GenerationDialog(QDialog):
             QMessageBox.warning(self, "Ordner öffnen fehlgeschlagen", str(exc))
 
     def reject(self) -> None:
+        """Escape, the window's own close button (QDialog's default closeEvent() itself
+        calls reject()), and the "Abbrechen" button here all funnel through this - if the
+        worker is still running, hard-terminate it first rather than blocking the close."""
         if self.worker.isRunning():
-            return
+            self.worker.terminate()
+            self.worker.wait()
+            self._append_text("\n--- Abgebrochen ---\n")
         super().reject()
-
-    def closeEvent(self, event) -> None:  # noqa: N802 - Qt override
-        if self.worker.isRunning():
-            event.ignore()
-        else:
-            event.accept()
 
 
 # --------------------------------------------------------------------------------------
