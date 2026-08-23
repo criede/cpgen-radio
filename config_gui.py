@@ -45,6 +45,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QSpinBox,
     QTableWidget,
     QTableWidgetItem,
@@ -539,6 +540,11 @@ class GeoZonesEditor(QWidget):
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.doubleClicked.connect(self._edit)
+        # Taller than QTableWidget's own default, and free to grow further - geo_zones
+        # lists routinely run to a dozen or more entries (e.g. a real config's own 15), so
+        # the default height left most of them scrolled out of view.
+        self.table.setMinimumHeight(320)
+        self.table.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
 
         add_btn = QPushButton("+ Neue Zone")
         edit_btn = QPushButton("Bearbeiten")
@@ -735,11 +741,14 @@ class ZonesEditor(QWidget):
         self.geo_zones_editor = GeoZonesEditor()
         self.hotspot_zones_editor = HotspotZonesEditor()
 
+        filter_box = QGroupBox("Filter - nur Relais einschließen, die hierauf passen (leer = alle)")
+        filter_form = QFormLayout(filter_box)
+        filter_form.addRow("Länder:", self.countries_editor)
+        filter_form.addRow("Bänder:", self.bands_editor)
+        filter_form.addRow("Modi:", self.modes_editor)
+        filter_form.addRow("Netzwerke:", self.networks_editor)
+
         form = QFormLayout()
-        form.addRow("Länder (nur diese einschließen):", self.countries_editor)
-        form.addRow("Bänder:", self.bands_editor)
-        form.addRow("Modi:", self.modes_editor)
-        form.addRow("Netzwerke:", self.networks_editor)
         form.addRow("Zonen zusätzlich aufteilen nach:", self.split_zones_by_combo)
         form.addRow("Max. Kanäle je Zone:", self.max_channels_per_zone)
         form.addRow("Min. Kanäle, ab denen aufgeteilt wird:", self.min_channels_to_split)
@@ -752,6 +761,7 @@ class ZonesEditor(QWidget):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(filter_box)
         layout.addLayout(form)
         layout.addWidget(license_free_box)
         layout.addWidget(QLabel("Geo-Zonen:"))
