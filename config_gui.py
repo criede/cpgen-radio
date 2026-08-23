@@ -354,6 +354,15 @@ def _build_map_html(
     setTimeout(fitAllBounds, 0);
     setTimeout(fitAllBounds, 200);
   }});
+  // Leaflet 1.8+ watches its container with a ResizeObserver and calls invalidateSize()
+  // (which fires this "resize" event) whenever the container's actual pixel size changes -
+  // this is what actually catches the case none of the fixed-delay retries above can: a
+  // QWebEngineView that renders this page before its host window/tab is ever shown (e.g.
+  // this preview's very first HTML load happens during startup, well before
+  // MainWindow.show()), so the container stays some placeholder size for an unpredictable
+  // stretch of real time, not just a couple of JS ticks. Refitting on every future resize
+  // this way needs no guess about how long that stretch will be.
+  map.on('resize', fitAllBounds);
   if (repeaterEntries.length > 0 && {json.dumps(show_repeater_labels)}) {{
     map.whenReady(function() {{ setTimeout(function() {{ placeRepeaterLabels(repeaterEntries); }}, 0); }});
   }}
@@ -1150,13 +1159,23 @@ class GeoZonesEditor(QWidget):
     """List of geo_zones entries, each edited via GeoZoneDialog. `countries_provider` (from
     the parent ZonesEditor's own "Länder"-Positivliste) is threaded through to every
     GeoZoneDialog this opens, and powers the "Karte aller Geo-Zonen" overview window's own
-    live repeater lookup."""
+    live repeater lookup. `show_map` (default True) can suppress this editor's own inline
+    preview map/"in separatem Fenster öffnen" button entirely - used for the per-codeplug
+    zones override's inner editor (see CodeplugWidget), whose own map would sit inside
+    OverridableSection's disabled subtree (and so go dark/unclickable, showing only this
+    override's own - often empty - entries) whenever the override itself isn't enabled;
+    CodeplugChannelsMapPanel already covers that need better there (always clickable, and
+    showing the actually-effective - global-or-override - geo-zones with only the channels
+    that actually end up in that codeplug, not a raw unfiltered repeater match), so a
+    second, sometimes-broken map button in the same tab would only confuse which one to
+    use. The global "Zonen (global)" tab has no such override ambiguity and keeps its map."""
 
-    def __init__(self, countries_provider=None, parent=None):
+    def __init__(self, countries_provider=None, show_map: bool = True, parent=None):
         super().__init__(parent)
         self._countries_provider = countries_provider
         self._entries: list[dict[str, Any]] = []
         self._map_window: "GeoZonesMapWindow | None" = None
+        self._show_map = show_map
 
         self.table = QTableWidget(0, 4, self)
         self.table.setHorizontalHeaderLabels(["Name", "Modus", "Radius (km)", "Punkte"])
@@ -1187,6 +1206,13 @@ class GeoZonesEditor(QWidget):
         left_layout.setContentsMargins(0, 0, 0, 0)
         left_layout.addWidget(self.table)
         left_layout.addLayout(buttons)
+
+        if not self._show_map:
+            self.inline_map_view = None
+            layout = QVBoxLayout(self)
+            layout.setContentsMargins(0, 0, 0, 0)
+            layout.addWidget(left)
+            return
 
         # Right: a small always-visible preview of every zone in this block (zones only,
         # no repeaters/labels - kept light since it redraws on every add/edit/remove), with
@@ -1227,7 +1253,7 @@ class GeoZonesEditor(QWidget):
         self._refresh_inline_map()
 
     def _refresh_inline_map(self) -> None:
-        if self.inline_map_view is None:
+        if not self._show_map or self.inline_map_view is None:
             return
         resolved_zones = []
         for entry in self._entries:
@@ -1561,9 +1587,11 @@ class HotspotZonesEditor(QWidget):
 
 class ZonesEditor(QWidget):
     """One "zones:" block - see Codeplug.generate_zones()/the module docstring in
-    codeplug.py for what each field does."""
+    codeplug.py for what each field does. `show_geo_zones_map` (default True) is passed
+    through to GeoZonesEditor - see its own docstring for why the per-codeplug zones
+    override sets this False."""
 
-    def __init__(self, parent=None):
+    def __init__(self, show_geo_zones_map: bool = True, parent=None):
         super().__init__(parent)
         self.countries_editor = MultiColumnStringListEditor(COUNTRY_SUGGESTIONS, "Land")
         self.bands_editor = StringListEditor(BAND_SUGGESTIONS, "Band")
@@ -1581,7 +1609,9 @@ class ZonesEditor(QWidget):
         self.freenet_check = QCheckBox("Freenet")
         self.lpd_check = QCheckBox("LPD433")
 
-        self.geo_zones_editor = GeoZonesEditor(countries_provider=lambda: self.countries_editor.values())
+        self.geo_zones_editor = GeoZonesEditor(
+            countries_provider=lambda: self.countries_editor.values(), show_map=show_geo_zones_map
+        )
         self.hotspot_zones_editor = HotspotZonesEditor()
 
         countries_box = QGroupBox(
@@ -2036,7 +2066,9 @@ class CodeplugWidget(QScrollArea):
         identity_form.addRow("APRS-Symboltabelle:", self.aprs_symbol_table_edit)
         identity_form.addRow("APRS-Symbolcode:", self.aprs_symbol_code_edit)
 
-        self.zones_override = OverridableSection("Eigene Zonen-Einstellung (statt der globalen)", ZonesEditor())
+        self.zones_override = OverridableSection(
+            "Eigene Zonen-Einstellung (statt der globalen)", ZonesEditor(show_geo_zones_map=False)
+        )
         self.contacts_override = OverridableSection("Eigene Kontaktliste (statt der globalen)", ContactsEditor())
         self.talkgroups_override = OverridableSection(
             "Eigene Talkgroup-Liste (statt der globalen)", TalkgroupsEditor()
