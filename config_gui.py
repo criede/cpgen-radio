@@ -1418,8 +1418,11 @@ class TalkgroupsTab(QWidget):
 
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel(
-            "Angepinnte Talkgroups (an den Anfang jeder DMRTalkGroups.CSV) - der Rest kommt live "
-            "aus BrandMeisters globaler Talkgroup-Liste:"
+            "Angepinnte Talkgroups (an den Anfang jeder DMRTalkGroups.CSV). Zusätzlich immer "
+            "angepinnt: 8 (Regional) und 9 (Local), sowie - wenn in einer Geo-Zone \"TGs "
+            "auslesen und übernehmen\" gesetzt ist - deren BrandMeister-Relais eigene, live "
+            "ausgelesene statische Talkgroups. Der Rest von BrandMeisters globaler "
+            "Talkgroup-Liste folgt weiter unten in der Liste:"
         ))
         layout.addWidget(self.talkgroups_editor)
         layout.addWidget(QLabel("Default-Talkgroup (ID oder Name) für jeden digitalen Kanal:"))
