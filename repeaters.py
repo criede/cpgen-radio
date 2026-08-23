@@ -273,6 +273,20 @@ def build_country_repeaters(
     genuine fetch failure (RepeaterMapError) is warned about, not fatal. manual_channels.py's
     own entries (see ManualChannels.get_country()) never fail this way - they're already
     fully specified in the config itself, nothing to fetch or fail.
+
+    Cross-source merging (BrandMeister/radioid.net, RepeaterBook, repeatermap.de) uses the
+    same _cluster_by_source() grouping compare_country_channels() reports on, then collapses
+    each group into one Repeater via _resolve_group(): if a single source lists the same
+    callsign at several genuinely different frequencies (e.g. a 2m and a 70cm repeater
+    sharing one callsign), each becomes its own channel - _cluster_by_source() never puts
+    two of one source's own entries in the same group; if multiple sources disagree about
+    the same real channel's rx_frequency/tx_frequency/color_code, exactly one channel is
+    still produced, taking the disputed value from the highest-priority source that has one
+    at all (_SOURCE_PRIORITY: radioid.net/BrandMeister, then repeatermap.de, then
+    RepeaterBook). manual_channels.py entries are still merged in afterward via the older,
+    tighter _find_match()/_merge_into() (exact callsign + near-exact frequency) - a manual
+    entry is meant to enrich/correct one already-known channel or add a genuinely new one,
+    not to participate in the wider cross-source disagreement resolution above.
     """
     digital_records = Brandmeister(brandmeister_config).get_country(country, force_refresh=force_refresh)
     try:
@@ -287,25 +301,23 @@ def build_country_repeaters(
         map_records = []
     manual_repeaters = ManualChannels(manual_channels_config).get_country(country)
 
-    repeaters = [r for r in (_from_radioid(record) for record in digital_records) if r]
+    per_source: dict[str, list[Repeater]] = {"radioid": [], "repeaterbook": [], "repeatermap": []}
+    for record in digital_records:
+        repeater = _from_radioid(record)
+        if repeater is not None:
+            per_source["radioid"].append(repeater)
     for record in analog_records:
-        candidate = _from_repeaterbook(record)
-        if candidate is None:
-            continue
-        existing = _find_match(repeaters, candidate)
-        if existing is not None:
-            _merge_into(existing, candidate)
-        else:
-            repeaters.append(candidate)
+        repeater = _from_repeaterbook(record)
+        if repeater is not None:
+            per_source["repeaterbook"].append(repeater)
     for record in map_records:
-        candidate = _from_repeatermap(record)
-        if candidate is None:
-            continue
-        existing = _find_match(repeaters, candidate)
-        if existing is not None:
-            _merge_into(existing, candidate)
-        else:
-            repeaters.append(candidate)
+        repeater = _from_repeatermap(record)
+        if repeater is not None:
+            per_source["repeatermap"].append(repeater)
+    per_source = {source: _dedupe_source_repeaters(repeaters) for source, repeaters in per_source.items()}
+
+    repeaters = [_resolve_group(group) for group in _cluster_by_source(per_source)]
+
     for candidate in manual_repeaters:
         # Already a full Repeater (ManualChannelSpec.to_repeater()), not a raw record
         # needing a _from_X() conversion first - but still worth matching against what's
@@ -384,6 +396,136 @@ def _strip_harmless_callsign_suffix(callsign: str) -> str:
     if callsign[-2:].upper() in ("-L", "-R"):
         return callsign[:-2]
     return callsign
+
+
+def _dedupe_source_repeaters(source_repeaters: list[Repeater]) -> list[Repeater]:
+    """Collapses one source's own raw records that describe the same real channel (same
+    callsign, rx_frequency within FREQUENCY_MATCH_TOLERANCE_MHZ) into one, via the same
+    _find_match()/_merge_into() this module always used for cross-source merging - some
+    sources have their own internal data-quality quirk of listing one physical repeater's
+    different digital modes as separate rows at the identical frequency (observed in
+    RepeaterBook), rather than one row with several mode flags set. Deliberately much
+    tighter than CHANNEL_COMPARISON_FREQUENCY_TOLERANCE_MHZ (the cross-source clustering
+    tolerance _cluster_by_source() itself uses) - two of one source's own records at
+    genuinely different frequencies are always kept apart; _cluster_by_source()'s own "at
+    most one entry per source per cluster" rule relies on this having already run, so a
+    real second channel at that site doesn't get silently merged away."""
+    deduped: list[Repeater] = []
+    for repeater in source_repeaters:
+        existing = _find_match(deduped, repeater)
+        if existing is not None:
+            _merge_into(existing, repeater)
+        else:
+            deduped.append(repeater)
+    return deduped
+
+
+def _cluster_by_source(per_source: dict[str, list[Repeater]]) -> list[dict[str, Repeater]]:
+    """Groups each source's own repeaters into "same real channel" clusters - by base
+    callsign (_base_callsign() - tolerates a differing/missing "-suffix" across sources)
+    plus rx_frequency proximity (CHANNEL_COMPARISON_FREQUENCY_TOLERANCE_MHZ). A cluster
+    holds at most one entry per source: if a source's own list has the same callsign again
+    at a genuinely different frequency (a real second channel at that site, not just
+    imprecise data), it becomes its own separate cluster instead of colliding with the
+    first - so a source that itself lists several real channels under one callsign never
+    loses any of them here, regardless of what build_country_repeaters()/
+    compare_country_channels() do with the result afterward. Shared by both: the merge
+    build_country_repeaters() performs on top and the (read-only) comparison
+    compare_country_channels() reports are two different uses of the exact same grouping."""
+    by_base: dict[str, list[tuple[str, Repeater]]] = {}
+    for source_name, source_repeaters in per_source.items():
+        for repeater in source_repeaters:
+            if not repeater.callsign:
+                continue
+            by_base.setdefault(_base_callsign(repeater.callsign), []).append((source_name, repeater))
+
+    groups: list[dict[str, Repeater]] = []
+    for entries in by_base.values():
+        groups.extend(_cluster_bucket(entries))
+    return groups
+
+
+def _cluster_bucket(entries: list[tuple[str, Repeater]]) -> list[dict[str, Repeater]]:
+    """Clusters one base-callsign bucket's (source, repeater) entries by repeatedly merging
+    whichever still-unmerged pair is CLOSEST in rx_frequency first (single-linkage
+    agglomerative, distance-capped at CHANNEL_COMPARISON_FREQUENCY_TOLERANCE_MHZ, refusing
+    to merge two clusters that would end up with two entries from the same source) - not
+    simple left-to-right processing order, which can misassign a source's entry to the
+    WRONG one of another source's several same-base-callsign entries just because it
+    happened to be considered first. E.g. radioid.net reporting DB0BRO at both 439.1375 and
+    439.4375 (two real DMR repeaters at one site) alongside RepeaterBook's own three nearby
+    entries (439.0375 FM-only, 439.1375 FM+DMR, 439.4375 D-Star+P25) - naive left-to-right
+    matching can pair radioid's 439.1375 with RepeaterBook's 439.0375 (0.1 MHz away) purely
+    because it was checked first, even though RepeaterBook's own 439.1375 (0.0 MHz away, an
+    exact match) is sitting right there; nearest-first always finds that exact pair before
+    ever considering the merely-close one."""
+    clusters: list[dict[str, Repeater]] = [{source: repeater} for source, repeater in entries]
+    while True:
+        best_pair = None  # (distance, i, j)
+        for i in range(len(clusters)):
+            for j in range(i + 1, len(clusters)):
+                if set(clusters[i]) & set(clusters[j]):
+                    continue  # would give the merged cluster two entries from one source
+                distance = min(
+                    abs(a.rx_frequency - b.rx_frequency)
+                    for a in clusters[i].values() for b in clusters[j].values()
+                )
+                if distance <= CHANNEL_COMPARISON_FREQUENCY_TOLERANCE_MHZ:
+                    if best_pair is None or distance < best_pair[0]:
+                        best_pair = (distance, i, j)
+        if best_pair is None:
+            break
+        _distance, i, j = best_pair
+        clusters[i].update(clusters[j])
+        del clusters[j]
+    return clusters
+
+
+# Priority order for resolving a disputed field (rx_frequency, tx_frequency, color_code)
+# when multiple sources contribute to the same _cluster_by_source() group and disagree -
+# see _resolve_group(). "radioid" already includes BrandMeister's own device-registry
+# enrichment (_from_radioid()'s own `device` argument), so a separate "brandmeister" tier
+# isn't meaningful here - there's no field this module ever prefers BrandMeister's own raw
+# value for over radioid.net's (see brandmeister.Brandmeister._build(), which only lets
+# BrandMeister contribute lat/lon/network membership, never frequency/color_code).
+_SOURCE_PRIORITY = ["radioid", "repeatermap", "repeaterbook"]
+
+
+def _resolve_group(group: dict[str, Repeater]) -> Repeater:
+    """Collapse one _cluster_by_source() group (one or more sources' own record of the same
+    real channel) into a single Repeater for build_country_repeaters(). Each disputed field
+    (rx_frequency, tx_frequency, color_code, ctcss_uplink, ctcss_downlink, latitude/
+    longitude) takes the value from the highest-_SOURCE_PRIORITY source that has one at
+    all - covering both "sources disagree" (the higher-priority source's own value wins,
+    the lower-priority one is discarded) and "the highest-priority source doesn't have this
+    repeater/field at all" (falls through to the next one) with the same single rule.
+    Fields where "disputed" isn't really meaningful (modes, networks, city, state, notes,
+    sources) still union/gap-fill across every contributing source regardless of priority,
+    same as the older _merge_into() already did."""
+    ordered = [group[source] for source in _SOURCE_PRIORITY if source in group]
+    primary = ordered[0]
+    latitude = next((r.latitude for r in ordered if r.latitude is not None), None)
+    longitude = next((r.longitude for r in ordered if r.longitude is not None), None)
+    result = Repeater(
+        callsign=primary.callsign,
+        rx_frequency=primary.rx_frequency,
+        tx_frequency=primary.tx_frequency,
+        band=primary.band,
+        color_code=next((r.color_code for r in ordered if r.color_code is not None), None),
+        ctcss_uplink=next((r.ctcss_uplink for r in ordered if r.ctcss_uplink is not None), None),
+        ctcss_downlink=next((r.ctcss_downlink for r in ordered if r.ctcss_downlink is not None), None),
+        latitude=latitude,
+        longitude=longitude,
+        grid_square=_maidenhead(latitude, longitude) if latitude is not None and longitude is not None else "",
+    )
+    for repeater in group.values():
+        result.modes |= repeater.modes
+        result.networks |= repeater.networks
+        result.city = result.city or repeater.city
+        result.state = result.state or repeater.state
+        result.notes = result.notes or repeater.notes
+        result.sources.update(repeater.sources)
+    return result
 
 
 def cached_countries(
@@ -479,11 +621,15 @@ def compare_country_channels(
             continue
         repeater.country = country
         per_source["repeatermap"].append(repeater)
+    per_source = {source: _dedupe_source_repeaters(repeaters) for source, repeaters in per_source.items()}
 
     # Same source, same exact callsign, genuinely different frequencies (e.g. one callsign
     # covering a 2m AND a 70cm repeater at one site) - not a conflict (nothing to compare
     # against another source, and a source disagreeing with itself makes no sense), but
-    # worth a warning: see the "warnings" loop below, after `groups` is built.
+    # worth a warning: see the "warnings" loop below, after `groups` is built. Computed
+    # after _dedupe_source_repeaters() above, so a source's own same-frequency duplicate
+    # rows (a data-quality quirk, not a real second channel) were already collapsed and
+    # don't get counted as if they were one.
     duplicate_frequencies: dict[tuple[str, str], list[float]] = {}
     for source_name, source_repeaters in per_source.items():
         by_callsign: dict[str, list[Repeater]] = {}
@@ -495,33 +641,7 @@ def compare_country_channels(
             if len(frequencies) > 1:
                 duplicate_frequencies[(source_name, callsign)] = frequencies
 
-    by_base: dict[str, list[tuple[str, Repeater]]] = {}
-    for source_name, source_repeaters in per_source.items():
-        for repeater in source_repeaters:
-            if not repeater.callsign:
-                continue
-            by_base.setdefault(_base_callsign(repeater.callsign), []).append((source_name, repeater))
-
-    groups: list[dict[str, Repeater]] = []
-    for entries in by_base.values():
-        clusters: list[dict[str, Repeater]] = []
-        for source_name, repeater in entries:
-            cluster = next(
-                (
-                    c for c in clusters
-                    if source_name not in c
-                    and any(
-                        abs(other.rx_frequency - repeater.rx_frequency) <= CHANNEL_COMPARISON_FREQUENCY_TOLERANCE_MHZ
-                        for other in c.values()
-                    )
-                ),
-                None,
-            )
-            if cluster is None:
-                clusters.append({source_name: repeater})
-            else:
-                cluster[source_name] = repeater
-        groups.extend(clusters)
+    groups = _cluster_by_source(per_source)
 
     comparisons = []
     for group in groups:
