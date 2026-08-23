@@ -61,6 +61,8 @@ def build_exe() -> Path:
         "--specpath", str(BUILD_DIR),
         "--add-data", f"{ROOT / 'cpgen-config.yaml.example'}{';' if sys.platform == 'win32' else ':'}.",
         "--add-data", f"{ROOT / 'ovfrequenzen.yaml'}{';' if sys.platform == 'win32' else ':'}.",
+        "--add-data", f"{ROOT / 'aprs-symbols-primary.png'}{';' if sys.platform == 'win32' else ':'}.",
+        "--add-data", f"{ROOT / 'aprs-symbols-alternate.png'}{';' if sys.platform == 'win32' else ':'}.",
         # PySide6-Addons' QtWebEngine ships its own subprocess executable, locales and
         # .pak resource files alongside the usual DLLs/plugins - --collect-all is the
         # blunt but reliable way to make sure all of that actually ends up in dist/, not

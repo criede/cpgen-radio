@@ -32,7 +32,7 @@ from typing import Any
 
 import yaml
 from PySide6.QtCore import QObject, QSize, Qt, QThread, QUrl, Signal
-from PySide6.QtGui import QFontMetrics
+from PySide6.QtGui import QFontMetrics, QIcon, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -80,6 +80,53 @@ from config import CONFIG_FILENAME, USER_CONFIG_PATH
 # --add-data bundles this file; Path(__file__).parent is the right fallback for a normal
 # source checkout, where this file and cpgen-config.yaml.example really do sit side by side.
 EXAMPLE_CONFIG_PATH = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "cpgen-config.yaml.example"
+
+# 16x6 grid sprite sheets (each cell 64x64px, 96 cells - 94 used, the two trailing cells of
+# the last row unused) for the primary ("/") and alternate ("\") APRS symbol tables -
+# github.com/OK-DMR/aprs-symbols (itself built from github.com/hessu/aprs-symbols, aprs.fi's
+# own maintainer's symbol set - both request attribution, given here). Grid layout verified
+# two ways before trusting it: aprs-symbols.css's own "aprs-address-{row}-{col}" background-
+# position rules (col*cellsize, row*cellsize) AND the actual downloaded PNGs' pixel
+# dimensions (1024x384 = 16x64 by 6x64) both agree with the character order forced by
+# aprs-symbols.js's own getAPRSSymbolAddress() (the 94 printable ASCII characters from "!"
+# to "~", in order, wrapped 16 per row) - not a layout guessed or reverse-engineered here.
+_MEIPASS_OR_HERE = Path(getattr(sys, "_MEIPASS", Path(__file__).parent))
+APRS_SPRITE_PATHS = {
+    "/": _MEIPASS_OR_HERE / "aprs-symbols-primary.png",
+    "\\": _MEIPASS_OR_HERE / "aprs-symbols-alternate.png",
+}
+APRS_SPRITE_CELL_SIZE = 64
+APRS_SPRITE_COLUMNS = 16
+_aprs_sprite_pixmaps: dict[str, QPixmap] = {}
+
+
+def _aprs_sprite_pixmap(table: str) -> QPixmap | None:
+    if table not in _aprs_sprite_pixmaps:
+        path = APRS_SPRITE_PATHS.get(table)
+        pixmap = QPixmap(str(path)) if path and path.exists() else QPixmap()
+        _aprs_sprite_pixmaps[table] = pixmap
+    pixmap = _aprs_sprite_pixmaps[table]
+    return pixmap if not pixmap.isNull() else None
+
+
+def aprs_symbol_pixmap(table: str, code: str, size: int | None = None) -> QPixmap | None:
+    """Crop the single `size`x`size` (default APRS_SPRITE_CELL_SIZE, i.e. no scaling) icon
+    for one APRS symbol (`table` "/" or "\\", `code` one printable ASCII character
+    "!".."~") out of its sprite sheet - None if the sprite is missing (e.g. not bundled in
+    a minimal build) or `code` is outside the printable range the sheet covers."""
+    sheet = _aprs_sprite_pixmap(table)
+    if sheet is None:
+        return None
+    index = ord(code) - ord("!")
+    if not (0 <= index < 94):
+        return None
+    row, col = divmod(index, APRS_SPRITE_COLUMNS)
+    cropped = sheet.copy(
+        col * APRS_SPRITE_CELL_SIZE, row * APRS_SPRITE_CELL_SIZE, APRS_SPRITE_CELL_SIZE, APRS_SPRITE_CELL_SIZE
+    )
+    if size and size != APRS_SPRITE_CELL_SIZE:
+        cropped = cropped.scaled(size, size, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+    return cropped
 
 # Free XYZ tile providers needing no API key/token - all verified reachable directly.
 # (name -> (URL template, attribution text, subdomain letters for "{s}" - empty if the
@@ -2006,7 +2053,7 @@ class AnytoneBackendSettingsEditor(QWidget):
         self.aprs_comment_edit = QLineEdit()
 
         form = QFormLayout(self)
-        form.addRow("Default-Kontakt-ID:", self.default_contact_id_edit)
+        form.addRow("Default-DMR-Kontakt-ID:", self.default_contact_id_edit)
         form.addRow("APRS-Digipeater-Pfad:", self.aprs_digipeater_path_combo)
         form.addRow("APRS-Kommentar:", self.aprs_comment_edit)
 
@@ -2435,6 +2482,7 @@ class AprsSymbolPickerDialog(QDialog):
         self.search_edit.textChanged.connect(self._refresh_list)
 
         self.list_widget = QListWidget()
+        self.list_widget.setIconSize(QSize(32, 32))
         self.list_widget.itemDoubleClicked.connect(self._accept_if_valid)
 
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
@@ -2463,6 +2511,9 @@ class AprsSymbolPickerDialog(QDialog):
                 continue
             item = QListWidgetItem(label)
             item.setData(Qt.UserRole, (table, code))
+            pixmap = aprs_symbol_pixmap(table, code, size=32)
+            if pixmap is not None:
+                item.setIcon(QIcon(pixmap))
             self.list_widget.addItem(item)
         if previously_selected:
             self._select(*previously_selected)
@@ -2517,6 +2568,10 @@ class CodeplugWidget(QScrollArea):
             "und 94 in der Alternativ-Tabelle) und übernimmt Tabelle und Code der Auswahl."
         )
         self.aprs_symbol_pick_btn.clicked.connect(self._pick_aprs_symbol)
+        self.aprs_symbol_preview_label = QLabel()
+        self.aprs_symbol_preview_label.setFixedSize(64, 64)
+        self.aprs_symbol_preview_label.setAlignment(Qt.AlignCenter)
+        self.aprs_symbol_preview_label.setStyleSheet("border: 1px solid palette(mid);")
         self.aprs_talkgroups_editor = KeyValueEditor(NETWORK_SUGGESTIONS, "Netzwerk")
         self.dmr_id_edit = QLineEdit()
         self.dmr_id_edit.setPlaceholderText("leer = kleinste registrierte ID des Rufzeichens")
@@ -2545,9 +2600,21 @@ class CodeplugWidget(QScrollArea):
             "über DMR/BrandMeister kommt nicht von hier, sondern aus der DMR-ID selbst."
         )
         identity_form.addRow("Analog-APRS-SSID:", self.aprs_ssid_edit)
-        identity_form.addRow("APRS-Symboltabelle:", self.aprs_symbol_table_edit)
-        identity_form.addRow("APRS-Symbolcode:", self.aprs_symbol_code_edit)
-        identity_form.addRow("", self.aprs_symbol_pick_btn)
+
+        # Symboltabelle/-code fields + pick button on the left, a large live preview of the
+        # resulting icon on the right, spanning both fields' combined height - inserted as
+        # one full-width QFormLayout row (addRow(QLayout) - no separate row label of its
+        # own) rather than two ordinary label/field rows, since QFormLayout has no native
+        # way to make a widget span more than one of its own rows.
+        symbol_fields = QFormLayout()
+        symbol_fields.addRow("APRS-Symboltabelle:", self.aprs_symbol_table_edit)
+        symbol_fields.addRow("APRS-Symbolcode:", self.aprs_symbol_code_edit)
+        symbol_fields.addRow("", self.aprs_symbol_pick_btn)
+        symbol_row = QHBoxLayout()
+        symbol_row.addLayout(symbol_fields)
+        symbol_row.addWidget(self.aprs_symbol_preview_label)
+        symbol_row.addStretch(1)
+        identity_form.addRow(symbol_row)
 
         self.zones_override = OverridableSection(
             "Eigene Zonen-Einstellung (statt der globalen)", ZonesEditor(show_geo_zones_map=False)
@@ -2609,6 +2676,13 @@ class CodeplugWidget(QScrollArea):
                 table, code = selected
                 self.aprs_symbol_table_edit.setText(table)
                 self.aprs_symbol_code_edit.setText(code)
+                self._update_aprs_symbol_preview()
+
+    def _update_aprs_symbol_preview(self) -> None:
+        table = self.aprs_symbol_table_edit.text()
+        code = self.aprs_symbol_code_edit.text()
+        pixmap = aprs_symbol_pixmap(table, code, size=64) if table and code else None
+        self.aprs_symbol_preview_label.setPixmap(pixmap if pixmap is not None else QPixmap())
 
     def values(self) -> dict[str, Any]:
         result: dict[str, Any] = {
@@ -2672,6 +2746,7 @@ class CodeplugWidget(QScrollArea):
         self.aprs_ssid_edit.setText(str(entry.get("aprs_ssid", "")))
         self.aprs_symbol_table_edit.setText(str(entry.get("aprs_symbol_table", "")))
         self.aprs_symbol_code_edit.setText(str(entry.get("aprs_symbol_code", "")))
+        self._update_aprs_symbol_preview()
         self.aprs_talkgroups_editor.set_values(entry.get("aprs_talkgroups") or {})
 
         anytone_keys = (
@@ -2719,7 +2794,7 @@ class CodeplugsEditor(QWidget):
         self.full_config_provider = None
         self.tabs = QTabWidget()
         self.tabs.setTabsClosable(True)
-        self.tabs.tabCloseRequested.connect(self._remove_tab)
+        self.tabs.tabCloseRequested.connect(self._on_tab_close_requested)
 
         add_btn = QPushButton("+ Neuer Codeplug")
         add_btn.clicked.connect(lambda: self._add_tab({}))
@@ -2752,6 +2827,24 @@ class CodeplugsEditor(QWidget):
         index = self.tabs.indexOf(widget)
         if index >= 0:
             self.tabs.setTabText(index, self._tab_title(widget.values()))
+
+    def _on_tab_close_requested(self, index: int) -> None:
+        """The "x" on a codeplug tab, clicked by the user - unlike set_values()'s own
+        _remove_tab() calls (clearing every tab to repopulate from a freshly loaded
+        config, never something to confirm), this discards a real, possibly-unsaved
+        codeplug entry, so it asks first. Defaults to "Behalten" (Keep) - Enter/Escape/
+        closing the message box all resolve to that, not to deleting anything."""
+        widget = self.tabs.widget(index)
+        name = self._tab_title(widget.values()) if widget else "dieses Codeplug"
+        box = QMessageBox(self)
+        box.setWindowTitle("Codeplug entfernen")
+        box.setText(f'Wirklich löschen? "{name}" wird aus der Konfiguration entfernt.')
+        delete_btn = box.addButton("Löschen", QMessageBox.DestructiveRole)
+        keep_btn = box.addButton("Behalten", QMessageBox.RejectRole)
+        box.setDefaultButton(keep_btn)
+        box.exec()
+        if box.clickedButton() is delete_btn:
+            self._remove_tab(index)
 
     def _remove_tab(self, index: int) -> None:
         widget = self.tabs.widget(index)
