@@ -33,7 +33,7 @@ import io
 import math
 import re
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from codeplug import (
     Codeplug,
@@ -285,7 +285,6 @@ class AnytoneConfig:
     model: str
     callsign: str = ""  # the codeplug's own callsign; NOT the API-auth callsign
     device_id: str = ""  # e.g. "HT1", "Mobile" - distinguishes this codeplug from others of the same callsign
-    countries: list[str] = field(default_factory=list)
     default_contact_name: str = "XLX"
     default_contact_call_type: str = "Group Call"
     default_contact_id: str = "7"

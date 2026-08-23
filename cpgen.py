@@ -284,7 +284,13 @@ def main(output_dir: Path | None = None) -> int:
             exit_code = 1
             continue
 
-        if not backend_config.countries:
+        # "countries" lives entirely in "zones:" (global, or this codeplug's own override -
+        # codeplug.zone_filters is already the deep-merge of the two, see
+        # config.CpgenConfig.codeplugs()) - not on the manufacturer-specific backend config,
+        # even though it also determines what gets fetched here, not just how
+        # generate_zones() filters it below.
+        countries = codeplug.zone_filters.get("countries") or []
+        if not countries:
             print(f"[{label}] no countries configured, skipping.", file=sys.stderr)
             exit_code = 1
             continue
@@ -301,7 +307,7 @@ def main(output_dir: Path | None = None) -> int:
                     brandmeister_config=brandmeister_config,
                 ),
             )
-            for country in backend_config.countries
+            for country in countries
         ]
 
         hotspot_callsigns = {

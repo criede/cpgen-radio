@@ -24,7 +24,7 @@ from __future__ import annotations
 import csv
 import io
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from codeplug import Codeplug, DEFAULT_NAME_CHARS, GeneratedChannel, GeneratedZone, band_digits, sanitize_channel_name
 from repeaters import Repeater
@@ -95,7 +95,6 @@ class OpenGD77Config:
     model: str
     callsign: str = ""  # the codeplug's own callsign; NOT the API-auth callsign
     device_id: str = ""  # e.g. "HT1", "Mobile" - distinguishes this codeplug from others of the same callsign
-    countries: list[str] = field(default_factory=list)
     # Whether to append the "APRS"/"Latitude"/"Longitude" columns - see the module
     # docstring for why this is opt-in rather than always-on. Worth setting True for
     # GPS-capable models such as RT3S-GPS if your CPS build expects them.

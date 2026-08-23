@@ -60,7 +60,10 @@ opengd77: {}
 # manufacturer-specific builder runs. Every field is optional and can be overridden
 # per codeplug via that entry's own "zones:" block below (deep-merged onto this one -
 # same override pattern as "anytone:"/"opengd77:").
-#   countries: only include repeaters in these countries (default: all fetched)
+#   countries: which countries' repeater data to fetch and use at all (required - a
+#              codeplug with none configured here, neither globally nor in its own "zones:"
+#              override, is skipped with a warning). This is the only place "countries"
+#              lives - not a separate per-codeplug field.
 #   bands:     only include repeaters on these bands, e.g. ["2m", "70cm"]. On top of this
 #              optional filter, a band the device's own RF hardware doesn't cover at all
 #              (e.g. 23cm on a 2m/70cm-only handheld - see AnytoneModel.bands/
@@ -218,14 +221,11 @@ default_talkgroup: 8
 # - OpenGD77: model must be one of opengd77.OPENGD77_MODELS.
 #   include_gps_columns (default false) opts into the "APRS"/"Latitude"/
 #   "Longitude" columns some newer CPS builds expect - see opengd77.py.
-# countries (both) lists which country repeater lists to include.
 codeplugs:
   - callsign: DB9CR
     device_id: HT1
     manufacturer: Anytone
     model: AT-D890UV
-    countries:
-      - Germany
     aprs_ssid: "7"
     aprs_symbol_table: "/"
     aprs_symbol_code: "["
@@ -235,6 +235,8 @@ codeplugs:
     # friends' personal hotspots instead - inserted between the geo-zones and the
     # country/prefix zones, same as the default would be - see hotspot_zones above.
     zones:
+      countries:
+        - Germany
       hotspot_zones:
         - name: "Friends"
           callsigns: ["DL1ABC", "DL2XYZ"]
@@ -258,9 +260,6 @@ codeplugs:
     device_id: Mobile
     manufacturer: Anytone
     model: AT-D578UV III Pro
-    countries:
-      - Germany
-      - Liechtenstein
     aprs_ssid: "9"  # -9 = mobile, per APRS SSID convention
     aprs_symbol_table: "/"
     aprs_symbol_code: ">"  # car
@@ -270,6 +269,9 @@ codeplugs:
     # mobile rig only cares about FM/DMR, split into separate zones per mode, plus
     # an extra zone for repeaters along a driving route from Munich to Liechtenstein.
     zones:
+      countries:
+        - Germany
+        - Liechtenstein
       modes: ["FM", "DMR"]
       split_zones_by: mode
       geo_zones:
@@ -292,14 +294,14 @@ codeplugs:
     device_id: HT1
     manufacturer: Anytone
     model: AT-D878UV II Plus
-    countries:
-      - Austria
     aprs_ssid: "7"
     aprs_symbol_table: "/"
     aprs_symbol_code: "["
     aprs_talkgroups:
       BrandMeister: 23299
     zones:
+      countries:
+        - Austria
       split_zones_by: null
 
   # An OpenGD77-firmware codeplug - only Channels.csv is generated so far.
@@ -307,6 +309,7 @@ codeplugs:
     device_id: RT3S
     manufacturer: OpenGD77
     model: RT3S-GPS
-    countries:
-      - Germany
+    zones:
+      countries:
+        - Germany
     include_gps_columns: true  # RT3S-GPS: include the APRS/Latitude/Longitude columns

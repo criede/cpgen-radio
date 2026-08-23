@@ -999,12 +999,9 @@ class CodeplugWidget(QScrollArea):
         if self.aprs_symbol_code_edit.text().strip():
             result["aprs_symbol_code"] = self.aprs_symbol_code_edit.text().strip()
         result["aprs_talkgroups"] = self.aprs_talkgroups_editor.values()
-        # "countries" is deliberately not set here - it's edited in the zones override's own
-        # "Laender (Positivliste)" section (or the global Zonen tab, if no override is set)
-        # and mirrored into this codeplug's own "countries:" key by MainWindow.collect(),
-        # since AnytoneConfig.countries/OpenGD77Config.countries (the repeater-data fetch
-        # list cpgen.py's own country-dropping loop works from) has no other way to pick up
-        # a "zones:" block's own filter - see MainWindow.collect()'s own docstring.
+        # No "countries" key here at all - it lives entirely under "zones:" now (this
+        # widget's own zones override, or the global Zonen tab if that's not set), edited in
+        # ZonesEditor's "Laender (Positivliste)" section - see cpgen.py's own main().
 
         if self.manufacturer_combo.currentText() == "Anytone":
             if self.default_contact_name_edit.text().strip():
@@ -1660,13 +1657,10 @@ class MainWindow(QMainWindow):
         self.codeplugs_tab.set_values(data.get("codeplugs") or [])
 
     def collect(self) -> dict[str, Any]:
-        """Assemble the full config dict from every tab. Each codeplug's own "countries:"
-        key (AnytoneConfig.countries/OpenGD77Config.countries - the repeater-data fetch list
-        cpgen.py's country-dropping loop works from) is mirrored here from the "Laender"
-        Positivliste edited in its zones override (or, if it has none, the global Zonen
-        tab's own one) - the GUI only ever exposes that one list for editing (see
-        CodeplugWidget.values()' own comment), but the underlying config format still needs
-        it written to two different places to keep codeplug generation working."""
+        """Assemble the full config dict from every tab. "countries" lives entirely under
+        "zones:" (global, or a codeplug's own override) - see cpgen.py's own main(), which
+        reads codeplug.zone_filters["countries"] directly rather than a manufacturer-backend
+        field, so nothing needs mirroring it anywhere else here."""
         data = dict(self.general_tab.values())
         anytone = self.device_defaults_tab.anytone_values()
         opengd77 = self.device_defaults_tab.opengd77_values()
@@ -1685,11 +1679,6 @@ class MainWindow(QMainWindow):
         if default_talkgroup is not None:
             data["default_talkgroup"] = default_talkgroup
         codeplugs = self.codeplugs_tab.values()
-        global_countries = zones.get("countries") or []
-        for codeplug in codeplugs:
-            effective_countries = (codeplug.get("zones") or {}).get("countries") or global_countries
-            if effective_countries:
-                codeplug["countries"] = list(effective_countries)
         if codeplugs:
             data["codeplugs"] = codeplugs
         return data
