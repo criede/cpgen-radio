@@ -3179,7 +3179,7 @@ class CodeplugWidget(QScrollArea):
         # __init__ has long since finished.
         self.aprs_talkgroups_override.inner.configure(lambda: self.channels_map_panel.ensure_built())
         self.dmr_id_edit = QLineEdit()
-        self.dmr_id_edit.setPlaceholderText("leer = kleinste registrierte ID des Rufzeichens")
+        self.dmr_id_edit.setPlaceholderText("leer = bei RadioID registrierte ID des Rufzeichens automatisch abfragen")
 
         # Anytone-/OpenGD77-specific backend settings - each behind its own checkbox, same
         # "unchecked -> inherit the shared default" pattern as zones_override/
@@ -3732,12 +3732,13 @@ class ChannelComparisonTab(QWidget):
         self._comparisons: list = []
         self._worker: ChannelComparisonWorker | None = None
 
-        self.build_btn = QPushButton("🔍 Vergleich berechnen")
-        self.build_btn.clicked.connect(self._build)
+        # No manual "Vergleich berechnen" button - see showEvent() (recomputes every time
+        # this tab is actually entered) and _on_cache_management() (recomputes right after
+        # the Cache-Management dialog closes, since that's the one place cache state can
+        # change while this tab is open).
         cache_management_btn = QPushButton("🗄️ Cache-Management")
-        cache_management_btn.clicked.connect(lambda: CacheManagerDialog(self).exec())
+        cache_management_btn.clicked.connect(self._on_cache_management)
         top_buttons = QHBoxLayout()
-        top_buttons.addWidget(self.build_btn)
         top_buttons.addWidget(cache_management_btn)
         top_buttons.addStretch(1)
 
@@ -3807,7 +3808,9 @@ class ChannelComparisonTab(QWidget):
             "womit sie im Widerspruch stehen könnten. Verglichen werden die Länder aus "
             "\"Zonen (global)\" und den Codeplugs - fehlt oder ist der Cache für eines davon "
             "veraltet, wird er dabei automatisch aktualisiert. Über \"🗄️ Cache-Management\" "
-            "lässt sich der Cache auch unabhängig davon verwalten."
+            "lässt sich der Cache auch unabhängig davon verwalten. Der Vergleich wird "
+            "automatisch neu berechnet, sobald dieser Reiter betreten wird oder das "
+            "Cache-Management-Fenster geschlossen wird."
         ))
         layout.addLayout(top_buttons)
         layout.addLayout(source_row)
@@ -3833,9 +3836,24 @@ class ChannelComparisonTab(QWidget):
             lines.append("\t".join(item_texts))
         QApplication.clipboard().setText("\n".join(lines))
 
+    def showEvent(self, event) -> None:
+        """Recomputes every time this tab is actually shown (switched to, or the window
+        itself becoming visible while this happens to be the active tab) - not just once
+        when it was empty, since the underlying cache (which countries are fetched, how
+        fresh they are) can easily have changed via Cache-Management or a codeplug
+        generation since the last time this tab was open. Cheap when nothing's actually
+        changed - the underlying get_country() calls hit the local cache, not a live
+        fetch, unless something really was invalidated."""
+        super().showEvent(event)
+        self._build()
+
+    def _on_cache_management(self) -> None:
+        CacheManagerDialog(self).exec()
+        self._build()
+
     def _build(self) -> None:
-        self.build_btn.setEnabled(False)
-        self.build_btn.setText("Berechne…")
+        if self._worker is not None and self._worker.isRunning():
+            return  # already computing (e.g. a rapid tab-switch back and forth) - let it finish
         self.status_label.setText("Berechne (kann je nach Cache einige Sekunden dauern)…")
         self._worker = ChannelComparisonWorker(self)
         self._worker.finished_compare.connect(self._on_built)
@@ -3844,14 +3862,10 @@ class ChannelComparisonTab(QWidget):
 
     def _on_built(self, comparisons: list) -> None:
         self._comparisons = comparisons
-        self.build_btn.setEnabled(True)
-        self.build_btn.setText("🔍 Vergleich berechnen")
         self._refresh_filter_labels()
         self._refresh_table()
 
     def _on_failed(self, message: str) -> None:
-        self.build_btn.setEnabled(True)
-        self.build_btn.setText("🔍 Vergleich berechnen")
         self.status_label.setText("Fehler bei der Berechnung.")
         QMessageBox.warning(self, "Fehler beim Kanalvergleich", message)
 
@@ -4254,8 +4268,9 @@ def _format_cache_status(status: dict) -> str:
 
 
 class CacheManagerDialog(QDialog):
-    """"Cache-Management" (Tools menu, and next to "🔍 Vergleich berechnen" in the
-    "Kanäle (Quellenvergleich)" tab) - per source (radioid.net/BrandMeister, RepeaterBook,
+    """"Cache-Management" (Tools menu, and its own button in the "Kanäle
+    (Quellenvergleich)" tab, which recomputes automatically once this dialog closes) - per
+    source (radioid.net/BrandMeister, RepeaterBook,
     repeatermap.de), either "Invalidieren" (deletes the on-disk cache file(s) only - that
     country/source is refetched lazily the next time it's actually used, e.g. by generating
     a codeplug or the channel comparison tab) or "Aktualisieren" (refetches live right now),
