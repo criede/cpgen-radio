@@ -48,7 +48,11 @@ geoapi_world:
 # aprs_talkgroups) - those live on the device-agnostic Codeplug and must be
 # set per codeplug entry below, since they're specific to the operator/device
 # a codeplug is built for and have no sensible shared default.
-anytone: {}
+anytone:
+  # APRS digipeater path for every analog APRS beacon - "WIDE1-1WIDE2-1" is the
+  # conventional default (matches AnytoneConfig's own dataclass default), shown
+  # explicitly here so it's easy to find and override.
+  aprs_digipeater_path: WIDE1-1WIDE2-1
 
 # OpenGD77-firmware-specific generation settings (see opengd77.py and cpgen.py).
 # Shared defaults for every "manufacturer: OpenGD77" codeplug below, same
