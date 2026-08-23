@@ -329,9 +329,17 @@ def main(output_dir: Path | None = None) -> int:
         radioid_client = radioid.Radioid(radioid_config)
         codeplug.available_dmr_ids = radioid_client.get_dmr_ids(codeplug.callsign)
         codeplug.resolved_contacts = _resolve_contacts(codeplug.contacts, radioid_client, label)
-        codeplug.resolved_talkgroups = _resolve_talkgroups(codeplug.talkgroups, talkgroup_catalog, label)
+        # 8 ("Regional"/Cluster) and 9 ("Local") are DMR-MARC/BrandMeister-wide standard
+        # talkgroups nearly every repeater carries statically - always pinned, on top of
+        # whatever "talkgroups:" itself configures, not just when one happens to be listed
+        # there. (BrandMeister has no structured API for a repeater's own static-talkgroup
+        # list - it only ever appears as free-text in each repeater's own description, in
+        # no consistent format - so this is a fixed pin rather than something read per
+        # repeater.)
+        pinned_talkgroups = list(codeplug.talkgroups) + [8, 9]
+        codeplug.resolved_talkgroups = _resolve_talkgroups(pinned_talkgroups, talkgroup_catalog, label)
         codeplug.resolved_default_talkgroup = _resolve_default_talkgroup(
-            codeplug.default_talkgroup, codeplug.talkgroups, talkgroup_catalog, label
+            codeplug.default_talkgroup, pinned_talkgroups, talkgroup_catalog, label
         )
 
         def _try_generate() -> bool:
