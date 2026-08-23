@@ -371,6 +371,36 @@ def _base_callsign(callsign: str) -> str:
     return callsign.split("-", 1)[0].strip().upper()
 
 
+def cached_countries(
+    brandmeister_config: BrandmeisterConfig | None = None,
+    repeaterbook_config: RepeaterBookConfig | None = None,
+) -> list[str]:
+    """Every repeaters.COUNTRY_INFO country with an on-disk cache file for either
+    BrandMeister/radioid.net or RepeaterBook (each caches one JSON file per country -
+    repeatermap.de caches a single shared file instead, not per country, and only ever has
+    data for Germany anyway - see repeatermapde.py) - lets a caller (the "Kanäle
+    (Quellenvergleich)" tab) offer "every country already fetched at least once" without the
+    user having to pick countries by hand. Doesn't fetch anything itself, just looks at
+    what's already there; a country never fetched (e.g. via generating a codeplug) simply
+    isn't included."""
+    brandmeister_cache_dir = Brandmeister(brandmeister_config).config.cache_dir
+    repeaterbook_cache_dir = RepeaterBook(repeaterbook_config).config.cache_dir
+    found = [
+        country
+        for country in COUNTRY_INFO
+        if (brandmeister_cache_dir / f"{_country_cache_slug(country)}.json").exists()
+        or (repeaterbook_cache_dir / f"{_country_cache_slug(country)}.json").exists()
+    ]
+    return sorted(found)
+
+
+def _country_cache_slug(country: str) -> str:
+    """Matches brandmeister._slugify()/repeaterbook._slugify() exactly (both identical) -
+    duplicated here rather than imported, since it's a one-line transform and importing
+    either module's own private helper for it isn't worth the coupling."""
+    return "".join(c if c.isalnum() else "_" for c in country.strip().lower())
+
+
 def compare_country_channels(
     country: str,
     brandmeister_config: BrandmeisterConfig | None = None,
