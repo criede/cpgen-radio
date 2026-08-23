@@ -269,6 +269,103 @@ def _load_ov_channels(
     return resolved
 
 
+def build_codeplug_channels(
+    codeplug,
+    model,
+    repeaterbook_config: "repeaterbook.RepeaterBookConfig",
+    brandmeister_config: "brandmeister.BrandmeisterConfig",
+    geoapi_world_client: geoapi_world.GeoApiWorld,
+    ov_channels: list[ov_frequenzen.OvChannelSpec],
+    label: str,
+) -> int | None:
+    """Fetch this codeplug's own configured countries'/hotspot repeaters, resolve any
+    geo_zones place-name points, and call codeplug.generate_zones() - retrying with the
+    least-recently-added country dropped from the end of "countries:" if the device's
+    channel capacity is exceeded (down to zero countries left, if even that doesn't fit) -
+    populating codeplug.channels/.zones/.roaming_channels/.roaming_zones. Extracted from
+    main()'s own per-codeplug loop so config_gui.py's live channel-map previews (the
+    codeplug editor's own "Karte" section and the generated-codeplug viewer's "Karte" tab)
+    can compute exactly the same channel set main() would actually generate, without
+    reimplementing the country-dropping retry logic or the geo_zones/hotspot resolution a
+    second time. Stops short of talkgroups/contacts resolution and file writing, which
+    only main() itself still does. Returns the total number of repeaters (across whichever
+    countries ended up kept after the capacity-based drop) that were fed into
+    generate_zones() on success, or None (only prints to stderr, never raises) if there's
+    nothing configured to generate from, or generate_zones() itself fails - the caller
+    decides what that means for its own exit code / UI state.
+    """
+    countries = codeplug.zone_filters.get("countries") or []
+    if not countries:
+        print(f"[{label}] no countries configured, skipping.", file=sys.stderr)
+        return None
+
+    # (country, repeaters) pairs, in the configured "countries:" order - kept separate
+    # rather than one flat list so a whole country can be dropped by name below if the
+    # device's channel limit is exceeded.
+    country_repeaters = [
+        (
+            country,
+            repeaters.build_country_repeaters(
+                country, repeaterbook_config=repeaterbook_config, brandmeister_config=brandmeister_config
+            ),
+        )
+        for country in countries
+    ]
+
+    hotspot_callsigns = {
+        callsign
+        for entry in (codeplug.zone_filters.get("hotspot_zones") or [])
+        for callsign in entry.get("callsigns") or []
+    }
+    hotspot_repeaters = (
+        repeaters.hotspot_repeaters(sorted(hotspot_callsigns), brandmeister_config=brandmeister_config)
+        if hotspot_callsigns
+        else []
+    )
+
+    if codeplug.zone_filters.get("geo_zones"):
+        codeplug.zone_filters["geo_zones"] = _resolve_geo_zones(
+            codeplug.zone_filters["geo_zones"], geoapi_world_client, label
+        )
+
+    def _try_generate() -> bool:
+        combined = [repeater for _, country_reps in country_repeaters for repeater in country_reps]
+        try:
+            codeplug.generate_zones(
+                model, combined + hotspot_repeaters, ov_channels=ov_channels, **codeplug.zone_filters
+            )
+            return True
+        except (CodeplugError, TypeError) as exc:
+            print(f"[{label}] zone generation failed: {exc}", file=sys.stderr)
+            return False
+
+    generation_ok = _try_generate()
+    dropped_countries: list[str] = []
+    # A country too many for the device's own channel capacity is dropped from the end
+    # of the configured "countries:" list (not just truncated arbitrarily) and zone
+    # generation retried, until it fits - even down to zero countries left, for a
+    # device tight enough that no single country fits (e.g. OpenGD77's 1023-channel
+    # cap). What's left at that point is whatever hotspot_zones/geo_zones still match -
+    # geo_zones only ever draw from the same repeater set passed in here, so with zero
+    # countries they only see hotspot repeaters, if any are configured.
+    while generation_ok and len(codeplug.channels) > model.max_channels and country_repeaters:
+        dropped_country, _ = country_repeaters.pop()
+        dropped_countries.append(dropped_country)
+        generation_ok = _try_generate()
+
+    if not generation_ok:
+        return None
+
+    if dropped_countries:
+        kept = ", ".join(country for country, _ in country_repeaters) or "(none)"
+        print(f"[{label}] countries in: {kept}")
+        print(
+            f"[{label}] countries out (didn't fit {model.name}'s {model.max_channels}-channel "
+            f"limit): {', '.join(dropped_countries)}"
+        )
+    return sum(len(country_reps) for _, country_reps in country_repeaters)
+
+
 def main(output_dir: Path | None = None) -> int:
     """Build every configured codeplug. `output_dir` (default: the current directory,
     matching the CLI's own longstanding behavior) is the base a relative "output:"/the
@@ -320,88 +417,16 @@ def main(output_dir: Path | None = None) -> int:
             exit_code = 1
             continue
 
-        # "countries" lives entirely in "zones:" (global, or this codeplug's own override -
-        # codeplug.zone_filters is already the deep-merge of the two, see
-        # config.CpgenConfig.codeplugs()) - not on the manufacturer-specific backend config,
-        # even though it also determines what gets fetched here, not just how
-        # generate_zones() filters it below.
-        countries = codeplug.zone_filters.get("countries") or []
-        if not countries:
-            print(f"[{label}] no countries configured, skipping.", file=sys.stderr)
-            exit_code = 1
-            continue
-
-        # (country, repeaters) pairs, in the configured "countries:" order - kept separate
-        # rather than one flat list so a whole country can be dropped by name below if the
-        # device's channel limit is exceeded.
-        country_repeaters = [
-            (
-                country,
-                repeaters.build_country_repeaters(
-                    country,
-                    repeaterbook_config=repeaterbook_config,
-                    brandmeister_config=brandmeister_config,
-                ),
-            )
-            for country in countries
-        ]
-
-        hotspot_callsigns = {
-            callsign
-            for entry in (codeplug.zone_filters.get("hotspot_zones") or [])
-            for callsign in entry.get("callsigns") or []
-        }
-        hotspot_repeaters = (
-            repeaters.hotspot_repeaters(sorted(hotspot_callsigns), brandmeister_config=brandmeister_config)
-            if hotspot_callsigns
-            else []
-        )
-
-        if codeplug.zone_filters.get("geo_zones"):
-            codeplug.zone_filters["geo_zones"] = _resolve_geo_zones(
-                codeplug.zone_filters["geo_zones"], geoapi_world_client, label
-            )
-
         radioid_client = radioid.Radioid(radioid_config)
         codeplug.available_dmr_ids = radioid_client.get_dmr_ids(codeplug.callsign)
         codeplug.resolved_contacts = _resolve_contacts(codeplug.contacts, radioid_client, label)
 
-        def _try_generate() -> bool:
-            combined = [repeater for _, country_reps in country_repeaters for repeater in country_reps]
-            try:
-                codeplug.generate_zones(
-                    model, combined + hotspot_repeaters, ov_channels=ov_channels, **codeplug.zone_filters
-                )
-                return True
-            except (CodeplugError, TypeError) as exc:
-                print(f"[{label}] zone generation failed: {exc}", file=sys.stderr)
-                return False
-
-        generation_ok = _try_generate()
-        dropped_countries: list[str] = []
-        # A country too many for the device's own channel capacity is dropped from the end
-        # of the configured "countries:" list (not just truncated arbitrarily) and zone
-        # generation retried, until it fits - even down to zero countries left, for a
-        # device tight enough that no single country fits (e.g. OpenGD77's 1023-channel
-        # cap). What's left at that point is whatever hotspot_zones/geo_zones still match -
-        # geo_zones only ever draw from the same repeater set passed in here, so with zero
-        # countries they only see hotspot repeaters, if any are configured.
-        while generation_ok and len(codeplug.channels) > model.max_channels and country_repeaters:
-            dropped_country, _ = country_repeaters.pop()
-            dropped_countries.append(dropped_country)
-            generation_ok = _try_generate()
-
-        if not generation_ok:
+        total_repeaters = build_codeplug_channels(
+            codeplug, model, repeaterbook_config, brandmeister_config, geoapi_world_client, ov_channels, label
+        )
+        if total_repeaters is None:
             exit_code = 1
             continue
-
-        if dropped_countries:
-            kept = ", ".join(country for country, _ in country_repeaters) or "(none)"
-            print(f"[{label}] countries in: {kept}")
-            print(
-                f"[{label}] countries out (didn't fit {model.name}'s {model.max_channels}-channel "
-                f"limit): {', '.join(dropped_countries)}"
-            )
 
         # 8 ("Regional"/Cluster) and 9 ("Local") are DMR-MARC/BrandMeister-wide standard
         # talkgroups nearly every repeater carries statically - always pinned, on top of
@@ -426,7 +451,6 @@ def main(output_dir: Path | None = None) -> int:
         zip_bytes = codeplug.to_zip_bytes()
         output_path = base_dir / (output or f"{codeplug.name}.zip")
         output_path.write_bytes(zip_bytes)
-        total_repeaters = sum(len(country_reps) for _, country_reps in country_repeaters)
         print(
             f"[{codeplug.name}] {total_repeaters} repeaters -> {files_dir}/ "
             f"({len(codeplug.files)} files), {output_path} ({len(zip_bytes)} bytes)"

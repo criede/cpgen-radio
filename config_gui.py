@@ -1740,6 +1740,182 @@ class OpenGD77BackendSettingsEditor(QWidget):
 # --------------------------------------------------------------------------------------
 
 
+def _resolve_codeplug_for_map(full_config: dict[str, Any], match: int | str):
+    """Resolve one "codeplugs:" entry from `full_config` (a whole collect()'d/loaded
+    config dict) into (cpgen_config, model, codeplug, label), ready for
+    CodeplugChannelsWorker - reusing config.CpgenConfig.codeplugs()'s own global/override
+    merge (zones, manufacturer settings, ...) rather than redoing it here. `match` is
+    either an int index into that list (the live codeplug editor's own preview, which
+    always matches by this tab's own position) or a "<callsign>-<device_id>" name string
+    (the generated-codeplug viewer, matching by name since generation could have
+    reordered/added/removed entries between when a codeplug was generated and when its
+    viewer tab is opened). Raises ValueError with a user-facing German message on
+    anything that stops model/codeplug resolution (unknown manufacturer, unresolvable
+    model/callsign/device_id) - the caller shows it directly, not a traceback."""
+    import config as config_module
+    import cpgen as cpgen_module
+
+    cpgen_config = config_module.CpgenConfig.from_dict(full_config)
+    entries = cpgen_config.codeplugs()
+    if isinstance(match, int):
+        if not (0 <= match < len(entries)):
+            raise ValueError("Dieses Codeplug wurde nicht gefunden (Liste hat sich evtl. geändert).")
+        _output, backend_config, codeplug = entries[match]
+    else:
+        found = next((entry for entry in entries if entry[2].name == match), None)
+        if found is None:
+            raise ValueError(f"Codeplug {match!r} in der aktuellen Konfiguration nicht gefunden.")
+        _output, backend_config, codeplug = found
+    label = f"{codeplug.callsign or '?'}-{codeplug.device_id or '?'}"
+    if backend_config is None:
+        raise ValueError(f"[{label}] unbekannter Hersteller {codeplug.manufacturer!r}.")
+    try:
+        model = backend_config.resolved_model()
+        backend_config.resolved_callsign()
+        backend_config.resolved_device_id()
+    except cpgen_module.BUILDER_ERRORS as exc:
+        raise ValueError(f"[{label}] {exc}") from exc
+    return cpgen_config, model, codeplug, label
+
+
+class CodeplugChannelsWorker(QThread):
+    """Runs cpgen.build_codeplug_channels() on a background thread for one already-resolved
+    (cpgen_config, model, codeplug) triple (live BrandMeister/RepeaterBook/geocoding calls,
+    same as a real generation run), then emits the resulting channels as (channel name,
+    lat, lon) tuples - shared by the codeplug editor's own live "what would actually
+    generate" preview and the generated-codeplug viewer's map tab, so both agree exactly
+    with what cpgen.main() itself would produce rather than a second, possibly-diverging
+    implementation."""
+
+    finished_build = Signal(list)
+    failed = Signal(str)
+
+    def __init__(self, cpgen_config, model, codeplug, label: str, parent=None):
+        super().__init__(parent)
+        self.cpgen_config = cpgen_config
+        self.model = model
+        self.codeplug = codeplug
+        self.label = label
+
+    def run(self) -> None:
+        try:
+            import cpgen as cpgen_module
+            import geoapi_world
+
+            geoapi_world_client = geoapi_world.GeoApiWorld(self.cpgen_config.geoapi_world_config())
+            ov_channels = cpgen_module._load_ov_channels(geoapi_world_client, "ovfrequenzen")
+            total_repeaters = cpgen_module.build_codeplug_channels(
+                self.codeplug, self.model, self.cpgen_config.repeaterbook_config(),
+                self.cpgen_config.brandmeister_config(), geoapi_world_client, ov_channels, self.label,
+            )
+            if total_repeaters is None:
+                self.failed.emit(f"[{self.label}] Kanal-Generierung fehlgeschlagen (siehe Konsole/Terminal-Log).")
+                return
+            result = [
+                (channel.name, channel.repeater.latitude, channel.repeater.longitude)
+                for channel in self.codeplug.channels
+                if channel.repeater.latitude is not None and channel.repeater.longitude is not None
+            ]
+            self.finished_build.emit(result)
+        except Exception as exc:  # noqa: BLE001 - surfaced to the user, not swallowed
+            self.failed.emit(str(exc))
+
+
+class CodeplugChannelsMapPanel(QWidget):
+    """Map of exactly which channels one "codeplugs:" entry would actually generate - reuses
+    cpgen.build_codeplug_channels() (the same repeater fetch + codeplug.generate_zones()
+    call cpgen.main() itself makes) via CodeplugChannelsWorker on a background thread, so
+    it never reimplements the country-dropping/filter/device-capacity logic and always
+    agrees with what the real generator would produce. Configured after construction (via
+    configure()) rather than in __init__, since the codeplug editor's own instance needs
+    its own tab index - not known until CodeplugsEditor actually adds the tab."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._config_provider = None
+        self._match_provider = None
+        self._channels: list[tuple[str, float, float]] = []
+        self._worker: CodeplugChannelsWorker | None = None
+
+        top = QHBoxLayout()
+        top.addWidget(QLabel("Karte:"))
+        self.provider_combo = QComboBox()
+        self.provider_combo.addItems(list(TILE_PROVIDERS))
+        self.provider_combo.currentTextChanged.connect(self._render_map)
+        top.addWidget(self.provider_combo)
+        self.build_btn = QPushButton("🛰️ Kanäle berechnen und auf Karte anzeigen")
+        self.build_btn.setToolTip(
+            "Berechnet live, welche Kanäle mit den aktuellen Filtern (Länder/Bänder/Modi/"
+            "Netzwerke, Geräte-Kapazitätsgrenzen) tatsächlich generiert würden, und zeigt "
+            "sie mit Kanalnamen auf der Karte."
+        )
+        self.build_btn.clicked.connect(self._build)
+        top.addWidget(self.build_btn)
+        self.show_labels_check = QCheckBox("Kanalnamen anzeigen")
+        self.show_labels_check.setChecked(True)
+        self.show_labels_check.toggled.connect(self._render_map)
+        top.addWidget(self.show_labels_check)
+        top.addStretch(1)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addLayout(top)
+        if QWebEngineView is not None:
+            self.map_view = QWebEngineView()
+            self.map_view.setMinimumHeight(350)
+            layout.addWidget(self.map_view)
+        else:
+            self.map_view = None
+            layout.addWidget(QLabel(
+                "Kartenvorschau nicht verfügbar - PySide6-Addons (QtWebEngineWidgets) ist "
+                "nicht installiert."
+            ))
+
+    def configure(self, config_provider, match_provider) -> None:
+        """`config_provider` returns the full config dict to resolve against; `match_provider`
+        returns the int index or "<callsign>-<device_id>" name to look up within it (see
+        _resolve_codeplug_for_map()) - both callables rather than fixed values, since a tab's
+        own index can shift as codeplugs are added/removed and must be re-read on every click."""
+        self._config_provider = config_provider
+        self._match_provider = match_provider
+
+    def _build(self) -> None:
+        if self._config_provider is None or self._match_provider is None:
+            return
+        try:
+            cpgen_config, model, codeplug, label = _resolve_codeplug_for_map(
+                self._config_provider(), self._match_provider()
+            )
+        except ValueError as exc:
+            QMessageBox.warning(self, "Kanäle können nicht berechnet werden", str(exc))
+            return
+        self.build_btn.setEnabled(False)
+        self.build_btn.setText("Berechne…")
+        self._worker = CodeplugChannelsWorker(cpgen_config, model, codeplug, label, self)
+        self._worker.finished_build.connect(self._on_built)
+        self._worker.failed.connect(self._on_failed)
+        self._worker.start()
+
+    def _on_built(self, channels: list) -> None:
+        self._channels = channels
+        self.build_btn.setEnabled(True)
+        self.build_btn.setText(f"🛰️ Kanäle berechnen und auf Karte anzeigen ({len(channels)} Kanäle)")
+        self._render_map()
+
+    def _on_failed(self, message: str) -> None:
+        self.build_btn.setEnabled(True)
+        self.build_btn.setText("🛰️ Kanäle berechnen und auf Karte anzeigen")
+        QMessageBox.warning(self, "Fehler bei der Kanal-Berechnung", message)
+
+    def _render_map(self) -> None:
+        if self.map_view is None:
+            return
+        html = _build_map_html(
+            [], self.provider_combo.currentText(), self._channels, self.show_labels_check.isChecked()
+        )
+        self.map_view.setHtml(html, baseUrl=QUrl("https://cpgen.local/"))
+
+
 class CodeplugWidget(QScrollArea):
     """Full form for one "codeplugs:" list entry."""
 
@@ -1812,7 +1988,16 @@ class CodeplugWidget(QScrollArea):
         layout.addWidget(self.zones_override)
         layout.addWidget(self.contacts_override)
         layout.addWidget(self.talkgroups_override)
-        layout.addStretch(1)
+
+        # Configured after this widget is actually added to CodeplugsEditor's tabs (see
+        # CodeplugsEditor._add_tab()) - only then is this codeplug's own tab index (needed
+        # to find its resolved zone_filters/manufacturer settings among every other
+        # codeplug's) known.
+        self.channels_map_panel = CodeplugChannelsMapPanel()
+        channels_map_box = QGroupBox("Karte: tatsächlich generierte Kanäle (mit aktuellen, ggf. ungespeicherten Filtern)")
+        channels_map_layout = QVBoxLayout(channels_map_box)
+        channels_map_layout.addWidget(self.channels_map_panel)
+        layout.addWidget(channels_map_box)
 
         self._refresh_models(self.manufacturer_combo.currentText())
 
@@ -1924,10 +2109,15 @@ class CodeplugWidget(QScrollArea):
 
 
 class CodeplugsEditor(QWidget):
-    """QTabWidget of CodeplugWidget instances, one per "codeplugs:" entry, with Add/Remove."""
+    """QTabWidget of CodeplugWidget instances, one per "codeplugs:" entry, with Add/Remove.
+    `full_config_provider` (set by MainWindow after construction, since it needs
+    self.collect - not available yet at CodeplugsEditor's own __init__ time) is threaded
+    into every tab's own channels_map_panel, so each can resolve its own zone_filters/
+    manufacturer settings against the live, whole (possibly still-unsaved) config."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.full_config_provider = None
         self.tabs = QTabWidget()
         self.tabs.setTabsClosable(True)
         self.tabs.tabCloseRequested.connect(self._remove_tab)
@@ -1947,6 +2137,10 @@ class CodeplugsEditor(QWidget):
 
     def _add_tab(self, entry: dict[str, Any]) -> CodeplugWidget:
         widget = CodeplugWidget()
+        widget.channels_map_panel.configure(
+            config_provider=lambda: (self.full_config_provider() if self.full_config_provider else {}),
+            match_provider=lambda w=widget: self.tabs.indexOf(w),
+        )
         if entry:
             widget.set_values(entry)
         self.tabs.addTab(widget, self._tab_title(entry))
@@ -2236,8 +2430,14 @@ class CodeplugViewerDialog(QDialog):
     """Shows every generated codeplug's CSV files - one tab per codeplug along the top
     (QTabWidget's default position), each containing a further tab per CSV file on the left
     edge (QTabWidget.West, ordered per _sorted_csv_files()), each a read-only table of that
-    file's actual header/rows. Maximize is enabled, since a wide CSV like Channel.CSV
-    benefits from all the screen space a viewer can get."""
+    file's actual header/rows, plus one additional "Karte" tab computing (live, via
+    CodeplugChannelsMapPanel/cpgen.build_codeplug_channels()) and showing exactly the
+    channels that codeplug's own configuration would generate. That config is read fresh
+    from disk (USER_CONFIG_PATH) rather than any in-memory GUI state, matching by this
+    codeplug's own "<callsign>-<device_id>" name - generation always requires saving first
+    (see MainWindow._generate_codeplugs()), so the on-disk file is exactly what was used to
+    produce the CSVs these other tabs already show. Maximize is enabled, since a wide CSV
+    like Channel.CSV benefits from all the screen space a viewer can get."""
 
     def __init__(self, codeplug_dirs: list[Path], parent=None):
         super().__init__(parent)
@@ -2253,6 +2453,12 @@ class CodeplugViewerDialog(QDialog):
             file_tabs.setTabPosition(QTabWidget.West)
             for csv_path in _sorted_csv_files(codeplug_dir):
                 file_tabs.addTab(_load_csv_into_table(csv_path), csv_path.name)
+            map_panel = CodeplugChannelsMapPanel()
+            map_panel.configure(
+                config_provider=lambda: load_yaml(USER_CONFIG_PATH),
+                match_provider=lambda name=codeplug_dir.name: name,
+            )
+            file_tabs.addTab(map_panel, "Karte")
             codeplug_tabs.addTab(file_tabs, codeplug_dir.name)
 
         layout = QVBoxLayout(self)
@@ -2402,6 +2608,7 @@ class MainWindow(QMainWindow):
         self.contacts_tab = ContactsEditor()
         self.talkgroups_tab = TalkgroupsTab()
         self.codeplugs_tab = CodeplugsEditor()
+        self.codeplugs_tab.full_config_provider = self.collect
 
         tabs = QTabWidget()
         tabs.addTab(self.general_tab, "Allgemein")
