@@ -387,8 +387,10 @@ def build_scan_list_rows(codeplug: Codeplug, model: AnytoneModel) -> list[dict[s
     _split_scan_list_zone_by_country()/_deduplicate_scan_list_overlaps()/
     _trim_scan_list_to_capacity() below) member/frequency lists as its DMRZone.CSV entry. A
     zone spanning more than one country becomes several rows instead, one per country - see
-    _split_scan_list_zone_by_country(). The remaining columns are fixed defaults taken
-    verbatim from a real export - see SCAN_LIST_ROW_DEFAULTS."""
+    _split_scan_list_zone_by_country(). A zone left with zero members after overlap dedup is
+    dropped entirely (with a warning) rather than emitting an empty ScanList.CSV row - see
+    below. The remaining columns are fixed defaults taken verbatim from a real export - see
+    SCAN_LIST_ROW_DEFAULTS."""
     scan_zones = [
         split_zone
         for zone in codeplug.zones
@@ -402,6 +404,14 @@ def build_scan_list_rows(codeplug: Codeplug, model: AnytoneModel) -> list[dict[s
 
     rows = []
     for zone, members in zip(scan_zones, member_lists):
+        if not members:
+            warnings.warn(
+                f"Scan list {zone.name!r} has no channels left after overlap dedup, skipping. "
+                f"Possible causes: the zone genuinely matched no repeaters, or every one of its "
+                f"channels is already a member of another, smaller scan list (see "
+                f"_deduplicate_scan_list_overlaps())."
+            )
+            continue
         row = dict(SCAN_LIST_ROW_DEFAULTS)
         row["Scan List Name"] = zone.name
         row["Scan Channel Member"] = "|".join(channel.name for channel in members)
