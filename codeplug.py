@@ -20,20 +20,22 @@ the whole point set); "waypoints" mode takes a separate hull per consecutive pai
 points (a "capsule" along each leg of a route) and includes a repeater matched by any leg.
 These geo-zones are added alongside the country/prefix zones, not instead of them, so a
 repeater's channel can end up listed in more than one zone - which is normal for a real
-codeplug (the channel itself is still only generated once). A geo-zone entry's optional
-"scan_list" flag (default false) additionally marks it for a device scan list built from
-the same channels (e.g. AnyTone's ScanList.CSV - see anytone.build_scan_list_rows()) -
-country/prefix and hotspot zones never get one. A geo-zone entry's optional "roaming_zone"
-flag (default false) additionally adds a codeplug.roaming_zones entry referencing a
-codeplug.roaming_channels entry for each distinct frequency/color-code combination among
-its BrandMeister repeaters (regular or hotspot) - see _build_roaming(). Both a scan list
-and a roaming zone are split into one per country instead of a single mixed one whenever
-their source geo-zone's repeaters actually span more than one country (e.g. a zone
-straddling the German/Swedish border) - different countries permit different frequency
-ranges on the same band (70cm notably differs between Sweden and Germany), so mixing them
-into one list/zone could offer a channel that isn't actually licensed for use in every
-country the zone covers. See anytone._split_scan_list_zone_by_country() and
-_build_roaming()'s own docstring.
+codeplug (the channel itself is still only generated once). A geo-zone entry whose matched
+repeaters span more than one country is itself split into one zone per country instead of
+a single mixed one (name suffixed with that country's amateur-radio prefix, e.g. "+ALPINE
+DL"/"+ALPINE OE") - different countries permit different frequency ranges on the same band
+(70cm notably differs between e.g. Sweden and Germany), so a single zone listing a repeater
+from each could offer a channel that isn't actually licensed for use in every country it
+covers - see _build_geo_zones(). A geo-zone entry's optional "scan_list" flag (default
+false) additionally marks it for a device scan list built from the same channels (e.g.
+AnyTone's ScanList.CSV - see anytone.build_scan_list_rows()) - country/prefix and hotspot
+zones never get one. A geo-zone entry's optional "roaming_zone" flag (default false)
+additionally adds a codeplug.roaming_zones entry referencing a codeplug.roaming_channels
+entry for each distinct frequency/color-code combination among its BrandMeister repeaters
+(regular or hotspot) - see _build_roaming(). Since the geo-zone itself is already split by
+country by the time either of these runs, its derived scan list/roaming zone naturally
+comes out single-country too; anytone._split_scan_list_zone_by_country()/_build_roaming()
+still carry their own equivalent split logic, as a no-op safety net.
 
 "hotspot_zones" defines explicit zones by callsign rather than geography or country: each
 entry is a HotspotZoneSpec (name, callsigns) matching Repeaters flagged is_hotspot=True -
@@ -868,15 +870,44 @@ def _build_geo_zones(
         if not zone_channels:
             warnings.warn(f"Geo-zone {spec.name!r} matched no repeaters.")
             continue
-        # Every geo-zone also gets the two FM calling channels (not the APRS ones),
-        # regardless of what actually matched geographically - see the module docstring.
-        zone_channels = zone_channels + call_channels
-        name = sanitize_channel_name(
+        base_name = sanitize_channel_name(
             GEO_ZONE_NAME_MARKER + spec.name, model.channel_name_allowed_chars, model.channel_name_max_length
         )
-        zones.append(
-            GeneratedZone(name=name, channels=zone_channels, scan_list=spec.scan_list, roaming_zone=spec.roaming_zone)
-        )
+
+        # A geo-zone whose matched repeaters span more than one country is split into one
+        # zone per country instead of a single mixed one - different countries permit
+        # different frequency ranges on the same band (70cm notably differs between e.g.
+        # Sweden and Germany), so a single zone listing a repeater from each could offer a
+        # channel that isn't actually licensed for use in every country it covers. This also
+        # naturally keeps a scan_list/roaming_zone flagged entry's derived ScanList.CSV/
+        # RoamingZone.CSV single-country too; anytone._split_scan_list_zone_by_country()/
+        # _build_roaming() keep their own equivalent split as a no-op safety net, in case a
+        # future zone source ever produces a multi-country zone some other way. An unset
+        # country (e.g. missing source data) falls back to "Unknown", same as
+        # _group_by_country() uses for the auto-generated country/prefix zones.
+        by_country: dict[str, list[GeneratedChannel]] = {}
+        for channel in zone_channels:
+            by_country.setdefault(channel.repeater.country or "Unknown", []).append(channel)
+        multi_country = len(by_country) > 1
+
+        for country, country_channels in by_country.items():
+            name = base_name
+            if multi_country:
+                name = sanitize_channel_name(
+                    f"{base_name} {country_prefix(country)}",
+                    model.channel_name_allowed_chars,
+                    model.channel_name_max_length,
+                )
+            # Every geo-zone also gets the two FM calling channels (not the APRS ones),
+            # regardless of what actually matched geographically - see the module docstring.
+            zones.append(
+                GeneratedZone(
+                    name=name,
+                    channels=country_channels + call_channels,
+                    scan_list=spec.scan_list,
+                    roaming_zone=spec.roaming_zone,
+                )
+            )
     return zones
 
 
