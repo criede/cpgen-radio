@@ -1567,7 +1567,8 @@ class GenerationDialog(QDialog):
     def __init__(self, output_dir: Path, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Codeplugs werden erzeugt…")
-        self.resize(760, 520)
+        self.resize(1200, 700)
+        self.setWindowFlags(self.windowFlags() | Qt.WindowMaximizeButtonHint | Qt.WindowMinimizeButtonHint)
         self.output_dir = output_dir
 
         self.text_edit = QPlainTextEdit()
