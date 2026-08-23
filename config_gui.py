@@ -3545,26 +3545,55 @@ class GeneralTab(QWidget):
         self.radioid_token_edit = QLineEdit()
         self.geoapi_world_key_edit = QLineEdit()
 
-        form = QFormLayout(self)
-        form.addRow(self.expert_mode_check)
-        form.addRow("Rufzeichen (für API-Zugriffe):", self.callsign_edit)
-        form.addRow("Kontakt-E-Mail (Fallback für User-Agent):", self.contact_email_edit)
-        form.addRow("Cache-Verzeichnis:", cache_dir_row)
-        form.addRow("Max. Cache-Alter:", self.max_cache_age_spin)
-        form.addRow("HTTP-Timeout:", self.request_timeout_spin)
-        form.addRow(QLabel("<b>repeaterbook.com</b>"))
-        form.addRow("App-Token:", self.repeaterbook_token_edit)
-        form.addRow("User-Agent (optional):", self.repeaterbook_user_agent_edit)
-        form.addRow(QLabel("<b>repeatermap.de</b> (parallel zu repeaterbook.com, nur Deutschland)"))
+        self._form = QFormLayout(self)
+        self._cache_dir_row = cache_dir_row
+        self._radioid_header = QLabel("<b>radioid.net</b>")
+        self._geoapi_header = QLabel("<b>geoapi.world</b> (Ortsnamen in geo_zones/OV-Frequenzen)")
+
+        self._form.addRow(self.expert_mode_check)
+        self._form.addRow("Rufzeichen (für API-Zugriffe):", self.callsign_edit)
+        self._form.addRow("Kontakt-E-Mail (Fallback für User-Agent):", self.contact_email_edit)
+        self._form.addRow("Cache-Verzeichnis:", cache_dir_row)
+        self._form.addRow("Max. Cache-Alter:", self.max_cache_age_spin)
+        self._form.addRow("HTTP-Timeout:", self.request_timeout_spin)
+        self._form.addRow(QLabel("<b>repeaterbook.com</b>"))
+        self._form.addRow("App-Token:", self.repeaterbook_token_edit)
+        self._form.addRow("User-Agent (optional):", self.repeaterbook_user_agent_edit)
+        self._form.addRow(QLabel("<b>repeatermap.de</b> (parallel zu repeaterbook.com, nur Deutschland)"))
         self.repeatermap_token_edit.setToolTip(
             "Token auf Anfrage über das Kontaktformular auf repeatermap.de - keine "
             "Selbstregistrierung. Ohne Token wird diese Quelle einfach übersprungen."
         )
-        form.addRow("API-Token (optional):", self.repeatermap_token_edit)
-        form.addRow(QLabel("<b>radioid.net</b>"))
-        form.addRow("API-Token (optional):", self.radioid_token_edit)
-        form.addRow(QLabel("<b>geoapi.world</b> (Ortsnamen in geo_zones/OV-Frequenzen)"))
-        form.addRow("API-Key (optional):", self.geoapi_world_key_edit)
+        self._form.addRow("API-Token (optional):", self.repeatermap_token_edit)
+        self._form.addRow(self._radioid_header)
+        self._form.addRow("API-Token (optional):", self.radioid_token_edit)
+        self._form.addRow(self._geoapi_header)
+        self._form.addRow("API-Key (optional):", self.geoapi_world_key_edit)
+
+        # Purely visual - the underlying values are still read/written/used normally either
+        # way (values()/set_values() never look at expert_mode_check), only whether these
+        # advanced/rarely-touched fields are actually shown changes. repeaterbook.com/
+        # repeatermap.de (the two default/primary data sources) stay visible regardless.
+        self.expert_mode_check.toggled.connect(self.set_expert_mode)
+        self.set_expert_mode(self.expert_mode_check.isChecked())
+
+    def set_expert_mode(self, enabled: bool) -> None:
+        for field in (
+            self.contact_email_edit, self._cache_dir_row, self.max_cache_age_spin,
+            self.request_timeout_spin, self.radioid_token_edit, self.geoapi_world_key_edit,
+        ):
+            label = self._form.labelForField(field)
+            if label is not None:
+                label.setVisible(enabled)
+            if isinstance(field, QHBoxLayout):
+                for i in range(field.count()):
+                    item_widget = field.itemAt(i).widget()
+                    if item_widget is not None:
+                        item_widget.setVisible(enabled)
+            else:
+                field.setVisible(enabled)
+        self._radioid_header.setVisible(enabled)
+        self._geoapi_header.setVisible(enabled)
 
     def _browse_cache_dir(self) -> None:
         directory = QFileDialog.getExistingDirectory(self, "Cache-Verzeichnis wählen", self.cache_dir_edit.text())
@@ -3726,6 +3755,25 @@ class ChannelComparisonTab(QWidget):
         "repeatermap": "repeatermap.de",
     }
 
+    # (key, label) - the "Konflikttyp" checkbox row. Groups repeaters.ChannelConflict.field
+    # values into 4 buckets: radioid.net's own "frequency" is what becomes
+    # Repeater.rx_frequency (see repeaters._from_radioid()), so its own diff against
+    # BrandMeister's "tx" field (brandmeister.COMPARABLE_FIELDS) - surfaced as
+    # "brandmeister_frequency" - is an RX-frequency-type disagreement, not TX, despite the
+    # field names on either side of that particular comparison.
+    CONFLICT_TYPE_OPTIONS = [
+        ("rx_frequency", "RX-Frequenz"),
+        ("tx_frequency", "TX-Frequenz"),
+        ("color_code", "Color Code"),
+        ("other", "Sonstige"),
+    ]
+    CONFLICT_TYPE_FIELDS = {
+        "rx_frequency": {"rx_frequency", "brandmeister_frequency"},
+        "tx_frequency": {"tx_frequency"},
+        "color_code": {"color_code", "brandmeister_color_code"},
+        "other": {"callsign", "brandmeister_callsign", "brandmeister_city"},
+    }
+
     SEVERITY_LABELS = {
         "critical": "Kritisch",
         "medium": "Mittel",
@@ -3770,6 +3818,20 @@ class ChannelComparisonTab(QWidget):
             self.source_checkboxes[key] = checkbox
             source_row.addWidget(checkbox)
         source_row.addStretch(1)
+
+        # Like source_checkboxes: all checked (or all unchecked) means no filtering; a
+        # channel is kept if it has the selected conflict type at least once, regardless of
+        # what other conflicts it may also have - see _type_filtered_comparisons().
+        self.type_checkboxes: dict[str, QCheckBox] = {}
+        type_row = QHBoxLayout()
+        type_row.addWidget(QLabel("Konflikttyp:"))
+        for key, label in self.CONFLICT_TYPE_OPTIONS:
+            checkbox = QCheckBox(label)
+            checkbox.setChecked(True)
+            checkbox.toggled.connect(self._on_source_filter_changed)
+            self.type_checkboxes[key] = checkbox
+            type_row.addWidget(checkbox)
+        type_row.addStretch(1)
 
         self.filter_combo = NoWheelComboBox()
         self.filter_combo.currentIndexChanged.connect(self._refresh_table)
@@ -3827,6 +3889,7 @@ class ChannelComparisonTab(QWidget):
         ))
         layout.addLayout(top_buttons)
         layout.addLayout(source_row)
+        layout.addLayout(type_row)
         layout.addLayout(filter_row)
         layout.addWidget(self.table)
         self._refresh_filter_labels()
@@ -3893,6 +3956,21 @@ class ChannelComparisonTab(QWidget):
             return list(self._comparisons)
         return [c for c in self._comparisons if set(c.per_source) & checked]
 
+    def _type_filtered_comparisons(self, comparisons: list) -> list:
+        """`comparisons` restricted to the checked type_checkboxes (see
+        CONFLICT_TYPE_FIELDS) - a channel is kept if it has the selected conflict type at
+        least once, regardless of what other conflicts (of an unchecked type) it may also
+        have. All checked (the default) and none checked are equivalent - both mean "no
+        type filter"."""
+        checked = {key for key, checkbox in self.type_checkboxes.items() if checkbox.isChecked()}
+        if not checked or checked == set(self.type_checkboxes):
+            return comparisons
+        wanted_fields = {field for key in checked for field in self.CONFLICT_TYPE_FIELDS[key]}
+        return [c for c in comparisons if any(conflict.field in wanted_fields for conflict in c.conflicts)]
+
+    def _filtered_comparisons(self) -> list:
+        return self._type_filtered_comparisons(self._source_filtered_comparisons())
+
     def _on_source_filter_changed(self) -> None:
         self._refresh_filter_labels()
         self._refresh_table()
@@ -3900,10 +3978,10 @@ class ChannelComparisonTab(QWidget):
     def _refresh_filter_labels(self) -> None:
         """Each combo entry's own label carries live counts (see FILTER_OPTIONS) - absolute,
         percentage of every compared channel, and percentage of every channel WITH a
-        conflict - among whatever _source_filtered_comparisons() currently lets through,
-        recomputed after every build()/source-checkbox toggle as well as once at __init__
-        (with every count at 0, since there's nothing to compare yet)."""
-        comparisons = self._source_filtered_comparisons()
+        conflict - among whatever _filtered_comparisons() currently lets through,
+        recomputed after every build()/source- or type-checkbox toggle as well as once at
+        __init__ (with every count at 0, since there's nothing to compare yet)."""
+        comparisons = self._filtered_comparisons()
         total = len(comparisons)
         conflict_total = sum(1 for c in comparisons if c.severity != "none")
         counts = {"critical": 0, "medium": 0, "low": 0}
@@ -3943,7 +4021,7 @@ class ChannelComparisonTab(QWidget):
         self.filter_combo.setMinimumWidth(widest + 40)
 
     def _refresh_table(self) -> None:
-        comparisons = self._source_filtered_comparisons()
+        comparisons = self._filtered_comparisons()
         filter_key = self.filter_combo.currentData() or "conflicts"
         if filter_key == "all":
             rows = list(comparisons)
