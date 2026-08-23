@@ -8,6 +8,7 @@ live API dependency, same as every other data source in this project.
 from __future__ import annotations
 
 import re
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -15,7 +16,10 @@ import yaml
 
 from brandmeister import ascii_safe_name
 
-DEFAULT_PATH = Path(__file__).parent / "ovfrequenzen.yaml"
+# sys._MEIPASS (set only by a PyInstaller-frozen build - see build_portable.py) is where
+# --add-data bundles this file; Path(__file__).parent is the right fallback for a normal
+# source checkout, where this file and ovfrequenzen.yaml really do sit side by side.
+DEFAULT_PATH = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "ovfrequenzen.yaml"
 
 # (low MHz, high MHz, band label) - matches repeaters.BANDS' own 2m/70cm/23cm labels, so an
 # OV frequency's computed band lines up with AnytoneModel.bands/OpenGD77Model.bands

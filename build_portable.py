@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""Build a portable Windows distribution of cpgen: a dist/cpgen/ folder containing
+cpgen.exe (launches config_gui.py's GUI directly, no console window) plus every DLL/Qt
+resource PyInstaller finds it needs, the example config, ovfrequenzen.yaml, and - unless
+--no-cache-seed is passed - a copy of this machine's own ~/.cache/cpgen/ as dist/cpgen/
+cache/. That seed lets a copy of the folder placed on another machine start out with
+already-downloaded repeater/talkgroup/geocoding data instead of an empty cache - see
+config.bootstrap_cache_from_bundle(), which copies it into the real cache directory the
+first time the portable exe runs there and finds nothing.
+
+Not a true installer (nothing is written to Program Files or the registry) - "portable"
+here means the whole dist/cpgen/ folder can be copied anywhere (a USB stick, a network
+share, another machine) and cpgen.exe just runs from there.
+
+Usage:
+    python build_portable.py [--no-cache-seed] [--zip]
+
+Requires PyInstaller (pip install pyinstaller) - not a runtime dependency of cpgen
+itself, so it's deliberately not in requirements.txt.
+"""
+
+from __future__ import annotations
+
+import argparse
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).parent
+DIST_DIR = ROOT / "dist"
+BUILD_DIR = ROOT / "build"
+APP_NAME = "cpgen"
+
+# Every local module config_gui.py's own import chain can reach only via a function-body
+# "import x" (not a top-level one) - PyInstaller's static analysis does follow those too,
+# but listing them explicitly here is cheap insurance against a missed one silently
+# breaking a feature (e.g. codeplug generation) only once packaged, not during normal
+# `python config_gui.py` development runs where every module is just importable from disk.
+HIDDEN_IMPORTS = [
+    "anytone", "brandmeister", "codeplug", "config", "cpgen", "geoapi_world",
+    "license_free", "opengd77", "ov_frequenzen", "radioid", "repeaterbook", "repeaters",
+]
+
+
+def build_exe() -> Path:
+    try:
+        import PyInstaller  # noqa: F401
+    except ImportError:
+        print("PyInstaller not installed - run: pip install pyinstaller", file=sys.stderr)
+        raise SystemExit(1)
+
+    args = [
+        "--name", APP_NAME,
+        "--onedir",
+        "--windowed",
+        "--noconfirm",
+        "--distpath", str(DIST_DIR),
+        "--workpath", str(BUILD_DIR),
+        "--specpath", str(BUILD_DIR),
+        "--add-data", f"{ROOT / 'cpgen-config.yaml.example'}{';' if sys.platform == 'win32' else ':'}.",
+        "--add-data", f"{ROOT / 'ovfrequenzen.yaml'}{';' if sys.platform == 'win32' else ':'}.",
+        # PySide6-Addons' QtWebEngine ships its own subprocess executable, locales and
+        # .pak resource files alongside the usual DLLs/plugins - --collect-all is the
+        # blunt but reliable way to make sure all of that actually ends up in dist/, not
+        # just the plain-PySide6 pieces plain import analysis would find on its own.
+        "--collect-all", "PySide6",
+    ]
+    for module in HIDDEN_IMPORTS:
+        args += ["--hidden-import", module]
+    args.append(str(ROOT / "config_gui.py"))
+
+    import PyInstaller.__main__
+
+    PyInstaller.__main__.run(args)
+    return DIST_DIR / APP_NAME
+
+
+def seed_cache(app_dir: Path) -> None:
+    import config as config_module
+
+    source = config_module.DEFAULT_CACHE_DIR
+    if not source.is_dir():
+        print(f"No cache directory at {source} - building without a seed (--no-cache-seed behavior).")
+        return
+    dest = app_dir / "cache"
+    if dest.exists():
+        shutil.rmtree(dest)
+    shutil.copytree(source, dest)
+    total_bytes = sum(f.stat().st_size for f in dest.rglob("*") if f.is_file())
+    print(f"Seeded {dest} from {source} ({total_bytes / 1_000_000:.1f} MB).")
+
+
+def zip_dist(app_dir: Path) -> Path:
+    archive_base = DIST_DIR / APP_NAME
+    archive_path = shutil.make_archive(str(archive_base), "zip", root_dir=DIST_DIR, base_dir=app_dir.name)
+    print(f"Zipped: {archive_path}")
+    return Path(archive_path)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--no-cache-seed", action="store_true", help="Don't bundle this machine's own cache/.")
+    parser.add_argument("--zip", action="store_true", help="Also produce dist/cpgen.zip.")
+    args = parser.parse_args()
+
+    app_dir = build_exe()
+    if not args.no_cache_seed:
+        seed_cache(app_dir)
+    if args.zip:
+        zip_dist(app_dir)
+    print(f"\nPortable build ready: {app_dir}\\{APP_NAME}.exe")
+
+
+if __name__ == "__main__":
+    main()

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import shutil
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -14,6 +16,37 @@ USER_CONFIG_PATH = Path.home() / ".config" / "cpgen" / CONFIG_FILENAME
 DEFAULT_CACHE_DIR = Path.home() / ".cache" / "cpgen"
 DEFAULT_MAX_CACHE_AGE_DAYS = 90
 DEFAULT_REQUEST_TIMEOUT = 30.0
+
+_cache_bootstrapped_from: set[Path] = set()
+
+
+def bootstrap_cache_from_bundle(cache_dir: Path) -> None:
+    """If `cache_dir` doesn't exist yet or is completely empty, and this process is a
+    PyInstaller-frozen portable build (see build_portable.py) shipping a pre-seeded
+    "cache/" folder next to the executable, copy that seed data in before any live API
+    client (brandmeister.py/repeaterbook.py/radioid.py/geoapi_world.py) ever touches
+    `cache_dir` - so a portable install starts out with whatever repeater/talkgroup/
+    geocoding data the machine it was built on already had cached, rather than needing a
+    full live fetch (slow, and RepeaterBook rate-limits it) the very first time each data
+    source is used elsewhere. A no-op for a normal `python config_gui.py`/`python
+    cpgen.py` run (sys.frozen is only ever set by PyInstaller), when there's no bundled
+    "cache/" folder to copy from, or when `cache_dir` already has real content - an
+    existing install's own cache is never touched or overwritten. Runs at most once per
+    `cache_dir` per process (see _cache_bootstrapped_from) - CpgenConfig.from_dict() calls
+    this on every load, including several times per GUI session, and repeatedly
+    re-checking an already-populated real cache dir on every one of those would be pure
+    overhead."""
+    if cache_dir in _cache_bootstrapped_from:
+        return
+    _cache_bootstrapped_from.add(cache_dir)
+    if not getattr(sys, "frozen", False):
+        return
+    if cache_dir.exists() and any(cache_dir.iterdir()):
+        return
+    bundled_cache = Path(sys.executable).parent / "cache"
+    if not bundled_cache.is_dir():
+        return
+    shutil.copytree(bundled_cache, cache_dir, dirs_exist_ok=True)
 
 
 class CpgenConfigError(RuntimeError):
@@ -52,10 +85,12 @@ class CpgenConfig:
         repeaterbook = data.get("repeaterbook") or {}
         radioid = data.get("radioid") or {}
         geoapi_world = data.get("geoapi_world") or {}
+        cache_dir = Path(data["cache_dir"]).expanduser() if "cache_dir" in data else DEFAULT_CACHE_DIR
+        bootstrap_cache_from_bundle(cache_dir)
         return cls(
             callsign=data.get("callsign", ""),
             contact_email=data.get("contact_email", ""),
-            cache_dir=Path(data["cache_dir"]).expanduser() if "cache_dir" in data else DEFAULT_CACHE_DIR,
+            cache_dir=cache_dir,
             max_cache_age_days=data.get("max_cache_age_days", DEFAULT_MAX_CACHE_AGE_DAYS),
             request_timeout=data.get("request_timeout", DEFAULT_REQUEST_TIMEOUT),
             repeaterbook_api_token=repeaterbook.get("api_token", ""),

@@ -75,7 +75,10 @@ import repeaters
 from codeplug import GeoZoneSpec, _geo_zone_hulls, _xy_to_latlon
 from config import CONFIG_FILENAME, USER_CONFIG_PATH
 
-EXAMPLE_CONFIG_PATH = Path(__file__).parent / "cpgen-config.yaml.example"
+# sys._MEIPASS (set only by a PyInstaller-frozen build - see build_portable.py) is where
+# --add-data bundles this file; Path(__file__).parent is the right fallback for a normal
+# source checkout, where this file and cpgen-config.yaml.example really do sit side by side.
+EXAMPLE_CONFIG_PATH = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "cpgen-config.yaml.example"
 
 # Free XYZ tile providers needing no API key/token - all verified reachable directly.
 # (name -> (URL template, attribution text, subdomain letters for "{s}" - empty if the
