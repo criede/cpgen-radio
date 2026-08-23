@@ -337,9 +337,23 @@ def _build_map_html(
     }});
   }}
 
-  if (bounds.length > 0) {{
-    map.fitBounds(bounds, {{padding: [30, 30]}});
+  // A freshly-created QWebEngineView can still report a 0x0 (or otherwise not-yet-final)
+  // container size at the moment this page first paints, which throws off fitBounds()'s
+  // own zoom/center math - fit once right away for a reasonable first paint, then once
+  // more after a tick (once the view has definitely settled into its real Qt layout size,
+  // invalidateSize() forcing Leaflet to re-read it) so "all zones visible by default"
+  // holds even when that race happens, not just after some later manual refresh.
+  function fitAllBounds() {{
+    if (bounds.length > 0) {{
+      map.invalidateSize();
+      map.fitBounds(bounds, {{padding: [30, 30]}});
+    }}
   }}
+  fitAllBounds();
+  map.whenReady(function() {{
+    setTimeout(fitAllBounds, 0);
+    setTimeout(fitAllBounds, 200);
+  }});
   if (repeaterEntries.length > 0 && {json.dumps(show_repeater_labels)}) {{
     map.whenReady(function() {{ setTimeout(function() {{ placeRepeaterLabels(repeaterEntries); }}, 0); }});
   }}
@@ -1787,7 +1801,7 @@ class CodeplugChannelsWorker(QThread):
     with what cpgen.main() itself would produce rather than a second, possibly-diverging
     implementation."""
 
-    finished_build = Signal(list)
+    finished_build = Signal(list, list)  # (channels [(name, lat, lon)], geo-zone shapes)
     failed = Signal(str)
 
     def __init__(self, cpgen_config, model, codeplug, label: str, parent=None):
@@ -1816,26 +1830,50 @@ class CodeplugChannelsWorker(QThread):
                 for channel in self.codeplug.channels
                 if channel.repeater.latitude is not None and channel.repeater.longitude is not None
             ]
-            self.finished_build.emit(result)
+            # codeplug.zone_filters["geo_zones"] was resolved in place by
+            # build_codeplug_channels() (place names -> [lat, lon] pairs, see cpgen.py's
+            # _resolve_geo_zones()) - the effective geo-zones for THIS codeplug specifically
+            # (its own override if it has one, otherwise the global ones, already merged by
+            # config.CpgenConfig.codeplugs() before this worker ever ran), ready to draw
+            # straight onto the map without geocoding a second time.
+            zones = [
+                {
+                    "name": str(entry.get("name", "")),
+                    "mode": str(entry.get("mode", "area")),
+                    "radius_km": float(entry.get("radius_km", 0) or 0),
+                    "points": [tuple(point) for point in (entry.get("points") or [])],
+                }
+                for entry in (self.codeplug.zone_filters.get("geo_zones") or [])
+            ]
+            self.finished_build.emit(result, zones)
         except Exception as exc:  # noqa: BLE001 - surfaced to the user, not swallowed
             self.failed.emit(str(exc))
 
 
 class CodeplugChannelsMapPanel(QWidget):
-    """Map of exactly which channels one "codeplugs:" entry would actually generate - reuses
-    cpgen.build_codeplug_channels() (the same repeater fetch + codeplug.generate_zones()
-    call cpgen.main() itself makes) via CodeplugChannelsWorker on a background thread, so
-    it never reimplements the country-dropping/filter/device-capacity logic and always
-    agrees with what the real generator would produce. Configured after construction (via
-    configure()) rather than in __init__, since the codeplug editor's own instance needs
-    its own tab index - not known until CodeplugsEditor actually adds the tab."""
+    """Map of exactly which channels one "codeplugs:" entry would actually generate, plus
+    its effective geo-zones' shapes - reuses cpgen.build_codeplug_channels() (the same
+    repeater fetch + codeplug.generate_zones() call cpgen.main() itself makes) via
+    CodeplugChannelsWorker on a background thread, so it never reimplements the
+    country-dropping/filter/device-capacity logic and always agrees with what the real
+    generator would produce. "Effective" here means config.CpgenConfig.codeplugs()'s own
+    already-merged zone_filters - this codeplug's own zones override if it has one enabled,
+    the global "Zonen (global)" tab's otherwise - so this panel (and its "in separatem
+    Fenster öffnen" button) stays fully usable and shows the right content regardless of
+    whether a zones override is active, unlike GeoZonesEditor's own map button (which lives
+    inside the override's OverridableSection and is disabled along with the rest of it when
+    the override is off). Configured after construction (via configure()) rather than in
+    __init__, since the codeplug editor's own instance needs its own tab index - not known
+    until CodeplugsEditor actually adds the tab."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._config_provider = None
         self._match_provider = None
         self._channels: list[tuple[str, float, float]] = []
+        self._zones: list[dict[str, Any]] = []
         self._worker: CodeplugChannelsWorker | None = None
+        self._window: QDialog | None = None
 
         top = QHBoxLayout()
         top.addWidget(QLabel("Karte:"))
@@ -1846,8 +1884,8 @@ class CodeplugChannelsMapPanel(QWidget):
         self.build_btn = QPushButton("🛰️ Kanäle berechnen und auf Karte anzeigen")
         self.build_btn.setToolTip(
             "Berechnet live, welche Kanäle mit den aktuellen Filtern (Länder/Bänder/Modi/"
-            "Netzwerke, Geräte-Kapazitätsgrenzen) tatsächlich generiert würden, und zeigt "
-            "sie mit Kanalnamen auf der Karte."
+            "Netzwerke, Geräte-Kapazitätsgrenzen, wirksame Geo-Zonen) tatsächlich generiert "
+            "würden, und zeigt sie mit Kanalnamen auf der Karte."
         )
         self.build_btn.clicked.connect(self._build)
         top.addWidget(self.build_btn)
@@ -1855,6 +1893,13 @@ class CodeplugChannelsMapPanel(QWidget):
         self.show_labels_check.setChecked(True)
         self.show_labels_check.toggled.connect(self._render_map)
         top.addWidget(self.show_labels_check)
+        open_window_btn = QPushButton("🗺️ In separatem Fenster öffnen")
+        open_window_btn.setToolTip(
+            "Öffnet dieselbe Karte größer in einem eigenen Fenster - unabhängig davon, ob "
+            "eine eigene Zonen-Überschreibung für dieses Codeplug aktiv ist."
+        )
+        open_window_btn.clicked.connect(self._open_in_window)
+        top.addWidget(open_window_btn)
         top.addStretch(1)
 
         layout = QVBoxLayout(self)
@@ -1896,8 +1941,9 @@ class CodeplugChannelsMapPanel(QWidget):
         self._worker.failed.connect(self._on_failed)
         self._worker.start()
 
-    def _on_built(self, channels: list) -> None:
+    def _on_built(self, channels: list, zones: list) -> None:
         self._channels = channels
+        self._zones = zones
         self.build_btn.setEnabled(True)
         self.build_btn.setText(f"🛰️ Kanäle berechnen und auf Karte anzeigen ({len(channels)} Kanäle)")
         self._render_map()
@@ -1911,9 +1957,36 @@ class CodeplugChannelsMapPanel(QWidget):
         if self.map_view is None:
             return
         html = _build_map_html(
-            [], self.provider_combo.currentText(), self._channels, self.show_labels_check.isChecked()
+            self._zones, self.provider_combo.currentText(), self._channels, self.show_labels_check.isChecked()
         )
         self.map_view.setHtml(html, baseUrl=QUrl("https://cpgen.local/"))
+
+    def seed(self, channels: list[tuple[str, float, float]], zones: list[dict[str, Any]]) -> None:
+        """Pre-fill already-computed data (from another panel's own last successful build)
+        and draw it immediately, without a redundant live re-fetch - used when opening the
+        "in separatem Fenster" popup right after this panel already has fresh results."""
+        self._channels = channels
+        self._zones = zones
+        self.build_btn.setText(f"🛰️ Kanäle berechnen und auf Karte anzeigen ({len(channels)} Kanäle)")
+        self._render_map()
+
+    def _open_in_window(self) -> None:
+        if self._window is None:
+            self._window = QDialog(self)
+            self._window.setWindowTitle("Codeplug-Kanäle - Kartenübersicht")
+            self._window.setWindowFlags(
+                self._window.windowFlags() | Qt.WindowMaximizeButtonHint | Qt.WindowMinimizeButtonHint
+            )
+            self._window.resize(1200, 850)
+            panel = CodeplugChannelsMapPanel()
+            panel.configure(self._config_provider, self._match_provider)
+            if self._channels or self._zones:
+                panel.seed(self._channels, self._zones)
+            layout = QVBoxLayout(self._window)
+            layout.addWidget(panel)
+        self._window.show()
+        self._window.raise_()
+        self._window.activateWindow()
 
 
 class CodeplugWidget(QScrollArea):
