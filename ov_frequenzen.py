@@ -114,14 +114,17 @@ def _band_for(frequency_mhz: float) -> str | None:
 
 
 def channel_label(dok: str, ortsverband: str) -> str:
-    """"<DOK> <Kennzeichen>" if the OV's city has its own Kfz-Kennzeichen (KFZ_KENNZEICHEN),
-    else "<DOK> <Ortsverband>" - transliterated to ASCII (ascii_safe_name()), since German
-    city names routinely carry umlauts codeplug.sanitize_channel_name() would otherwise just
-    drop. The caller (codeplug._build_ov_channels()) sanitizes/truncates this further to fit
-    the device's own channel-name limits."""
+    """"OV-<DOK> <Kennzeichen>" if the OV's city has its own Kfz-Kennzeichen
+    (KFZ_KENNZEICHEN), else "OV-<DOK> <Ortsverband>" - transliterated to ASCII
+    (ascii_safe_name()), since German city names routinely carry umlauts
+    codeplug.sanitize_channel_name() would otherwise just drop. The "OV-" prefix marks
+    these as DARC Ortsverband round-table channels, distinguishing them at a glance from a
+    real repeater or the CALL/APRS calling channels. The caller
+    (codeplug._build_ov_channels()) sanitizes/truncates this further to fit the device's
+    own channel-name limits."""
     kennzeichen = KFZ_KENNZEICHEN.get(ortsverband) or KFZ_KENNZEICHEN.get(resolve_city_name(ortsverband))
     label = kennzeichen or ortsverband
-    return f"{dok} {ascii_safe_name(label, label)}"
+    return f"OV-{dok} {ascii_safe_name(label, label)}"
 
 
 @dataclass
