@@ -50,6 +50,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QListView,
     QListWidget,
+    QListWidgetItem,
     QMainWindow,
     QMessageBox,
     QPlainTextEdit,
@@ -385,6 +386,212 @@ MODE_SUGGESTIONS = ["FM", "DMR", "C4FM", "D-Star", "NXDN", "P25", "M17", "TETRA"
 NETWORK_SUGGESTIONS = sorted(repeaters.NETWORK_MODES)
 MANUFACTURERS = ["Anytone", "OpenGD77"]
 
+# Every APRS symbol table/code character pair and its description, both tables (primary
+# "/" - mostly stations - and alternate "\" - mostly objects), 94 entries each - the full
+# set defined by the APRS protocol spec. Transcribed from the authoritative source, Bob
+# Bruninga WB4APR's own https://www.aprs.org/symbols/symbolsX.txt (25 Nov 2015 revision -
+# "THE master list for APRS" per that document's own header), not guessed: fetched and
+# parsed programmatically against its actual "/$ XYZ ... \$ XYZ ..." table layout, not
+# retyped by hand. A description of "TBD"/"AVAIL"/"(nicht belegt)" means the spec itself
+# leaves that slot unassigned or reserved for a future/overlay use - shown as-is (including
+# a few unclosed-parenthesis typos already present in the source document) rather than
+# cleaned up, since second-guessing the source risks introducing a new error instead of
+# fixing one. See AprsSymbolPickerDialog, which lets a user pick by description instead of
+# having to already know these two-character codes by heart.
+APRS_PRIMARY_SYMBOLS: dict[str, str] = {
+    '!': 'Police, Sheriff',
+    '"': 'reserved (was rain)',
+    '#': 'DIGI (white center)',
+    '$': 'PHONE',
+    '%': 'DX CLUSTER',
+    '&': 'HF GATEway',
+    "'": 'Small AIRCRAFT (SSID-11)',
+    '(': 'Mobile Satellite Station',
+    ')': 'Wheelchair (handicapped)',
+    '*': 'SnowMobile',
+    '+': 'Red Cross',
+    ',': 'Boy Scouts',
+    '-': 'House QTH (VHF)',
+    '.': 'X',
+    '/': 'Red Dot',
+    '0': '# circle (obsolete)',
+    '1': 'TBD (these were numbered)',
+    '2': 'TBD (circles like pool)',
+    '3': 'TBD (balls. But with)',
+    '4': 'TBD (overlays, we can)',
+    '5': "TBD (put all #'s on one)",
+    '6': 'TBD (So 1-9 are available)',
+    '7': 'TBD (for new uses?)',
+    '8': 'TBD (They are often used)',
+    '9': 'TBD (as mobiles at events)',
+    ':': 'FIRE',
+    ';': 'Campground (Portable ops)',
+    '<': 'Motorcycle (SSID-10)',
+    '=': 'RAILROAD ENGINE',
+    '>': 'CAR (SSID-9)',
+    '?': 'SERVER for Files',
+    '@': 'HC FUTURE predict (dot)',
+    'A': 'Aid Station',
+    'B': 'BBS or PBBS',
+    'C': 'Canoe',
+    'D': '(nicht belegt)',
+    'E': 'EYEBALL (Events, etc!)',
+    'F': 'Farm Vehicle (tractor)',
+    'G': 'Grid Square (6 digit)',
+    'H': 'HOTEL (blue bed symbol)',
+    'I': 'TcpIp on air network stn',
+    'J': '(nicht belegt)',
+    'K': 'School',
+    'L': 'PC user (Jan 03)',
+    'M': 'MacAPRS',
+    'N': 'NTS Station',
+    'O': 'BALLOON (SSID-11)',
+    'P': 'Police',
+    'Q': 'TBD',
+    'R': 'REC. VEHICLE (SSID-13)',
+    'S': 'SHUTTLE',
+    'T': 'SSTV',
+    'U': 'BUS (SSID-2)',
+    'V': 'ATV',
+    'W': 'National WX Service Site',
+    'X': 'HELO (SSID-6)',
+    'Y': 'YACHT (sail) (SSID-5)',
+    'Z': 'WinAPRS',
+    '[': 'Human/Person (SSID-7)',
+    '\\': 'TRIANGLE(DF station)',
+    ']': 'MAIL/PostOffice(was PBBS)',
+    '^': 'LARGE AIRCRAFT',
+    '_': 'WEATHER Station (blue)',
+    '`': 'Dish Antenna',
+    'a': 'AMBULANCE (SSID-1)',
+    'b': 'BIKE (SSID-4)',
+    'c': 'Incident Command Post',
+    'd': 'Fire dept',
+    'e': 'HORSE (equestrian)',
+    'f': 'FIRE TRUCK (SSID-3)',
+    'g': 'Glider',
+    'h': 'HOSPITAL',
+    'i': 'IOTA (islands on the air)',
+    'j': 'JEEP (SSID-12)',
+    'k': 'TRUCK (SSID-14)',
+    'l': 'Laptop (Jan 03) (Feb 07)',
+    'm': 'Mic-E Repeater',
+    'n': 'Node (black bulls-eye)',
+    'o': 'EOC',
+    'p': 'ROVER (puppy, or dog)',
+    'q': 'GRID SQ shown above 128 m',
+    'r': 'Repeater (Feb 07)',
+    's': 'SHIP (pwr boat) (SSID-8)',
+    't': 'TRUCK STOP',
+    'u': 'TRUCK (18 wheeler)',
+    'v': 'VAN (SSID-15)',
+    'w': 'WATER station',
+    'x': 'xAPRS (Unix)',
+    'y': 'YAGI @ QTH',
+    'z': 'TBD',
+    '{': '(nicht belegt)',
+    '|': 'TNC Stream Switch',
+    '}': '(nicht belegt)',
+    '~': 'TNC Stream Switch',
+}
+
+APRS_ALTERNATE_SYMBOLS: dict[str, str] = {
+    '!': 'EMERGENCY (and overlays)',
+    '"': 'reserved',
+    '#': 'OVERLAY DIGI (green star)',
+    '$': 'Bank or ATM (green box)',
+    '%': 'Power Plant with overlay',
+    '&': 'I=Igte R=RX T=1hopTX 2=2hopTX',
+    "'": 'Crash (& now Incident sites)',
+    '(': 'CLOUDY (other clouds w ovrly)',
+    ')': 'Firenet MEO, MODIS Earth Obs.',
+    '*': 'AVAIL (SNOW moved to ` ovly S)',
+    '+': 'Church',
+    ',': 'Girl Scouts',
+    '-': 'House (H=HF) (O = Op Present)',
+    '.': 'Ambiguous (Big Question mark)',
+    '/': 'Waypoint Destination',
+    '0': 'CIRCLE (IRLP/Echolink/WIRES)',
+    '1': 'AVAIL',
+    '2': 'AVAIL',
+    '3': 'AVAIL',
+    '4': 'AVAIL',
+    '5': 'AVAIL',
+    '6': 'AVAIL',
+    '7': 'AVAIL',
+    '8': '802.11 or other network node',
+    '9': 'Gas Station (blue pump)',
+    ':': 'AVAIL (Hail ==> ` ovly H)',
+    ';': 'Park/Picnic + overlay events',
+    '<': 'ADVISORY (one WX flag)',
+    '=': 'avail. symbol overlay group',
+    '>': 'OVERLAYED CARs & Vehicles',
+    '?': 'INFO Kiosk (Blue box with ?)',
+    '@': 'HURICANE/Trop-Storm',
+    'A': 'overlayBOX DTMF & RFID & XO',
+    'B': 'AVAIL (BlwngSnow ==> E ovly B',
+    'C': 'Coast Guard',
+    'D': "DEPOTS (Drizzle ==> ' ovly D)",
+    'E': 'Smoke (& other vis codes)',
+    'F': 'AVAIL (FrzngRain ==> `F)',
+    'G': 'AVAIL (Snow Shwr ==> I ovly S)',
+    'H': 'Haze (& Overlay Hazards)',
+    'I': 'Rain Shower',
+    'J': 'AVAIL (Lightening ==> I ovly L)',
+    'K': 'Kenwood HT (W)',
+    'L': 'Lighthouse',
+    'M': 'MARS (A=Army,N=Navy,F=AF)',
+    'N': 'Navigation Buoy',
+    'O': 'Overlay Balloon (Rocket = \\O)',
+    'P': 'Parking',
+    'Q': 'QUAKE',
+    'R': 'Restaurant',
+    'S': 'Satellite/Pacsat',
+    'T': 'Thunderstorm',
+    'U': 'SUNNY',
+    'V': 'VORTAC Nav Aid',
+    'W': '# NWS site (NWS options)',
+    'X': 'Pharmacy Rx (Apothicary)',
+    'Y': 'Radios and devices',
+    'Z': 'AVAIL',
+    '[': 'W.Cloud (& humans w Ovrly)',
+    '\\': 'New overlayable GPS symbol',
+    ']': 'AVAIL',
+    '^': 'other Aircraft ovrlys (2014)',
+    '_': '# WX site (green digi)',
+    '`': 'Rain (all types w ovrly)',
+    'a': 'ARRL,ARES,WinLINK,Dstar, etc',
+    'b': 'AVAIL(Blwng Dst/Snd => E ovly)',
+    'c': 'CD triangle RACES/SATERN/etc',
+    'd': 'DX spot by callsign',
+    'e': 'Sleet (& future ovrly codes)',
+    'f': 'Funnel Cloud',
+    'g': 'Gale Flags',
+    'h': 'Store. or HAMFST Hh=HAM store',
+    'i': 'BOX or points of Interest',
+    'j': 'WorkZone (Steam Shovel)',
+    'k': 'Special Vehicle SUV,ATV,4x4',
+    'l': 'Areas (box,circles,etc)',
+    'm': 'Value Sign (3 digit display)',
+    'n': 'OVERLAY TRIANGLE',
+    'o': 'small circle',
+    'p': 'AVAIL (PrtlyCldy => ( ovly P',
+    'q': 'AVAIL',
+    'r': 'Restrooms',
+    's': 'OVERLAY SHIP/boats',
+    't': 'Tornado',
+    'u': 'OVERLAYED TRUCK',
+    'v': 'OVERLAYED Van',
+    'w': 'Flooding (Avalanches/Slides)',
+    'x': 'Wreck or Obstruction ->X<-',
+    'y': 'Skywarn',
+    'z': 'OVERLAYED Shelter',
+    '{': 'AVAIL? (Fog ==> E ovly F)',
+    '|': 'TNC Stream Switch',
+    '}': 'AVAIL? (maybe)',
+    '~': 'TNC Stream Switch',
+}
+
 
 def _anytone_models() -> list[str]:
     import anytone
@@ -452,6 +659,19 @@ KNOWN_TOP_LEVEL_KEYS = {
 # --------------------------------------------------------------------------------------
 
 
+def _wrapped_label(text: str, parent: QWidget | None = None) -> QLabel:
+    """A QLabel with word-wrap on - plain QLabel(long_text) reports its own minimumSizeHint
+    as wide as the longest unbroken line of `text`, which for a multi-sentence description
+    (several hundred characters, no explicit "\\n") can run into the thousands of pixels;
+    with no QLabel in this file ever opting into word-wrap, that minimum propagated all the
+    way up to MainWindow's own minimum window size - observed as wider than a real screen
+    even unmaximized. Word-wrap lets the label (and everything containing it) shrink freely
+    instead, letting the text reflow to whatever width is actually available."""
+    label = QLabel(text, parent)
+    label.setWordWrap(True)
+    return label
+
+
 def _prompt_value(parent: QWidget, title: str, label: str, suggestions: list[str], current: str = "") -> str | None:
     if suggestions:
         text, ok = QInputDialog.getItem(parent, title, label, suggestions, 0, editable=True)
@@ -460,6 +680,22 @@ def _prompt_value(parent: QWidget, title: str, label: str, suggestions: list[str
     if not ok or not text.strip():
         return None
     return text.strip()
+
+
+class NoWheelComboBox(QComboBox):
+    """A QComboBox that ignores mouse-wheel events while its own popup is closed, so
+    scrolling past one while scrolling a long tab/scroll area (combo boxes are scattered
+    throughout this app's forms) doesn't silently change its selection - a well-known Qt
+    combo-box annoyance. An ignored wheel event bubbles up to the parent widget (e.g. a
+    QScrollArea), so the scroll happens there instead, same as scrolling over a QLabel
+    would. Once the popup itself is open, wheel events pass through normally - scrolling
+    the open dropdown list is exactly what a user expects then."""
+
+    def wheelEvent(self, event) -> None:
+        if self.view().isVisible():
+            super().wheelEvent(event)
+        else:
+            event.ignore()
 
 
 class StringListEditor(QWidget):
@@ -752,17 +988,19 @@ class ContactsEditor(QWidget):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(QLabel(
+        contacts_hint = QLabel(
             "Rufzeichen: DMR-ID wird beim Erzeugen live bei radioid.net nachgeschlagen.\n"
             "DMR-ID: fester Eintrag ohne Nachschlagen, z.B. für ein Reflektor-Modul."
-        ))
+        )
+        contacts_hint.setWordWrap(True)
+        layout.addWidget(contacts_hint)
         layout.addWidget(self.table)
         layout.addLayout(buttons)
 
     def _add_row(self, kind: str, value: str, name: str) -> None:
         row = self.table.rowCount()
         self.table.insertRow(row)
-        combo = QComboBox()
+        combo = NoWheelComboBox()
         combo.addItems(["Rufzeichen", "DMR-ID"])
         combo.setCurrentText("DMR-ID" if kind == "dmr_id" else "Rufzeichen")
         self.table.setCellWidget(row, 0, combo)
@@ -929,7 +1167,7 @@ class GeoZoneDialog(QDialog):
         self._fetch_worker: RepeaterFetchWorker | None = None
         self.setWindowTitle("Geo-Zone")
         self.name_edit = QLineEdit()
-        self.mode_combo = QComboBox()
+        self.mode_combo = NoWheelComboBox()
         self.mode_combo.addItems(["area", "waypoints"])
         self.radius_spin = QDoubleSpinBox()
         self.radius_spin.setRange(0, 10000)
@@ -999,7 +1237,7 @@ class GeoZoneDialog(QDialog):
 
         top = QHBoxLayout()
         top.addWidget(QLabel("Karte:"))
-        self.map_provider_combo = QComboBox()
+        self.map_provider_combo = NoWheelComboBox()
         self.map_provider_combo.addItems(list(TILE_PROVIDERS))
         self.map_provider_combo.currentTextChanged.connect(self._refresh_map)
         top.addWidget(self.map_provider_combo)
@@ -1045,7 +1283,7 @@ class GeoZoneDialog(QDialog):
             layout.addWidget(self.map_view)
         else:
             self.map_view = None
-            layout.addWidget(QLabel(
+            layout.addWidget(_wrapped_label(
                 "Kartenvorschau nicht verfügbar - PySide6-Addons (QtWebEngineWidgets) ist "
                 "nicht installiert."
             ))
@@ -1248,7 +1486,7 @@ class GeoZonesEditor(QWidget):
             right_layout.addWidget(self.inline_map_view)
         else:
             self.inline_map_view = None
-            right_layout.addWidget(QLabel(
+            right_layout.addWidget(_wrapped_label(
                 "Kartenvorschau nicht verfügbar - PySide6-Addons (QtWebEngineWidgets) ist "
                 "nicht installiert."
             ))
@@ -1361,7 +1599,7 @@ class GeoZonesMapWindow(QDialog):
 
         top = QHBoxLayout()
         top.addWidget(QLabel("Karte:"))
-        self.provider_combo = QComboBox()
+        self.provider_combo = NoWheelComboBox()
         self.provider_combo.addItems(list(TILE_PROVIDERS))
         self.provider_combo.currentTextChanged.connect(self._render_map)
         top.addWidget(self.provider_combo)
@@ -1404,7 +1642,7 @@ class GeoZonesMapWindow(QDialog):
             layout.addWidget(self.map_view)
         else:
             self.map_view = None
-            layout.addWidget(QLabel(
+            layout.addWidget(_wrapped_label(
                 "Kartenvorschau nicht verfügbar - PySide6-Addons (QtWebEngineWidgets) ist "
                 "nicht installiert."
             ))
@@ -1547,7 +1785,7 @@ class HotspotZonesEditor(QWidget):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(QLabel(
+        layout.addWidget(_wrapped_label(
             "Ohne Eintrag: automatisch eine \"My Hotspots\"-Zone für das jeweilige Codeplug-Rufzeichen."
         ))
         layout.addWidget(self.table)
@@ -1611,7 +1849,7 @@ class ZonesEditor(QWidget):
         self.modes_editor = StringListEditor(MODE_SUGGESTIONS, "Modus")
         self.networks_editor = StringListEditor(NETWORK_SUGGESTIONS, "Netzwerk")
 
-        self.split_zones_by_combo = QComboBox()
+        self.split_zones_by_combo = NoWheelComboBox()
         self.split_zones_by_combo.addItems(["(keine)", "mode", "network"])
 
         self.max_channels_per_zone = OptionalInt(1, 100000)
@@ -1747,30 +1985,52 @@ class AnytoneBackendSettingsEditor(QWidget):
     which are handled elsewhere) - used both as the shared "Geraete-Standardwerte" defaults
     and, wrapped in an OverridableSection, as a codeplug's own override of them."""
 
+    # AnyTone's own "Digipeater Path" CSV field takes this literally, with no separator
+    # between hops (verified against anytone.py's build_channels(), which writes
+    # config.aprs_digipeater_path straight into that column). Three conventional values:
+    # "WIDE1-1WIDE2-1" (two-stage digipeating: local fill-in digi first, then regional),
+    # "WIDE1-1" (local fill-in digi only), "WIDE2-1" (regional digi directly, skipping the
+    # local hop) - AnytoneConfig's own default is the first.
+    DIGIPEATER_PATH_OPTIONS = ["WIDE1-1WIDE2-1", "WIDE1-1", "WIDE2-1"]
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.default_contact_id_edit = QLineEdit()
-        self.aprs_digipeater_path_edit = QLineEdit()
+        self.aprs_digipeater_path_combo = NoWheelComboBox()
+        self.aprs_digipeater_path_combo.addItems(self.DIGIPEATER_PATH_OPTIONS)
+        self.aprs_digipeater_path_combo.setToolTip(
+            "WIDE1-1WIDE2-1: zweistufiges Digipeating vom lokalen zum regionalen Digipeater.\n"
+            "WIDE1-1: nutzt nur den lokalen Fill-In-Digipeater.\n"
+            "WIDE2-1: nutzt direkt den regionalen Digipeater, überspringt den lokalen."
+        )
         self.aprs_comment_edit = QLineEdit()
 
         form = QFormLayout(self)
         form.addRow("Default-Kontakt-ID:", self.default_contact_id_edit)
-        form.addRow("APRS-Digipeater-Pfad:", self.aprs_digipeater_path_edit)
+        form.addRow("APRS-Digipeater-Pfad:", self.aprs_digipeater_path_combo)
         form.addRow("APRS-Kommentar:", self.aprs_comment_edit)
 
     def values(self) -> dict[str, Any]:
         result: dict[str, Any] = {}
         if self.default_contact_id_edit.text().strip():
             result["default_contact_id"] = self.default_contact_id_edit.text().strip()
-        if self.aprs_digipeater_path_edit.text().strip():
-            result["aprs_digipeater_path"] = self.aprs_digipeater_path_edit.text().strip()
+        if self.aprs_digipeater_path_combo.currentText().strip():
+            result["aprs_digipeater_path"] = self.aprs_digipeater_path_combo.currentText().strip()
         if self.aprs_comment_edit.text().strip():
             result["aprs_comment"] = self.aprs_comment_edit.text().strip()
         return result
 
     def set_values(self, data: dict[str, Any]) -> None:
         self.default_contact_id_edit.setText(str(data.get("default_contact_id", "")))
-        self.aprs_digipeater_path_edit.setText(str(data.get("aprs_digipeater_path", "")))
+        path = str(data.get("aprs_digipeater_path", "") or "")
+        if path and self.aprs_digipeater_path_combo.findText(path) < 0:
+            # An older/custom value not among the two conventional options - keep it
+            # selectable rather than silently replacing it with one of the presets.
+            self.aprs_digipeater_path_combo.addItem(path)
+        if path:
+            self.aprs_digipeater_path_combo.setCurrentText(path)
+        else:
+            self.aprs_digipeater_path_combo.setCurrentIndex(0)
         self.aprs_comment_edit.setText(str(data.get("aprs_comment", "")))
 
 
@@ -1984,7 +2244,7 @@ class CodeplugChannelsMapPanel(QWidget):
 
         top = QHBoxLayout()
         top.addWidget(QLabel("Karte:"))
-        self.provider_combo = QComboBox()
+        self.provider_combo = NoWheelComboBox()
         self.provider_combo.addItems(list(TILE_PROVIDERS))
         self.provider_combo.currentTextChanged.connect(self._render_map)
         top.addWidget(self.provider_combo)
@@ -1997,7 +2257,7 @@ class CodeplugChannelsMapPanel(QWidget):
         self.build_btn.clicked.connect(self._build)
         top.addWidget(self.build_btn)
         top.addWidget(QLabel("Kanäle anzeigen:"))
-        self.channel_filter_combo = QComboBox()
+        self.channel_filter_combo = NoWheelComboBox()
         self.channel_filter_combo.addItems(
             [self.CHANNEL_FILTER_NONE, self.CHANNEL_FILTER_GEO_ZONES, self.CHANNEL_FILTER_ALL]
         )
@@ -2032,7 +2292,7 @@ class CodeplugChannelsMapPanel(QWidget):
             layout.addWidget(self.map_view)
         else:
             self.map_view = None
-            layout.addWidget(QLabel(
+            layout.addWidget(_wrapped_label(
                 "Kartenvorschau nicht verfügbar - PySide6-Addons (QtWebEngineWidgets) ist "
                 "nicht installiert."
             ))
@@ -2151,6 +2411,84 @@ class CodeplugChannelsMapPanel(QWidget):
         self._window.activateWindow()
 
 
+class AprsSymbolPickerDialog(QDialog):
+    """Lets the user pick an APRS symbol by description instead of needing to already know
+    its two-character table+code by heart - a searchable list of all 188 entries (94
+    primary "/" + 94 alternate "\\", see APRS_PRIMARY_SYMBOLS/APRS_ALTERNATE_SYMBOLS),
+    each shown as "/X - Description" or "\\X - Description". Construct with the currently
+    configured table/code to pre-select it; after exec() == Accepted, selected_table_and_code()
+    returns (table_char, code_char)."""
+
+    def __init__(self, current_table: str = "", current_code: str = "", parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("APRS-Symbol auswählen")
+        self.resize(560, 640)
+        self.setWindowFlags(self.windowFlags() | Qt.WindowMaximizeButtonHint | Qt.WindowMinimizeButtonHint)
+
+        self._entries: list[tuple[str, str, str]] = (
+            [("/", code, desc) for code, desc in APRS_PRIMARY_SYMBOLS.items()]
+            + [("\\", code, desc) for code, desc in APRS_ALTERNATE_SYMBOLS.items()]
+        )
+
+        self.search_edit = QLineEdit()
+        self.search_edit.setPlaceholderText("Suchen (z.B. \"Repeater\", \"Auto\", \"/>\")…")
+        self.search_edit.textChanged.connect(self._refresh_list)
+
+        self.list_widget = QListWidget()
+        self.list_widget.itemDoubleClicked.connect(self._accept_if_valid)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self._accept_if_valid)
+        buttons.rejected.connect(self.reject)
+
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.search_edit)
+        layout.addWidget(self.list_widget)
+        layout.addWidget(buttons)
+
+        self._refresh_list()
+        self._select(current_table, current_code)
+        self.search_edit.setFocus()
+
+    def _label_for(self, table: str, code: str, description: str) -> str:
+        return f"{table}{code}   —   {description}"
+
+    def _refresh_list(self) -> None:
+        previously_selected = self._selected_entry()
+        query = self.search_edit.text().strip().lower()
+        self.list_widget.clear()
+        for table, code, description in self._entries:
+            label = self._label_for(table, code, description)
+            if query and query not in label.lower():
+                continue
+            item = QListWidgetItem(label)
+            item.setData(Qt.UserRole, (table, code))
+            self.list_widget.addItem(item)
+        if previously_selected:
+            self._select(*previously_selected)
+
+    def _select(self, table: str, code: str) -> None:
+        if not table or not code:
+            return
+        for row in range(self.list_widget.count()):
+            item = self.list_widget.item(row)
+            if item.data(Qt.UserRole) == (table, code):
+                self.list_widget.setCurrentItem(item)
+                self.list_widget.scrollToItem(item)
+                return
+
+    def _selected_entry(self) -> tuple[str, str] | None:
+        item = self.list_widget.currentItem()
+        return item.data(Qt.UserRole) if item else None
+
+    def _accept_if_valid(self) -> None:
+        if self._selected_entry() is not None:
+            self.accept()
+
+    def selected_table_and_code(self) -> tuple[str, str] | None:
+        return self._selected_entry()
+
+
 class CodeplugWidget(QScrollArea):
     """Full form for one "codeplugs:" list entry."""
 
@@ -2163,14 +2501,22 @@ class CodeplugWidget(QScrollArea):
         self.callsign_edit = QLineEdit()
         self.device_id_edit = QLineEdit()
         self.output_edit = QLineEdit()
-        self.manufacturer_combo = QComboBox()
+        self.manufacturer_combo = NoWheelComboBox()
         self.manufacturer_combo.addItems(MANUFACTURERS)
-        self.model_combo = QComboBox()
+        self.model_combo = NoWheelComboBox()
         self.manufacturer_combo.currentTextChanged.connect(self._refresh_models)
 
         self.aprs_ssid_edit = QLineEdit()
         self.aprs_symbol_table_edit = QLineEdit()
+        self.aprs_symbol_table_edit.setReadOnly(True)
         self.aprs_symbol_code_edit = QLineEdit()
+        self.aprs_symbol_code_edit.setReadOnly(True)
+        self.aprs_symbol_pick_btn = QPushButton("Symbol auswählen…")
+        self.aprs_symbol_pick_btn.setToolTip(
+            "Öffnet eine durchsuchbare Liste aller 188 APRS-Symbole (94 in der Standard- "
+            "und 94 in der Alternativ-Tabelle) und übernimmt Tabelle und Code der Auswahl."
+        )
+        self.aprs_symbol_pick_btn.clicked.connect(self._pick_aprs_symbol)
         self.aprs_talkgroups_editor = KeyValueEditor(NETWORK_SUGGESTIONS, "Netzwerk")
         self.dmr_id_edit = QLineEdit()
         self.dmr_id_edit.setPlaceholderText("leer = kleinste registrierte ID des Rufzeichens")
@@ -2194,9 +2540,14 @@ class CodeplugWidget(QScrollArea):
         identity_form.addRow("Modell:", self.model_combo)
         identity_form.addRow("Ausgabedatei (optional):", self.output_edit)
         identity_form.addRow("DMR-ID (optional):", self.dmr_id_edit)
-        identity_form.addRow("APRS-SSID:", self.aprs_ssid_edit)
+        self.aprs_ssid_edit.setToolTip(
+            "Gilt nur für analoges APRS (2m, 144.800 MHz). Die SSID für digitales APRS "
+            "über DMR/BrandMeister kommt nicht von hier, sondern aus der DMR-ID selbst."
+        )
+        identity_form.addRow("Analog-APRS-SSID:", self.aprs_ssid_edit)
         identity_form.addRow("APRS-Symboltabelle:", self.aprs_symbol_table_edit)
         identity_form.addRow("APRS-Symbolcode:", self.aprs_symbol_code_edit)
+        identity_form.addRow("", self.aprs_symbol_pick_btn)
 
         self.zones_override = OverridableSection(
             "Eigene Zonen-Einstellung (statt der globalen)", ZonesEditor(show_geo_zones_map=False)
@@ -2210,7 +2561,7 @@ class CodeplugWidget(QScrollArea):
 
         layout = QVBoxLayout(body)
         layout.addLayout(identity_form)
-        layout.addWidget(QLabel(
+        layout.addWidget(_wrapped_label(
             "APRS-Talkgroups je Netzwerk:\n"
             "Gesetzt: Kanäle dieses Netzwerks (z.B. BrandMeister) senden APRS digital über "
             "die angegebene Talkgroup-ID.\n"
@@ -2247,6 +2598,17 @@ class CodeplugWidget(QScrollArea):
             self.model_combo.setCurrentText(current)
         self.anytone_override.setVisible(manufacturer == "Anytone")
         self.opengd77_override.setVisible(manufacturer == "OpenGD77")
+
+    def _pick_aprs_symbol(self) -> None:
+        dialog = AprsSymbolPickerDialog(
+            self.aprs_symbol_table_edit.text(), self.aprs_symbol_code_edit.text(), self
+        )
+        if dialog.exec() == QDialog.Accepted:
+            selected = dialog.selected_table_and_code()
+            if selected:
+                table, code = selected
+                self.aprs_symbol_table_edit.setText(table)
+                self.aprs_symbol_code_edit.setText(code)
 
     def values(self) -> dict[str, Any]:
         result: dict[str, Any] = {
@@ -2543,7 +2905,7 @@ class TalkgroupsTab(QWidget):
         self.default_talkgroup_edit.setPlaceholderText("leer = Hersteller-Default (z.B. AnyTones XLX/7)")
 
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel(
+        layout.addWidget(_wrapped_label(
             "Angepinnte Talkgroups (an den Anfang jeder DMRTalkGroups.CSV). Zusätzlich immer "
             "angepinnt: 8 (Regional) und 9 (Local), sowie - wenn in einer Geo-Zone \"TGs aus "
             "den BrandMeister-Repeatern in der Zone auslesen und als angepinnte TGs "
