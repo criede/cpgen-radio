@@ -49,3 +49,7 @@ copy/paste aktivieren im log beim generieren
 Bugfix: Warum werden viele TGs nicht erkannt, obwohl sie in einem Repeater statisc gemappt sind? oder sind sie das gar nciht? woher kommen die Fehler beim generieren?
 
 warum dm0bt-70fm und dm0bt070fm2  das gleiche mit dmr..? das gleiche bei db0bt-2fm und db0bt-2fm-2
+
+about-Menü mit Update-Funktion und anzeige der Roadmap
+
+Dokumentation im Wiki bei github und als PDF beilegen, per about aufrufbar machen.
