@@ -1,69 +1,70 @@
 # cpgen
 Codeplug generator
 
-#API 
+## API
 To download data from repeaterbook and repeatermap, you need API tokens. All other APIs being used by cpgen work without API keys.
 
-##Repatermap
-Apply for APi here: https://repeatermap.de/Imprint.php . Mention that you are using my cpgen application to generate a codeplug. 
+### Repeatermap
+Apply for API here: https://repeatermap.de/Imprint.php . Mention that you are using my cpgen application to generate a codeplug.
 
-##Repeaterbook
-The  exacy procedure is still unclear. Information on repeaterbook API keys will be updated here when avilable. 
+### Repeaterbook
+The exact procedure is still unclear. Information on repeaterbook API keys will be updated here when available.
 
-##Radioid.net
-The API can be used without authentication
+### Radioid.net
+The API can be used without authentication.
 
-##Brandmeister
-The API can be used without authentication
+### Brandmeister
+The API can be used without authentication.
 
-##geoapi.world
-The API can be used without authentication
+### geoapi.world
+The API can be used without authentication.
 
-#Roadmap
+# Roadmap
 
-bugfix: Scanlisten in main window just shows a number, not a frction and a bar graph and a percentage
-Translations, auto selected by OS or manually selected
+## Scanlisten & Roaming
 
-visualisation of roaming zones in the map
+- [ ] Bugfix: Scanlisten-Anzeige im Hauptfenster zeigte nur eine nackte Zahl statt Bruch, Balkengrafik und Prozentangabe (jetzt eigene Spalten "Scanlisten"/"Max. Kanäle je Scanliste" mit Balken)
+- [ ] Doku: wie werden Geo-Zonen ausgewählt, die automatisch zu Scanlisten werden (siehe cpgen-config.yaml.example und die Docstrings in codeplug.py)
+- [ ] Checkbox, um die automatische Scanlisten-Erzeugung komplett zu unterdrücken
+- [ ] Visualisierung von Roaming-Zonen in der Karte
+- [ ] Große Roaming-Zonen aufteilen, wie bei Geo-Zonen (nur Waypoint-Typ) - muss nach der Länderaufteilung erfolgen
+- [ ] Option, große Waypoint-Geo-Zonen erst nach Ländern aufzuteilen, bevor sie wegen Größenbeschränkung weiter zerlegt werden
 
-split of large roaming zones like geo zones (only waypoint type). This split needs to be done after spliiting in countries
+## Lizenzfreie Zonen (PMR/Freenet/LPD/Marine)
 
-option to split large waypoing geo zones by countries before spliiting into smaller groups due to size limitations
+- [ ] Statt eines Buttons für die gemeinsame lizenzfreie Scanliste: frei wählbare Kombination der einzelnen Scanlisten (z. B. PMR446 + Freenet, ohne LPD433)
+- [ ] PMR/Freenet/LPD: ausgewählte Zonen optional zusammenfassen (wie früher bei den Scanlisten)
+- [ ] Text der lizenzfreien Zonen nicht fett darstellen
 
-generate PDF that documents the codeplug: 
-- overview map with all included channels without callsign label
-- for each geo zone, scanlist, roaming zone, a map with all channels with callsign label and another without callsign label on one page.
-- flip page orientation according to what fits best
-- tables with all zones and geo-zones and roaming zones.
-- table with channels not on map. 
-- table with all channels with frequencies, location (gps and city), color code/subtone, membership of zones.  
+## Karte
 
-instead of a button to generate a joint license free scan list, offer to combine the selected scanlists into one list, allowing to generate a scanlist with PDM and Freene, leaving out LPD433. 
+- [ ] Zonen-Editor direkt aus der Karte per Klick auf eine Zone öffnen
+- [ ] Ein Relais zum Mittelpunkt einer Zone machen
+- [ ] Mittelpunkt einer Zone durch Auswahl auf der Karte setzen
 
-access the zone editor from the map by klicking on the zone
+## Codeplug-PDF-Dokumentation
 
-checkbox to inhibit scanlist generation 
+- [ ] PDF generieren, das den Codeplug dokumentiert:
+  - Übersichtskarte mit allen enthaltenen Kanälen, ohne Rufzeichen-Beschriftung
+  - für jede Geo-Zone, Scanliste und Roaming-Zone je eine Karte mit und eine ohne Rufzeichen-Beschriftung auf einer Seite
+  - Seitenausrichtung je nach bestem Ergebnis wählen
+  - Tabellen mit allen Zonen, Geo-Zonen und Roaming-Zonen
+  - Tabelle mit Kanälen, die auf keiner Karte erscheinen
+  - Tabelle mit allen Kanälen inkl. Frequenzen, Standort (GPS und Ort), Farbcode/Subton, Zonenzugehörigkeit
 
-copy/paste aktivieren im log beim generieren
+## Bugs & offene Fragen
 
-Bugfix: Warum werden viele TGs nicht erkannt, obwohl sie in einem Repeater statisc gemappt sind? oder sind sie das gar nciht? woher kommen die Fehler beim generieren?
+- [ ] Warum werden viele Talkgroups nicht erkannt, obwohl sie bei einem Relais statisch gemappt sind - oder sind sie das gar nicht? Woher kommen die Fehler beim Generieren?
+- [ ] Warum sind z. B. DM0BT-70FM und DM0BT-70FM-2 bei DMR identisch? Gleiches bei DB0BT-2FM/DB0BT-2FM-2
 
-warum dm0bt-70fm und dm0bt070fm2  das gleiche mit dmr..? das gleiche bei db0bt-2fm und db0bt-2fm-2
+## Sonstiges
 
-about-Menü mit Update-Funktion. update-funktion soll beim programmstart ud auf anfrage im about-Menü auf github schauen, ob es eine neue Version gibt, und diese zur Installation downloaden und installieren.
+- [ ] Übersetzungen, automatisch nach Betriebssystem oder manuell auswählbar
+- [ ] Copy/Paste im Generierungs-Log aktivieren
+- [ ] Kommentar bei OV-Frequenzen ergänzen: werden automatisch in Geo-Zonen aufgenommen, dort kann ggf. eine Scanliste erzeugt werden
 
-Anzeige der Roadmap im about-menü
+## About-Menü, Updates & Dokumentation
 
-Dokumentation im Wiki bei github und als PDF beilegen, per about aufrufbar machen.
-
-pmr/freenet/lpd: selektierte zonen optional zusammenfassen (wie scanlists vorher)
-
-lizenzfreie zonen: text nicht fett
-
-kommentar bei OV-Frequenzen: Werden automatisch in GEO-Zonen aufgenommen. Dort kann ggf eine Scanlist erzeugt werden.
-
-Doku: wie werden geo-zonen selektiert, die scanlists erzeugen
-
-mach ein relais zum mittelpunkt einer zone
-
-mittelpunkt einer zone aus der karte selektieren
+- [ ] About-Menü mit Update-Funktion: prüft beim Programmstart und auf Anfrage im About-Menü auf GitHub, ob eine neue Version verfügbar ist, und bietet Download/Installation an
+- [ ] Anzeige der Roadmap im About-Menü
+- [ ] Dokumentation im GitHub-Wiki sowie als PDF beilegen, beides über das About-Menü aufrufbar
