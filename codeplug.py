@@ -26,10 +26,11 @@ a single mixed one (name suffixed with that country's amateur-radio prefix, e.g.
 DL"/"+ALPINE OE") - different countries permit different frequency ranges on the same band
 (70cm notably differs between e.g. Sweden and Germany), so a single zone listing a repeater
 from each could offer a channel that isn't actually licensed for use in every country it
-covers - see _build_geo_zones(). A geo-zone entry's optional "scan_list" flag (default
-false) additionally marks it for a device scan list built from the same channels (e.g.
-AnyTone's ScanList.CSV - see anytone.build_scan_list_rows()) - country/prefix and hotspot
-zones never get one. A geo-zone entry's optional "roaming_zone" flag (default false)
+covers - see _build_geo_zones(). Whether a geo-zone becomes a device scan list (e.g.
+AnyTone's ScanList.CSV - see anytone.build_scan_list_rows()) is decided automatically from
+its own channel membership relative to every other geo-zone, not a manual per-entry option
+- see _determine_geo_zone_scan_lists(); country/prefix and hotspot zones never get one
+either way. A geo-zone entry's optional "roaming_zone" flag (default false)
 additionally adds a codeplug.roaming_zones entry referencing a codeplug.roaming_channels
 entry for each distinct frequency/color-code combination among its BrandMeister repeaters
 (regular or hotspot) - see _build_roaming(). Since the geo-zone itself is already split by
@@ -48,10 +49,22 @@ community repeater. Hotspot repeaters bypass the countries/bands/modes/networks 
 above entirely (they're selected purely by callsign) and are excluded from the automatic
 country/prefix zones - a hotspot only ever appears in its own hotspot_zones entry.
 
-"marine"/"pmr"/"freenet"/"lpd" each add one more zone, from a fixed, non-amateur
-license-free channel plan (Marine VHF/PMR446/Freenet/LPD433 - see license_free.py) rather
-than from `repeaters` at all - see _build_license_free_zones(). Every channel in these
-zones is transmit-prohibited in the generated CSV.
+"marine"/"pmr"/"freenet"/"lpd" each add one more zone, from a fixed, non-amateur channel
+plan (Marine VHF/PMR446/Freenet/LPD433 - see license_free.py) rather than from `repeaters`
+at all - see _build_license_free_zones(). Every channel in these zones is
+transmit-prohibited in the generated CSV. Marine VHF is kept conceptually separate from the
+other three in config/GUI terms (its own "Marine (VHF)" section) since it isn't actually
+license-free in most jurisdictions (it needs a marine-radio operator's certificate), unlike
+PMR446/Freenet/LPD433 - but all four still share this same zone-building code and
+"listen-only" treatment. Each of the four has its own "<band>_scan_list" flag
+(marine_scan_list/pmr_scan_list/freenet_scan_list/lpd_scan_list) additionally marking its
+own zone for a device scan list - a manual option here, unlike a geo-zone's own scan-list
+status (see above).
+"license_free_scan_list" additionally builds one more scan list combining every enabled
+PMR446/Freenet/LPD433 zone's channels (deliberately excluding Marine, for the same
+not-actually-license-free reason) - unlike every other scan list in this codebase, it has
+no zone of its own in codeplug.zones/DMRZone.CSV, existing only as a self.extra_scan_lists
+entry for anytone.build_scan_list_rows() to pick up - see _build_license_free_zones().
 
 One more fixed zone (marker ".") always holds the IARU Region 1 2m/70cm FM calling
 frequencies (25kHz-wide) and the established German 2m/70cm APRS gateway frequencies
@@ -77,6 +90,7 @@ from __future__ import annotations
 
 import io
 import math
+import random
 import re
 import warnings
 import zipfile
@@ -95,7 +109,7 @@ from repeaters import NETWORK_MODES, NETWORK_REQUIRES_MODE, Repeater, country_pr
 # marker prefixes on special zone names (e.g. "+APRS", "*DL-Bad Bergzabe"); "#" has no
 # such confirmation but is included on the same basis to mark auto-generated country
 # zones (see _zone_name).
-DEFAULT_NAME_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -/_.+#*"
+DEFAULT_NAME_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -/_.+#*$"
 
 GEO_ZONE_NAME_MARKER = "+"  # prefix marking a geo-zone (see _build_geo_zones)
 HOTSPOT_ZONE_NAME_MARKER = "*"  # prefix marking a hotspot zone (see _build_hotspot_zones)
@@ -108,6 +122,18 @@ LICENSE_FREE_ZONE_NAME_MARKER = "_"
 # reason "_" was chosen for LICENSE_FREE_ZONE_NAME_MARKER: unconfirmed against a real
 # export, but already in DEFAULT_NAME_CHARS and not yet used as a marker.
 CALL_APRS_ZONE_NAME_MARKER = "."
+# Prepended (before GEO_ZONE_NAME_MARKER) to a geo-zone's own name when
+# _determine_geo_zone_scan_lists() decided it should be an AnyTone scan list - see its own
+# docstring. Not itself a full zone-type marker like the others above (it never appears
+# without GEO_ZONE_NAME_MARKER right after it - only geo-zones are ever auto-decided this
+# way), just a visible "this one is a scan list" flag in the zone name itself.
+SCAN_LIST_NAME_MARKER = "$"
+# Prefix marking the combined "all OV frequencies" zone (see _build_ov_zone) - "-" for the
+# same unconfirmed-but-consistent reason as LICENSE_FREE_ZONE_NAME_MARKER/
+# CALL_APRS_ZONE_NAME_MARKER. Distinct from LICENSE_FREE_ZONE_NAME_MARKER on purpose: an OV
+# channel is a genuine amateur-radio frequency (like CALL/APRS), not a transmit-prohibited
+# non-amateur one, so it doesn't belong under the same marker as marine/pmr/freenet/lpd.
+OV_ZONE_NAME_MARKER = "-"
 
 _CALLSIGN_PREFIX_RE = re.compile(r"^[A-Z]+[0-9]+[A-Z]?")
 _BAND_UNIT_RE = re.compile(r"(cm|m)$")
@@ -156,8 +182,11 @@ class GeneratedZone:
     name: str
     channels: list[GeneratedChannel]
     # True if this zone should also become a device scan list (e.g. AnyTone's ScanList.CSV -
-    # see anytone.build_scan_list_rows()) alongside its normal zone entry. Only ever set for
-    # geo-zones (via GeoZoneSpec.scan_list below) - country/prefix and hotspot zones never are.
+    # see anytone.build_scan_list_rows()) alongside its normal zone entry. For a geo-zone,
+    # decided automatically by _determine_geo_zone_scan_lists() (see _build_geo_zones()) -
+    # there is no manual per-geo-zone option for this any more. Also set for the license-free
+    # bands/OV zone's own scan-list toggles (marine_scan_list/pmr_scan_list/.../ov_scan_list
+    # - see Codeplug.generate_zones()); never for a country/prefix or hotspot zone.
     scan_list: bool = False
     # True if this zone should also become a roaming zone (e.g. AnyTone's RoamingZone.CSV -
     # see _build_roaming()) alongside its normal zone entry. Only ever set for geo-zones (via
@@ -179,13 +208,46 @@ class GeoZoneSpec:
     mode: str  # "waypoints" or "area"
     radius_km: float
     points: list[tuple[float, float]]  # (latitude, longitude), WGS84 degrees
-    scan_list: bool = False  # also generate a device scan list for this zone's channels
+    # Whether this zone becomes an AnyTone scan list is decided automatically, per geo-zone,
+    # by _determine_geo_zone_scan_lists() - there used to be a manual "scan_list" option
+    # here; removed in favor of that automatic decision, so GeoZoneSpec no longer carries an
+    # opinion of its own about it.
     roaming_zone: bool = False  # also generate roaming channels for this zone's BrandMeister repeaters
     # Also read this zone's own BrandMeister repeaters' statically-subscribed talkgroups
     # live via the BrandMeister API and pin them in DMRTalkGroups.CSV - see cpgen.py's
     # _collect_geo_zone_static_talkgroups(). Opt-in (default false): costs one live API
     # call per BrandMeister repeater the zone actually matches.
     read_static_talkgroups: bool = False
+    # Order this zone's own channels by distance to its own single point (nearest first)
+    # instead of the usual callsign/mode/network sort - see _build_geo_zones(). Only
+    # meaningful (and only ever offered in config_gui.py's GeoZoneDialog) for a zone with
+    # exactly one point; ignored for "waypoints"/multi-point zones, where "distance to
+    # which point" wouldn't have one obvious answer.
+    sort_by_distance: bool = False
+
+
+@dataclass
+class GeoZoneAdjustment:
+    """One geo_zones entry _build_geo_zones() had to automatically shrink to fit the target
+    device's own max_channels_per_zone - see _resolve_oversized_geo_zone(). cpgen.py's own
+    main() prints `message` and, for a codeplug-local zones override, writes `new_radius_km`
+    back into the saved config (see cpgen._write_back_geo_zone_radius()) so the next run
+    starts from a value already known to fit instead of re-discovering (and re-printing) it
+    every single time. `new_radius_km` is None when the fix was a "waypoints" split instead
+    (nothing scalar to write back for that) or when nothing actually helped.
+
+    `sub_zones` is whatever _resolve_oversized_geo_zone() actually decided to build this
+    entry as - one GeoZoneSpec (unchanged, or shrunk) or several (a waypoints split) - set by
+    _build_geo_zones() itself right after that call, since it's the one already holding the
+    result. Consumers that don't care what actually got built (cpgen.py's own message
+    printing/write-back) can ignore it; config_gui.py's CodeplugChannelsWorker uses it to
+    draw the real, adjusted shape(s) on the map instead of the original, now-inaccurate
+    entry - see its own docstring."""
+
+    name: str
+    new_radius_km: float | None
+    message: str
+    sub_zones: list[GeoZoneSpec] = field(default_factory=list)
 
 
 @dataclass
@@ -286,12 +348,46 @@ class Codeplug:
     zone_filters: dict[str, Any] = field(default_factory=dict)
     channels: list[GeneratedChannel] = field(default_factory=list)  # populated by generate_zones()
     zones: list[GeneratedZone] = field(default_factory=list)  # populated by generate_zones()
+    # Scan-list-only entries with no zone of their own in `zones`/DMRZone.CSV - currently
+    # just the combined "license_free_scan_list" PMR446+Freenet+LPD433 list, if enabled (see
+    # _build_license_free_zones()). anytone.build_scan_list_rows() reads channels + zones +
+    # extra_scan_lists together; nothing else does.
+    extra_scan_lists: list[GeneratedZone] = field(default_factory=list)  # populated by generate_zones()
+    # The real, final AnyTone ScanList.CSV shape (post country-split, one GeneratedZone per
+    # row) - only ever set by anytone.build_scan_list_rows(), right before it turns this
+    # same list into CSV rows; empty for OpenGD77 (no scan-list concept at all) and empty
+    # here too until that builder has actually run. cpgen.py's own _check_device_limits()
+    # reads it to check each one's member count against AnytoneModel.max_scan_list_channels
+    # as a hard error - see that builder's own docstring for why there's no silent trim.
+    built_scan_lists: list[GeneratedZone] = field(default_factory=list)
     # Deduplicated (rx_frequency, tx_frequency, color_code) roaming channels from every
     # geo_zones entry flagged roaming_zone=True, and one GeneratedRoamingZone per such zone
     # referencing them by index - see _build_roaming(). Populated by generate_zones(), same
     # lifecycle as channels/zones above.
     roaming_channels: list[RoamingChannel] = field(default_factory=list)
     roaming_zones: list[GeneratedRoamingZone] = field(default_factory=list)
+    # A geo_zones entry generate_zones() had to automatically shrink (split into waypoints
+    # pieces, or shrink radius_km) to fit model.max_channels_per_zone - see
+    # GeoZoneAdjustment/_resolve_oversized_geo_zone(). Populated by generate_zones(), same
+    # lifecycle as channels/zones above; empty whenever every geo-zone already fit as
+    # configured.
+    geo_zone_adjustments: list[GeoZoneAdjustment] = field(default_factory=list)
+    # {geo-zone piece name -> whether _determine_geo_zone_scan_lists() made it an AnyTone
+    # scan list} - keyed by each piece's own pre-sanitization name (a plain geo_zones
+    # entry's own "name", or, for a split piece, its own "<name> <N>" - see
+    # _build_geo_zones()'s own docstring), not the final GeneratedZone.name (already
+    # sanitized/marker-prefixed/country-suffixed by the time it's built) - lets a consumer
+    # that only knows a piece by its original name (config_gui.py's own map preview) look
+    # this up directly instead of reverse-parsing the final zone name string. Populated by
+    # generate_zones(), same lifecycle as channels/zones above.
+    geo_zone_scan_lists: dict[str, bool] = field(default_factory=dict)
+    # {geo-zone piece name -> its own channel names, including the two always-added calling
+    # channels} - same keying as geo_zone_scan_lists above, and populated alongside it.
+    # config_gui.py's own map preview uses this to know exactly which channels belong to
+    # which selectable zone (its own per-zone multi-select), without reverse-parsing the
+    # final GeneratedZone.name/.channels (which can be split across several zones, one per
+    # country, unlike this - always one entry per original piece).
+    geo_zone_channels: dict[str, list[str]] = field(default_factory=dict)
     files: dict[str, bytes] = field(default_factory=dict)
 
     @property
@@ -315,8 +411,15 @@ class Codeplug:
         pmr: bool = False,
         freenet: bool = False,
         lpd: bool = False,
+        marine_scan_list: bool = False,
+        pmr_scan_list: bool = False,
+        freenet_scan_list: bool = False,
+        lpd_scan_list: bool = False,
+        license_free_scan_list: bool = False,
         ov_channels: list[ov_frequenzen.OvChannelSpec] | None = None,
+        ov_zone: bool = False,
         generate_country_zones: bool = True,
+        restrict_country_zones_to_other_zones: bool = False,
     ) -> "Codeplug":
         """Filter `repeaters`, build one channel per (repeater, mode) pair named per this
         codeplug's manufacturer, group them into zones, and store the result on
@@ -327,11 +430,13 @@ class Codeplug:
         enforced here - a mode the device doesn't support is never generated, regardless of
         the `modes` filter below. Warns (does not raise) if the capacity limits end up exceeded.
 
-        `geo_zones` is a list of {"name", "mode", "radius_km", "points", "scan_list",
-        "roaming_zone"} dicts (see GeoZoneSpec and the module docstring) building additional
-        geography-based zones alongside the country/prefix ones, from the same filtered
-        repeater set. An entry flagged "roaming_zone" also populates self.roaming_channels/
-        self.roaming_zones.
+        `geo_zones` is a list of {"name", "mode", "radius_km", "points", "roaming_zone"}
+        dicts (see GeoZoneSpec and the module docstring) building additional geography-based
+        zones alongside the country/prefix ones, from the same filtered repeater set. An
+        entry flagged "roaming_zone" also populates self.roaming_channels/self.roaming_zones.
+        Whether a geo-zone becomes a device scan list is never configured directly - see
+        _determine_geo_zone_scan_lists()/_build_geo_zones() for how it's decided
+        automatically instead.
 
         `max_channels_per_zone` caps how large an auto-generated country/prefix zone is
         allowed to get - it can only make that cap smaller than model.max_channels_per_zone,
@@ -357,6 +462,15 @@ class Codeplug:
         any country/prefix zone. Every channel in these zones is transmit-prohibited in the
         generated CSV, since none of these are amateur-radio allocations.
 
+        `marine_scan_list`/`pmr_scan_list`/`freenet_scan_list`/`lpd_scan_list` each mark that
+        band's own zone (if enabled above) for a device scan list too, same as a geo_zones
+        entry's "scan_list" flag - a no-op if the matching band itself is off.
+        `license_free_scan_list` additionally builds one more scan list combining every
+        enabled PMR446/Freenet/LPD433 zone's channels - Marine is deliberately never part of
+        it, since it isn't actually license-free in most jurisdictions (see the module
+        docstring). Unlike every other scan list here, this combined one has no zone of its
+        own in self.zones/DMRZone.CSV - it only ever shows up via self.extra_scan_lists.
+
         `ov_channels` is a list of already-geocoded ov_frequenzen.OvChannelSpec (see
         cpgen.py's _load_ov_channels(), which reads ovfrequenzen.yaml - present whenever
         that file exists, not behind any config flag) - one German DARC "Ortsverband" round-
@@ -364,7 +478,18 @@ class Codeplug:
         part of any country/prefix zone, same as marine/pmr/freenet/lpd above. Unlike those,
         each one has a real latitude/longitude (its Ortsverband's geocoded city), so it
         automatically joins any geo_zones entry its city falls within, exactly like a normal
-        repeater would - see _build_ov_channels().
+        repeater would - see _build_ov_channels(). `ov_zone` (default False) additionally
+        builds one more zone holding every OV channel (marker "-", see _build_ov_zone()) -
+        regardless of geo_zones membership, so every OV channel is reachable somewhere even
+        with no geo_zones configured at all; a no-op if `ov_channels` resolves to nothing
+        real (e.g. every entry's geocoding failed, or model.bands excludes them all). This
+        zone is never itself a scan list (that option was removed) - an OV channel can still
+        end up in a scan list only indirectly, via a geo_zones entry its city falls within.
+        Always (not behind any flag): an OV channel ending up in zero zones - no geo_zones
+        entry its city falls within, and ov_zone off (or, in principle, just not covering it -
+        it always covers every OV channel when on, so this only actually happens with ov_zone
+        off) - is dropped from self.channels entirely, same "nothing on the radio could ever
+        reach it" reasoning as generate_country_zones=False's own orphan-channel drop below.
 
         Always (not behind any flag): a fixed CALL/APRS zone holding the IARU Region 1
         2m/70cm FM calling frequencies and the established German 2m/70cm APRS gateway
@@ -380,6 +505,17 @@ class Codeplug:
         can belong to both a geo-zone and a country zone at once) is then dropped from the
         codeplug entirely instead of being generated as a channel no zone references at all -
         see the "generate_country_zones" branch below, right after geo_zone_list is built.
+
+        `restrict_country_zones_to_other_zones` (default False, ignored if
+        `generate_country_zones` is False - there'd be no country zones left to restrict):
+        limits every country/prefix zone's own membership to just the channels ALSO covered
+        by one of the other zone types (geo_zones in practice - hotspot/license-free/OV/
+        CALL-APRS channels are already excluded from country zones entirely, regardless of
+        this flag, so there's nothing of theirs left to intersect with). A country_channels
+        entry excluded this way and not covered by any other zone either is dropped from the
+        codeplug entirely, same "nothing on the radio could ever reach it" reasoning as
+        `generate_country_zones=False` above - the two share one unified orphan-check
+        (`orphaned_ids` below) rather than each having their own.
         """
         name_builder = _channel_name_builder(self.manufacturer)
         if name_builder is None:
@@ -395,7 +531,14 @@ class Codeplug:
         channels = _build_channels(filtered, modes, name_builder, model)
         channels.extend(_build_channels(hotspot_pool, None, name_builder, model))
 
-        license_free_zone_list = _build_license_free_zones(marine, pmr, freenet, lpd, model)
+        license_free_zone_list, license_free_combined_channels = _build_license_free_zones(
+            {
+                "marine": marine, "pmr": pmr, "freenet": freenet, "lpd": lpd,
+                "marine_scan_list": marine_scan_list, "pmr_scan_list": pmr_scan_list,
+                "freenet_scan_list": freenet_scan_list, "lpd_scan_list": lpd_scan_list,
+            },
+            model,
+        )
         license_free_channel_ids = {
             id(channel) for zone in license_free_zone_list for channel in zone.channels
         }
@@ -405,6 +548,8 @@ class Codeplug:
         ov_channel_list = _build_ov_channels(ov_channels or [], model)
         ov_channel_ids = {id(channel) for channel in ov_channel_list}
         channels.extend(ov_channel_list)
+
+        ov_zone_list = _build_ov_zone(ov_channel_list, ov_zone, model)
 
         call_channels = _build_call_aprs_channels(_CALL_FREQUENCIES, model)
         aprs_channels = _build_call_aprs_channels(_APRS_FREQUENCIES, model)
@@ -416,7 +561,9 @@ class Codeplug:
         channels.sort(key=lambda c: c.name)
         _dedupe_channel_names(channels, model)
 
-        geo_zone_list = _build_geo_zones(channels, geo_zones or [], model, call_channels)
+        geo_zone_list, geo_zone_adjustments, geo_zone_scan_lists, geo_zone_channels = _build_geo_zones(
+            channels, geo_zones or [], model, call_channels
+        )
         geo_zone_list.sort(key=lambda z: z.name)
         hotspot_zone_list = _build_hotspot_zones(channels, hotspot_zones or [], model)
         hotspot_zone_list.sort(key=lambda z: z.name)
@@ -428,23 +575,46 @@ class Codeplug:
             for channel in channels
             if not channel.repeater.is_hotspot and id(channel) not in excluded_from_country_zones
         ]
+        other_zone_list = geo_zone_list + hotspot_zone_list + license_free_zone_list + ov_zone_list + call_aprs_zone_list
         if generate_country_zones:
+            zone_source_channels = country_channels
+            if restrict_country_zones_to_other_zones:
+                # Only a country_channels entry ALSO covered by one of the other zone types
+                # (in practice, only a geo-zone can actually overlap here - hotspot/license-
+                # free/OV/CALL-APRS channels are already excluded from country_channels
+                # above) becomes part of a country/prefix zone at all - the rest are dropped
+                # below, in the same unified orphan-check every other exclusion already
+                # shares (see zoned_channel_ids).
+                other_zone_channel_ids = {id(channel) for zone in other_zone_list for channel in zone.channels}
+                zone_source_channels = [
+                    channel for channel in country_channels if id(channel) in other_zone_channel_ids
+                ]
             country_zone_list = _build_zones(
-                country_channels, split_zones_by, model, max_channels_per_zone, min_channels_to_split or 0
+                zone_source_channels, split_zones_by, model, max_channels_per_zone, min_channels_to_split or 0
             )
             country_zone_list.sort(key=lambda z: z.name)
         else:
             country_zone_list = []
-            # A country_channels entry not ALSO picked up by a geo-zone would otherwise end
-            # up in self.channels (counted against model.max_channels) while appearing in
-            # zero zones - drop it instead, since nothing on the radio could ever reach it.
-            geo_zone_channel_ids = {id(channel) for zone in geo_zone_list for channel in zone.channels}
-            orphaned_ids = {id(channel) for channel in country_channels} - geo_zone_channel_ids
+        # Geo-zones, then hotspot zones, then license-free listen zones, then the combined OV
+        # zone (if any), then the CALL/APRS zone, then the auto-generated country/prefix
+        # zones - each group alphabetical within itself.
+        zones = other_zone_list + country_zone_list
+        # A country_channels entry not covered by any zone that actually made it into
+        # `zones` - either because generate_country_zones is off, or because
+        # restrict_country_zones_to_other_zones excluded it and nothing else covers it
+        # either - would otherwise end up in self.channels (counted against
+        # model.max_channels) while appearing in zero zones; same for an OV channel not
+        # picked up by any geo_zones entry it geographically falls within and not covered by
+        # the combined ov_zone either (off, or this one just isn't in it - not reachable
+        # currently, ov_zone always includes every OV channel when on). Both are dropped
+        # here in one unified pass - "nothing on the radio could ever reach it" either way.
+        # Always applied for OV; restrict_country_zones_to_other_zones is the only way the
+        # country_channels side of this ever triggers, since an unrestricted country zone
+        # always covers every one of its own source channels by construction.
+        zoned_channel_ids = {id(channel) for zone in zones for channel in zone.channels}
+        orphaned_ids = (ov_channel_ids | {id(channel) for channel in country_channels}) - zoned_channel_ids
+        if orphaned_ids:
             channels = [channel for channel in channels if id(channel) not in orphaned_ids]
-        # Geo-zones, then hotspot zones, then license-free listen zones, then the CALL/APRS
-        # zone, then the auto-generated country/prefix zones - each group alphabetical
-        # within itself.
-        zones = geo_zone_list + hotspot_zone_list + license_free_zone_list + call_aprs_zone_list + country_zone_list
         # Within each zone, sort alphabetically as usual, except that an OV channel or
         # calling-frequency channel (only ever present in a geo-zone - see
         # _build_geo_zones()) is moved to the end instead, so a geo-zone's "real" repeater
@@ -459,10 +629,24 @@ class Codeplug:
 
         roaming_channels, roaming_zones = _build_roaming(zones, model)
 
+        extra_scan_lists = []
+        if license_free_scan_list and license_free_combined_channels:
+            combined_name = sanitize_channel_name(
+                LICENSE_FREE_ZONE_NAME_MARKER + "LIZENZFREI",
+                model.channel_name_allowed_chars, model.channel_name_max_length,
+            )
+            extra_scan_lists.append(
+                GeneratedZone(name=combined_name, channels=license_free_combined_channels, scan_list=True)
+            )
+
         self.channels = channels
         self.zones = zones
+        self.extra_scan_lists = extra_scan_lists
         self.roaming_channels = roaming_channels
         self.roaming_zones = roaming_zones
+        self.geo_zone_adjustments = geo_zone_adjustments
+        self.geo_zone_scan_lists = geo_zone_scan_lists
+        self.geo_zone_channels = geo_zone_channels
         return self
 
     def to_zip_bytes(self) -> bytes:
@@ -623,30 +807,34 @@ def _callsign_prefix(callsign: str, extra: int = 0) -> str:
     return callsign[: len(base) + extra] if extra > 0 else base
 
 
-def _pack_zone_group(
-    country: str,
-    group_key: str,
+def _pack_channels_into_chunks(
     channels: list[GeneratedChannel],
     model,
+    label: str,
     max_channels_per_zone: int | None = None,
     min_channels_to_split: int = 0,
-) -> list[GeneratedZone]:
+) -> list[list[GeneratedChannel]]:
     """Sort by callsign prefix and group into same-prefix runs, then pack whole runs into
-    zones - a prefix never ends up split across two zones, so the prefix ranges shown in
-    adjacent zone names never overlap. A run bigger than the device's own
-    max_channels_per_zone is regrouped one callsign character deeper (see _prefix_runs()) -
-    e.g. France's dense "F1Z" range splits into "F1ZA"/"F1ZB"/... - so an oversized zone
-    only happens when even that finest-possible grouping can't shrink it any further. The
-    per-zone cap starts at whatever size balances the zone count against the resulting zone
-    size (num_zones ~= sqrt(channel_count), capped by max_channels_per_zone/
-    `max_channels_per_zone`) - packing at that cap can still need more zones than that ideal
-    count, since a same-prefix run can't be split to hit it exactly. A group with at most
-    `min_channels_to_split` channels skips that balancing and always stays a single zone
-    instead (still subject to the device's own cap, same as any other zone). If balancing
-    pushes the zone count past the device's max_zones while zones still have headroom below
-    the cap, the cap is raised (with a warning) until it fits or the device's own
-    max_channels_per_zone is reached.
-    """
+    chunks (one future zone each) - a prefix never ends up split across two zones, so the
+    prefix ranges shown in adjacent zone names never overlap. A run bigger than the
+    device's own max_channels_per_zone is regrouped one callsign character deeper (see
+    _prefix_runs()) - e.g. France's dense "F1Z" range splits into "F1ZA"/"F1ZB"/... - so an
+    oversized chunk only happens when even that finest-possible grouping can't shrink it any
+    further. The per-zone cap starts at whatever size balances the zone count against the
+    resulting zone size (num_zones ~= sqrt(channel_count), capped by
+    model.max_channels_per_zone/`max_channels_per_zone`) - packing at that cap can still
+    need more zones than that ideal count, since a same-prefix run can't be split to hit it
+    exactly. A group with at most `min_channels_to_split` channels skips that balancing and
+    always stays a single chunk instead (still subject to the device's own cap, same as any
+    other chunk). If balancing pushes the zone count past the device's max_zones while zones
+    still have headroom below the cap, the cap is raised (with a warning) until it fits or
+    the device's own max_channels_per_zone is reached.
+
+    Shared by _pack_zone_group() (country/prefix zones) and _build_ov_zone() (the combined
+    OV zone, once it's too big for a single zone) so both get this exact same behavior from
+    one place - `label` only names the group in the warnings' own text, callers build their
+    own zone names (_zone_name() for a country/prefix zone, a DOK-range name for the OV
+    zone) separately from the returned chunks."""
     ordered = sorted(channels, key=lambda c: (_callsign_prefix(c.repeater.callsign), c.repeater.callsign))
     device_cap = max(1, model.max_channels_per_zone)
     cap = device_cap if max_channels_per_zone is None else max(1, min(device_cap, max_channels_per_zone))
@@ -655,7 +843,6 @@ def _pack_zone_group(
     target_zones = _balanced_zone_count(len(ordered), cap, min_channels_to_split)
     effective_cap = min(cap, max(1, math.ceil(len(ordered) / target_zones))) if ordered else cap
     chunks = _pack_runs(runs, effective_cap)
-    label = " ".join(part for part in (country, group_key) if part)
 
     if len(chunks) > model.max_zones and effective_cap < device_cap:
         original_cap = effective_cap
@@ -675,6 +862,21 @@ def _pack_zone_group(
             f"exceed the {effective_cap}-channel zone cap: {details}."
         )
 
+    return chunks
+
+
+def _pack_zone_group(
+    country: str,
+    group_key: str,
+    channels: list[GeneratedChannel],
+    model,
+    max_channels_per_zone: int | None = None,
+    min_channels_to_split: int = 0,
+) -> list[GeneratedZone]:
+    """One GeneratedZone per chunk from _pack_channels_into_chunks() - see its own
+    docstring for the actual packing behavior."""
+    label = " ".join(part for part in (country, group_key) if part)
+    chunks = _pack_channels_into_chunks(channels, model, label, max_channels_per_zone, min_channels_to_split)
     zones = []
     for chunk in chunks:
         zones.append(GeneratedZone(name=_zone_name(country, group_key, chunk, model), channels=chunk))
@@ -802,9 +1004,9 @@ def _parse_geo_zone(entry: dict[str, Any]) -> GeoZoneSpec:
         mode = str(entry["mode"])
         radius_km = float(entry["radius_km"])
         points = [(float(point[0]), float(point[1])) for point in entry["points"]]
-        scan_list = bool(entry.get("scan_list", False))
         roaming_zone = bool(entry.get("roaming_zone", False))
         read_static_talkgroups = bool(entry.get("read_static_talkgroups", False))
+        sort_by_distance = bool(entry.get("sort_by_distance", False))
     except (KeyError, TypeError, ValueError, IndexError) as exc:
         raise CodeplugError(f"Invalid geo_zones entry {entry!r}: {exc}") from exc
     if mode not in ("waypoints", "area"):
@@ -819,9 +1021,9 @@ def _parse_geo_zone(entry: dict[str, Any]) -> GeoZoneSpec:
         mode=mode,
         radius_km=radius_km,
         points=points,
-        scan_list=scan_list,
         roaming_zone=roaming_zone,
         read_static_talkgroups=read_static_talkgroups,
+        sort_by_distance=sort_by_distance,
     )
 
 
@@ -924,29 +1126,340 @@ def _repeaters_in_geo_zone(repeaters: list[Repeater], spec: GeoZoneSpec) -> list
     return matched
 
 
+def _path_length_km(points: list[tuple[float, float]]) -> float:
+    """Total length of the route through `points`, in the same equirectangular-projected
+    local-xy approximation _geo_zone_hulls() itself already uses for matching (consistent
+    with it, not necessarily geodesically exact - fine at the regional scale geo-zones
+    target, same reasoning as everywhere else in this module). 0.0 for fewer than 2
+    points."""
+    if len(points) < 2:
+        return 0.0
+    origin_lat = sum(lat for lat, _ in points) / len(points)
+    origin_lon = sum(lon for _, lon in points) / len(points)
+    xy = [_local_xy(lat, lon, origin_lat, origin_lon) for lat, lon in points]
+    return sum(math.dist(xy[i], xy[i + 1]) for i in range(len(xy) - 1))
+
+
+def _split_waypoints_into(spec: GeoZoneSpec, pieces: int) -> list[GeoZoneSpec]:
+    """Splits spec's own "waypoints" route into `pieces` contiguous sub-routes of equal
+    path length (see _path_length_km()), inserting an interpolated point wherever a cut
+    falls in the middle of an existing leg rather than landing exactly on one of spec's own
+    points. Each sub-route keeps spec's own radius_km/scan_list/roaming_zone/
+    read_static_talkgroups, numbered "<name> 1", "<name> 2", .... Returns `[spec]`
+    unchanged if there's nothing to split (fewer than 2 points, or every point coincides -
+    zero path length). Used by _resolve_oversized_geo_zone() - see its own docstring for
+    the full escalation this is one step of."""
+    points = spec.points
+    total = _path_length_km(points)
+    if total <= 0:
+        return [spec]
+    origin_lat = sum(lat for lat, _ in points) / len(points)
+    origin_lon = sum(lon for _, lon in points) / len(points)
+    xy = [_local_xy(lat, lon, origin_lat, origin_lon) for lat, lon in points]
+    leg_lengths = [math.dist(xy[i], xy[i + 1]) for i in range(len(xy) - 1)]
+    cumulative = [0.0]
+    for length in leg_lengths:
+        cumulative.append(cumulative[-1] + length)
+
+    def point_at(distance: float) -> tuple[float, float]:
+        distance = max(0.0, min(total, distance))
+        for i, leg_length in enumerate(leg_lengths):
+            if cumulative[i] <= distance <= cumulative[i + 1]:
+                if leg_length <= 0:
+                    return points[i]
+                t = (distance - cumulative[i]) / leg_length
+                lat = points[i][0] + t * (points[i + 1][0] - points[i][0])
+                lon = points[i][1] + t * (points[i + 1][1] - points[i][1])
+                return (lat, lon)
+        return points[-1]
+
+    cut_distances = [total * i / pieces for i in range(pieces + 1)]
+    sub_specs = []
+    for i in range(pieces):
+        start_dist, end_dist = cut_distances[i], cut_distances[i + 1]
+        segment_points = [point_at(start_dist)]
+        for j, point in enumerate(points):
+            if start_dist < cumulative[j] < end_dist:
+                segment_points.append(point)
+        segment_points.append(point_at(end_dist))
+        sub_specs.append(
+            GeoZoneSpec(
+                name=f"{spec.name} {i + 1}", mode=spec.mode, radius_km=spec.radius_km, points=segment_points,
+                roaming_zone=spec.roaming_zone,
+                read_static_talkgroups=spec.read_static_talkgroups, sort_by_distance=spec.sort_by_distance,
+            )
+        )
+    return sub_specs
+
+
+def _count_matched_channels(
+    spec: GeoZoneSpec, repeaters: list[Repeater], channels: list[GeneratedChannel], call_channel_count: int = 0
+) -> tuple[int, int]:
+    """(geographic_count, total_count) - geographic_count is how many channels actually
+    matched `spec` geographically (repeater-derived only); total_count additionally
+    includes `call_channel_count` (default 0, should be len(call_channels) - the two FM
+    calling channels _build_geo_zones() always adds to every geo-zone regardless of what
+    matched geographically, see its own docstring). Callers use geographic_count to check
+    "did this even match any real repeater at all" (a geo-zone with zero geographic matches
+    is dropped entirely by _build_geo_zones() regardless of call_channel_count - the two
+    calling channels alone never justify keeping an otherwise-empty zone) and total_count
+    for "does this fit the device's own per-zone limit"/reporting, so every size check/
+    message here exactly matches the real, final zone size instead of undercounting it by
+    however many calling channels the device supports (0-2) - which could otherwise both
+    hide a genuinely-oversized zone that "looks like it fits" by a couple of channels and
+    report a slightly wrong count in GeoZoneAdjustment.message."""
+    matched_ids = {id(repeater) for repeater in _repeaters_in_geo_zone(repeaters, spec)}
+    geographic_count = sum(1 for channel in channels if id(channel.repeater) in matched_ids)
+    return geographic_count, geographic_count + call_channel_count
+
+
+# A generous cap on how many "waypoints" pieces _resolve_oversized_geo_zone() tries before
+# giving up on splitting - in practice the "splitting stopped helping" check below almost
+# always stops it well before this, since a genuinely dense/clustered route (the one case
+# more pieces can't fix) stops shrinking the worst piece's own count within the first few
+# tries.
+_GEO_ZONE_SPLIT_MAX_PIECES = 12
+_GEO_ZONE_RADIUS_STEP_KM = 5.0
+
+
+def _resolve_oversized_geo_zone(
+    spec: GeoZoneSpec, repeaters: list[Repeater], channels: list[GeneratedChannel], model, call_channel_count: int = 0
+) -> tuple[list[GeoZoneSpec], GeoZoneAdjustment | None]:
+    """`spec`'s own single-zone channel count (see _count_matched_channels()'s own
+    total_count, which already exceeds model.max_channels_per_zone by the time this is
+    called) - fix it, preferring a geographic split for a real multi-point "waypoints"
+    route (start with 2 pieces, then 3, ... up to _GEO_ZONE_SPLIT_MAX_PIECES, stopping as
+    soon as every piece fits) before falling back to shrinking radius_km in
+    _GEO_ZONE_RADIUS_STEP_KM-sized steps - for a single-point zone, an "area" zone, or a
+    "waypoints" route where splitting stopped helping (the worst piece's own count no
+    longer shrinking as more pieces are tried, e.g. because every point is geographically
+    clustered together anyway, so more/smaller-by-length pieces still cover the same
+    repeaters). Returns the replacement spec(s) to actually build zones from (unchanged -
+    just `[spec]` - if nothing helped) and, if anything changed, a single GeoZoneAdjustment
+    summarizing it for the caller to report/persist - never more than one even when several
+    pieces came out of a split, since they all still trace back to editing this one
+    original geo_zones entry."""
+    _, original_total = _count_matched_channels(spec, repeaters, channels, call_channel_count)
+
+    if spec.mode == "waypoints" and len(spec.points) >= 2 and _path_length_km(spec.points) > 0:
+        best_worst_total = original_total
+        for pieces in range(2, _GEO_ZONE_SPLIT_MAX_PIECES + 1):
+            sub_specs = _split_waypoints_into(spec, pieces)
+            totals = [_count_matched_channels(sub, repeaters, channels, call_channel_count)[1] for sub in sub_specs]
+            worst = max(totals) if totals else 0
+            if worst <= model.max_channels_per_zone:
+                message = (
+                    f"Geo-Zone {spec.name!r} hatte {original_total} Kanäle (Limit "
+                    f"{model.max_channels_per_zone} pro Zone) - in {pieces} Teilstücke entlang der "
+                    f"Route zerlegt (größtes Teilstück jetzt {worst} Kanäle)."
+                )
+                return sub_specs, GeoZoneAdjustment(name=spec.name, new_radius_km=None, message=message)
+            if worst >= best_worst_total:
+                break  # one more piece didn't shrink the worst one any further - give up on splitting
+            best_worst_total = worst
+
+    radius = spec.radius_km
+    while radius > 0:
+        radius = max(0.0, radius - _GEO_ZONE_RADIUS_STEP_KM)
+        shrunk = GeoZoneSpec(
+            name=spec.name, mode=spec.mode, radius_km=radius, points=spec.points,
+            roaming_zone=spec.roaming_zone,
+            read_static_talkgroups=spec.read_static_talkgroups, sort_by_distance=spec.sort_by_distance,
+        )
+        geographic_count, total = _count_matched_channels(shrunk, repeaters, channels, call_channel_count)
+        # geographic_count > 0 is deliberate, not just total <= the limit: a radius shrunk
+        # all the way down to matching no REAL repeater "fits" in the trivial sense (the
+        # two calling channels alone are already <= any positive limit), but that's not a
+        # real fix - _build_geo_zones() drops a geo-zone with zero geographic matches
+        # regardless of call_channel_count, so it'd just quietly disappear rather than
+        # genuinely resolve the oversized-zone problem. Falling through to the "nothing
+        # helped" message below instead is more honest about what actually happened.
+        if geographic_count > 0 and total <= model.max_channels_per_zone:
+            message = (
+                f"Geo-Zone {spec.name!r} hatte {original_total} Kanäle (Limit "
+                f"{model.max_channels_per_zone} pro Zone) - Radius von {spec.radius_km:g}km auf "
+                f"{radius:g}km verkleinert (jetzt {total} Kanäle)."
+            )
+            return [shrunk], GeoZoneAdjustment(name=spec.name, new_radius_km=radius, message=message)
+        if radius <= 0:
+            break
+
+    message = (
+        f"Geo-Zone {spec.name!r} hat {original_total} Kanäle (Limit {model.max_channels_per_zone} pro "
+        f"Zone) und konnte weder durch Zerlegen noch durch Verkleinern des Radius klein genug gemacht "
+        f"werden - wird trotzdem so erzeugt; bitte die Konfiguration prüfen."
+    )
+    return [spec], GeoZoneAdjustment(name=spec.name, new_radius_km=None, message=message)
+
+
+def _zone_channel_sort_key(spec: GeoZoneSpec):
+    """The sort key for one geo-zone's own matched channels: by distance to the zone's
+    single point (nearest first), if spec.sort_by_distance is set AND it genuinely has only
+    one point (see GeoZoneSpec.sort_by_distance's own docstring - "distance to which point"
+    has no one obvious answer for a multi-point "waypoints" route, so that combination is
+    silently ignored rather than picking an arbitrary point to measure from); otherwise the
+    usual callsign/mode/network order every other zone type already uses."""
+    if spec.sort_by_distance and len(spec.points) == 1:
+        origin_lat, origin_lon = spec.points[0]
+
+        def distance_key(channel: GeneratedChannel) -> float:
+            x, y = _local_xy(channel.repeater.latitude, channel.repeater.longitude, origin_lat, origin_lon)
+            return math.hypot(x, y)
+
+        return distance_key
+    return lambda channel: (channel.repeater.callsign, channel.mode, channel.network or "")
+
+
+def _determine_geo_zone_scan_lists(
+    channel_sets: list[frozenset[int]], size_ok: list[bool] | None = None
+) -> list[bool]:
+    """Decide, for each of `channel_sets` (one geographically-matched channel-id set per
+    geo-zone piece - never including the always-added calling channels, see
+    _build_geo_zones() - in the same order they'll be built), whether that piece should
+    automatically become an AnyTone scan list. Replaces the old manual per-geo-zone
+    "scan_list" config option entirely, via three rules unified into one set-containment
+    computation:
+
+    - A piece whose set doesn't overlap ANY other piece's set at all becomes its own scan
+      list - there's nothing for it to conflict with.
+    - A piece that properly contains one or more other pieces' sets, and isn't itself a
+      proper subset of any other piece, becomes the scan list for that whole nested group -
+      the smaller, contained pieces do not also get one of their own.
+    - Several pieces with the EXACT SAME set (and none a proper subset of anything larger)
+      are a tie - since AnyTone's own scan lists must not overlap, one of them is picked at
+      random rather than making all of them scan lists.
+
+    A piece with any OTHER kind of overlap - genuinely partial, neither side a subset of
+    the other - qualifies for none of the above and simply never becomes a scan list; the
+    old cross-zone overlap-dedup logic this replaces (anytone.py's own
+    _deduplicate_scan_list_overlaps(), now removed) is gone along with it, so there is
+    deliberately no attempt to partially reconcile a messy overlap here.
+
+    `size_ok` (default: every piece eligible) marks a piece already too big for the
+    device's own max_scan_list_channels on its own (see _build_geo_zones()'s own call) -
+    such a piece is removed from the candidate pool ENTIRELY before any of the three rules
+    above run, not merely vetoed afterward: it never becomes a scan list itself, and (since
+    it's gone from the pool, not just disqualified) it also never blocks a smaller piece it
+    happens to properly contain from becoming eligible in its place - e.g. if the oversized
+    outer zone of a nested pair is excluded this way, the smaller inner one can still become
+    the scan list if it's undersized and otherwise eligible once the outer one is out of
+    the picture."""
+    count = len(channel_sets)
+    if size_ok is None:
+        size_ok = [True] * count
+    bad_overlap = [False] * count
+    properly_contained = [False] * count
+    for i in range(count):
+        if not size_ok[i]:
+            continue
+        for j in range(count):
+            if i == j or not size_ok[j]:
+                continue
+            a, b = channel_sets[i], channel_sets[j]
+            if not (a & b) or a == b:
+                continue  # disjoint or equal - no exclusion from either of those alone
+            if a < b:
+                properly_contained[i] = True
+            elif not (a > b):
+                bad_overlap[i] = True
+
+    eligible = [i for i in range(count) if size_ok[i] and not bad_overlap[i] and not properly_contained[i]]
+    result = [False] * count
+    assigned: set[int] = set()
+    for i in eligible:
+        if i in assigned:
+            continue
+        tied = [j for j in eligible if j not in assigned and channel_sets[j] == channel_sets[i]]
+        assigned.update(tied)
+        winner = tied[0] if len(tied) == 1 else random.choice(tied)
+        result[winner] = True
+    return result
+
+
 def _build_geo_zones(
     channels: list[GeneratedChannel],
     geo_zone_entries: list[dict[str, Any]],
     model,
     call_channels: list[GeneratedChannel],
-) -> list[GeneratedZone]:
+) -> tuple[list[GeneratedZone], list[GeoZoneAdjustment], dict[str, bool], dict[str, list[str]]]:
     if not geo_zone_entries:
-        return []
+        return [], [], {}, {}
 
-    unique_repeaters = {id(channel.repeater): channel.repeater for channel in channels}
-    zones = []
+    unique_repeaters = list({id(channel.repeater): channel.repeater for channel in channels}.values())
+    adjustments: list[GeoZoneAdjustment] = []
+
+    # Phase 1: resolve every geo_zones entry (including any capacity-driven split/shrink)
+    # down to its own list of (sub_spec, geographically-matched channels) pieces, without
+    # building any GeneratedZone yet - _determine_geo_zone_scan_lists() (phase 2, right
+    # after) needs every piece's own channel set available at once to compare them against
+    # each other, which isn't possible while still building zones one entry at a time.
+    pieces: list[tuple[GeoZoneSpec, list[GeneratedChannel]]] = []
     for entry in geo_zone_entries:
         spec = _parse_geo_zone(entry)
-        matched_ids = {id(repeater) for repeater in _repeaters_in_geo_zone(list(unique_repeaters.values()), spec)}
-        zone_channels = sorted(
-            (channel for channel in channels if id(channel.repeater) in matched_ids),
-            key=lambda c: (c.repeater.callsign, c.mode, c.network or ""),
+        specs_to_build = [spec]
+        _, spec_total = _count_matched_channels(spec, unique_repeaters, channels, len(call_channels))
+        if model.max_channels_per_zone and spec_total > model.max_channels_per_zone:
+            specs_to_build, adjustment = _resolve_oversized_geo_zone(
+                spec, unique_repeaters, channels, model, call_channel_count=len(call_channels)
+            )
+            if adjustment is not None:
+                adjustment.sub_zones = list(specs_to_build)
+                adjustments.append(adjustment)
+
+        for sub_spec in specs_to_build:
+            matched_ids = {id(repeater) for repeater in _repeaters_in_geo_zone(unique_repeaters, sub_spec)}
+            zone_channels = sorted(
+                (channel for channel in channels if id(channel.repeater) in matched_ids),
+                key=_zone_channel_sort_key(sub_spec),
+            )
+            if not zone_channels:
+                warnings.warn(f"Geo-zone {sub_spec.name!r} matched no repeaters.")
+                continue
+            pieces.append((sub_spec, zone_channels))
+
+    # Phase 2: decide which pieces become scan lists, all at once - see the function's own
+    # docstring for the three rules this implements. Only for a model that actually has scan
+    # lists at all (AnyTone - see AnytoneModel.max_scan_list_channels; OpenGD77 has no such
+    # attribute at all, since its own firmware has no scan-list concept, scanning zone-wise
+    # instead) - marking an OpenGD77 zone's name with SCAN_LIST_NAME_MARKER for a feature
+    # that doesn't apply to it at all would just be confusing, not merely unused. A piece
+    # already too big for the device's own max_scan_list_channels on its own (total size,
+    # including the two always-added calling channels - the same count _check_device_
+    # limits() would reject on) is excluded from candidacy entirely (size_ok=False) before
+    # the three rules even run - see _determine_geo_zone_scan_lists()'s own docstring for
+    # why that's not the same as just vetoing it afterward.
+    if hasattr(model, "max_scan_list_channels"):
+        size_ok = [
+            len(zone_channels) + len(call_channels) <= model.max_scan_list_channels
+            for _, zone_channels in pieces
+        ]
+        scan_list_flags = _determine_geo_zone_scan_lists(
+            [frozenset(id(channel) for channel in zone_channels) for _, zone_channels in pieces], size_ok=size_ok
         )
-        if not zone_channels:
-            warnings.warn(f"Geo-zone {spec.name!r} matched no repeaters.")
-            continue
+    else:
+        scan_list_flags = [False] * len(pieces)
+
+    # Phase 3: build the actual GeneratedZone(s) for each piece, same per-country split as
+    # before, now also prefixing SCAN_LIST_NAME_MARKER onto a scan-list piece's own name.
+    # scan_list_by_piece/channels_by_piece (both keyed by sub_spec.name - the ORIGINAL
+    # entry's own name, or, for a split piece, GeoZoneAdjustment.sub_zones' own naming,
+    # e.g. "ROUTE 1") let a consumer that only has each piece's own pre-sanitization name
+    # (config_gui.py's own map preview, matching this same key via
+    # _geo_zones_to_map_payload()/_apply_geo_zone_adjustments_to_payload()) look up whether
+    # it became a scan list, and which channels it actually holds (including the two
+    # always-added calling channels, same as GeneratedZone.channels itself would), without
+    # having to reverse-parse the final, sanitized/marker-prefixed/country-suffixed
+    # GeneratedZone.name string (which can also be split across SEVERAL GeneratedZone
+    # entries, one per country - this stays one entry per ORIGINAL piece regardless).
+    scan_list_by_piece: dict[str, bool] = {}
+    channels_by_piece: dict[str, list[str]] = {}
+    zones = []
+    for (sub_spec, zone_channels), is_scan_list in zip(pieces, scan_list_flags):
+        scan_list_by_piece[sub_spec.name] = is_scan_list
+        channels_by_piece[sub_spec.name] = [c.name for c in zone_channels] + [c.name for c in call_channels]
+        marker = (SCAN_LIST_NAME_MARKER if is_scan_list else "") + GEO_ZONE_NAME_MARKER
         base_name = sanitize_channel_name(
-            GEO_ZONE_NAME_MARKER + spec.name, model.channel_name_allowed_chars, model.channel_name_max_length
+            marker + sub_spec.name, model.channel_name_allowed_chars, model.channel_name_max_length
         )
 
         # A geo-zone whose matched repeaters span more than one country is split into one
@@ -954,7 +1467,7 @@ def _build_geo_zones(
         # different frequency ranges on the same band (70cm notably differs between e.g.
         # Sweden and Germany), so a single zone listing a repeater from each could offer a
         # channel that isn't actually licensed for use in every country it covers. This also
-        # naturally keeps a scan_list/roaming_zone flagged entry's derived ScanList.CSV/
+        # naturally keeps a scan-list/roaming_zone flagged entry's derived ScanList.CSV/
         # RoamingZone.CSV single-country too; anytone._split_scan_list_zone_by_country()/
         # _build_roaming() keep their own equivalent split as a no-op safety net, in case a
         # future zone source ever produces a multi-country zone some other way. An unset
@@ -979,12 +1492,12 @@ def _build_geo_zones(
                 GeneratedZone(
                     name=name,
                     channels=country_channels + call_channels,
-                    scan_list=spec.scan_list,
-                    roaming_zone=spec.roaming_zone,
-                    read_static_talkgroups=spec.read_static_talkgroups,
+                    scan_list=is_scan_list,
+                    roaming_zone=sub_spec.roaming_zone,
+                    read_static_talkgroups=sub_spec.read_static_talkgroups,
                 )
             )
-    return zones
+    return zones, adjustments, scan_list_by_piece, channels_by_piece
 
 
 def _build_roaming(zones: list[GeneratedZone], model) -> tuple[list[RoamingChannel], list[GeneratedRoamingZone]]:
@@ -1115,19 +1628,39 @@ _LICENSE_FREE_BANDS = [
     ("lpd", "LPD433", "LPD", license_free.LPD433_CHANNELS),
 ]
 
+# Bands eligible for the combined "license_free_scan_list" - every _LICENSE_FREE_BANDS
+# entry except Marine VHF, which (unlike PMR446/Freenet/LPD433) needs a real marine-radio
+# operator's certificate in most jurisdictions and so isn't actually license-free.
+_COMBINED_LICENSE_FREE_SCAN_LIST_BANDS = frozenset({"pmr", "freenet", "lpd"})
 
-def _build_license_free_zones(marine: bool, pmr: bool, freenet: bool, lpd: bool, model) -> list[GeneratedZone]:
-    """Build one "listen-only" zone per enabled flag (marine/pmr/freenet/lpd), from the fixed
-    channel plans in license_free.py - static, non-amateur simplex frequencies, not sourced
-    from any repeater API or grouped by country. Deliberately bypasses model.bands (a
-    device's receive coverage is normally far wider than its transmit allocation, which is
-    what model.bands represents - see _build_channels()) since every channel here is marked
-    listen_only=True; the manufacturer module turns that into a transmit-prohibited channel
-    (AnyTone's "PTT Prohibit"/OpenGD77's "Rx Only")."""
-    enabled = {"marine": marine, "pmr": pmr, "freenet": freenet, "lpd": lpd}
+
+def _build_license_free_zones(
+    flags: dict[str, bool], model
+) -> tuple[list[GeneratedZone], list[GeneratedChannel]]:
+    """Build one "listen-only" zone per enabled band flag (marine/pmr/freenet/lpd in
+    `flags`), from the fixed channel plans in license_free.py - static, non-amateur simplex
+    frequencies, not sourced from any repeater API or grouped by country. Deliberately
+    bypasses model.bands (a device's receive coverage is normally far wider than its
+    transmit allocation, which is what model.bands represents - see _build_channels())
+    since every channel here is marked listen_only=True; the manufacturer module turns that
+    into a transmit-prohibited channel (AnyTone's "PTT Prohibit"/OpenGD77's "Rx Only").
+
+    Each band's own zone is additionally marked scan_list=True when `flags` has that band's
+    own "<band>_scan_list" set (e.g. "pmr_scan_list") - a no-op if the band itself is off,
+    since then no zone for it exists to mark.
+
+    Returns (zones, combined_channels) - `combined_channels` is every channel from an
+    enabled _COMBINED_LICENSE_FREE_SCAN_LIST_BANDS zone (PMR446/Freenet/LPD433, never
+    Marine), for generate_zones() to turn into the "license_free_scan_list" combined scan
+    list if that flag is set. Reuses the exact same GeneratedChannel objects as the
+    per-band zones above (not copies) - a channel whose own band scan list is also enabled
+    then legitimately appears in both that list and this combined one; there is no
+    cross-scan-list overlap handling here any more (see anytone.build_scan_list_rows()'s
+    own docstring)."""
     zones = []
+    combined_channels = []
     for flag_name, zone_label, channel_prefix, plan in _LICENSE_FREE_BANDS:
-        if not enabled[flag_name]:
+        if not flags.get(flag_name):
             continue
         channels = []
         for label, frequency in plan:
@@ -1142,8 +1675,10 @@ def _build_license_free_zones(marine: bool, pmr: bool, freenet: bool, lpd: bool,
         zone_name = sanitize_channel_name(
             LICENSE_FREE_ZONE_NAME_MARKER + zone_label, model.channel_name_allowed_chars, model.channel_name_max_length
         )
-        zones.append(GeneratedZone(name=zone_name, channels=channels))
-    return zones
+        zones.append(GeneratedZone(name=zone_name, channels=channels, scan_list=bool(flags.get(f"{flag_name}_scan_list"))))
+        if flag_name in _COMBINED_LICENSE_FREE_SCAN_LIST_BANDS:
+            combined_channels.extend(channels)
+    return zones, combined_channels
 
 
 # (label, band, frequency MHz, wide_band) - the IARU Region 1 VHF/UHF band plan's FM calling
@@ -1227,3 +1762,49 @@ def _build_ov_channels(ov_channels: list[ov_frequenzen.OvChannelSpec], model) ->
         name = sanitize_channel_name(label, model.channel_name_allowed_chars, model.channel_name_max_length)
         channels.append(GeneratedChannel(name=name, repeater=repeater, mode="FM", wide_band=True))
     return channels
+
+
+def _build_ov_zone(
+    ov_channel_list: list[GeneratedChannel], ov_zone: bool, model
+) -> list[GeneratedZone]:
+    """Build a single zone (marker "-") holding every already-built OV channel in
+    `ov_channel_list` (see _build_ov_channels()), if `ov_zone` is set - reuses those exact
+    GeneratedChannel objects (not copies), same as every other zone-builder here, so this
+    doesn't add anything new to self.channels: an OV channel is always generated regardless
+    of this flag (see generate_zones()), this only additionally makes every one of them
+    reachable in one place even for an OV channel whose city falls within no geo_zones entry
+    at all - without this, such a channel would exist in self.channels/DMRZone.CSV's row
+    count but appear in zero zones, unreachable in practice. Never itself a scan list - the
+    OV zone's own scan-list option was removed; an OV channel can still end up in a scan
+    list only indirectly, via a geo_zones entry its city geographically falls within.
+    Returns an empty list (not a bare None) both when `ov_zone` is off and when it's on but
+    there are simply no OV channels to put in it - a zone-list-shaped result either way, for
+    generate_zones() to splice into its own `zones = ... + ov_zone_list + ...` unconditionally.
+
+    Split into several zones - by DOK (each entry's own `repeater.callsign`, e.g. "B01"),
+    using the exact same run-packing machinery a country's own auto-zones use
+    (_pack_channels_into_chunks()), so a DOK never ends up split across two zones - whenever
+    the combined OV channel count exceeds the device's own max_channels_per_zone; a config
+    with enough ovfrequenzen.yaml entries, or a small-zone device (e.g. OpenGD77's GD-77S at
+    16 channels/zone), can easily exceed it with just one ovfrequenzen.yaml. Numbered zone
+    names then show each zone's own DOK range (e.g. "-OV-FREQUENZEN B01-D05"), same
+    convention as a country/prefix zone's own callsign-prefix range - stays the plain,
+    unsuffixed "-OV-FREQUENZEN" (unchanged from before) whenever everything already fits in
+    a single zone."""
+    if not ov_zone or not ov_channel_list:
+        return []
+    base_name = OV_ZONE_NAME_MARKER + "OV-FREQUENZEN"
+    if len(ov_channel_list) <= model.max_channels_per_zone:
+        name = sanitize_channel_name(base_name, model.channel_name_allowed_chars, model.channel_name_max_length)
+        return [GeneratedZone(name=name, channels=list(ov_channel_list))]
+    chunks = _pack_channels_into_chunks(ov_channel_list, model, base_name)
+    zones = []
+    for chunk in chunks:
+        first_prefix = _callsign_prefix(chunk[0].repeater.callsign)
+        last_prefix = _callsign_prefix(chunk[-1].repeater.callsign)
+        prefix_range = first_prefix if first_prefix == last_prefix else f"{first_prefix}-{last_prefix}"
+        name = sanitize_channel_name(
+            f"{base_name} {prefix_range}", model.channel_name_allowed_chars, model.channel_name_max_length
+        )
+        zones.append(GeneratedZone(name=name, channels=chunk))
+    return zones

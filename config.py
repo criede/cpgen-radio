@@ -69,6 +69,12 @@ class CpgenConfig:
     geoapi_world_api_key: str = ""
     anytone_settings: dict[str, Any] = field(default_factory=dict)
     opengd77_settings: dict[str, Any] = field(default_factory=dict)
+    # Manufacturer-independent defaults - AnytoneConfig/OpenGD77Config's own
+    # default_contact_id/aprs_digipeater_path/aprs_comment fields (both dataclasses declare
+    # them; see codeplugs() below for how this layers under a manufacturer's own "anytone:"/
+    # "opengd77:" block). A codeplug's own "generic:" override deep-merges onto this exactly
+    # like "zones:" does onto zone_settings.
+    generic_settings: dict[str, Any] = field(default_factory=dict)
     zone_settings: dict[str, Any] = field(default_factory=dict)
     # Global default for which DMR talkgroup each network's (or, overriding that, each
     # specific repeater's) synthetic APRS-via-DMR channel uses - see codeplugs()'s own
@@ -118,6 +124,7 @@ class CpgenConfig:
             geoapi_world_api_key=geoapi_world.get("api_key", ""),
             anytone_settings=dict(data.get("anytone") or {}),
             opengd77_settings=dict(data.get("opengd77") or {}),
+            generic_settings=dict(data.get("generic") or {}),
             zone_settings=dict(data.get("zones") or {}),
             aprs_talkgroups_settings=_normalize_aprs_talkgroups(data.get("aprs_talkgroups")),
             contact_definitions=list(data.get("contacts") or []),
@@ -182,7 +189,7 @@ class CpgenConfig:
 
     def first_codeplug_config(self):
         """Return the single backend codeplug config (the first one, if several are defined)."""
-        return self.codeplugs()[0][1]
+        return self.codeplugs()[0][0]
 
     # Fields that belong to the device-agnostic Codeplug, never to a manufacturer's own config.
     # These are deliberately per-codeplug-entry only - never sourced from a shared settings block.
@@ -195,16 +202,17 @@ class CpgenConfig:
     )
 
     # The fields codeplugs()'s own `ignore_overrides` strips from a codeplug's own
-    # backend_overrides - AnytoneBackendSettingsEditor's/OpenGD77BackendSettingsEditor's own
-    # toggleable "Eigene AnyTone-/OpenGD77-Einstellungen" fields (config_gui.py), the ones
-    # genuinely presented as an optional override of the shared "anytone:"/"opengd77:"
-    # block. Deliberately does NOT include "model" (or "callsign"/"device_id", though those
-    # get set explicitly afterward regardless) - the GUI always shows "Modell" as a plain
-    # per-codeplug identity field outside any OverridableSection, never as part of the
-    # toggleable override section, even though at this raw-YAML level it ends up bucketed
-    # into backend_overrides the same way (anything not in _CODEPLUG_FIELDS is).
+    # backend_overrides - OpenGD77BackendSettingsEditor's own toggleable "Eigene
+    # OpenGD77-Einstellungen" field (config_gui.py), the one genuinely presented as an
+    # optional override of the shared "opengd77:" block. Deliberately does NOT include
+    # "model" (or "callsign"/"device_id", though those get set explicitly afterward
+    # regardless) - the GUI always shows "Modell" as a plain per-codeplug identity field
+    # outside any OverridableSection, never as part of the toggleable override section, even
+    # though at this raw-YAML level it ends up bucketed into backend_overrides the same way
+    # (anything not in _CODEPLUG_FIELDS is). default_contact_id/aprs_digipeater_path/
+    # aprs_comment used to live here (as AnyTone-only fields) - see the "generic:"
+    # handling below instead, which has its own ignore_overrides reset.
     _BACKEND_OVERRIDE_FIELDS = frozenset({
-        "default_contact_id", "aprs_digipeater_path", "aprs_comment",  # Anytone
         "include_gps_columns",  # OpenGD77
     })
 
@@ -222,7 +230,7 @@ class CpgenConfig:
         return None, None
 
     def codeplugs(self, ignore_overrides: bool = False):
-        """Return (output_path_or_None, backend_config_or_None, Codeplug) for every "codeplugs:" entry.
+        """Return (backend_config_or_None, Codeplug) for every "codeplugs:" entry.
 
         `ignore_overrides` (default False): when True, every entry's own "zones:"/
         "contacts:"/"talkgroups:"/"aprs_talkgroups:"/"default_talkgroup:" and its own
@@ -237,9 +245,9 @@ class CpgenConfig:
         they're not overrides of anything global, they're what makes each entry its own
         codeplug in the first place.
 
-        Each entry's fields (all but "output") are split by name: "callsign", "device_id",
-        "manufacturer", "aprs_ssid", "aprs_symbol_table", "aprs_symbol_code" and "dmr_id"
-        become the Codeplug - taken only from that entry itself, with no shared default
+        Each entry's fields are split by name: "callsign", "device_id", "manufacturer",
+        "aprs_ssid", "aprs_symbol_table", "aprs_symbol_code" and "dmr_id" become the
+        Codeplug - taken only from that entry itself, with no shared default
         across codeplugs, since a codeplug's identity and APRS/DMR-ID setup are specific to
         the operator/device it's built for. "callsign"/"device_id" are deliberately NOT
         inherited from this CpgenConfig's own (API-auth) callsign either, so each entry
@@ -300,6 +308,14 @@ class CpgenConfig:
         "Contact/Talk Group" ends up set to, resolved into Codeplug.resolved_default_talkgroup
         by cpgen.py before generate_zones(). Unset (the default) leaves the manufacturer's own
         built-in default contact in place (e.g. AnyTone's "XLX"/7).
+
+        An entry's own "generic:" sub-block (if present) deep-merges onto the global
+        "generic:" block (self.generic_settings) - same override-a-shared-default pattern as
+        "zones:"/"anytone:"/"opengd77:". Holds manufacturer-independent defaults
+        (default_contact_id/aprs_digipeater_path/aprs_comment - both AnytoneConfig and
+        OpenGD77Config declare these same field names) that layer UNDER the manufacturer's
+        own "anytone:"/"opengd77:" block below, so a manufacturer-specific value (unusual,
+        but not forbidden) still wins over the generic default on a name collision.
         """
         from codeplug import Codeplug
 
@@ -307,12 +323,13 @@ class CpgenConfig:
 
         codeplugs = []
         for entry in definitions:
-            raw = {key: value for key, value in entry.items() if key != "output"}
+            raw = dict(entry)
             zone_overrides = raw.pop("zones", None) or {}
             aprs_talkgroups_override = _normalize_aprs_talkgroups(raw.pop("aprs_talkgroups", None))
             contacts_override = raw.pop("contacts", None)
             talkgroups_override = raw.pop("talkgroups", None)
             default_talkgroup_override = raw.pop("default_talkgroup", None)
+            generic_override = raw.pop("generic", None) or {}
             codeplug_fields = {key: value for key, value in raw.items() if key in self._CODEPLUG_FIELDS}
             backend_overrides = {key: value for key, value in raw.items() if key not in self._CODEPLUG_FIELDS}
 
@@ -322,6 +339,7 @@ class CpgenConfig:
                 contacts_override = None
                 talkgroups_override = None
                 default_talkgroup_override = None
+                generic_override = {}
                 backend_overrides = {
                     key: value for key, value in backend_overrides.items()
                     if key not in self._BACKEND_OVERRIDE_FIELDS
@@ -345,6 +363,13 @@ class CpgenConfig:
             codeplug_fields.setdefault("device_id", "")
             codeplug_fields.setdefault("manufacturer", "Anytone")
             codeplug_fields["zone_filters"] = _deep_merge(self.zone_settings, zone_overrides)
+            # "ov_scan_list" (the OV zone's own manual scan-list toggle) was removed - a geo-
+            # zone's own membership now decides scan lists automatically (see codeplug.py's
+            # _determine_geo_zone_scan_lists()), and the OV zone itself is never one. Dropped
+            # here (rather than left for generate_zones() to reject) so an old saved config
+            # that still has it under "zones:" keeps working instead of raising a
+            # TypeError - zone_filters is passed straight through as **kwargs.
+            codeplug_fields["zone_filters"].pop("ov_scan_list", None)
             codeplug_fields["contacts"] = contacts_override if contacts_override is not None else list(
                 self.contact_definitions
             )
@@ -363,15 +388,16 @@ class CpgenConfig:
 
             config_class, shared_settings = self._manufacturer_backend(codeplug.manufacturer)
             if config_class is None:
-                codeplugs.append((entry.get("output"), None, codeplug))
+                codeplugs.append((None, codeplug))
                 continue
 
-            backend_merged = _deep_merge(shared_settings, backend_overrides)
+            resolved_generic = _deep_merge(self.generic_settings, generic_override)
+            backend_merged = {**resolved_generic, **_deep_merge(shared_settings, backend_overrides)}
             backend_merged.setdefault("model", "")
             backend_merged["callsign"] = codeplug.callsign
             backend_merged["device_id"] = codeplug.device_id
 
-            codeplugs.append((entry.get("output"), config_class(**backend_merged), codeplug))
+            codeplugs.append((config_class(**backend_merged), codeplug))
         return codeplugs
 
     def brandmeister_config(self):
@@ -399,6 +425,32 @@ def _read_yaml(path: Path) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise CpgenConfigError(f"{path} must contain a YAML mapping at the top level")
     return data
+
+
+def load_raw_config() -> dict[str, Any]:
+    """The raw, unparsed cpgen-config.yaml tree (a plain nested dict, exactly what
+    config_gui.py's own load_yaml() reads for editing) - unlike CpgenConfig.load(), this
+    keeps the full "codeplugs:"/"zones:" structure intact rather than resolving it into
+    typed fields, so a caller can locate and edit one specific entry (see
+    cpgen._write_back_geo_zone_radius()) and write the whole tree back unchanged
+    otherwise."""
+    return _read_yaml(USER_CONFIG_PATH)
+
+
+def save_raw_config(data: dict[str, Any]) -> None:
+    """Writes `data` back to cpgen-config.yaml, first backing up whatever was there as
+    "cpgen-config.yaml.bak" (overwriting a previous backup - only the most recent pre-
+    change version is kept) - PyYAML's own load/dump round-trip doesn't preserve comments
+    or formatting (see config_gui.py's own module docstring for the same, longer-standing
+    tradeoff there), so this is the only safety net against losing them, not a full undo
+    history."""
+    path = USER_CONFIG_PATH
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        backup_path = path.with_name(path.name + ".bak")
+        shutil.copyfile(path, backup_path)
+    with path.open("w", encoding="utf-8") as handle:
+        yaml.safe_dump(data, handle, allow_unicode=True, sort_keys=False)
 
 
 def _normalize_aprs_talkgroups(value: Any) -> dict[str, Any]:

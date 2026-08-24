@@ -21,17 +21,20 @@ Run directly: `python config_gui.py`.
 
 from __future__ import annotations
 
+import copy
 import csv
+import html
 import json
 import os
 import platform
 import shutil
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
 import yaml
-from PySide6.QtCore import QEvent, QEventLoop, QObject, QSize, Qt, QThread, QUrl, Signal
+from PySide6.QtCore import QEvent, QEventLoop, QObject, QSettings, QSize, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QKeySequence, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -43,6 +46,7 @@ from PySide6.QtWidgets import (
     QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
+    QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QHeaderView,
@@ -61,6 +65,7 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QSpinBox,
     QSplitter,
+    QSplitterHandle,
     QStyle,
     QTableWidget,
     QTableWidgetItem,
@@ -76,13 +81,30 @@ except ImportError:  # pragma: no cover - PySide6-Addons not installed
     QWebEngineView = None
 
 import repeaters
-from codeplug import GeoZoneSpec, _geo_zone_hulls, _xy_to_latlon
+from codeplug import (
+    GEO_ZONE_NAME_MARKER,
+    SCAN_LIST_NAME_MARKER,
+    GeoZoneSpec,
+    _build_channels,
+    _geo_zone_hulls,
+    _repeaters_in_geo_zone,
+    _xy_to_latlon,
+    sanitize_channel_name,
+)
 from config import CONFIG_FILENAME, USER_CONFIG_PATH, _normalize_aprs_talkgroups
 
 # sys._MEIPASS (set only by a PyInstaller-frozen build - see build_portable.py) is where
 # --add-data bundles this file; Path(__file__).parent is the right fallback for a normal
 # source checkout, where this file and cpgen-config.yaml.example really do sit side by side.
 EXAMPLE_CONFIG_PATH = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "cpgen-config.yaml.example"
+
+# Plain INI file next to USER_CONFIG_PATH (not the Windows registry, QSettings' own default
+# backend without an explicit format/path - a portable/zip install shouldn't silently write
+# there) - holds only MainWindow's own last window geometry/state, restored on the next
+# launch (see MainWindow._restore_window_geometry()/closeEvent()). Deliberately separate
+# from cpgen-config.yaml itself: this is local-machine UI state, not something that belongs
+# in a config file meant to be portable/shareable between machines.
+WINDOW_STATE_PATH = USER_CONFIG_PATH.parent / "window-state.ini"
 
 # 16x6 grid sprite sheets (each cell 64x64px, 96 cells - 94 used, the two trailing cells of
 # the last row unused) for the primary ("/") and alternate ("\") APRS symbol tables -
@@ -222,6 +244,44 @@ def _repeater_channel_label(repeater: Any) -> str:
     return f"{repeater.callsign or 'REPEATER'}-{codeplug_module.band_digits(repeater.band)}{label}"
 
 
+# A permissive stand-in for a real AnytoneModel/OpenGD77Model, used only to count how many
+# channels a repeater set would generate with NO device-specific filtering at all (every
+# mode allowed, every band allowed) - see _count_generic_channels(), used by the global
+# "Zonen (global)" tab's own GeoZonesEditor "Kanäle" column, where there's no specific
+# device to filter against yet (unlike the per-codeplug zones override's own column, which
+# uses the codeplug's real, resolved device model instead - see
+# CodeplugChannelsMapPanel.geo_zone_counts()). The mode list matches codeplug.py's own
+# module docstring ("e.g. {'FM', 'DMR', 'C4FM', 'D-Star', 'NXDN', 'P25', 'M17', 'TETRA'}").
+class _GenericChannelModel:
+    modes = ("FM", "DMR", "C4FM", "D-Star", "NXDN", "P25", "M17", "TETRA")
+    bands = ()
+
+
+def _count_generic_channels(repeaters: list) -> int:
+    """How many channels `repeaters` would generate with no device-specific mode/band
+    filtering at all - see _GenericChannelModel."""
+    return len(_build_channels(repeaters, None, lambda *_args: "", _GenericChannelModel()))
+
+
+def _oversized_device_models(repeaters: list) -> list[str]:
+    """Every known Anytone/OpenGD77 device model name whose own max_channels_per_zone this
+    repeater set's own channel count - using THAT model's own real mode/band filtering, the
+    same rule codeplug._build_channels() itself applies during a real generation run, not
+    the unfiltered _count_generic_channels() figure - would already exceed on its own (i.e.
+    before counting anything else that might also land in the same zone). Used by the
+    global "Zonen (global)" tab's own geo-zones table to warn, per zone, which device types
+    it's already too large for - see GeoZonesEditor's own "Warnung" column."""
+    import anytone
+    import opengd77
+
+    affected = []
+    for model in list(anytone.ANYTONE_MODELS.values()) + list(opengd77.OPENGD77_MODELS.values()):
+        count = len(_build_channels(repeaters, None, lambda *_args: "", model))
+        if count > model.max_channels_per_zone:
+            affected.append(model.name)
+    return affected
+
+
 def _render_zone_points_as_strings(raw_points: list[Any]) -> list[str]:
     """Normalize one geo_zones entry's own "points" list (as GeoZonesEditor.values()/
     GeoZoneDialog.to_dict() store it - each entry already a [lat, lon] pair or a
@@ -243,9 +303,16 @@ def _build_map_html(
     repeater_markers: list[tuple[str, float, float]] | None = None,
     show_repeater_labels: bool = True,
     fit_to_zones_only: bool = False,
+    missing_geo_names: list[str] | None = None,
+    labeled_repeater_names: set[str] | None = None,
+    background_repeaters: list[tuple[str, float, float]] | None = None,
 ) -> str:
     """A self-contained Leaflet.js HTML page showing each of `zones` (dicts with "points"
-    [(lat, lon), ...], "mode" and "radius_km") as filled circle markers, a real geographic
+    [(lat, lon), ...], "mode", "radius_km", and optionally "color_key" - zones sharing one
+    color_key are drawn in the same color, letting several pieces of one auto-split
+    geo-zone still read as one thing, see CodeplugChannelsWorker - and "note", shown in a
+    tooltip alongside the zone's own name wherever one's bound) as filled circle markers, a
+    real geographic
     circle of its radius_km around each point, and the exact coverage area
     codeplug._repeaters_in_geo_zone() would match against (via codeplug._geo_zone_hulls()/
     _xy_to_latlon() - the same hull computation, not a reimplementation) as a dashed
@@ -271,13 +338,45 @@ def _build_map_html(
     for a caller whose markers can span a much wider area than its zones (e.g.
     CodeplugChannelsMapPanel's "alle Kanäle" selection, potentially every channel across
     several countries), where fitting to everything would zoom out past the point the
-    zones themselves are recognizable."""
+    zones themselves are recognizable. `missing_geo_names` (channel names, e.g. from
+    CodeplugChannelsWorker's own channels-with-no-known-coordinates list) are listed in a
+    small fixed corner box instead - not tied to any real position, so there's nothing to
+    plot for them on the map itself; omitted entirely (no empty box) when there are none.
+
+    `labeled_repeater_names` (default None, meaning "follow `show_repeater_labels` for all
+    of them" - every other caller's own simple all-or-nothing behavior, unchanged) restricts
+    labeling to just the `repeater_markers` whose own name is in this set when given -
+    CodeplugChannelsMapPanel's own independent "Kanalnamen anzeigen" filter can this way
+    label a stricter subset than "Kanäle anzeigen" is currently showing (e.g. show every
+    codeplug channel but only label the geo-zone ones, decluttering without hiding anything).
+    `background_repeaters` ([(callsign, lat, lon), ...], default None) are drawn as small
+    gray dots, always unlabeled and never counted toward the initial zoom/pan fit (context
+    only - a distant one showing up here shouldn't zoom the map out past the point the
+    actually-relevant zones/channels are recognizable) - CodeplugChannelsMapPanel's own
+    "Alle" channel filter uses this for repeaters that exist but didn't end up in the
+    codeplug at all."""
     provider = TILE_PROVIDERS.get(provider_name, TILE_PROVIDERS["OpenStreetMap"])
     repeater_markers = repeater_markers or []
+    missing_geo_names = missing_geo_names or []
+    if missing_geo_names:
+        items_html = "".join(f"<li>{html.escape(name)}</li>" for name in missing_geo_names)
+        missing_geo_box_html = (
+            f'<div id="cpgen-missing-geo"><strong>Ohne Geoposition ({len(missing_geo_names)})</strong>'
+            f"<ul>{items_html}</ul></div>"
+        )
+    else:
+        missing_geo_box_html = ""
 
     zone_payloads = []
     bounds_points: list[tuple[float, float]] = []
-    for index, zone in enumerate(zones):
+    # Colors are assigned per "color_key" (defaults to the zone's own name - see
+    # _geo_zones_to_map_payload()), in first-seen order, not per zone index - a caller can
+    # still make several `zones` entries share one color via a shared color_key, but nothing
+    # currently does; each piece of an auto-split geo-zone gets its own distinct color (see
+    # config_gui.py's own _apply_geo_zone_adjustments_to_payload()) so the pieces read as
+    # separate, distinguishable shapes rather than blurring into one same-colored blob.
+    color_by_key: dict[str, str] = {}
+    for zone in zones:
         points = zone["points"]
         radius_km = zone.get("radius_km") or 0
         hulls_latlon: list[list[tuple[float, float]]] = []
@@ -285,12 +384,26 @@ def _build_map_html(
             spec = GeoZoneSpec(name="", mode=zone.get("mode", "area"), radius_km=radius_km, points=points)
             hulls_xy, origin_lat, origin_lon = _geo_zone_hulls(spec)
             hulls_latlon = [[_xy_to_latlon(x, y, origin_lat, origin_lon) for x, y in hull] for hull in hulls_xy]
+        color_key = zone.get("color_key") or zone.get("name", "")
+        if color_key not in color_by_key:
+            color_by_key[color_key] = ZONE_COLORS[len(color_by_key) % len(ZONE_COLORS)]
+        # Where this zone's own permanent name label sits - the average of its hull
+        # outline(s) if it has any (the actual coverage area, so the label lands somewhere
+        # visibly inside it even for an oddly-shaped multi-point "waypoints" capsule),
+        # otherwise just the average of its own points.
+        label_source = [p for hull in hulls_latlon for p in hull] or points
+        label_point = [
+            sum(p[0] for p in label_source) / len(label_source), sum(p[1] for p in label_source) / len(label_source),
+        ] if label_source else None
         zone_payloads.append({
             "name": zone.get("name", ""),
             "points": [[lat, lon] for lat, lon in points],
             "radiusMeters": radius_km * 1000,
             "hulls": [[[lat, lon] for lat, lon in hull] for hull in hulls_latlon],
-            "color": ZONE_COLORS[index % len(ZONE_COLORS)],
+            "color": color_by_key[color_key],
+            "isScanList": bool(zone.get("is_scan_list", False)),
+            "labelPoint": label_point,
+            "note": zone.get("note", ""),
         })
         bounds_points.extend(points)
 
@@ -308,9 +421,23 @@ def _build_map_html(
     background: rgba(255, 255, 255, 0.85); border: 1px solid #888; border-radius: 3px;
     padding: 1px 4px; font-size: 11px; font-weight: 600; color: #222;
   }}
+  .cpgen-zone-label {{
+    background: rgba(255, 255, 255, 0.8); border-radius: 3px; padding: 1px 5px;
+    font-size: 12px; font-weight: 700; color: #222; white-space: nowrap;
+    text-shadow: 0 0 3px #fff, 0 0 3px #fff;
+  }}
+  #cpgen-missing-geo {{
+    position: fixed; right: 8px; bottom: 8px; z-index: 1000; max-width: 240px;
+    max-height: 40%; overflow-y: auto; background: rgba(255, 255, 255, 0.92);
+    border: 1px solid #888; border-radius: 4px; padding: 6px 8px; font-size: 11px;
+    color: #222; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+  }}
+  #cpgen-missing-geo strong {{ display: block; margin-bottom: 4px; }}
+  #cpgen-missing-geo ul {{ margin: 0; padding-left: 16px; }}
 </style>
 </head><body>
 <div id="map"></div>
+{missing_geo_box_html}
 <script>
   var map = L.map('map').setView({json.dumps(list(center))}, {zoom});
   L.tileLayer({json.dumps(provider["url"])}, {{
@@ -322,35 +449,72 @@ def _build_map_html(
 
   var zones = {json.dumps(zone_payloads)};
   zones.forEach(function(zone) {{
+    var pointTooltipSuffix = zone.note ? ('<br>' + zone.note) : '';
+    // A scan-list zone (see codeplug.SCAN_LIST_NAME_MARKER/_determine_geo_zone_scan_lists())
+    // gets a noticeably thicker outline than a normal zone's, everywhere that zone draws a
+    // line - the point circle, its own radius circle, the route polyline and the hull.
+    var circleWeight = zone.isScanList ? 5 : 2;
+    var lineWeight = zone.isScanList ? 6 : 3;
     zone.points.forEach(function(p, i) {{
       L.circleMarker(p, {{
         radius: 10, color: '#ffffff', weight: 2, fillColor: zone.color, fillOpacity: 1
-      }}).addTo(map).bindTooltip((zone.name || 'Punkt') + ' ' + (i + 1));
+      }}).addTo(map).bindTooltip((zone.name || 'Punkt') + ' ' + (i + 1) + pointTooltipSuffix);
       if (zone.radiusMeters > 0) {{
-        L.circle(p, {{
-          radius: zone.radiusMeters, color: zone.color, weight: 2, fillColor: zone.color, fillOpacity: 0.12
+        var circle = L.circle(p, {{
+          radius: zone.radiusMeters, color: zone.color, weight: circleWeight, fillColor: zone.color, fillOpacity: 0.12
         }}).addTo(map);
+        if (zone.note) {{ circle.bindTooltip(zone.name + '<br>' + zone.note); }}
       }}
       bounds.push(p);
     }});
     if (zone.points.length >= 2) {{
-      L.polyline(zone.points, {{color: zone.color, weight: 3, dashArray: '4 6'}}).addTo(map);
+      var polyline = L.polyline(zone.points, {{color: zone.color, weight: lineWeight, dashArray: '4 6'}}).addTo(map);
+      if (zone.note) {{ polyline.bindTooltip(zone.name + '<br>' + zone.note); }}
     }}
     zone.hulls.forEach(function(h) {{
-      L.polygon(h, {{color: zone.color, weight: 3, dashArray: '8 5', fillColor: zone.color, fillOpacity: 0.1}}).addTo(map);
+      var hull = L.polygon(h, {{color: zone.color, weight: lineWeight, dashArray: '8 5', fillColor: zone.color, fillOpacity: 0.1}}).addTo(map);
+      if (zone.note) {{ hull.bindTooltip(zone.name + '<br>' + zone.note); }}
       h.forEach(function(p) {{ bounds.push(p); }});
     }});
+    // A permanent, always-visible zone-name label (not just a hover tooltip) - every zone
+    // gets one, not just scan-list ones, so the map reads clearly even with several zones
+    // shown at once. An invisible (radius 0, opacity 0) circleMarker as the tooltip's own
+    // anchor, same as every other point marker in this function - not L.marker's own
+    // default icon, which needs an external image QWebEngineView doesn't reliably resolve
+    // (see this function's own docstring).
+    if (zone.labelPoint && zone.name) {{
+      L.circleMarker(zone.labelPoint, {{radius: 0, opacity: 0, fillOpacity: 0, interactive: false}})
+        .addTo(map)
+        .bindTooltip(zone.name, {{permanent: true, direction: 'center', className: 'cpgen-zone-label', opacity: 1}});
+    }}
   }});
 
   var repeaters = {json.dumps([[callsign, lat, lon] for callsign, lat, lon in repeater_markers])};
+  var labeledNames = {json.dumps(sorted(labeled_repeater_names)) if labeled_repeater_names is not None else None};
   var repeaterEntries = [];
   var fitToZonesOnly = {json.dumps(fit_to_zones_only)};
   repeaters.forEach(function(r) {{
     var marker = L.circleMarker([r[1], r[2]], {{
       radius: 5, color: '#222222', weight: 1, fillColor: '#ffb400', fillOpacity: 1
     }}).addTo(map);
-    repeaterEntries.push({{marker: marker, text: r[0]}});
+    // labeledNames === null means "no per-marker restriction, follow show_repeater_labels
+    // for everyone" (every caller besides CodeplugChannelsMapPanel) - otherwise only a
+    // marker whose own name is in that set is offered up for labeling at all.
+    if (labeledNames === null || labeledNames.indexOf(r[0]) !== -1) {{
+      repeaterEntries.push({{marker: marker, text: r[0]}});
+    }}
     if (!fitToZonesOnly) {{ bounds.push([r[1], r[2]]); }}
+  }});
+
+  // Repeaters that exist but didn't end up in the codeplug at all - small, gray, always
+  // unlabeled, never part of the initial zoom/pan fit (see this function's own docstring).
+  var backgroundRepeaters = {json.dumps(
+      [[callsign, lat, lon] for callsign, lat, lon in (background_repeaters or [])]
+  )};
+  backgroundRepeaters.forEach(function(r) {{
+    L.circleMarker([r[1], r[2]], {{
+      radius: 4, color: '#888888', weight: 1, fillColor: '#bbbbbb', fillOpacity: 0.8
+    }}).addTo(map).bindTooltip(r[0]);
   }});
 
   // Greedy label placement: for each repeater marker, try a handful of preset offsets (in
@@ -424,7 +588,11 @@ def _build_map_html(
   // stretch of real time, not just a couple of JS ticks. Refitting on every future resize
   // this way needs no guess about how long that stretch will be.
   map.on('resize', fitAllBounds);
-  if (repeaterEntries.length > 0 && {json.dumps(show_repeater_labels)}) {{
+  // When labeledNames restricts labeling per-marker, that already fully decides who gets
+  // one - show_repeater_labels only still gates the all-or-nothing case every other caller
+  // uses (labeledNames === null).
+  var shouldPlaceLabels = labeledNames !== null || {json.dumps(show_repeater_labels)};
+  if (repeaterEntries.length > 0 && shouldPlaceLabels) {{
     map.whenReady(function() {{ setTimeout(function() {{ placeRepeaterLabels(repeaterEntries); }}, 0); }});
   }}
 </script>
@@ -727,7 +895,7 @@ def save_yaml(path: Path, data: dict[str, Any]) -> None:
 # first time the file gets saved back out (collect() only ever reconstructs these keys).
 KNOWN_TOP_LEVEL_KEYS = {
     "callsign", "contact_email", "cache_dir", "max_cache_age_days", "request_timeout",
-    "repeaterbook", "repeatermap", "radioid", "geoapi_world", "anytone", "opengd77", "zones",
+    "repeaterbook", "repeatermap", "radioid", "geoapi_world", "anytone", "opengd77", "generic", "zones",
     "contacts", "talkgroups", "aprs_talkgroups", "default_talkgroup", "manual_channels", "codeplugs",
     "expert_mode",
 }
@@ -795,7 +963,14 @@ class StringListEditor(QWidget):
     callsigns, ...), with Add/Edit/Remove/Up/Down buttons. `suggestions` (if given)
     populates an editable combo box when adding/editing, instead of a plain text prompt.
     Emits `changed` after add/edit/remove/reorder, for a caller that needs to react live
-    (e.g. GeoZoneDialog's map preview) rather than only reading values() on demand."""
+    (e.g. GeoZoneDialog's map preview) rather than only reading values() on demand.
+
+    Sized to fit its own current rows exactly (see _update_table_height()) rather than
+    QTableWidget's own default sizeHint - a field with two or three selected bands
+    shouldn't reserve the same vertical space as one with a dozen. No cap/own scrollbar
+    here: every place this is used already sits inside an outer QScrollArea (ZonesEditor's
+    own "Zonen (global)" tab, or CodeplugWidget itself), which takes over once the whole
+    form doesn't fit."""
 
     changed = Signal()
 
@@ -810,6 +985,8 @@ class StringListEditor(QWidget):
         self.table.verticalHeader().setVisible(False)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self._update_table_height()
 
         add_btn = QPushButton("+ Hinzufügen")
         edit_btn = QPushButton("Bearbeiten")
@@ -844,6 +1021,18 @@ class StringListEditor(QWidget):
         row = self.table.rowCount()
         self.table.insertRow(row)
         self.table.setItem(row, 0, QTableWidgetItem(value))
+        self._update_table_height()
+
+    def _update_table_height(self) -> None:
+        """Fits self.table's own height to its current row count exactly - always at least
+        one row tall, even empty, so "+ Hinzufügen" isn't floating above a literally-
+        invisible table."""
+        self.table.resizeRowsToContents()
+        row_height = self.table.verticalHeader().defaultSectionSize()
+        content_height = max(self.table.verticalHeader().length(), row_height)
+        height = content_height + 2 * self.table.frameWidth()
+        if self.table.height() != height:
+            self.table.setFixedHeight(height)
 
     def _add(self) -> None:
         value = _prompt_value(self, "Hinzufügen", self._add_label, self._suggestions)
@@ -865,6 +1054,7 @@ class StringListEditor(QWidget):
         row = self.table.currentRow()
         if row >= 0:
             self.table.removeRow(row)
+            self._update_table_height()
             self.changed.emit()
 
     def _move(self, delta: int) -> None:
@@ -882,10 +1072,24 @@ class StringListEditor(QWidget):
 class MultiColumnStringListEditor(QWidget):
     """Like StringListEditor, but flows its items into as many columns as the widget's
     current width allows (QListWidget's own wrapping flow, reflowing live on resize)
-    instead of a single narrow column - suited to a long, order-independent flat list of
-    short strings (e.g. countries) where StringListEditor's one-row-per-entry layout would
-    otherwise force a lot of scrolling. No up/down reordering, unlike StringListEditor -
-    there's nothing here for an order to mean."""
+    instead of a single narrow column - suited to a long flat list of short strings (e.g.
+    countries) where StringListEditor's one-row-per-entry layout would otherwise force a
+    lot of scrolling.
+
+    Up/Down reorders the selected item within the underlying list's own index order (same
+    swap-and-reselect technique as StringListEditor._move()) - the flowing grid still shows
+    items in that same order (row-major across columns), so moving "up" visibly moves an
+    item earlier in reading order even though it isn't a single visual column. This matters
+    for "countries:" specifically: cpgen.build_codeplug_channels()'s own capacity-based
+    country-dropping retry loop drops from the END of this list first, so the order here
+    now directly controls which countries survive first when a codeplug is too big for its
+    device.
+
+    Sized to fit its own current content exactly (see _update_list_height()) rather than a
+    fixed block - a field with only a handful of selected countries shouldn't reserve the
+    same space as one with fifty. There's no cap/own scrollbar here: every place this is
+    used already sits inside an outer QScrollArea (ZonesEditor's own "Zonen (global)" tab,
+    or CodeplugWidget itself), which takes over once the whole form doesn't fit."""
 
     def __init__(self, suggestions: list[str] | None = None, add_label: str = "Wert", parent=None):
         super().__init__(parent)
@@ -898,19 +1102,24 @@ class MultiColumnStringListEditor(QWidget):
         self.list_widget.setResizeMode(QListView.Adjust)
         self.list_widget.setUniformItemSizes(True)
         self.list_widget.setSelectionMode(QAbstractItemView.SingleSelection)
-        self.list_widget.setMinimumHeight(160)
+        self.list_widget.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.list_widget.itemDoubleClicked.connect(lambda _item: self._edit())
         self._update_grid_size()
+        self._update_list_height()
 
         add_btn = QPushButton("+ Hinzufügen")
         edit_btn = QPushButton("Bearbeiten")
         remove_btn = QPushButton("Entfernen")
+        up_btn = QPushButton("↑")
+        down_btn = QPushButton("↓")
         add_btn.clicked.connect(self._add)
         edit_btn.clicked.connect(self._edit)
         remove_btn.clicked.connect(self._remove)
+        up_btn.clicked.connect(lambda: self._move(-1))
+        down_btn.clicked.connect(lambda: self._move(1))
 
         buttons = QHBoxLayout()
-        for b in (add_btn, edit_btn, remove_btn):
+        for b in (add_btn, edit_btn, remove_btn, up_btn, down_btn):
             buttons.addWidget(b)
         buttons.addStretch(1)
 
@@ -927,6 +1136,7 @@ class MultiColumnStringListEditor(QWidget):
         for value in values:
             self.list_widget.addItem(str(value))
         self._update_grid_size()
+        self._update_list_height()
 
     def _update_grid_size(self) -> None:
         """Size each cell to fit its widest text in full (suggestions and current values
@@ -938,11 +1148,45 @@ class MultiColumnStringListEditor(QWidget):
         widest = max((metrics.horizontalAdvance(text) for text in texts), default=80)
         self.list_widget.setGridSize(QSize(widest + 32, metrics.height() + 10))
 
+    def _update_list_height(self) -> None:
+        """Fits self.list_widget's own height to however many wrapped rows its current
+        items actually flow into at the widget's own current width (see the class
+        docstring/resizeEvent()/showEvent() - a wider widget fits more items per row and
+        needs fewer rows, and vice versa). Computed directly from gridSize()/viewport
+        width rather than via contentsSize()/doItemsLayout() (QListView only actually
+        commits a relayout - and so only updates contentsSize() - during a real paint
+        cycle, which hasn't necessarily happened yet right after set_values()/_add()/an
+        in-code resize()), so this is accurate immediately rather than one event-loop
+        iteration late. Always at least one row tall, even empty, so "+ Hinzufügen" isn't
+        floating above a literally-invisible list. The equality check avoids a resize ->
+        relayout -> resize feedback loop: this calculation only depends on width, which
+        setFixedHeight() itself never changes, so a second call here always converges to
+        the same number immediately."""
+        grid = self.list_widget.gridSize()
+        row_height = grid.height() or (self.list_widget.fontMetrics().height() + 10)
+        column_width = grid.width() or 80
+        viewport_width = max(self.list_widget.viewport().width(), column_width)
+        columns = max(1, viewport_width // column_width)
+        item_count = self.list_widget.count()
+        rows = max(1, -(-item_count // columns))  # ceil division, at least 1 row even when empty
+        height = rows * row_height + 2 * self.list_widget.frameWidth()
+        if self.list_widget.height() != height:
+            self.list_widget.setFixedHeight(height)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().resizeEvent(event)
+        self._update_list_height()
+
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().showEvent(event)
+        self._update_list_height()
+
     def _add(self) -> None:
         value = _prompt_value(self, "Hinzufügen", self._add_label, self._suggestions)
         if value:
             self.list_widget.addItem(value)
             self._update_grid_size()
+            self._update_list_height()
 
     def _edit(self) -> None:
         item = self.list_widget.currentItem()
@@ -952,11 +1196,25 @@ class MultiColumnStringListEditor(QWidget):
         if value:
             item.setText(value)
             self._update_grid_size()
+            self._update_list_height()
 
     def _remove(self) -> None:
         row = self.list_widget.currentRow()
         if row >= 0:
             self.list_widget.takeItem(row)
+            self._update_grid_size()
+            self._update_list_height()
+
+    def _move(self, delta: int) -> None:
+        row = self.list_widget.currentRow()
+        target = row + delta
+        if row < 0 or not (0 <= target < self.list_widget.count()):
+            return
+        item_a, item_b = self.list_widget.item(row), self.list_widget.item(target)
+        text_a, text_b = item_a.text(), item_b.text()
+        item_a.setText(text_b)
+        item_b.setText(text_a)
+        self.list_widget.setCurrentRow(target)
 
 
 class OptionalInt(QWidget):
@@ -1002,7 +1260,13 @@ class KeyValueEditor(QWidget):
     selection instead of the usual free-text-with-suggestions prompt, and the key column
     is no longer directly editable in the table either - both needed together, since
     QTableWidget's own in-place cell editing would otherwise still let free text back in
-    through the side door."""
+    through the side door.
+
+    Sized to fit its own current row count exactly (see _update_table_height()), same "no
+    fixed/expanding block, no own scrollbar - the outer QScrollArea every place this is used
+    already sits in takes over instead" reasoning as StringListEditor - the APRS-talkgroup
+    lists this powers can otherwise be as short as zero or one row, which doesn't need
+    anywhere near a default-sized table's worth of space."""
 
     NONE_VALUE_TEXT = "Aus (kein APRS)"
 
@@ -1027,6 +1291,8 @@ class KeyValueEditor(QWidget):
         self.table.verticalHeader().setVisible(False)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setEditTriggers(QAbstractItemView.AllEditTriggers)
+        self.table.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self._update_table_height()
 
         add_btn = QPushButton("+ Hinzufügen")
         remove_btn = QPushButton("Entfernen")
@@ -1041,6 +1307,17 @@ class KeyValueEditor(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.table)
         layout.addLayout(buttons)
+
+    def _update_table_height(self) -> None:
+        """Fits self.table's own height to its current row count exactly - always at least
+        one row tall, even empty, so "+ Hinzufügen" isn't floating above a literally-
+        invisible table. Same technique as StringListEditor's own version."""
+        self.table.resizeRowsToContents()
+        row_height = self.table.verticalHeader().defaultSectionSize()
+        content_height = max(self.table.verticalHeader().length(), row_height)
+        height = content_height + 2 * self.table.frameWidth()
+        if self.table.height() != height:
+            self.table.setFixedHeight(height)
 
     def values(self) -> dict[str, int | None]:
         result: dict[str, int | None] = {}
@@ -1068,6 +1345,7 @@ class KeyValueEditor(QWidget):
             self._set_key_item(row, str(key))
             display = self.NONE_VALUE_TEXT if (self._allow_none and value is None) else str(value)
             self.table.setItem(row, 1, QTableWidgetItem(display))
+        self._update_table_height()
 
     def configure(self, key_choices_provider) -> None:
         """Set/replace key_choices_provider after construction - needed wherever the
@@ -1108,11 +1386,13 @@ class KeyValueEditor(QWidget):
         self.table.insertRow(row)
         self._set_key_item(row, key)
         self.table.setItem(row, 1, QTableWidgetItem("0"))
+        self._update_table_height()
 
     def _remove(self) -> None:
         row = self.table.currentRow()
         if row >= 0:
             self.table.removeRow(row)
+            self._update_table_height()
 
 
 class AprsTalkgroupsEditor(QWidget):
@@ -1327,7 +1607,25 @@ class TalkgroupsEditor(QWidget):
 # --------------------------------------------------------------------------------------
 
 
-class RepeaterFetchWorker(QThread):
+class _LowPriorityThread(QThread):
+    """A QThread that defaults to QThread.LowPriority rather than Qt's own
+    QThread.InheritPriority - every background worker in this file that does real CPU-bound
+    work (parsing/sorting/merging thousands of repeaters, zone-packing, channel comparison,
+    ...) inherits from this instead of QThread directly, so the OS scheduler favors the
+    main/GUI thread when both are runnable at once. This doesn't eliminate Python's own GIL
+    contention (that's process-wide, not something OS thread priority controls) - two of
+    these still slow each other and the GUI down when they genuinely overlap - but it
+    measurably reduces how starved the main thread feels meanwhile. Confirmed directly:
+    switching between the "Codeplugs" and "Kanäle (Quellenvergleich)" tabs while a
+    codeplug's own live-preview build and a channel-comparison run happened to overlap took
+    over 4 seconds and made Windows show its own "not responding" busy cursor for the
+    duration, before this."""
+
+    def start(self, priority=QThread.LowPriority) -> None:  # noqa: N802 - Qt override
+        super().start(priority)
+
+
+class RepeaterFetchWorker(_LowPriorityThread):
     """Fetches every repeater for `countries` (repeaters.build_country_repeaters() - the
     exact same source cpgen.py's own generator reads) on a background thread, since a cold
     cache means several live BrandMeister/RepeaterBook/repeatermap.de lookups that would otherwise freeze
@@ -1365,7 +1663,164 @@ class RepeaterFetchWorker(QThread):
             self.failed.emit(str(exc))
 
 
-class ChannelComparisonWorker(QThread):
+# --------------------------------------------------------------------------------------
+# Persistent channel-comparison result cache (see ChannelComparisonWorker) - one JSON file
+# per country under <cache_dir>/comparison/, each holding both the comparison result itself
+# and a "fingerprint" of the exact source-cache-file state it was computed from, so a
+# result only needs recomputing when that source data has actually changed since - not on
+# every single time the "Kanäle (Quellenvergleich)" tab happens to be opened. Deliberately
+# separate from repeaters.py (a pure, cache-agnostic data layer) - this whole thing is
+# GUI-specific presentation-layer caching, the same reasoning WINDOW_STATE_PATH already
+# follows for window geometry.
+# --------------------------------------------------------------------------------------
+
+
+def _comparison_cache_slug(country: str) -> str:
+    """Matches brandmeister._slugify()/repeaterbook._slugify()/repeaters._country_cache_slug()
+    exactly (all identical) - duplicated here rather than imported, same one-line-transform-
+    isn't-worth-the-coupling reasoning repeaters._country_cache_slug()'s own docstring
+    already gives for its own copy."""
+    return "".join(c if c.isalnum() else "_" for c in country.strip().lower())
+
+
+def _comparison_cache_dir(cpgen_config) -> Path:
+    return cpgen_config.cache_dir / "comparison"
+
+
+def _country_source_fingerprint(
+    country: str, brandmeister_config, repeaterbook_config, repeatermap_config
+) -> dict[str, float | None]:
+    """mtime (epoch seconds) of each source's own on-disk cache file for `country`, or None
+    if that source has no cache file for it yet - the exact signature
+    repeaters.compare_country_channels()'s own result for this country depends on. Two
+    comparison runs against source files with the same fingerprint are guaranteed to
+    produce the same result, so a persisted comparison can be reused instead of
+    recomputed whenever this still matches what it was last computed against."""
+    slug = _comparison_cache_slug(country)
+
+    def mtime(path: Path) -> float | None:
+        try:
+            return path.stat().st_mtime
+        except OSError:
+            return None
+
+    return {
+        "brandmeister": mtime(brandmeister_config.cache_dir / f"{slug}.json"),
+        "repeaterbook": mtime(repeaterbook_config.cache_dir / f"{slug}.json"),
+        # repeatermap.de has no per-country cache - one shared file, only ever populated for
+        # Germany (see repeatermapde.py) - checked for every country regardless, so a
+        # non-Germany country's fingerprint just always carries this same shared value.
+        "repeatermap": mtime(repeatermap_config.cache_dir / "repeaters.json"),
+    }
+
+
+def _serialize_repeater(repeater) -> dict[str, Any]:
+    from dataclasses import asdict
+
+    data = asdict(repeater)
+    data["modes"] = sorted(data["modes"])
+    data["networks"] = sorted(data["networks"])
+    return data
+
+
+def _deserialize_repeater(repeaters_module, data: dict[str, Any]):
+    data = dict(data)
+    data["modes"] = set(data.get("modes") or [])
+    data["networks"] = set(data.get("networks") or [])
+    return repeaters_module.Repeater(**data)
+
+
+def _serialize_comparisons(comparisons: list) -> list[dict[str, Any]]:
+    return [
+        {
+            "callsign": comparison.callsign,
+            "country": comparison.country,
+            "per_source": {key: _serialize_repeater(repeater) for key, repeater in comparison.per_source.items()},
+            "conflicts": [
+                {"field": conflict.field, "severity": conflict.severity, "description": conflict.description}
+                for conflict in comparison.conflicts
+            ],
+            "warnings": list(comparison.warnings),
+        }
+        for comparison in comparisons
+    ]
+
+
+def _deserialize_comparisons(raw: list[dict[str, Any]]) -> list:
+    import repeaters as repeaters_module
+
+    result = []
+    for entry in raw:
+        per_source = {
+            key: _deserialize_repeater(repeaters_module, value) for key, value in entry["per_source"].items()
+        }
+        conflicts = [
+            repeaters_module.ChannelConflict(
+                field=conflict["field"], severity=conflict["severity"], description=conflict["description"]
+            )
+            for conflict in entry["conflicts"]
+        ]
+        result.append(repeaters_module.ChannelComparison(
+            callsign=entry["callsign"], country=entry["country"], per_source=per_source,
+            conflicts=conflicts, warnings=list(entry.get("warnings", [])),
+        ))
+    return result
+
+
+def _load_cached_comparison(cache_dir: Path, country: str, fingerprint: dict) -> list | None:
+    """The persisted comparison for `country`, if its own stored fingerprint still exactly
+    matches `fingerprint` - None if there's nothing cached yet, the cache is unreadable, or
+    (most commonly) the source data has changed since it was computed."""
+    path = cache_dir / f"{_comparison_cache_slug(country)}.json"
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if raw.get("fingerprint") != fingerprint:
+        return None
+    try:
+        return _deserialize_comparisons(raw["comparisons"])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def _save_cached_comparison(cache_dir: Path, country: str, fingerprint: dict, comparisons: list) -> None:
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    path = cache_dir / f"{_comparison_cache_slug(country)}.json"
+    payload = {"fingerprint": fingerprint, "comparisons": _serialize_comparisons(comparisons)}
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+
+_COMPARISON_STATS_FILENAME = "_stats.json"
+_COMPARISON_STATS_MAX_SAMPLES = 50  # a bounded rolling window - old samples age out
+
+
+def _load_comparison_stats(cache_dir: Path) -> list[float]:
+    path = cache_dir / _COMPARISON_STATS_FILENAME
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return [float(value) for value in data.get("per_country_seconds", [])]
+    except (OSError, json.JSONDecodeError, TypeError, ValueError):
+        return []
+
+
+def _save_comparison_stats(cache_dir: Path, samples: list[float]) -> None:
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    path = cache_dir / _COMPARISON_STATS_FILENAME
+    trimmed = samples[-_COMPARISON_STATS_MAX_SAMPLES:]
+    path.write_text(json.dumps({"per_country_seconds": trimmed}), encoding="utf-8")
+
+
+def _median(values: list[float]) -> float | None:
+    if not values:
+        return None
+    ordered = sorted(values)
+    count = len(ordered)
+    middle = count // 2
+    return ordered[middle] if count % 2 else (ordered[middle - 1] + ordered[middle]) / 2
+
+
+class ChannelComparisonWorker(_LowPriorityThread):
     """Cross-compares every country the current Zonen-/Codeplug-config actually references
     (the global "Zonen (global)" countries and every codeplug's own zones-override
     countries) - deliberately NOT "whatever happens to already be in the cache"
@@ -1376,9 +1831,25 @@ class ChannelComparisonWorker(QThread):
     silently being left out. Uses repeaters.compare_country_channels() - deliberately NOT
     build_country_repeaters(), which would silently merge sources together and discard
     exactly the disagreements this is meant to surface - on a background thread, for the
-    "Kanäle (Quellenvergleich)" tab."""
+    "Kanäle (Quellenvergleich)" tab.
 
-    finished_compare = Signal(list)  # list[repeaters.ChannelComparison]
+    Each country's own result is checked against the persisted comparison cache
+    (_load_cached_comparison()) before actually recomputing it - so opening this tab (or the
+    Cache-Management dialog closing) only ever *recomputes* a country whose underlying
+    source data has actually changed since the last time, even though this worker itself
+    still runs (cheaply - just fingerprint checks/JSON reads for anything unchanged) every
+    time. Results stream out per-country via country_ready as they become available (cache
+    hit or freshly computed alike) rather than batched at the very end, so
+    ChannelComparisonTab can update incrementally and this doesn't need to hold the whole
+    result set in memory here. progress reports a live ETA for whatever's still pending,
+    refined from actual per-country durations observed so far in this same run once there
+    are any, falling back to the persisted historical median (_load_comparison_stats()) as a
+    first estimate before that."""
+
+    started = Signal(list)  # the full country list this run is about to process, in order
+    country_ready = Signal(str, list, bool)  # country, list[repeaters.ChannelComparison], was_cache_hit
+    progress = Signal(int, int, object)  # done_count, total_count, estimated_remaining_seconds (float or None)
+    finished_compare = Signal()
     failed = Signal(str)
 
     def run(self) -> None:
@@ -1391,7 +1862,7 @@ class ChannelComparisonWorker(QThread):
             repeaterbook_config = cpgen_config.repeaterbook_config()
             repeatermap_config = cpgen_config.repeatermap_config()
             countries = set(cpgen_config.zone_settings.get("countries") or [])
-            for _output, _backend_config, codeplug in cpgen_config.codeplugs():
+            for _backend_config, codeplug in cpgen_config.codeplugs():
                 countries.update(codeplug.zone_filters.get("countries") or [])
             countries = sorted(countries)
             if not countries:
@@ -1399,19 +1870,60 @@ class ChannelComparisonWorker(QThread):
                     "Keine Länder in \"Zonen (global)\" oder den Codeplugs konfiguriert - "
                     "es gibt nichts zum Vergleichen."
                 )
-            comparisons = []
-            for country in countries:
-                comparisons.extend(
-                    repeaters_module.compare_country_channels(
+            self.started.emit(countries)
+
+            cache_dir = _comparison_cache_dir(cpgen_config)
+            historical_samples = _load_comparison_stats(cache_dir)
+            fresh_durations: list[float] = []
+            total = len(countries)
+            for done, country in enumerate(countries, start=1):
+                fingerprint_before = _country_source_fingerprint(
+                    country, brandmeister_config, repeaterbook_config, repeatermap_config
+                )
+                cached = _load_cached_comparison(cache_dir, country, fingerprint_before)
+                if cached is not None:
+                    self.country_ready.emit(country, cached, True)
+                else:
+                    start_time = time.monotonic()
+                    result = repeaters_module.compare_country_channels(
                         country, brandmeister_config, repeaterbook_config, repeatermap_config,
                     )
-                )
-            self.finished_compare.emit(comparisons)
+                    elapsed = time.monotonic() - start_time
+                    fresh_durations.append(elapsed)
+                    # Recomputed AFTER compare_country_channels() returns, not reused from
+                    # fingerprint_before above - a cache miss here often means
+                    # compare_country_channels()'s own get_country() calls just fetched one
+                    # or more sources live and rewrote their cache file(s) with a new mtime.
+                    # Persisting the pre-fetch fingerprint would store a signature that can
+                    # never match again on a later run (the file that was missing/stale then
+                    # now exists/is fresh), forcing an unnecessary recompute every single
+                    # time - defeating the whole point of this cache.
+                    fingerprint_after = _country_source_fingerprint(
+                        country, brandmeister_config, repeaterbook_config, repeatermap_config
+                    )
+                    _save_cached_comparison(cache_dir, country, fingerprint_after, result)
+                    self.country_ready.emit(country, result, False)
+
+                remaining = total - done
+                if remaining > 0:
+                    # This run's own observed durations are a better predictor of what's
+                    # left (same cache-warmth situation right now) than old history once
+                    # there are any - history only carries the very first estimate, before
+                    # anything in this run has actually been timed yet.
+                    per_country_estimate = _median(fresh_durations) or _median(historical_samples)
+                    eta = per_country_estimate * remaining if per_country_estimate is not None else None
+                else:
+                    eta = None
+                self.progress.emit(done, total, eta)
+
+            if fresh_durations:
+                _save_comparison_stats(cache_dir, historical_samples + fresh_durations)
+            self.finished_compare.emit()
         except Exception as exc:  # noqa: BLE001 - surfaced to the user, not swallowed
             self.failed.emit(str(exc))
 
 
-class CacheRefreshWorker(QThread):
+class CacheRefreshWorker(_LowPriorityThread):
     """Runs cache_admin.refresh() on a background thread - a live re-fetch (potentially of
     every currently-cached country in sequence, for "Alle aktualisieren") that would
     otherwise freeze the GUI, same reasoning as every other live-fetch worker in this file.
@@ -1446,10 +1958,17 @@ class CacheRefreshWorker(QThread):
 class GeoZoneDialog(QDialog):
     """One geo_zones entry: name, mode (area/waypoints), radius_km, points (place-name
     strings or "lat, lon" pairs - order matters for "waypoints" mode, since each
-    consecutive pair of points becomes one leg of the route), scan_list, roaming_zone,
+    consecutive pair of points becomes one leg of the route), roaming_zone,
     read_static_talkgroups. `countries_provider` (from the parent ZonesEditor's own
     "Länder"-Positivliste - this dialog has no country list of its own) enables the "Relais
-    laden und anzeigen" button on the map panel; without one, that button is hidden."""
+    laden und anzeigen" button on the map panel; without one, that button is hidden.
+
+    Whether this zone becomes an AnyTone scan list is never set here - it's decided
+    automatically from this zone's own channel membership relative to every other geo-zone
+    (see codeplug._determine_geo_zone_scan_lists()); a resulting scan-list zone shows up in
+    the generated codeplug with a "$" prefix (codeplug.SCAN_LIST_NAME_MARKER) and, on this
+    dialog's own map preview and every other geo-zone map in this project, with a
+    noticeably thicker outline (see _build_map_html())."""
 
     def __init__(self, countries_provider=None, parent=None):
         super().__init__(parent)
@@ -1465,12 +1984,6 @@ class GeoZoneDialog(QDialog):
         self.radius_spin.setValue(50)
         self.radius_spin.setSuffix(" km")
         self.points_editor = StringListEditor(add_label='Ort ("Stadt, Land") oder "lat, lon"')
-        self.scan_list_check = QCheckBox("Scanliste erzeugen (AnyTone ScanList.CSV)")
-        self.scan_list_check.setToolTip(
-            "Scanlisten dürfen sich nicht überlappen: landet ein Relais in zwei "
-            "scanlisten-aktivierten Zonen, wird es aus der größeren der beiden entfernt "
-            "(nur aus der Scanliste - die Zonenmitgliedschaft selbst bleibt unverändert)."
-        )
         self.roaming_zone_check = QCheckBox("Roaming-Zone erzeugen (AnyTone RoamingZone.CSV)")
         self.read_static_talkgroups_check = QCheckBox(
             "TGs aus den BrandMeister-Repeatern in der Zone auslesen und als angepinnte TGs hinzufügen"
@@ -1480,14 +1993,23 @@ class GeoZoneDialog(QDialog):
             "BrandMeister-Relais dieser Zone aus und pinnt sie zusätzlich in "
             "DMRTalkGroups.CSV. Kostet einen API-Aufruf pro BrandMeister-Relais der Zone."
         )
+        # Only meaningful (and only ever enabled) for a zone with exactly one point - see
+        # _update_sort_by_distance_availability(), wired to points_editor.changed below -
+        # "distance to which point" has no one obvious answer for a multi-point route.
+        self.sort_by_distance_check = QCheckBox("Kanäle nach Abstand zu diesem Punkt sortieren")
+        self.sort_by_distance_check.setToolTip(
+            "Ordnet die Kanäle dieser Zone nach Entfernung zu ihrem (einzigen) Punkt, "
+            "nächstgelegenes zuerst, statt nach Rufzeichen/Modus/Netzwerk - nur verfügbar, "
+            "solange die Zone genau einen Punkt hat."
+        )
 
         form = QFormLayout()
         form.addRow("Name:", self.name_edit)
         form.addRow("Modus:", self.mode_combo)
         form.addRow("Radius:", self.radius_spin)
-        form.addRow(self.scan_list_check)
         form.addRow(self.roaming_zone_check)
         form.addRow(self.read_static_talkgroups_check)
+        form.addRow(self.sort_by_distance_check)
 
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self._on_accept)
@@ -1510,6 +2032,7 @@ class GeoZoneDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.addWidget(splitter)
         self.resize(1400, 800)
+        self._update_sort_by_distance_availability()
         self._refresh_map()
         self._maybe_load_repeaters()
 
@@ -1582,7 +2105,21 @@ class GeoZoneDialog(QDialog):
         self.mode_combo.currentTextChanged.connect(self._refresh_map)
         self.radius_spin.valueChanged.connect(self._refresh_map)
         self.points_editor.changed.connect(self._refresh_map)
+        self.points_editor.changed.connect(self._update_sort_by_distance_availability)
         return panel
+
+    def _update_sort_by_distance_availability(self) -> None:
+        """Keeps sort_by_distance_check enabled only while this zone has exactly one point
+        (see its own tooltip) - called on every points_editor change (add/edit/remove/
+        reorder), plus once from __init__/load() so it starts correct for a freshly-opened
+        dialog too. Unchecking rather than merely disabling when it no longer applies (a
+        second point just got added) avoids silently keeping a now-meaningless setting
+        checked-but-greyed-out, where saving would still write sort_by_distance: true for a
+        zone that can no longer honor it."""
+        single_point = len(self.points_editor.values()) == 1
+        self.sort_by_distance_check.setEnabled(single_point)
+        if not single_point:
+            self.sort_by_distance_check.setChecked(False)
 
     def _current_zone_payload(self) -> dict[str, Any]:
         return {
@@ -1673,9 +2210,9 @@ class GeoZoneDialog(QDialog):
             "mode": self.mode_combo.currentText(),
             "radius_km": self.radius_spin.value(),
             "points": points,
-            "scan_list": self.scan_list_check.isChecked(),
             "roaming_zone": self.roaming_zone_check.isChecked(),
             "read_static_talkgroups": self.read_static_talkgroups_check.isChecked(),
+            "sort_by_distance": self.sort_by_distance_check.isChecked(),
         }
 
     def load(self, entry: dict[str, Any]) -> None:
@@ -1684,7 +2221,6 @@ class GeoZoneDialog(QDialog):
         if mode in ("area", "waypoints"):
             self.mode_combo.setCurrentText(mode)
         self.radius_spin.setValue(float(entry.get("radius_km", 50) or 0))
-        self.scan_list_check.setChecked(bool(entry.get("scan_list", False)))
         self.roaming_zone_check.setChecked(bool(entry.get("roaming_zone", False)))
         self.read_static_talkgroups_check.setChecked(bool(entry.get("read_static_talkgroups", False)))
         rendered = []
@@ -1694,6 +2230,8 @@ class GeoZoneDialog(QDialog):
             else:
                 rendered.append(str(point))
         self.points_editor.set_values(rendered)
+        self._update_sort_by_distance_availability()
+        self.sort_by_distance_check.setChecked(bool(entry.get("sort_by_distance", False)) and len(rendered) == 1)
         self._refresh_map()
 
 
@@ -1710,7 +2248,19 @@ class GeoZonesEditor(QWidget):
     showing the actually-effective - global-or-override - geo-zones with only the channels
     that actually end up in that codeplug, not a raw unfiltered repeater match), so a
     second, sometimes-broken map button in the same tab would only confuse which one to
-    use. The global "Zonen (global)" tab has no such override ambiguity and keeps its map."""
+    use. The global "Zonen (global)" tab has no such override ambiguity and keeps its map.
+
+    Every table always has a "Kanäle" column, but its data source differs by context: the
+    global "Zonen (global)" tab (show_map=True) computes it itself, live, via its own
+    "🛰️ Kanäle berechnen" button (_compute_channel_info() - a generic, device-independent
+    count, see _count_generic_channels(), since there's no specific device to filter
+    against here) and additionally shows a "Warnung" column listing which known Anytone/
+    OpenGD77 device types the zone is already too large for (_oversized_device_models()).
+    The per-codeplug zones override (show_map=False) has neither its own button nor that
+    column - CodeplugWidget wires its "Kanäle" column instead to the SAME live computation
+    already powering that tab's own map/stats (CodeplugChannelsMapPanel.geo_zone_counts()),
+    which is real, device-filtered ("nur die für das Gerät selektierten") - see
+    configure_channel_counts()/refresh_channel_counts()."""
 
     def __init__(self, countries_provider=None, show_map: bool = True, parent=None):
         super().__init__(parent)
@@ -1718,9 +2268,20 @@ class GeoZonesEditor(QWidget):
         self._entries: list[dict[str, Any]] = []
         self._map_window: "GeoZonesMapWindow | None" = None
         self._show_map = show_map
+        # {zone name -> channel count}, see the class docstring - populated either by
+        # _on_channel_info_fetched() (global, live/generic) or refresh_channel_counts()
+        # (per-codeplug, from the externally-configured provider).
+        self._channel_counts: dict[str, int] = {}
+        # {zone name -> device model names it's already too large for} - global only.
+        self._warnings: dict[str, list[str]] = {}
+        self._channel_counts_provider = None
+        self._channel_info_worker: "RepeaterFetchWorker | None" = None
 
-        self.table = QTableWidget(0, 4, self)
-        self.table.setHorizontalHeaderLabels(["Name", "Modus", "Radius (km)", "Punkte"])
+        self._columns = ["Name", "Modus", "Radius (km)", "Punkte", "Kanäle"]
+        if self._show_map:
+            self._columns.append("Warnung")
+        self.table = QTableWidget(0, len(self._columns), self)
+        self.table.setHorizontalHeaderLabels(self._columns)
         self.table.verticalHeader().setVisible(False)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
@@ -1733,14 +2294,33 @@ class GeoZonesEditor(QWidget):
         self.table.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
 
         add_btn = QPushButton("+ Neue Zone")
+        clone_btn = QPushButton("⧉ Duplizieren")
+        clone_btn.setToolTip(
+            "Legt eine Kopie der ausgewählten Geo-Zone mit allen ihren Einstellungen an "
+            "(neuer, eindeutiger Name) - praktisch als Ausgangspunkt für eine ähnliche Zone."
+        )
         edit_btn = QPushButton("Bearbeiten")
         remove_btn = QPushButton("Entfernen")
+        up_btn = QPushButton("↑")
+        down_btn = QPushButton("↓")
         add_btn.clicked.connect(self._add)
+        clone_btn.clicked.connect(self._clone)
         edit_btn.clicked.connect(self._edit)
         remove_btn.clicked.connect(self._remove)
+        up_btn.clicked.connect(lambda: self._move(-1))
+        down_btn.clicked.connect(lambda: self._move(1))
         buttons = QHBoxLayout()
-        for b in (add_btn, edit_btn, remove_btn):
+        for b in (add_btn, clone_btn, edit_btn, remove_btn, up_btn, down_btn):
             buttons.addWidget(b)
+        if self._show_map:
+            self.compute_channels_btn = QPushButton("🛰️ Kanäle berechnen")
+            self.compute_channels_btn.setToolTip(
+                "Lädt live alle Relais der konfigurierten Länder und berechnet für jede "
+                "Zone eine geräteunabhängige Kanalzahl sowie, ob sie damit schon für "
+                "einzelne Anytone-/OpenGD77-Gerätetypen zu groß ist (\"Warnung\"-Spalte)."
+            )
+            self.compute_channels_btn.clicked.connect(self._compute_channel_info)
+            buttons.addWidget(self.compute_channels_btn)
         buttons.addStretch(1)
 
         left = QWidget()
@@ -1811,10 +2391,82 @@ class GeoZonesEditor(QWidget):
 
     def _refresh_row(self, row: int) -> None:
         entry = self._entries[row]
-        self.table.setItem(row, 0, QTableWidgetItem(str(entry.get("name", ""))))
+        name = str(entry.get("name", ""))
+        self.table.setItem(row, 0, QTableWidgetItem(name))
         self.table.setItem(row, 1, QTableWidgetItem(str(entry.get("mode", ""))))
         self.table.setItem(row, 2, QTableWidgetItem(str(entry.get("radius_km", ""))))
         self.table.setItem(row, 3, QTableWidgetItem(str(len(entry.get("points") or []))))
+        count = self._channel_counts.get(name)
+        self.table.setItem(row, 4, QTableWidgetItem("-" if count is None else str(count)))
+        if self._show_map:
+            affected = self._warnings.get(name) or []
+            item = QTableWidgetItem(", ".join(affected))
+            if affected:
+                item.setForeground(QColor("#c0392b"))
+            self.table.setItem(row, 5, item)
+
+    def configure_channel_counts(self, provider) -> None:
+        """External data source for the "Kanäle" column - used only by the per-codeplug
+        zones override (show_map=False); see CodeplugWidget.__init__, which wires this to
+        CodeplugChannelsMapPanel.geo_zone_counts() and connects refresh_channel_counts() to
+        that same panel's own `built` signal. The global "Zonen (global)" tab never calls
+        this - it computes its own generic counts/device warnings live instead, via its own
+        "🛰️ Kanäle berechnen" button (_compute_channel_info())."""
+        self._channel_counts_provider = provider
+        self.refresh_channel_counts()
+
+    def refresh_channel_counts(self) -> None:
+        """Re-reads self._channel_counts_provider() (see configure_channel_counts()) and
+        redraws every row's own "Kanäle" cell - a no-op if configure_channel_counts() was
+        never called (the global tab's own table, which fills this column a different way)."""
+        if self._channel_counts_provider is None:
+            return
+        self._channel_counts = self._channel_counts_provider()
+        for row in range(len(self._entries)):
+            self._refresh_row(row)
+
+    def _compute_channel_info(self) -> None:
+        countries = self._countries_provider() if self._countries_provider else []
+        if not countries:
+            QMessageBox.information(
+                self, "Keine Länder",
+                "Für die Kanal-Berechnung werden Länder benötigt - bitte zuerst in der "
+                "Länder-Positivliste mindestens ein Land aktivieren.",
+            )
+            return
+        self.compute_channels_btn.setEnabled(False)
+        self.compute_channels_btn.setText("Berechne…")
+        self._channel_info_worker = RepeaterFetchWorker(countries, self)
+        self._channel_info_worker.fetched.connect(self._on_channel_info_fetched)
+        self._channel_info_worker.failed.connect(self._on_channel_info_failed)
+        self._channel_info_worker.start()
+
+    def _on_channel_info_fetched(self, all_repeaters: list) -> None:
+        counts: dict[str, int] = {}
+        warnings_map: dict[str, list[str]] = {}
+        for entry in self._entries:
+            name = str(entry.get("name", ""))
+            points = _resolve_dialog_points(_render_zone_points_as_strings(entry.get("points") or []))
+            radius_km = float(entry.get("radius_km", 0) or 0)
+            if not points or not radius_km:
+                counts[name] = 0
+                warnings_map[name] = []
+                continue
+            spec = GeoZoneSpec(name=name, mode=str(entry.get("mode", "area")), radius_km=radius_km, points=points)
+            matched = _repeaters_in_geo_zone(all_repeaters, spec)
+            counts[name] = _count_generic_channels(matched)
+            warnings_map[name] = _oversized_device_models(matched)
+        self._channel_counts = counts
+        self._warnings = warnings_map
+        self.compute_channels_btn.setEnabled(True)
+        self.compute_channels_btn.setText("🛰️ Kanäle berechnen")
+        for row in range(len(self._entries)):
+            self._refresh_row(row)
+
+    def _on_channel_info_failed(self, message: str) -> None:
+        self.compute_channels_btn.setEnabled(True)
+        self.compute_channels_btn.setText("🛰️ Kanäle berechnen")
+        QMessageBox.warning(self, "Fehler bei der Kanal-Berechnung", message)
 
     def _add(self) -> None:
         dialog = GeoZoneDialog(countries_provider=self._countries_provider, parent=self)
@@ -1824,6 +2476,34 @@ class GeoZonesEditor(QWidget):
             self.table.insertRow(row)
             self._refresh_row(row)
             self._refresh_inline_map()
+
+    def _clone(self) -> None:
+        """Duplicates the selected geo-zone (deep copy - "points" is itself a list, and a
+        later edit to the clone's own points must never mutate the original's) right below
+        it, under a new name unique among this editor's own current entries (see
+        _unique_clone_name()) - a quick starting point for "another zone almost like this
+        one", without re-entering every point/radius/roaming_zone setting by hand. Selects
+        the new row so it's immediately obvious which one is the clone."""
+        row = self.table.currentRow()
+        if row < 0:
+            return
+        cloned = copy.deepcopy(self._entries[row])
+        cloned["name"] = self._unique_clone_name(str(cloned.get("name", "")))
+        insert_at = row + 1
+        self._entries.insert(insert_at, cloned)
+        self.table.insertRow(insert_at)
+        self._refresh_row(insert_at)
+        self.table.setCurrentCell(insert_at, 0)
+        self._refresh_inline_map()
+
+    def _unique_clone_name(self, base_name: str) -> str:
+        existing = {str(entry.get("name", "")) for entry in self._entries}
+        candidate = f"{base_name} (Kopie)"
+        suffix = 2
+        while candidate in existing:
+            candidate = f"{base_name} (Kopie {suffix})"
+            suffix += 1
+        return candidate
 
     def _edit(self) -> None:
         row = self.table.currentRow()
@@ -1853,16 +2533,43 @@ class GeoZonesEditor(QWidget):
             del self._entries[row]
             self._refresh_inline_map()
 
+    def _move(self, delta: int) -> None:
+        """Swaps the selected geo-zone with its neighbor - same up/down reordering as the
+        waypoints list inside GeoZoneDialog's own points_editor (a plain StringListEditor).
+        The generated codeplug's own DMRZone.CSV always lists geo-zones alphabetically
+        regardless of this list's order (see codeplug.generate_zones()'s own
+        geo_zone_list.sort()), so this is purely for this list's own editing convenience -
+        the same up/down control every other ordered list in this file already gets, rather
+        than this one being the sole exception. self._channel_counts/_warnings need no
+        adjustment - keyed by name, not position, _refresh_row() already looks them up by
+        each entry's own name after the swap."""
+        row = self.table.currentRow()
+        target = row + delta
+        if row < 0 or not (0 <= target < len(self._entries)):
+            return
+        self._entries[row], self._entries[target] = self._entries[target], self._entries[row]
+        self._refresh_row(row)
+        self._refresh_row(target)
+        self.table.setCurrentCell(target, 0)
+        self._refresh_inline_map()
+
     def values(self) -> list[dict[str, Any]]:
         return list(self._entries)
 
     def set_values(self, entries: list[dict[str, Any]]) -> None:
+        # A fresh load (a different codeplug tab, a reloaded config, ...) - any previously
+        # computed "Kanäle"/"Warnung" data was for the OLD entries and would otherwise only
+        # coincidentally still match by name; refresh_channel_counts() (per-codeplug) or a
+        # fresh "🛰️ Kanäle berechnen" click (global) repopulates it for the new ones.
+        self._channel_counts = {}
+        self._warnings = {}
         self._entries = [dict(e) for e in entries]
         self.table.setRowCount(0)
         for row in range(len(self._entries)):
             self.table.insertRow(row)
             self._refresh_row(row)
         self._refresh_inline_map()
+        self.refresh_channel_counts()
 
 
 class GeoZonesMapWindow(QDialog):
@@ -2051,6 +2758,10 @@ class HotspotZoneDialog(QDialog):
 
 
 class HotspotZonesEditor(QWidget):
+    """Sized to fit its own current rows exactly (see _update_table_height()), same "no
+    fixed/expanding block, no own scrollbar - the outer QScrollArea every place this is
+    used already sits in takes over instead" reasoning as StringListEditor."""
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self._entries: list[dict[str, Any]] = []
@@ -2061,7 +2772,9 @@ class HotspotZonesEditor(QWidget):
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.table.doubleClicked.connect(self._edit)
+        self._update_table_height()
 
         add_btn = QPushButton("+ Neue Hotspot-Zone")
         edit_btn = QPushButton("Bearbeiten")
@@ -2087,6 +2800,17 @@ class HotspotZonesEditor(QWidget):
         self.table.setItem(row, 0, QTableWidgetItem(str(entry.get("name", ""))))
         self.table.setItem(row, 1, QTableWidgetItem(", ".join(entry.get("callsigns") or [])))
 
+    def _update_table_height(self) -> None:
+        """Fits self.table's own height to its current row count exactly - always at least
+        one row tall, even empty, so "+ Neue Hotspot-Zone" isn't floating above a
+        literally-invisible table."""
+        self.table.resizeRowsToContents()
+        row_height = self.table.verticalHeader().defaultSectionSize()
+        content_height = max(self.table.verticalHeader().length(), row_height)
+        height = content_height + 2 * self.table.frameWidth()
+        if self.table.height() != height:
+            self.table.setFixedHeight(height)
+
     def _add(self) -> None:
         dialog = HotspotZoneDialog(self)
         if dialog.exec() == QDialog.Accepted:
@@ -2094,6 +2818,7 @@ class HotspotZonesEditor(QWidget):
             row = self.table.rowCount()
             self.table.insertRow(row)
             self._refresh_row(row)
+            self._update_table_height()
 
     def _edit(self) -> None:
         row = self.table.currentRow()
@@ -2110,6 +2835,7 @@ class HotspotZonesEditor(QWidget):
         if row >= 0:
             self.table.removeRow(row)
             del self._entries[row]
+            self._update_table_height()
 
     def values(self) -> list[dict[str, Any]]:
         return list(self._entries)
@@ -2120,6 +2846,7 @@ class HotspotZonesEditor(QWidget):
         for row in range(len(self._entries)):
             self.table.insertRow(row)
             self._refresh_row(row)
+        self._update_table_height()
 
 
 # --------------------------------------------------------------------------------------
@@ -2442,10 +3169,112 @@ class ZonesEditor(QWidget):
             "Kanalspeicher für nirgends sichtbare Kanäle."
         )
 
-        self.marine_check = QCheckBox("Marine (VHF)")
+        self.restrict_country_zones_check = QCheckBox(
+            "Länderzonen auf Kanäle beschränken, die auch in einer anderen Zone sind"
+        )
+        self.restrict_country_zones_check.setToolTip(
+            "Nur wählbar, wenn alphabetische Länder-/Präfix-Zonen oben aktiviert sind. Ein "
+            "Relais landet dann nur noch in seiner Länderzone, wenn es zusätzlich auch in "
+            "einer anderen Zone liegt (in der Praxis: einer Geo-Zone - Hotspot-/lizenzfreie/"
+            "OV-/CALL-APRS-Kanäle sind ohnehin nie Teil von Länderzonen). Ein dadurch "
+            "ausgeschlossenes Relais, das auch sonst in keiner Zone landet, wird gar nicht "
+            "erst als Kanal erzeugt - kein verschwendeter Kanalspeicher für nirgends "
+            "sichtbare Kanäle."
+        )
+        self.generate_country_zones_check.toggled.connect(self.restrict_country_zones_check.setEnabled)
+        self.restrict_country_zones_check.setEnabled(self.generate_country_zones_check.isChecked())
+
+        self.marine_check = QCheckBox("Marine (VHF) Zone generieren")
+        self.marine_scan_list_check = QCheckBox("Scanlist Marine (VHF)")
+        self.marine_scan_list_check.setToolTip(
+            "Nur wählbar, wenn die Marine-Zone oben aktiviert ist. Erzeugt eine eigene "
+            "ScanList.CSV-Scanliste mit den Marine-Kanälen."
+        )
+        self.marine_check.toggled.connect(self.marine_scan_list_check.setEnabled)
+        self.marine_scan_list_check.setEnabled(self.marine_check.isChecked())
+
         self.pmr_check = QCheckBox("PMR446")
+        self.pmr_scan_list_check = QCheckBox("Scanlist PMR446")
+        self.pmr_scan_list_check.setToolTip(
+            "Nur wählbar, wenn die PMR446-Zone aktiviert und die gemeinsame Scanlist für "
+            "alle lizenzfreien Kanäle nicht aktiviert ist. Erzeugt eine eigene "
+            "ScanList.CSV-Scanliste mit den PMR446-Kanälen."
+        )
+
         self.freenet_check = QCheckBox("Freenet")
+        self.freenet_scan_list_check = QCheckBox("Scanlist Freenet")
+        self.freenet_scan_list_check.setToolTip(
+            "Nur wählbar, wenn die Freenet-Zone aktiviert und die gemeinsame Scanlist für "
+            "alle lizenzfreien Kanäle nicht aktiviert ist. Erzeugt eine eigene "
+            "ScanList.CSV-Scanliste mit den Freenet-Kanälen."
+        )
+
         self.lpd_check = QCheckBox("LPD433")
+        self.lpd_scan_list_check = QCheckBox("Scanlist LPD433")
+        self.lpd_scan_list_check.setToolTip(
+            "Nur wählbar, wenn die LPD433-Zone aktiviert und die gemeinsame Scanlist für "
+            "alle lizenzfreien Kanäle nicht aktiviert ist. Erzeugt eine eigene "
+            "ScanList.CSV-Scanliste mit den LPD433-Kanälen."
+        )
+
+        self.license_free_scan_list_check = QCheckBox("Scanlist lizenzfreie Kanäle")
+        self.license_free_scan_list_check.setToolTip(
+            "Nur wählbar, wenn mindestens PMR446, Freenet oder LPD433 aktiviert ist und "
+            "keine der drei Einzel-Scanlisten aktiviert ist. Erzeugt eine gemeinsame "
+            "ScanList.CSV-Scanliste über alle davon aktivierten Kanäle - schließt die drei "
+            "Einzel-Scanlisten aus, da sich beide sonst überschneiden würden. Marine (VHF) "
+            "ist nie enthalten, da es - anders als PMR446/Freenet/LPD433 - in den meisten "
+            "Ländern nicht wirklich lizenzfrei ist."
+        )
+
+        # The combined scan list and the three individual ones are mutually exclusive -
+        # activating one deactivates (unchecks) the other side, since keeping both would
+        # just scan the same PMR446/Freenet/LPD433 frequencies twice for no benefit -
+        # resolved here in the GUI itself, since generation time no longer reconciles any
+        # cross-scan-list overlap on its own. Each individual checkbox is also only enabled
+        # while its own zone checkbox is on, same as before.
+        def _refresh_license_free_scan_list_enabled() -> None:
+            any_individual_checked = (
+                self.pmr_scan_list_check.isChecked()
+                or self.freenet_scan_list_check.isChecked()
+                or self.lpd_scan_list_check.isChecked()
+            )
+            combined_checked = self.license_free_scan_list_check.isChecked()
+            self.pmr_scan_list_check.setEnabled(self.pmr_check.isChecked() and not combined_checked)
+            self.freenet_scan_list_check.setEnabled(self.freenet_check.isChecked() and not combined_checked)
+            self.lpd_scan_list_check.setEnabled(self.lpd_check.isChecked() and not combined_checked)
+            any_zone_checked = self.pmr_check.isChecked() or self.freenet_check.isChecked() or self.lpd_check.isChecked()
+            self.license_free_scan_list_check.setEnabled(any_zone_checked and not any_individual_checked)
+
+        def _on_individual_scan_list_toggled(checked: bool) -> None:
+            if checked:
+                self.license_free_scan_list_check.setChecked(False)
+            _refresh_license_free_scan_list_enabled()
+
+        def _on_combined_scan_list_toggled(checked: bool) -> None:
+            if checked:
+                self.pmr_scan_list_check.setChecked(False)
+                self.freenet_scan_list_check.setChecked(False)
+                self.lpd_scan_list_check.setChecked(False)
+            _refresh_license_free_scan_list_enabled()
+
+        self._refresh_license_free_scan_list_enabled = _refresh_license_free_scan_list_enabled
+        self.pmr_check.toggled.connect(_refresh_license_free_scan_list_enabled)
+        self.freenet_check.toggled.connect(_refresh_license_free_scan_list_enabled)
+        self.lpd_check.toggled.connect(_refresh_license_free_scan_list_enabled)
+        self.pmr_scan_list_check.toggled.connect(_on_individual_scan_list_toggled)
+        self.freenet_scan_list_check.toggled.connect(_on_individual_scan_list_toggled)
+        self.lpd_scan_list_check.toggled.connect(_on_individual_scan_list_toggled)
+        self.license_free_scan_list_check.toggled.connect(_on_combined_scan_list_toggled)
+        _refresh_license_free_scan_list_enabled()
+
+        self.ov_zone_check = QCheckBox("Zone mit allen OV-Frequenzen erzeugen")
+        self.ov_zone_check.setToolTip(
+            "OV-Rundenfrequenzen (aus ovfrequenzen.yaml, falls vorhanden) werden immer als "
+            "Kanäle erzeugt und erscheinen automatisch in jeder Geo-Zone, deren Radius ihren "
+            "Ort trifft - unabhängig von diesem Haken. Diese Zone macht zusätzlich jede "
+            "OV-Frequenz irgendwo erreichbar, auch wenn sie in keine Geo-Zone fällt."
+        )
 
         self.geo_zones_editor = GeoZonesEditor(
             countries_provider=lambda: self.countries_editor.values(), show_map=show_geo_zones_map
@@ -2468,15 +3297,48 @@ class ZonesEditor(QWidget):
         split_box = QGroupBox("Aufteilung der Zonen")
         split_form = QFormLayout(split_box)
         split_form.addRow(self.generate_country_zones_check)
+        split_form.addRow(self.restrict_country_zones_check)
         split_form.addRow("Zonen zusätzlich aufteilen nach:", self.split_zones_by_combo)
         split_form.addRow("Max. Kanäle je Zone:", self.max_channels_per_zone)
         split_form.addRow("Min. Kanäle, ab denen aufgeteilt wird:", self.min_channels_to_split)
 
+        # Shown instead of (never alongside) the matching *_scan_list_check whenever
+        # set_scan_lists_supported(False) is in effect - see that method's own docstring.
+        # Kept short/inline (not _wrapped_label()) since each sits in a QHBoxLayout meant
+        # for compact same-row controls, not a multi-line paragraph.
+        _SCAN_LIST_NOTE_TEXT = "OpenGD77 scannt immer zonenweise (keine scanlisten notwendig)"
+        self._marine_scan_list_note = QLabel(_SCAN_LIST_NOTE_TEXT)
+        self._marine_scan_list_note.setVisible(False)
+
+        marine_box = QGroupBox("Marine (VHF) (Listen-Only)")
+        marine_layout = QHBoxLayout(marine_box)
+        marine_layout.addWidget(self.marine_check)
+        marine_layout.addWidget(self.marine_scan_list_check)
+        marine_layout.addWidget(self._marine_scan_list_note)
+        marine_layout.addStretch(1)
+
         license_free_box = QGroupBox("Lizenzfreie Zonen (Listen-only)")
-        license_free_layout = QHBoxLayout(license_free_box)
-        for cb in (self.marine_check, self.pmr_check, self.freenet_check, self.lpd_check):
-            license_free_layout.addWidget(cb)
-        license_free_layout.addStretch(1)
+        license_free_layout = QGridLayout(license_free_box)
+        zones_header = QLabel("Zonen erzeugen")
+        zones_header.setStyleSheet("font-weight: bold;")
+        scan_lists_header = QLabel("Scanlists erzeugen")
+        scan_lists_header.setStyleSheet("font-weight: bold;")
+        self._scan_lists_header = scan_lists_header
+        license_free_layout.addWidget(zones_header, 0, 0)
+        license_free_layout.addWidget(scan_lists_header, 0, 1)
+        license_free_layout.addWidget(self.pmr_check, 1, 0)
+        license_free_layout.addWidget(self.pmr_scan_list_check, 1, 1)
+        license_free_layout.addWidget(self.freenet_check, 2, 0)
+        license_free_layout.addWidget(self.freenet_scan_list_check, 2, 1)
+        license_free_layout.addWidget(self.lpd_check, 3, 0)
+        license_free_layout.addWidget(self.lpd_scan_list_check, 3, 1)
+        license_free_layout.addWidget(self.license_free_scan_list_check, 4, 1)
+        license_free_layout.setColumnStretch(2, 1)
+
+        ov_box = QGroupBox("OV-Frequenzen")
+        ov_layout = QHBoxLayout(ov_box)
+        ov_layout.addWidget(self.ov_zone_check)
+        ov_layout.addStretch(1)
 
         geo_zones_box = QGroupBox("Geo-Zonen")
         geo_zones_layout = QVBoxLayout(geo_zones_box)
@@ -2491,9 +3353,38 @@ class ZonesEditor(QWidget):
         layout.addWidget(countries_box)
         layout.addWidget(filter_box)
         layout.addWidget(split_box)
+        layout.addWidget(marine_box)
         layout.addWidget(license_free_box)
+        layout.addWidget(ov_box)
         layout.addWidget(geo_zones_box)
         layout.addWidget(hotspot_zones_box)
+
+    def set_scan_lists_supported(self, supported: bool) -> None:
+        """Every scan-list checkbox in this block - marine/pmr/freenet/lpd/license-free -
+        is hidden (or, for the standalone marine checkbox, replaced by an explanatory note)
+        when `supported` is False, since OpenGD77 has no scan-list concept at all: its own
+        firmware deliberately omits it in favor of zone-based scanning instead (scanning
+        the current zone's own channels - confirmed via the OpenGD77 forums, "Scan list,
+        sorting channels, zones", t=3311), and this project's own opengd77.py accordingly
+        never writes a ScanList.csv or reads any "*_scan_list" config key - there's nothing
+        for these controls to do for an OpenGD77 codeplug. The four grid checkboxes under
+        "Lizenzfreie Zonen" share one heading already, so that heading's own text becomes
+        the note instead of repeating it four times.
+
+        Called from CodeplugWidget._refresh_models() with that codeplug's own manufacturer;
+        the global "Zonen (global)" tab never calls this (stays always-supported -
+        manufacturer-agnostic, since an AnyTone codeplug could still be inheriting it even
+        if others in the same config are OpenGD77)."""
+        self.marine_scan_list_check.setVisible(supported)
+        self._marine_scan_list_note.setVisible(not supported)
+        for widget in (
+            self.pmr_scan_list_check, self.freenet_scan_list_check,
+            self.lpd_scan_list_check, self.license_free_scan_list_check,
+        ):
+            widget.setVisible(supported)
+        self._scan_lists_header.setText(
+            "Scanlists erzeugen" if supported else "OpenGD77 scannt immer zonenweise (keine scanlisten notwendig)"
+        )
 
     def values(self) -> dict[str, Any]:
         result: dict[str, Any] = {}
@@ -2509,18 +3400,32 @@ class ZonesEditor(QWidget):
             result["split_zones_by"] = self.split_zones_by_combo.currentText()
         if not self.generate_country_zones_check.isChecked():
             result["generate_country_zones"] = False
+        if self.restrict_country_zones_check.isChecked():
+            result["restrict_country_zones_to_other_zones"] = True
         if self.max_channels_per_zone.value() is not None:
             result["max_channels_per_zone"] = self.max_channels_per_zone.value()
         if self.min_channels_to_split.value() is not None:
             result["min_channels_to_split"] = self.min_channels_to_split.value()
         if self.marine_check.isChecked():
             result["marine"] = True
+        if self.marine_scan_list_check.isChecked():
+            result["marine_scan_list"] = True
         if self.pmr_check.isChecked():
             result["pmr"] = True
+        if self.pmr_scan_list_check.isChecked():
+            result["pmr_scan_list"] = True
         if self.freenet_check.isChecked():
             result["freenet"] = True
+        if self.freenet_scan_list_check.isChecked():
+            result["freenet_scan_list"] = True
         if self.lpd_check.isChecked():
             result["lpd"] = True
+        if self.lpd_scan_list_check.isChecked():
+            result["lpd_scan_list"] = True
+        if self.license_free_scan_list_check.isChecked():
+            result["license_free_scan_list"] = True
+        if self.ov_zone_check.isChecked():
+            result["ov_zone"] = True
         if self.geo_zones_editor.values():
             result["geo_zones"] = self.geo_zones_editor.values()
         if self.hotspot_zones_editor.values():
@@ -2535,12 +3440,19 @@ class ZonesEditor(QWidget):
         split_by = data.get("split_zones_by")
         self.split_zones_by_combo.setCurrentText(split_by if split_by in ("mode", "network") else "(keine)")
         self.generate_country_zones_check.setChecked(bool(data.get("generate_country_zones", True)))
+        self.restrict_country_zones_check.setChecked(bool(data.get("restrict_country_zones_to_other_zones", False)))
         self.max_channels_per_zone.set_value(data.get("max_channels_per_zone"))
         self.min_channels_to_split.set_value(data.get("min_channels_to_split"))
         self.marine_check.setChecked(bool(data.get("marine", False)))
+        self.marine_scan_list_check.setChecked(bool(data.get("marine_scan_list", False)))
         self.pmr_check.setChecked(bool(data.get("pmr", False)))
+        self.pmr_scan_list_check.setChecked(bool(data.get("pmr_scan_list", False)))
         self.freenet_check.setChecked(bool(data.get("freenet", False)))
+        self.freenet_scan_list_check.setChecked(bool(data.get("freenet_scan_list", False)))
         self.lpd_check.setChecked(bool(data.get("lpd", False)))
+        self.lpd_scan_list_check.setChecked(bool(data.get("lpd_scan_list", False)))
+        self.license_free_scan_list_check.setChecked(bool(data.get("license_free_scan_list", False)))
+        self.ov_zone_check.setChecked(bool(data.get("ov_zone", False)))
         self.geo_zones_editor.set_values(data.get("geo_zones") or [])
         self.hotspot_zones_editor.set_values(data.get("hotspot_zones") or [])
 
@@ -2550,43 +3462,123 @@ class OverridableSection(QWidget):
     included in the saved codeplug entry (as an override of the matching global block) when
     checked - matching config.py's own "present -> replaces/deep-merges onto the global
     default, absent -> inherits it" behavior for a codeplug's own "zones:"/"contacts:"/
-    "talkgroups:". The inner widget also collapses (hidden, not just disabled) while
-    unchecked, so a codeplug tab with several unused overrides doesn't carry their full
-    expanded height for nothing - it only takes real space once actually turned on."""
+    "talkgroups:". The inner widget stays visible either way (unlike an earlier design that
+    hid it entirely while unchecked) - while unchecked, it shows the matching global
+    section's own current values (see configure()/_show_global_values()), greyed out and
+    disabled, so a codeplug that inherits a section still shows exactly what it's actually
+    inheriting instead of a blank space; only once checked does it switch to (and become
+    editable for) this codeplug's own local override values. _local_values remembers those
+    across an uncheck/recheck round-trip, so toggling off to peek at the global values and
+    back on doesn't lose an in-progress local edit.
+
+    Once checked (and configure() was given a provider - see CodeplugsEditor._add_tab()'s
+    own global_section_widgets wiring), also shows a "Globale Einstellungen in diesen codeplug kopieren (überschreibt im Codeplugvorhandene Einstellungen)"
+    button next to the checkbox: overwrites the inner widget's own (local) values with
+    whatever the matching global section currently holds live (not necessarily saved yet),
+    for starting a local override from the current global values instead of from scratch -
+    redundant while unchecked, since the inner widget already shows exactly that, so the
+    button only ever shows while checked. Confirms first (Kopieren/Abbrechen, default
+    Abbrechen) since it discards whatever's already in the inner widget - same "ask before
+    overwriting/discarding" pattern as everywhere else in this file that can lose already-
+    entered data."""
 
     def __init__(self, label: str, inner: QWidget, parent=None):
         super().__init__(parent)
         self.inner = inner
+        self._global_values_provider = None
+        # The last local override values seen (captured in _on_toggled() right before
+        # switching the display to global values) - restored on the next re-check, so a
+        # brief uncheck-to-peek-at-global doesn't discard an in-progress local edit. None
+        # until the first uncheck ever happens for this section.
+        self._local_values: Any = None
         self.checkbox = QCheckBox(label)
         self.checkbox.toggled.connect(self._on_toggled)
+        self.copy_btn = QPushButton("📋 Globale Einstellungen in diesen codeplug kopieren (überschreibt im Codeplugvorhandene Einstellungen)")
+        self.copy_btn.setToolTip(
+            "Ersetzt die lokalen Einstellungen dieser Sektion durch die aktuellen "
+            "globalen Einstellungen (fragt vorher nach)."
+        )
+        self.copy_btn.clicked.connect(self._copy_from_global)
+        self.copy_btn.setVisible(False)
         inner.setEnabled(False)
-        inner.setVisible(False)
+        header = QHBoxLayout()
+        header.addWidget(self.checkbox)
+        header.addWidget(self.copy_btn)
+        header.addStretch(1)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self.checkbox)
+        layout.addLayout(header)
         layout.addWidget(inner)
 
+    def configure(self, global_values_provider) -> None:
+        """`global_values_provider` is a zero-arg callable returning the matching global
+        section's own current values() (e.g. lambda: main_window.zones_tab.values()) - both
+        powers the "Globale Einstellungen in diesen codeplug kopieren (überschreibt im Codeplugvorhandene Einstellungen)" button (stays hidden until this has
+        actually been called) and, while unchecked, is what the inner widget itself
+        displays (see _show_global_values())."""
+        self._global_values_provider = global_values_provider
+        self.copy_btn.setVisible(self.checkbox.isChecked() and global_values_provider is not None)
+        if not self.checkbox.isChecked():
+            self._show_global_values()
+
+    def _show_global_values(self) -> None:
+        if self._global_values_provider is not None:
+            self.inner.set_values(self._global_values_provider())
+
     def _on_toggled(self, checked: bool) -> None:
+        if checked:
+            # Restore whatever local override was showing before the last uncheck, if any -
+            # otherwise (first-ever check) leave the currently-displayed global values in
+            # place as the new override's own starting point, rather than jumping to empty.
+            if self._local_values is not None:
+                self.inner.set_values(self._local_values)
+        else:
+            self._local_values = self.inner.values()
+            self._show_global_values()
         self.inner.setEnabled(checked)
-        self.inner.setVisible(checked)
+        self.copy_btn.setVisible(checked and self._global_values_provider is not None)
+
+    def _copy_from_global(self) -> None:
+        if self._global_values_provider is None:
+            return
+        box = QMessageBox(self)
+        box.setWindowTitle("Globale Einstellungen in diesen codeplug kopieren (überschreibt im Codeplugvorhandene Einstellungen)")
+        box.setText(
+            "Die lokalen Einstellungen dieser Sektion werden durch die aktuellen globalen "
+            "Einstellungen ersetzt. Fortfahren?"
+        )
+        copy_btn = box.addButton("Kopieren", QMessageBox.DestructiveRole)
+        cancel_btn = box.addButton("Abbrechen", QMessageBox.RejectRole)
+        box.setDefaultButton(cancel_btn)
+        box.exec()
+        if box.clickedButton() is not copy_btn:
+            return
+        self.inner.set_values(self._global_values_provider())
 
     def enabled(self) -> bool:
         return self.checkbox.isChecked()
 
     def set_enabled(self, value: bool) -> None:
         self.checkbox.setChecked(value)
+        if not value:
+            self._show_global_values()
         self.inner.setEnabled(value)
-        self.inner.setVisible(value)
+        self.copy_btn.setVisible(value and self._global_values_provider is not None)
 
 
-class AnytoneBackendSettingsEditor(QWidget):
-    """The AnyTone-specific backend fields (AnytoneConfig, minus model/callsign/device_id,
-    which are handled elsewhere) - used both as the shared "Geraete-Standardwerte" defaults
-    and, wrapped in an OverridableSection, as a codeplug's own override of them."""
+class GenericSettingsEditor(QWidget):
+    """The manufacturer-independent backend fields (default_contact_id/aprs_digipeater_path/
+    aprs_comment - both AnytoneConfig and OpenGD77Config declare these same field names,
+    see config.CpgenConfig.generic_settings/codeplugs()'s own "generic:" handling) - used
+    both as the shared "Geraete-Standardwerte" defaults and, wrapped in an
+    OverridableSection, as a codeplug's own override of them, regardless of that codeplug's
+    manufacturer."""
 
     # AnyTone's own "Digipeater Path" CSV field takes this literally, with no separator
     # between hops (verified against anytone.py's build_channels(), which writes
-    # config.aprs_digipeater_path straight into that column). Three conventional values:
+    # config.aprs_digipeater_path straight into that column) - OpenGD77's own APRS.csv
+    # splits the same string into separate Via1/Via2 columns instead (see opengd77.py's
+    # _parse_digipeater_hops()), but takes the same free-form value here. Three conventional values:
     # "WIDE1-1WIDE2-1" (two-stage digipeating: local fill-in digi first, then regional),
     # "WIDE1-1" (local fill-in digi only), "WIDE2-1" (regional digi directly, skipping the
     # local hop) - AnytoneConfig's own default is the first.
@@ -2676,12 +3668,12 @@ def _resolve_codeplug_for_map(full_config: dict[str, Any], match: int | str):
     if isinstance(match, int):
         if not (0 <= match < len(entries)):
             raise ValueError("Dieses Codeplug wurde nicht gefunden (Liste hat sich evtl. geändert).")
-        _output, backend_config, codeplug = entries[match]
+        backend_config, codeplug = entries[match]
     else:
-        found = next((entry for entry in entries if entry[2].name == match), None)
+        found = next((entry for entry in entries if entry[1].name == match), None)
         if found is None:
             raise ValueError(f"Codeplug {match!r} in der aktuellen Konfiguration nicht gefunden.")
-        _output, backend_config, codeplug = found
+        backend_config, codeplug = found
     label = f"{codeplug.callsign or '?'}-{codeplug.device_id or '?'}"
     if backend_config is None:
         raise ValueError(f"[{label}] unbekannter Hersteller {codeplug.manufacturer!r}.")
@@ -2699,19 +3691,57 @@ def _geo_zones_to_map_payload(geo_zones: list[dict[str, Any]]) -> list[dict[str,
     pairs, e.g. by cpgen._resolve_geo_zones()) into the zone-payload shape _build_map_html()
     expects - shared by CodeplugChannelsWorker (which gets its geo_zones resolved as a side
     effect of the full channel build) and GeoZoneShapesWorker (which resolves only this,
-    nothing else, for a fast just-the-outline preview)."""
+    nothing else, for a fast just-the-outline preview). "color_key" defaults to this entry's
+    own name - CodeplugChannelsWorker's own _apply_geo_zone_adjustments_to_payload() gives
+    each piece of an auto-split geo-zone its own distinct one instead (see
+    codeplug.GeoZoneAdjustment.sub_zones), so a split zone's pieces stay visually
+    distinguishable from each other rather than blurring into one same-colored blob."""
     return [
         {
             "name": str(entry.get("name", "")),
             "mode": str(entry.get("mode", "area")),
             "radius_km": float(entry.get("radius_km", 0) or 0),
             "points": [tuple(point) for point in (entry.get("points") or [])],
+            "color_key": str(entry.get("name", "")),
         }
         for entry in geo_zones
     ]
 
 
-class GeoZoneShapesWorker(QThread):
+def _apply_geo_zone_adjustments_to_payload(
+    zone_payloads: list[dict[str, Any]], adjustments: list
+) -> list[dict[str, Any]]:
+    """Replaces any zone in `zone_payloads` that codeplug._build_geo_zones() had to
+    automatically shrink or split (`adjustments`, see codeplug.GeoZoneAdjustment - only ever
+    non-empty after a full CodeplugChannelsWorker build, which is the only path that runs
+    generate_zones() and so actually discovers whether a zone was oversized) with its real,
+    adjusted shape(s) - one entry per codeplug.GeoZoneAdjustment.sub_zones piece, each
+    carrying that piece's own (possibly interpolated) points/radius_km, its OWN name (e.g.
+    "ROUTE 1"/"ROUTE 2") as "color_key" (see _build_map_html()) so a split zone's pieces are
+    visually distinguishable from each other rather than blurring together into one
+    same-colored blob, and carrying the adjustment's own message as "note" for a hover
+    tooltip explaining what changed and why. A zone with no matching adjustment passes
+    through unchanged."""
+    adjustments_by_name = {adjustment.name: adjustment for adjustment in adjustments}
+    result = []
+    for zone in zone_payloads:
+        adjustment = adjustments_by_name.get(zone["name"])
+        if adjustment is None or not adjustment.sub_zones:
+            result.append(zone)
+            continue
+        for sub_spec in adjustment.sub_zones:
+            result.append({
+                "name": sub_spec.name,
+                "mode": sub_spec.mode,
+                "radius_km": float(sub_spec.radius_km or 0),
+                "points": [tuple(point) for point in sub_spec.points],
+                "color_key": sub_spec.name,
+                "note": adjustment.message,
+            })
+    return result
+
+
+class GeoZoneShapesWorker(_LowPriorityThread):
     """Resolves just a codeplug's own effective geo-zones' place-name points to real
     coordinates (cpgen._resolve_geo_zones() - cached geocoding, same client/cache as
     everywhere else in this file) on a background thread, without fetching any country's
@@ -2744,19 +3774,92 @@ class GeoZoneShapesWorker(QThread):
             self.failed.emit(str(exc))
 
 
-class CodeplugChannelsWorker(QThread):
+def _codeplug_stats(codeplug, model) -> dict[str, Any]:
+    """Summary capacity numbers for one already-fully-built Codeplug (channels/zones/
+    resolved_talkgroups/resolved_contacts all populated) against `model`'s own limits -
+    powers MainWindow's top status bar (see CodeplugStatusBar). "contacts" combines
+    resolved_talkgroups + resolved_contacts, matching how both anytone.py's
+    DMRTalkGroups.CSV and opengd77.py's Contacts.csv actually store them together in one
+    list - model.max_contacts is declared on both AnytoneModel and OpenGD77Model for
+    exactly this reason. zone_channel_min/max/avg are 0 whenever there are no zones at all,
+    rather than raising on an empty min()/max(); zone_channel_max_name is "" the same way
+    (see CodeplugStatusBar's own "Kanäle je Zone" column, which names the actual zone this
+    number came from rather than just showing a bare count).
+
+    roaming_channels/roaming_zones/roaming_zone_channel_max and their max_roaming_* limits
+    are all None/0 for a manufacturer with no roaming support (OpenGD77 - the getattr()
+    defaults) - CodeplugStatusBar shows nothing for those, same as it already does for
+    max_contacts. scan_lists/scan_list_channel_max (how many scan-list-flagged zones there
+    are, and the largest one's own channel count) are similarly PRE-country-split (see
+    codeplug._build_geo_zones()/anytone._split_scan_list_zone_by_country()) - this live
+    preview never runs the manufacturer-specific builder that does that split (see
+    CodeplugChannelsWorker's own docstring), so scan_list_channel_max is an upper bound and
+    scan_lists a lower bound on the exact final ScanList.CSV row count/sizes: a piece
+    already fitting here is guaranteed to still fit after splitting too, but a value shown
+    as "too big" (or a count shown as "too few") here might still turn out differently once
+    actually generated - the real, authoritative check is cpgen.py's own
+    _check_device_limits(), reading codeplug.built_scan_lists after a real generation
+    run."""
+    zone_sizes = [len(zone.channels) for zone in codeplug.zones]
+    largest_zone = max(codeplug.zones, key=lambda zone: len(zone.channels), default=None)
+    scan_list_sizes = [
+        len(zone.channels) for zone in codeplug.zones + codeplug.extra_scan_lists if zone.scan_list
+    ]
+    largest_roaming_zone = max(codeplug.roaming_zones, key=lambda rz: len(rz.channel_indexes), default=None)
+    return {
+        "channels": len(codeplug.channels),
+        "max_channels": model.max_channels,
+        "zones": len(codeplug.zones),
+        "max_zones": model.max_zones,
+        "zone_channel_min": min(zone_sizes) if zone_sizes else 0,
+        "zone_channel_max": max(zone_sizes) if zone_sizes else 0,
+        "zone_channel_max_name": largest_zone.name if largest_zone is not None else "",
+        "zone_channel_avg": (sum(zone_sizes) / len(zone_sizes)) if zone_sizes else 0.0,
+        "max_channels_per_zone": model.max_channels_per_zone,
+        "contacts": len(codeplug.resolved_talkgroups) + len(codeplug.resolved_contacts),
+        "max_contacts": getattr(model, "max_contacts", None),
+        "roaming_channels": len(codeplug.roaming_channels),
+        "max_roaming_channels": getattr(model, "max_roaming_channels", None),
+        "roaming_zones": len(codeplug.roaming_zones),
+        "max_roaming_zones": getattr(model, "max_roaming_zones", None),
+        "roaming_zone_channel_max": len(largest_roaming_zone.channel_indexes) if largest_roaming_zone else 0,
+        "roaming_zone_channel_max_name": largest_roaming_zone.name if largest_roaming_zone else "",
+        "max_roaming_channels_per_zone": getattr(model, "max_roaming_channels_per_zone", None),
+        "scan_lists": len(scan_list_sizes),
+        "scan_list_channel_max": max(scan_list_sizes) if scan_list_sizes else 0,
+        "max_scan_list_channels": getattr(model, "max_scan_list_channels", None),
+    }
+
+
+class CodeplugChannelsWorker(_LowPriorityThread):
     """Runs cpgen.build_codeplug_channels() on a background thread for one already-resolved
     (cpgen_config, model, codeplug) triple (live BrandMeister/RepeaterBook/repeatermap.de/geocoding calls,
     same as a real generation run), then emits the resulting channels as (channel name,
     lat, lon) tuples - shared by the codeplug editor's own live "what would actually
     generate" preview and the generated-codeplug viewer's map tab, so both agree exactly
     with what cpgen.main() itself would produce rather than a second, possibly-diverging
-    implementation."""
+    implementation. Also resolves contacts/talkgroups (cpgen.py's own
+    _resolve_contacts()/_resolve_talkgroups()/_collect_geo_zone_static_talkgroups() -
+    otherwise only done by cpgen.main() itself, never by build_codeplug_channels() alone)
+    and emits a stats summary (_codeplug_stats()) for MainWindow's top status bar - the same
+    single live computation run powers the map, the channel filter and the status bar at
+    once, rather than three separate (and separately expensive) live fetches."""
 
     # (all channels [(name, lat, lon)], geo-zone shapes, names of channels that belong to
     # a geo-zone specifically - see codeplug.GEO_ZONE_NAME_MARKER - as opposed to a
-    # country/prefix or hotspot zone; powers the "Nur in Geo-Zonen" channel filter)
-    finished_build = Signal(list, list, list)
+    # country/prefix or hotspot zone; powers the "Nur in Geo-Zonen" channel filter, names of
+    # channels with no known coordinates at all - never plottable, shown instead in the
+    # map's own "Ohne Geoposition" corner box regardless of the channel filter, a
+    # _codeplug_stats() dict for the top status bar, a {raw geo_zones entry name ->
+    # channel count} dict for this specific codeplug's own device - powers the per-codeplug
+    # zones override's own "Kanäle" column, see GeoZonesEditor.configure_channel_counts() -
+    # and every fetched repeater [(callsign, lat, lon)] that did NOT end up as a channel in
+    # this codeplug at all (wrong band/mode/network, or dropped for device capacity) - drawn
+    # as unlabeled gray dots for context, see _build_map_html()'s own background_repeaters -
+    # and finally codeplug.geo_zone_channels itself ({geo-zone piece name -> its own channel
+    # names}), powering CodeplugChannelsMapPanel's own per-zone multi-select: which channels
+    # count as "in geo-zones" depends on which zones are actually selected there)
+    finished_build = Signal(list, list, list, list, dict, dict, list, dict)
     failed = Signal(str)
 
     def __init__(self, cpgen_config, model, codeplug, label: str, parent=None):
@@ -2768,17 +3871,21 @@ class CodeplugChannelsWorker(QThread):
 
     def run(self) -> None:
         try:
+            import brandmeister
             import codeplug as codeplug_module
             import cpgen as cpgen_module
             import geoapi_world
+            import radioid
 
             geoapi_world_client = geoapi_world.GeoApiWorld(self.cpgen_config.geoapi_world_config())
             ov_channels = cpgen_module._load_ov_channels(geoapi_world_client, "ovfrequenzen")
+            all_repeaters: list = []
             total_repeaters = cpgen_module.build_codeplug_channels(
                 self.codeplug, self.model, self.cpgen_config.repeaterbook_config(),
                 self.cpgen_config.brandmeister_config(), self.cpgen_config.repeatermap_config(),
                 self.cpgen_config.manual_channels_config(),
                 geoapi_world_client, ov_channels, self.label,
+                collect_all_repeaters=all_repeaters,
             )
             if total_repeaters is None:
                 self.failed.emit(f"[{self.label}] Kanal-Generierung fehlgeschlagen (siehe Konsole/Terminal-Log).")
@@ -2788,6 +3895,24 @@ class CodeplugChannelsWorker(QThread):
                 for channel in self.codeplug.channels
                 if channel.repeater.latitude is not None and channel.repeater.longitude is not None
             ]
+            used_repeater_ids = {id(channel.repeater) for channel in self.codeplug.channels}
+            seen_unused_ids: set[int] = set()
+            unused_repeaters = []
+            for repeater in all_repeaters:
+                if (
+                    id(repeater) in used_repeater_ids
+                    or id(repeater) in seen_unused_ids
+                    or repeater.latitude is None
+                    or repeater.longitude is None
+                ):
+                    continue
+                seen_unused_ids.add(id(repeater))
+                unused_repeaters.append((repeater.callsign, repeater.latitude, repeater.longitude))
+            missing_geo_names = sorted(
+                channel.name
+                for channel in self.codeplug.channels
+                if channel.repeater.latitude is None or channel.repeater.longitude is None
+            )
             geo_zone_channel_names = [
                 channel.name
                 for zone in self.codeplug.zones
@@ -2801,7 +3926,60 @@ class CodeplugChannelsWorker(QThread):
             # config.CpgenConfig.codeplugs() before this worker ever ran), ready to draw
             # straight onto the map without geocoding a second time.
             zones = _geo_zones_to_map_payload(self.codeplug.zone_filters.get("geo_zones") or [])
-            self.finished_build.emit(result, zones, geo_zone_channel_names)
+            zones = _apply_geo_zone_adjustments_to_payload(zones, self.codeplug.geo_zone_adjustments)
+            for zone in zones:
+                zone["is_scan_list"] = self.codeplug.geo_zone_scan_lists.get(zone["name"], False)
+
+            # Same resolution sequence cpgen.main()'s own per-codeplug loop runs, just for
+            # this one codeplug and without writing any files - needed for _codeplug_stats()'s
+            # own contact/talkgroup count, which build_codeplug_channels() alone never
+            # populates (see its own docstring).
+            radioid_client = radioid.Radioid(self.cpgen_config.radioid_config())
+            self.codeplug.available_dmr_ids = radioid_client.get_dmr_ids(self.codeplug.callsign)
+            self.codeplug.resolved_contacts = cpgen_module._resolve_contacts(
+                self.codeplug.contacts, radioid_client, self.label
+            )
+            brandmeister_client = brandmeister.Brandmeister(self.cpgen_config.brandmeister_config())
+            talkgroup_catalog = brandmeister_client.get_talkgroups()
+            static_talkgroups = cpgen_module._collect_geo_zone_static_talkgroups(
+                self.codeplug.zones, brandmeister_client, self.label
+            )
+            pinned_talkgroups = list(self.codeplug.talkgroups) + [8, 9] + sorted(static_talkgroups)
+            max_contacts = getattr(self.model, "max_contacts", None)
+            max_talkgroups = (
+                None if max_contacts is None else max(0, max_contacts - len(self.codeplug.resolved_contacts))
+            )
+            self.codeplug.resolved_talkgroups = cpgen_module._resolve_talkgroups(
+                pinned_talkgroups, talkgroup_catalog, self.label, max_talkgroups
+            )
+            stats = _codeplug_stats(self.codeplug, self.model)
+
+            # {raw geo_zones entry name -> channel count actually generated for it, for
+            # THIS codeplug's own device} - matched by re-deriving the exact sanitized zone
+            # name generate_zones() itself would have built for that entry (see
+            # codeplug._build_geo_zones()) rather than string-prefix-stripping
+            # codeplug.zones' own names back, which sanitize_channel_name()'s own character-
+            # filtering/length-truncation could make lossy. Includes SCAN_LIST_NAME_MARKER
+            # when self.codeplug.geo_zone_scan_lists says this entry became a scan list -
+            # otherwise the lookup would silently miss it (its real zone.name starts with
+            # "$+", not just "+") and report 0 channels for an entry that's actually there.
+            geo_zone_counts: dict[str, int] = {}
+            zones_by_name = {zone.name: zone for zone in self.codeplug.zones}
+            for raw_entry in self.codeplug.zone_filters.get("geo_zones") or []:
+                raw_name = str(raw_entry.get("name", ""))
+                marker = (
+                    SCAN_LIST_NAME_MARKER if self.codeplug.geo_zone_scan_lists.get(raw_name) else ""
+                ) + GEO_ZONE_NAME_MARKER
+                expected_name = sanitize_channel_name(
+                    marker + raw_name, self.model.channel_name_allowed_chars, self.model.channel_name_max_length,
+                )
+                matched_zone = zones_by_name.get(expected_name)
+                geo_zone_counts[raw_name] = len(matched_zone.channels) if matched_zone is not None else 0
+
+            self.finished_build.emit(
+                result, zones, geo_zone_channel_names, missing_geo_names, stats, geo_zone_counts, unused_repeaters,
+                self.codeplug.geo_zone_channels,
+            )
         except Exception as exc:  # noqa: BLE001 - surfaced to the user, not swallowed
             self.failed.emit(str(exc))
 
@@ -2826,21 +4004,78 @@ class CodeplugChannelsMapPanel(QWidget):
     fetch) and zooms to them, before any channel has been computed; the channel filter
     combo starts on "Keine" until the (slower, explicit) "Kanäle berechnen" build runs."""
 
+    # Shared vocabulary for both "Kanäle anzeigen" (which markers are drawn at all) and
+    # "Kanalnamen anzeigen" (which of the drawn ones also get a text label) - four
+    # increasingly inclusive tiers: nothing, just geo-zone members, every codeplug channel,
+    # or literally everything this codeplug's countries/hotspots could have produced,
+    # including repeaters that didn't make it in at all (drawn gray - see
+    # _visible_channels()/_render_map()). The two selectors are independent - e.g. showing
+    # "Alle" while only labeling "Nur in Geo-Zonen" declutters without hiding anything.
     CHANNEL_FILTER_NONE = "Keine"
     CHANNEL_FILTER_GEO_ZONES = "Nur in Geo-Zonen"
+    CHANNEL_FILTER_CODEPLUG = "Nur die im Codeplug"
     CHANNEL_FILTER_ALL = "Alle"
+
+    # Emitted at the end of every successful build (own button or "in separatem Fenster"
+    # popup) - lets an external listener (CodeplugViewerDialog's own "Kanäle" tab) know
+    # full_channels() has fresh data, without needing its own duplicate live computation.
+    built = Signal()
+    # Emitted the moment a config change relevant to this codeplug's own stats is detected
+    # (see _check_staleness()) - before the background recompute it also starts even has a
+    # chance to finish. CodeplugsEditor/MainWindow forward it to CodeplugStatusBar.mark_stale()
+    # so the top status bar's own row marks itself outdated immediately, not just once the
+    # fresh numbers are actually ready.
+    stats_invalidated = Signal()
+    # Emitted at the end of _on_failed() - lets CodeplugsEditor's own initial-build queue
+    # (see its own docstring) know this codeplug's turn is over (successfully or not) and
+    # move on to the next queued one, the same way `built` already does for a success.
+    failed = Signal(str)
 
     def __init__(self, show_open_window_button: bool = True, parent=None):
         super().__init__(parent)
         self._config_provider = None
         self._match_provider = None
+        self._stats_callback = None
         self._channels: list[tuple[str, float, float]] = []
         self._geo_zone_channel_names: set[str] = set()
+        self._missing_geo_names: list[str] = []
         self._zones: list[dict[str, Any]] = []
+        # The exact GeneratedChannel objects (full Repeater detail - frequency, city,
+        # country, color code, coordinates, ...) from the codeplug the most recent build
+        # actually produced - see full_channels()/built. Unlike self._channels (already
+        # reduced to bare (name, lat, lon) tuples for the map), this keeps everything, for
+        # CodeplugViewerDialog's own "Kanäle" tab.
+        self._full_channels: list = []
+        # {raw geo_zones entry name -> channel count} for this codeplug's own device - see
+        # geo_zone_counts()/_on_built()'s own docstring.
+        self._geo_zone_counts: dict[str, int] = {}
+        # [(callsign, lat, lon), ...] fetched repeaters that did NOT end up as a channel in
+        # this codeplug - only drawn (as gray dots) when the "Kanäle anzeigen" filter is
+        # CHANNEL_FILTER_ALL - see _on_built()/_visible_channels()/_render_map().
+        self._unused_repeaters: list[tuple[str, float, float]] = []
+        # {geo-zone piece name -> its own channel names} (codeplug.geo_zone_channels, see
+        # its own docstring) - which channels count as "in geo-zones" for CHANNEL_FILTER_
+        # GEO_ZONES depends on which zones are actually selected in self.zone_select_list,
+        # not just "any geo-zone at all" any more - see _channels_for_tier().
+        self._geo_zone_channel_map: dict[str, list[str]] = {}
         self._worker: CodeplugChannelsWorker | None = None
         self._shapes_worker: GeoZoneShapesWorker | None = None
         self._window: QDialog | None = None
         self._shapes_resolved_once = False
+        # The _snapshot() recorded when the most recent (or still in-flight) build/attempt
+        # started - None until the very first one. Compared against the CURRENT resolved
+        # config on every _staleness_timer tick (see _check_staleness()) to detect a
+        # relevant change without wiring a `changed` signal from every field in the form.
+        self._last_snapshot: tuple | None = None
+        # Bumped by every _start_worker() call - a finished/failed worker's own result is
+        # only applied if it's still tagged with the CURRENT generation by the time it
+        # reports back (see _on_built_if_current()/_on_failed_if_current()); an older,
+        # superseded one is simply left running and its eventual result discarded.
+        self._generation = 0
+        self._staleness_timer = QTimer(self)
+        self._staleness_timer.setInterval(2000)
+        self._staleness_timer.timeout.connect(self._check_staleness)
+        self._staleness_timer.start()
 
         top = QHBoxLayout()
         top.addWidget(QLabel("Karte:"))
@@ -2859,20 +4094,39 @@ class CodeplugChannelsMapPanel(QWidget):
         top.addWidget(QLabel("Kanäle anzeigen:"))
         self.channel_filter_combo = NoWheelComboBox()
         self.channel_filter_combo.addItems(
-            [self.CHANNEL_FILTER_NONE, self.CHANNEL_FILTER_GEO_ZONES, self.CHANNEL_FILTER_ALL]
+            [
+                self.CHANNEL_FILTER_NONE, self.CHANNEL_FILTER_GEO_ZONES,
+                self.CHANNEL_FILTER_CODEPLUG, self.CHANNEL_FILTER_ALL,
+            ]
         )
         self.channel_filter_combo.setToolTip(
             "\"Keine\": nur die Geo-Zonen-Umrisse. \"Nur in Geo-Zonen\": zusätzlich die "
-            "Kanäle, deren Relais tatsächlich in einer Geo-Zone landen. \"Alle\": jeder "
-            "generierte Kanal, auch weit außerhalb jeder Geo-Zone (z.B. andere Länder) - "
-            "verändert nur die Anzeige, kein erneutes Berechnen nötig."
+            "Kanäle, deren Relais tatsächlich in einer Geo-Zone landen. \"Nur die im "
+            "Codeplug\": jeder generierte Kanal, auch weit außerhalb jeder Geo-Zone (z.B. "
+            "andere Länder). \"Alle\": zusätzlich jedes gefundene Relais, das NICHT im "
+            "Codeplug gelandet ist (falscher Modus/Band/Netzwerk, oder wegen "
+            "Geräte-Kapazität verworfen), als graue Punkte zur Orientierung - verändert nur "
+            "die Anzeige, kein erneutes Berechnen nötig."
         )
         self.channel_filter_combo.currentTextChanged.connect(self._render_map)
         top.addWidget(self.channel_filter_combo)
-        self.show_labels_check = QCheckBox("Kanalnamen anzeigen")
-        self.show_labels_check.setChecked(True)
-        self.show_labels_check.toggled.connect(self._render_map)
-        top.addWidget(self.show_labels_check)
+        top.addWidget(QLabel("Kanalnamen anzeigen:"))
+        self.show_labels_combo = NoWheelComboBox()
+        self.show_labels_combo.addItems(
+            [
+                self.CHANNEL_FILTER_NONE, self.CHANNEL_FILTER_GEO_ZONES,
+                self.CHANNEL_FILTER_CODEPLUG, self.CHANNEL_FILTER_ALL,
+            ]
+        )
+        self.show_labels_combo.setCurrentText(self.CHANNEL_FILTER_ALL)
+        self.show_labels_combo.setToolTip(
+            "Welche der gerade angezeigten Kanäle zusätzlich mit ihrem Namen beschriftet "
+            "werden - unabhängig von \"Kanäle anzeigen\" links daneben, z.B. um bei \"Alle\" "
+            "angezeigten Kanälen nur die in Geo-Zonen auch zu beschriften. Graue "
+            "(nicht-Codeplug-)Relais werden nie beschriftet."
+        )
+        self.show_labels_combo.currentTextChanged.connect(self._render_map)
+        top.addWidget(self.show_labels_combo)
         if show_open_window_button:
             open_window_btn = QPushButton("🗺️ In separatem Fenster öffnen")
             open_window_btn.setToolTip(
@@ -2883,27 +4137,61 @@ class CodeplugChannelsMapPanel(QWidget):
             top.addWidget(open_window_btn)
         top.addStretch(1)
 
+        # Left of the map: one checkable entry per geo-zone actually drawn (see
+        # _refresh_zone_select_list(), populated from self._zones - so this also lists a
+        # split zone's own individual pieces, e.g. "ROUTE 1"/"ROUTE 2", not just the
+        # original entry) - unchecking one hides its shape on the map and (when "Kanäle
+        # anzeigen" is "Nur in Geo-Zonen") its own channels too, see _render_map()/
+        # _channels_for_tier(). Starts empty; only ever populated once a build/shapes fetch
+        # has actually produced some zones.
+        zone_select_box = QWidget()
+        zone_select_layout = QVBoxLayout(zone_select_box)
+        zone_select_layout.setContentsMargins(0, 0, 0, 0)
+        zone_select_layout.addWidget(QLabel("Geo-Zonen:"))
+        self.zone_select_list = QListWidget()
+        self.zone_select_list.itemChanged.connect(self._render_map)
+        zone_select_layout.addWidget(self.zone_select_list)
+        zone_select_buttons = QHBoxLayout()
+        zone_select_all_btn = QPushButton("Alle an")
+        zone_select_all_btn.clicked.connect(lambda: self._set_all_zones_selected(True))
+        zone_select_none_btn = QPushButton("Alle aus")
+        zone_select_none_btn.clicked.connect(lambda: self._set_all_zones_selected(False))
+        zone_select_buttons.addWidget(zone_select_all_btn)
+        zone_select_buttons.addWidget(zone_select_none_btn)
+        zone_select_layout.addLayout(zone_select_buttons)
+        zone_select_box.setMaximumWidth(220)
+
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addLayout(top)
+        splitter = QSplitter(Qt.Horizontal)
+        splitter.addWidget(zone_select_box)
         if QWebEngineView is not None:
             self.map_view = QWebEngineView()
             self.map_view.setMinimumHeight(350)
-            layout.addWidget(self.map_view)
+            splitter.addWidget(self.map_view)
         else:
             self.map_view = None
-            layout.addWidget(_wrapped_label(
+            splitter.addWidget(_wrapped_label(
                 "Kartenvorschau nicht verfügbar - PySide6-Addons (QtWebEngineWidgets) ist "
                 "nicht installiert."
             ))
+        splitter.setStretchFactor(0, 0)
+        splitter.setStretchFactor(1, 1)
+        layout.addWidget(splitter)
 
-    def configure(self, config_provider, match_provider) -> None:
+    def configure(self, config_provider, match_provider, stats_callback=None) -> None:
         """`config_provider` returns the full config dict to resolve against; `match_provider`
         returns the int index or "<callsign>-<device_id>" name to look up within it (see
         _resolve_codeplug_for_map()) - both callables rather than fixed values, since a tab's
-        own index can shift as codeplugs are added/removed and must be re-read on every click."""
+        own index can shift as codeplugs are added/removed and must be re-read on every click.
+        `stats_callback` (optional), if given, is called with the _codeplug_stats() dict every
+        time a build actually completes - lets a build here (whether from this panel's own
+        "Kanäle berechnen" button or the "in separatem Fenster" popup's) also feed
+        MainWindow's own top status bar, without this panel needing to know that bar exists."""
         self._config_provider = config_provider
         self._match_provider = match_provider
+        self._stats_callback = stats_callback
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
@@ -2928,6 +4216,7 @@ class CodeplugChannelsMapPanel(QWidget):
     def _on_shapes_built(self, zones: list) -> None:
         if not self._zones:  # a full _build() may already have produced richer data by now - don't clobber it
             self._zones = zones
+            self._refresh_zone_select_list()
             self._render_map()
 
     def _build(self) -> None:
@@ -2940,36 +4229,192 @@ class CodeplugChannelsMapPanel(QWidget):
         except ValueError as exc:
             QMessageBox.warning(self, "Kanäle können nicht berechnet werden", str(exc))
             return
+        self._start_worker(cpgen_config, model, codeplug, label)
+
+    @staticmethod
+    def _snapshot(model, codeplug) -> tuple:
+        """Everything that affects _codeplug_stats()'s own output (and so this panel's own
+        channels/zones/geo_zone_counts too), from the fully-resolved (global-or-override
+        merged) config - used by _check_staleness() to detect "the effective config for
+        this codeplug changed since the last build/in-flight build" without wiring a
+        `changed` signal from every one of the dozens of fields across this codeplug's own
+        tab and every global tab it could be inheriting from; comparing the already-
+        resolved result _resolve_codeplug_for_map() itself produces is exactly as accurate
+        and far simpler. `model` is a frozen dataclass (comparable/hashable by value, safe
+        to reference directly); the rest are deep-copied - NOT just referenced - because
+        `codeplug` is the very same object CodeplugChannelsWorker.run() then hands to
+        cpgen.build_codeplug_channels(), which mutates codeplug.zone_filters["geo_zones"]
+        in place (place-name strings -> resolved [lat, lon] pairs) once that worker actually
+        starts running; a plain reference here would silently "change" out from under this
+        snapshot as soon as its own worker reached that point - reproduced as every open
+        codeplug tab falsely marking itself stale roughly one build-cycle after its own
+        first build started, with no actual config edit involved at all."""
+        return (
+            model, codeplug.manufacturer, codeplug.callsign, codeplug.device_id,
+            copy.deepcopy(codeplug.zone_filters), copy.deepcopy(codeplug.contacts),
+            copy.deepcopy(codeplug.talkgroups), copy.deepcopy(codeplug.aprs_network_talkgroups),
+            copy.deepcopy(codeplug.aprs_repeater_talkgroups), codeplug.default_talkgroup,
+        )
+
+    def _start_worker(self, cpgen_config, model, codeplug, label: str) -> None:
+        """Starts a fresh CodeplugChannelsWorker, tagged with the generation it belongs to
+        (see the class docstring's own note on _generation/_on_built_if_current() - NOT a
+        QThread.terminate() of whatever was already running: killing a thread genuinely
+        mid-network-I/O turned out to corrupt process-wide state shared with completely
+        unrelated background threads, reproduced as a real, hard-to-diagnose segfault while
+        testing this exact "cancel and restart" behavior - so an older, now-superseded
+        worker is simply left to finish harmlessly in the background instead, its eventual
+        result silently discarded)."""
+        self._last_snapshot = self._snapshot(model, codeplug)
+        self._generation += 1
+        generation = self._generation
         self.build_btn.setEnabled(False)
         self.build_btn.setText("Berechne…")
         self._worker = CodeplugChannelsWorker(cpgen_config, model, codeplug, label, self)
-        self._worker.finished_build.connect(self._on_built)
-        self._worker.failed.connect(self._on_failed)
+        self._worker.finished_build.connect(
+            lambda *args, gen=generation: self._on_built_if_current(gen, *args)
+        )
+        self._worker.failed.connect(lambda message, gen=generation: self._on_failed_if_current(gen, message))
         self._worker.start()
 
-    def _on_built(self, channels: list, zones: list, geo_zone_channel_names: list) -> None:
+    def _on_built_if_current(self, generation: int, *args) -> None:
+        """Applies a finished build's own result only if `generation` is still the current
+        one - i.e. no newer change superseded it while it was running (see
+        _start_worker()'s own docstring) - otherwise silently discards it; an outdated
+        result overwriting a newer one moments after it was itself already shown would be
+        strictly worse than just staying stale a little longer until the CURRENT build
+        finishes."""
+        if generation == self._generation:
+            self._on_built(*args)
+
+    def _on_failed_if_current(self, generation: int, message: str) -> None:
+        if generation == self._generation:
+            self._on_failed(message)
+
+    def _check_staleness(self) -> None:
+        """Polled every 2s by self._staleness_timer rather than reacting to a `changed`
+        signal from each individual field (see _snapshot()'s own docstring for why). Only
+        acts once a baseline snapshot exists at all (_last_snapshot is set by every path
+        that ever starts a build - _start_worker()) - trigger_auto_build() (called once
+        from CodeplugsEditor._add_tab()) owns the very first computation; this only reacts
+        to changes AFTER that baseline exists, so it never races the initial build."""
+        if self._config_provider is None or self._match_provider is None or self._last_snapshot is None:
+            return
+        try:
+            cpgen_config, model, codeplug, label = _resolve_codeplug_for_map(
+                self._config_provider(), self._match_provider()
+            )
+        except ValueError:
+            return
+        snapshot = self._snapshot(model, codeplug)
+        if snapshot == self._last_snapshot:
+            return
+        self.stats_invalidated.emit()
+        self._start_worker(cpgen_config, model, codeplug, label)
+
+    def _on_built(
+        self, channels: list, zones: list, geo_zone_channel_names: list, missing_geo_names: list, stats: dict,
+        geo_zone_counts: dict, unused_repeaters: list, geo_zone_channel_map: dict,
+    ) -> None:
         self._channels = channels
         self._geo_zone_channel_names = set(geo_zone_channel_names)
+        self._missing_geo_names = missing_geo_names
         self._zones = zones
+        self._geo_zone_counts = geo_zone_counts
+        self._unused_repeaters = unused_repeaters
+        self._geo_zone_channel_map = geo_zone_channel_map
+        self._refresh_zone_select_list()
         self.build_btn.setEnabled(True)
         self.build_btn.setText(f"🛰️ Kanäle berechnen ({len(channels)} gefunden)")
         if self.channel_filter_combo.currentText() == self.CHANNEL_FILTER_NONE:
             self.channel_filter_combo.setCurrentText(self.CHANNEL_FILTER_GEO_ZONES)
         else:
             self._render_map()
+        self._full_channels = list(self._worker.codeplug.channels) if self._worker is not None else []
+        if self._stats_callback is not None:
+            self._stats_callback(stats)
+        self.built.emit()
+
+    def full_channels(self) -> list:
+        """The exact GeneratedChannel objects from the most recent successful build - see
+        the class docstring/self._full_channels. Empty until "🛰️ Kanäle berechnen" has
+        actually run at least once."""
+        return self._full_channels
+
+    def geo_zone_counts(self) -> dict[str, int]:
+        """{raw geo_zones entry name -> channel count} for this codeplug's own device, from
+        the most recent successful build - see CodeplugChannelsWorker.run()'s own docstring.
+        Empty until "🛰️ Kanäle berechnen" has actually run at least once. Powers the per-
+        codeplug zones override's own GeoZonesEditor "Kanäle" column (wired in
+        CodeplugWidget.__init__ via configure_channel_counts()/the `built` signal)."""
+        return self._geo_zone_counts
 
     def _on_failed(self, message: str) -> None:
         self.build_btn.setEnabled(True)
         self.build_btn.setText("🛰️ Kanäle berechnen")
         QMessageBox.warning(self, "Fehler bei der Kanal-Berechnung", message)
+        self.failed.emit(message)
+
+    def _channels_for_tier(self, tier: str) -> list[tuple[str, float, float]]:
+        """Every codeplug channel belonging to filter tier `tier` (see the CHANNEL_FILTER_*
+        class docstring) - shared by _visible_channels() (channel_filter_combo) and
+        _render_map() (show_labels_combo, to compute which of the visible channels also get
+        labeled). CHANNEL_FILTER_ALL and CHANNEL_FILTER_CODEPLUG are the same set here
+        (every codeplug channel) - CHANNEL_FILTER_ALL's own extra, non-codeplug repeaters
+        are drawn separately, as gray dots, only by _render_map() itself; this method only
+        ever returns real codeplug channels. CHANNEL_FILTER_GEO_ZONES follows the per-zone
+        multi-select (self.zone_select_list/_selected_zone_names()) - a channel only counts
+        as "in geo-zones" here if it belongs to one of the currently-SELECTED zones, not
+        just any geo-zone at all."""
+        if tier in (self.CHANNEL_FILTER_ALL, self.CHANNEL_FILTER_CODEPLUG):
+            return self._channels
+        if tier == self.CHANNEL_FILTER_GEO_ZONES:
+            selected_names = self._selected_zone_names()
+            allowed = {
+                channel_name
+                for zone_name in selected_names
+                for channel_name in self._geo_zone_channel_map.get(zone_name, [])
+            }
+            return [channel for channel in self._channels if channel[0] in allowed]
+        return []
 
     def _visible_channels(self) -> list[tuple[str, float, float]]:
-        selection = self.channel_filter_combo.currentText()
-        if selection == self.CHANNEL_FILTER_ALL:
-            return self._channels
-        if selection == self.CHANNEL_FILTER_GEO_ZONES:
-            return [channel for channel in self._channels if channel[0] in self._geo_zone_channel_names]
-        return []
+        return self._channels_for_tier(self.channel_filter_combo.currentText())
+
+    def _selected_zone_names(self) -> set[str]:
+        return {
+            self.zone_select_list.item(i).text()
+            for i in range(self.zone_select_list.count())
+            if self.zone_select_list.item(i).checkState() == Qt.Checked
+        }
+
+    def _set_all_zones_selected(self, selected: bool) -> None:
+        self.zone_select_list.blockSignals(True)
+        for i in range(self.zone_select_list.count()):
+            self.zone_select_list.item(i).setCheckState(Qt.Checked if selected else Qt.Unchecked)
+        self.zone_select_list.blockSignals(False)
+        self._render_map()
+
+    def _refresh_zone_select_list(self) -> None:
+        """Repopulates self.zone_select_list from self._zones' own names - called whenever
+        the zone SET itself might have changed (a fresh build or shapes-only fetch, see
+        _on_built()/_on_shapes_built()). Preserves each still-present zone's own checked
+        state (a newly-appeared one defaults to checked) rather than resetting the user's
+        selection on every rebuild - including the frequent background ones a 2s staleness
+        poll can trigger with nothing the user actually cares about having changed."""
+        previously_checked = {
+            self.zone_select_list.item(i).text(): self.zone_select_list.item(i).checkState() == Qt.Checked
+            for i in range(self.zone_select_list.count())
+        }
+        self.zone_select_list.blockSignals(True)
+        self.zone_select_list.clear()
+        for zone in self._zones:
+            name = str(zone.get("name", ""))
+            item = QListWidgetItem(name)
+            item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+            item.setCheckState(Qt.Checked if previously_checked.get(name, True) else Qt.Unchecked)
+            self.zone_select_list.addItem(item)
+        self.zone_select_list.blockSignals(False)
 
     def known_callsigns(self) -> list[str]:
         """Every repeater callsign among the last-computed full channel list (the callsign
@@ -2998,37 +4443,79 @@ class CodeplugChannelsMapPanel(QWidget):
             )
         except ValueError:
             return []
+        self._last_snapshot = self._snapshot(model, codeplug)
+        self._generation += 1
+        generation = self._generation
         self.build_btn.setEnabled(False)
         self.build_btn.setText("Berechne…")
         worker = CodeplugChannelsWorker(cpgen_config, model, codeplug, label, self)
         self._worker = worker
         loop = QEventLoop()
-        worker.finished_build.connect(self._on_built)
-        worker.failed.connect(self._on_failed)
+        worker.finished_build.connect(lambda *args, gen=generation: self._on_built_if_current(gen, *args))
+        worker.failed.connect(lambda message, gen=generation: self._on_failed_if_current(gen, message))
         worker.finished_build.connect(lambda *_args: loop.quit())
         worker.failed.connect(lambda *_args: loop.quit())
         worker.start()
         loop.exec()
         return self.known_callsigns()
 
+    def trigger_auto_build(self) -> None:
+        """Non-blocking equivalent of ensure_built() - starts the same live computation as
+        "Kanäle berechnen" if it hasn't run yet and isn't already running, but returns
+        immediately (no nested QEventLoop) and stays silent (no warning popup) if the
+        codeplug isn't resolvable yet (e.g. a brand-new, still-empty tab), unlike _build()'s
+        own manual-click warning. Called from CodeplugsEditor._add_tab() so the top status
+        bar's own numbers (see CodeplugStatusBar) fill in on their own after a config is
+        loaded or a codeplug tab is added, without requiring a manual click first - this is
+        also what gives _check_staleness() its very first baseline snapshot to compare
+        later changes against."""
+        if self._channels or (self._worker is not None and self._worker.isRunning()):
+            return
+        if self._config_provider is None or self._match_provider is None:
+            return
+        try:
+            cpgen_config, model, codeplug, label = _resolve_codeplug_for_map(
+                self._config_provider(), self._match_provider()
+            )
+        except ValueError:
+            return
+        self._start_worker(cpgen_config, model, codeplug, label)
+
     def _render_map(self) -> None:
         if self.map_view is None:
             return
-        html = _build_map_html(
-            self._zones, self.provider_combo.currentText(), self._visible_channels(),
-            self.show_labels_check.isChecked(), fit_to_zones_only=True,
+        selected_zone_names = self._selected_zone_names()
+        visible_zones = [zone for zone in self._zones if str(zone.get("name", "")) in selected_zone_names]
+        channel_tier = self.channel_filter_combo.currentText()
+        labeled_names = {name for name, _lat, _lon in self._channels_for_tier(self.show_labels_combo.currentText())}
+        background_repeaters = self._unused_repeaters if channel_tier == self.CHANNEL_FILTER_ALL else []
+        page_html = _build_map_html(
+            visible_zones, self.provider_combo.currentText(), self._visible_channels(),
+            fit_to_zones_only=True, missing_geo_names=self._missing_geo_names,
+            labeled_repeater_names=labeled_names, background_repeaters=background_repeaters,
         )
-        self.map_view.setHtml(html, baseUrl=QUrl("https://cpgen.local/"))
+        self.map_view.setHtml(page_html, baseUrl=QUrl("https://cpgen.local/"))
 
-    def seed(self, channels: list[tuple[str, float, float]], geo_zone_channel_names: set[str], zones: list[dict[str, Any]], channel_filter: str) -> None:
+    def seed(
+        self, channels: list[tuple[str, float, float]], geo_zone_channel_names: set[str],
+        zones: list[dict[str, Any]], channel_filter: str, missing_geo_names: list[str] | None = None,
+        unused_repeaters: list[tuple[str, float, float]] | None = None, label_filter: str | None = None,
+        geo_zone_channel_map: dict[str, list[str]] | None = None,
+    ) -> None:
         """Pre-fill already-computed data (from another panel's own last successful build)
         and draw it immediately, without a redundant live re-fetch - used when opening the
         "in separatem Fenster" popup right after this panel already has fresh results."""
         self._channels = channels
         self._geo_zone_channel_names = geo_zone_channel_names
+        self._missing_geo_names = missing_geo_names or []
         self._zones = zones
+        self._unused_repeaters = unused_repeaters or []
+        self._geo_zone_channel_map = geo_zone_channel_map or {}
+        self._refresh_zone_select_list()
         self._shapes_resolved_once = True  # seeded already - showEvent()'s own fetch would be redundant
         self.channel_filter_combo.setCurrentText(channel_filter)
+        if label_filter is not None:
+            self.show_labels_combo.setCurrentText(label_filter)
         self.build_btn.setText(f"🛰️ Kanäle berechnen ({len(channels)} gefunden)")
         self._render_map()
 
@@ -3043,7 +4530,12 @@ class CodeplugChannelsMapPanel(QWidget):
             panel = CodeplugChannelsMapPanel(show_open_window_button=False)
             panel.configure(self._config_provider, self._match_provider)
             if self._channels or self._zones:
-                panel.seed(self._channels, self._geo_zone_channel_names, self._zones, self.channel_filter_combo.currentText())
+                panel.seed(
+                    self._channels, self._geo_zone_channel_names, self._zones,
+                    self.channel_filter_combo.currentText(), self._missing_geo_names,
+                    self._unused_repeaters, self.show_labels_combo.currentText(),
+                    self._geo_zone_channel_map,
+                )
             layout = QVBoxLayout(self._window)
             layout.addWidget(panel)
         self._window.show()
@@ -3154,13 +4646,18 @@ class CodeplugWidget(QScrollArea):
         body = QWidget()
         self.setWidget(body)
 
+        # default_contact_name/default_contact_call_type/latitude/longitude (AnyTone-only,
+        # YAML-only - no GUI field for any of them) preserved verbatim by set_values() and
+        # re-included by values(), so a save never silently drops one already set on this
+        # entry - see set_values()'s own migration comment.
+        self._orphaned_anytone_fields: dict[str, Any] = {}
+
         # Read by _refresh_models() (also called from set_expert_mode() itself) - must
         # exist before _refresh_models() first runs at the end of __init__.
         self._expert_mode = True
 
         self.callsign_edit = QLineEdit()
         self.device_id_edit = QLineEdit()
-        self.output_edit = QLineEdit()
         self.manufacturer_combo = NoWheelComboBox()
         self.manufacturer_combo.addItems(MANUFACTURERS)
         self.model_combo = NoWheelComboBox()
@@ -3196,13 +4693,15 @@ class CodeplugWidget(QScrollArea):
         self.dmr_id_edit = QLineEdit()
         self.dmr_id_edit.setPlaceholderText("leer = bei RadioID registrierte ID des Rufzeichens automatisch abfragen")
 
-        # Anytone-/OpenGD77-specific backend settings - each behind its own checkbox, same
-        # "unchecked -> inherit the shared default" pattern as zones_override/
-        # contacts_override/talkgroups_override below, instead of the old per-field "blank
-        # text means inherit" convention (which couldn't tell "inherit" apart from "override
-        # to an explicit empty string", and wasn't obviously an override at a glance).
-        self.anytone_override = OverridableSection(
-            "Eigene AnyTone-Einstellungen (statt der globalen)", AnytoneBackendSettingsEditor()
+        # Generic (manufacturer-independent, always shown) and OpenGD77-specific (shown only
+        # for an OpenGD77 codeplug - see _refresh_models()) backend settings - each behind
+        # its own checkbox, same "unchecked -> inherit the shared default" pattern as
+        # zones_override/contacts_override/talkgroups_override below, instead of the old
+        # per-field "blank text means inherit" convention (which couldn't tell "inherit"
+        # apart from "override to an explicit empty string", and wasn't obviously an
+        # override at a glance).
+        self.generic_override = OverridableSection(
+            "Eigene generische Einstellungen (statt der globalen)", GenericSettingsEditor()
         )
         self.opengd77_override = OverridableSection(
             "Eigene OpenGD77-Einstellungen (statt der globalen)", OpenGD77BackendSettingsEditor()
@@ -3213,7 +4712,6 @@ class CodeplugWidget(QScrollArea):
         identity_form.addRow("Geräte-ID:", self.device_id_edit)
         identity_form.addRow("Hersteller:", self.manufacturer_combo)
         identity_form.addRow("Modell:", self.model_combo)
-        identity_form.addRow("Ausgabedatei (optional):", self.output_edit)
         identity_form.addRow("DMR-ID (optional):", self.dmr_id_edit)
         self.aprs_ssid_edit.setToolTip(
             "Gilt nur für analoges APRS (2m, 144.800 MHz). Die SSID für digitales APRS "
@@ -3249,7 +4747,7 @@ class CodeplugWidget(QScrollArea):
         layout = QVBoxLayout(body)
         layout.addLayout(identity_form)
         layout.addWidget(self.aprs_talkgroups_override)
-        layout.addWidget(self.anytone_override)
+        layout.addWidget(self.generic_override)
         layout.addWidget(self.opengd77_override)
         layout.addWidget(QLabel("Default-Talkgroup (ID oder Name, überschreibt global):"))
         layout.addWidget(self.default_talkgroup_edit)
@@ -3262,10 +4760,18 @@ class CodeplugWidget(QScrollArea):
         # to find its resolved zone_filters/manufacturer settings among every other
         # codeplug's) known.
         self.channels_map_panel = CodeplugChannelsMapPanel()
-        channels_map_box = QGroupBox("Karte: tatsächlich generierte Kanäle (mit aktuellen, ggf. ungespeicherten Filtern)")
+        channels_map_box = QGroupBox("Karte: tatsächlich generierte Kanäle")
         channels_map_layout = QVBoxLayout(channels_map_box)
         channels_map_layout.addWidget(self.channels_map_panel)
         layout.addWidget(channels_map_box)
+
+        # The per-codeplug zones override's own geo-zones table shows "Kanäle" counts too
+        # (see GeoZonesEditor's own docstring) - real, device-filtered ones, reusing this
+        # same live computation rather than a second, generic (device-unaware) one like the
+        # global "Zonen (global)" tab's own live-fetch button computes.
+        geo_zones_editor = self.zones_override.inner.geo_zones_editor
+        geo_zones_editor.configure_channel_counts(self.channels_map_panel.geo_zone_counts)
+        self.channels_map_panel.built.connect(geo_zones_editor.refresh_channel_counts)
 
         self._refresh_models(self.manufacturer_combo.currentText())
 
@@ -3276,8 +4782,15 @@ class CodeplugWidget(QScrollArea):
         self.model_combo.addItems(models)
         if current in models:
             self.model_combo.setCurrentText(current)
-        self.anytone_override.setVisible(self._expert_mode and manufacturer == "Anytone")
         self.opengd77_override.setVisible(self._expert_mode and manufacturer == "OpenGD77")
+        # OpenGD77's own APRS is FM-only (AFSK on a plain analog TX frequency, configured via
+        # APRS.csv) - there's no "digital APRS via a DMR destination talkgroup" concept at all,
+        # unlike AnyTone's per-network "Digital APRS" channel (see anytone._aprs_channels()).
+        # Hidden rather than cleared: switching back to Anytone brings a previously-entered
+        # override straight back, same as opengd77_override above.
+        self.aprs_talkgroups_override.setVisible(self._expert_mode and manufacturer != "OpenGD77")
+        # OpenGD77 has no scan-list concept at all - see ZonesEditor.set_scan_lists_supported().
+        self.zones_override.inner.set_scan_lists_supported(manufacturer != "OpenGD77")
 
     def set_expert_mode(self, enabled: bool) -> None:
         """Off: hides every "Eigene ... (statt der globalen)" OverridableSection entirely -
@@ -3287,10 +4800,7 @@ class CodeplugWidget(QScrollArea):
         previously-enabled override stays enabled in the saved config, it's just not shown
         while expert mode is off."""
         self._expert_mode = enabled
-        for section in (
-            self.aprs_talkgroups_override, self.zones_override,
-            self.contacts_override, self.talkgroups_override,
-        ):
+        for section in (self.generic_override, self.zones_override, self.contacts_override, self.talkgroups_override):
             section.setVisible(enabled)
         self._refresh_models(self.manufacturer_combo.currentText())
 
@@ -3319,8 +4829,6 @@ class CodeplugWidget(QScrollArea):
             "manufacturer": self.manufacturer_combo.currentText(),
             "model": self.model_combo.currentText(),
         }
-        if self.output_edit.text().strip():
-            result["output"] = self.output_edit.text().strip()
         if self.dmr_id_edit.text().strip():
             try:
                 result["dmr_id"] = int(self.dmr_id_edit.text().strip())
@@ -3333,18 +4841,19 @@ class CodeplugWidget(QScrollArea):
             result["aprs_symbol_table"] = self.aprs_symbol_table_edit.text().strip()
         if self.aprs_symbol_code_edit.text().strip():
             result["aprs_symbol_code"] = self.aprs_symbol_code_edit.text().strip()
-        if self.aprs_talkgroups_override.enabled():
+        # OpenGD77 has no digital-APRS-via-talkgroup concept at all (see _refresh_models()) -
+        # never written for one, even if a stray override was set before switching manufacturer.
+        if self.manufacturer_combo.currentText() != "OpenGD77" and self.aprs_talkgroups_override.enabled():
             result["aprs_talkgroups"] = self.aprs_talkgroups_override.inner.values()
         # No "countries" key here at all - it lives entirely under "zones:" now (this
         # widget's own zones override, or the global Zonen tab if that's not set), edited in
         # ZonesEditor's "Laender (Positivliste)" section - see cpgen.py's own main().
 
-        if self.manufacturer_combo.currentText() == "Anytone":
-            if self.anytone_override.enabled():
-                result.update(self.anytone_override.inner.values())
-        else:
-            if self.opengd77_override.enabled():
-                result.update(self.opengd77_override.inner.values())
+        if self.generic_override.enabled():
+            result["generic"] = self.generic_override.inner.values()
+        result.update(self._orphaned_anytone_fields)
+        if self.manufacturer_combo.currentText() == "OpenGD77" and self.opengd77_override.enabled():
+            result.update(self.opengd77_override.inner.values())
 
         if self.default_talkgroup_edit.text().strip():
             text = self.default_talkgroup_edit.text().strip()
@@ -3371,7 +4880,6 @@ class CodeplugWidget(QScrollArea):
         model = str(entry.get("model", ""))
         if model:
             self.model_combo.setCurrentText(model)
-        self.output_edit.setText(str(entry.get("output", "")))
         self.dmr_id_edit.setText(str(entry.get("dmr_id", "")) if entry.get("dmr_id") is not None else "")
         ssid = str(entry.get("aprs_ssid", ""))
         ssid_index = self.aprs_ssid_edit.findData(ssid)
@@ -3386,13 +4894,25 @@ class CodeplugWidget(QScrollArea):
             self.aprs_talkgroups_override.set_enabled(True)
             self.aprs_talkgroups_override.inner.set_values(_normalize_aprs_talkgroups(entry.get("aprs_talkgroups")))
 
-        anytone_keys = (
-            "default_contact_name", "default_contact_call_type", "default_contact_id",
-            "aprs_digipeater_path", "aprs_comment", "latitude", "longitude",
-        )
-        if any(key in entry for key in anytone_keys):
-            self.anytone_override.set_enabled(True)
-            self.anytone_override.inner.set_values(entry)
+        # Migration: an old per-codeplug override had these 3 fields flat on the entry
+        # itself (bucketed by config.py's own codeplugs() into backend_overrides regardless -
+        # AnytoneConfig/OpenGD77Config still both declare the same field names, so this
+        # would even still work without migrating, just invisibly to the GUI). A new-style
+        # nested "generic:" sub-key (if present) always wins over any leftover flat ones.
+        generic_entry = entry.get("generic")
+        if generic_entry is None and any(key in entry for key in _GENERIC_FIELD_NAMES):
+            generic_entry = {key: entry[key] for key in _GENERIC_FIELD_NAMES if key in entry}
+        if generic_entry:
+            self.generic_override.set_enabled(True)
+            self.generic_override.inner.set_values(generic_entry)
+        # default_contact_name/default_contact_call_type/latitude/longitude have no GUI
+        # field at all (AnyTone-only, YAML-only) - preserved as-is so a save doesn't
+        # silently drop them if this specific codeplug entry happens to still set one.
+        self._orphaned_anytone_fields = {
+            key: entry[key]
+            for key in ("default_contact_name", "default_contact_call_type", "latitude", "longitude")
+            if key in entry
+        }
         if "include_gps_columns" in entry:
             self.opengd77_override.set_enabled(True)
             self.opengd77_override.inner.set_values(entry)
@@ -3424,15 +4944,53 @@ class CodeplugsEditor(QWidget):
     `full_config_provider` (set by MainWindow after construction, since it needs
     self.collect - not available yet at CodeplugsEditor's own __init__ time) is threaded
     into every tab's own channels_map_panel, so each can resolve its own zone_filters/
-    manufacturer settings against the live, whole (possibly still-unsaved) config."""
+    manufacturer settings against the live, whole (possibly still-unsaved) config.
+
+    `global_section_widgets` (also set by MainWindow after construction, same reason) maps
+    each per-codeplug OverridableSection's own key ("zones"/"contacts"/"talkgroups"/
+    "aprs_talkgroups"/"generic"/"opengd77") to the matching global tab widget instance
+    (e.g. MainWindow.zones_tab) - threaded into every tab's own override sections so their
+    "Globale Einstellungen in diesen codeplug kopieren (überschreibt im Codeplugvorhandene Einstellungen)" button (see OverridableSection.configure()) has
+    something to copy from."""
+
+    # Emitted whenever one tab's own channels_map_panel finishes a build (see
+    # CodeplugChannelsMapPanel.configure()'s stats_callback) - (codeplug name, stats dict,
+    # see _codeplug_stats()) rather than a tab index, since an index can shift under a
+    # background computation still in flight (a tab added/removed/reordered meanwhile) -
+    # MainWindow's own status bar matches back onto whichever codeplug currently has that
+    # name, if any. current_names() is the companion query for "which names exist right now".
+    stats_updated = Signal(str, dict)
+    # Forwards one tab's own channels_map_panel.stats_invalidated (codeplug name, not a tab
+    # index - same reasoning as stats_updated above) - MainWindow's status bar uses this to
+    # mark that codeplug's own row outdated (see CodeplugStatusBar.mark_stale()) as soon as
+    # a relevant change is detected, before the background recompute it also starts even
+    # finishes.
+    stats_invalidated = Signal(str)
+    # Emitted whenever the tab list's own set of names could have changed (added, removed,
+    # or renamed via callsign_edit/device_id_edit) - MainWindow's status bar uses this to
+    # keep its own placeholder list in sync, dropping a since-removed codeplug's entry and
+    # picking up a new one immediately, without waiting for that codeplug's own first build.
+    names_changed = Signal(list)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.full_config_provider = None
+        self.global_section_widgets: dict[str, QWidget] = {}
         self._expert_mode = True
+        # A codeplug's very first stats build is queued rather than started immediately -
+        # see _pump_auto_build_queue()'s own docstring for why (GIL contention between
+        # several concurrent CPU-bound background builds was measurably slowing down the
+        # main/GUI thread right after opening a config with several codeplugs).
+        self._auto_build_queue: list[CodeplugWidget] = []
+        self._auto_build_current: CodeplugWidget | None = None
         self.tabs = QTabWidget()
         self.tabs.setTabsClosable(True)
         self.tabs.tabCloseRequested.connect(self._on_tab_close_requested)
+        # The currently selected codeplug's own tab label in bold - plain QSS rather than a
+        # currentChanged handler toggling fonts by hand, since QTabBar::tab:selected already
+        # tracks the actual selection on its own (tab add/remove/reorder, keyboard
+        # navigation, ...) with no separate state to keep in sync.
+        self.tabs.setStyleSheet("QTabBar::tab:selected { font-weight: bold; }")
 
         add_btn = QPushButton("+ Neuer Codeplug")
         add_btn.clicked.connect(lambda: self._add_tab({}))
@@ -3447,49 +5005,158 @@ class CodeplugsEditor(QWidget):
         device_id = entry.get("device_id") or "?"
         return f"{callsign}-{device_id}"
 
+    def _global_section_values(self, key: str) -> dict[str, Any]:
+        widget = self.global_section_widgets.get(key)
+        return widget.values() if widget is not None else {}
+
     def _add_tab(self, entry: dict[str, Any]) -> CodeplugWidget:
         widget = CodeplugWidget()
         widget.set_expert_mode(self._expert_mode)
         widget.channels_map_panel.configure(
             config_provider=lambda: (self.full_config_provider() if self.full_config_provider else {}),
             match_provider=lambda w=widget: self.tabs.indexOf(w),
+            stats_callback=lambda stats, w=widget: self.stats_updated.emit(self._tab_title(w.values()), stats),
         )
+        widget.channels_map_panel.stats_invalidated.connect(
+            lambda w=widget: self.stats_invalidated.emit(self._tab_title(w.values()))
+        )
+        widget.channels_map_panel.built.connect(lambda w=widget: self._on_auto_build_settled(w))
+        widget.channels_map_panel.failed.connect(lambda _message, w=widget: self._on_auto_build_settled(w))
+        widget.aprs_talkgroups_override.configure(lambda: self._global_section_values("aprs_talkgroups"))
+        widget.generic_override.configure(lambda: self._global_section_values("generic"))
+        widget.opengd77_override.configure(lambda: self._global_section_values("opengd77"))
+        widget.zones_override.configure(lambda: self._global_section_values("zones"))
+        widget.contacts_override.configure(lambda: self._global_section_values("contacts"))
+        widget.talkgroups_override.configure(lambda: self._global_section_values("talkgroups"))
         if entry:
             widget.set_values(entry)
         self.tabs.addTab(widget, self._tab_title(entry))
         self.tabs.setCurrentWidget(widget)
         for edit in (widget.callsign_edit, widget.device_id_edit):
             edit.textChanged.connect(lambda _=None, w=widget: self._retitle(w))
+        self.names_changed.emit(self.current_names())
+        # Fills in the top status bar's numbers for this codeplug on its own (see
+        # CodeplugStatusBar/trigger_auto_build()'s own docstring) - queued rather than
+        # started immediately, see _pump_auto_build_queue()'s own docstring for why.
+        self._auto_build_queue.append(widget)
+        self._pump_auto_build_queue()
         return widget
+
+    def _pump_auto_build_queue(self) -> None:
+        """Starts at most one codeplug's very first "🛰️ Kanäle berechnen" at a time,
+        instead of every tab firing its own trigger_auto_build() immediately on add/load
+        (the previous behavior) - loading a config with several codeplugs used to start
+        that many background builds all at once, and even though each genuinely runs on
+        its own QThread, the CPU-bound portions of build_codeplug_channels() (sorting/
+        packing thousands of repeaters, zone-splitting, ...) still compete with the main/
+        GUI thread for Python's own GIL; measured directly, a burst of several concurrent
+        builds made the GUI noticeably less responsive (~100-300ms input lag) right when a
+        config first opens - exactly when a user is most likely to want to start working
+        immediately. Serializing them removes that contention (at most one CPU-bound
+        background computation fighting the main thread at a time) at the cost of the
+        LAST codeplug's own numbers arriving somewhat later - a good trade, since the
+        first thing on screen is usually the first tab anyway.
+
+        A queued widget whose build already started/finished by the time its turn comes up
+        (e.g. a manual "🛰️ Kanäle berechnen" click got there first) is skipped over, and a
+        widget trigger_auto_build() silently no-ops for (nothing resolvable yet, e.g. a
+        brand-new empty tab - neither `built` nor `failed` would ever fire for it) doesn't
+        stall the rest of the queue - see _on_auto_build_settled()'s own companion half."""
+        if self._auto_build_current is not None:
+            return
+        while self._auto_build_queue:
+            widget = self._auto_build_queue.pop(0)
+            panel = widget.channels_map_panel
+            if panel._channels or (panel._worker is not None and panel._worker.isRunning()):
+                continue
+            self._auto_build_current = widget
+            panel.trigger_auto_build()
+            if panel._worker is not None and panel._worker.isRunning():
+                return  # a real build just started - _on_auto_build_settled() resumes the queue
+            self._auto_build_current = None  # silent no-op (e.g. nothing resolvable yet) - keep going
+
+    def _on_auto_build_settled(self, widget: CodeplugWidget) -> None:
+        """Connected to every tab's own channels_map_panel.built/failed (see _add_tab()) -
+        only actually resumes the queue when `widget` is the one _pump_auto_build_queue()
+        itself is currently waiting on; a manual click or a later staleness-triggered
+        rebuild finishing for some other tab (or even this same one, after its own first
+        build already resumed the queue once) is a no-op here."""
+        if self._auto_build_current is widget:
+            self._auto_build_current = None
+            self._pump_auto_build_queue()
 
     def _retitle(self, widget: CodeplugWidget) -> None:
         index = self.tabs.indexOf(widget)
         if index >= 0:
             self.tabs.setTabText(index, self._tab_title(widget.values()))
+        self.names_changed.emit(self.current_names())
+
+    def current_names(self) -> list[str]:
+        """Every current tab's own "<callsign>-<device_id>" name, in display order - see
+        stats_updated's own docstring for why names, not indexes, identify a codeplug here."""
+        return [self._tab_title(self.tabs.widget(i).values()) for i in range(self.tabs.count())]
+
+    def show_codeplug(self, name: str) -> bool:
+        """Switches to the tab whose current name matches `name` - used by MainWindow's
+        status bar to jump to a codeplug's own settings when its status entry is clicked.
+        Returns whether a match was actually found (a stale/renamed name from before a
+        config reload wouldn't be, harmlessly - the caller just has nothing to switch to)."""
+        for index in range(self.tabs.count()):
+            if self._tab_title(self.tabs.widget(index).values()) == name:
+                self.tabs.setCurrentIndex(index)
+                return True
+        return False
 
     def _on_tab_close_requested(self, index: int) -> None:
         """The "x" on a codeplug tab, clicked by the user - unlike set_values()'s own
         _remove_tab() calls (clearing every tab to repopulate from a freshly loaded
         config, never something to confirm), this discards a real, possibly-unsaved
         codeplug entry, so it asks first. Defaults to "Behalten" (Keep) - Enter/Escape/
-        closing the message box all resolve to that, not to deleting anything."""
+        closing the message box all resolve to that, not to deleting anything.
+
+        If this codeplug was already generated (see default_output_dir()), its own output
+        files directory and zip are also offered for deletion - listed explicitly in the
+        confirmation text before anything happens, same "show what will be destroyed, then
+        ask" pattern as everywhere else destructive. `files_dir`/`zip_path` are computed
+        with the exact same convention cpgen.py's own main() uses: base_dir / codeplug.name
+        for the files directory, base_dir / "<name>.zip" for the zip."""
         widget = self.tabs.widget(index)
-        name = self._tab_title(widget.values()) if widget else "dieses Codeplug"
+        values = widget.values() if widget else {}
+        name = self._tab_title(values) if widget else "dieses Codeplug"
+        output_dir = default_output_dir()
+        files_dir = output_dir / name
+        zip_path = output_dir / f"{name}.zip"
+        existing_paths = [path for path in (files_dir, zip_path) if path.exists()]
+
         box = QMessageBox(self)
         box.setWindowTitle("Codeplug entfernen")
-        box.setText(f'Wirklich löschen? "{name}" wird aus der Konfiguration entfernt.')
+        text = f'Wirklich löschen? "{name}" wird aus der Konfiguration entfernt.'
+        if existing_paths:
+            listing = "\n".join(f"  - {path}" for path in existing_paths)
+            text += f"\n\nDiese bereits erzeugten Dateien werden dabei ebenfalls gelöscht:\n{listing}"
+        box.setText(text)
         delete_btn = box.addButton("Löschen", QMessageBox.DestructiveRole)
         keep_btn = box.addButton("Behalten", QMessageBox.RejectRole)
         box.setDefaultButton(keep_btn)
         box.exec()
-        if box.clickedButton() is delete_btn:
-            self._remove_tab(index)
+        if box.clickedButton() is not delete_btn:
+            return
+        self._remove_tab(index)
+        for path in existing_paths:
+            try:
+                if path.is_dir():
+                    shutil.rmtree(path)
+                else:
+                    path.unlink()
+            except OSError as exc:
+                QMessageBox.warning(self, "Löschen fehlgeschlagen", f"{path}:\n{exc}")
 
     def _remove_tab(self, index: int) -> None:
         widget = self.tabs.widget(index)
         self.tabs.removeTab(index)
         if widget:
             widget.deleteLater()
+        self.names_changed.emit(self.current_names())
 
     def values(self) -> list[dict[str, Any]]:
         return [self.tabs.widget(i).values() for i in range(self.tabs.count())]
@@ -3659,33 +5326,60 @@ class GeneralTab(QWidget):
         self.geoapi_world_key_edit.setText(str(geoapi_world.get("api_key", "")))
 
 
+# The 3 manufacturer-independent field names GenericSettingsEditor edits - used by
+# DeviceDefaultsTab/CodeplugWidget to migrate an old config's "anytone:"-embedded values
+# (or a per-codeplug entry's own flat override of them, from before "generic:"/
+# GenericSettingsEditor existed) into the new shared block the first time such a config is
+# loaded, rather than leaving them stuck under "anytone:" where AnytoneConfig would still
+# happen to accept them (see config.py's own AnytoneConfig/OpenGD77Config field lists) but
+# GenericSettingsEditor's own OverridableSection would never show them as set.
+_GENERIC_FIELD_NAMES = ("default_contact_id", "aprs_digipeater_path", "aprs_comment")
+
+
 class DeviceDefaultsTab(QWidget):
-    """Shared "anytone:"/"opengd77:" settings blocks - every "codeplugs:" entry of that
-    manufacturer layers its own overrides onto these."""
+    """Shared "generic:"/"anytone:"/"opengd77:" settings blocks - every "codeplugs:" entry
+    layers its own "generic:" override onto the first regardless of manufacturer, and its
+    own "anytone:"/"opengd77:" override onto whichever of the other two matches its own
+    manufacturer."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.anytone_editor = AnytoneBackendSettingsEditor()
-        anytone_box = QGroupBox("AnyTone (gemeinsame Standardwerte)")
-        QVBoxLayout(anytone_box).addWidget(self.anytone_editor)
+        self._anytone_passthrough: dict[str, Any] = {}
+
+        self.generic_editor = GenericSettingsEditor()
+        generic_box = QGroupBox("Generisch (gemeinsame Standardwerte, herstellerübergreifend)")
+        QVBoxLayout(generic_box).addWidget(self.generic_editor)
 
         self.opengd77_editor = OpenGD77BackendSettingsEditor()
         opengd77_box = QGroupBox("OpenGD77 (gemeinsame Standardwerte)")
         QVBoxLayout(opengd77_box).addWidget(self.opengd77_editor)
 
         layout = QVBoxLayout(self)
-        layout.addWidget(anytone_box)
+        layout.addWidget(generic_box)
         layout.addWidget(opengd77_box)
         layout.addStretch(1)
 
+    def generic_values(self) -> dict[str, Any]:
+        return self.generic_editor.values()
+
     def anytone_values(self) -> dict[str, Any]:
-        return self.anytone_editor.values()
+        # Nothing left in the GUI writes AnyTone-specific shared settings (the only fields
+        # AnytoneBackendSettingsEditor ever edited were the 3 now-generic ones) - this just
+        # passes through whatever wasn't recognized/migrated on load (e.g. a hand-edited
+        # default_contact_name/latitude/longitude), so a save never silently drops it.
+        return dict(self._anytone_passthrough)
 
     def opengd77_values(self) -> dict[str, Any]:
         return self.opengd77_editor.values()
 
-    def set_values(self, anytone: dict[str, Any], opengd77: dict[str, Any]) -> None:
-        self.anytone_editor.set_values(anytone)
+    def set_values(self, anytone: dict[str, Any], opengd77: dict[str, Any], generic: dict[str, Any]) -> None:
+        # Migrate: an old config with no "generic:" block yet, but one of the 3 field names
+        # still sitting under "anytone:" (where GenericSettingsEditor existed before this
+        # split), seeds the new editor from there instead of leaving it looking unset.
+        if not generic and any(key in anytone for key in _GENERIC_FIELD_NAMES):
+            generic = {key: anytone[key] for key in _GENERIC_FIELD_NAMES if key in anytone}
+        self.generic_editor.set_values(generic)
+        self._anytone_passthrough = {key: value for key, value in anytone.items() if key not in _GENERIC_FIELD_NAMES}
         self.opengd77_editor.set_values(opengd77)
 
 
@@ -3804,13 +5498,22 @@ class ChannelComparisonTab(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        # Accumulated per-country, not just one flat list, so a still-running background
+        # worker's incremental country_ready results can update just that one country's own
+        # rows without touching (or blanking) every other country's already-shown data -
+        # see _on_country_ready(). Persists across separate _build() runs (unlike
+        # ChannelComparisonWorker's own per-run state) so switching to this tab always shows
+        # whatever was already known immediately, even before a background recheck (if one
+        # turns out to be needed at all - see the persistent comparison cache) finishes.
+        self._comparisons_by_country: dict[str, list] = {}
         self._comparisons: list = []
         self._worker: ChannelComparisonWorker | None = None
 
-        # No manual "Vergleich berechnen" button - see showEvent() (recomputes every time
-        # this tab is actually entered) and _on_cache_management() (recomputes right after
-        # the Cache-Management dialog closes, since that's the one place cache state can
-        # change while this tab is open).
+        # No manual "Vergleich berechnen" button - see showEvent() (re-checks every time
+        # this tab is actually entered - cheap even when nothing changed, see
+        # ChannelComparisonWorker's own persistent per-country result cache) and
+        # _on_cache_management() (re-checks right after the Cache-Management dialog closes,
+        # since that's the one place cache state can change while this tab is open).
         cache_management_btn = QPushButton("🗄️ Cache-Management")
         cache_management_btn.clicked.connect(self._on_cache_management)
         top_buttons = QHBoxLayout()
@@ -3897,9 +5600,13 @@ class ChannelComparisonTab(QWidget):
             "womit sie im Widerspruch stehen könnten. Verglichen werden die Länder aus "
             "\"Zonen (global)\" und den Codeplugs - fehlt oder ist der Cache für eines davon "
             "veraltet, wird er dabei automatisch aktualisiert. Über \"🗄️ Cache-Management\" "
-            "lässt sich der Cache auch unabhängig davon verwalten. Der Vergleich wird "
-            "automatisch neu berechnet, sobald dieser Reiter betreten wird oder das "
-            "Cache-Management-Fenster geschlossen wird."
+            "lässt sich der Cache auch unabhängig davon verwalten. Das Ergebnis wird pro "
+            "Land dauerhaft zwischengespeichert - beim Betreten dieses Reiters oder "
+            "Schließen des Cache-Management-Fensters wird nur für Länder neu gerechnet, "
+            "deren Quelldaten sich seitdem tatsächlich geändert haben; alles andere "
+            "erscheint sofort aus dem Zwischenspeicher. Läuft eine Neuberechnung, geschieht "
+            "das im Hintergrund - andere Reiter bleiben währenddessen normal nutzbar, mit "
+            "einer laufend aktualisierten Fortschritts- und Restzeitschätzung oben."
         ))
         layout.addLayout(top_buttons)
         layout.addLayout(source_row)
@@ -3927,13 +5634,15 @@ class ChannelComparisonTab(QWidget):
         QApplication.clipboard().setText("\n".join(lines))
 
     def showEvent(self, event) -> None:
-        """Recomputes every time this tab is actually shown (switched to, or the window
+        """Re-checks every time this tab is actually shown (switched to, or the window
         itself becoming visible while this happens to be the active tab) - not just once
-        when it was empty, since the underlying cache (which countries are fetched, how
-        fresh they are) can easily have changed via Cache-Management or a codeplug
-        generation since the last time this tab was open. Cheap when nothing's actually
-        changed - the underlying get_country() calls hit the local cache, not a live
-        fetch, unless something really was invalidated."""
+        when it was empty, since which countries are relevant, and their own cache state,
+        can easily have changed via Cache-Management or a codeplug generation since the last
+        time this tab was open. Cheap even then: ChannelComparisonWorker's own persistent
+        per-country result cache means only a country whose source data actually changed
+        gets recomputed - everything else is a near-instant fingerprint check against
+        already-in-memory data (self._comparisons_by_country, kept from the previous run,
+        immediately visible without waiting for this re-check at all)."""
         super().showEvent(event)
         self._build()
 
@@ -3944,20 +5653,56 @@ class ChannelComparisonTab(QWidget):
     def _build(self) -> None:
         if self._worker is not None and self._worker.isRunning():
             return  # already computing (e.g. a rapid tab-switch back and forth) - let it finish
-        self.status_label.setText("Berechne (kann je nach Cache einige Sekunden dauern)…")
         self._worker = ChannelComparisonWorker(self)
-        self._worker.finished_compare.connect(self._on_built)
+        self._worker.started.connect(self._on_started)
+        self._worker.country_ready.connect(self._on_country_ready)
+        self._worker.progress.connect(self._on_progress)
+        self._worker.finished_compare.connect(self._on_finished)
         self._worker.failed.connect(self._on_failed)
         self._worker.start()
 
-    def _on_built(self, comparisons: list) -> None:
-        self._comparisons = comparisons
-        self._refresh_filter_labels()
-        self._refresh_table()
+    def _on_started(self, countries: list) -> None:
+        # Drop any previously-shown country no longer relevant (e.g. removed from "Zonen
+        # (global)"/a codeplug since the last run) right away, rather than leaving its old
+        # rows lingering until its own (never-coming) country_ready would have replaced
+        # them - table/filter-label refresh included, so this take effect immediately.
+        self._comparisons_by_country = {
+            country: comparisons
+            for country, comparisons in self._comparisons_by_country.items()
+            if country in countries
+        }
+        self._rebuild_comparisons()
+        self.status_label.setText(f"Prüfe {len(countries)} Land/Länder…")
+
+    def _on_country_ready(self, country: str, comparisons: list, was_cache_hit: bool) -> None:
+        self._comparisons_by_country[country] = comparisons
+        self._rebuild_comparisons()
+
+    def _on_progress(self, done: int, total: int, eta_seconds: float | None) -> None:
+        if done >= total:
+            return  # _on_finished() sets the final status text instead
+        if eta_seconds is not None:
+            self.status_label.setText(
+                f"Aktualisiere {done} von {total} Ländern… (noch ca. {_format_eta(eta_seconds)})"
+            )
+        else:
+            self.status_label.setText(f"Aktualisiere {done} von {total} Ländern…")
+
+    def _on_finished(self) -> None:
+        self.status_label.setText("")
 
     def _on_failed(self, message: str) -> None:
         self.status_label.setText("Fehler bei der Berechnung.")
         QMessageBox.warning(self, "Fehler beim Kanalvergleich", message)
+
+    def _rebuild_comparisons(self) -> None:
+        self._comparisons = [
+            comparison
+            for country in sorted(self._comparisons_by_country)
+            for comparison in self._comparisons_by_country[country]
+        ]
+        self._refresh_filter_labels()
+        self._refresh_table()
 
     def _source_filtered_comparisons(self) -> list:
         """self._comparisons restricted to the checked source_checkboxes - a channel is
@@ -4087,14 +5832,116 @@ class ChannelComparisonTab(QWidget):
         # No separate "N von M Kanälen angezeigt" text here - the filter combo's own
         # per-entry counts (see _refresh_filter_labels()) already say that, and duplicating
         # it in status_label would just be the same number twice. status_label itself is
-        # still used for the "Noch nicht berechnet."/"Berechne…"/error states.
-        if self._comparisons:
-            self.status_label.setText("")
+        # managed entirely by _on_started()/_on_progress()/_on_finished()/_on_failed() -
+        # not touched here, so a live progress/ETA text isn't clobbered by a table refresh
+        # that happens to run while a background recheck is still in flight.
 
 
 # --------------------------------------------------------------------------------------
 # Codeplug generation
 # --------------------------------------------------------------------------------------
+
+
+def _codeplug_generation_failed(codeplug_dir: Path) -> bool:
+    """True if `codeplug_dir` is cpgen.py main()'s own "this run failed" shape (see
+    _write_failure_log()): its own generate.log, and no CSVs left standing next to it -
+    the log-only case main() deliberately leaves behind instead of the CSVs/zip a
+    successful run would produce. Used by CodeplugViewerDialog to show that codeplug as a
+    red, log-only tab instead of the normal per-file tab set."""
+    import cpgen as cpgen_module
+
+    return (codeplug_dir / cpgen_module.LOG_FILENAME).exists() and not any(
+        f.suffix.lower() == ".csv" for f in codeplug_dir.iterdir() if f.is_file()
+    )
+
+
+def _find_codeplug_dirs(output_dir: Path) -> list[Path]:
+    """Every already-generated codeplug's own files directory directly under `output_dir`
+    (see cpgen.py's main(): base_dir / codeplug.name) - a directory counts as one if it
+    contains at least one .csv file (a successful run) or cpgen.py's own generate.log (a
+    failed run, see _codeplug_generation_failed()), so a stray empty/non-codeplug folder
+    someone else put there isn't picked up. Used by both GenerationDialog._view_codeplug()
+    (just finished a run) and MainWindow._view_codeplugs() (Tools menu/toolbar, any time)."""
+    import cpgen as cpgen_module
+
+    if not output_dir.exists():
+        return []
+    return sorted(
+        (
+            path
+            for path in output_dir.iterdir()
+            if path.is_dir()
+            and any(
+                f.suffix.lower() == ".csv" or f.name == cpgen_module.LOG_FILENAME
+                for f in path.iterdir()
+                if f.is_file()
+            )
+        ),
+        key=lambda path: path.name.lower(),
+    )
+
+
+def _known_codeplug_names() -> set[str]:
+    """Every "<callsign>-<device_id>" name the config saved at USER_CONFIG_PATH actually
+    defines right now (Codeplug.name, via CpgenConfig.codeplugs()) - the authoritative source
+    for "does this already-generated output directory still belong to a real codeplug",
+    since cpgen.main() (and so every already-generated output directory) is always built
+    from that same saved file, never from any in-progress unsaved GUI edit - matching
+    against the live GUI state instead could flag a directory as orphaned just because of an
+    unsaved rename. Empty (not raising) if the file doesn't exist or fails to parse - an
+    orphan-check that can't determine anything shouldn't crash the viewer over it, just skip
+    flagging anything as orphaned."""
+    import config as config_module
+
+    try:
+        cpgen_config = config_module.CpgenConfig.load()
+        return {codeplug.name for _backend_config, codeplug in cpgen_config.codeplugs()}
+    except Exception:  # noqa: BLE001 - a broken/missing config just means "can't tell", not a crash
+        return set()
+
+
+def _prune_orphaned_codeplug_dirs(
+    parent, output_dir: Path, codeplug_dirs: list[Path], known_names: set[str]
+) -> list[Path]:
+    """Filters `codeplug_dirs` down to the ones still referenced by `known_names` (see
+    _known_codeplug_names()) - anything else is an orphan: a codeplug renamed or removed
+    from the config after it was generated (e.g. before this project started
+    cascade-deleting a codeplug's own output when its entry is removed - see
+    CodeplugsEditor._on_tab_close_requested()), or output copied here by hand. If any
+    orphans are found, asks ONCE (listing all of them) whether to delete them - their files
+    directory always, plus a same-named ".zip" in `output_dir` if one exists (an orphan's
+    own custom "output:" path, if it had one, can no longer be known - its config entry is
+    gone, so only the fixed default-name zip can still be found this way). Defaults to
+    "Behalten" (Keep); returns `codeplug_dirs` with only the actually-deleted orphans
+    removed - a kept orphan is still shown in the viewer, same as before this check
+    existed."""
+    orphans = [path for path in codeplug_dirs if path.name not in known_names]
+    if not orphans:
+        return codeplug_dirs
+    box = QMessageBox(parent)
+    box.setWindowTitle("Verwaiste Codeplug-Ordner gefunden")
+    listing = "\n".join(f"  - {path}" for path in orphans)
+    box.setText(
+        "Diese bereits erzeugten Codeplug-Ordner gehören zu keinem Codeplug mehr in der "
+        f"aktuellen Konfiguration:\n\n{listing}\n\nLöschen?"
+    )
+    delete_btn = box.addButton("Löschen", QMessageBox.DestructiveRole)
+    keep_btn = box.addButton("Behalten", QMessageBox.RejectRole)
+    box.setDefaultButton(keep_btn)
+    box.exec()
+    if box.clickedButton() is not delete_btn:
+        return codeplug_dirs
+    deleted = set()
+    for path in orphans:
+        zip_path = output_dir / f"{path.name}.zip"
+        try:
+            shutil.rmtree(path)
+            if zip_path.exists():
+                zip_path.unlink()
+            deleted.add(path)
+        except OSError as exc:
+            QMessageBox.warning(parent, "Löschen fehlgeschlagen", f"{path}:\n{exc}")
+    return [path for path in codeplug_dirs if path not in deleted]
 
 
 def default_output_dir() -> Path:
@@ -4125,7 +5972,7 @@ class _StreamEmitter(QObject):
         pass
 
 
-class GenerationWorker(QThread):
+class GenerationWorker(_LowPriorityThread):
     """Runs cpgen.main(output_dir=...) on a background thread, so the GUI stays responsive
     during what can be a slow, network-bound operation - and redirects sys.stdout/sys.stderr
     (process-global, not thread-local, for the duration of run()) into output_written so
@@ -4180,6 +6027,65 @@ def _load_csv_into_table(path: Path) -> QTableWidget:
     return table
 
 
+def _load_log_into_view(path: Path) -> QPlainTextEdit:
+    """Read-only view of a codeplug's own generate.log (cpgen.py's LOG_FILENAME) - plain
+    text, not a table, since it's a stream of print()/warning lines, not tabular data."""
+    text_edit = QPlainTextEdit()
+    text_edit.setReadOnly(True)
+    text_edit.setLineWrapMode(QPlainTextEdit.NoWrap)
+    text_edit.setPlainText(path.read_text(encoding="utf-8"))
+    return text_edit
+
+
+# One row per GeneratedChannel, showing everything about it and its own Repeater -
+# CodeplugViewerDialog's "Kanäle" tab (see _build_channel_properties_table()). Deliberately
+# not tied to any one manufacturer's CSV column set (unlike the other, per-file tabs) -
+# this is the same live channel list regardless of AnyTone/OpenGD77.
+_CHANNEL_TABLE_COLUMNS: list[tuple[str, Any]] = [
+    ("Name", lambda c: c.name),
+    ("Modus", lambda c: c.mode),
+    ("Netzwerk", lambda c: c.network or ""),
+    ("Listen-only", lambda c: "Ja" if c.listen_only else "Nein"),
+    ("25kHz (wide_band)", lambda c: "Ja" if c.wide_band else "Nein"),
+    ("Rufzeichen", lambda c: c.repeater.callsign),
+    ("RX-Frequenz", lambda c: f"{c.repeater.rx_frequency:.5f}"),
+    ("TX-Frequenz", lambda c: f"{c.repeater.tx_frequency:.5f}"),
+    ("Band", lambda c: c.repeater.band),
+    ("Modi (Relais)", lambda c: ", ".join(sorted(c.repeater.modes))),
+    ("Netzwerke (Relais)", lambda c: ", ".join(sorted(c.repeater.networks))),
+    ("Ort", lambda c: c.repeater.city),
+    ("Bundesland/Region", lambda c: c.repeater.state),
+    ("Land", lambda c: c.repeater.country),
+    ("Breitengrad", lambda c: "" if c.repeater.latitude is None else f"{c.repeater.latitude:.5f}"),
+    ("Längengrad", lambda c: "" if c.repeater.longitude is None else f"{c.repeater.longitude:.5f}"),
+    ("Locator", lambda c: c.repeater.grid_square),
+    ("Color Code", lambda c: "" if c.repeater.color_code is None else str(c.repeater.color_code)),
+    ("CTCSS TX", lambda c: "" if c.repeater.ctcss_uplink is None else f"{c.repeater.ctcss_uplink:.1f}"),
+    ("CTCSS RX", lambda c: "" if c.repeater.ctcss_downlink is None else f"{c.repeater.ctcss_downlink:.1f}"),
+    ("Hotspot", lambda c: "Ja" if c.repeater.is_hotspot else "Nein"),
+    ("Notizen", lambda c: c.repeater.notes),
+    ("Quellen", lambda c: ", ".join(sorted(str(k) for k in c.repeater.sources))),
+]
+
+
+def _build_channel_properties_table() -> QTableWidget:
+    """Empty, read-only QTableWidget with _CHANNEL_TABLE_COLUMNS as its header - populated
+    later by _fill_channel_properties_table() once CodeplugChannelsMapPanel.built fires."""
+    table = QTableWidget()
+    table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+    table.setColumnCount(len(_CHANNEL_TABLE_COLUMNS))
+    table.setHorizontalHeaderLabels([label for label, _getter in _CHANNEL_TABLE_COLUMNS])
+    return table
+
+
+def _fill_channel_properties_table(table: QTableWidget, channels: list) -> None:
+    table.setRowCount(len(channels))
+    for row_index, channel in enumerate(channels):
+        for col_index, (_label, getter) in enumerate(_CHANNEL_TABLE_COLUMNS):
+            table.setItem(row_index, col_index, QTableWidgetItem(getter(channel)))
+    table.resizeColumnsToContents()
+
+
 def _sorted_csv_files(codeplug_dir: Path) -> list[Path]:
     """CSV files directly in `codeplug_dir`, ordered to match Anytone.LST (see
     anytone._build_lst()) when that file is present - the order AnyTone's own CPS "Import
@@ -4204,18 +6110,36 @@ def _sorted_csv_files(codeplug_dir: Path) -> list[Path]:
 class CodeplugViewerDialog(QDialog):
     """Shows every generated codeplug's CSV files - one tab per codeplug along the top
     (QTabWidget's default position), each containing a further tab per CSV file on the left
-    edge (QTabWidget.West, ordered per _sorted_csv_files()), each a read-only table of that
-    file's actual header/rows, plus one additional "Karte" tab computing (live, via
-    CodeplugChannelsMapPanel/cpgen.build_codeplug_channels()) and showing exactly the
-    channels that codeplug's own configuration would generate. That config is read fresh
-    from disk (USER_CONFIG_PATH) rather than any in-memory GUI state, matching by this
-    codeplug's own "<callsign>-<device_id>" name - generation always requires saving first
-    (see MainWindow._generate_codeplugs()), so the on-disk file is exactly what was used to
-    produce the CSVs these other tabs already show. Maximize is enabled, since a wide CSV
-    like Channel.CSV benefits from all the screen space a viewer can get."""
+    edge (QTabWidget.West, ordered per _sorted_csv_files()), preceded by a "Log" tab
+    (cpgen.py's own generate.log, if present - always first, per this dialog's own purpose
+    of "what actually happened last run" coming before "what it produced"), plus two
+    additional tabs: "Karte" (computing, live via CodeplugChannelsMapPanel/cpgen.
+    build_codeplug_channels(), exactly the channels that codeplug's own configuration would
+    generate) and "Kanäle" (the same live channel list, but as a table of every
+    GeneratedChannel/Repeater property instead of a map - see _CHANNEL_TABLE_COLUMNS -
+    refreshed via CodeplugChannelsMapPanel.built rather than its own separate live
+    computation, since map_panel already does the exact same fetch for "Karte"). That config
+    is read fresh from disk (USER_CONFIG_PATH) rather than any in-memory GUI state, matching
+    by this codeplug's own "<callsign>-<device_id>" name - generation always requires saving
+    first (see MainWindow._generate_codeplugs()), so the on-disk file is exactly what was
+    used to produce the CSVs these other tabs already show.
+
+    A codeplug whose last run FAILED (see _codeplug_generation_failed() - its files
+    directory holds only generate.log, no CSVs, since cpgen.py's own _write_failure_log()
+    deliberately leaves it that way rather than deleting the directory outright) shows only
+    its "Log" tab - no CSV/Karte/Kanäle tabs, since there's nothing valid to show there - and
+    its own top-level tab label is colored red, so a failed codeplug stands out at a glance
+    among a run that generated several.
+
+    Maximize is enabled, since a wide CSV like Channel.CSV (or the "Kanäle" tab itself)
+    benefits from all the screen space a viewer can get."""
+
+    _FAILED_TAB_COLOR = QColor("#c0392b")
 
     def __init__(self, codeplug_dirs: list[Path], parent=None):
         super().__init__(parent)
+        import cpgen as cpgen_module
+
         self.setWindowTitle(
             f"Codeplug: {codeplug_dirs[0].name}" if len(codeplug_dirs) == 1 else "Codeplug-Ansicht"
         )
@@ -4224,17 +6148,31 @@ class CodeplugViewerDialog(QDialog):
 
         codeplug_tabs = QTabWidget()
         for codeplug_dir in codeplug_dirs:
+            failed = _codeplug_generation_failed(codeplug_dir)
             file_tabs = QTabWidget()
             file_tabs.setTabPosition(QTabWidget.West)
-            for csv_path in _sorted_csv_files(codeplug_dir):
-                file_tabs.addTab(_load_csv_into_table(csv_path), csv_path.name)
-            map_panel = CodeplugChannelsMapPanel(show_open_window_button=False)
-            map_panel.configure(
-                config_provider=lambda: load_yaml(USER_CONFIG_PATH),
-                match_provider=lambda name=codeplug_dir.name: name,
-            )
-            file_tabs.addTab(map_panel, "Karte")
-            codeplug_tabs.addTab(file_tabs, codeplug_dir.name)
+            log_path = codeplug_dir / cpgen_module.LOG_FILENAME
+            if log_path.exists():
+                file_tabs.addTab(_load_log_into_view(log_path), "Log")
+            if not failed:
+                for csv_path in _sorted_csv_files(codeplug_dir):
+                    file_tabs.addTab(_load_csv_into_table(csv_path), csv_path.name)
+                map_panel = CodeplugChannelsMapPanel(show_open_window_button=False)
+                map_panel.configure(
+                    config_provider=lambda: load_yaml(USER_CONFIG_PATH),
+                    match_provider=lambda name=codeplug_dir.name: name,
+                )
+                file_tabs.addTab(map_panel, "Karte")
+                channels_table = _build_channel_properties_table()
+                map_panel.built.connect(
+                    lambda table=channels_table, panel=map_panel: _fill_channel_properties_table(
+                        table, panel.full_channels()
+                    )
+                )
+                file_tabs.addTab(channels_table, "Kanäle")
+            tab_index = codeplug_tabs.addTab(file_tabs, codeplug_dir.name)
+            if failed:
+                codeplug_tabs.tabBar().setTabTextColor(tab_index, self._FAILED_TAB_COLOR)
 
         layout = QVBoxLayout(self)
         layout.addWidget(codeplug_tabs)
@@ -4246,11 +6184,13 @@ class GenerationDialog(QDialog):
     synchronous call chain with no cooperative cancellation points, so there's no clean way
     to stop it mid-flight; whatever network call was in progress is simply abandoned, not
     unwound. The window's own close button/Escape do the same (see reject()), rather than
-    being blocked while running as before. Once finished, shows a "Codeplug anzeigen"
+    being blocked while running as before. Once finished, shows a "Codeplugs anzeigen"
     button (opens CodeplugViewerDialog for the generated output, without closing this
-    dialog) alongside either a Windows "📂 Codeplug-Ordner öffnen" button (opens `output_dir` in
-    Explorer, without closing this dialog either) plus a plain "Schließen" button next to
-    it, or, everywhere else, the output path as text next to an OK button."""
+    dialog - same button/behavior as MainWindow's own Tools-menu/toolbar "Codeplugs
+    anzeigen", see _find_codeplug_dirs()) alongside either a Windows "📂 Codeplug-Ordner
+    öffnen" button (opens `output_dir` in Explorer, without closing this dialog either) plus
+    a plain "Schließen" button next to it, or, everywhere else, the output path as text next
+    to an OK button."""
 
     def __init__(self, output_dir: Path, ignore_codeplug_overrides: bool = False, parent=None):
         super().__init__(parent)
@@ -4258,6 +6198,11 @@ class GenerationDialog(QDialog):
         self.resize(1200, 700)
         self.setWindowFlags(self.windowFlags() | Qt.WindowMaximizeButtonHint | Qt.WindowMinimizeButtonHint)
         self.output_dir = output_dir
+        # Kept alive/reused across repeated "📄 Codeplugs anzeigen" clicks (see
+        # _view_codeplug()) - a non-modal QDialog like this one still needs a real Python
+        # reference somewhere, or it could be garbage-collected as soon as this method
+        # returns despite still being shown.
+        self._codeplug_viewer: "CodeplugViewerDialog | None" = None
 
         self.text_edit = QPlainTextEdit()
         self.text_edit.setReadOnly(True)
@@ -4270,7 +6215,7 @@ class GenerationDialog(QDialog):
         self.path_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.path_label.setVisible(False)
 
-        self.view_btn = QPushButton("📄 Codeplug anzeigen")
+        self.view_btn = QPushButton("📄 Codeplugs anzeigen")
         self.view_btn.setVisible(False)
         self.view_btn.clicked.connect(self._view_codeplug)
 
@@ -4316,7 +6261,11 @@ class GenerationDialog(QDialog):
     def _on_finished(self, exit_code: int) -> None:
         self._append_text(f"\n--- Fertig (Exit-Code {exit_code}) ---\n")
         self.cancel_btn.setVisible(False)
-        self.view_btn.setVisible(exit_code == 0)
+        # Shown whenever there's anything to look at, not just on a fully clean exit_code
+        # 0 run - a partial failure still leaves every SUCCEEDED codeplug's own files
+        # there, plus a red, log-only tab for each one that failed (see
+        # _codeplug_generation_failed()), so the viewer is worth opening either way.
+        self.view_btn.setVisible(bool(_find_codeplug_dirs(self.output_dir)))
         if platform.system() == "Windows":
             self.open_folder_btn.setVisible(True)
             self.close_btn.setVisible(True)
@@ -4326,20 +6275,22 @@ class GenerationDialog(QDialog):
             self.ok_btn.setVisible(True)
 
     def _view_codeplug(self) -> None:
-        codeplug_dirs = sorted(
-            (
-                p
-                for p in self.output_dir.iterdir()
-                if p.is_dir() and any(f.suffix.lower() == ".csv" for f in p.iterdir() if f.is_file())
-            ),
-            key=lambda p: p.name.lower(),
-        ) if self.output_dir.exists() else []
+        codeplug_dirs = _find_codeplug_dirs(self.output_dir)
         if not codeplug_dirs:
             QMessageBox.information(
                 self, "Kein Codeplug gefunden", f"Keine generierten CSV-Dateien unter {self.output_dir} gefunden."
             )
             return
-        CodeplugViewerDialog(codeplug_dirs, self).exec()
+        codeplug_dirs = _prune_orphaned_codeplug_dirs(self, self.output_dir, codeplug_dirs, _known_codeplug_names())
+        if not codeplug_dirs:
+            return
+        # Non-modal (.show(), not .exec()) - editing the main window while the viewer is
+        # open is allowed; a fresh instance each time (not reused) so its content always
+        # reflects whatever's on disk right now, not a stale snapshot from an earlier click.
+        self._codeplug_viewer = CodeplugViewerDialog(codeplug_dirs, self)
+        self._codeplug_viewer.show()
+        self._codeplug_viewer.raise_()
+        self._codeplug_viewer.activateWindow()
 
     def _open_folder(self) -> None:
         try:
@@ -4372,6 +6323,21 @@ def _format_duration(days: float) -> str:
     if minute_count or not parts:
         parts.append(f"{minute_count} Minute{'n' if minute_count != 1 else ''}")
     return ", ".join(parts)
+
+
+def _format_eta(seconds: float) -> str:
+    """seconds -> "X Minute(n) Y Sekunde(n)"/"X Sekunde(n)" (correct German singular/plural) -
+    used for ChannelComparisonWorker's own live per-country progress ETA (see
+    ChannelComparisonTab._on_progress()), a much shorter timescale than _format_duration()'s
+    own days/hours/minutes (cache validity), so this only ever goes up to minutes+seconds."""
+    total_seconds = max(0, round(seconds))
+    minute_count, second_count = divmod(total_seconds, 60)
+    parts = []
+    if minute_count:
+        parts.append(f"{minute_count} Minute{'n' if minute_count != 1 else ''}")
+    if second_count or not parts:
+        parts.append(f"{second_count} Sekunde{'n' if second_count != 1 else ''}")
+    return " ".join(parts)
 
 
 def _format_cache_status(status: dict) -> str:
@@ -4647,6 +6613,329 @@ class _TabLabelStyle(QProxyStyle):
         return result
 
 
+class CodeplugStatusBar(QWidget):
+    """Top status area (not Qt's own bottom QStatusBar - MainWindow's own is still used for
+    plain load/save messages) showing capacity metrics for every configured codeplug as a
+    real table: one row per codeplug (stacked vertically, never side-by-side - unlike an
+    earlier single-wrapping-QLabel design), one column per metric (Codeplug/Kanäle/Zonen/
+    Kanäle je Zone/Kontakte-TGs - see _COLUMNS). A too-narrow window scrolls the table
+    horizontally (QTableWidget's native behavior) rather than wrapping. Clicking anywhere in
+    a row fires `clicked` with that codeplug's name (MainWindow then switches to its tab -
+    see MainWindow._on_codeplug_status_clicked()).
+
+    Every metric here needs a full live BrandMeister/RepeaterBook/repeatermap.de/geocoding
+    computation first (same cost as a real generation run) - CodeplugsEditor._add_tab()
+    triggers that automatically (non-blocking, see CodeplugChannelsMapPanel.
+    trigger_auto_build()) for every codeplug as soon as it's added/loaded, so a row here
+    only ever shows "wird berechnet..." briefly (first run, cold cache) rather than
+    requiring a manual "🛰️ Kanäle berechnen" click first."""
+
+    clicked = Signal(str)  # codeplug name
+
+    # The last five are AnyTone-only - blank for an OpenGD77 codeplug (no roaming or
+    # scan-list concept at all there), same "just don't show a used/max bar" treatment
+    # update_stats()/_refresh() already give Kontakte/TGs when max_contacts is None. The
+    # roaming trio mirrors Kanäle/Zonen/Max. Kanäle in einer Zone exactly (count/count/
+    # worst-case-per-group), just for roaming instead of regular zones; the scan-list pair
+    # is the same idea one level simpler (no per-zone breakdown, since a scan list has no
+    # further internal grouping to report on).
+    _COLUMNS = (
+        "Codeplug", "Kanäle", "Zonen", "Max. Kanäle in einer Zone", "Kontakte/TGs",
+        "Roaming-Kanäle", "Roaming-Zonen", "Max. Roaming-Kanäle je Zone",
+        "Scanlisten", "Max. Kanäle je Scanliste",
+    )
+
+    # <=70% used: green. <=100%: amber. Only above 100% (genuinely over the device's own
+    # limit, not just at it): red.
+    _COLOR_OK = "#1a7f37"
+    _COLOR_WARNING = "#b7791f"
+    _COLOR_CRITICAL = "#c0392b"
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._stats: dict[str, dict[str, Any]] = {}
+        self._names: list[str] = []
+        # Codeplug names whose last-known stats no longer reflect the current config (see
+        # mark_stale()) - the numbers stay visible (still more informative than nothing)
+        # but the name cell gets a "⏳" marker while a background recompute is under way.
+        self._stale: set[str] = set()
+
+        self.table = QTableWidget(0, len(self._COLUMNS))
+        self.table.setHorizontalHeaderLabels(self._COLUMNS)
+        self.table.verticalHeader().setVisible(False)
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table.setSelectionMode(QAbstractItemView.NoSelection)
+        self.table.setFocusPolicy(Qt.NoFocus)
+        self.table.setShowGrid(False)
+        self.table.setAlternatingRowColors(True)
+        self.table.setFont(QFont("Consolas", self.table.font().pointSize()))
+        self.table.cellClicked.connect(lambda row, _col: self._on_row_clicked(row))
+        self.table.setCursor(Qt.PointingHandCursor)
+        header = self.table.horizontalHeader()
+        header.setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        for col in range(1, len(self._COLUMNS)):
+            header.setSectionResizeMode(col, QHeaderView.Stretch)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.table)
+        self._refresh()
+
+    def set_names(self, names: list[str]) -> None:
+        """Called whenever the codeplug list itself changed (added/removed/renamed) - see
+        CodeplugsEditor.names_changed. Stats for a name no longer present are simply never
+        shown again (kept in `_stats` rather than pruned - harmless, and means the number
+        would still be there if the same name reappears, e.g. an accidental rename undone)."""
+        self._names = list(names)
+        self._refresh()
+
+    def update_stats(self, name: str, stats: dict[str, Any]) -> None:
+        self._stats[name] = stats
+        self._stale.discard(name)
+        self._refresh()
+
+    def mark_stale(self, name: str) -> None:
+        """A relevant config change was detected for `name` (see
+        CodeplugChannelsMapPanel._check_staleness()) - its last-known numbers below are now
+        outdated, and a background recompute is already starting on its own; the next
+        update_stats() call for this name (whenever that recompute finishes) clears this
+        again."""
+        self._stale.add(name)
+        self._refresh()
+
+    def _on_row_clicked(self, row: int) -> None:
+        if 0 <= row < len(self._names):
+            self.clicked.emit(self._names[row])
+
+    def _refresh(self) -> None:
+        self.table.setRowCount(len(self._names))
+        row_height = self.table.fontMetrics().height() + 10
+        rows_stats = [self._stats.get(name) for name in self._names]
+
+        # The same "used/maximum" text width for every row within one column, so the bar -
+        # and the percent after it - start at the same horizontal position in every row
+        # instead of drifting with each row's own digit count (e.g. "175/250" vs
+        # "3999/4000") - see _metric_item()'s own used_max_width param.
+        def column_width(used_key: str, max_key: str) -> int:
+            widths = [
+                len(self._used_max_text(stats[used_key], stats[max_key]))
+                for stats in rows_stats if stats is not None
+            ]
+            return max(widths, default=0)
+
+        width_channels = column_width("channels", "max_channels")
+        width_zones = column_width("zones", "max_zones")
+        width_zone_channel = column_width("zone_channel_max", "max_channels_per_zone")
+        width_contacts = max(
+            (
+                len(self._used_max_text(stats["contacts"], stats["max_contacts"]))
+                for stats in rows_stats if stats is not None and stats.get("max_contacts") is not None
+            ),
+            default=0,
+        )
+        width_roaming_channels = max(
+            (
+                len(self._used_max_text(stats["roaming_channels"], stats["max_roaming_channels"]))
+                for stats in rows_stats if stats is not None and stats.get("max_roaming_channels") is not None
+            ),
+            default=0,
+        )
+        width_roaming_zones = max(
+            (
+                len(self._used_max_text(stats["roaming_zones"], stats["max_roaming_zones"]))
+                for stats in rows_stats if stats is not None and stats.get("max_roaming_zones") is not None
+            ),
+            default=0,
+        )
+        width_roaming_zone_channel = max(
+            (
+                len(self._used_max_text(stats["roaming_zone_channel_max"], stats["max_roaming_channels_per_zone"]))
+                for stats in rows_stats
+                if stats is not None and stats.get("max_roaming_channels_per_zone") is not None
+            ),
+            default=0,
+        )
+        width_scan_list_channel = max(
+            (
+                len(self._used_max_text(stats["scan_list_channel_max"], stats["max_scan_list_channels"]))
+                for stats in rows_stats if stats is not None and stats.get("max_scan_list_channels") is not None
+            ),
+            default=0,
+        )
+
+        for row, (name, stats) in enumerate(zip(self._names, rows_stats)):
+            self.table.setRowHeight(row, row_height)
+            name_item = QTableWidgetItem(f"⏳ {name}" if name in self._stale else name)
+            if name in self._stale:
+                name_font = name_item.font()
+                name_font.setItalic(True)
+                name_item.setFont(name_font)
+                name_item.setToolTip("Konfiguration wurde geändert - wird im Hintergrund neu berechnet.")
+            self.table.setItem(row, 0, name_item)
+            if stats is None:
+                item = QTableWidgetItem("⏳ wird berechnet…")
+                font = item.font()
+                font.setItalic(True)
+                item.setFont(font)
+                self.table.setSpan(row, 1, 1, len(self._COLUMNS) - 1)
+                self.table.setItem(row, 1, item)
+                continue
+            self.table.setSpan(row, 1, 1, 1)
+            self.table.setItem(
+                row, 1, self._metric_item(stats["channels"], stats["max_channels"], used_max_width=width_channels)
+            )
+            self.table.setItem(
+                row, 2, self._metric_item(stats["zones"], stats["max_zones"], used_max_width=width_zones)
+            )
+            zone_name = stats.get("zone_channel_max_name") or ""
+            zone_item = self._metric_item(
+                stats["zone_channel_max"], stats["max_channels_per_zone"], used_max_width=width_zone_channel,
+                suffix=f" ({zone_name})" if zone_name else "",
+            )
+            zone_item.setToolTip(
+                f"Größte Zone: {zone_name or '-'} mit {stats['zone_channel_max']} Kanälen. "
+                f"Kleinste: {stats['zone_channel_min']}. Ø {stats['zone_channel_avg']:.1f}."
+            )
+            self.table.setItem(row, 3, zone_item)
+            if stats.get("max_contacts") is not None:
+                self.table.setItem(
+                    row, 4,
+                    self._metric_item(stats["contacts"], stats["max_contacts"], used_max_width=width_contacts),
+                )
+            else:
+                self.table.setItem(row, 4, QTableWidgetItem(str(stats["contacts"])))
+
+            # Roaming/Scanlisten columns: blank for a manufacturer with no such concept at
+            # all (OpenGD77 - max_roaming_channels/max_scan_list_channels are None there,
+            # via _codeplug_stats()'s own getattr() defaults), same "nothing to show, not a
+            # zero" treatment as Kontakte/TGs above.
+            if stats.get("max_roaming_channels") is not None:
+                self.table.setItem(
+                    row, 5,
+                    self._metric_item(
+                        stats["roaming_channels"], stats["max_roaming_channels"],
+                        used_max_width=width_roaming_channels,
+                    ),
+                )
+            else:
+                self.table.setItem(row, 5, QTableWidgetItem("-"))
+
+            if stats.get("max_roaming_zones") is not None:
+                self.table.setItem(
+                    row, 6,
+                    self._metric_item(
+                        stats["roaming_zones"], stats["max_roaming_zones"], used_max_width=width_roaming_zones,
+                    ),
+                )
+            else:
+                self.table.setItem(row, 6, QTableWidgetItem("-"))
+
+            if stats.get("max_roaming_channels_per_zone") is not None:
+                roaming_zone_name = stats.get("roaming_zone_channel_max_name") or ""
+                roaming_zone_item = self._metric_item(
+                    stats["roaming_zone_channel_max"], stats["max_roaming_channels_per_zone"],
+                    used_max_width=width_roaming_zone_channel, suffix=f" ({roaming_zone_name})" if roaming_zone_name else "",
+                )
+                roaming_zone_item.setToolTip(
+                    f"Größte Roaming-Zone: {roaming_zone_name or '-'} mit "
+                    f"{stats['roaming_zone_channel_max']} Mitgliedern."
+                )
+                self.table.setItem(row, 7, roaming_zone_item)
+            else:
+                self.table.setItem(row, 7, QTableWidgetItem("-"))
+
+            if stats.get("max_scan_list_channels") is not None:
+                self.table.setItem(row, 8, QTableWidgetItem(str(stats["scan_lists"])))
+                scan_list_item = self._metric_item(
+                    stats["scan_list_channel_max"], stats["max_scan_list_channels"],
+                    used_max_width=width_scan_list_channel,
+                )
+                scan_list_item.setToolTip(
+                    "Größte automatisch erkannte Scanliste - vorläufige Schätzung vor der "
+                    "Länder-Aufteilung, siehe cpgen._check_device_limits() für die "
+                    "endgültige Prüfung beim echten Erzeugen."
+                )
+                self.table.setItem(row, 9, scan_list_item)
+            else:
+                self.table.setItem(row, 8, QTableWidgetItem("-"))
+                self.table.setItem(row, 9, QTableWidgetItem("-"))
+        # No height cap here anymore - MainWindow's own status/tabs QSplitter owns how tall
+        # this widget actually gets (draggable, persisted - see MainWindow._status_splitter);
+        # the table's native vertical scrollbar (QAbstractScrollArea's default "as needed"
+        # policy, untouched) appears on its own whenever that height is too short for every
+        # row, and stays hidden otherwise - exactly "scrollbar only once not everything
+        # fits" without any extra code here. natural_height()/row_height() below let
+        # MainWindow compute its own default split (see _default_status_height()).
+        self.table.setMinimumHeight(self.table.horizontalHeader().height() + row_height)
+
+    def row_height(self) -> int:
+        return self.table.fontMetrics().height() + 10
+
+    def natural_height(self) -> int:
+        """The table's own height if every current row were shown with no scrollbar at all -
+        MainWindow's own default-sizing calculation (20% of the window height, or less if
+        that's enough to show everything - see _default_status_height()) compares the
+        window's 20%-height budget against this."""
+        row_count = max(len(self._names), 1)
+        return self.table.horizontalHeader().height() + row_count * self.row_height() + 6
+
+    @staticmethod
+    def _used_max_text(used: int | float, maximum: int) -> str:
+        used_text = f"{used:g}" if isinstance(used, float) else str(used)
+        return f"{used_text}/{maximum}"
+
+    @classmethod
+    def _metric_item(
+        cls, used: int | float, maximum: int, used_max_width: int = 0, suffix: str = ""
+    ) -> QTableWidgetItem:
+        fraction = (used / maximum) if maximum else 0.0
+        percent = round(fraction * 100)
+        if fraction > 1.0:
+            color = cls._COLOR_CRITICAL
+        elif fraction > 0.70:
+            color = cls._COLOR_WARNING
+        else:
+            color = cls._COLOR_OK
+        # ljust()/the fixed-width "{:>3}%" both keep the bar - and the percent after it -
+        # starting at the same column position across every row (see _refresh()'s own
+        # column_width()), rather than drifting with each row's own digit count.
+        used_max_text = cls._used_max_text(used, maximum).ljust(used_max_width)
+        item = QTableWidgetItem(f"{used_max_text} {cls._text_bar(fraction)} {percent:>3}%{suffix}")
+        item.setForeground(QColor(color))
+        return item
+
+    @staticmethod
+    def _text_bar(fraction: float, width: int = 10) -> str:
+        filled = max(0, min(width, round(fraction * width)))
+        return "█" * filled + "░" * (width - filled)
+
+
+class _StatusSplitterHandle(QSplitterHandle):
+    """Same as QSplitterHandle except a double-click resets the split back to MainWindow's
+    own default (see MainWindow._reset_status_splitter()) instead of doing nothing, which
+    is a plain QSplitterHandle's own double-click behavior."""
+
+    def __init__(self, orientation, parent, reset_callback):
+        super().__init__(orientation, parent)
+        self._reset_callback = reset_callback
+
+    def mouseDoubleClickEvent(self, event) -> None:  # noqa: N802 - Qt override
+        self._reset_callback()
+
+
+class _StatusSplitter(QSplitter):
+    """The vertical boundary between MainWindow's own top status table and its tab widget -
+    a plain QSplitter except createHandle() returns _StatusSplitterHandle, so double-
+    clicking the boundary resets it instead of doing nothing."""
+
+    def __init__(self, reset_callback, parent=None):
+        super().__init__(Qt.Vertical, parent)
+        self._reset_callback = reset_callback
+
+    def createHandle(self) -> QSplitterHandle:  # noqa: N802 - Qt override
+        return _StatusSplitterHandle(self.orientation(), self, self._reset_callback)
+
+
 # --------------------------------------------------------------------------------------
 # Main window
 # --------------------------------------------------------------------------------------
@@ -4657,6 +6946,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle("cpgen-config.yaml Editor")
         self.resize(1000, 800)
+        self._restore_window_geometry()
         self.current_path: Path | None = None
         # The dict collect() produced right after the last successful load or save - used by
         # is_dirty() to detect unsaved changes (closeEvent()/_generate_codeplugs() both warn
@@ -4665,6 +6955,11 @@ class MainWindow(QMainWindow):
         # form was pre-filled from EXAMPLE_CONFIG_PATH rather than an actual load/save of
         # USER_CONFIG_PATH) always counts as dirty, since nothing has been saved yet.
         self._saved_snapshot: dict[str, Any] | None = None
+        # Kept alive/reused across repeated "📄 Codeplugs anzeigen" clicks (see
+        # _view_codeplugs()) - a non-modal QDialog like this one still needs a real Python
+        # reference somewhere, or it could be garbage-collected as soon as this method
+        # returns despite still being shown.
+        self._codeplug_viewer: "CodeplugViewerDialog | None" = None
 
         self.general_tab = GeneralTab()
         self.device_defaults_tab = DeviceDefaultsTab()
@@ -4675,6 +6970,18 @@ class MainWindow(QMainWindow):
         self.channel_comparison_tab = ChannelComparisonTab()
         self.codeplugs_tab = CodeplugsEditor()
         self.codeplugs_tab.full_config_provider = self.collect
+        # Lets every codeplug's own "Globale Einstellungen in diesen codeplug kopieren (überschreibt im Codeplugvorhandene Einstellungen)" button (see
+        # OverridableSection) copy from these same, stable global tab widgets - calling
+        # .values() on them later (at click time) always reads their then-current, live
+        # state, so this dict itself never needs to be refreshed/re-set.
+        self.codeplugs_tab.global_section_widgets = {
+            "aprs_talkgroups": self.talkgroups_tab.aprs_talkgroups_editor,
+            "generic": self.device_defaults_tab.generic_editor,
+            "opengd77": self.device_defaults_tab.opengd77_editor,
+            "zones": self.zones_tab,
+            "contacts": self.contacts_tab,
+            "talkgroups": self.talkgroups_tab.talkgroups_editor,
+        }
         self.codeplugs_tab.set_expert_mode(self.general_tab.expert_mode_check.isChecked())
         self.general_tab.expert_mode_check.toggled.connect(self.codeplugs_tab.set_expert_mode)
         self.talkgroups_tab.aprs_talkgroups_editor.configure(self._all_known_callsigns)
@@ -4705,7 +7012,33 @@ class MainWindow(QMainWindow):
             bold_labels={"Codeplugs"}, italic_labels={"Kanäle (Quellenvergleich)"}
         )
         tabs.tabBar().setStyle(self._tab_bar_style)
-        self.setCentralWidget(tabs)
+
+        # Above the tab widget, not Qt's own bottom QStatusBar (statusBar() below stays for
+        # plain load/save messages) - see CodeplugStatusBar's own docstring for why.
+        self.codeplug_status_bar = CodeplugStatusBar()
+        self.codeplug_status_bar.clicked.connect(self._on_codeplug_status_clicked)
+        self.codeplugs_tab.stats_updated.connect(self.codeplug_status_bar.update_stats)
+        self.codeplugs_tab.stats_invalidated.connect(self.codeplug_status_bar.mark_stale)
+        self.codeplugs_tab.names_changed.connect(self.codeplug_status_bar.set_names)
+        self.codeplug_status_bar.set_names(self.codeplugs_tab.current_names())
+
+        # Draggable, persisted boundary (see _restore_status_splitter()/closeEvent()) rather
+        # than a plain QVBoxLayout - stretch factors keep the status table at whatever
+        # height it was last given/dragged to on a window resize, growing only the tabs
+        # below it, and setChildrenCollapsible(False) keeps at least one status row always
+        # reachable (there's no way back from a fully collapsed 0px pane except a manual
+        # re-drag, which the boundary itself would then be too thin to grab).
+        self._status_splitter = _StatusSplitter(reset_callback=self._reset_status_splitter)
+        self._status_splitter.addWidget(self.codeplug_status_bar)
+        self._status_splitter.addWidget(tabs)
+        self._status_splitter.setChildrenCollapsible(False)
+        self._status_splitter.setStretchFactor(0, 0)
+        self._status_splitter.setStretchFactor(1, 1)
+        self.setCentralWidget(self._status_splitter)
+        self._main_tabs = tabs
+        # The real, final size of self._status_splitter isn't known until the window is
+        # actually shown/laid out for the first time - see showEvent().
+        self._status_splitter_applied = False
 
         self._build_menu()
         self._build_toolbar()
@@ -4747,6 +7080,9 @@ class MainWindow(QMainWindow):
         generate_menu_action = tools_menu.addAction("▶ &Codeplugs generieren")
         generate_menu_action.triggered.connect(self._generate_codeplugs)
 
+        view_menu_action = tools_menu.addAction("📄 Codeplugs anzeigen")
+        view_menu_action.triggered.connect(self._view_codeplugs)
+
         open_folder_action = tools_menu.addAction("📂 Codeplug-Ordner öffnen")
         open_folder_action.triggered.connect(self._open_codeplug_folder)
 
@@ -4755,6 +7091,37 @@ class MainWindow(QMainWindow):
 
         cache_action = tools_menu.addAction("🗄️ Cache-Management")
         cache_action.triggered.connect(lambda: CacheManagerDialog(self).exec())
+
+    def _on_codeplug_status_clicked(self, name: str) -> None:
+        """A click on one codeplug's own entry in the top status bar - switches to the
+        "Codeplugs" tab and to that codeplug's own sub-tab (see CodeplugsEditor.show_codeplug()).
+        Never triggers a computation itself, only navigation - a status-bar click alone
+        causes no live network activity."""
+        self._main_tabs.setCurrentWidget(self.codeplugs_tab)
+        self.codeplugs_tab.show_codeplug(name)
+
+    def _view_codeplugs(self) -> None:
+        """Tools-menu/toolbar "📄 Codeplugs anzeigen" - same viewer and orphan-check as
+        GenerationDialog's own button (see _find_codeplug_dirs()/_prune_orphaned_codeplug_dirs()),
+        but available any time, not just right after a run - opens every already-generated
+        codeplug under default_output_dir() at once."""
+        output_dir = default_output_dir()
+        codeplug_dirs = _find_codeplug_dirs(output_dir)
+        if not codeplug_dirs:
+            QMessageBox.information(
+                self, "Kein Codeplug gefunden", f"Keine generierten CSV-Dateien unter {output_dir} gefunden."
+            )
+            return
+        codeplug_dirs = _prune_orphaned_codeplug_dirs(self, output_dir, codeplug_dirs, _known_codeplug_names())
+        if not codeplug_dirs:
+            return
+        # Non-modal (.show(), not .exec()) - editing the main window while the viewer is
+        # open is allowed; a fresh instance each time (not reused) so its content always
+        # reflects whatever's on disk right now, not a stale snapshot from an earlier click.
+        self._codeplug_viewer = CodeplugViewerDialog(codeplug_dirs, self)
+        self._codeplug_viewer.show()
+        self._codeplug_viewer.raise_()
+        self._codeplug_viewer.activateWindow()
 
     def _open_codeplug_folder(self) -> None:
         """Same folder GenerationDialog's own "📂 Codeplug-Ordner öffnen" button opens after
@@ -4795,11 +7162,103 @@ class MainWindow(QMainWindow):
         save_action.triggered.connect(self.save_file)
         generate_action = toolbar.addAction("▶ Codeplugs generieren")
         generate_action.triggered.connect(self._generate_codeplugs)
+        view_action = toolbar.addAction("📄 Codeplugs anzeigen")
+        view_action.triggered.connect(self._view_codeplugs)
 
     def is_dirty(self) -> bool:
         return self.collect() != self._saved_snapshot
 
+    def _restore_window_geometry(self) -> None:
+        """Restores the window position/size saved by the last closeEvent() (see
+        WINDOW_STATE_PATH) - saveGeometry()/restoreGeometry() rather than tracking raw x/y/
+        width/height ourselves, since Qt's own encoding also captures maximized state, not
+        just a plain rect. Keeps the resize(1000, 800) default already set above (as-is, at
+        whatever position Qt itself picked for a brand-new top-level window) if nothing was
+        saved yet, restoreGeometry() itself rejects what's there, or the restored position
+        no longer lands on any currently-connected screen at all (e.g. a monitor that's
+        since been disconnected, or a resolution change that moved it out of range) - see
+        _is_within_any_screen()."""
+        settings = QSettings(str(WINDOW_STATE_PATH), QSettings.IniFormat)
+        geometry = settings.value("main_window/geometry")
+        if geometry is None:
+            return
+        if not self.restoreGeometry(geometry):
+            return
+        if not self._is_within_any_screen():
+            self._center_default_geometry()
+
+    def _is_within_any_screen(self) -> bool:
+        frame = self.frameGeometry()
+        return any(screen.availableGeometry().intersects(frame) for screen in QApplication.screens())
+
+    def _center_default_geometry(self) -> None:
+        """Falls back to the plain resize(1000, 800) default, centered on the primary
+        screen's available area - used when a restored geometry turns out to be unreachable
+        (see _is_within_any_screen()), so the window is never left stranded somewhere the
+        user can't get to without manually moving it via the OS's own window-management
+        shortcuts."""
+        self.resize(1000, 800)
+        screen = QApplication.primaryScreen()
+        if screen is None:
+            return
+        available = screen.availableGeometry()
+        frame = self.frameGeometry()
+        frame.moveCenter(available.center())
+        self.move(frame.topLeft())
+
+    def _save_window_geometry(self) -> None:
+        settings = QSettings(str(WINDOW_STATE_PATH), QSettings.IniFormat)
+        settings.setValue("main_window/geometry", self.saveGeometry())
+
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt override
+        """First real show: self._status_splitter now has its actual, final laid-out size,
+        which _restore_status_splitter()'s own math (a saved pixel height, or 20% of the
+        window's height as the default - see _default_status_height()) needs to be
+        accurate. Applying it any earlier (still in __init__) would only have __init__'s
+        own resize(1000, 800)/restoreGeometry() call to go on, not the real window chrome
+        (menu bar, toolbar, native title bar) actually subtracted yet."""
+        super().showEvent(event)
+        if not self._status_splitter_applied:
+            self._status_splitter_applied = True
+            self._restore_status_splitter()
+
+    def _default_status_height(self) -> int:
+        """Up to 20% of the window's current height - or less, if every currently
+        configured codeplug's own row already fits within that budget (see
+        CodeplugStatusBar.natural_height()), so the status table is never given empty
+        padding it doesn't need. Used both for the splitter's very first-ever sizing
+        (nothing saved yet) and for a double-click reset on its own boundary (see
+        _StatusSplitterHandle/_reset_status_splitter())."""
+        budget = round(self._status_splitter.height() * 0.20)
+        return min(self.codeplug_status_bar.natural_height(), max(budget, 0))
+
+    def _apply_status_height(self, height: int) -> None:
+        total = self._status_splitter.height()
+        self._status_splitter.setSizes([height, max(total - height, 0)])
+
+    def _restore_status_splitter(self) -> None:
+        """Restores the status/tabs boundary saved by the last closeEvent() (see
+        WINDOW_STATE_PATH), or applies _default_status_height() if nothing was saved yet -
+        same "keep the default unless something was actually saved" pattern as
+        _restore_window_geometry()."""
+        settings = QSettings(str(WINDOW_STATE_PATH), QSettings.IniFormat)
+        saved = settings.value("main_window/status_splitter_height")
+        height = int(saved) if saved is not None else self._default_status_height()
+        self._apply_status_height(height)
+
+    def _reset_status_splitter(self) -> None:
+        """A double-click on the status/tabs boundary (see _StatusSplitterHandle) calls
+        this - back to _default_status_height(), discarding whatever height was dragged in
+        (or restored) before, same as any other "reset to default" action."""
+        self._apply_status_height(self._default_status_height())
+
+    def _save_status_splitter(self) -> None:
+        settings = QSettings(str(WINDOW_STATE_PATH), QSettings.IniFormat)
+        settings.setValue("main_window/status_splitter_height", self._status_splitter.sizes()[0])
+
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        self._save_window_geometry()
+        self._save_status_splitter()
         if not self.is_dirty():
             event.accept()
             return
@@ -4924,7 +7383,9 @@ class MainWindow(QMainWindow):
 
     def _populate(self, data: dict[str, Any]) -> None:
         self.general_tab.set_values(data)
-        self.device_defaults_tab.set_values(data.get("anytone") or {}, data.get("opengd77") or {})
+        self.device_defaults_tab.set_values(
+            data.get("anytone") or {}, data.get("opengd77") or {}, data.get("generic") or {}
+        )
         self.zones_tab.set_values(data.get("zones") or {})
         self.contacts_tab.set_values(data.get("contacts") or [])
         self.talkgroups_tab.talkgroups_editor.set_values(data.get("talkgroups") or [])
@@ -4943,6 +7404,7 @@ class MainWindow(QMainWindow):
         opengd77 = self.device_defaults_tab.opengd77_values()
         data["anytone"] = anytone
         data["opengd77"] = opengd77
+        data["generic"] = self.device_defaults_tab.generic_values()
         zones = self.zones_tab.values()
         if zones:
             data["zones"] = zones

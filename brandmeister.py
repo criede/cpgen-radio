@@ -113,15 +113,18 @@ class Brandmeister:
         self._write_cache(cache_path, data)
         return data
 
-    def get_hotspots(self, callsigns: list[str]) -> list[dict[str, Any]]:
+    def get_hotspots(self, callsigns: list[str], force_refresh: bool = False) -> list[dict[str, Any]]:
         """Return the live BrandMeister hotspot device (HOTSPOT_LINKNAME) for each of
         `callsigns` that currently has one online, from the same global device registry
         get_country() enriches repeaters with. A callsign with none online right now (or
         that only has a real repeater, not a hotspot) is silently skipped - not every
-        operator runs one. Always a live fetch - there's no cache for the raw device list,
-        same as the repeater-enrichment path in _build().
+        operator runs one. Cached like get_country() (one shared file - see
+        _download_devices()) - every codeplug defaults to a "My Hotspots" hotspot_zones
+        entry (see config.CpgenConfig.codeplugs()), so this runs on essentially every
+        generation/live-preview call; it used to always be a live fetch of BrandMeister's
+        entire global device registry on every single one of those.
         """
-        devices = self._download_devices()
+        devices = self._download_devices(force_refresh=force_refresh)
         wanted = {callsign.strip().upper() for callsign in callsigns}
         return [
             device
@@ -147,27 +150,41 @@ class Brandmeister:
             int(talkgroup_id): ascii_safe_name(name, talkgroup_id) for talkgroup_id, name in raw.items()
         }
 
-    def get_static_talkgroups(self, device_id: int) -> list[tuple[int, int]]:
+    def get_static_talkgroups(self, device_id: int, force_refresh: bool = False) -> list[tuple[int, int]]:
         """Return [(talkgroup_id, slot), ...] for `device_id`'s own statically-subscribed
-        talkgroups (https://api.brandmeister.network/v2/device/<id>/talkgroup) - live, not
-        cached, since this is only ever looked up for a handful of geo-zone repeaters per
-        run rather than the whole country list get_country() enriches. An empty list means
-        the device genuinely has none configured, not necessarily an error."""
-        request = urllib.request.Request(
-            f"{DEVICE_API_URL}/{device_id}/talkgroup", headers={"User-Agent": self.config.user_agent()}
-        )
-        try:
-            with urllib.request.urlopen(request, timeout=self.config.request_timeout) as response:
-                raw = json.loads(response.read().decode("utf-8"))
-        except (urllib.error.URLError, urllib.error.HTTPError) as exc:
-            raise BrandmeisterError(f"Failed to fetch static talkgroups for device {device_id}: {exc}") from exc
-        except json.JSONDecodeError as exc:
-            raise BrandmeisterError(f"Invalid JSON for device {device_id}'s static talkgroups: {exc}") from exc
+        talkgroups (https://api.brandmeister.network/v2/device/<id>/talkgroup) - cached per
+        device_id (same on-disk convention as get_country()'s own per-country cache), not a
+        live fetch every time anymore - a geo-zone with "read_static_talkgroups" set makes
+        one of these calls per matched repeater, and (since CodeplugChannelsWorker started
+        resolving talkgroups too, for MainWindow's own status bar) this can now run far more
+        often than "a handful of times per real generation run", the reasoning that used to
+        justify never caching it. An empty list means the device genuinely has none
+        configured, not necessarily an error - and is itself cached too, since re-fetching
+        "still nothing configured" on every call would be exactly the waste this exists to
+        avoid."""
+        cache_path = self.config.cache_dir / f"static_talkgroups_{device_id}.json"
+        if not force_refresh and self._is_cache_fresh(cache_path):
+            raw = self._read_cache(cache_path)
+        else:
+            raw = self._download_static_talkgroups(device_id)
+            self._write_cache(cache_path, raw)
         return [
             (int(entry["talkgroup"]), int(entry["slot"]))
             for entry in raw
             if "talkgroup" in entry and "slot" in entry
         ]
+
+    def _download_static_talkgroups(self, device_id: int) -> list[dict[str, Any]]:
+        request = urllib.request.Request(
+            f"{DEVICE_API_URL}/{device_id}/talkgroup", headers={"User-Agent": self.config.user_agent()}
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=self.config.request_timeout) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except (urllib.error.URLError, urllib.error.HTTPError) as exc:
+            raise BrandmeisterError(f"Failed to fetch static talkgroups for device {device_id}: {exc}") from exc
+        except json.JSONDecodeError as exc:
+            raise BrandmeisterError(f"Invalid JSON for device {device_id}'s static talkgroups: {exc}") from exc
 
     def cached_countries(self) -> list[str]:
         """Countries with an on-disk cache file for this (outer, BrandMeister-enriched)
@@ -213,7 +230,7 @@ class Brandmeister:
 
     def _build(self, country: str, force_refresh: bool) -> list[dict[str, Any]]:
         repeaters = self._radioid.get_country(country, force_refresh=force_refresh)
-        devices = self._download_devices()
+        devices = self._download_devices(force_refresh=force_refresh)
         enriched = []
         for repeater in repeaters:
             device = devices.get(repeater.get("locator"))
@@ -236,7 +253,20 @@ class Brandmeister:
                 differences[radioid_field] = {"radioid": radioid_value, "brandmeister": brandmeister_value}
         return differences
 
-    def _download_devices(self) -> dict[Any, dict[str, Any]]:
+    def _download_devices(self, force_refresh: bool = False) -> dict[Any, dict[str, Any]]:
+        """BrandMeister's entire global device registry (every online repeater/hotspot),
+        keyed by device id - cached as one shared file (same age convention as every other
+        cache here), not a live fetch on every call anymore. Feeds both get_hotspots() and
+        _build()'s own repeater-enrichment path, so caching it here benefits both at once."""
+        cache_path = self.config.cache_dir / "devices.json"
+        if not force_refresh and self._is_cache_fresh(cache_path):
+            devices = self._read_cache(cache_path)
+        else:
+            devices = self._download_devices_live()
+            self._write_cache(cache_path, devices)
+        return {device["id"]: device for device in devices}
+
+    def _download_devices_live(self) -> list[dict[str, Any]]:
         request = urllib.request.Request(DEVICE_API_URL, headers={"User-Agent": self.config.user_agent()})
         try:
             with urllib.request.urlopen(request, timeout=self.config.request_timeout) as response:
@@ -245,7 +275,7 @@ class Brandmeister:
             raise BrandmeisterError(f"Failed to fetch BrandMeister device list: {exc}") from exc
         except json.JSONDecodeError as exc:
             raise BrandmeisterError(f"Invalid JSON from BrandMeister device list: {exc}") from exc
-        return {device["id"]: device for device in devices}
+        return devices
 
     def cache_status(self, country: str) -> dict[str, Any]:
         """Whether this country's own cache file exists and, if so, how many days remain

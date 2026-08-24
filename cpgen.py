@@ -3,8 +3,8 @@
 
 For each codeplug (named "<callsign>-<device_id>", e.g. "DB9CR-HT1"), its individual
 CSV/LST files are written unzipped into a same-named subdirectory of the current working
-directory, and also packaged as a same-named ".zip" (or the codeplug entry's own "output"
-path, if set) directly in the current working directory.
+directory, and also packaged as a same-named ".zip" directly in the current working
+directory.
 
 If ovfrequenzen.yaml (a German DARC "Ortsverband" round-table-frequency list) exists next to
 this file, every codeplug also gets one channel per listed Ortsverband/band, named "<DOK>
@@ -15,7 +15,9 @@ configured geo_zones entry its city falls within, same as a real repeater would.
 
 from __future__ import annotations
 
+import io
 import sys
+import zipfile
 from pathlib import Path
 
 import anytone
@@ -29,13 +31,229 @@ import radioid
 import repeatermapde
 import repeaters
 from brandmeister import ascii_safe_name
-from codeplug import GEO_ZONE_NAME_MARKER, CodeplugError
+from codeplug import (
+    COUNTRY_ZONE_NAME_MARKER,
+    GEO_ZONE_NAME_MARKER,
+    HOTSPOT_ZONE_NAME_MARKER,
+    OV_ZONE_NAME_MARKER,
+    CodeplugError,
+    _parse_geo_zone,
+    _repeaters_in_geo_zone,
+)
 
 # Maps Codeplug.manufacturer to the builder class that generates it.
 BUILDERS = {"Anytone": anytone.Anytone, "OpenGD77": opengd77.OpenGD77}
 
 # Errors any builder can raise while resolving its config (unknown model/callsign/device_id).
 BUILDER_ERRORS = (anytone.AnytoneError, opengd77.OpenGD77Error)
+
+
+class CodeplugLimitError(RuntimeError):
+    """Raised by _check_device_limits() when a fully-built Codeplug genuinely exceeds one or
+    more of its target device's hard capacity limits - refused deliberately (see main()'s own
+    handling, which also reduces any stale previously-generated output for this codeplug down
+    to just its generate.log - see _write_failure_log()) rather than silently writing a
+    codeplug the target CPS software might reject outright, or - worse - import with channels
+    silently missing or wrong. Carries every violation found at once (`violations`), not just
+    the first, so one fix-and-retry cycle can address them all instead of discovering them one
+    at a time."""
+
+    def __init__(self, violations: list[str]):
+        self.violations = violations
+        super().__init__("\n".join(violations))
+
+
+def _oversized_zone_advice(zone_name: str) -> str:
+    """A fix suggestion for one oversized zone, tailored to its own kind - identified by its
+    name's own marker prefix (see codeplug.py's *_ZONE_NAME_MARKER constants). A geo-zone or
+    hotspot-zone can genuinely end up oversized in practice (neither is ever auto-split);
+    an auto-generated country/prefix zone or the combined OV zone can only still be oversized
+    in the one genuinely-unsplittable edge case each already warns about itself via
+    codeplug._pack_channels_into_chunks() - a single repeater/DOK alone carries more channels
+    (e.g. several modes/networks) than fit in one zone, which splitting by prefix can't help."""
+    if zone_name.startswith(GEO_ZONE_NAME_MARKER):
+        return (
+            "shrink this geo-zone geographically (a smaller 'radius_km' or fewer 'points'), "
+            "or split it into several smaller geo_zones entries."
+        )
+    if zone_name.startswith(HOTSPOT_ZONE_NAME_MARKER):
+        return "list fewer callsigns in this hotspot_zones entry, or split it across several hotspot zones."
+    if zone_name.startswith(COUNTRY_ZONE_NAME_MARKER):
+        return (
+            "a single repeater alone produces more channels here (e.g. several modes/networks) than fit "
+            "in one zone - restrict this codeplug's modes/networks, or pick a device with a higher "
+            "max_channels_per_zone."
+        )
+    if zone_name.startswith(OV_ZONE_NAME_MARKER):
+        return (
+            "a single Ortsverband entry alone produces more channels here (several bands) than fit in "
+            "one zone - pick a device with a higher max_channels_per_zone."
+        )
+    return "reduce this zone's own channel count, or pick a device with a higher max_channels_per_zone."
+
+
+def _check_device_limits(codeplug, model, label: str) -> None:
+    """Raises CodeplugLimitError, with one specific, scenario-tailored message per violation
+    found, if `codeplug` (fully built - channels/zones/roaming_channels/roaming_zones/
+    resolved_talkgroups/resolved_contacts all populated, codeplug.files written by the
+    manufacturer builder's own build_codeplug()) genuinely exceeds `model`'s own real hard
+    capacity anywhere. Deliberately narrower than every warnings.warn() elsewhere in
+    codeplug.py/anytone.py/opengd77.py - several of those cover an already-recovered/cosmetic
+    situation that still produces a fully working codeplug (e.g.
+    codeplug._pack_channels_into_chunks()'s own cap-escalation, still within
+    model.max_channels_per_zone by construction) or a deliberate, permanent safety net every
+    OpenGD77 model already has (opengd77.build_zone_rows() truncates ANY oversized zone to
+    model.max_channels_per_zone at CSV-write time regardless of model - see its own
+    docstring; GD-77S is only special in that ITS OWN max_channels_per_zone is smaller (16
+    vs. 80), not in having a different mechanism) - neither belongs here, so the per-zone
+    check below only ever applies to AnyTone, which has no such truncation safety net at
+    all (an oversized AnyTone zone is a real, unrecovered problem). What IS checked here is
+    every situation where the device would end up holding more than it actually can,
+    unrecovered:
+
+    - total channels > model.max_channels (build_codeplug_channels()'s own country-dropping
+      retry loop already tries to fix this by dropping countries; this only still triggers
+      if even zero countries doesn't fit, e.g. hotspot/geo_zones/OV channels alone already
+      exceed the device).
+    - total zones > model.max_zones.
+    - (AnyTone only) any single zone's own channel count > model.max_channels_per_zone
+      (geo-zones/hotspot zones are never auto-split, unlike country/prefix zones and the OV
+      zone - see codeplug._pack_channels_into_chunks()/_build_ov_zone() - so this is where
+      an oversized geo-zone/hotspot-zone actually surfaces; see _oversized_zone_advice()).
+    - total resolved contacts+talkgroups (what DMRTalkGroups.CSV/Contacts.csv actually holds)
+      > model.max_contacts (_resolve_talkgroups()'s own max_total already tries to avoid
+      this first, by dropping BrandMeister's own global catalog fill-in down to just the
+      pinned entries - this only still triggers if even those alone don't fit).
+    - (AnyTone only, via getattr - OpenGD77 has no roaming support) total roaming channels >
+      model.max_roaming_channels, total roaming zones > model.max_roaming_zones, or any one
+      roaming zone's own member count > model.max_roaming_channels_per_zone.
+    - (AnyTone only, via getattr - OpenGD77 has no scan-list concept at all) any one scan
+      list's own member count > model.max_scan_list_channels (codeplug.built_scan_lists,
+      set by anytone.build_scan_list_rows() - the real, final, post-country-split shape;
+      empty and so a no-op here before that builder has run, e.g. for a still-generic
+      Codeplug the GUI's own live preview never takes this far).
+    """
+    violations: list[str] = []
+
+    if len(codeplug.channels) > model.max_channels:
+        violations.append(
+            f"{model.name} supports at most {model.max_channels} channels, but {len(codeplug.channels)} "
+            f"were generated. Affects: the whole codeplug. Fix: configure fewer 'countries:', filter "
+            f"bands/modes/networks more tightly, or pick a device with a higher channel limit."
+        )
+
+    if len(codeplug.zones) > model.max_zones:
+        violations.append(
+            f"{model.name} supports at most {model.max_zones} zones, but {len(codeplug.zones)} were "
+            f"generated. Affects: the whole codeplug. Fix: configure fewer geo_zones/hotspot_zones, or "
+            f"raise 'max_channels_per_zone' (fewer, larger zones)."
+        )
+
+    for zone in codeplug.zones if codeplug.manufacturer == "Anytone" else []:
+        if len(zone.channels) > model.max_channels_per_zone:
+            violations.append(
+                f"{model.name} allows at most {model.max_channels_per_zone} channels per zone, but zone "
+                f"{zone.name!r} has {len(zone.channels)}. Affects: zone {zone.name!r}. "
+                f"Fix: {_oversized_zone_advice(zone.name)}"
+            )
+
+    contact_count = len(codeplug.resolved_talkgroups) + len(codeplug.resolved_contacts)
+    max_contacts = getattr(model, "max_contacts", None)
+    if max_contacts is not None and contact_count > max_contacts:
+        violations.append(
+            f"{model.name} supports at most {max_contacts} contacts/talkgroups, but {contact_count} were "
+            f"generated (pinned 'talkgroups:' + 'contacts:' + BrandMeister's own global list + any geo-"
+            f"zone static talkgroups read live). Affects: the whole codeplug. Fix: shrink 'talkgroups:'/"
+            f"'contacts:', or disable 'read_static_talkgroups' on the geo_zones entries that set it."
+        )
+
+    max_roaming_channels = getattr(model, "max_roaming_channels", None)
+    if max_roaming_channels is not None and len(codeplug.roaming_channels) > max_roaming_channels:
+        violations.append(
+            f"{model.name} supports at most {max_roaming_channels} roaming channels, but "
+            f"{len(codeplug.roaming_channels)} were generated. Affects: the whole codeplug. Fix: "
+            f"configure fewer geo_zones with 'roaming_zone: true', or shrink their geographic size."
+        )
+    max_roaming_channels_per_zone = getattr(model, "max_roaming_channels_per_zone", None)
+    if max_roaming_channels_per_zone is not None:
+        for roaming_zone in codeplug.roaming_zones:
+            if len(roaming_zone.channel_indexes) > max_roaming_channels_per_zone:
+                violations.append(
+                    f"{model.name} allows at most {max_roaming_channels_per_zone} members per roaming "
+                    f"zone, but roaming zone {roaming_zone.name!r} has {len(roaming_zone.channel_indexes)}. "
+                    f"Affects: roaming zone {roaming_zone.name!r}. Fix: shrink the underlying geo-zone "
+                    f"geographically, or split it into several smaller geo_zones, each with its own "
+                    f"'roaming_zone: true'."
+                )
+    max_roaming_zones = getattr(model, "max_roaming_zones", None)
+    if max_roaming_zones is not None and len(codeplug.roaming_zones) > max_roaming_zones:
+        violations.append(
+            f"{model.name} supports at most {max_roaming_zones} roaming zones, but "
+            f"{len(codeplug.roaming_zones)} were generated. Affects: the whole codeplug. Fix: "
+            f"configure fewer geo_zones with 'roaming_zone: true'."
+        )
+
+    max_scan_list_channels = getattr(model, "max_scan_list_channels", None)
+    if max_scan_list_channels is not None:
+        for scan_list in codeplug.built_scan_lists:
+            if len(scan_list.channels) > max_scan_list_channels:
+                violations.append(
+                    f"{model.name} allows at most {max_scan_list_channels} channels per scan list, but "
+                    f"scan list {scan_list.name!r} has {len(scan_list.channels)}. Affects: scan list "
+                    f"{scan_list.name!r}. Fix: shrink the underlying geo-zone geographically, or split it "
+                    f"into several smaller geo_zones so it no longer qualifies as one automatic scan list "
+                    f"(see codeplug._determine_geo_zone_scan_lists())."
+                )
+
+    if violations:
+        raise CodeplugLimitError(violations)
+
+
+# Written next to a codeplug's own CSV/LST files (and included in its zip) on every run,
+# holding everything printed/warned while generating that one codeplug - see main()'s own
+# per-codeplug capture and config_gui.py's CodeplugViewerDialog, which shows it as that
+# codeplug's own first file tab (and, on a failed run, the ONLY file in a red tab - see
+# _write_failure_log() below).
+LOG_FILENAME = "generate.log"
+
+
+class _TeeStream:
+    """A minimal write()-only file-like object that forwards every write() to `original`
+    (so a CLI run still shows output live, exactly as before) while also collecting it in
+    `buffer` - used to capture just one codeplug's own share of main()'s output into its own
+    generate.log, without changing how stdout/stderr behave for anyone watching the process
+    directly (unlike config_gui.py's _StreamEmitter, which fully replaces sys.stdout/stderr
+    with a Qt signal instead of also writing through)."""
+
+    def __init__(self, original, buffer: io.StringIO) -> None:
+        self.original = original
+        self.buffer = buffer
+
+    def write(self, text: str) -> None:
+        self.original.write(text)
+        self.buffer.write(text)
+
+    def flush(self) -> None:
+        self.original.flush()
+
+
+def _write_failure_log(base_dir: Path, name: str, log_text: str) -> None:
+    """This codeplug failed to generate this run - keep its files directory (never
+    rmtree() the whole thing) but reduce it to just generate.log, deleting any stale
+    CSV/LST/etc. files an earlier successful run left behind there so nothing outdated looks
+    like a valid result. Also (re)writes this codeplug's own zip containing only that log
+    file, so config_gui.py's CodeplugViewerDialog always has a consistent zip/directory pair
+    to point at, whether this run succeeded or not - and can tell the two cases apart (a
+    files_dir with ONLY generate.log in it means this run failed, shown as a red tab there)."""
+    files_dir = base_dir / name
+    files_dir.mkdir(parents=True, exist_ok=True)
+    for existing in files_dir.iterdir():
+        if existing.is_file() and existing.name != LOG_FILENAME:
+            existing.unlink()
+    (files_dir / LOG_FILENAME).write_text(log_text, encoding="utf-8")
+    zip_path = base_dir / f"{name}.zip"
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zip_file:
+        zip_file.writestr(LOG_FILENAME, log_text)
 
 
 def _resolve_contacts(entries, radioid_client: "radioid.Radioid", label: str) -> list[tuple[str, int]]:
@@ -115,14 +333,41 @@ def _talkgroup_names(pinned: list, catalog: dict[int, str], label: str) -> dict[
     return names
 
 
-def _resolve_talkgroups(pinned: list, catalog: dict[int, str], label: str) -> list[tuple[int, str]]:
+def _resolve_talkgroups(
+    pinned: list, catalog: dict[int, str], label: str, max_total: int | None = None
+) -> list[tuple[int, str]]:
     """Resolve raw "talkgroups:" config entries into (talkgroup_id, "<id>/<name>") pairs: the
     pinned entries first (ascending by ID, duplicates collapsed - see _talkgroup_names()),
-    then every remaining `catalog` entry (also ascending)."""
+    then every remaining `catalog` entry (also ascending) - unless that combined list would
+    exceed `max_total` (the device's own remaining contact/talkgroup budget for this
+    codeplug - model.max_contacts minus its own resolved "contacts:" count; None means no
+    limit to check against), in which case only the pinned entries are kept and the rest of
+    BrandMeister's own global catalog is dropped entirely, rather than silently filling only
+    part of it (which would depend on the catalog's own, largely arbitrary ID order and
+    change unpredictably as BrandMeister's own list grows). A print()'d note either way this
+    happens; if even the pinned entries alone still exceed `max_total`, they're kept anyway
+    (nothing left to drop automatically here) - cpgen.py's own _check_device_limits() then
+    refuses generation over that."""
     names = _talkgroup_names(pinned, catalog, label)
     remaining_ids = sorted(set(catalog) - set(names))
-    ordered = [(talkgroup_id, names[talkgroup_id]) for talkgroup_id in sorted(names)]
-    ordered += [(talkgroup_id, catalog[talkgroup_id]) for talkgroup_id in remaining_ids]
+    pinned_ordered = [(talkgroup_id, names[talkgroup_id]) for talkgroup_id in sorted(names)]
+    if max_total is not None and len(pinned_ordered) + len(remaining_ids) > max_total:
+        if len(pinned_ordered) > max_total:
+            print(
+                f"[{label}] even the {len(pinned_ordered)} pinned talkgroups alone exceed the device's "
+                f"own {max_total}-talkgroup budget; keeping all of them anyway.",
+                file=sys.stderr,
+            )
+        else:
+            print(
+                f"[{label}] BrandMeister's full talkgroup list ({len(pinned_ordered) + len(remaining_ids)}) "
+                f"exceeds the device's own {max_total}-talkgroup budget; keeping only the "
+                f"{len(pinned_ordered)} pinned talkgroups.",
+                file=sys.stderr,
+            )
+        ordered = pinned_ordered
+    else:
+        ordered = pinned_ordered + [(talkgroup_id, catalog[talkgroup_id]) for talkgroup_id in remaining_ids]
     return [(talkgroup_id, f"{talkgroup_id}/{name}") for talkgroup_id, name in ordered]
 
 
@@ -231,6 +476,51 @@ def _resolve_geo_zones(geo_zones: list, geoapi_world_client: "geoapi_world.GeoAp
     return resolved
 
 
+def _write_back_geo_zone_radius(cpgen_config: "config.CpgenConfig", codeplug, label: str) -> None:
+    """For every codeplug.geo_zone_adjustments entry with a real new_radius_km (a radius
+    shrink - see codeplug.GeoZoneAdjustment; a "waypoints" split has none, nothing scalar
+    to persist) whose geo-zone came from THIS codeplug's own local "zones: geo_zones:"
+    override - not the global one, see config.CpgenConfig.codeplugs()'s own "geo_zones is
+    a list, so a codeplug's own list entirely replaces the global one" semantics, meaning
+    "local" is all-or-nothing per codeplug, never per-entry - rewrites cpgen-config.yaml
+    with that geo-zone's own "radius_km" set to the new, already-known-to-fit value, so the
+    next run starts from it directly instead of re-discovering (and re-printing the same
+    message about) it every single time. Never touches a geo-zone that came from the
+    GLOBAL "zones: geo_zones:" block instead - a radius that happens to fit THIS
+    codeplug's own device could be wrong for another codeplug's own, possibly larger-
+    capacity device sharing the same global entry - only the console message above is
+    printed for those. Re-reads the config file fresh (rather than reusing whatever
+    `cpgen_config` was loaded from at the start of this run) and matches this codeplug by
+    its own callsign/device_id, in case anything else changed the file in the meantime;
+    backs up the previous content first (see config.save_raw_config()) - the same non-
+    destructive-round-trip safety net config_gui.py's own saves already use."""
+    to_write_back = {
+        adjustment.name: adjustment.new_radius_km
+        for adjustment in codeplug.geo_zone_adjustments
+        if adjustment.new_radius_km is not None
+    }
+    if not to_write_back:
+        return
+
+    data = config.load_raw_config()
+    for entry in data.get("codeplugs") or []:
+        if entry.get("callsign") != codeplug.callsign or entry.get("device_id") != codeplug.device_id:
+            continue
+        geo_zones = (entry.get("zones") or {}).get("geo_zones")
+        if not geo_zones:
+            return  # no (longer a) local override to write back into
+        changed = []
+        for zone_entry in geo_zones:
+            new_radius = to_write_back.get(zone_entry.get("name"))
+            if new_radius is not None:
+                zone_entry["radius_km"] = new_radius
+                changed.append(f"{zone_entry['name']!r} -> {new_radius:g}km")
+        if changed:
+            config.save_raw_config(data)
+            print(f"[{label}] cpgen-config.yaml aktualisiert: {', '.join(changed)}")
+        return
+
+
 def _load_ov_channels(
     geoapi_world_client: "geoapi_world.GeoApiWorld", label: str
 ) -> list[ov_frequenzen.OvChannelSpec]:
@@ -281,23 +571,36 @@ def build_codeplug_channels(
     geoapi_world_client: geoapi_world.GeoApiWorld,
     ov_channels: list[ov_frequenzen.OvChannelSpec],
     label: str,
+    collect_all_repeaters: list | None = None,
 ) -> int | None:
     """Fetch this codeplug's own configured countries'/hotspot repeaters, resolve any
     geo_zones place-name points, and call codeplug.generate_zones() - retrying with the
     least-recently-added country dropped from the end of "countries:" if the device's
     channel capacity is exceeded (down to zero countries left, if even that doesn't fit) -
-    populating codeplug.channels/.zones/.roaming_channels/.roaming_zones. Extracted from
-    main()'s own per-codeplug loop so config_gui.py's live channel-map previews (the
+    populating codeplug.channels/.zones/.roaming_channels/.roaming_zones. A dropped
+    country's own repeaters that match one of this codeplug's own geo_zones are kept
+    anyway (see the per-piece geo_zone_specs/_repeaters_in_geo_zone() loop below) - only its
+    remaining, geo-zone-unrelated repeaters are actually removed - so a geo-zone explicitly
+    configured around a place never silently loses members just because that place happens
+    to sit in a country that had to be dropped for capacity reasons elsewhere. Extracted
+    from main()'s own per-codeplug loop so config_gui.py's live channel-map previews (the
     codeplug editor's own "Karte" section and the generated-codeplug viewer's "Karte" tab)
     can compute exactly the same channel set main() would actually generate, without
     reimplementing the country-dropping retry logic or the geo_zones/hotspot resolution a
-    second time. Stops short of talkgroups/contacts resolution and file writing, which
-    only main() itself still does. Returns the total number of repeaters (across whichever
-    countries ended up kept after the capacity-based drop) that were fed into
-    generate_zones() on success, or None (only prints to stderr, never raises) if there's
-    nothing configured to generate from, or generate_zones() itself fails - the caller
-    decides what that means for its own exit code / UI state.
-    """
+    second time. Stops short of talkgroups/contacts resolution and file writing, which only
+    main() itself still does. Returns the total number of repeaters (across whichever
+    countries ended up kept or geo-zone-reduced after the capacity-based drop) that were fed
+    into generate_zones() on success, or None (only prints to stderr, never raises) if
+    there's nothing configured to generate from, or generate_zones() itself fails - the
+    caller decides what that means for its own exit code / UI state.
+
+    `collect_all_repeaters` (default None): if given a list, every repeater actually fetched
+    for this codeplug's configured countries/hotspots - the full original candidate set,
+    before either the countries:/bands:/modes:/networks: filters or the capacity-based
+    country-dropping retry loop remove anything - is appended to it. Only config_gui.py's
+    own CodeplugChannelsMapPanel passes this (to draw the repeaters that DIDN'T end up in
+    the codeplug as gray, unlabeled dots for context - see its own docstring); main() never
+    does, so this is a no-op there."""
     countries = codeplug.zone_filters.get("countries") or []
     if not countries:
         print(f"[{label}] no countries configured, skipping.", file=sys.stderr)
@@ -331,13 +634,27 @@ def build_codeplug_channels(
         else []
     )
 
+    if collect_all_repeaters is not None:
+        collect_all_repeaters.extend(repeater for _, country_reps in country_repeaters for repeater in country_reps)
+        collect_all_repeaters.extend(hotspot_repeaters)
+
     if codeplug.zone_filters.get("geo_zones"):
         codeplug.zone_filters["geo_zones"] = _resolve_geo_zones(
             codeplug.zone_filters["geo_zones"], geoapi_world_client, label
         )
+    geo_zone_specs = [_parse_geo_zone(entry) for entry in (codeplug.zone_filters.get("geo_zones") or [])]
+
+    # A country dropped for capacity (see the retry loop below) whose own geo-zone-matched
+    # repeaters are kept anyway - separate from country_repeaters since it must never be
+    # popped/dropped again itself (its own non-geo-zone repeaters are already gone; popping
+    # it a second time wouldn't shrink anything further and would just loop forever).
+    geo_only_repeaters: list[tuple[str, list]] = []
 
     def _try_generate() -> bool:
-        combined = [repeater for _, country_reps in country_repeaters for repeater in country_reps]
+        combined = (
+            [repeater for _, country_reps in country_repeaters for repeater in country_reps]
+            + [repeater for _, geo_reps in geo_only_repeaters for repeater in geo_reps]
+        )
         try:
             codeplug.generate_zones(
                 model, combined + hotspot_repeaters, ov_channels=ov_channels, **codeplug.zone_filters
@@ -349,29 +666,48 @@ def build_codeplug_channels(
 
     generation_ok = _try_generate()
     dropped_countries: list[str] = []
+    reduced_countries: list[str] = []
     # A country too many for the device's own channel capacity is dropped from the end
     # of the configured "countries:" list (not just truncated arbitrarily) and zone
     # generation retried, until it fits - even down to zero countries left, for a
     # device tight enough that no single country fits (e.g. OpenGD77's 1023-channel
-    # cap). What's left at that point is whatever hotspot_zones/geo_zones still match -
-    # geo_zones only ever draw from the same repeater set passed in here, so with zero
-    # countries they only see hotspot repeaters, if any are configured.
+    # cap). Any of that country's own repeaters that match a configured geo-zone are kept
+    # (moved to geo_only_repeaters) rather than dropped outright - see this function's own
+    # docstring. What's left at that point is whatever hotspot_zones/geo_zones still
+    # match - geo_zones only ever draw from the same repeater set passed in here, so with
+    # zero countries left they only see hotspot/geo-zone-retained repeaters, if any.
     while generation_ok and len(codeplug.channels) > model.max_channels and country_repeaters:
-        dropped_country, _ = country_repeaters.pop()
-        dropped_countries.append(dropped_country)
+        dropped_country, dropped_reps = country_repeaters.pop()
+        matched_ids = {
+            id(repeater) for spec in geo_zone_specs for repeater in _repeaters_in_geo_zone(dropped_reps, spec)
+        }
+        kept_reps = [repeater for repeater in dropped_reps if id(repeater) in matched_ids]
+        if kept_reps:
+            geo_only_repeaters.append((dropped_country, kept_reps))
+            reduced_countries.append(dropped_country)
+        else:
+            dropped_countries.append(dropped_country)
         generation_ok = _try_generate()
 
     if not generation_ok:
         return None
 
-    if dropped_countries:
+    if dropped_countries or reduced_countries:
         kept = ", ".join(country for country, _ in country_repeaters) or "(none)"
         print(f"[{label}] countries in: {kept}")
-        print(
-            f"[{label}] countries out (didn't fit {model.name}'s {model.max_channels}-channel "
-            f"limit): {', '.join(dropped_countries)}"
-        )
-    return sum(len(country_reps) for _, country_reps in country_repeaters)
+        if dropped_countries:
+            print(
+                f"[{label}] countries out (didn't fit {model.name}'s {model.max_channels}-channel "
+                f"limit): {', '.join(dropped_countries)}"
+            )
+        if reduced_countries:
+            print(
+                f"[{label}] countries reduced to geo-zone channels only (didn't fit {model.name}'s "
+                f"{model.max_channels}-channel limit otherwise): {', '.join(reduced_countries)}"
+            )
+    return sum(len(country_reps) for _, country_reps in country_repeaters) + sum(
+        len(geo_reps) for _, geo_reps in geo_only_repeaters
+    )
 
 
 def main(output_dir: Path | None = None, ignore_codeplug_overrides: bool | None = None) -> int:
@@ -414,67 +750,110 @@ def main(output_dir: Path | None = None, ignore_codeplug_overrides: bool | None 
     ov_channels = _load_ov_channels(geoapi_world_client, "ovfrequenzen")
 
     exit_code = 0
-    for index, (output, backend_config, codeplug) in enumerate(codeplugs, start=1):
+    for index, (backend_config, codeplug) in enumerate(codeplugs, start=1):
         label = f"{codeplug.callsign or '?'}-{codeplug.device_id or '?'}"
 
-        builder_cls = BUILDERS.get(codeplug.manufacturer)
-        if builder_cls is None:
-            print(
-                f"[{label}] unknown manufacturer {codeplug.manufacturer!r}; "
-                f"supported: {', '.join(sorted(BUILDERS))}",
-                file=sys.stderr,
-            )
-            exit_code = 1
-            continue
-
-        try:
-            model = backend_config.resolved_model()
-            backend_config.resolved_callsign()
-            backend_config.resolved_device_id()
-        except BUILDER_ERRORS as exc:
-            print(f"[codeplug {index}] {exc}", file=sys.stderr)
-            exit_code = 1
-            continue
-
-        radioid_client = radioid.Radioid(radioid_config)
-        codeplug.available_dmr_ids = radioid_client.get_dmr_ids(codeplug.callsign)
-        codeplug.resolved_contacts = _resolve_contacts(codeplug.contacts, radioid_client, label)
-
-        total_repeaters = build_codeplug_channels(
-            codeplug, model, repeaterbook_config, brandmeister_config, repeatermap_config,
-            manual_channels_config, geoapi_world_client, ov_channels, label,
-        )
-        if total_repeaters is None:
-            exit_code = 1
-            continue
-
-        # 8 ("Regional"/Cluster) and 9 ("Local") are DMR-MARC/BrandMeister-wide standard
-        # talkgroups nearly every repeater carries statically - always pinned, on top of
-        # whatever "talkgroups:" itself configures, plus every geo-zone repeater's own
-        # actual static talkgroups (read live from BrandMeister - see
-        # _collect_geo_zone_static_talkgroups()). Only possible now, after generate_zones()
-        # has populated codeplug.zones with the final geo-zone membership.
-        static_talkgroups = _collect_geo_zone_static_talkgroups(codeplug.zones, brandmeister_client, label)
-        pinned_talkgroups = list(codeplug.talkgroups) + [8, 9] + sorted(static_talkgroups)
-        codeplug.resolved_talkgroups = _resolve_talkgroups(pinned_talkgroups, talkgroup_catalog, label)
-        codeplug.resolved_default_talkgroup = _resolve_default_talkgroup(
-            codeplug.default_talkgroup, pinned_talkgroups, talkgroup_catalog, label
-        )
-
-        codeplug = builder_cls(backend_config).build_codeplug(codeplug)
-
+        # Captures everything printed/warned while generating THIS codeplug (via _TeeStream,
+        # which also still forwards to the real stdout/stderr - a CLI run keeps seeing output
+        # live, exactly as before) into its own generate.log, written out below either next
+        # to its CSVs (success) or as the sole survivor in its files_dir (failure) - see
+        # `success`'s use in the finally block.
+        log_buffer = io.StringIO()
+        original_stdout, original_stderr = sys.stdout, sys.stderr
+        sys.stdout = _TeeStream(original_stdout, log_buffer)
+        sys.stderr = _TeeStream(original_stderr, log_buffer)
         files_dir = base_dir / codeplug.name
-        files_dir.mkdir(parents=True, exist_ok=True)
-        for filename, content in codeplug.files.items():
-            (files_dir / filename).write_bytes(content)
+        output_path = base_dir / f"{codeplug.name}.zip"
+        success = False
+        try:
+            builder_cls = BUILDERS.get(codeplug.manufacturer)
+            if builder_cls is None:
+                print(
+                    f"[{label}] unknown manufacturer {codeplug.manufacturer!r}; "
+                    f"supported: {', '.join(sorted(BUILDERS))}",
+                    file=sys.stderr,
+                )
+                exit_code = 1
+                continue
 
-        zip_bytes = codeplug.to_zip_bytes()
-        output_path = base_dir / (output or f"{codeplug.name}.zip")
-        output_path.write_bytes(zip_bytes)
-        print(
-            f"[{codeplug.name}] {total_repeaters} repeaters -> {files_dir}/ "
-            f"({len(codeplug.files)} files), {output_path} ({len(zip_bytes)} bytes)"
-        )
+            try:
+                model = backend_config.resolved_model()
+                backend_config.resolved_callsign()
+                backend_config.resolved_device_id()
+            except BUILDER_ERRORS as exc:
+                print(f"[codeplug {index}] {exc}", file=sys.stderr)
+                exit_code = 1
+                continue
+
+            radioid_client = radioid.Radioid(radioid_config)
+            codeplug.available_dmr_ids = radioid_client.get_dmr_ids(codeplug.callsign)
+            codeplug.resolved_contacts = _resolve_contacts(codeplug.contacts, radioid_client, label)
+
+            total_repeaters = build_codeplug_channels(
+                codeplug, model, repeaterbook_config, brandmeister_config, repeatermap_config,
+                manual_channels_config, geoapi_world_client, ov_channels, label,
+            )
+            if total_repeaters is None:
+                exit_code = 1
+                continue
+
+            for adjustment in codeplug.geo_zone_adjustments:
+                print(f"[{label}] {adjustment.message}")
+            if codeplug.geo_zone_adjustments:
+                _write_back_geo_zone_radius(cpgen_config, codeplug, label)
+
+            # 8 ("Regional"/Cluster) and 9 ("Local") are DMR-MARC/BrandMeister-wide standard
+            # talkgroups nearly every repeater carries statically - always pinned, on top of
+            # whatever "talkgroups:" itself configures, plus every geo-zone repeater's own
+            # actual static talkgroups (read live from BrandMeister - see
+            # _collect_geo_zone_static_talkgroups()). Only possible now, after generate_zones()
+            # has populated codeplug.zones with the final geo-zone membership.
+            static_talkgroups = _collect_geo_zone_static_talkgroups(codeplug.zones, brandmeister_client, label)
+            pinned_talkgroups = list(codeplug.talkgroups) + [8, 9] + sorted(static_talkgroups)
+            max_contacts = getattr(model, "max_contacts", None)
+            max_talkgroups = None if max_contacts is None else max(0, max_contacts - len(codeplug.resolved_contacts))
+            codeplug.resolved_talkgroups = _resolve_talkgroups(
+                pinned_talkgroups, talkgroup_catalog, label, max_talkgroups
+            )
+            codeplug.resolved_default_talkgroup = _resolve_default_talkgroup(
+                codeplug.default_talkgroup, pinned_talkgroups, talkgroup_catalog, label
+            )
+
+            codeplug = builder_cls(backend_config).build_codeplug(codeplug)
+
+            try:
+                _check_device_limits(codeplug, model, label)
+            except CodeplugLimitError as exc:
+                print(f"[{label}] refusing to generate - device limits exceeded:", file=sys.stderr)
+                for violation in exc.violations:
+                    print(f"  - {violation}", file=sys.stderr)
+                exit_code = 1
+                continue
+
+            files_dir.mkdir(parents=True, exist_ok=True)
+            for filename, content in codeplug.files.items():
+                (files_dir / filename).write_bytes(content)
+
+            zip_bytes = codeplug.to_zip_bytes()
+            output_path.write_bytes(zip_bytes)
+            print(
+                f"[{codeplug.name}] {total_repeaters} repeaters -> {files_dir}/ "
+                f"({len(codeplug.files)} files), {output_path} ({len(zip_bytes)} bytes)"
+            )
+            success = True
+        finally:
+            sys.stdout, sys.stderr = original_stdout, original_stderr
+            log_text = log_buffer.getvalue()
+            if success:
+                # Appended after the fact (rather than folded into codeplug.files up front)
+                # so the log also captures that final "N repeaters -> ..." summary line -
+                # the only print() in this whole iteration that happens after files_dir/the
+                # zip are already written.
+                (files_dir / LOG_FILENAME).write_text(log_text, encoding="utf-8")
+                with zipfile.ZipFile(output_path, "a", zipfile.ZIP_DEFLATED) as zip_file:
+                    zip_file.writestr(LOG_FILENAME, log_text)
+            else:
+                _write_failure_log(base_dir, codeplug.name, log_text)
 
     return exit_code
 

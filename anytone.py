@@ -18,8 +18,10 @@ and are both built specifically to produce AnyTone-CPS-importable files. Both di
 an older AT-D868UV format (5 columns, no per-member frequency lists) from the D878UV/
 D578UV/D890UV format (11 columns, with them) - see AnytoneModel.zone_frequency_columns.
 
-ScanList.CSV is only generated for geo_zones marked "scan_list" (see
-GeoZoneSpec/build_scan_list_rows()) - country/prefix and hotspot zones never get one.
+ScanList.CSV is only generated for zones actually flagged GeneratedZone.scan_list=True -
+for a geo-zone, decided automatically from its own channel membership relative to every
+other geo-zone (see codeplug._determine_geo_zone_scan_lists()/build_scan_list_rows()), not
+a manual per-zone option; country/prefix and hotspot zones never get one.
 
 RoamingChannel.CSV/RoamingZone.CSV are built from geo_zones marked "roaming_zone" instead -
 see build_roaming_channel_rows()/build_roaming_zone_rows() and their own header comments
@@ -67,6 +69,9 @@ class AnytoneModel:
     max_roaming_channels (250) - the device-wide RoamingChannel.CSV total - see
     build_roaming_channel_rows(). max_roaming_channels_per_zone (64) - the most members a
     single RoamingZone.CSV entry can hold - see build_roaming_zone_rows().
+    max_roaming_zones (64) - the device-wide RoamingZone.CSV row total, across the whole
+    D868UV/D878UV/D890UV/D578UV family - user-confirmed, not independently verified against
+    a published spec sheet.
     modes: this whole family is an analog-FM/DMR radio - it has no C4FM, D-Star, NXDN,
     P25, M17 or TETRA hardware, so those modes are never supported regardless of model.
     bands: this whole family is a 2m/70cm dual-bander - no 23cm/33cm/6m/4m/1.25m hardware,
@@ -79,9 +84,18 @@ class AnytoneModel:
     contact_column_name: Channel.CSV's digital-contact column is named "Contact" on every
     model except the AT-D890UV, which alone calls it "Contact/Talk Group" - same content
     either way, just a different header.
-    max_scan_list_channels (250, i.e. no tighter limit than max_channels_per_zone itself)
-    - the D868UV/D878UV family and the D890UV cap a single ScanList.CSV entry at 50
-    members, smaller than their normal zone capacity - see build_scan_list_rows().
+    max_scan_list_channels (105) - the most members a single ScanList.CSV entry can hold,
+    across the whole D868UV/D878UV/D890UV/D578UV family - user-confirmed, not independently
+    verified against a published spec sheet (an earlier guess of 50 for the D868UV/D878UV/
+    D890UV specifically has been superseded by this uniform, user-provided figure) - see
+    build_scan_list_rows().
+    max_contacts (10000) - the CPS's own "Contacts -> Talk Groups" list cap (what
+    DMRTalkGroups.CSV holds - codeplug.resolved_talkgroups + codeplug.resolved_contacts
+    combined, see build_talkgroup_rows()), per AnyTone's own published spec sheets,
+    identical across the whole D868UV/D878UV/D578UV/D890UV family (same shared CPS/firmware
+    platform noted above) - not to be confused with the much larger "Digital Contacts"
+    radio-ID database figure (150,000-500,000 depending on generation) some spec sheets
+    also quote, which is a different list (RadioIDList.CSV) entirely.
     """
 
     name: str
@@ -96,19 +110,19 @@ class AnytoneModel:
     zone_frequency_columns: bool = True
     max_roaming_channels: int = 250
     max_roaming_channels_per_zone: int = 64
+    max_roaming_zones: int = 64
     contact_column_name: str = "Contact"
-    max_scan_list_channels: int = 250
+    max_scan_list_channels: int = 105
+    max_contacts: int = 10000
 
 
 HANDHELD_MODELS = [
-    AnytoneModel("AT-D868UV", "handheld", 4000, zone_frequency_columns=False, max_scan_list_channels=50),
-    AnytoneModel("AT-D878UV", "handheld", 4000, max_scan_list_channels=50),
-    AnytoneModel("AT-D878UV Plus", "handheld", 4000, max_scan_list_channels=50),
-    AnytoneModel("AT-D878UV II", "handheld", 4000, max_scan_list_channels=50),
-    AnytoneModel("AT-D878UV II Plus", "handheld", 4000, max_scan_list_channels=50),
-    AnytoneModel(
-        "AT-D890UV", "handheld", 4000, contact_column_name="Contact/Talk Group", max_scan_list_channels=50
-    ),
+    AnytoneModel("AT-D868UV", "handheld", 4000, zone_frequency_columns=False),
+    AnytoneModel("AT-D878UV", "handheld", 4000),
+    AnytoneModel("AT-D878UV Plus", "handheld", 4000),
+    AnytoneModel("AT-D878UV II", "handheld", 4000),
+    AnytoneModel("AT-D878UV II Plus", "handheld", 4000),
+    AnytoneModel("AT-D890UV", "handheld", 4000, contact_column_name="Contact/Talk Group"),
 ]
 MOBILE_MODELS = [
     AnytoneModel("AT-D578UV", "mobile", 4000),
@@ -380,45 +394,53 @@ def build_talkgroup_rows(codeplug: Codeplug) -> list[dict[str, str]]:
 
 
 def build_scan_list_rows(codeplug: Codeplug, model: AnytoneModel) -> list[dict[str, str]]:
-    """Build ScanList.CSV rows: one per zone flagged scan_list=True (geo_zones' own
-    "scan_list" option - see GeoZoneSpec/Codeplug.generate_zones()), in codeplug.zones'
-    order, with that zone's channels as the scan list's members - same name and (before
-    _split_scan_list_zone_by_country()/_deduplicate_scan_list_overlaps()/
-    _trim_scan_list_to_capacity() below) member/frequency lists as its DMRZone.CSV entry. A
-    zone spanning more than one country becomes several rows instead, one per country - see
-    _split_scan_list_zone_by_country(). A zone left with zero members after overlap dedup is
-    dropped entirely (with a warning) rather than emitting an empty ScanList.CSV row - see
-    below. The remaining columns are fixed defaults taken verbatim from a real export - see
+    """Build ScanList.CSV rows: one per zone flagged scan_list=True (for a geo-zone,
+    decided automatically - see codeplug._determine_geo_zone_scan_lists() - never a manual
+    option; a license-free band's own "<band>_scan_list" flag stays manual, see
+    GeoZoneSpec/Codeplug.generate_zones()), in codeplug.zones' order, with that zone's
+    channels as the scan list's members - same name and (before
+    _split_scan_list_zone_by_country() below) member/frequency lists as its DMRZone.CSV
+    entry. codeplug.extra_scan_lists is appended after codeplug.zones - currently just the
+    combined "license_free_scan_list" entry, if enabled (see codeplug.
+    _build_license_free_zones()), which unlike every other scan list here has no zone of its
+    own in codeplug.zones/DMRZone.CSV. A zone spanning more than one country becomes several
+    rows instead, one per country - see _split_scan_list_zone_by_country(). There is
+    deliberately no cross-zone overlap handling here any more: a geo-zone only ever becomes
+    scan_list=True when its own channel membership already guarantees no overlap with any
+    other scan-list zone (see _determine_geo_zone_scan_lists()'s own docstring), so a member
+    appearing in more than one ScanList.CSV row simply can't happen for those; the
+    remaining, unrelated scan-list sources (license-free bands) are each fixed, disjoint
+    channel sets by construction. Nothing here trims an oversized scan list down to
+    AnytoneModel.max_scan_list_channels any more either - cpgen.py's own
+    _check_device_limits() (reading codeplug.built_scan_lists, set below) refuses to
+    generate at all when one is too big, rather than silently dropping members. The
+    remaining columns are fixed defaults taken verbatim from a real export - see
     SCAN_LIST_ROW_DEFAULTS."""
     scan_zones = [
         split_zone
-        for zone in codeplug.zones
+        for zone in codeplug.zones + codeplug.extra_scan_lists
         if zone.scan_list
         for split_zone in _split_scan_list_zone_by_country(zone, model)
     ]
-    member_lists = _deduplicate_scan_list_overlaps(scan_zones)
-    member_lists = [
-        _trim_scan_list_to_capacity(members, model.max_scan_list_channels) for members in member_lists
-    ]
+    # For cpgen.py's own _check_device_limits() to check each one's own member count
+    # against model.max_scan_list_channels as a hard error - see this function's own
+    # docstring. Set here rather than left for that caller to recompute, since it's this
+    # function that already knows the real, final (post-country-split) scan-list shape.
+    codeplug.built_scan_lists = scan_zones
 
     rows = []
-    for zone, members in zip(scan_zones, member_lists):
-        if not members:
-            warnings.warn(
-                f"Scan list {zone.name!r} has no channels left after overlap dedup, skipping. "
-                f"Possible causes: the zone genuinely matched no repeaters, or every one of its "
-                f"channels is already a member of another, smaller scan list (see "
-                f"_deduplicate_scan_list_overlaps())."
-            )
+    for zone in scan_zones:
+        if not zone.channels:
+            warnings.warn(f"Scan list {zone.name!r} has no channels, skipping.")
             continue
         row = dict(SCAN_LIST_ROW_DEFAULTS)
         row["Scan List Name"] = zone.name
-        row["Scan Channel Member"] = "|".join(channel.name for channel in members)
+        row["Scan Channel Member"] = "|".join(channel.name for channel in zone.channels)
         row["Scan Channel Member RX Frequency"] = "|".join(
-            f"{channel.repeater.rx_frequency:.5f}" for channel in members
+            f"{channel.repeater.rx_frequency:.5f}" for channel in zone.channels
         )
         row["Scan Channel Member TX Frequency"] = "|".join(
-            f"{channel.repeater.tx_frequency:.5f}" for channel in members
+            f"{channel.repeater.tx_frequency:.5f}" for channel in zone.channels
         )
         rows.append(row)
     for index, row in enumerate(rows, start=1):
@@ -457,48 +479,6 @@ def _split_scan_list_zone_by_country(zone: GeneratedZone, model: AnytoneModel) -
     return split_zones
 
 
-def _deduplicate_scan_list_overlaps(zones: list[GeneratedZone]) -> list[list[GeneratedChannel]]:
-    """Two geo_zones can legitimately share a repeater's channel - a channel belonging to
-    more than one zone is normal (see codeplug.py's own module docstring) - but the same
-    overlap in ScanList.CSV just means AnyTone scans the same frequency twice for no
-    benefit. A channel present in more than one scan_list=True zone is kept only in
-    whichever of those zones has the fewest members overall (a tie keeps the first zone
-    encountered, in `zones`' own order) and dropped from every other - only for this
-    ScanList.CSV output, never touching the zones' own DMRZone.CSV membership (zone.channels
-    itself is left untouched). Every actual removal is reported, grouped by (zone lost
-    from, zone kept in) pair rather than one warning per channel - a large zone can easily
-    overlap dozens or hundreds of channels from many small ones at once, and per-channel
-    warnings would just bury the useful information (which smaller list a given zone's
-    channels ended up in) in noise."""
-    original_sizes = {id(zone): len(zone.channels) for zone in zones}
-    owner_zone_id: dict[int, int] = {}
-    for zone in zones:
-        for channel in zone.channels:
-            current_owner = owner_zone_id.get(id(channel))
-            if current_owner is None or original_sizes[id(zone)] < original_sizes[current_owner]:
-                owner_zone_id[id(channel)] = id(zone)
-
-    zones_by_id = {id(zone): zone for zone in zones}
-    removed_counts: dict[tuple[int, int], int] = {}
-    for zone in zones:
-        for channel in zone.channels:
-            owner_id = owner_zone_id[id(channel)]
-            if owner_id != id(zone):
-                pair = (id(zone), owner_id)
-                removed_counts[pair] = removed_counts.get(pair, 0) + 1
-    for (removed_from_id, kept_in_id), count in removed_counts.items():
-        removed_from = zones_by_id[removed_from_id]
-        kept_in = zones_by_id[kept_in_id]
-        warnings.warn(
-            f"Scan list {removed_from.name!r}: {count} channel(s) also matched the smaller "
-            f"scan list {kept_in.name!r} ({original_sizes[kept_in_id]} channels vs. this "
-            f"one's {original_sizes[removed_from_id]}) and are kept only there, removed from "
-            f"{removed_from.name!r}."
-        )
-
-    return [[channel for channel in zone.channels if owner_zone_id[id(channel)] == id(zone)] for zone in zones]
-
-
 _KM_PER_DEGREE_LAT = 111.32  # equirectangular approximation - fine at the regional scale a scan list covers
 
 
@@ -529,28 +509,6 @@ def _distance_from_centroid(channel: GeneratedChannel, center: tuple[float, floa
     if channel.repeater.latitude is None or channel.repeater.longitude is None:
         return float("inf")
     return _distance_km(center[0], center[1], channel.repeater.latitude, channel.repeater.longitude)
-
-
-def _trim_scan_list_to_capacity(
-    members: list[GeneratedChannel], max_channels: int
-) -> list[GeneratedChannel]:
-    """Trim `members` down to `max_channels`, dropping whichever are farthest from the
-    list's own centroid (_centroid()) first - used for the AT-D868UV/AT-D878UV/AT-D890UV
-    family's own ScanList.CSV capacity limit (AnytoneModel.max_scan_list_channels), smaller
-    than their normal zone capacity. Keeps the surviving members in their original relative
-    order, not distance order. A member with no coordinates (e.g. a CALL-APRS zone's calling
-    channel, added to every geo-zone regardless of geography - see
-    codeplug._build_geo_zones()) is treated as infinitely far, i.e. dropped first."""
-    if len(members) <= max_channels:
-        return members
-    center = _centroid(members)
-    if center is None:
-        return members[:max_channels]
-
-    keep_ids = {
-        id(channel) for channel in sorted(members, key=lambda c: _distance_from_centroid(c, center))[:max_channels]
-    }
-    return [channel for channel in members if id(channel) in keep_ids]
 
 
 def _nearest_to_centroid(channels: list[GeneratedChannel]) -> GeneratedChannel:
@@ -692,13 +650,26 @@ class Anytone:
                     f"Roaming zone {zone.name!r} has {len(zone.channel_indexes)} members, exceeding "
                     f"{self.config.model}'s limit of {model.max_roaming_channels_per_zone} per roaming zone."
                 )
+        if len(codeplug.roaming_zones) > model.max_roaming_zones:
+            warnings.warn(
+                f"{self.config.model} supports at most {model.max_roaming_zones} roaming zones; "
+                f"{len(codeplug.roaming_zones)} were generated."
+            )
+
+        scan_list_rows = build_scan_list_rows(codeplug, model)
+        for scan_list in codeplug.built_scan_lists:
+            if len(scan_list.channels) > model.max_scan_list_channels:
+                warnings.warn(
+                    f"Scan list {scan_list.name!r} has {len(scan_list.channels)} channels, exceeding "
+                    f"{self.config.model}'s limit of {model.max_scan_list_channels} per scan list."
+                )
 
         files = {
             "Channel.CSV": _channels_to_csv(channels, model).encode("utf-8"),
             "RadioIDList.CSV": _radio_ids_to_csv(radio_id_rows).encode("utf-8"),
             "DMRTalkGroups.CSV": _talkgroups_to_csv(build_talkgroup_rows(codeplug)).encode("utf-8"),
             "DMRZone.CSV": _zones_to_csv(build_zone_rows(codeplug.zones, model), model).encode("utf-8"),
-            "ScanList.CSV": _scanlist_to_csv(build_scan_list_rows(codeplug, model)).encode("utf-8"),
+            "ScanList.CSV": _scanlist_to_csv(scan_list_rows).encode("utf-8"),
             "RoamingChannel.CSV": _roaming_channels_to_csv(roaming_channel_rows).encode("utf-8"),
             "RoamingZone.CSV": _roaming_zones_to_csv(build_roaming_zone_rows(codeplug, roaming_channel_rows)).encode(
                 "utf-8"
@@ -911,12 +882,50 @@ def _to_degrees_minutes(value: float | None, positive_hemisphere: str) -> tuple[
     return str(degrees), str(minutes_int), str(minutes_mark), hemisphere
 
 
-def _aprs_to_csv(row: dict[str, str]) -> str:
+# A spreadsheet application (Excel/LibreOffice) treats a CSV cell as a formula whenever its
+# text starts with one of these characters, regardless of csv.QUOTE_ALL - CSV has no native
+# "this is a string, not a formula" cell type. Every value that ends up in one of these
+# generated CSVs is either a fixed literal from this codebase or a repeater-derived string,
+# and repeater data (city/callsign/talkgroup names, ...) ultimately comes from third-party
+# APIs (BrandMeister's global talkgroup registry most notably - see
+# brandmeister.ascii_safe_name()'s own docstring on how little that registry's own naming
+# is otherwise constrained) rather than anything this project's own code fully controls, so
+# a malicious or just carelessly-named upstream entry could otherwise plant a formula that
+# runs when a generated CSV is opened directly in a spreadsheet for a look (a normal,
+# expected use of a "CSV" export, not just AnyTone's own CPS import). See _csv_safe_value().
+_CSV_FORMULA_TRIGGER_CHARS = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _csv_safe_value(value: str) -> str:
+    """Prefixes `value` with a literal single quote if it starts with a character a
+    spreadsheet application would otherwise read as a formula marker - the standard
+    (OWASP-documented) CSV-injection mitigation. AnyTone's own CPS import is untouched by
+    this (it reads every field as plain text regardless of a leading quote); only a value
+    someone opens directly in Excel/LibreOffice is affected, and only one that would
+    otherwise have actually been misread as a formula."""
+    if value and value[0] in _CSV_FORMULA_TRIGGER_CHARS:
+        return f"'{value}"
+    return value
+
+
+def _sanitize_csv_rows(rows: list[dict[str, str]]) -> list[dict[str, str]]:
+    return [{key: _csv_safe_value(value) for key, value in row.items()} for row in rows]
+
+
+def _write_csv(fieldnames: list[str], rows: list[dict[str, str]]) -> str:
+    """Shared serialization for every *_to_csv() function below - the one place
+    csv.QUOTE_ALL and _sanitize_csv_rows() (CSV-injection mitigation - see
+    _csv_safe_value()) are applied, so every generated CSV gets both without having to
+    remember it at each individual call site."""
     output = io.StringIO()
-    writer = csv.DictWriter(output, fieldnames=APRS_CSV_HEADER, quoting=csv.QUOTE_ALL, lineterminator="\r\n")
+    writer = csv.DictWriter(output, fieldnames=fieldnames, quoting=csv.QUOTE_ALL, lineterminator="\r\n")
     writer.writeheader()
-    writer.writerow(row)
+    writer.writerows(_sanitize_csv_rows(rows))
     return output.getvalue()
+
+
+def _aprs_to_csv(row: dict[str, str]) -> str:
+    return _write_csv(APRS_CSV_HEADER, [row])
 
 
 def _channel_name(callsign: str, suffix: str) -> str:
@@ -940,53 +949,27 @@ def _channels_to_csv(channels: list[dict[str, str]], model: AnytoneModel) -> str
         {(model.contact_column_name if key == "Contact/Talk Group" else key): value for key, value in channel.items()}
         for channel in channels
     ]
-    output = io.StringIO()
-    writer = csv.DictWriter(output, fieldnames=header, quoting=csv.QUOTE_ALL, lineterminator="\r\n")
-    writer.writeheader()
-    writer.writerows(rows)
-    return output.getvalue()
+    return _write_csv(header, rows)
 
 
 def _radio_ids_to_csv(rows: list[dict[str, str]]) -> str:
-    output = io.StringIO()
-    writer = csv.DictWriter(output, fieldnames=RADIO_ID_CSV_HEADER, quoting=csv.QUOTE_ALL, lineterminator="\r\n")
-    writer.writeheader()
-    writer.writerows(rows)
-    return output.getvalue()
+    return _write_csv(RADIO_ID_CSV_HEADER, rows)
 
 
 def _talkgroups_to_csv(rows: list[dict[str, str]]) -> str:
-    output = io.StringIO()
-    writer = csv.DictWriter(output, fieldnames=TALKGROUPS_CSV_HEADER, quoting=csv.QUOTE_ALL, lineterminator="\r\n")
-    writer.writeheader()
-    writer.writerows(rows)
-    return output.getvalue()
+    return _write_csv(TALKGROUPS_CSV_HEADER, rows)
 
 
 def _scanlist_to_csv(rows: list[dict[str, str]]) -> str:
-    output = io.StringIO()
-    writer = csv.DictWriter(output, fieldnames=SCANLIST_CSV_HEADER, quoting=csv.QUOTE_ALL, lineterminator="\r\n")
-    writer.writeheader()
-    writer.writerows(rows)
-    return output.getvalue()
+    return _write_csv(SCANLIST_CSV_HEADER, rows)
 
 
 def _roaming_channels_to_csv(rows: list[dict[str, str]]) -> str:
-    output = io.StringIO()
-    writer = csv.DictWriter(
-        output, fieldnames=ROAMING_CHANNEL_CSV_HEADER, quoting=csv.QUOTE_ALL, lineterminator="\r\n"
-    )
-    writer.writeheader()
-    writer.writerows(rows)
-    return output.getvalue()
+    return _write_csv(ROAMING_CHANNEL_CSV_HEADER, rows)
 
 
 def _roaming_zones_to_csv(rows: list[dict[str, str]]) -> str:
-    output = io.StringIO()
-    writer = csv.DictWriter(output, fieldnames=ROAMING_ZONE_CSV_HEADER, quoting=csv.QUOTE_ALL, lineterminator="\r\n")
-    writer.writeheader()
-    writer.writerows(rows)
-    return output.getvalue()
+    return _write_csv(ROAMING_ZONE_CSV_HEADER, rows)
 
 
 def build_zone_rows(zones: list[GeneratedZone], model: AnytoneModel) -> list[dict[str, str]]:
@@ -1022,8 +1005,4 @@ def build_zone_rows(zones: list[GeneratedZone], model: AnytoneModel) -> list[dic
 
 def _zones_to_csv(rows: list[dict[str, str]], model: AnytoneModel) -> str:
     header = ZONE_CSV_HEADER_WITH_FREQ if model.zone_frequency_columns else ZONE_CSV_HEADER_NO_FREQ
-    output = io.StringIO()
-    writer = csv.DictWriter(output, fieldnames=header, quoting=csv.QUOTE_ALL, lineterminator="\r\n")
-    writer.writeheader()
-    writer.writerows(rows)
-    return output.getvalue()
+    return _write_csv(header, rows)

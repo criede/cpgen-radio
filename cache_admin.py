@@ -109,7 +109,7 @@ def expected_countries(cpgen_config) -> set[str]:
     zone_filters). Used to warn before refreshing a country nothing in the config currently
     wants - not wrong to do, just probably not what was intended."""
     countries = set(cpgen_config.zone_settings.get("countries") or [])
-    for _output, _backend_config, codeplug in cpgen_config.codeplugs():
+    for _backend_config, codeplug in cpgen_config.codeplugs():
         countries.update(codeplug.zone_filters.get("countries") or [])
     return countries
 
