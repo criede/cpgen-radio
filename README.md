@@ -30,6 +30,10 @@ The API can be used without authentication.
 - [ ] Große Roaming-Zonen aufteilen, wie bei Geo-Zonen (nur Waypoint-Typ) - muss nach der Länderaufteilung erfolgen
 - [ ] Option, große Waypoint-Geo-Zonen erst nach Ländern aufzuteilen, bevor sie wegen Größenbeschränkung weiter zerlegt werden
 
+## GEO-Zonen
+- [ ] Zonen deaktivierbar machen, so dass sie nicht generiert werden, man sie aber auch nicht löschen muss. 
+- [ ] Globale GEO-Zonen im Codeplug einzeln aktivierbar machen. Eine Zone, die im Codeplug angelegt wird, wird global angelegt, aber nach Rückfrage entweder überall oder nur im aktuellen Codeplug aktiviert. Lokale GEO-Zonen abschaffen. Lokale Zonen-Einstellungen behalten. 
+
 ## Lizenzfreie Zonen (PMR/Freenet/LPD/Marine)
 
 - [ ] Statt eines Buttons für die gemeinsame lizenzfreie Scanliste: frei wählbare Kombination der einzelnen Scanlisten (z. B. PMR446 + Freenet, ohne LPD433)
@@ -41,6 +45,7 @@ The API can be used without authentication.
 - [ ] Zonen-Editor direkt aus der Karte per Klick auf eine Zone öffnen
 - [ ] Ein Relais zum Mittelpunkt einer Zone machen
 - [ ] Mittelpunkt einer Zone durch Auswahl auf der Karte setzen
+- [ ] Mausrad in der Karte erst aktivieren, nachdem amn aktiv reingeklickt hat. Nicht schon, wenn man beim Scrollen des Fensters zufällig mit der Maus über die Karte kommt. 
 
 ## Codeplug-PDF-Dokumentation
 
@@ -62,6 +67,11 @@ The API can be used without authentication.
 - [ ] Übersetzungen, automatisch nach Betriebssystem oder manuell auswählbar
 - [ ] Copy/Paste im Generierungs-Log aktivieren
 - [ ] Kommentar bei OV-Frequenzen ergänzen: werden automatisch in Geo-Zonen aufgenommen, dort kann ggf. eine Scanliste erzeugt werden
+- [ ] Im Codeplug-Anzeigen-Fenster auch Button um den Codeplug-Ordner öffnen 
+- [ ] Codeplug-Ordner konfigurierbar machen. Default unter Documents
+- hübsches Logo generieren und im programm/pdf anzeigen bzw bei der Installation als Icon anlegen. 
+- Titel: CPGen.Radio - Codeplug Generator for Amateur Radio
+- Repo umbenennen
 
 ## About-Menü, Updates & Dokumentation
 
