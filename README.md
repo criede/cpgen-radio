@@ -50,6 +50,20 @@ Bugfix: Warum werden viele TGs nicht erkannt, obwohl sie in einem Repeater stati
 
 warum dm0bt-70fm und dm0bt070fm2  das gleiche mit dmr..? das gleiche bei db0bt-2fm und db0bt-2fm-2
 
-about-Menü mit Update-Funktion und anzeige der Roadmap
+about-Menü mit Update-Funktion. update-funktion soll beim programmstart ud auf anfrage im about-Menü auf github schauen, ob es eine neue Version gibt, und diese zur Installation downloaden und installieren.
+
+Anzeige der Roadmap im about-menü
 
 Dokumentation im Wiki bei github und als PDF beilegen, per about aufrufbar machen.
+
+pmr/freenet/lpd: selektierte zonen optional zusammenfassen (wie scanlists vorher)
+
+lizenzfreie zonen: text nicht fett
+
+kommentar bei OV-Frequenzen: Werden automatisch in GEO-Zonen aufgenommen. Dort kann ggf eine Scanlist erzeugt werden.
+
+Doku: wie werden geo-zonen selektiert, die scanlists erzeugen
+
+mach ein relais zum mittelpunkt einer zone
+
+mittelpunkt einer zone aus der karte selektieren
