@@ -45,7 +45,15 @@ import re
 import warnings
 from dataclasses import dataclass
 
-from codeplug import Codeplug, DEFAULT_NAME_CHARS, GeneratedChannel, GeneratedZone, band_digits, sanitize_channel_name
+from codeplug import (
+    Codeplug,
+    DEFAULT_NAME_CHARS,
+    GeneratedChannel,
+    GeneratedZone,
+    band_digits,
+    is_swl_callsign,
+    sanitize_channel_name,
+)
 from repeaters import Repeater
 
 
@@ -193,11 +201,10 @@ class OpenGD77Config:
         return model
 
     def resolved_callsign(self) -> str:
-        if not self.callsign:
-            raise OpenGD77Error(
-                "This codeplug has no 'callsign'. Set one per codeplug entry - it is not inherited from "
-                "the top-level API-auth callsign."
-            )
+        # A blank callsign is valid - it's an SWL (Short Wave Listener, no license) profile,
+        # same as an explicit "SWL" - see codeplug.is_swl_callsign(). cpgen.py's own main()
+        # (and config_gui.py's equivalent resolver) normalizes it to the literal "SWL" right
+        # after calling this, so it never actually flows downstream as an empty string.
         return self.callsign
 
     def resolved_device_id(self) -> str:
@@ -300,7 +307,10 @@ def build_aprs_rows(config: OpenGD77Config, codeplug: Codeplug) -> list[dict[str
     "Yes" (beacon the radio's live GPS position on a GPS-equipped model, or its configured
     fixed Latitude/Longitude otherwise) with Latitude/Longitude left at "0" (GPS-tracked, not
     a fixed-position beacon) - matching AnyTone's own APRS.CSV, which has no separate
-    fixed-position lat/lon fields configured through cpgen either."""
+    fixed-position lat/lon fields configured through cpgen either. Empty for an SWL
+    callsign (is_swl_callsign()) - no transmitter to beacon a position from."""
+    if is_swl_callsign(codeplug.callsign):
+        return []
     via1, via1_ssid, via2, via2_ssid = _parse_digipeater_hops(config.aprs_digipeater_path)
     return [{
         "APRS config Name": f"{codeplug.callsign or 'APRS'} APRS",

@@ -24,8 +24,11 @@ macOS: .dmg), which start from this same PyInstaller output.
 Usage:
     python build_portable.py [--no-cache-seed] [--zip]
 
-Requires PyInstaller (pip install pyinstaller) - not a runtime dependency of cpgen
-itself, so it's deliberately not in requirements.txt.
+Requires PyInstaller and Pillow (pip install pyinstaller Pillow) - neither is a runtime
+dependency of cpgen itself, so they're deliberately not in requirements.txt. Pillow is only
+used to turn assets/icon.png (the one committed app icon source) into the platform-specific
+formats PyInstaller/Inno Setup actually want (.ico on Windows, .icns on macOS) - see
+build_icon() below.
 """
 
 from __future__ import annotations
@@ -53,12 +56,47 @@ HIDDEN_IMPORTS = [
 ]
 
 
+ICON_SOURCE = ROOT / "assets" / "icon.png"
+
+
+def build_icon() -> Path | None:
+    """Generate the platform-specific app icon (Windows: .ico, macOS: .icns) from the one
+    committed source image (ICON_SOURCE) - Linux has no equivalent (see build_deb.sh, which
+    uses ICON_SOURCE directly). Returns None (and just warns) if ICON_SOURCE is missing, so
+    a checkout without it still produces an unbranded but working build rather than failing
+    outright.
+    """
+    if not ICON_SOURCE.is_file():
+        print(f"No {ICON_SOURCE} - building without a custom app icon.", file=sys.stderr)
+        return None
+    try:
+        from PIL import Image
+    except ImportError:
+        print("Pillow not installed - run: pip install Pillow", file=sys.stderr)
+        raise SystemExit(1)
+
+    BUILD_DIR.mkdir(parents=True, exist_ok=True)
+    source = Image.open(ICON_SOURCE).convert("RGBA")
+    if sys.platform == "darwin":
+        icon_path = BUILD_DIR / "icon.icns"
+        source.save(icon_path, format="ICNS")
+    elif sys.platform == "win32":
+        icon_path = BUILD_DIR / "icon.ico"
+        source.save(icon_path, format="ICO", sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+    else:
+        return None
+    print(f"Built app icon: {icon_path}")
+    return icon_path
+
+
 def build_exe() -> Path:
     try:
         import PyInstaller  # noqa: F401
     except ImportError:
         print("PyInstaller not installed - run: pip install pyinstaller", file=sys.stderr)
         raise SystemExit(1)
+
+    icon_path = build_icon()
 
     args = [
         "--name", APP_NAME,
@@ -78,6 +116,8 @@ def build_exe() -> Path:
         # just the plain-PySide6 pieces plain import analysis would find on its own.
         "--collect-all", "PySide6",
     ]
+    if icon_path is not None:
+        args += ["--icon", str(icon_path)]
     for module in HIDDEN_IMPORTS:
         args += ["--hidden-import", module]
     args.append(str(ROOT / "config_gui.py"))

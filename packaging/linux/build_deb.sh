@@ -22,11 +22,18 @@ if [ ! -d "$SRC_APP" ]; then
 fi
 
 rm -rf "$PKG_DIR"
-mkdir -p "$APP_DIR" "$PKG_DIR/usr/bin" "$PKG_DIR/usr/share/applications" "$PKG_DIR/DEBIAN"
+mkdir -p "$APP_DIR" "$PKG_DIR/usr/bin" "$PKG_DIR/usr/share/applications" "$PKG_DIR/usr/share/pixmaps" "$PKG_DIR/DEBIAN"
 
 cp -r "$SRC_APP/." "$APP_DIR/"
 chmod +x "$APP_DIR/cpgen"
 ln -s /usr/lib/cpgen/cpgen "$PKG_DIR/usr/bin/cpgen"
+
+# assets/icon.png is the one committed app icon source (see build_portable.py's
+# build_icon(), which turns it into .ico/.icns for Windows/macOS) - /usr/share/pixmaps/
+# accepts a single arbitrary-size PNG directly, no icon-theme directory tree needed.
+if [ -f "$ROOT/assets/icon.png" ]; then
+  cp "$ROOT/assets/icon.png" "$PKG_DIR/usr/share/pixmaps/cpgen.png"
+fi
 
 cat > "$PKG_DIR/usr/share/applications/cpgen.desktop" <<EOF
 [Desktop Entry]
@@ -34,6 +41,7 @@ Type=Application
 Name=cpgen
 Comment=Codeplug generator for amateur radio DMR/analog transceivers
 Exec=/usr/bin/cpgen
+Icon=/usr/share/pixmaps/cpgen.png
 Terminal=false
 Categories=HamRadio;Utility;
 EOF

@@ -35,8 +35,16 @@ BANDS = [
 # free-text "ipsc_network" field or a RepeaterBook link-node column.
 NETWORK_KEYWORDS = {
     "brandmeister": "BrandMeister",
+    # radioid.net's own "ipsc_network" field is free text, not a fixed enum - "BM" (its own
+    # abbreviation for BrandMeister) is in fact the single most common value seen in real
+    # data, far outnumbering the spelled-out "Brandmeister"/"BrandMeister" - without this,
+    # the large majority of genuinely BrandMeister-networked repeaters silently got an empty
+    # `networks` set instead, excluding them from roaming zones/static-talkgroup reading/
+    # anything else keyed on "BrandMeister" being present.
+    "bm": "BrandMeister",
     "dmr+": "DMR+",
     "dmrplus": "DMR+",
+    "dmr-plus": "DMR+",  # same real-world frequency as "dmrplus" above - hyphenated, common too
     "freedmr": "freeDMR",
     "ipsc2": "IPSC2",
     "ipsc": "IPSC",

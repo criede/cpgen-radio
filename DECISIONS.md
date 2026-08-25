@@ -90,19 +90,23 @@ entry that says so instead (see #11).
     channels farthest from a scan list's own centroid (`anytone._trim_scan_list_to_capacity()`,
     now removed) - the user never learned their config asked for more than the device could
     hold. Every real capacity limit (channels, zones, channels/zone, contacts, roaming
-    channels/zones/channels-per-zone, scan-list channels) now raises `CodeplugLimitError`
-    via `cpgen._check_device_limits()` instead, listing every violation at once so one
-    fix-and-retry cycle can address them all.
+    channels/zones/channels-per-zone, total scan lists, scan-list channels) now raises
+    `CodeplugLimitError` via `cpgen._check_device_limits()` instead, listing every violation
+    at once so one fix-and-retry cycle can address them all.
 
 13. **Every `max_*` device-capacity number is either from a vendor spec sheet or explicitly
     marked as an unverified, user-provided figure - never silently guessed.** `max_roaming_channels`
-    (250), `max_roaming_zones` (64), `max_roaming_channels_per_zone` (64) and
+    (250), `max_roaming_zones` (64), `max_roaming_channels_per_zone` (64),
     `max_scan_list_channels` (105, uniform across the whole AnyTone D868UV/D878UV/D890UV/
     D578UV family - an earlier guess split it 250 default / 50 for three specific models,
-    which was wrong) are all user-confirmed numbers, not independently verified against a
-    published spec sheet; their own docstrings say so. Don't tighten or loosen one of these
-    without a real source or explicit user confirmation - a wrong hard limit either blocks
-    valid work or lets an invalid codeplug through.
+    which was wrong) and `max_scan_lists` (250) are all user-confirmed numbers, not
+    independently verified against a published spec sheet; their own docstrings say so.
+    Don't tighten or loosen one of these without a real source or explicit user
+    confirmation - a wrong hard limit either blocks valid work or lets an invalid codeplug
+    through. `max_scan_lists` specifically didn't exist for a while: without a confirmed
+    number, the status bar's own "Scanlisten" column showed a bare count instead of the
+    usual used/max bar every other capacity column has - asked, rather than guessed
+    (e.g. reusing `max_zones`), once that gap became visible.
 
 14. **A failed generation run keeps its own output directory, reduced to just
     `generate.log` - it's never deleted outright.** The old behavior on a device-limit
@@ -146,11 +150,14 @@ entry that says so instead (see #11).
     `__version__`/`VERSION` file that could drift out of sync with the tag that actually
     triggered a given release.
 
-20. **`ovfrequenzen.yaml` is never read, written, staged, or committed by an agent, under
-    any circumstances.** It's a real user's private German DARC Ortsverband frequency list,
-    deliberately kept out of version control. See [AGENTS.md](AGENTS.md) for the git
-    workflow (stash it before an operation that would touch it, pop it back after) this
-    implies.
+20. **`ovfrequenzen.yaml` is intentionally tracked and committed in this repository.**
+    An earlier version of this entry (and of AGENTS.md's own hard rules) said the opposite -
+    that it was a private file deliberately kept out of version control, never to be read,
+    edited, staged, or committed. That was wrong: it's source data (the German DARC
+    Ortsverband round-table frequency list `codeplug.py` builds round-table channels from),
+    meant to be hardcoded in the repo like any other checked-in file - confirmed directly by
+    its owner after the stale rule caused this file to be treated as radioactive for an
+    entire session. Don't reintroduce the old restriction.
 
 21. **A GitHub Release's own body is generated from that tag's own section in
     [CHANGELOG_AI.md](CHANGELOG_AI.md), not left as GitHub's bare auto-generated commit
@@ -164,3 +171,196 @@ entry that says so instead (see #11).
     commit-level detail. A tag with no matching section still releases (a missing changelog
     entry shouldn't block shipping), just with a visible placeholder body and a workflow
     warning instead of silently looking like nothing happened in that release.
+
+22. **Every `upload-artifact` step in `release.yml` sets `retention-days: 1`.** The default
+    (90 days) is meant for artifacts someone actually downloads later; these three
+    (`windows-artifacts`/`linux-artifacts`/`macos-artifacts`) exist only to hand the built
+    files from each `build-*` job to the same run's `release` job, which immediately
+    publishes them onto the GitHub Release itself (separate, effectively unbounded storage)
+    - they have no purpose once that run finishes. Left at the default, they silently ate
+    into the repo's own Actions storage quota release after release (worse on a
+    `workflow_dispatch` test build, which has no `release` job to consume them at all) until
+    a real run failed outright with "Artifact storage quota has been hit." A short retention
+    is the standing fix; don't remove it without also handling cleanup some other way.
+
+23. **There's exactly one committed app icon source, `assets/icon.png` - every
+    platform-specific format is generated from it at build time, never committed
+    alongside it.** `build_portable.py`'s `build_icon()` converts it to `.ico`/`.icns` (via
+    Pillow) into the already-gitignored `build/` directory; `build_deb.sh` uses the PNG
+    directly. Keeping only the one source file means there's nothing to keep in sync by
+    hand if the logo ever changes - regenerating for every platform is one function call
+    away, not a checklist of files to remember to update together.
+
+24. **A `split_by_country`-flagged geo-zone piece bypasses the normal geometric re-match
+    every other piece goes through, rather than being expressed as a geometric sub-spec.**
+    `_build_geo_zones()`'s own Phase 1 re-derives each piece's channels from its own
+    `GeoZoneSpec` (points/radius/mode) via `_repeaters_in_geo_zone()` - that works for a
+    size-based route split (still real geometry) but not for a country split, since a
+    country isn't expressible as geometry: a circle drawn to "just this country's
+    repeaters" would still geographically catch nearby same-radius repeaters from a
+    neighboring country right across a border, defeating the entire purpose.
+    `_resolve_geo_zone_by_country()` matches the whole original spec geometrically exactly
+    once, then filters by `Repeater.country` in Python and returns already-matched (spec,
+    channels) pairs directly - `_build_geo_zones()`'s own Phase 1 loop skips the geometric
+    re-match entirely for this path (see its own `continue` right after calling it).
+
+25. **Only a real, >= 2-point "waypoints" route can be automatically split for size -
+    everything else (an "area" zone, a single-point zone, or a route-split piece that
+    already gave up) stays a hard `CodeplugLimitError` if still oversized.** Applies both
+    to `split_by_country`'s own within-country split and to the automatic
+    roaming-zone-size-split (`_build_roaming()`, via `GeneratedZone.route_points`) - neither
+    has anything to split *along* without a real multi-point route, and a silent trim was
+    already ruled out project-wide (#12). Consistent with how the original,
+    non-country-first geo-zone size split (`_resolve_oversized_geo_zone()`) already treats
+    "area"/single-point the same way: radius-shrink only, never a fabricated split.
+
+26. **A roaming zone's map shape is a hull around its own member repeaters, appended to the
+    same flat zone-payload list a geo-zone build already produces - not a separate signal,
+    panel, or toggle.** A roaming zone has no configured points/radius of its own (unlike a
+    geo-zone) to draw; `Codeplug.roaming_zone_points` (populated by `_build_roaming()`) is
+    the only geography it has. Reusing `_build_map_html()`'s existing circle-and-hull
+    renderer with `mode: "area"` and a small fixed buffer radius, then appending the result
+    to the same `zones` list `CodeplugChannelsWorker` already emits, meant the existing
+    per-zone multi-select (added earlier for geo-zones) picks roaming zones up
+    automatically - no signal-arity change, no new UI element, no separate code path to
+    keep in sync with the geo-zone one.
+
+27. **A roaming zone's own size-split pieces are numbered with letters ("a", "b", ... -
+    `_letter_suffix()`), deliberately not the same "1"/"2"/... numbers a geo-zone's own size
+    split uses.** First implemented with matching "1"/"2"/... numbering (mirroring the
+    geo-zone-level split's own naming), then explicitly corrected once pointed out: the two
+    splits cut at different boundaries (member-repeater count against
+    `max_roaming_channels_per_zone` vs. channel count against `max_channels_per_zone`), so
+    "roaming piece 2" and "geo-zone piece 2" of the same underlying route are generally NOT
+    the same stretch of it - sharing one numbering scheme would wrongly suggest they line
+    up 1:1. Letters make that non-correspondence visually obvious instead.
+
+28. **A blank `callsign` is valid, not a config error - it's normalized to the literal
+    `"SWL"` and treated identically to writing `"SWL"` explicitly.** `resolved_callsign()`
+    (both `anytone.py`/`opengd77.py`) used to reject blank outright
+    (`"This codeplug has no 'callsign'"`); it no longer does, since a Short Wave Listener
+    (no amateur license) is a real, intentional use case this generator should support, not
+    a mistake to flag. Normalizing blank to `"SWL"` (rather than leaving it as `""`) avoids
+    empty-string bugs the alternative would invite downstream - an empty
+    `RadioIDList.CSV` `"Name"` column every channel's own `"Radio ID"` would then reference,
+    an output filename/directory starting with `"-"` (`Codeplug.name` is
+    `f"{callsign}-{device_id}"`), and similar. Don't reintroduce the blank-callsign rejection
+    - see `codeplug.is_swl_callsign()`.
+
+29. **An SWL codeplug's own DMR ID is forced to `"0"`, never looked up.** `"SWL"` (or a
+    blank callsign, per #28) isn't a real, licensed callsign - querying radioid.net for it
+    would always come back empty, so `cpgen._resolve_own_dmr_ids()` skips the network call
+    entirely rather than making a request guaranteed to find nothing.
+    `anytone.resolved_dmr_id()` already accepts any non-empty numeric `codeplug.dmr_id`
+    string, `"0"` included, so this needed no change there - just making sure `dmr_id` is
+    always populated for this case rather than left blank (which would otherwise hit that
+    function's own hard-refuse-to-generate path, `AnytoneError`, exactly what an SWL
+    codeplug should NOT do).
+
+30. **Every channel in an SWL codeplug is marked listen-only - not just DMR ones, and not
+    gated behind any config option.** An SWL operator has no transmitter at all, licensed or
+    not - there's no reason a generated FM channel would need `"PTT Prohibit": "Off"` any
+    more than a DMR one would. Contrast with the OTHER listen-only trigger (a real callsign
+    with no registered DMR ID, #31) - there, only DMR channels are affected, since a missing
+    DMR ID has no bearing on analog transmission at all.
+
+31. **A real callsign with no DMR ID registered at radioid.net (and no `dmr_id:` override)
+    marks only its DMR-mode channels listen-only, and prints a message rather than raising.**
+    Before this, `anytone.resolved_dmr_id()` would hard-refuse to generate at all
+    (`AnytoneError`, uncaught at the `Anytone.build_codeplug()` call site in `cpgen.main()`
+    - a real bug, crashing the whole run instead of skipping just this one codeplug like
+    every other `BUILDER_ERRORS` case does). `dmr_id` is now defaulted to `"0"` for this
+    case too (see #29's own reasoning), and only the DMR channels - which genuinely can't
+    transmit without a real ID - become listen-only; a printed message (not a warning, not
+    a raise) points at https://radioid.net/register, since "haven't registered yet" is a
+    recoverable, expected situation for someone new to DMR, not a device-capacity problem
+    or a config mistake.
+
+32. **AnyTone's own dedicated APRS channels (`anytone._aprs_channels()` - per-network
+    digital ones, plus the `"APRS-2M"` analog fallback) are skipped entirely for an SWL
+    codeplug, but built normally for a real callsign with no DMR ID.** These channels exist
+    to TRANSMIT a position beacon - meaningless (and, since every other channel is already
+    listen-only, actively misleading if left in) for an operator with no transmitter at all.
+    A real callsign missing only a DMR ID can still transmit analog APRS fine, so its APRS
+    channels are unaffected - this is deliberately narrower than the whole-codeplug
+    listen-only case (#30), not a blanket "no APRS unless SWL" rule.
+
+33. **`GeneratedChannel.listen_only` is now honored by `anytone._digital_channel()`, not
+    just `_analog_channel()`.** Before the SWL/no-DMR-ID work, no DMR channel had ever
+    needed `listen_only=True` (only `_build_license_free_zones()`'s fixed analog channels
+    set it), so `_digital_channel()` never checked the flag at all - a real gap, silently
+    a no-op if anything had ever set it on a DMR channel before now. OpenGD77's own
+    `_common_fields()` already handled both modes uniformly (`"Rx Only"`), so needed no
+    equivalent fix.
+
+34. **A zone's final name always puts the country prefix right after the base name, before
+    any size-split suffix - never the other way round, regardless of which split actually
+    happened first.** Found as a real bug: the DEFAULT (non-`split_by_country`) order is
+    still size-first (`_resolve_oversized_geo_zone()` runs before Phase 3's own country
+    split), which baked the split index into a piece's own name (`"ROUTE 1"`) BEFORE Phase 3
+    ever appended the country - producing `"+ROUTE 1 DL"` instead of the expected
+    `"+ROUTE DL 1"`, and the same wrong order in any roaming zone derived from it. Fixed by
+    tracking each piece's own ORIGINAL, un-split entry name alongside it through
+    `_build_geo_zones()`'s Phase 1/2/3 (not by reverse-parsing the final sanitized name back
+    apart - see #18, which already established why that's fragile) and re-assembling
+    `[original name] [country, if any] [split suffix, if any]` in that fixed order at the
+    very end, however the piece actually got built. Confirmed by direct reproduction
+    (constructing a multi-country waypoints route where the size split genuinely succeeds
+    before the country split runs) rather than just re-reading the code - the bug was real
+    but only showed up for pieces that survived Phase 1's size-split escalation with more
+    than one country still present, not the simpler cases tried first.
+
+35. **A roaming zone has no per-piece channel-NAME tracking (unlike a geo-zone's
+    `geo_zone_channels`) - the map's own roaming-zone channel filter
+    (`CHANNEL_FILTER_ROAMING_ZONES`/`CHANNEL_FILTER_GEO_AND_ROAMING_ZONES`) matches by
+    repeater COORDINATES instead.** `Codeplug.roaming_zone_points` (roaming-zone name -> its
+    member repeaters' own (lat, lon), already built for the roaming-zone map visualization -
+    see "Roaming zones") was reused rather than adding a parallel channel-name map purely for
+    this filter - two repeaters essentially never share exact coordinates in practice, and
+    building a real name-based map would have meant threading `GeneratedChannel` references
+    (not just `Repeater` ones) through `_build_roaming()` for no real benefit over what's
+    already there.
+
+36. **A repeater marker's fill color follows its mode; roaming-zone membership is a
+    separate, independent OUTLINE color on top of it - never a single combined
+    color.** Overriding the fill entirely for a roaming-zone member would have hidden its
+    mode, which is still useful information (a DMR vs. FM repeater, roaming or not, are
+    different facts a user might care about independently). Keeping them as two independent
+    visual channels (fill vs. outline) means neither has to be sacrificed to show the other.
+
+37. **`repeaters.NETWORK_KEYWORDS` recognizes "bm" (bare, not just "brandmeister") and
+    "dmr-plus" (hyphenated, not just "dmrplus") as their own keywords.** Found while
+    investigating a user report of repeaters missing map coordinates (which turned out to be
+    unrelated - real, expected data gaps, not a bug - see the "Ohne Geoposition" discussion
+    this same stretch): checking radioid.net's own live cache directly showed `"BM"` is by
+    far the single most common `ipsc_network` value (361 occurrences in one country's cache,
+    versus 30 combined for "Brandmeister"/"BrandMeister"), and `"DMR-plus"` (197
+    occurrences) was equally common and equally unmatched by the existing "dmrplus" keyword.
+    Without this, the large majority of genuinely BrandMeister/DMR+-networked repeaters
+    silently got an empty `networks` set - excluded from roaming zones, static-talkgroup
+    reading, and anything else keyed on that network tag being present, with no warning that
+    anything was wrong. Verified against real cached data, not just plausible-looking test
+    strings, both before (repeaters incorrectly showing `networks=set()`) and after the fix.
+
+38. **Capacity stats are never recomputed automatically in response to a config edit -
+    only ever from an explicit trigger, and only ever shown in `CodeplugViewerDialog`
+    (right after a real generation run, or any time via "📄 Codeplugs anzeigen"), never at
+    the top of `MainWindow` while still editing.** The removed design polled a snapshot
+    comparison every 2&nbsp;s (`CodeplugChannelsMapPanel._check_staleness()`) and
+    auto-restarted a live BrandMeister/RepeaterBook/repeatermap.de/geocoding fetch (the same
+    cost as a real generation run) the moment it detected a relevant change - live numbers
+    while editing sound convenient, but doing that silently in the background, on every
+    relevant keystroke, made ordinary editing itself expensive and network-chatty for a
+    number a user hadn't actually asked to see yet. `CodeplugStatusBar` itself wasn't
+    removed - just relocated: it now lives at the top of `CodeplugViewerDialog`, filled in
+    by each codeplug's own "Karte" tab build (queued one at a time,
+    `CodeplugViewerDialog._pump_auto_build_queue()`, same GIL-contention reasoning as
+    `CodeplugsEditor`'s own queue - see #2/#3), so stats are always for something that was
+    actually just generated (or last generated), never a live guess made mid-edit. The
+    now-entirely-dead machinery this obsoleted was removed outright, not just disconnected:
+    `_check_staleness()`, the 2&nbsp;s polling `QTimer`, `_snapshot()`/`_last_snapshot`
+    (the deep-copy staleness-comparison state #4 is about), `_StatusSplitter`/
+    `_StatusSplitterHandle` (the draggable MainWindow status/tabs boundary), and
+    `CodeplugStatusBar.mark_stale()`/its "⏳" row marker (its only caller was the removed
+    staleness poll) - all had zero remaining callers once the poll itself was gone, not
+    merely an unused-but-harmless public API left for a hypothetical future caller.

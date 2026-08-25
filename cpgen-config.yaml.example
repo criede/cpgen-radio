@@ -173,6 +173,17 @@ opengd77:
 #                one point (ignored otherwise): orders this zone's own channels by distance
 #                to that point (nearest first) instead of the usual callsign/mode/network
 #                order.
+#     split_by_country: optional, default false - only meaningful for mode "waypoints"
+#                (ignored for "area"): a zone too big for the device's own
+#                max_channels_per_zone is normally split by SIZE first (route pieces or a
+#                shrunk radius) and only ends up separated by country as a side effect of
+#                that. This flips the order - split by country first, then (only if a given
+#                country's own share is still too big) further split along the route within
+#                that country - "wie bei Roaming-Zonen", which already split by country
+#                before anything else. A single-point zone can't sensibly become several
+#                country-specific zones (there's only one circle) - instead, only the
+#                country its own matched repeaters mostly belong to is kept at all; any
+#                other country's repeaters (e.g. border spillover) are dropped entirely.
 #     Whether a geo-zone becomes an AnyTone device scan list (ScanList.CSV) is decided
 #     automatically, not a config option here - a geo-zone whose channels don't overlap any
 #     other geo-zone's, or that properly contains one or more smaller geo-zones (the
@@ -192,7 +203,14 @@ opengd77:
 #                references it more than once, once per such repeater. Non-BrandMeister
 #                repeaters in the same zone are simply not included - roaming is a
 #                BrandMeister-network feature. A device's max_roaming_channels_per_zone
-#                caps how many members one RoamingZone.CSV entry can hold.
+#                caps how many members one RoamingZone.CSV entry can hold - a resulting
+#                RoamingZone.CSV entry still over that limit is automatically split into
+#                several (named "... a"/"... b"/... - deliberately letters, not numbers, so
+#                it's visually clear these pieces don't line up 1:1 with a geo-zone's own
+#                "1"/"2"/... size-split pieces) along the zone's own route, but only if
+#                this geo-zone was a real multi-point "waypoints" route; an "area"- or
+#                single-point-derived one that's still oversized refuses to generate instead
+#                (same as any other real device-capacity violation).
 #     read_static_talkgroups: optional, default false - also read this zone's own
 #                BrandMeister repeaters' statically-subscribed talkgroups live from
 #                BrandMeister and pin them at the top of DMRTalkGroups.CSV, alongside
@@ -402,6 +420,21 @@ manual_channels:
 # than one) every channel's "Radio ID" ends up referencing in the generated RadioIDList.CSV.
 # Leave unset to default to the smallest of the callsign's registered IDs; set it to an ID
 # not in that list (e.g. a commercial DMR ID) and it's simply added to RadioIDList.CSV too.
+#
+# "callsign: SWL" (or leaving it blank) builds a Short Wave Listener profile - someone with
+# no amateur radio license at all, so radioid.net is never even queried (there's no real
+# callsign to look up) and "dmr_id" is forced to "0" regardless of any value set here. EVERY
+# channel comes out listen-only (AnyTone "PTT Prohibit"/OpenGD77 "Rx Only" - no transmitting
+# at all, not just on DMR), and AnyTone's own dedicated APRS channels (the per-network
+# digital ones plus the "APRS-2M" analog fallback - see anytone._aprs_channels()) are left
+# out entirely, since they exist to TRANSMIT a position beacon. A blank callsign is
+# normalized to the literal "SWL" (used in filenames/RadioIDList.CSV's own "Name" column),
+# so leaving it out and writing "SWL" explicitly behave identically.
+#
+# A real callsign that simply has no DMR ID registered at radioid.net (and no "dmr_id"
+# override here) is NOT treated as SWL - only its DMR-mode channels become listen-only
+# ("dmr_id" is still forced to "0"), analog/FM channels are unaffected, and a message is
+# printed during generation pointing at https://radioid.net/register.
 #
 # Every other field overrides the manufacturer's settings block above:
 # - Anytone: model must be one of anytone.ANYTONE_MODELS.

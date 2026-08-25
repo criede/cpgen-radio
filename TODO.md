@@ -1,76 +1,83 @@
 # cpgen Roadmap
 
 The living task list/roadmap for cpgen - moved out of `README.md` (which stays focused on
-setup/API info) into its own file. Check items off as they're implemented; add new ones
-under whichever category fits, or a new category if none does.
+setup/API information) into its own file. Check items off when they are implemented; add
+new ones under the appropriate category, or create a new category when necessary.
 
-## Scanlisten & Roaming
+## Scan Lists & Roaming
 
-- [ ] Bugfix: Scanlisten-Anzeige im Hauptfenster zeigte nur eine nackte Zahl statt Bruch, Balkengrafik und Prozentangabe (jetzt eigene Spalten "Scanlisten"/"Max. Kanäle je Scanliste" mit Balken)
-- [ ] Doku: wie werden Geo-Zonen ausgewählt, die automatisch zu Scanlisten werden (siehe cpgen-config.yaml.example und die Docstrings in codeplug.py)
-- [ ] Checkbox, um die automatische Scanlisten-Erzeugung komplett zu unterdrücken
-- [ ] Visualisierung von Roaming-Zonen in der Karte
-- [ ] Große Roaming-Zonen aufteilen, wie bei Geo-Zonen (nur Waypoint-Typ) - muss nach der Länderaufteilung erfolgen
-- [ ] Option, große Waypoint-Geo-Zonen erst nach Ländern aufzuteilen, bevor sie wegen Größenbeschränkung weiter zerlegt werden
+- [x] Fix: the main-window scan-list display showed only a bare count rather than a fraction, bar graph, and percentage (now separate "Scan lists" / "Maximum channels per scan list" columns with bars).
+- [ ] Document how geo-zones are selected automatically as scan lists (see `cpgen-config.yaml.example` and the docstrings in `codeplug.py`).
+- [ ] Checkbox to suppress automatic scan-list generation altogether.
+- [x] Visualize roaming zones on the map.
+- [x] Split large roaming zones like geo-zones (waypoint type only), after country splitting.
+- [x] Option to split large waypoint geo-zones by country before further splitting them for size limits.
 
-## GEO-Zonen
+## Geo-Zones
 
-- [ ] Zonen deaktivierbar machen, so dass sie nicht generiert werden, man sie aber auch nicht löschen muss.
-- [ ] Globale GEO-Zonen im Codeplug einzeln aktivierbar machen. Eine Zone, die im Codeplug angelegt wird, wird global angelegt, aber nach Rückfrage entweder überall oder nur im aktuellen Codeplug aktiviert. Lokale GEO-Zonen abschaffen. Lokale Zonen-Einstellungen behalten.
+- [ ] Allow zones to be disabled so they are not generated without having to delete them.
+- [ ] Allow global geo-zones to be enabled individually per codeplug. A zone created in a codeplug is created globally, then, after confirmation, enabled either everywhere or only in the current codeplug. Remove local geo-zones while retaining local zone settings.
+- [ ] Refactor the zone model: classes for a geo-zone, a geo-zone country segment, and a geo-zone segment.
+- [ ] Define the behavior when a waypoint zone leaves a country and later re-enters it.
 
-## Lizenzfreie Zonen (PMR/Freenet/LPD/Marine)
+## License-Free Zones (PMR/Freenet/LPD/Marine)
 
-- [ ] Statt eines Buttons für die gemeinsame lizenzfreie Scanliste: frei wählbare Kombination der einzelnen Scanlisten (z. B. PMR446 + Freenet, ohne LPD433)
-- [ ] PMR/Freenet/LPD: ausgewählte Zonen optional zusammenfassen (wie früher bei den Scanlisten)
-- [ ] Text der lizenzfreien Zonen nicht fett darstellen
+- [ ] Replace the shared license-free scan-list button with freely selectable combinations of individual scan lists (for example, PMR446 + Freenet without LPD433).
+- [ ] Optionally combine selected PMR/Freenet/LPD zones (as scan lists were combined previously).
+- [ ] Do not render license-free zone labels in bold.
 
-## Karte
+## Map
 
-- [ ] Zonen-Editor direkt aus der Karte per Klick auf eine Zone öffnen
-- [ ] Ein Relais zum Mittelpunkt einer Zone machen
-- [ ] Mittelpunkt einer Zone durch Auswahl auf der Karte setzen
-- [ ] Mausrad in der Karte erst aktivieren, nachdem man aktiv reingeklickt hat. Nicht schon, wenn man beim Scrollen des Fensters zufällig mit der Maus über die Karte kommt.
+- [ ] Open the zone editor directly from the map by clicking a zone.
+- [ ] Make a repeater the centre of a zone.
+- [ ] Set a zone centre by selecting it on the map.
+- [ ] Enable the map mouse wheel only after an active click, so scrolling the window does not accidentally zoom the map.
+- [ ] When selecting split geo-zones, channels are shown and hidden correctly, but the zone drawing still shows the whole unsplit zone.
+- [ ] Separate list boxes for geo-zones and roaming zones in the map overview.
+- [ ] Show channels from different networks in different colours and update the legend.
+- [ ] Apply repeater point colours to their labels too.
 
-## Codeplug-PDF-Dokumentation
+## Codeplug PDF Documentation
 
-- [ ] PDF generieren, das den Codeplug dokumentiert:
-  - Übersichtskarte mit allen enthaltenen Kanälen, ohne Rufzeichen-Beschriftung
-  - für jede Geo-Zone, Scanliste und Roaming-Zone je eine Karte mit und eine ohne Rufzeichen-Beschriftung auf einer Seite
-  - Seitenausrichtung je nach bestem Ergebnis wählen
-  - Tabellen mit allen Zonen, Geo-Zonen und Roaming-Zonen
-  - Tabelle mit Kanälen, die auf keiner Karte erscheinen
-  - Tabelle mit allen Kanälen inkl. Frequenzen, Standort (GPS und Ort), Farbcode/Subton, Zonenzugehörigkeit
-  - Bei Geräten, die das unterstützen, die Button-Belegung, auto-offset etc. programmierbar machen und in die Doku aufnehmen. Sinnvolle Defaults in die Beispielconfig
+- [ ] Generate a PDF documenting the codeplug:
+  - Overview map of all included channels without callsign labels.
+  - One page per geo-zone, scan list, and roaming zone, with maps both with and without callsign labels.
+  - Choose page orientation for the best result.
+  - Tables of all zones, geo-zones, and roaming zones.
+  - A table of channels not shown on any map.
+  - A table of all channels including frequencies, location (GPS and place), colour code/tone, and zone membership.
+  - Where supported, make button assignments, auto-offset, etc. programmable and include them in the documentation, with sensible defaults in the example config.
 
-## Bugs & offene Fragen
+## Bugs & Open Questions
 
-- [ ] Warum werden viele Talkgroups nicht erkannt, obwohl sie bei einem Relais statisch gemappt sind - oder sind sie das gar nicht? Woher kommen die Fehler beim Generieren?
-- [ ] Warum sind z. B. DM0BT-70FM und DM0BT-70FM-2 bei DMR identisch? Gleiches bei DB0BT-2FM/DB0BT-2FM-2
+- [ ] Why are many talkgroups not detected although they appear statically mapped on a repeater - or are they not actually static? What causes generation errors?
+- [ ] Why are, for example, DM0BT-70FM and DM0BT-70FM-2 identical for DMR? The same applies to DB0BT-2FM and DB0BT-2FM-2.
 
-## Sonstiges
+## Miscellaneous
 
-- [ ] Übersetzungen, automatisch nach Betriebssystem oder manuell auswählbar
-- [ ] Copy/Paste im Generierungs-Log aktivieren
-- [ ] Kommentar bei OV-Frequenzen ergänzen: werden automatisch in Geo-Zonen aufgenommen, dort kann ggf. eine Scanliste erzeugt werden
-- [ ] Im Codeplug-Anzeigen-Fenster auch Button um den Codeplug-Ordner öffnen
-- [ ] Codeplug-Ordner konfigurierbar machen. Default unter Documents
-- [ ] Hübsches Logo generieren und im Programm/PDF anzeigen bzw. bei der Installation als Icon anlegen.
-- [ ] Titel: CPGen.Radio - Codeplug Generator for Amateur Radio
-- [ ] Repo umbenennen
-- [ ] Programmierung ohne Hersteller-CPS: Auslesen, anpassen, schreiben.
-- [ ] Weitere Geräte unterstützen:
+- [ ] Translations, selected automatically by operating system or manually.
+- [ ] Enable copy/paste in the generation log.
+- [ ] Add a comment to OV frequencies: they are automatically included in geo-zones, where they may result in a scan list.
+- [ ] Add a button to open the codeplug directory in the codeplug viewer.
+- [ ] Make the codeplug directory configurable; default to Documents.
+- [x] Create installation icons (Windows installer/shortcuts, macOS `.app`/`.dmg`, Linux `.desktop`; see `assets/icon.png` and `build_portable.py`'s `build_icon()`).
+- [ ] Show the logo in the application itself (window/taskbar icon at runtime, not only in installed builds) and in generated PDFs.
+- [ ] Title: CPGen.Radio - Codeplug Generator for Amateur Radio.
+- [ ] Rename the repository.
+- [ ] Program radios without the manufacturer CPS: read, modify, and write.
+- [ ] Support additional devices:
   - Hytera
   - Yaesu C4FM
-  - Yaesu Allmode-Transceiver
-  - IC705
-  - IC9700
-  - IC7610
+  - Yaesu all-mode transceivers
+  - IC-705
+  - IC-9700
+  - IC-7610
   - VR-N76
   - DG G7
   - IC-E92D (D-Star)
 
-## About-Menü, Updates & Dokumentation
+## About Menu, Updates & Documentation
 
-- [ ] About-Menü mit Update-Funktion: prüft beim Programmstart und auf Anfrage im About-Menü auf GitHub, ob eine neue Version verfügbar ist, und bietet Download/Installation an
-- [ ] Anzeige der Roadmap im About-Menü
-- [ ] Dokumentation im GitHub-Wiki sowie als PDF beilegen, beides über das About-Menü aufrufbar
+- [ ] About menu with an update feature: check GitHub on application startup and on request for a new version, then offer download and installation.
+- [ ] Show the roadmap in the About menu.
+- [ ] Publish documentation in the GitHub wiki and include it as a PDF; make both available from the About menu.

@@ -1,5 +1,6 @@
-# cpgen
-Codeplug generator
+# cpgen Radio
+
+Codeplug Generator for Amateur Radio
 
 ## API
 To download data from repeaterbook and repeatermap, you need API tokens. All other APIs being used by cpgen work without API keys.

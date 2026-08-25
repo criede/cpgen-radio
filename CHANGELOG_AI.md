@@ -10,6 +10,97 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+## v0.0.8 (2026-08-25)
+
+**Capacity stats no longer recompute live in the background while editing - shown once,
+after generation, in the codeplug viewer instead.** The top-of-window status bar used to
+poll for config changes every 2&nbsp;s and silently kick off a full live BrandMeister/
+RepeaterBook/repeatermap.de/geocoding fetch (the same cost as a real generation run) the
+moment it detected one - expensive and network-chatty for numbers nobody had explicitly
+asked to see yet. `CodeplugStatusBar` (the actual table widget) moved to the top of
+`CodeplugViewerDialog` instead: it now fills in once, right after a real "Codeplugs
+generieren" run (or any time via "📄 Codeplugs anzeigen"), one codeplug at a time via the
+same background-computation-queue pattern `CodeplugsEditor` already used to avoid GIL
+contention. See DECISIONS.md #38.
+
+**Fixed a real network-detection gap: "BM" and "DMR-plus" weren't recognized at all.**
+`repeaters.NETWORK_KEYWORDS` only matched the spelled-out "brandmeister"/"dmrplus" - but
+radioid.net's own live data overwhelmingly uses the short forms "BM" and "DMR-plus"
+(hyphenated) instead, so most genuinely BrandMeister/DMR+-networked repeaters silently got
+an empty `networks` set (excluded from roaming zones, static-talkgroup reading, ...) with no
+indication anything was wrong. Found and verified against the real cache, not just a
+plausible-looking guess - see DECISIONS.md #37.
+
+**Map: repeaters colored by mode and roaming-zone membership, a legend, two new roaming
+channel filters, and a real bug fix for country-split zone naming.** Every repeater marker
+on the codeplug map is now colored by its own mode (FM/DMR/C4FM/...), with a bold, separate
+outline color for one that's a member of a currently-shown roaming zone - both facts stay
+visible on the same marker at once, explained by a small legend in the map's own corner
+(only showing what's actually present, hidden entirely when there's nothing to explain).
+"Kanäle anzeigen"/"Kanalnamen anzeigen" gain two more options - "Nur in Roaming-Zonen"/"Nur
+in Geo-Zonen und Roaming-Zonen" - but only while the map actually has a roaming-zone shape
+to filter by. Also fixed a real bug found while reproducing this: a country-split zone's own
+name could end up as `"+ROUTE 1 DL"` (size-split number before the country) instead of the
+intended `"+ROUTE DL 1"`, whenever the default (non-`split_by_country`) size-first split
+happened to succeed while a piece still spanned more than one country - the country prefix
+now always comes right after the base name, before any split suffix, regardless of which
+split ran first. See DECISIONS.md #34-36.
+
+**SWL (Short Wave Listener) profiles, and a real bug fix for callsigns with no DMR ID.**
+`callsign: SWL` (or leaving it blank - now normalized to `"SWL"` rather than rejected as a
+config error) builds a fully listen-only codeplug for someone with no amateur radio license:
+`dmr_id` forced to `"0"` without ever querying radioid.net (nothing to look up for a
+non-existent callsign), every channel - analog and digital alike - marked listen-only
+(AnyTone `"PTT Prohibit"`/OpenGD77 `"Rx Only"`), and AnyTone's own dedicated APRS channels
+(plus OpenGD77's APRS.csv beacon row) left out entirely, since they only exist to transmit.
+Separately, a real callsign that simply has no DMR ID registered yet (and no `dmr_id:`
+override) used to crash the ENTIRE generation run outright (`AnytoneError`, uncaught -
+skipping just that one codeplug like every other builder error does was the intended
+behavior, but this path never actually hit that handling) - now `dmr_id` defaults to `"0"`
+there too, only its DMR channels become listen-only (analog is unaffected), and a message
+points at https://radioid.net/register instead of a crash. See DECISIONS.md #28-33.
+
+**Roaming zones: map visualization, automatic size-splitting, and a country-first option
+for waypoint geo-zones.** Roaming zones now show on the codeplug map (a hull around each
+zone's own member repeaters, distinct orange dashed style - `Codeplug.roaming_zone_points`,
+`config_gui._roaming_zones_to_map_payload()`), picked up automatically by the existing
+per-zone multi-select. A roaming zone over the device's own per-zone member cap
+(`max_roaming_channels_per_zone`) is now automatically split into contiguous route segments
+(named "... a"/"... b"/... - letters, not numbers, since these pieces don't line up 1:1 with
+a geo-zone's own "1"/"2"/... size-split pieces) instead of hard-refusing generation - but
+only when it came from a real multi-point "waypoints" geo-zone route
+(`GeneratedZone.route_points`); an "area"/single-point-derived one still hard-fails as before,
+same as an oversized "area"/single-point geo-zone always has - splitting that kind
+automatically needs its own strategy, not decided yet. New geo_zones option
+`split_by_country` (waypoints-mode only)
+reorders the existing size-vs-country split: country first, size-based splitting only
+afterward and only within a still-oversized country's own share - "wie bei Roamingzonen",
+which already split by country first. A single-point zone with this set can't sensibly
+become several country-specific zones, so it instead keeps only the country its own matched
+repeaters mostly belong to, dropping any other country's (e.g. border spillover) entirely.
+See DECISIONS.md #24-26.
+
+**A real app icon, everywhere the OS shows one.** `assets/icon.png` (the one committed
+source) now shows up as `cpgen.exe`'s own icon, its Start Menu/Desktop shortcuts and the
+Windows installer itself, the macOS `.app`/`.dmg`, and the Linux `.desktop` entry -
+generated into `.ico`/`.icns` at build time (`build_portable.py`'s `build_icon()`, via
+Pillow) rather than committing pre-converted copies (see DECISIONS.md #23).
+
+**Release workflow: build artifacts now expire after 1 day instead of the default 90.**
+`release.yml`'s three intermediate `upload-artifact` steps (Windows/Linux/macOS build
+outputs, handed off to the same run's `release` job and then published onto the GitHub
+Release itself) had been silently eating into the repo's own Actions storage quota release
+after release - a real release build failed outright with "Artifact storage quota has been
+hit." (see DECISIONS.md #22).
+
+**Status bar: total scan lists now shows a real used/max bar, not a bare count.** The
+"Scanlisten" column briefly went back to just a plain number after v0.0.7's column split -
+there was no confirmed AnyTone device-wide scan-list-count limit to show it against yet.
+Now that there is (`max_scan_lists` = 250, uniform across the family, user-confirmed), it's
+enforced as a hard `CodeplugLimitError` like every other real capacity limit
+(`cpgen._check_device_limits()`), and the status bar shows it the same used/max-bar way as
+every other column.
+
 ## v0.0.7 (2026-08-25)
 
 Repo documentation overhaul: split README.md's old Roadmap section out into its own

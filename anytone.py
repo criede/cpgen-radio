@@ -44,6 +44,7 @@ from codeplug import (
     GeneratedZone,
     RoamingChannel,
     band_digits,
+    is_swl_callsign,
     sanitize_channel_name,
 )
 from repeaters import Repeater, country_prefix
@@ -89,6 +90,9 @@ class AnytoneModel:
     verified against a published spec sheet (an earlier guess of 50 for the D868UV/D878UV/
     D890UV specifically has been superseded by this uniform, user-provided figure) - see
     build_scan_list_rows().
+    max_scan_lists (250) - the device-wide ScanList.CSV row total, across the whole
+    D868UV/D878UV/D890UV/D578UV family - user-confirmed, not independently verified against
+    a published spec sheet.
     max_contacts (10000) - the CPS's own "Contacts -> Talk Groups" list cap (what
     DMRTalkGroups.CSV holds - codeplug.resolved_talkgroups + codeplug.resolved_contacts
     combined, see build_talkgroup_rows()), per AnyTone's own published spec sheets,
@@ -113,6 +117,7 @@ class AnytoneModel:
     max_roaming_zones: int = 64
     contact_column_name: str = "Contact"
     max_scan_list_channels: int = 105
+    max_scan_lists: int = 250
     max_contacts: int = 10000
 
 
@@ -315,11 +320,10 @@ class AnytoneConfig:
         return model
 
     def resolved_callsign(self) -> str:
-        if not self.callsign:
-            raise AnytoneError(
-                "This codeplug has no 'callsign'. Set one per codeplug entry - it is not inherited from "
-                "the top-level API-auth callsign."
-            )
+        # A blank callsign is valid - it's an SWL (Short Wave Listener, no license) profile,
+        # same as an explicit "SWL" - see codeplug.is_swl_callsign(). cpgen.py's own main()
+        # (and config_gui.py's equivalent resolver) normalizes it to the literal "SWL" right
+        # after calling this, so it never actually flows downstream as an empty string.
         return self.callsign
 
     def resolved_device_id(self) -> str:
@@ -605,14 +609,20 @@ def channel_name(repeater: Repeater, mode: str, network: str | None, model: Anyt
 
 
 def build_channels(config: AnytoneConfig, codeplug: Codeplug, radio_id_name: str) -> list[dict[str, str]]:
-    """Build Channel.CSV rows from codeplug.channels (see Codeplug.generate_zones), plus one APRS channel per network."""
+    """Build Channel.CSV rows from codeplug.channels (see Codeplug.generate_zones), plus one
+    APRS channel per network - skipped entirely for an SWL callsign (is_swl_callsign()),
+    since those are for TRANSMITTING a position beacon and an SWL operator has no
+    transmitter to do that with; the every-channel listen-only flagging alone
+    (cpgen._apply_dmr_id_policy()) wouldn't stop these being generated in the first place,
+    since they're built here from codeplug.aprs_* config, not from codeplug.channels."""
     channels: list[dict[str, str]] = []
     for generated in codeplug.channels:
         if generated.mode == "FM":
             channels.append(_analog_channel(generated, config, radio_id_name))
         elif generated.mode == "DMR":
             channels.append(_digital_channel(generated, config, codeplug, radio_id_name))
-    channels.extend(_aprs_channels(config, codeplug, radio_id_name))
+    if not is_swl_callsign(codeplug.callsign):
+        channels.extend(_aprs_channels(config, codeplug, radio_id_name))
     for index, channel in enumerate(channels, start=1):
         channel["No."] = str(index)
     return channels
@@ -741,6 +751,8 @@ def _digital_channel(
         channel["Contact/Talk Group"] = f"{config.default_contact_id}/{config.default_contact_name}"
         channel["Contact/Talk Group Call Type"] = config.default_contact_call_type
         channel["Contact/Talk Group TG/DMR ID"] = config.default_contact_id
+    if generated.listen_only:
+        channel["PTT Prohibit"] = "On"
     return channel
 
 

@@ -154,6 +154,15 @@ def band_digits(band: str) -> str:
     return _BAND_UNIT_RE.sub("", band)
 
 
+def is_swl_callsign(callsign: str) -> bool:
+    """True for a blank/whitespace-only callsign or the literal "SWL" (case-insensitive) -
+    a Short Wave Listener profile, not a real licensed callsign radioid.net could ever have
+    an entry for. Used by cpgen.py (skip the radioid.net lookup entirely, force dmr_id to
+    "0", mark every channel listen-only, and skip AnyTone's own APRS channels - an SWL
+    operator has no transmitter at all) and anytone.py (same APRS-channel skip)."""
+    return (callsign or "").strip().upper() in ("", "SWL")
+
+
 @dataclass
 class GeneratedChannel:
     """One generated channel: a repeater/mode pair (and, if the repeater belongs to a
@@ -198,6 +207,15 @@ class GeneratedZone:
     # set for geo-zones (via GeoZoneSpec.read_static_talkgroups below); opt-in, since it
     # costs one live API call per BrandMeister repeater in the zone.
     read_static_talkgroups: bool = False
+    # The originating geo-zone's own "waypoints" route points (GeoZoneSpec.points), ONLY
+    # set when that spec was mode="waypoints" with >= 2 points - None for every other zone
+    # kind (country/prefix, hotspot, "area" geo-zone, single-point geo-zone). Lets
+    # _build_roaming() further split an oversized roaming zone along the same route it was
+    # matched against (see TODO.md's roaming-zone-size-split item) without needing to look
+    # the originating GeoZoneSpec back up by name - a zone with no route of its own simply
+    # can't be split that way, same as a size-oversized "area"/single-point geo-zone can
+    # only ever be radius-shrunk, never route-split (see _resolve_oversized_geo_zone()).
+    route_points: list[tuple[float, float]] | None = None
 
 
 @dataclass
@@ -224,6 +242,16 @@ class GeoZoneSpec:
     # exactly one point; ignored for "waypoints"/multi-point zones, where "distance to
     # which point" wouldn't have one obvious answer.
     sort_by_distance: bool = False
+    # Split by country FIRST, before any size-based splitting - see
+    # _resolve_geo_zone_by_country(). Only meaningful for mode="waypoints" (ignored for
+    # "area": a blob region has no route to split a country's own repeaters along, unlike a
+    # multi-point route); ignored for a zone with just one point too, EXCEPT for one thing:
+    # a single-point zone's own repeaters still get filtered down to just the (majority)
+    # country the point itself is in, dropping any other country's repeaters entirely -
+    # there's no sensible way to turn one circle into several country-specific zones, but
+    # dropping cross-border spillover is still meaningful. Default false: the normal
+    # size-before-country order (_resolve_oversized_geo_zone()) is unaffected.
+    split_by_country: bool = False
 
 
 @dataclass
@@ -366,6 +394,12 @@ class Codeplug:
     # lifecycle as channels/zones above.
     roaming_channels: list[RoamingChannel] = field(default_factory=list)
     roaming_zones: list[GeneratedRoamingZone] = field(default_factory=list)
+    # Final GeneratedRoamingZone.name -> its own member repeaters' (latitude, longitude) -
+    # a roaming zone has no configured shape of its own (unlike a geo-zone's points/radius)
+    # to draw on the map, so config_gui.py's own roaming-zone map preview
+    # (_roaming_zones_to_map_payload()) builds a hull directly around these instead.
+    # Populated by _build_roaming(), same lifecycle as roaming_channels/roaming_zones above.
+    roaming_zone_points: dict[str, list[tuple[float, float]]] = field(default_factory=dict)
     # A geo_zones entry generate_zones() had to automatically shrink (split into waypoints
     # pieces, or shrink radius_km) to fit model.max_channels_per_zone - see
     # GeoZoneAdjustment/_resolve_oversized_geo_zone(). Populated by generate_zones(), same
@@ -627,7 +661,7 @@ class Codeplug:
         _dedupe_zone_names(zones, model)
         _check_limits(model, channels, zones)
 
-        roaming_channels, roaming_zones = _build_roaming(zones, model)
+        roaming_channels, roaming_zones, roaming_zone_points = _build_roaming(zones, model)
 
         extra_scan_lists = []
         if license_free_scan_list and license_free_combined_channels:
@@ -644,6 +678,7 @@ class Codeplug:
         self.extra_scan_lists = extra_scan_lists
         self.roaming_channels = roaming_channels
         self.roaming_zones = roaming_zones
+        self.roaming_zone_points = roaming_zone_points
         self.geo_zone_adjustments = geo_zone_adjustments
         self.geo_zone_scan_lists = geo_zone_scan_lists
         self.geo_zone_channels = geo_zone_channels
@@ -1007,6 +1042,7 @@ def _parse_geo_zone(entry: dict[str, Any]) -> GeoZoneSpec:
         roaming_zone = bool(entry.get("roaming_zone", False))
         read_static_talkgroups = bool(entry.get("read_static_talkgroups", False))
         sort_by_distance = bool(entry.get("sort_by_distance", False))
+        split_by_country = bool(entry.get("split_by_country", False))
     except (KeyError, TypeError, ValueError, IndexError) as exc:
         raise CodeplugError(f"Invalid geo_zones entry {entry!r}: {exc}") from exc
     if mode not in ("waypoints", "area"):
@@ -1024,6 +1060,7 @@ def _parse_geo_zone(entry: dict[str, Any]) -> GeoZoneSpec:
         roaming_zone=roaming_zone,
         read_static_talkgroups=read_static_talkgroups,
         sort_by_distance=sort_by_distance,
+        split_by_country=split_by_country,
     )
 
 
@@ -1192,6 +1229,85 @@ def _split_waypoints_into(spec: GeoZoneSpec, pieces: int) -> list[GeoZoneSpec]:
     return sub_specs
 
 
+def _project_distance_along_route(lat: float, lon: float, points: list[tuple[float, float]]) -> float:
+    """Nearest-point projection of (lat, lon) onto the polyline through `points` (same
+    equirectangular local-xy approximation as _path_length_km()/_split_waypoints_into()),
+    returning the cumulative distance along the route (km) at that projection. Lets a
+    SUBSET of a route's own repeaters (e.g. one country's worth, once already filtered out
+    of a multi-country route) be ordered along their originating route for a further,
+    geography-respecting contiguous split, without needing to re-derive new route geometry
+    for just that subset - see _resolve_geo_zone_by_country() and _build_roaming()'s own
+    oversized-roaming-zone split. 0.0 if `points` has fewer than 2 points (nothing to
+    project onto)."""
+    if len(points) < 2:
+        return 0.0
+    origin_lat = sum(p[0] for p in points) / len(points)
+    origin_lon = sum(p[1] for p in points) / len(points)
+    xy = [_local_xy(plat, plon, origin_lat, origin_lon) for plat, plon in points]
+    target = _local_xy(lat, lon, origin_lat, origin_lon)
+    leg_lengths = [math.dist(xy[i], xy[i + 1]) for i in range(len(xy) - 1)]
+    cumulative = [0.0]
+    for length in leg_lengths:
+        cumulative.append(cumulative[-1] + length)
+    best_dist: float | None = None
+    best_cum = 0.0
+    for i, leg_length in enumerate(leg_lengths):
+        ax, ay = xy[i]
+        bx, by = xy[i + 1]
+        dx, dy = bx - ax, by - ay
+        seg_len2 = dx * dx + dy * dy
+        t = 0.0 if seg_len2 <= 0 else max(0.0, min(1.0, ((target[0] - ax) * dx + (target[1] - ay) * dy) / seg_len2))
+        proj = (ax + t * dx, ay + t * dy)
+        dist_to_seg = math.dist(target, proj)
+        if best_dist is None or dist_to_seg < best_dist:
+            best_dist = dist_to_seg
+            best_cum = cumulative[i] + t * leg_length
+    return best_cum
+
+
+def _split_sorted_into_chunks(items: list[Any], max_count: int, max_pieces: int | None = None) -> list[list[Any]] | None:
+    """`items`, already sorted along whatever route position matters (see
+    _project_distance_along_route()), split into the fewest number of contiguous chunks (2,
+    3, ... up to max_pieces, default _GEO_ZONE_SPLIT_MAX_PIECES - resolved lazily since that
+    constant is defined further down in this module) such that every chunk has at most
+    `max_count` items - same escalation/give-up heuristic _resolve_oversized_geo_zone() uses
+    for its own "waypoints" route split: stop as soon as every chunk fits, give up (return
+    None) if one more piece stops shrinking the worst (largest) chunk any further. Returns
+    `[items]` unchanged (still one chunk) if it already fits."""
+    if max_pieces is None:
+        max_pieces = _GEO_ZONE_SPLIT_MAX_PIECES
+    if len(items) <= max_count:
+        return [items]
+    best_worst = len(items)
+    for pieces in range(2, max_pieces + 1):
+        chunk_size = math.ceil(len(items) / pieces)
+        chunks = [items[i : i + chunk_size] for i in range(0, len(items), chunk_size)]
+        worst = max(len(chunk) for chunk in chunks)
+        if worst <= max_count:
+            return chunks
+        if worst >= best_worst:
+            return None
+        best_worst = worst
+    return None
+
+
+def _letter_suffix(index: int) -> str:
+    """0->'a', 1->'b', ..., 25->'z', 26->'aa', ... (base-26, spreadsheet-column style).
+    Used to number a roaming zone's own size-split pieces (_build_roaming()) - deliberately
+    NOT the same "1"/"2"/... scheme a geo-zone's own size split uses (_split_waypoints_into()/
+    _resolve_geo_zone_by_country()), since the two splits aren't congruent: a roaming zone's
+    pieces are cut by member-repeater count against max_roaming_channels_per_zone, a
+    geo-zone's by channel count against max_channels_per_zone - piece boundaries generally
+    fall in different places even along the same underlying route, so sharing one numbering
+    scheme would wrongly suggest "roaming piece 2" lines up with "geo-zone piece 2"."""
+    index += 1
+    letters = ""
+    while index > 0:
+        index, remainder = divmod(index - 1, 26)
+        letters = chr(ord("a") + remainder) + letters
+    return letters
+
+
 def _count_matched_channels(
     spec: GeoZoneSpec, repeaters: list[Repeater], channels: list[GeneratedChannel], call_channel_count: int = 0
 ) -> tuple[int, int]:
@@ -1290,6 +1406,142 @@ def _resolve_oversized_geo_zone(
         f"werden - wird trotzdem so erzeugt; bitte die Konfiguration prüfen."
     )
     return [spec], GeoZoneAdjustment(name=spec.name, new_radius_km=None, message=message)
+
+
+def _resolve_geo_zone_by_country(
+    spec: GeoZoneSpec, repeaters: list[Repeater], channels: list[GeneratedChannel], model, call_channels: list[GeneratedChannel]
+) -> tuple[list[tuple[GeoZoneSpec, list[GeneratedChannel]]], GeoZoneAdjustment | None]:
+    """The GeoZoneSpec.split_by_country=True counterpart to _resolve_oversized_geo_zone():
+    split `spec` by country FIRST, size permitting only afterward - "wie bei Roamingzonen",
+    which already split by country before anything else (see _build_roaming()). Only called
+    for mode="waypoints" (see _build_geo_zones()'s own Phase 1) - "area" has no route to
+    order a country's own repeaters along if a country group turns out still oversized.
+
+    Unlike _resolve_oversized_geo_zone(), this returns already-matched (spec, channels)
+    pairs directly, not bare specs for the caller to re-match geographically - a country
+    can't be expressed as geometry (points/radius/mode), so re-matching a per-country piece
+    the normal way would just reproduce the original, still-multi-country result.
+
+    - A single-point zone can't sensibly become several country-specific zones (there's
+      only one circle) - instead, only the (majority, by matched-repeater count) country's
+      own channels are kept at all; every other country's repeaters are dropped entirely,
+      then the kept channels are radius-shrunk like the normal escalation if still
+      oversized on their own.
+    - A multi-point route is split into one piece per country its matched repeaters belong
+      to (country-suffixed name, like Phase 3's own by-country split - see
+      _build_geo_zones()'s docstring there); a country whose own piece is still oversized is
+      further split into contiguous route segments via _project_distance_along_route() +
+      _split_sorted_into_chunks(), instead of _split_waypoints_into() (which splits the
+      whole, still-multi-country route, not one country's own subset of it).
+    """
+    matched_ids = {id(repeater) for repeater in _repeaters_in_geo_zone(repeaters, spec)}
+    zone_channels = sorted(
+        (channel for channel in channels if id(channel.repeater) in matched_ids),
+        key=_zone_channel_sort_key(spec),
+    )
+    if not zone_channels:
+        warnings.warn(f"Geo-zone {spec.name!r} matched no repeaters.")
+        return [], None
+
+    by_country: dict[str, list[GeneratedChannel]] = {}
+    for channel in zone_channels:
+        by_country.setdefault(channel.repeater.country or "Unknown", []).append(channel)
+
+    def _spec_like(name: str) -> GeoZoneSpec:
+        return GeoZoneSpec(
+            name=name, mode=spec.mode, radius_km=spec.radius_km, points=spec.points,
+            roaming_zone=spec.roaming_zone, read_static_talkgroups=spec.read_static_talkgroups,
+            sort_by_distance=spec.sort_by_distance,
+        )
+
+    max_count = model.max_channels_per_zone - len(call_channels) if model.max_channels_per_zone else None
+
+    if len(spec.points) == 1:
+        target_country, kept = max(by_country.items(), key=lambda kv: len(kv[1]))
+        dropped = {country: chans for country, chans in by_country.items() if country != target_country}
+        messages = []
+        if dropped:
+            dropped_summary = ", ".join(f"{country} {len(chans)}" for country, chans in dropped.items())
+            messages.append(
+                f"Geo-Zone {spec.name!r} (ein Punkt, 'split_by_country') behält nur {target_country} "
+                f"({len(kept)} Kanäle) - andere Länder verworfen: {dropped_summary}."
+            )
+        if max_count is not None and len(kept) > max_count:
+            radius = spec.radius_km
+            while radius > 0:
+                radius = max(0.0, radius - _GEO_ZONE_RADIUS_STEP_KM)
+                shrunk = GeoZoneSpec(
+                    name=spec.name, mode=spec.mode, radius_km=radius, points=spec.points,
+                    roaming_zone=spec.roaming_zone, read_static_talkgroups=spec.read_static_talkgroups,
+                    sort_by_distance=spec.sort_by_distance,
+                )
+                shrunk_matched = {id(r) for r in _repeaters_in_geo_zone(repeaters, shrunk)}
+                shrunk_kept = [c for c in kept if id(c.repeater) in shrunk_matched]
+                if shrunk_kept and len(shrunk_kept) <= max_count:
+                    messages.append(
+                        f"Geo-Zone {spec.name!r} hatte danach noch {len(kept)} Kanäle (Limit "
+                        f"{model.max_channels_per_zone} pro Zone) - Radius von {spec.radius_km:g}km auf "
+                        f"{radius:g}km verkleinert (jetzt {len(shrunk_kept)} Kanäle)."
+                    )
+                    return [(_spec_like(spec.name), shrunk_kept)], GeoZoneAdjustment(
+                        name=spec.name, new_radius_km=radius, message=" ".join(messages), sub_zones=[shrunk]
+                    )
+                if radius <= 0:
+                    break
+            messages.append(
+                f"Geo-Zone {spec.name!r} hat danach immer noch {len(kept)} Kanäle (Limit "
+                f"{model.max_channels_per_zone} pro Zone) und konnte auch durch Verkleinern des Radius nicht "
+                f"klein genug gemacht werden - wird trotzdem so erzeugt; bitte die Konfiguration prüfen."
+            )
+        piece_spec = _spec_like(spec.name)
+        adjustment = GeoZoneAdjustment(name=spec.name, new_radius_km=None, message=" ".join(messages), sub_zones=[piece_spec]) if messages else None
+        return [(piece_spec, kept)], adjustment
+
+    multi_country = len(by_country) > 1
+    pieces: list[tuple[GeoZoneSpec, list[GeneratedChannel]]] = []
+    messages = []
+    if multi_country:
+        summary = ", ".join(f"{country} {len(chans)}" for country, chans in by_country.items())
+        messages.append(f"Geo-Zone {spec.name!r} zuerst nach Land aufgeteilt: {summary}.")
+    for country, country_channels in by_country.items():
+        name = spec.name
+        if multi_country:
+            name = sanitize_channel_name(
+                f"{spec.name} {country_prefix(country)}", model.channel_name_allowed_chars, model.channel_name_max_length
+            )
+        if max_count is None or len(country_channels) <= max_count:
+            pieces.append((_spec_like(name), country_channels))
+            continue
+        ordered = sorted(
+            country_channels,
+            key=lambda c: _project_distance_along_route(c.repeater.latitude or 0.0, c.repeater.longitude or 0.0, spec.points),
+        )
+        chunks = _split_sorted_into_chunks(ordered, max_count)
+        if chunks is None:
+            messages.append(
+                f"{country}-Teil von {spec.name!r} hat {len(country_channels)} Kanäle (Limit "
+                f"{model.max_channels_per_zone} pro Zone) und konnte auch entlang der Route nicht klein "
+                f"genug zerlegt werden - wird trotzdem so erzeugt; bitte die Konfiguration prüfen."
+            )
+            pieces.append((_spec_like(name), country_channels))
+            continue
+        if len(chunks) > 1:
+            messages.append(
+                f"{country}-Teil von {spec.name!r} hatte {len(country_channels)} Kanäle (Limit "
+                f"{model.max_channels_per_zone} pro Zone) - zusätzlich in {len(chunks)} Teilstücke entlang "
+                f"der Route zerlegt (größtes Teilstück jetzt {max(len(c) for c in chunks)} Kanäle)."
+            )
+            for i, chunk in enumerate(chunks):
+                pieces.append((_spec_like(f"{name} {i + 1}"), chunk))
+        else:
+            pieces.append((_spec_like(name), chunks[0]))
+
+    adjustment = None
+    if messages:
+        adjustment = GeoZoneAdjustment(
+            name=spec.name, new_radius_km=None, message=" ".join(messages), sub_zones=[p for p, _ in pieces]
+        )
+    return pieces, adjustment
 
 
 def _zone_channel_sort_key(spec: GeoZoneSpec):
@@ -1393,9 +1645,30 @@ def _build_geo_zones(
     # building any GeneratedZone yet - _determine_geo_zone_scan_lists() (phase 2, right
     # after) needs every piece's own channel set available at once to compare them against
     # each other, which isn't possible while still building zones one entry at a time.
-    pieces: list[tuple[GeoZoneSpec, list[GeneratedChannel]]] = []
+    # Each piece also carries the ORIGINAL, un-split geo_zones entry's own name
+    # (`original_name`, identical for every piece of one entry) - Phase 3 needs it
+    # separately from sub_spec.name (which, for a size-split piece, already has its own
+    # " 1"/" 2"/... suffix baked in by _split_waypoints_into()/_resolve_oversized_geo_zone())
+    # to build the final name with the country prefix ALWAYS right after the base name,
+    # before any size-split suffix - see Phase 3's own comment on this.
+    pieces: list[tuple[GeoZoneSpec, list[GeneratedChannel], str]] = []
     for entry in geo_zone_entries:
         spec = _parse_geo_zone(entry)
+
+        # split_by_country reorders things entirely (country first, size-based splitting
+        # only within a country afterward, if still needed) - handled by its own function,
+        # which returns already-matched (spec, channels) pieces directly rather than bare
+        # specs for the loop below to re-match geometrically (a country isn't expressible
+        # as geometry - see _resolve_geo_zone_by_country()'s own docstring).
+        if spec.split_by_country and spec.mode == "waypoints":
+            country_pieces, adjustment = _resolve_geo_zone_by_country(
+                spec, unique_repeaters, channels, model, call_channels
+            )
+            pieces.extend((sub_spec, zone_channels, spec.name) for sub_spec, zone_channels in country_pieces)
+            if adjustment is not None:
+                adjustments.append(adjustment)
+            continue
+
         specs_to_build = [spec]
         _, spec_total = _count_matched_channels(spec, unique_repeaters, channels, len(call_channels))
         if model.max_channels_per_zone and spec_total > model.max_channels_per_zone:
@@ -1415,7 +1688,7 @@ def _build_geo_zones(
             if not zone_channels:
                 warnings.warn(f"Geo-zone {sub_spec.name!r} matched no repeaters.")
                 continue
-            pieces.append((sub_spec, zone_channels))
+            pieces.append((sub_spec, zone_channels, spec.name))
 
     # Phase 2: decide which pieces become scan lists, all at once - see the function's own
     # docstring for the three rules this implements. Only for a model that actually has scan
@@ -1431,10 +1704,10 @@ def _build_geo_zones(
     if hasattr(model, "max_scan_list_channels"):
         size_ok = [
             len(zone_channels) + len(call_channels) <= model.max_scan_list_channels
-            for _, zone_channels in pieces
+            for _, zone_channels, _ in pieces
         ]
         scan_list_flags = _determine_geo_zone_scan_lists(
-            [frozenset(id(channel) for channel in zone_channels) for _, zone_channels in pieces], size_ok=size_ok
+            [frozenset(id(channel) for channel in zone_channels) for _, zone_channels, _ in pieces], size_ok=size_ok
         )
     else:
         scan_list_flags = [False] * len(pieces)
@@ -1454,13 +1727,24 @@ def _build_geo_zones(
     scan_list_by_piece: dict[str, bool] = {}
     channels_by_piece: dict[str, list[str]] = {}
     zones = []
-    for (sub_spec, zone_channels), is_scan_list in zip(pieces, scan_list_flags):
+    for (sub_spec, zone_channels, original_name), is_scan_list in zip(pieces, scan_list_flags):
         scan_list_by_piece[sub_spec.name] = is_scan_list
         channels_by_piece[sub_spec.name] = [c.name for c in zone_channels] + [c.name for c in call_channels]
         marker = (SCAN_LIST_NAME_MARKER if is_scan_list else "") + GEO_ZONE_NAME_MARKER
-        base_name = sanitize_channel_name(
-            marker + sub_spec.name, model.channel_name_allowed_chars, model.channel_name_max_length
-        )
+
+        # A size-split piece's own sub_spec.name already has its own " 1"/" 2"/... suffix
+        # baked in (by _split_waypoints_into()/_resolve_oversized_geo_zone(), or already
+        # " DL 1"-shaped for a split_by_country piece - see _resolve_geo_zone_by_country()).
+        # Stripping the known, un-sanitized `original_name` prefix back off recovers just
+        # that suffix, so the final name below can always put the (possibly still-to-be-
+        # added) country prefix right after the base name and before it - "+ROUTE DL 1",
+        # never "+ROUTE 1 DL" - regardless of whether size-splitting happened before or
+        # after country-splitting for this particular piece. This is exact prefix removal
+        # on the un-sanitized name (not a reverse-parse of the lossy sanitized one - see
+        # DECISIONS.md #18 for why that distinction matters).
+        split_suffix = ""
+        if sub_spec.name != original_name and sub_spec.name.startswith(original_name):
+            split_suffix = sub_spec.name[len(original_name):].strip()
 
         # A geo-zone whose matched repeaters span more than one country is split into one
         # zone per country instead of a single mixed one - different countries permit
@@ -1479,13 +1763,14 @@ def _build_geo_zones(
         multi_country = len(by_country) > 1
 
         for country, country_channels in by_country.items():
-            name = base_name
+            name_parts = [original_name]
             if multi_country:
-                name = sanitize_channel_name(
-                    f"{base_name} {country_prefix(country)}",
-                    model.channel_name_allowed_chars,
-                    model.channel_name_max_length,
-                )
+                name_parts.append(country_prefix(country))
+            if split_suffix:
+                name_parts.append(split_suffix)
+            name = sanitize_channel_name(
+                marker + " ".join(name_parts), model.channel_name_allowed_chars, model.channel_name_max_length
+            )
             # Every geo-zone also gets the two FM calling channels (not the APRS ones),
             # regardless of what actually matched geographically - see the module docstring.
             zones.append(
@@ -1495,12 +1780,18 @@ def _build_geo_zones(
                     scan_list=is_scan_list,
                     roaming_zone=sub_spec.roaming_zone,
                     read_static_talkgroups=sub_spec.read_static_talkgroups,
+                    # Only a real, >= 2-point "waypoints" route can be further split along
+                    # itself later - see GeneratedZone.route_points and _build_roaming()'s
+                    # own oversized-roaming-zone split.
+                    route_points=sub_spec.points if sub_spec.mode == "waypoints" and len(sub_spec.points) >= 2 else None,
                 )
             )
     return zones, adjustments, scan_list_by_piece, channels_by_piece
 
 
-def _build_roaming(zones: list[GeneratedZone], model) -> tuple[list[RoamingChannel], list[GeneratedRoamingZone]]:
+def _build_roaming(
+    zones: list[GeneratedZone], model
+) -> tuple[list[RoamingChannel], list[GeneratedRoamingZone], dict[str, list[tuple[float, float]]]]:
     """From every zone flagged roaming_zone=True (see GeneratedZone.roaming_zone -
     GeneratedZone.name is already final/deduped by the time this runs, so it matches that
     zone's DMRZone.CSV/ScanList.CSV entry exactly), build:
@@ -1524,14 +1815,43 @@ def _build_roaming(zones: list[GeneratedZone], model) -> tuple[list[RoamingChann
       auto-select a repeater whose frequency isn't actually licensed for use in the country
       the radio is currently in. A zone with at most one country among its repeaters keeps
       its plain, unsuffixed name.
+    - if a (zone, country) group is still over model.max_roaming_channels_per_zone AND the
+      originating zone came from a "waypoints" route (GeneratedZone.route_points is not
+      None - see _build_geo_zones()' Phase 3), it's further split into contiguous segments
+      along that same route (_project_distance_along_route() + _split_sorted_into_chunks()),
+      each its own GeneratedRoamingZone (name suffixed " a", " b", ... via _letter_suffix() -
+      deliberately NOT the geo-zone-level split's "1"/"2"/... scheme, since the two splits
+      cut at different boundaries and aren't piece-for-piece congruent, even along the same
+      underlying route - a roaming zone is always already single-country by the time size
+      matters here, this split only ever runs after that). A
+      group with no route of its own (an "area"/single-point geo-zone, or a route-split
+      piece that stopped helping) that's still oversized is left as one single (possibly
+      still oversized) GeneratedRoamingZone, same as before this - cpgen.py's own
+      _check_device_limits() still hard-refuses to generate rather than silently ship it.
 
     A repeater with no color code can't produce a roaming channel and is skipped with a
-    warning; a (zone, country) combination left with no members that way is dropped, also
-    with a warning.
+    warning before any size check (so the check only ever counts repeaters that will
+    actually end up as members); a (zone, country) combination left with no members that
+    way is dropped, also with a warning.
     """
     key_to_index: dict[tuple[float, float, int], int] = {}
     roaming_channels: list[RoamingChannel] = []
     roaming_zones: list[GeneratedRoamingZone] = []
+    roaming_zone_points: dict[str, list[tuple[float, float]]] = {}
+    max_per_zone = getattr(model, "max_roaming_channels_per_zone", None)
+
+    def _emit(name: str, repeaters: list[Repeater]) -> None:
+        member_indexes: list[int] = []
+        for repeater in repeaters:
+            key = (repeater.rx_frequency, repeater.tx_frequency, repeater.color_code)
+            if key not in key_to_index:
+                key_to_index[key] = len(roaming_channels)
+                roaming_channels.append(RoamingChannel(rx_frequency=key[0], tx_frequency=key[1], color_code=key[2]))
+            member_indexes.append(key_to_index[key])
+        roaming_zones.append(GeneratedRoamingZone(name=name, channel_indexes=member_indexes))
+        roaming_zone_points[name] = [
+            (r.latitude, r.longitude) for r in repeaters if r.latitude is not None and r.longitude is not None
+        ]
 
     for zone in zones:
         if not zone.roaming_zone:
@@ -1557,18 +1877,14 @@ def _build_roaming(zones: list[GeneratedZone], model) -> tuple[list[RoamingChann
 
         for country, country_repeaters in by_country.items():
             zone_label = f"{zone.name!r} in {country!r}" if multi_country else repr(zone.name)
-            member_indexes: list[int] = []
+            with_color_code = []
             for repeater in country_repeaters:
                 if repeater.color_code is None:
                     warnings.warn(f"Roaming zone {zone_label}: repeater {repeater.callsign!r} has no color code, skipping.")
                     continue
-                key = (repeater.rx_frequency, repeater.tx_frequency, repeater.color_code)
-                if key not in key_to_index:
-                    key_to_index[key] = len(roaming_channels)
-                    roaming_channels.append(RoamingChannel(rx_frequency=key[0], tx_frequency=key[1], color_code=key[2]))
-                member_indexes.append(key_to_index[key])
+                with_color_code.append(repeater)
 
-            if not member_indexes:
+            if not with_color_code:
                 warnings.warn(f"Roaming zone {zone_label} matched no repeaters with a color code.")
                 continue
 
@@ -1579,9 +1895,22 @@ def _build_roaming(zones: list[GeneratedZone], model) -> tuple[list[RoamingChann
                     model.channel_name_allowed_chars,
                     model.channel_name_max_length,
                 )
-            roaming_zones.append(GeneratedRoamingZone(name=name, channel_indexes=member_indexes))
 
-    return roaming_channels, roaming_zones
+            chunks = None
+            if max_per_zone is not None and len(with_color_code) > max_per_zone and zone.route_points is not None:
+                ordered = sorted(
+                    with_color_code,
+                    key=lambda r: _project_distance_along_route(r.latitude or 0.0, r.longitude or 0.0, zone.route_points),
+                )
+                chunks = _split_sorted_into_chunks(ordered, max_per_zone)
+
+            if chunks is not None and len(chunks) > 1:
+                for i, chunk in enumerate(chunks):
+                    _emit(f"{name} {_letter_suffix(i)}", chunk)
+            else:
+                _emit(name, with_color_code)
+
+    return roaming_channels, roaming_zones, roaming_zone_points
 
 
 def _parse_hotspot_zone(entry: dict[str, Any]) -> HotspotZoneSpec:

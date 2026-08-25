@@ -37,6 +37,7 @@ from codeplug import (
     HOTSPOT_ZONE_NAME_MARKER,
     OV_ZONE_NAME_MARKER,
     CodeplugError,
+    is_swl_callsign,
     _parse_geo_zone,
     _repeaters_in_geo_zone,
 )
@@ -128,10 +129,11 @@ def _check_device_limits(codeplug, model, label: str) -> None:
       model.max_roaming_channels, total roaming zones > model.max_roaming_zones, or any one
       roaming zone's own member count > model.max_roaming_channels_per_zone.
     - (AnyTone only, via getattr - OpenGD77 has no scan-list concept at all) any one scan
-      list's own member count > model.max_scan_list_channels (codeplug.built_scan_lists,
-      set by anytone.build_scan_list_rows() - the real, final, post-country-split shape;
-      empty and so a no-op here before that builder has run, e.g. for a still-generic
-      Codeplug the GUI's own live preview never takes this far).
+      list's own member count > model.max_scan_list_channels, or the total number of scan
+      lists > model.max_scan_lists (both read from codeplug.built_scan_lists, set by
+      anytone.build_scan_list_rows() - the real, final, post-country-split shape; empty and
+      so a no-op here before that builder has run, e.g. for a still-generic Codeplug the
+      GUI's own live preview never takes this far).
     """
     violations: list[str] = []
 
@@ -204,6 +206,15 @@ def _check_device_limits(codeplug, model, label: str) -> None:
                     f"into several smaller geo_zones so it no longer qualifies as one automatic scan list "
                     f"(see codeplug._determine_geo_zone_scan_lists())."
                 )
+
+    max_scan_lists = getattr(model, "max_scan_lists", None)
+    if max_scan_lists is not None and len(codeplug.built_scan_lists) > max_scan_lists:
+        violations.append(
+            f"{model.name} supports at most {max_scan_lists} scan lists, but "
+            f"{len(codeplug.built_scan_lists)} were generated. Affects: the whole codeplug. Fix: "
+            f"configure fewer geo_zones whose channels qualify as an automatic scan list "
+            f"(see codeplug._determine_geo_zone_scan_lists())."
+        )
 
     if violations:
         raise CodeplugLimitError(violations)
@@ -297,6 +308,59 @@ def _resolve_contacts(entries, radioid_client: "radioid.Radioid", label: str) ->
         multiple = len(ids) > 1
         resolved.extend((f"{base_name}-{dmr_id}" if multiple else base_name, dmr_id) for dmr_id in ids)
     return resolved
+
+
+def _resolve_own_dmr_ids(radioid_client: "radioid.Radioid", callsign: str) -> list[int]:
+    """The operator's own registered DMR IDs from radioid.net - skipped entirely (no
+    network call at all) for an SWL/blank callsign (codeplug.is_swl_callsign()), since
+    that's never a real, registered callsign to begin with; querying radioid.net for it
+    would just waste a request on a guaranteed-empty result."""
+    if is_swl_callsign(callsign):
+        return []
+    return radioid_client.get_dmr_ids(callsign)
+
+
+def _apply_dmr_id_policy(codeplug, label: str) -> None:
+    """Resolve the operator's own DMR-ID situation into codeplug.dmr_id, and, for the two
+    special cases below, mark some or all of codeplug.channels listen-only in place (safe
+    to do here because every zone/roaming-channel/scan-list built from `codeplug.channels`
+    references the same GeneratedChannel objects, not copies - see codeplug.py's own
+    generate_zones()).
+
+    - callsign is "SWL" (case-insensitive) or blank (codeplug.is_swl_callsign()): not a
+      real, licensed callsign - radioid.net was never even queried for it (see
+      _resolve_own_dmr_ids(), called before this). dmr_id is forced to "0" and EVERY
+      channel becomes listen-only (AnyTone "PTT Prohibit"/OpenGD77 "Rx Only") - an SWL
+      operator has no transmitter at all. Silent: this is the whole point of an SWL
+      profile, not a problem to report.
+    - a real callsign with no DMR ID registered at radioid.net AND no 'dmr_id:' override
+      configured (codeplug.available_dmr_ids empty, codeplug.dmr_id unset): dmr_id is set
+      to "0" too, but only DMR-mode channels become listen-only - analog/FM channels are
+      unaffected, since a missing DMR ID doesn't stop analog transmission. A message is
+      printed (not raised - recoverable, and expected for someone who hasn't registered
+      yet, not a device-capacity problem) so the operator notices before assuming their
+      DMR channels would actually transmit.
+
+    Must run after codeplug.available_dmr_ids is resolved AND codeplug.channels already
+    exists - called from both main() and config_gui.py's CodeplugChannelsWorker at the
+    point where both are true for each (the two resolve available_dmr_ids at different
+    points in their own pipelines relative to channel generation - see DECISIONS.md)."""
+    if is_swl_callsign(codeplug.callsign):
+        codeplug.dmr_id = "0"
+        for channel in codeplug.channels:
+            channel.listen_only = True
+        return
+    if not codeplug.available_dmr_ids and not codeplug.dmr_id:
+        print(
+            f"[{label}] Keine DMR-ID für Rufzeichen {codeplug.callsign!r} bei radioid.net gefunden - "
+            f"DMR-ID auf 0 gesetzt, DMR-Kanäle werden listen-only (PTT Prohibit/Rx Only). Registrieren "
+            f"unter https://radioid.net/register, oder 'dmr_id' in der Konfiguration manuell setzen.",
+            file=sys.stderr,
+        )
+        codeplug.dmr_id = "0"
+        for channel in codeplug.channels:
+            if channel.mode == "DMR":
+                channel.listen_only = True
 
 
 def _talkgroup_names(pinned: list, catalog: dict[int, str], label: str) -> dict[int, str]:
@@ -784,9 +848,14 @@ def main(output_dir: Path | None = None, ignore_codeplug_overrides: bool | None 
                 print(f"[codeplug {index}] {exc}", file=sys.stderr)
                 exit_code = 1
                 continue
+            # A blank callsign is a valid SWL (Short Wave Listener, no license) profile,
+            # same as an explicit "SWL" - normalized here so it never flows downstream as an
+            # empty string (output filenames, RadioIDList.CSV's own "Name" column, ...).
+            if not codeplug.callsign.strip():
+                codeplug.callsign = "SWL"
 
             radioid_client = radioid.Radioid(radioid_config)
-            codeplug.available_dmr_ids = radioid_client.get_dmr_ids(codeplug.callsign)
+            codeplug.available_dmr_ids = _resolve_own_dmr_ids(radioid_client, codeplug.callsign)
             codeplug.resolved_contacts = _resolve_contacts(codeplug.contacts, radioid_client, label)
 
             total_repeaters = build_codeplug_channels(
@@ -796,6 +865,7 @@ def main(output_dir: Path | None = None, ignore_codeplug_overrides: bool | None 
             if total_repeaters is None:
                 exit_code = 1
                 continue
+            _apply_dmr_id_policy(codeplug, label)
 
             for adjustment in codeplug.geo_zone_adjustments:
                 print(f"[{label}] {adjustment.message}")

@@ -32,7 +32,7 @@ jobs:
       - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt pyinstaller
+          python -m pip install -r requirements.txt pyinstaller Pillow
       - name: Build portable distribution
         run: python build_portable.py --zip
       - name: Rename portable archive
@@ -43,12 +43,18 @@ jobs:
         run: |
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging\windows\installer.iss
           Rename-Item dist\cpgen-setup.exe cpgen-windows-setup.exe
+      # These artifacts are only a job-to-job handoff to the `release` job below, which
+      # publishes the real files onto the GitHub Release itself (separate, unbounded
+      # storage) - not a deliverable on their own. A short retention keeps them from
+      # piling up against the repo's own Actions storage quota, which is also why every
+      # upload-artifact step in this file sets it (see DECISIONS.md #22).
       - uses: actions/upload-artifact@v6
         with:
           name: windows-artifacts
           path: |
             dist/cpgen-windows-portable.zip
             dist/cpgen-windows-setup.exe
+          retention-days: 1
 
   build-linux:
     runs-on: ubuntu-latest
@@ -70,7 +76,7 @@ jobs:
       - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt pyinstaller
+          python -m pip install -r requirements.txt pyinstaller Pillow
       - name: Build portable distribution
         run: python build_portable.py --zip
       - name: Rename portable archive
@@ -85,6 +91,7 @@ jobs:
           path: |
             dist/cpgen-linux-portable.zip
             dist/cpgen_*_amd64.deb
+          retention-days: 1
 
   build-macos:
     runs-on: macos-latest
@@ -96,7 +103,7 @@ jobs:
       - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt pyinstaller
+          python -m pip install -r requirements.txt pyinstaller Pillow
       - name: Build portable distribution
         run: python build_portable.py --zip
       - name: Rename portable archive
@@ -113,6 +120,7 @@ jobs:
           path: |
             dist/cpgen-macos-portable.zip
             dist/cpgen.dmg
+          retention-days: 1
 
   release:
     needs: [build-windows, build-linux, build-macos]

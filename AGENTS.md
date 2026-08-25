@@ -47,11 +47,10 @@ There is no `tests/` directory and no pytest suite - see "Testing" below.
 
 ## Hard rules
 
-- **Never read, edit, stage, or commit `ovfrequenzen.yaml`.** It's a real user's private
-  German DARC Ortsverband frequency list, deliberately kept out of version control and
-  excluded from every example/test fixture. If a git operation would touch it (e.g. a pull
-  that conflicts on it), stash it first (`git stash push -- ovfrequenzen.yaml`), do the
-  operation, then `git stash pop` - don't let it get swept into `git add -A`/`git commit -a`.
+- **`ovfrequenzen.yaml` (the German DARC Ortsverband round-table frequency list) is
+  intentionally tracked and committed in this repository** - it's source data, not a secret,
+  and is meant to be hardcoded here like any other checked-in file. Read/edit/commit it like
+  any other repo file when the task calls for it.
 - **Never fabricate a device capacity number.** Every `max_*` limit in `anytone.py`/
   `opengd77.py` is either from a vendor spec sheet or explicitly marked "user-confirmed, not
   independently verified" in its own docstring - if you don't have a real source, say so and
@@ -136,6 +135,8 @@ part of the same piece of work - not as a follow-up you mention but don't do:
 If you're unsure whether a change is doc-worthy: a change that fixes a real bug, changes a
 device-capacity number, changes what a config option does, or changes how two subsystems
 talk to each other almost always is. A pure refactor with no behavior change usually isn't.
+
+All `.md` files must be in English; translate them when necessary.
 
 ## Versioning and releases
 
