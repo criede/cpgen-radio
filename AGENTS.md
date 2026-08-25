@@ -1,0 +1,157 @@
+# AGENTS.md
+
+Guidance for AI coding agents (and humans) working in this repository. See also
+[ARCHITECTURE.md](ARCHITECTURE.md) for how the pieces fit together,
+[DECISIONS.md](DECISIONS.md) for why they fit together that way, [TODO.md](TODO.md) for
+the current roadmap, and [CHANGELOG_AI.md](CHANGELOG_AI.md) for a log of AI-assisted changes.
+
+## What this project is
+
+cpgen generates amateur-radio DMR/FM codeplugs (AnyTone CPS CSV/LST sets, OpenGD77 CSV sets)
+from live repeater data (RepeaterBook, BrandMeister, repeatermap.de, radioid.net) plus a
+user's own YAML config (`cpgen-config.yaml`, modeled by `cpgen-config.yaml.example`). It
+ships both as a CLI (`cpgen.py`) and a PySide6 GUI (`config_gui.py`) editing that same
+config file.
+
+## Repo layout
+
+Flat module layout, no `src/` nesting, no packages - every `.py` file at the repo root is
+one module:
+
+- `cpgen.py` - CLI entry point; `main()` is the per-codeplug generation loop (fetch, build,
+  device-limit check, write files/zip).
+- `codeplug.py` - manufacturer-agnostic zone/channel generation (`Codeplug.generate_zones()`)
+  shared by every backend; geo-zone matching, auto-split/shrink, automatic scan-list
+  selection all live here.
+- `anytone.py` / `opengd77.py` - manufacturer-specific builders that turn a generic
+  `Codeplug` into that device's actual CSV/LST files.
+- `config.py` - loads/merges `cpgen-config.yaml` (global settings + per-codeplug overrides)
+  into `CpgenConfig`/`Codeplug` objects.
+- `config_gui.py` - the PySide6 GUI; by far the largest file. Edits the same YAML the CLI
+  reads, with a live map/stats preview reusing `cpgen.build_codeplug_channels()` so the
+  preview never diverges from what a real generation run would produce.
+- `repeaters.py` - merges `repeaterbook.py`/`brandmeister.py`/`repeatermapde.py`/
+  `manual_channels.py` into one deduplicated `Repeater` list per country.
+- `repeaterbook.py`, `brandmeister.py`, `repeatermapde.py`, `radioid.py`,
+  `geoapi_world.py` - one API client each, each with its own on-disk JSON cache under
+  `cache_dir` (default `~/.cache/cpgen/...` or `%LOCALAPPDATA%/cpgen/...`).
+  `radioid.py`/`geoapi_world.py` need no API key; `repeaterbook.py`/`repeatermapde.py` do.
+- `manual_channels.py`, `ov_frequenzen.py`, `license_free.py` - non-live channel sources
+  (hand-entered repeaters/simplex, German DARC Ortsverband round-table frequencies,
+  fixed PMR446/Freenet/LPD433/Marine channel plans).
+- `cache_admin.py` - the GUI's cache-management dialog (invalidate/refresh per country).
+- `build_portable.py` - PyInstaller packaging (`--onedir --windowed`), seeds the cache from
+  `seed_cache/` so a fresh install has usable data immediately.
+
+There is no `tests/` directory and no pytest suite - see "Testing" below.
+
+## Hard rules
+
+- **Never read, edit, stage, or commit `ovfrequenzen.yaml`.** It's a real user's private
+  German DARC Ortsverband frequency list, deliberately kept out of version control and
+  excluded from every example/test fixture. If a git operation would touch it (e.g. a pull
+  that conflicts on it), stash it first (`git stash push -- ovfrequenzen.yaml`), do the
+  operation, then `git stash pop` - don't let it get swept into `git add -A`/`git commit -a`.
+- **Never fabricate a device capacity number.** Every `max_*` limit in `anytone.py`/
+  `opengd77.py` is either from a vendor spec sheet or explicitly marked "user-confirmed, not
+  independently verified" in its own docstring - if you don't have a real source, say so and
+  ask rather than guessing a number that becomes a hard generation-blocking limit.
+- **A hard capacity violation (`CodeplugLimitError`) must refuse to generate, never silently
+  truncate.** `cpgen._check_device_limits()` is the single place these are enforced; a
+  `warnings.warn()` elsewhere in the same call chain is fine for an already-recovered/
+  cosmetic situation, but never as a substitute for the hard check.
+
+## Testing
+
+There's no pytest suite - verify changes with short, throwaway scripts instead:
+
+1. Write a script to the scratch directory the harness gives you for the session (never
+   `/tmp` on Windows) that exercises the changed code directly - construct a minimal
+   `Codeplug`/config in memory rather than depending on the user's own real
+   `cpgen-config.yaml`.
+2. Prefer offline/synthetic data (`manual_channels`) over live network calls where the test
+   doesn't specifically need real repeater density; when a test does want real data, use an
+   already-cached country (e.g. "Germany") so it doesn't depend on live network access.
+3. For GUI code, set `QT_QPA_PLATFORM=offscreen` before importing `config_gui`/PySide6 so
+   widgets can be constructed and inspected headlessly.
+4. Redirect output to a log file and read that back rather than relying on the tool's own
+   reported exit code for a `python -c "..."`-style inline command - in this environment
+   that exit code has been observed to misreport (127) even when the script printed a clean
+   success and truly exited 0.
+5. Delete every scratch test file again once it's served its purpose, and confirm with
+   `git status --short` that only real source changes remain staged/modified.
+
+## Conventions
+
+- Docstrings explain **why**, not what - a hidden constraint, a past bug that shaped the
+  current design, a source citation for a "magic" number. Comments in test/config code
+  follow the same style. Don't add a docstring/comment that just restates the code.
+- Dataclasses (`@dataclass`) for most structured data (`Codeplug`, `GeneratedZone`,
+  `GeoZoneSpec`, `AnytoneModel`, ...); `AnytoneModel`/`OpenGD77Model` are frozen.
+- Name markers on generated zones distinguish their origin at a glance: `+` geo-zone, `*`
+  hotspot, `_` license-free, `.` CALL/APRS, `#` country/prefix, `$` (prepended before `+`)
+  an automatically-selected AnyTone scan list - see the constants at the top of
+  `codeplug.py`.
+- A capability that only one manufacturer has (roaming, scan lists) is read via
+  `getattr(model, "attr", None)`/`hasattr(model, "attr")` rather than an `if manufacturer ==
+  "Anytone"` branch, so the check naturally no-ops for a model that doesn't declare it.
+- The GUI's background workers (`CodeplugChannelsWorker`, `GenerationWorker`, etc.) all
+  inherit `_LowPriorityThread`, not `QThread` directly - a plain `QThread` was measured to
+  starve the GUI thread under GIL contention when several ran at once.
+- A superseded background worker is never hard-killed (`QThread.terminate()` has caused a
+  real, reproducible segfault here) - see the generation-counter pattern in
+  `CodeplugChannelsMapPanel` (`_generation`, `_on_built_if_current()`): let it finish and
+  discard its result if stale.
+
+## Keeping the docs current
+
+These `.md` files describe the system as it actually is right now, not as it was when each
+was written. Whenever a change you make affects what one of them says, update that file as
+part of the same piece of work - not as a follow-up you mention but don't do:
+
+- **[ARCHITECTURE.md](ARCHITECTURE.md)** - update whenever the pipeline, a zone type, the
+  config merge model, or the GUI/threading design actually changes shape. If your change
+  makes a description here wrong, fix it before considering the work done.
+- **[DECISIONS.md](DECISIONS.md)** - add a new entry whenever you make a deliberate design
+  choice that isn't obvious from the code alone, especially one that overturns an earlier
+  decision, resolves a real trade-off, or fixes a bug whose fix could easily be "helpfully"
+  reverted later by someone who doesn't know why it's there. Never delete or renumber an
+  old entry, even a superseded one - add a new one that says what changed and why instead
+  (see entry #11 doing exactly that for #10).
+- **[TODO.md](TODO.md)** - check an item off (`- [x]`) once it's actually done; don't leave
+  it unchecked "to be safe", and don't check it off on a partial/best-effort fix. Add
+  newly-identified work under whichever category fits (or a new one if none does) rather
+  than leaving it undocumented outside your own reply to the user.
+- **[CHANGELOG_AI.md](CHANGELOG_AI.md)** - add an entry for a user-visible change once it's
+  done, grouped under the "Unreleased" heading at the top (see "Versioning and releases"
+  below for who actually cuts a release, and for why that heading has to be renamed to the
+  real `## vX.Y.Z (date)` *before* the tag is pushed, not after).
+- **[README.md](README.md)** - keep it accurate for a human setting the project up for the
+  first time; if a change adds, removes, or renames something README.md describes (an API,
+  a file, a setup step), fix it there too.
+- **AGENTS.md** (this file) - update it when a genuinely new convention, hard rule, or
+  testing wrinkle emerges, not for a one-off, and not by just restating what a docstring
+  already says.
+
+If you're unsure whether a change is doc-worthy: a change that fixes a real bug, changes a
+device-capacity number, changes what a config option does, or changes how two subsystems
+talk to each other almost always is. A pure refactor with no behavior change usually isn't.
+
+## Versioning and releases
+
+Releases are cut by pushing an annotated git tag matching `v*` (see the existing `v0.0.1`
+through `v0.0.6`) - `.github/workflows/release.yml` then builds portable + installer
+packages for Windows/Linux/macOS and publishes them as a GitHub Release. There's no
+in-repo version file to bump; the tag itself is the version.
+
+The release's own body is auto-generated from that tag's section in
+[CHANGELOG_AI.md](CHANGELOG_AI.md) - **add that section before pushing the tag**, not
+after; a tag pushed with no matching `## vX.Y.Z (...)` heading there still releases, just
+with a placeholder body instead of real notes (see ARCHITECTURE.md's "Packaging and
+releases").
+
+## Running it
+
+- GUI: `python config_gui.py`
+- CLI: `python cpgen.py` (reads `cpgen-config.yaml` from the platform config dir; writes
+  output to the current directory unless told otherwise)

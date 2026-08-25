@@ -121,14 +121,41 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v5
       - uses: actions/download-artifact@v7
         with:
           path: dist
           merge-multiple: true
       - name: List downloaded artifacts
         run: ls -la dist
+      # Release notes come from this tag's own section in CHANGELOG_AI.md (see AGENTS.md's
+      # "Keeping the docs current" - every user-visible change is supposed to get an entry
+      # there before a release is tagged) - extracts everything between this tag's own
+      # "## vX.Y.Z (...)" heading and the next "## " heading (or end of file), so the
+      # heading itself isn't duplicated (the release title already shows the tag/version).
+      # Falls back to a visible placeholder (plus a workflow warning) if no matching section
+      # exists, rather than silently publishing an empty release body.
+      - name: Extract release notes from CHANGELOG_AI.md
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          awk -v tag="$TAG" '
+            $0 ~ "^## " tag "( |$)" { found=1; next }
+            found && /^## / { found=0 }
+            found { print }
+          ' CHANGELOG_AI.md > release_notes.md
+          if [ ! -s release_notes.md ]; then
+            echo "_No CHANGELOG_AI.md entry found for ${TAG} - see CHANGELOG_AI.md for the full history._" > release_notes.md
+            echo "::warning::No CHANGELOG_AI.md section found for tag ${TAG} - add one before tagging next time."
+          fi
+          echo "--- release_notes.md ---"
+          cat release_notes.md
       - uses: softprops/action-gh-release@v3
         with:
+          body_path: release_notes.md
+          # Appends GitHub's own auto-generated notes (full commit list since the previous
+          # tag, "Full Changelog" compare link) below the curated CHANGELOG_AI.md body above.
+          generate_release_notes: true
           files: |
             dist/cpgen-windows-portable.zip
             dist/cpgen-windows-setup.exe
