@@ -282,7 +282,8 @@ class CpgenConfig:
         networks/split_zones_by/geo_zones/hotspot_zones) deep-merges onto the global "zones:"
         block (self.zone_settings) to become that Codeplug's zone_filters - the same
         override-a-shared-default pattern as "anytone:"/"opengd77:", just scoped to zone
-        generation instead of the device config. Note "geo_zones"/"hotspot_zones" are lists,
+        generation instead of the device config. In particular, a local ``ov_zone: false``
+        explicitly disables a global ``ov_zone: true``. Note "geo_zones"/"hotspot_zones" are lists,
         and _deep_merge only merges nested dicts - a codeplug's own list entirely replaces
         the global one rather than appending to it, same as any other non-dict value would.
         "hotspot_zones"' callsigns are additionally looked up live against BrandMeister

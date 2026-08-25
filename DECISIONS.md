@@ -364,3 +364,39 @@ entry that says so instead (see #11).
     `CodeplugStatusBar.mark_stale()`/its "⏳" row marker (its only caller was the removed
     staleness poll) - all had zero remaining callers once the poll itself was gone, not
     merely an unused-but-harmless public API left for a hypothetical future caller.
+
+39. **The generated-output viewer reads capacity statistics from a generation snapshot,
+    not a fresh preview build.** `cpgen.main()` writes `view-snapshot.json` alongside every
+    successful codeplug's CSV/LST files and adds the same file to its zip. It is created only
+    after the manufacturer builder has completed, so its scan-list figures use the final
+    post-country-split rows rather than the preview's estimate. `CodeplugViewerDialog` loads
+    that snapshot directly and no longer queues a `CodeplugChannelsWorker` for every tab at
+    open time. This keeps the displayed values tied to the files being viewed and avoids a
+    second live repeater/talkgroup fetch; legacy output remains readable but explicitly says
+    that no saved statistics are available. The Karte/Kanäle live preview is still available
+    when explicitly requested, because it deliberately answers a different question: what
+    the currently saved configuration would generate now.
+
+40. **Map marker fill colors identify the generated channel's mode/network combination,
+    not merely its mode.** A repeater can generate more than one DMR channel, one per
+    network, so one shared DMR color hid a material distinction in the map. Plain channels
+    retain their established per-mode colors; every networked combination currently visible
+    receives a unique color and legend entry. The roaming-zone marker outline stays
+    independent, preserving both membership and channel-transport information at once.
+
+41. **Opening the Codeplugs editor never starts a live channel build.** The former queued
+    first-build mechanism avoided concurrent GIL contention, but still made application
+    startup fetch and process every configured codeplug even when the user only wanted to
+    edit configuration. The generated-output viewer already has its authoritative statistics
+    snapshot (#39); per-codeplug map data is a preview and therefore starts only when the
+    user clicks "🛰️ Kanäle berechnen". The APRS repeater picker remains an intentional
+    on-demand exception because it cannot offer meaningful choices without that one
+    codeplug's computed channel list.
+
+42. **An enabled local override serializes values that must suppress inherited values.**
+    Zone mappings deep-merge, so omitting any false checkbox value would leave a global
+    true effective; all zone checkboxes are therefore explicit in a local `zones:` mapping.
+    The same applies to OpenGD77's flattened `include_gps_columns` backend override. For
+    generic text fields, an intentionally cleared field is preserved as an explicit empty
+    string rather than being omitted and inheriting global text. The global editors retain
+    their compact default-omitting form because they have no parent value to suppress.

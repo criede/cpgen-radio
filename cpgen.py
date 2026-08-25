@@ -16,6 +16,7 @@ configured geo_zones entry its city falls within, same as a real repeater would.
 from __future__ import annotations
 
 import io
+import json
 import sys
 import zipfile
 from pathlib import Path
@@ -226,6 +227,52 @@ def _check_device_limits(codeplug, model, label: str) -> None:
 # codeplug's own first file tab (and, on a failed run, the ONLY file in a red tab - see
 # _write_failure_log() below).
 LOG_FILENAME = "generate.log"
+# Stored with the generated CSV/LST files and their zip so the viewer can show capacity
+# figures from this exact completed run, without a second live repeater/talkgroup fetch.
+VIEW_SNAPSHOT_FILENAME = "view-snapshot.json"
+
+
+def _build_view_snapshot(codeplug, model) -> dict:
+    """Return the completed-run capacity data the GUI can display without rebuilding.
+
+    This deliberately runs only after the manufacturer builder: `built_scan_lists` has the
+    real post-country-split shape there, whereas the editor preview can only estimate it.
+    Keeping the snapshot beside the generated files also makes the viewer describe the
+    output on disk, even if caches or the saved config have changed since generation.
+    """
+    zone_sizes = [len(zone.channels) for zone in codeplug.zones]
+    largest_zone = max(codeplug.zones, key=lambda zone: len(zone.channels), default=None)
+    largest_roaming_zone = max(
+        codeplug.roaming_zones, key=lambda zone: len(zone.channel_indexes), default=None
+    )
+    scan_list_sizes = [len(scan_list.channels) for scan_list in codeplug.built_scan_lists]
+    return {
+        "schema_version": 1,
+        "stats": {
+            "channels": len(codeplug.channels),
+            "max_channels": model.max_channels,
+            "zones": len(codeplug.zones),
+            "max_zones": model.max_zones,
+            "zone_channel_min": min(zone_sizes) if zone_sizes else 0,
+            "zone_channel_max": max(zone_sizes) if zone_sizes else 0,
+            "zone_channel_max_name": largest_zone.name if largest_zone is not None else "",
+            "zone_channel_avg": (sum(zone_sizes) / len(zone_sizes)) if zone_sizes else 0.0,
+            "max_channels_per_zone": model.max_channels_per_zone,
+            "contacts": len(codeplug.resolved_talkgroups) + len(codeplug.resolved_contacts),
+            "max_contacts": getattr(model, "max_contacts", None),
+            "roaming_channels": len(codeplug.roaming_channels),
+            "max_roaming_channels": getattr(model, "max_roaming_channels", None),
+            "roaming_zones": len(codeplug.roaming_zones),
+            "max_roaming_zones": getattr(model, "max_roaming_zones", None),
+            "roaming_zone_channel_max": len(largest_roaming_zone.channel_indexes) if largest_roaming_zone else 0,
+            "roaming_zone_channel_max_name": largest_roaming_zone.name if largest_roaming_zone else "",
+            "max_roaming_channels_per_zone": getattr(model, "max_roaming_channels_per_zone", None),
+            "scan_lists": len(scan_list_sizes),
+            "max_scan_lists": getattr(model, "max_scan_lists", None),
+            "scan_list_channel_max": max(scan_list_sizes) if scan_list_sizes else 0,
+            "max_scan_list_channels": getattr(model, "max_scan_list_channels", None),
+        },
+    }
 
 
 class _TeeStream:
@@ -901,6 +948,11 @@ def main(output_dir: Path | None = None, ignore_codeplug_overrides: bool | None 
                 continue
 
             files_dir.mkdir(parents=True, exist_ok=True)
+            # The viewer reads this instead of rebuilding merely to populate its capacity
+            # table. Add it before both write paths so directory and zip stay equivalent.
+            codeplug.files[VIEW_SNAPSHOT_FILENAME] = json.dumps(
+                _build_view_snapshot(codeplug, model), ensure_ascii=False, indent=2
+            ).encode("utf-8")
             for filename, content in codeplug.files.items():
                 (files_dir / filename).write_bytes(content)
 

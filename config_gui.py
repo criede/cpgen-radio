@@ -58,6 +58,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QMainWindow,
     QMessageBox,
+    QMenu,
     QPlainTextEdit,
     QProgressDialog,
     QProxyStyle,
@@ -221,20 +222,53 @@ def _resolve_dialog_points(raw_points: list[str]) -> list[tuple[float, float]]:
 # irrelevant (always index 0, the same blue as before) for the single-zone case.
 ZONE_COLORS = ["#1e6fff", "#e3342f", "#38a169", "#d69e2e", "#805ad5", "#dd6b20", "#319795", "#d53f8c"]
 
-# Fixed (not cycled) per-mode repeater marker fill color - see _build_map_html()'s own
-# "Repeatermodus" legend. Covers every repeaters.py mode string this project's own sources
-# can produce; REPEATER_MODE_FALLBACK_COLOR covers anything else (an empty/unknown mode, or
-# a caller that didn't supply mode information at all - see repeater_markers' own 3-tuple
-# vs. 4-tuple handling).
+# Fixed per-mode base color, retained for channels with no associated network. A channel
+# with a network gets a distinct, deterministic mode/network color below instead.
 REPEATER_MODE_COLORS = {
     "FM": "#ffb400", "DMR": "#1e6fff", "C4FM": "#805ad5", "D-Star": "#38a169",
     "NXDN": "#dd6b20", "P25": "#d53f8c", "M17": "#319795", "TETRA": "#8b4513",
 }
 REPEATER_MODE_FALLBACK_COLOR = "#666666"
+REPEATER_NETWORK_COLORS = (
+    "#0072b2", "#d55e00", "#009e73", "#cc79a7", "#56b4e9", "#e69f00", "#6a3d9a",
+    "#a6761d", "#1b9e77", "#e7298a", "#66a61e", "#7570b3",
+)
 # The color/style a repeater marker's own OUTLINE switches to when it's a member of a
 # currently-shown roaming zone - deliberately independent of the fill color above (which
-# stays mode-based), so both pieces of information stay visible on the same marker at once.
+# stays mode/network-based), so both pieces of information stay visible on the same marker at once.
 ROAMING_MEMBER_OUTLINE_COLOR = "#e3342f"
+
+
+def _mode_network_key(mode: str | None, network: str | None) -> str:
+    """One legend/color identity per generated channel's exact transport combination."""
+    mode_label = mode or "Unbekannter Modus"
+    return f"{mode_label} / {network}" if network else mode_label
+
+
+def _mode_network_colors(marker_entries: list[tuple]) -> dict[str, str]:
+    """Assign a unique stable color to every mode/network combination currently visible.
+
+    Plain mode channels retain the longstanding mode colors. Networked combinations use a
+    palette first, then a hash-derived hue if a map genuinely has more combinations than the
+    palette; that fallback remains collision-free among the combinations currently being
+    rendered.
+    """
+    keys = sorted({_mode_network_key(entry[3], entry[4]) for entry in marker_entries if len(entry) > 3})
+    colors: dict[str, str] = {}
+    network_keys = []
+    for key in keys:
+        mode, separator, _network = key.partition(" / ")
+        if not separator:
+            colors[key] = REPEATER_MODE_COLORS.get(mode, REPEATER_MODE_FALLBACK_COLOR)
+        else:
+            network_keys.append(key)
+    for index, key in enumerate(network_keys):
+        if index < len(REPEATER_NETWORK_COLORS):
+            colors[key] = REPEATER_NETWORK_COLORS[index]
+        else:
+            hue = round((index * 137.508) % 360)
+            colors[key] = f"hsl({hue}, 65%, 45%)"
+    return colors
 
 
 def _repeater_channel_label(repeater: Any) -> str:
@@ -319,6 +353,7 @@ def _build_map_html(
     show_repeater_labels: bool = True,
     fit_to_zones_only: bool = False,
     missing_geo_names: list[str] | None = None,
+    alphabetical_zone_names: list[str] | None = None,
     labeled_repeater_names: set[str] | None = None,
     background_repeaters: list[tuple[str, float, float]] | None = None,
 ) -> str:
@@ -357,6 +392,8 @@ def _build_map_html(
     CodeplugChannelsWorker's own channels-with-no-known-coordinates list) are listed in a
     small fixed corner box instead - not tied to any real position, so there's nothing to
     plot for them on the map itself; omitted entirely (no empty box) when there are none.
+    `alphabetical_zone_names` are the final generated country/prefix (`#`) zones and are
+    likewise shown in a corner box only after a codeplug build has produced them.
 
     `labeled_repeater_names` (default None, meaning "follow `show_repeater_labels` for all
     of them" - every other caller's own simple all-or-nothing behavior, unchanged) restricts
@@ -372,19 +409,19 @@ def _build_map_html(
     codeplug at all.
 
     `repeater_markers` entries may be a plain (label, lat, lon) 3-tuple (every caller besides
-    CodeplugChannelsMapPanel) or a (label, lat, lon, mode) 4-tuple - a 4th element, when
-    present, colors that marker's own FILL by REPEATER_MODE_COLORS instead of the flat
-    default; a marker whose own (lat, lon) is one of `zones`' own roaming-zone member
+    CodeplugChannelsMapPanel) or a (label, lat, lon, mode, network) 5-tuple. The latter
+    colors its FILL by the exact mode/network combination; a marker whose own (lat, lon) is one of `zones`' own roaming-zone member
     coordinates (an "is_roaming" entry's "points" - see
     config_gui._roaming_zones_to_map_payload()) gets a bold ROAMING_MEMBER_OUTLINE_COLOR
     ring regardless of mode, so both pieces of information stay visible on the same marker
-    at once. A small fixed-position legend (mode colors actually present among
+    at once. A small fixed-position legend (mode/network colors actually present among
     `repeater_markers`, plus the roaming-outline swatch if any zone is roaming) is drawn
     automatically whenever there's anything to explain - omitted (like the missing-geo box)
     when there isn't."""
     provider = TILE_PROVIDERS.get(provider_name, TILE_PROVIDERS["OpenStreetMap"])
     repeater_markers = repeater_markers or []
     missing_geo_names = missing_geo_names or []
+    alphabetical_zone_names = alphabetical_zone_names or []
     if missing_geo_names:
         items_html = "".join(f"<li>{html.escape(name)}</li>" for name in missing_geo_names)
         missing_geo_box_html = (
@@ -393,15 +430,23 @@ def _build_map_html(
         )
     else:
         missing_geo_box_html = ""
+    if alphabetical_zone_names:
+        items_html = "".join(f"<li>{html.escape(name)}</li>" for name in alphabetical_zone_names)
+        alphabetical_zones_box_html = (
+            f'<div id="cpgen-alphabetical-zones"><strong>Alphabetische Zonen '
+            f'({len(alphabetical_zone_names)})</strong><ul>{items_html}</ul></div>'
+        )
+    else:
+        alphabetical_zones_box_html = ""
 
     roaming_coords = {
         tuple(point) for zone in zones if zone.get("is_roaming") for point in zone.get("points") or []
     }
-    modes_present = sorted({entry[3] for entry in repeater_markers if len(entry) > 3 and entry[3]})
+    marker_colors = _mode_network_colors(repeater_markers)
     legend_rows = "".join(
         f'<li><span class="cpgen-legend-swatch" style="background:'
-        f'{html.escape(REPEATER_MODE_COLORS.get(mode, REPEATER_MODE_FALLBACK_COLOR))}"></span>{html.escape(mode)}</li>'
-        for mode in modes_present
+        f'{html.escape(color)}"></span>{html.escape(key)}</li>'
+        for key, color in marker_colors.items()
     )
     if roaming_coords:
         legend_rows += (
@@ -478,6 +523,14 @@ def _build_map_html(
   }}
   #cpgen-missing-geo strong {{ display: block; margin-bottom: 4px; }}
   #cpgen-missing-geo ul {{ margin: 0; padding-left: 16px; }}
+  #cpgen-alphabetical-zones {{
+    position: fixed; right: 8px; top: 8px; z-index: 1000; max-width: 260px;
+    max-height: 40%; overflow-y: auto; background: rgba(255, 255, 255, 0.92);
+    border: 1px solid #888; border-radius: 4px; padding: 6px 8px; font-size: 11px;
+    color: #222; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+  }}
+  #cpgen-alphabetical-zones strong {{ display: block; margin-bottom: 4px; }}
+  #cpgen-alphabetical-zones ul {{ margin: 0; padding-left: 16px; }}
   #cpgen-legend {{
     position: fixed; left: 8px; bottom: 8px; z-index: 1000; max-width: 200px;
     background: rgba(255, 255, 255, 0.92); border: 1px solid #888; border-radius: 4px;
@@ -494,6 +547,7 @@ def _build_map_html(
 </head><body>
 <div id="map"></div>
 {missing_geo_box_html}
+{alphabetical_zones_box_html}
 {legend_box_html}
 <script>
   var map = L.map('map').setView({json.dumps(list(center))}, {zoom});
@@ -559,20 +613,24 @@ def _build_map_html(
   }});
 
   var repeaters = {json.dumps([
-      [entry[0], entry[1], entry[2], entry[3] if len(entry) > 3 else None, tuple(entry[1:3]) in roaming_coords]
+      [
+        entry[0], entry[1], entry[2], entry[3] if len(entry) > 3 else None,
+        entry[4] if len(entry) > 4 else None, tuple(entry[1:3]) in roaming_coords,
+      ]
       for entry in repeater_markers
   ])};
-  var modeColors = {json.dumps(REPEATER_MODE_COLORS)};
+  var modeNetworkColors = {json.dumps(marker_colors)};
   var modeFallbackColor = {json.dumps(REPEATER_MODE_FALLBACK_COLOR)};
   var roamingOutlineColor = {json.dumps(ROAMING_MEMBER_OUTLINE_COLOR)};
   var labeledNames = {json.dumps(sorted(labeled_repeater_names)) if labeled_repeater_names is not None else None};
   var repeaterEntries = [];
   var fitToZonesOnly = {json.dumps(fit_to_zones_only)};
   repeaters.forEach(function(r) {{
-    var mode = r[3], isRoamingMember = r[4];
-    var fillColor = mode ? (modeColors[mode] || modeFallbackColor) : '#ffb400';
+    var mode = r[3], network = r[4], isRoamingMember = r[5];
+    var colorKey = network ? (mode + ' / ' + network) : mode;
+    var fillColor = colorKey ? (modeNetworkColors[colorKey] || modeFallbackColor) : '#ffb400';
     // A roaming-zone member gets a bold, distinct outline instead of the usual thin dark
-    // one - fill color stays mode-based, so both facts stay visible on the same marker.
+    // one - fill color stays mode/network-based, so both facts stay visible on the same marker.
     var marker = L.circleMarker([r[1], r[2]], {{
       radius: 5,
       color: isRoamingMember ? roamingOutlineColor : '#222222',
@@ -2353,9 +2411,8 @@ class GeoZonesEditor(QWidget):
     GeoZoneDialog this opens, and powers the "Karte aller Geo-Zonen" overview window's own
     live repeater lookup. `show_map` (default True) can suppress this editor's own inline
     preview map/"in separatem Fenster öffnen" button entirely - used for the per-codeplug
-    zones override's inner editor (see CodeplugWidget), whose own map would sit inside
-    OverridableSection's disabled subtree (and so go dark/unclickable, showing only this
-    override's own - often empty - entries) whenever the override itself isn't enabled;
+    zones override's inner editor (see CodeplugWidget), which is hidden with its whole
+    OverridableSection whenever that override is not enabled;
     CodeplugChannelsMapPanel already covers that need better there (always clickable, and
     showing the actually-effective - global-or-override - geo-zones with only the channels
     that actually end up in that codeplug, not a raw unfiltered repeater match), so a
@@ -3382,10 +3439,10 @@ class ZonesEditor(QWidget):
 
         self.ov_zone_check = QCheckBox("Zone mit allen OV-Frequenzen erzeugen")
         self.ov_zone_check.setToolTip(
-            "OV-Rundenfrequenzen (aus ovfrequenzen.yaml, falls vorhanden) werden immer als "
-            "Kanäle erzeugt und erscheinen automatisch in jeder Geo-Zone, deren Radius ihren "
-            "Ort trifft - unabhängig von diesem Haken. Diese Zone macht zusätzlich jede "
-            "OV-Frequenz irgendwo erreichbar, auch wenn sie in keine Geo-Zone fällt."
+            "OV-Rundenfrequenzen (aus ovfrequenzen.yaml, falls vorhanden) erscheinen automatisch "
+            "in jeder Geo-Zone, deren Radius ihren Ort trifft. Dieser Haken erzeugt zusätzlich "
+            "eine OV-Zone mit allen OV-Frequenzen; ohne sie bleiben nur die OV-Frequenzen im "
+            "Codeplug, die mindestens einer Geo-Zone angehören."
         )
 
         self.geo_zones_editor = GeoZonesEditor(
@@ -3498,7 +3555,7 @@ class ZonesEditor(QWidget):
             "Scanlists erzeugen" if supported else "OpenGD77 scannt immer zonenweise (keine scanlisten notwendig)"
         )
 
-    def values(self) -> dict[str, Any]:
+    def values(self, *, include_false_booleans: bool = False) -> dict[str, Any]:
         result: dict[str, Any] = {}
         if self.countries_editor.values():
             result["countries"] = self.countries_editor.values()
@@ -3510,34 +3567,30 @@ class ZonesEditor(QWidget):
             result["networks"] = self.networks_editor.values()
         if self.split_zones_by_combo.currentText() != "(keine)":
             result["split_zones_by"] = self.split_zones_by_combo.currentText()
-        if not self.generate_country_zones_check.isChecked():
-            result["generate_country_zones"] = False
-        if self.restrict_country_zones_check.isChecked():
-            result["restrict_country_zones_to_other_zones"] = True
+        boolean_controls = {
+            "generate_country_zones": self.generate_country_zones_check,
+            "restrict_country_zones_to_other_zones": self.restrict_country_zones_check,
+            "marine": self.marine_check,
+            "marine_scan_list": self.marine_scan_list_check,
+            "pmr": self.pmr_check,
+            "pmr_scan_list": self.pmr_scan_list_check,
+            "freenet": self.freenet_check,
+            "freenet_scan_list": self.freenet_scan_list_check,
+            "lpd": self.lpd_check,
+            "lpd_scan_list": self.lpd_scan_list_check,
+            "license_free_scan_list": self.license_free_scan_list_check,
+            "ov_zone": self.ov_zone_check,
+        }
+        for key, control in boolean_controls.items():
+            # A codeplug-local zones mapping deep-merges with the global mapping.  It must
+            # therefore contain both True and False values; omission means inheritance.
+            # Global values retain their compact, default-omitting representation.
+            if control.isChecked() or include_false_booleans:
+                result[key] = control.isChecked()
         if self.max_channels_per_zone.value() is not None:
             result["max_channels_per_zone"] = self.max_channels_per_zone.value()
         if self.min_channels_to_split.value() is not None:
             result["min_channels_to_split"] = self.min_channels_to_split.value()
-        if self.marine_check.isChecked():
-            result["marine"] = True
-        if self.marine_scan_list_check.isChecked():
-            result["marine_scan_list"] = True
-        if self.pmr_check.isChecked():
-            result["pmr"] = True
-        if self.pmr_scan_list_check.isChecked():
-            result["pmr_scan_list"] = True
-        if self.freenet_check.isChecked():
-            result["freenet"] = True
-        if self.freenet_scan_list_check.isChecked():
-            result["freenet_scan_list"] = True
-        if self.lpd_check.isChecked():
-            result["lpd"] = True
-        if self.lpd_scan_list_check.isChecked():
-            result["lpd_scan_list"] = True
-        if self.license_free_scan_list_check.isChecked():
-            result["license_free_scan_list"] = True
-        if self.ov_zone_check.isChecked():
-            result["ov_zone"] = True
         if self.geo_zones_editor.values():
             result["geo_zones"] = self.geo_zones_editor.values()
         if self.hotspot_zones_editor.values():
@@ -3574,22 +3627,17 @@ class OverridableSection(QWidget):
     included in the saved codeplug entry (as an override of the matching global block) when
     checked - matching config.py's own "present -> replaces/deep-merges onto the global
     default, absent -> inherits it" behavior for a codeplug's own "zones:"/"contacts:"/
-    "talkgroups:". The inner widget stays visible either way (unlike an earlier design that
-    hid it entirely while unchecked) - while unchecked, it shows the matching global
-    section's own current values (see configure()/_show_global_values()), greyed out and
-    disabled, so a codeplug that inherits a section still shows exactly what it's actually
-    inheriting instead of a blank space; only once checked does it switch to (and become
-    editable for) this codeplug's own local override values. _local_values remembers those
-    across an uncheck/recheck round-trip, so toggling off to peek at the global values and
-    back on doesn't lose an in-progress local edit.
+    "talkgroups:". While unchecked, the inner widget is hidden entirely: the global tab is
+    the single place where inherited settings are shown and edited. Checking the box reveals
+    an editable local override, initialized from the current global values the first time;
+    _local_values remembers later local edits across an uncheck/recheck round-trip.
 
     Once checked (and configure() was given a provider - see CodeplugsEditor._add_tab()'s
     own global_section_widgets wiring), also shows a "Globale Einstellungen in diesen codeplug kopieren (überschreibt im Codeplugvorhandene Einstellungen)"
     button next to the checkbox: overwrites the inner widget's own (local) values with
     whatever the matching global section currently holds live (not necessarily saved yet),
-    for starting a local override from the current global values instead of from scratch -
-    redundant while unchecked, since the inner widget already shows exactly that, so the
-    button only ever shows while checked. Confirms first (Kopieren/Abbrechen, default
+    for replacing a local override with the current global values. The button only ever
+    shows while checked. Confirms first (Kopieren/Abbrechen, default
     Abbrechen) since it discards whatever's already in the inner widget - same "ask before
     overwriting/discarding" pattern as everywhere else in this file that can lose already-
     entered data."""
@@ -3598,10 +3646,9 @@ class OverridableSection(QWidget):
         super().__init__(parent)
         self.inner = inner
         self._global_values_provider = None
-        # The last local override values seen (captured in _on_toggled() right before
-        # switching the display to global values) - restored on the next re-check, so a
-        # brief uncheck-to-peek-at-global doesn't discard an in-progress local edit. None
-        # until the first uncheck ever happens for this section.
+        # The last local override values seen when the section was hidden - restored on the
+        # next re-check so toggling does not discard an in-progress local edit. None until
+        # the first disable ever happens for this section.
         self._local_values: Any = None
         self.checkbox = QCheckBox(label)
         self.checkbox.toggled.connect(self._on_toggled)
@@ -3613,6 +3660,7 @@ class OverridableSection(QWidget):
         self.copy_btn.clicked.connect(self._copy_from_global)
         self.copy_btn.setVisible(False)
         inner.setEnabled(False)
+        inner.setVisible(False)
         header = QHBoxLayout()
         header.addWidget(self.checkbox)
         header.addWidget(self.copy_btn)
@@ -3626,12 +3674,10 @@ class OverridableSection(QWidget):
         """`global_values_provider` is a zero-arg callable returning the matching global
         section's own current values() (e.g. lambda: main_window.zones_tab.values()) - both
         powers the "Globale Einstellungen in diesen codeplug kopieren (überschreibt im Codeplugvorhandene Einstellungen)" button (stays hidden until this has
-        actually been called) and, while unchecked, is what the inner widget itself
-        displays (see _show_global_values())."""
+        actually been called) and supplies the starting values when a local override is
+        enabled for the first time."""
         self._global_values_provider = global_values_provider
         self.copy_btn.setVisible(self.checkbox.isChecked() and global_values_provider is not None)
-        if not self.checkbox.isChecked():
-            self._show_global_values()
 
     def _show_global_values(self) -> None:
         if self._global_values_provider is not None:
@@ -3639,15 +3685,16 @@ class OverridableSection(QWidget):
 
     def _on_toggled(self, checked: bool) -> None:
         if checked:
-            # Restore whatever local override was showing before the last uncheck, if any -
-            # otherwise (first-ever check) leave the currently-displayed global values in
-            # place as the new override's own starting point, rather than jumping to empty.
+            # Restore a previously hidden local override; otherwise begin from the live
+            # global values so enabling a local section is never an empty form surprise.
             if self._local_values is not None:
                 self.inner.set_values(self._local_values)
+            else:
+                self._show_global_values()
         else:
             self._local_values = self.inner.values()
-            self._show_global_values()
         self.inner.setEnabled(checked)
+        self.inner.setVisible(checked)
         self.copy_btn.setVisible(checked and self._global_values_provider is not None)
 
     def _copy_from_global(self) -> None:
@@ -3672,9 +3719,8 @@ class OverridableSection(QWidget):
 
     def set_enabled(self, value: bool) -> None:
         self.checkbox.setChecked(value)
-        if not value:
-            self._show_global_values()
         self.inner.setEnabled(value)
+        self.inner.setVisible(value)
         self.copy_btn.setVisible(value and self._global_values_provider is not None)
 
 
@@ -3698,6 +3744,10 @@ class GenericSettingsEditor(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        # Empty fields normally mean "use the backend default".  Remember a deliberate
+        # clear separately so a local generic override can instead replace an inherited
+        # non-empty value with an explicit empty string.
+        self._explicitly_cleared: set[str] = set()
         self.default_contact_id_edit = QLineEdit()
         self.aprs_digipeater_path_combo = NoWheelComboBox()
         self.aprs_digipeater_path_combo.addItems(self.DIGIPEATER_PATH_OPTIONS)
@@ -3708,22 +3758,43 @@ class GenericSettingsEditor(QWidget):
         )
         self.aprs_comment_edit = QLineEdit()
 
+        self.default_contact_id_edit.textChanged.connect(
+            lambda value: self._track_explicit_clear("default_contact_id", value)
+        )
+        self.aprs_digipeater_path_combo.currentTextChanged.connect(
+            lambda value: self._track_explicit_clear("aprs_digipeater_path", value)
+        )
+        self.aprs_comment_edit.textChanged.connect(
+            lambda value: self._track_explicit_clear("aprs_comment", value)
+        )
+
         form = QFormLayout(self)
         form.addRow("Default-DMR-Kontakt-ID:", self.default_contact_id_edit)
         form.addRow("APRS-Digipeater-Pfad:", self.aprs_digipeater_path_combo)
         form.addRow("APRS-Kommentar:", self.aprs_comment_edit)
 
+    def _track_explicit_clear(self, key: str, value: str) -> None:
+        if value.strip():
+            self._explicitly_cleared.discard(key)
+        else:
+            self._explicitly_cleared.add(key)
+
     def values(self) -> dict[str, Any]:
         result: dict[str, Any] = {}
-        if self.default_contact_id_edit.text().strip():
-            result["default_contact_id"] = self.default_contact_id_edit.text().strip()
-        if self.aprs_digipeater_path_combo.currentText().strip():
-            result["aprs_digipeater_path"] = self.aprs_digipeater_path_combo.currentText().strip()
-        if self.aprs_comment_edit.text().strip():
-            result["aprs_comment"] = self.aprs_comment_edit.text().strip()
+        fields = {
+            "default_contact_id": self.default_contact_id_edit.text().strip(),
+            "aprs_digipeater_path": self.aprs_digipeater_path_combo.currentText().strip(),
+            "aprs_comment": self.aprs_comment_edit.text().strip(),
+        }
+        for key, value in fields.items():
+            if value or key in self._explicitly_cleared:
+                result[key] = value
         return result
 
     def set_values(self, data: dict[str, Any]) -> None:
+        controls = (self.default_contact_id_edit, self.aprs_digipeater_path_combo, self.aprs_comment_edit)
+        for control in controls:
+            control.blockSignals(True)
         self.default_contact_id_edit.setText(str(data.get("default_contact_id", "")))
         path = str(data.get("aprs_digipeater_path", "") or "")
         if path and self.aprs_digipeater_path_combo.findText(path) < 0:
@@ -3735,6 +3806,11 @@ class GenericSettingsEditor(QWidget):
         else:
             self.aprs_digipeater_path_combo.setCurrentIndex(0)
         self.aprs_comment_edit.setText(str(data.get("aprs_comment", "")))
+        for control in controls:
+            control.blockSignals(False)
+        self._explicitly_cleared = {key for key in (
+            "default_contact_id", "aprs_digipeater_path", "aprs_comment"
+        ) if key in data and not str(data[key] or "").strip()}
 
 
 class OpenGD77BackendSettingsEditor(QWidget):
@@ -3748,8 +3824,12 @@ class OpenGD77BackendSettingsEditor(QWidget):
         layout = QVBoxLayout(self)
         layout.addWidget(self.include_gps_columns_check)
 
-    def values(self) -> dict[str, Any]:
-        return {"include_gps_columns": True} if self.include_gps_columns_check.isChecked() else {}
+    def values(self, *, include_false_value: bool = False) -> dict[str, Any]:
+        # The codeplug-local OpenGD77 setting layers over ``opengd77:``.  Persisting a
+        # local false is therefore necessary to disable an inherited true.
+        if self.include_gps_columns_check.isChecked() or include_false_value:
+            return {"include_gps_columns": self.include_gps_columns_check.isChecked()}
+        return {}
 
     def set_values(self, data: dict[str, Any]) -> None:
         self.include_gps_columns_check.setChecked(bool(data.get("include_gps_columns", False)))
@@ -3993,7 +4073,7 @@ class CodeplugChannelsWorker(_LowPriorityThread):
     single live computation run powers the map, the channel filter and the status bar at
     once, rather than three separate (and separately expensive) live fetches."""
 
-    # (all channels [(name, lat, lon)], geo-zone shapes, names of channels that belong to
+            # (all channels [(name, lat, lon, mode, network)], geo-zone shapes, names of channels that belong to
     # a geo-zone specifically - see codeplug.GEO_ZONE_NAME_MARKER - as opposed to a
     # country/prefix or hotspot zone; powers the "Nur in Geo-Zonen" channel filter, names of
     # channels with no known coordinates at all - never plottable, shown instead in the
@@ -4004,10 +4084,11 @@ class CodeplugChannelsWorker(_LowPriorityThread):
     # and every fetched repeater [(callsign, lat, lon)] that did NOT end up as a channel in
     # this codeplug at all (wrong band/mode/network, or dropped for device capacity) - drawn
     # as unlabeled gray dots for context, see _build_map_html()'s own background_repeaters -
-    # and finally codeplug.geo_zone_channels itself ({geo-zone piece name -> its own channel
+    # the final alphabetic country/prefix zone names (for the map's own corner box), and
+    # finally codeplug.geo_zone_channels itself ({geo-zone piece name -> its own channel
     # names}), powering CodeplugChannelsMapPanel's own per-zone multi-select: which channels
     # count as "in geo-zones" depends on which zones are actually selected there)
-    finished_build = Signal(list, list, list, list, dict, dict, list, dict)
+    finished_build = Signal(list, list, list, list, dict, dict, list, list, dict)
     failed = Signal(str)
 
     def __init__(self, cpgen_config, model, codeplug, label: str, parent=None):
@@ -4039,7 +4120,10 @@ class CodeplugChannelsWorker(_LowPriorityThread):
                 self.failed.emit(f"[{self.label}] Kanal-Generierung fehlgeschlagen (siehe Konsole/Terminal-Log).")
                 return
             result = [
-                (channel.name, channel.repeater.latitude, channel.repeater.longitude, channel.mode)
+                (
+                    channel.name, channel.repeater.latitude, channel.repeater.longitude,
+                    channel.mode, channel.network,
+                )
                 for channel in self.codeplug.channels
                 if channel.repeater.latitude is not None and channel.repeater.longitude is not None
             ]
@@ -4067,6 +4151,11 @@ class CodeplugChannelsWorker(_LowPriorityThread):
                 if zone.name.startswith(codeplug_module.GEO_ZONE_NAME_MARKER)
                 for channel in zone.channels
             ]
+            alphabetical_zone_names = sorted(
+                zone.name
+                for zone in self.codeplug.zones
+                if zone.name.startswith(codeplug_module.COUNTRY_ZONE_NAME_MARKER)
+            )
             # codeplug.zone_filters["geo_zones"] was resolved in place by
             # build_codeplug_channels() (place names -> [lat, lon] pairs, see cpgen.py's
             # _resolve_geo_zones()) - the effective geo-zones for THIS codeplug specifically
@@ -4137,7 +4226,7 @@ class CodeplugChannelsWorker(_LowPriorityThread):
 
             self.finished_build.emit(
                 result, zones, geo_zone_channel_names, missing_geo_names, stats, geo_zone_counts, unused_repeaters,
-                self.codeplug.geo_zone_channels,
+                alphabetical_zone_names, self.codeplug.geo_zone_channels,
             )
         except Exception as exc:  # noqa: BLE001 - surfaced to the user, not swallowed
             self.failed.emit(str(exc))
@@ -4164,9 +4253,9 @@ class CodeplugChannelsMapPanel(QWidget):
     combo starts on "Keine" until the (slower, explicit) "Kanäle berechnen" build runs."""
 
     # Shared vocabulary for both "Kanäle anzeigen" (which markers are drawn at all) and
-    # "Kanalnamen anzeigen" (which of the drawn ones also get a text label) - four
-    # increasingly inclusive tiers: nothing, just geo-zone members, every codeplug channel,
-    # or literally everything this codeplug's countries/hotspots could have produced,
+    # "Kanalnamen anzeigen" (which of the drawn ones also get a text label). The menu is
+    # ordered from no markers, through the relevant zone memberships, to every codeplug
+    # channel and finally literally everything this codeplug's countries/hotspots could produce,
     # including repeaters that didn't make it in at all (drawn gray - see
     # _visible_channels()/_render_map()). The two selectors are independent - e.g. showing
     # "Alle" while only labeling "Nur in Geo-Zonen" declutters without hiding anything.
@@ -4183,6 +4272,21 @@ class CodeplugChannelsMapPanel(QWidget):
     CHANNEL_FILTER_GEO_AND_ROAMING_ZONES = "Nur in Geo-Zonen und Roaming-Zonen"
     CHANNEL_FILTER_ROAMING_ZONES = "Nur in Roaming-Zonen"
 
+    @classmethod
+    def _filter_items(cls, has_roaming: bool) -> list[str]:
+        items = [cls.CHANNEL_FILTER_NONE, cls.CHANNEL_FILTER_GEO_ZONES]
+        if has_roaming:
+            items.extend((cls.CHANNEL_FILTER_ROAMING_ZONES, cls.CHANNEL_FILTER_GEO_AND_ROAMING_ZONES))
+        items.extend((cls.CHANNEL_FILTER_CODEPLUG, cls.CHANNEL_FILTER_ALL))
+        return items
+
+    @staticmethod
+    def _fit_filter_combo_width(combo: QComboBox) -> None:
+        """Keep the map filter readable when a long roaming entry is added dynamically."""
+        combo.setSizeAdjustPolicy(QComboBox.AdjustToContents)
+        combo.setSizePolicy(QSizePolicy.Minimum, QSizePolicy.Fixed)
+        combo.setMinimumWidth(combo.sizeHint().width())
+
     # Emitted at the end of every successful build (own button or "in separatem Fenster"
     # popup) - lets an external listener (CodeplugViewerDialog's own "Kanäle" tab) know
     # full_channels() has fresh data, without needing its own duplicate live computation.
@@ -4197,19 +4301,20 @@ class CodeplugChannelsMapPanel(QWidget):
         self._config_provider = None
         self._match_provider = None
         self._stats_callback = None
-        self._channels: list[tuple[str, float, float, str]] = []
+        self._channels: list[tuple[str, float, float, str, str | None]] = []
         self._geo_zone_channel_names: set[str] = set()
         self._missing_geo_names: list[str] = []
         self._zones: list[dict[str, Any]] = []
         # The exact GeneratedChannel objects (full Repeater detail - frequency, city,
         # country, color code, coordinates, ...) from the codeplug the most recent build
         # actually produced - see full_channels()/built. Unlike self._channels (already
-        # reduced to bare (name, lat, lon) tuples for the map), this keeps everything, for
+        # reduced to map-marker tuples), this keeps everything, for
         # CodeplugViewerDialog's own "Kanäle" tab.
         self._full_channels: list = []
         # {raw geo_zones entry name -> channel count} for this codeplug's own device - see
         # geo_zone_counts()/_on_built()'s own docstring.
         self._geo_zone_counts: dict[str, int] = {}
+        self._alphabetical_zone_names: list[str] = []
         # [(callsign, lat, lon), ...] fetched repeaters that did NOT end up as a channel in
         # this codeplug - only drawn (as gray dots) when the "Kanäle anzeigen" filter is
         # CHANNEL_FILTER_ALL - see _on_built()/_visible_channels()/_render_map().
@@ -4248,12 +4353,8 @@ class CodeplugChannelsMapPanel(QWidget):
         top.addWidget(self.build_btn)
         top.addWidget(QLabel("Kanäle anzeigen:"))
         self.channel_filter_combo = NoWheelComboBox()
-        self.channel_filter_combo.addItems(
-            [
-                self.CHANNEL_FILTER_NONE, self.CHANNEL_FILTER_GEO_ZONES,
-                self.CHANNEL_FILTER_CODEPLUG, self.CHANNEL_FILTER_ALL,
-            ]
-        )
+        self.channel_filter_combo.addItems(self._filter_items(has_roaming=False))
+        self._fit_filter_combo_width(self.channel_filter_combo)
         self.channel_filter_combo.setToolTip(
             "\"Keine\": nur die Geo-Zonen-Umrisse. \"Nur in Geo-Zonen\": zusätzlich die "
             "Kanäle, deren Relais tatsächlich in einer Geo-Zone landen. \"Nur die im "
@@ -4271,13 +4372,9 @@ class CodeplugChannelsMapPanel(QWidget):
         top.addWidget(self.channel_filter_combo)
         top.addWidget(QLabel("Kanalnamen anzeigen:"))
         self.show_labels_combo = NoWheelComboBox()
-        self.show_labels_combo.addItems(
-            [
-                self.CHANNEL_FILTER_NONE, self.CHANNEL_FILTER_GEO_ZONES,
-                self.CHANNEL_FILTER_CODEPLUG, self.CHANNEL_FILTER_ALL,
-            ]
-        )
-        self.show_labels_combo.setCurrentText(self.CHANNEL_FILTER_ALL)
+        self.show_labels_combo.addItems(self._filter_items(has_roaming=False))
+        self.show_labels_combo.setCurrentText(self.CHANNEL_FILTER_NONE)
+        self._fit_filter_combo_width(self.show_labels_combo)
         self.show_labels_combo.setToolTip(
             "Welche der gerade angezeigten Kanäle zusätzlich mit ihrem Namen beschriftet "
             "werden - unabhängig von \"Kanäle anzeigen\" links daneben, z.B. um bei \"Alle\" "
@@ -4452,7 +4549,7 @@ class CodeplugChannelsMapPanel(QWidget):
 
     def _on_built(
         self, channels: list, zones: list, geo_zone_channel_names: list, missing_geo_names: list, stats: dict,
-        geo_zone_counts: dict, unused_repeaters: list, geo_zone_channel_map: dict,
+        geo_zone_counts: dict, unused_repeaters: list, alphabetical_zone_names: list, geo_zone_channel_map: dict,
     ) -> None:
         self._channels = channels
         self._geo_zone_channel_names = set(geo_zone_channel_names)
@@ -4460,6 +4557,7 @@ class CodeplugChannelsMapPanel(QWidget):
         self._zones = zones
         self._geo_zone_counts = geo_zone_counts
         self._unused_repeaters = unused_repeaters
+        self._alphabetical_zone_names = alphabetical_zone_names
         self._geo_zone_channel_map = geo_zone_channel_map
         self._refresh_zone_select_list()
         self._update_roaming_filter_availability()
@@ -4512,7 +4610,7 @@ class CodeplugChannelsMapPanel(QWidget):
             for point in zone.get("points") or []
         }
 
-    def _channels_for_tier(self, tier: str) -> list[tuple[str, float, float, str]]:
+    def _channels_for_tier(self, tier: str) -> list[tuple[str, float, float, str, str | None]]:
         """Every codeplug channel belonging to filter tier `tier` (see the CHANNEL_FILTER_*
         class docstring) - shared by _visible_channels() (channel_filter_combo) and
         _render_map() (show_labels_combo, to compute which of the visible channels also get
@@ -4553,7 +4651,7 @@ class CodeplugChannelsMapPanel(QWidget):
             ]
         return []
 
-    def _visible_channels(self) -> list[tuple[str, float, float, str]]:
+    def _visible_channels(self) -> list[tuple[str, float, float, str, str | None]]:
         return self._channels_for_tier(self.channel_filter_combo.currentText())
 
     def _selected_zone_names(self) -> set[str]:
@@ -4602,23 +4700,17 @@ class CodeplugChannelsMapPanel(QWidget):
         one of the two being removed - a stale selection that's no longer offered would
         otherwise silently keep showing whatever it last matched."""
         has_roaming = any(zone.get("is_roaming") for zone in self._zones)
-        roaming_tiers = (self.CHANNEL_FILTER_GEO_AND_ROAMING_ZONES, self.CHANNEL_FILTER_ROAMING_ZONES)
+        items = self._filter_items(has_roaming)
         for combo in (self.channel_filter_combo, self.show_labels_combo):
-            already_has_tiers = combo.findText(self.CHANNEL_FILTER_ROAMING_ZONES) >= 0
-            if has_roaming and not already_has_tiers:
-                combo.blockSignals(True)
-                combo.addItems(list(roaming_tiers))
-                combo.blockSignals(False)
-            elif not has_roaming and already_has_tiers:
-                current = combo.currentText()
-                combo.blockSignals(True)
-                for tier in roaming_tiers:
-                    index = combo.findText(tier)
-                    if index >= 0:
-                        combo.removeItem(index)
-                combo.blockSignals(False)
-                if current in roaming_tiers:
-                    combo.setCurrentText(self.CHANNEL_FILTER_GEO_ZONES)
+            current = combo.currentText()
+            if [combo.itemText(index) for index in range(combo.count())] == items:
+                continue
+            combo.blockSignals(True)
+            combo.clear()
+            combo.addItems(items)
+            combo.setCurrentText(current if current in items else self.CHANNEL_FILTER_GEO_ZONES)
+            self._fit_filter_combo_width(combo)
+            combo.blockSignals(False)
 
     def known_callsigns(self) -> list[str]:
         """Every repeater callsign among the last-computed full channel list (the callsign
@@ -4627,7 +4719,7 @@ class CodeplugChannelsMapPanel(QWidget):
         anzeigen" filter selection. Empty until "🛰️ Kanäle berechnen" has actually run
         once - used by AprsTalkgroupsEditor's own repeater picker to offer only real,
         currently-relevant callsigns instead of free text."""
-        return sorted({name.split("-", 1)[0] for name, _lat, _lon, _mode in self._channels if name})
+        return sorted({channel[0].split("-", 1)[0] for channel in self._channels if channel[0]})
 
     def ensure_built(self) -> list[str]:
         """known_callsigns(), running "🛰️ Kanäle berechnen" first (blocking - via a nested
@@ -4662,29 +4754,6 @@ class CodeplugChannelsMapPanel(QWidget):
         loop.exec()
         return self.known_callsigns()
 
-    def trigger_auto_build(self) -> None:
-        """Non-blocking equivalent of ensure_built() - starts the same live computation as
-        "Kanäle berechnen" if it hasn't run yet and isn't already running, but returns
-        immediately (no nested QEventLoop) and stays silent (no warning popup) if the
-        codeplug isn't resolvable yet (e.g. a brand-new, still-empty tab), unlike _build()'s
-        own manual-click warning. Called from CodeplugsEditor._add_tab() (fills in the
-        per-codeplug "Kanäle" column in GeoZonesEditor, see configure_channel_counts()) and
-        from CodeplugViewerDialog (fills in its own top CodeplugStatusBar right after
-        generation) so a codeplug's own numbers are ready without requiring a manual click
-        first - there's no more automatic RE-build on later config changes, though (see
-        DECISIONS.md); only ever the first one."""
-        if self._channels or (self._worker is not None and self._worker.isRunning()):
-            return
-        if self._config_provider is None or self._match_provider is None:
-            return
-        try:
-            cpgen_config, model, codeplug, label = _resolve_codeplug_for_map(
-                self._config_provider(), self._match_provider()
-            )
-        except ValueError:
-            return
-        self._start_worker(cpgen_config, model, codeplug, label)
-
     def _render_map(self) -> None:
         if self.map_view is None:
             return
@@ -4692,12 +4761,14 @@ class CodeplugChannelsMapPanel(QWidget):
         visible_zones = [zone for zone in self._zones if str(zone.get("name", "")) in selected_zone_names]
         channel_tier = self.channel_filter_combo.currentText()
         labeled_names = {
-            name for name, _lat, _lon, _mode in self._channels_for_tier(self.show_labels_combo.currentText())
+            name
+            for name, *_marker_data in self._channels_for_tier(self.show_labels_combo.currentText())
         }
         background_repeaters = self._unused_repeaters if channel_tier == self.CHANNEL_FILTER_ALL else []
         page_html = _build_map_html(
             visible_zones, self.provider_combo.currentText(), self._visible_channels(),
             fit_to_zones_only=True, missing_geo_names=self._missing_geo_names,
+            alphabetical_zone_names=self._alphabetical_zone_names,
             labeled_repeater_names=labeled_names, background_repeaters=background_repeaters,
         )
         self.map_view.setHtml(page_html, baseUrl=QUrl("https://cpgen.local/"))
@@ -4706,7 +4777,7 @@ class CodeplugChannelsMapPanel(QWidget):
         self, channels: list[tuple[str, float, float]], geo_zone_channel_names: set[str],
         zones: list[dict[str, Any]], channel_filter: str, missing_geo_names: list[str] | None = None,
         unused_repeaters: list[tuple[str, float, float]] | None = None, label_filter: str | None = None,
-        geo_zone_channel_map: dict[str, list[str]] | None = None,
+        alphabetical_zone_names: list[str] | None = None, geo_zone_channel_map: dict[str, list[str]] | None = None,
     ) -> None:
         """Pre-fill already-computed data (from another panel's own last successful build)
         and draw it immediately, without a redundant live re-fetch - used when opening the
@@ -4716,6 +4787,7 @@ class CodeplugChannelsMapPanel(QWidget):
         self._missing_geo_names = missing_geo_names or []
         self._zones = zones
         self._unused_repeaters = unused_repeaters or []
+        self._alphabetical_zone_names = alphabetical_zone_names or []
         self._geo_zone_channel_map = geo_zone_channel_map or {}
         self._refresh_zone_select_list()
         self._update_roaming_filter_availability()
@@ -4741,7 +4813,7 @@ class CodeplugChannelsMapPanel(QWidget):
                     self._channels, self._geo_zone_channel_names, self._zones,
                     self.channel_filter_combo.currentText(), self._missing_geo_names,
                     self._unused_repeaters, self.show_labels_combo.currentText(),
-                    self._geo_zone_channel_map,
+                    self._alphabetical_zone_names, self._geo_zone_channel_map,
                 )
             layout = QVBoxLayout(self._window)
             layout.addWidget(panel)
@@ -4852,6 +4924,12 @@ class CodeplugWidget(QScrollArea):
         self.setWidgetResizable(True)
         body = QWidget()
         self.setWidget(body)
+        # The map is the codeplug-specific overview, so keep it before the long form rather
+        # than making users scroll past every configuration override to reach it.
+        self.channels_map_panel = CodeplugChannelsMapPanel()
+        channels_map_box = QGroupBox("Karte: tatsächlich generierte Kanäle")
+        channels_map_layout = QVBoxLayout(channels_map_box)
+        channels_map_layout.addWidget(self.channels_map_panel)
 
         # default_contact_name/default_contact_call_type/latitude/longitude (AnyTone-only,
         # YAML-only - no GUI field for any of them) preserved verbatim by set_values() and
@@ -4952,6 +5030,7 @@ class CodeplugWidget(QScrollArea):
         self.default_talkgroup_edit.setPlaceholderText("leer = globaler Wert / Hersteller-Default")
 
         layout = QVBoxLayout(body)
+        layout.addWidget(channels_map_box)
         layout.addLayout(identity_form)
         layout.addWidget(self.aprs_talkgroups_override)
         layout.addWidget(self.generic_override)
@@ -4966,11 +5045,6 @@ class CodeplugWidget(QScrollArea):
         # CodeplugsEditor._add_tab()) - only then is this codeplug's own tab index (needed
         # to find its resolved zone_filters/manufacturer settings among every other
         # codeplug's) known.
-        self.channels_map_panel = CodeplugChannelsMapPanel()
-        channels_map_box = QGroupBox("Karte: tatsächlich generierte Kanäle")
-        channels_map_layout = QVBoxLayout(channels_map_box)
-        channels_map_layout.addWidget(self.channels_map_panel)
-        layout.addWidget(channels_map_box)
 
         # The per-codeplug zones override's own geo-zones table shows "Kanäle" counts too
         # (see GeoZonesEditor's own docstring) - real, device-filtered ones, reusing this
@@ -5060,7 +5134,7 @@ class CodeplugWidget(QScrollArea):
             result["generic"] = self.generic_override.inner.values()
         result.update(self._orphaned_anytone_fields)
         if self.manufacturer_combo.currentText() == "OpenGD77" and self.opengd77_override.enabled():
-            result.update(self.opengd77_override.inner.values())
+            result.update(self.opengd77_override.inner.values(include_false_value=True))
 
         if self.default_talkgroup_edit.text().strip():
             text = self.default_talkgroup_edit.text().strip()
@@ -5070,7 +5144,9 @@ class CodeplugWidget(QScrollArea):
                 result["default_talkgroup"] = text
 
         if self.zones_override.enabled():
-            result["zones"] = self.zones_override.inner.values()
+            # ``zones:`` deep-merges with global zones, so every local checkbox must
+            # serialize its state rather than inheriting an omitted global value.
+            result["zones"] = self.zones_override.inner.values(include_false_booleans=True)
         if self.contacts_override.enabled():
             result["contacts"] = self.contacts_override.inner.values()
         if self.talkgroups_override.enabled():
@@ -5178,15 +5254,11 @@ class CodeplugsEditor(QWidget):
         self.full_config_provider = None
         self.global_section_widgets: dict[str, QWidget] = {}
         self._expert_mode = True
-        # A codeplug's very first stats build is queued rather than started immediately -
-        # see _pump_auto_build_queue()'s own docstring for why (GIL contention between
-        # several concurrent CPU-bound background builds was measurably slowing down the
-        # main/GUI thread right after opening a config with several codeplugs).
-        self._auto_build_queue: list[CodeplugWidget] = []
-        self._auto_build_current: CodeplugWidget | None = None
         self.tabs = QTabWidget()
         self.tabs.setTabsClosable(True)
         self.tabs.tabCloseRequested.connect(self._on_tab_close_requested)
+        self.tabs.tabBar().setContextMenuPolicy(Qt.CustomContextMenu)
+        self.tabs.tabBar().customContextMenuRequested.connect(self._show_tab_context_menu)
         # The currently selected codeplug's own tab label in bold - plain QSS rather than a
         # currentChanged handler toggling fonts by hand, since QTabBar::tab:selected already
         # tracks the actual selection on its own (tab add/remove/reorder, keyboard
@@ -5210,7 +5282,7 @@ class CodeplugsEditor(QWidget):
         widget = self.global_section_widgets.get(key)
         return widget.values() if widget is not None else {}
 
-    def _add_tab(self, entry: dict[str, Any]) -> CodeplugWidget:
+    def _add_tab(self, entry: dict[str, Any], insert_at: int | None = None) -> CodeplugWidget:
         widget = CodeplugWidget()
         widget.set_expert_mode(self._expert_mode)
         widget.channels_map_panel.configure(
@@ -5218,8 +5290,6 @@ class CodeplugsEditor(QWidget):
             match_provider=lambda w=widget: self.tabs.indexOf(w),
             stats_callback=lambda stats, w=widget: self.stats_updated.emit(self._tab_title(w.values()), stats),
         )
-        widget.channels_map_panel.built.connect(lambda w=widget: self._on_auto_build_settled(w))
-        widget.channels_map_panel.failed.connect(lambda _message, w=widget: self._on_auto_build_settled(w))
         widget.aprs_talkgroups_override.configure(lambda: self._global_section_values("aprs_talkgroups"))
         widget.generic_override.configure(lambda: self._global_section_values("generic"))
         widget.opengd77_override.configure(lambda: self._global_section_values("opengd77"))
@@ -5228,60 +5298,50 @@ class CodeplugsEditor(QWidget):
         widget.talkgroups_override.configure(lambda: self._global_section_values("talkgroups"))
         if entry:
             widget.set_values(entry)
-        self.tabs.addTab(widget, self._tab_title(entry))
+        if insert_at is None:
+            self.tabs.addTab(widget, self._tab_title(entry))
+        else:
+            self.tabs.insertTab(insert_at, widget, self._tab_title(entry))
         self.tabs.setCurrentWidget(widget)
         for edit in (widget.callsign_edit, widget.device_id_edit):
             edit.textChanged.connect(lambda _=None, w=widget: self._retitle(w))
         self.names_changed.emit(self.current_names())
-        # Fills in the top status bar's numbers for this codeplug on its own (see
-        # CodeplugStatusBar/trigger_auto_build()'s own docstring) - queued rather than
-        # started immediately, see _pump_auto_build_queue()'s own docstring for why.
-        self._auto_build_queue.append(widget)
-        self._pump_auto_build_queue()
         return widget
 
-    def _pump_auto_build_queue(self) -> None:
-        """Starts at most one codeplug's very first "🛰️ Kanäle berechnen" at a time,
-        instead of every tab firing its own trigger_auto_build() immediately on add/load
-        (the previous behavior) - loading a config with several codeplugs used to start
-        that many background builds all at once, and even though each genuinely runs on
-        its own QThread, the CPU-bound portions of build_codeplug_channels() (sorting/
-        packing thousands of repeaters, zone-splitting, ...) still compete with the main/
-        GUI thread for Python's own GIL; measured directly, a burst of several concurrent
-        builds made the GUI noticeably less responsive (~100-300ms input lag) right when a
-        config first opens - exactly when a user is most likely to want to start working
-        immediately. Serializing them removes that contention (at most one CPU-bound
-        background computation fighting the main thread at a time) at the cost of the
-        LAST codeplug's own numbers arriving somewhat later - a good trade, since the
-        first thing on screen is usually the first tab anyway.
+    def _next_clone_device_id(self, source_id: str) -> str:
+        """Return a display-safe device ID distinct from every current tab.
 
-        A queued widget whose build already started/finished by the time its turn comes up
-        (e.g. a manual "🛰️ Kanäle berechnen" click got there first) is skipped over, and a
-        widget trigger_auto_build() silently no-ops for (nothing resolvable yet, e.g. a
-        brand-new empty tab - neither `built` nor `failed` would ever fire for it) doesn't
-        stall the rest of the queue - see _on_auto_build_settled()'s own companion half."""
-        if self._auto_build_current is not None:
+        The callsign remains deliberately unchanged when cloning: the new device ID is the
+        identity difference needed by config/codeplug output paths, and ``-2``/``-3`` is
+        easy to recognize and edit before saving.
+        """
+        base = source_id.strip() or "Kopie"
+        existing = {self.tabs.widget(index).device_id_edit.text().strip() for index in range(self.tabs.count())}
+        suffix = 2
+        while f"{base}-{suffix}" in existing:
+            suffix += 1
+        return f"{base}-{suffix}"
+
+    def _clone_tab(self, index: int) -> None:
+        source = self.tabs.widget(index)
+        if source is None:
             return
-        while self._auto_build_queue:
-            widget = self._auto_build_queue.pop(0)
-            panel = widget.channels_map_panel
-            if panel._channels or (panel._worker is not None and panel._worker.isRunning()):
-                continue
-            self._auto_build_current = widget
-            panel.trigger_auto_build()
-            if panel._worker is not None and panel._worker.isRunning():
-                return  # a real build just started - _on_auto_build_settled() resumes the queue
-            self._auto_build_current = None  # silent no-op (e.g. nothing resolvable yet) - keep going
+        clone = copy.deepcopy(source.values())
+        clone["device_id"] = self._next_clone_device_id(str(clone.get("device_id", "")))
+        self._add_tab(clone, insert_at=index + 1)
 
-    def _on_auto_build_settled(self, widget: CodeplugWidget) -> None:
-        """Connected to every tab's own channels_map_panel.built/failed (see _add_tab()) -
-        only actually resumes the queue when `widget` is the one _pump_auto_build_queue()
-        itself is currently waiting on; a manual click or a later staleness-triggered
-        rebuild finishing for some other tab (or even this same one, after its own first
-        build already resumed the queue once) is a no-op here."""
-        if self._auto_build_current is widget:
-            self._auto_build_current = None
-            self._pump_auto_build_queue()
+    def _show_tab_context_menu(self, position) -> None:
+        index = self.tabs.tabBar().tabAt(position)
+        if index < 0:
+            return
+        menu = QMenu(self)
+        clone_action = menu.addAction("Codeplug klonen")
+        delete_action = menu.addAction("Codeplug löschen")
+        action = menu.exec(self.tabs.tabBar().mapToGlobal(position))
+        if action is clone_action:
+            self._clone_tab(index)
+        elif action is delete_action:
+            self._on_tab_close_requested(index)
 
     def _retitle(self, widget: CodeplugWidget) -> None:
         index = self.tabs.indexOf(widget)
@@ -6053,6 +6113,24 @@ def _codeplug_generation_failed(codeplug_dir: Path) -> bool:
     )
 
 
+def _load_view_snapshot_stats(codeplug_dir: Path) -> dict[str, Any] | None:
+    """Read capacity figures captured by the successful run that wrote this directory.
+
+    Older output has no snapshot and must stay viewable; returning None leaves its status
+    row explicitly unavailable rather than silently recreating a possibly different
+    codeplug from today's configuration or live data.
+    """
+    import cpgen as cpgen_module
+
+    snapshot_path = codeplug_dir / cpgen_module.VIEW_SNAPSHOT_FILENAME
+    try:
+        snapshot = json.loads(snapshot_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    stats = snapshot.get("stats") if snapshot.get("schema_version") == 1 else None
+    return stats if isinstance(stats, dict) else None
+
+
 def _find_codeplug_dirs(output_dir: Path) -> list[Path]:
     """Every already-generated codeplug's own files directory directly under `output_dir`
     (see cpgen.py's main(): base_dir / codeplug.name) - a directory counts as one if it
@@ -6311,9 +6389,8 @@ class CodeplugViewerDialog(QDialog):
     edge (QTabWidget.West, ordered per _sorted_csv_files()), preceded by a "Log" tab
     (cpgen.py's own generate.log, if present - always first, per this dialog's own purpose
     of "what actually happened last run" coming before "what it produced"), plus two
-    additional tabs: "Karte" (computing, live via CodeplugChannelsMapPanel/cpgen.
-    build_codeplug_channels(), exactly the channels that codeplug's own configuration would
-    generate) and "Kanäle" (the same live channel list, but as a table of every
+    additional tabs: "Karte" (an on-demand, live preview via CodeplugChannelsMapPanel/cpgen.
+    build_codeplug_channels()) and "Kanäle" (the same on-demand live channel list, but as a table of every
     GeneratedChannel/Repeater property instead of a map - see _CHANNEL_TABLE_COLUMNS -
     refreshed via CodeplugChannelsMapPanel.built rather than its own separate live
     computation, since map_panel already does the exact same fetch for "Karte"). That config
@@ -6329,14 +6406,9 @@ class CodeplugViewerDialog(QDialog):
     its own top-level tab label is colored red, so a failed codeplug stands out at a glance
     among a run that generated several.
 
-    A CodeplugStatusBar sits above the tabs, filled in as each codeplug's own "Karte" tab
-    computes (same live fetch, no extra cost - see the stats_callback wired into
-    map_panel.configure() below) - queued one at a time (_pump_auto_build_queue()) rather
-    than started concurrently, same GIL-contention reasoning as CodeplugsEditor's own queue.
-    This is now the ONLY place capacity stats are shown at all - MainWindow's own top status
-    bar (which used to live-recompute on every config change while still editing) was
-    removed; stats now only ever reflect something that was actually just generated, or
-    last generated, not a live guess made while still editing.
+    A CodeplugStatusBar sits above the tabs and reads the snapshot written by that exact
+    successful generation run. Opening or selecting a codeplug never starts a rebuild just
+    for statistics; old output without a snapshot is explicitly marked unavailable instead.
 
     Maximize is enabled, since a wide CSV like Channel.CSV (or the "Kanäle" tab itself)
     benefits from all the screen space a viewer can get."""
@@ -6352,9 +6424,6 @@ class CodeplugViewerDialog(QDialog):
         )
         self.resize(1100, 700)
         self.setWindowFlags(self.windowFlags() | Qt.WindowMaximizeButtonHint | Qt.WindowMinimizeButtonHint)
-
-        self._auto_build_queue: list[CodeplugChannelsMapPanel] = []
-        self._auto_build_current: CodeplugChannelsMapPanel | None = None
 
         self.codeplug_status_bar = CodeplugStatusBar()
         self.codeplug_status_bar.clicked.connect(self._on_status_clicked)
@@ -6375,9 +6444,6 @@ class CodeplugViewerDialog(QDialog):
                 map_panel.configure(
                     config_provider=lambda: load_yaml(USER_CONFIG_PATH),
                     match_provider=lambda name=codeplug_dir.name: name,
-                    stats_callback=lambda stats, name=codeplug_dir.name: self.codeplug_status_bar.update_stats(
-                        name, stats
-                    ),
                 )
                 file_tabs.addTab(map_panel, "Karte")
                 channels_table = _build_channel_properties_table()
@@ -6387,17 +6453,16 @@ class CodeplugViewerDialog(QDialog):
                     )
                 )
                 file_tabs.addTab(channels_table, "Kanäle")
-                map_panel.built.connect(lambda panel=map_panel: self._on_auto_build_settled(panel))
-                map_panel.failed.connect(lambda _message, panel=map_panel: self._on_auto_build_settled(panel))
-                self._auto_build_queue.append(map_panel)
                 status_names.append(codeplug_dir.name)
+                stats = _load_view_snapshot_stats(codeplug_dir)
+                if stats is not None:
+                    self.codeplug_status_bar.update_stats(codeplug_dir.name, stats)
             tab_index = self._codeplug_tabs.addTab(file_tabs, codeplug_dir.name)
             if failed:
                 self._codeplug_tabs.tabBar().setTabTextColor(tab_index, self._FAILED_TAB_COLOR)
 
         self.codeplug_status_bar.set_names(status_names)
         self.codeplug_status_bar.setMaximumHeight(min(self.codeplug_status_bar.natural_height(), 260))
-        self._pump_auto_build_queue()
 
         layout = QVBoxLayout(self)
         layout.addWidget(self.codeplug_status_bar)
@@ -6408,30 +6473,6 @@ class CodeplugViewerDialog(QDialog):
             if self._codeplug_tabs.tabText(index) == name:
                 self._codeplug_tabs.setCurrentIndex(index)
                 return
-
-    def _pump_auto_build_queue(self) -> None:
-        """Starts at most one codeplug's own "Karte" computation at a time, same
-        GIL-contention reasoning as CodeplugsEditor._pump_auto_build_queue() (its own
-        docstring has the measured numbers) - opening a viewer with several generated
-        codeplugs used to have no such queue at all (nothing here auto-built before this),
-        so this is a new, not just relocated, behavior."""
-        if self._auto_build_current is not None:
-            return
-        while self._auto_build_queue:
-            panel = self._auto_build_queue.pop(0)
-            if panel._channels or (panel._worker is not None and panel._worker.isRunning()):
-                continue
-            self._auto_build_current = panel
-            panel.trigger_auto_build()
-            if panel._worker is not None and panel._worker.isRunning():
-                return  # a real build just started - _on_auto_build_settled() resumes the queue
-            self._auto_build_current = None  # silent no-op (e.g. nothing resolvable yet) - keep going
-
-    def _on_auto_build_settled(self, panel: "CodeplugChannelsMapPanel") -> None:
-        if self._auto_build_current is panel:
-            self._auto_build_current = None
-            self._pump_auto_build_queue()
-
 
 class GenerationDialog(QDialog):
     """Live stdout/stderr view for one GenerationWorker run. An "Abbrechen" button (visible
@@ -7013,7 +7054,7 @@ class CodeplugStatusBar(QWidget):
             name_item = QTableWidgetItem(name)
             self.table.setItem(row, 0, name_item)
             if stats is None:
-                item = QTableWidgetItem("⏳ wird berechnet…")
+                item = QTableWidgetItem("Keine gespeicherten Statistiken (bitte neu generieren)")
                 font = item.font()
                 font.setItalic(True)
                 item.setFont(font)

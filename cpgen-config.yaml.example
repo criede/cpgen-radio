@@ -247,10 +247,9 @@ opengd77:
 #     pmr/freenet/lpd is enabled.
 #   ov_zone: boolean (default false) - build one more zone (German DARC "Ortsverband"
 #     round-table/"Vereinsfrequenz" channels, read from ovfrequenzen.yaml if present -
-#     unrelated to "countries:", these are always generated as channels regardless of this
-#     flag) holding every one of them, so an OV channel whose city falls within no
-#     geo_zones entry is still reachable somewhere - without this, such a channel exists in
-#     the codeplug's channel count but appears in zero zones. A no-op if there are no OV
+#     unrelated to "countries:") holding every one of them. Without this, only OV channels
+#     whose city falls inside a geo_zones entry remain in the final codeplug; every other OV
+#     channel is omitted because it would belong to no zone. A no-op if there are no OV
 #     channels to begin with (no ovfrequenzen.yaml, none geocoded, or model.bands excludes
 #     them all). This zone is never itself a scan list - an OV channel can still end up in
 #     one only indirectly, via a geo_zones entry its city geographically falls within.

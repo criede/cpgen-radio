@@ -10,6 +10,51 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Inherited codeplug settings are no longer shown as disabled duplicate forms.** Local
+override sections now reveal their fields only when enabled; the global tab remains the
+single place to inspect inherited settings. Enabling one for the first time still starts it
+from the current global values.
+
+**Maps now list their final alphabetic country/prefix zones.** After calculating channels,
+the map shows a scrollable top-right box with every generated `#` zone and their total count; no box
+appears if country-zone generation is disabled or produces none.
+
+**Codeplug tabs can now be cloned or deleted from their context menu.** Cloning copies the
+complete current configuration, inserts the result next to its source, and automatically
+changes its device ID to the first free `-2`, `-3`, ... suffix; deleting uses the existing
+confirmation and generated-output cleanup.
+
+**Local overrides now reliably turn inherited settings off as well as on.** An enabled
+per-codeplug `zones:` mapping writes every checkbox explicitly, so local Marine, PMR,
+Freenet, LPD, scan-list, country-zone, restriction, and OV choices no longer accidentally
+inherit a global `true`. The same fix applies to OpenGD77 GPS columns; a deliberately
+cleared generic text field is also saved as an empty local value instead of inheriting the
+global text. Codeplug maps now begin with channel labels hidden, and both map-filter menus
+are ordered from no channels through zone membership to codeplug/all channels.
+
+**The Codeplug tab now opens with its map first, and Freenet channels use clear names.**
+The map precedes the long per-codeplug settings form, while generated Freenet channels are
+named `FREENET01` through `FREENET06` instead of the ambiguous `FRN01` through `FRN06`.
+
+**Startup no longer rebuilds every codeplug.** The Codeplugs editor used to queue one full
+live map/channel build per configured codeplug as the application opened. Those builds are
+now strictly on demand through "🛰️ Kanäle berechnen" (or the one picker that explicitly
+needs a computed repeater list), so startup neither fetches live data nor contends for the
+GUI thread.
+
+**Map markers and their legend now distinguish every mode/network combination.** Plain
+channels retain their mode colour, while networked channels such as `DMR / BrandMeister`
+and `DMR / DMR+` each receive their own visible colour. Roaming-zone membership remains an
+independent marker outline, so it does not conceal the channel combination.
+
+**Codeplug-view capacity statistics now come from the exact completed generation run.**
+Each successful output gains a `view-snapshot.json` in both its directory and zip, written
+after the manufacturer-specific builder so final scan-list splits are represented exactly.
+The viewer reads that snapshot immediately and no longer rebuilds every codeplug or fetches
+live repeater/talkgroup data just to fill its statistics table. Older output remains
+viewable and is clearly marked as having no saved statistics; Karte/Kanäle previews are now
+only calculated on explicit request.
+
 ## v0.0.8 (2026-08-25)
 
 **Capacity stats no longer recompute live in the background while editing - shown once,

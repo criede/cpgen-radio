@@ -1953,7 +1953,7 @@ def _build_hotspot_zones(
 _LICENSE_FREE_BANDS = [
     ("marine", "MARINE", "MARINE", license_free.MARINE_CHANNELS),
     ("pmr", "PMR446", "PMR", license_free.PMR446_CHANNELS),
-    ("freenet", "FREENET", "FRN", license_free.FREENET_CHANNELS),
+    ("freenet", "FREENET", "FREENET", license_free.FREENET_CHANNELS),
     ("lpd", "LPD433", "LPD", license_free.LPD433_CHANNELS),
 ]
 

@@ -34,7 +34,7 @@ new ones under the appropriate category, or create a new category when necessary
 - [ ] Enable the map mouse wheel only after an active click, so scrolling the window does not accidentally zoom the map.
 - [ ] When selecting split geo-zones, channels are shown and hidden correctly, but the zone drawing still shows the whole unsplit zone.
 - [ ] Separate list boxes for geo-zones and roaming zones in the map overview.
-- [ ] Show channels from different networks in different colours and update the legend.
+- [x] Show every mode/network channel combination in a distinct colour and update the legend.
 - [ ] Apply repeater point colours to their labels too.
 
 ## Codeplug PDF Documentation
@@ -51,7 +51,11 @@ new ones under the appropriate category, or create a new category when necessary
 ## Bugs & Open Questions
 
 - [ ] Why are many talkgroups not detected although they appear statically mapped on a repeater - or are they not actually static? What causes generation errors?
-- [ ] Why are, for example, DM0BT-70FM and DM0BT-70FM-2 identical for DMR? The same applies to DB0BT-2FM and DB0BT-2FM-2.
+- [ ] Fix duplicate channels caused by sources reporting the same repeater's RX/TX pair in
+  opposite directions (confirmed for DM0BT: radioid.net/BrandMeister has 439.875/430.475,
+  repeatermap.de has 430.475/439.875). Decide whether to normalize the pair only when the
+  callsign and the unordered frequency pair agree, without collapsing genuinely distinct
+  same-callsign channels.
 
 ## Miscellaneous
 

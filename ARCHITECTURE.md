@@ -40,10 +40,10 @@ cpgen-config.yaml
   cpgen.py main()        cpgen._check_device_limits() - hard capacity check (raises
       |                  CodeplugLimitError, refusing to generate, if still over any real
       |                  device limit at this point) - then writes files_dir/*.csv +
-      |                  <name>.zip + generate.log (or, on failure, reduces files_dir to
-      |                  just generate.log instead of deleting it outright)
+      |                  <name>.zip + generate.log + view-snapshot.json (or, on failure,
+      |                  reduces files_dir to just generate.log instead of deleting it outright)
       v
-  <callsign>-<device_id>/*.csv, <callsign>-<device_id>.zip, generate.log
+  <callsign>-<device_id>/*.csv, <callsign>-<device_id>.zip, generate.log, view-snapshot.json
 ```
 
 `config_gui.py`'s own live preview (`CodeplugChannelsMapPanel`/`CodeplugChannelsWorker`)
@@ -236,24 +236,32 @@ since no DMR channel had ever needed it before this. It now does.
 `{callsign, device_id, manufacturer, ...}` dict whose own same-named sub-blocks deep-merge
 onto (dict fields) or replace (list fields) the matching global one - see
 `config.CpgenConfig.codeplugs()`'s own docstring for the exact merge rules per field.
-`config_gui.py`'s `OverridableSection` widget is the GUI counterpart: unchecked shows the
-inherited global value (greyed out, not editable); checked switches to this codeplug's own
-local override.
+An enabled local `zones:` override writes every zone checkbox explicitly, so either state
+overrides the corresponding global setting rather than an omitted `false` being interpreted
+as inherited. The OpenGD77 GPS-column checkbox follows the same rule. Generic text fields
+also preserve a deliberate clear as an explicit empty value. `config_gui.py`'s
+`OverridableSection` widget is the GUI counterpart: unchecked hides inherited settings;
+checked reveals this codeplug's own local override, initialized from global values the first
+time it is enabled.
 
 ## GUI architecture (`config_gui.py`)
 
 - `MainWindow` hosts one tab per config section (General, Device Defaults, Zones (global),
   Contacts, Talkgroups, Manual Channels, Channel Comparison, Codeplugs) - no top status
   bar; `CodeplugStatusBar` now lives in `CodeplugViewerDialog` instead (see below).
-- Every codeplug's own live channel/map/stats computation runs on a background `QThread`
+- Every codeplug's own live channel/map preview runs on a background `QThread`
   (`CodeplugChannelsWorker`, subclassing `_LowPriorityThread` - see AGENTS.md) so the UI
-  never blocks on a live BrandMeister/RepeaterBook/geocoding fetch. It only ever starts from
-  an explicit trigger - a "🛰️ Kanäle berechnen" click, a codeplug tab's own first open
-  (`trigger_auto_build()`), or `CodeplugViewerDialog` opening after a real generation run -
-  never automatically in response to a later config edit; an earlier design polled a
+  never blocks on a live BrandMeister/RepeaterBook/geocoding fetch. It starts only from an
+  explicit user request - the "🛰️ Kanäle berechnen" button or a dependent picker that needs
+  its real repeater callsigns - never merely because the application or a codeplug tab opens;
+  an earlier design polled a
   snapshot comparison every 2&nbsp;s and auto-restarted the fetch on any detected change,
   which made routine editing trigger a live BrandMeister/RepeaterBook/geocoding fetch (the
   same cost as a real generation run) on every relevant keystroke.
+- The Codeplugs tab bar has a context menu for cloning or deleting an entry. A clone is
+  inserted directly after its source, copies its complete current in-memory settings, and
+  receives the first free `device_id` of the form `<old-id>-2`, `<old-id>-3`, ... so its
+  generated-output name cannot collide with the source.
 - A newly-superseded worker (the user changed something else while one was still running)
   is never hard-killed - it's left running and its result discarded if stale by the time it
   reports back (a generation counter, `self._generation`, tags which result is still
@@ -261,16 +269,19 @@ local override.
 - The map itself is a self-contained Leaflet.js HTML page (`_build_map_html()`) rendered in
   a `QWebEngineView` - no external Leaflet plugins, just plain markers/circles/polygons, since
   `QWebEngineView` doesn't reliably resolve `L.marker()`'s own default icon image.
-- A repeater marker's own FILL color follows its mode (`REPEATER_MODE_COLORS`, keyed by the
-  same mode strings `repeaters.py` uses - `"FM"`/`"DMR"`/`"C4FM"`/...) when
-  `CodeplugChannelsMapPanel._channels` carries mode information (a 4th tuple element,
-  `(name, lat, lon, mode)` - every OTHER `_build_map_html()` caller still passes plain
-  3-tuples, which just fall back to a flat default color); a marker whose own coordinates
+- After a channel build, the map's top-right corner lists the final generated country/prefix
+  zones (the `#` zones), derived from `Codeplug.zones` rather than configuration guesses.
+  It is absent when country-zone generation produced none.
+- A repeater marker's own FILL color follows its exact mode/network combination: plain mode
+  channels retain `REPEATER_MODE_COLORS`, while each networked combination gets a distinct
+  visible color. `CodeplugChannelsMapPanel._channels` carries this as `(name, lat, lon,
+  mode, network)`; every other `_build_map_html()` caller may still pass plain 3-tuples,
+  which fall back to a flat default color. A marker whose own coordinates
   match a currently-shown roaming zone's own member points gets a bold, distinctly-colored
   OUTLINE on top of that (`ROAMING_MEMBER_OUTLINE_COLOR`) - fill and outline are independent,
   so both facts stay visible on the same marker at once. A small fixed legend
   (`#cpgen-legend`, mirroring the existing `#cpgen-missing-geo` corner box) lists only the
-  modes actually present among the markers being drawn, plus the roaming-outline swatch when
+  mode/network combinations actually present among the markers being drawn, plus the roaming-outline swatch when
   any zone is roaming - omitted entirely when there's nothing to explain.
 - `CodeplugChannelsMapPanel`'s own "Kanäle anzeigen"/"Kanalnamen anzeigen" combos
   (`CHANNEL_FILTER_*`) gain two more tiers - `CHANNEL_FILTER_ROAMING_ZONES`/
@@ -285,10 +296,11 @@ local override.
   member points instead, reusing the very data already being drawn.
 - `CodeplugViewerDialog` (generated-codeplug CSV/log viewer) is non-modal (`.show()`, not
   `.exec()`) so the main window stays editable while it's open. Its own `CodeplugStatusBar`
-  (moved here from `MainWindow`) fills in as each codeplug's own "Karte" tab computes -
-  queued one at a time (`_pump_auto_build_queue()`, mirroring `CodeplugsEditor`'s own queue
-  and its GIL-contention reasoning) rather than started concurrently. This is the only place
-  capacity stats are shown at all now - see DECISIONS.md.
+  reads the `view-snapshot.json` written by the completed generation run, so opening the
+  viewer never rebuilds a codeplug just to show capacity figures. The Karte/Kanäle live
+  preview remains available only on explicit request; older output without a snapshot is
+  shown as having no saved statistics. This is the only place capacity stats are shown at all
+  now - see DECISIONS.md.
 
 ## Caching
 
