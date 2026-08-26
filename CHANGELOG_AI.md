@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+## v0.0.9 (2026-08-26)
+
 **Inherited codeplug settings are no longer shown as disabled duplicate forms.** Local
 override sections now reveal their fields only when enabled; the global tab remains the
 single place to inspect inherited settings. Enabling one for the first time still starts it
