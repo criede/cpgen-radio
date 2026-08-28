@@ -2353,3 +2353,23 @@ only actually uploads to the release when `github.ref` is a `v*` tag. Calling
 `action-gh-release` multiple times against the same release from parallel jobs is safe for
 adding files (each job's `files:` only add its own two assets) as long as the release itself
 already exists before they run, which is exactly what `create-release` guarantees.
+
+110. **Mouse-wheel scrolling over any `QTabWidget`'s tab bar no longer switches the
+selected tab, anywhere in `config_gui.py`.** Not a Qt default in general, but the
+`windows11` widget style (Windows' own native style, and this app's default since it never
+calls `QApplication.setStyle()`) turns on `QStyle.SH_TabBar_AllowWheelScrolling`, which
+changes the current tab on any wheel event landing on the tab bar - easy to trigger by
+accident scrolling a page's content close to a tab strip (worst on the codeplug viewer's
+vertical, `QTabWidget.West`-positioned file tabs, a narrow strip easy to overshoot into
+while scrolling a CSV/log view next to it). Fixed with a small `_TabBarWheelBlocker`
+(`QObject` event filter that swallows `QEvent.Wheel`, returning `True` before Qt's own
+`QTabBar.wheelEvent()` ever runs) installed via `_disable_tab_wheel_scroll()` on every
+`QTabWidget` construction site (`CodeplugWidget.section_tabs`, `CodeplugsEditor.tabs`,
+`CodeplugViewerWidget._codeplug_tabs` and its per-codeplug `file_tabs`,
+`MainWindow`'s own top-level `tabs`) - not a `QTabBar` subclass, since `QTabWidget`'s tab bar
+is a plain `QTabBar()` instance created internally, and swapping it via `setTabBar()` for a
+custom subclass is more invasive than filtering the one event type that needs to be killed.
+The filter is parented to the `QTabWidget` it's installed on (`QObject(tabs)`) rather than
+kept as a `self` attribute, since `installEventFilter()` doesn't take ownership on its own
+and Qt's own parent-child ownership is enough to keep the Python wrapper alive for as long as
+the tab widget itself is.

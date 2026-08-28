@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Scrolling the mouse wheel over any tab bar in the GUI no longer switches the selected
+tab.** Windows' "windows11" widget style turns on wheel-to-switch-tab by default
+(`QStyle.SH_TabBar_AllowWheelScrolling`), which made it too easy to change tabs by accident
+while scrolling nearby content close to a tab strip.
+
 ## v0.0.10 (2026-08-28)
 
 **The map's channel-filter now defaults to also showing OV channels when this codeplug has

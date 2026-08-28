@@ -5693,6 +5693,7 @@ class CodeplugWidget(QScrollArea):
             "Eigene Talkgroup-Liste (statt der globalen)", TalkgroupsEditor(), show_inherited_values=True,
         )
         self.section_tabs = QTabWidget()
+        _disable_tab_wheel_scroll(self.section_tabs)
         self.section_tabs.addTab(self.device_defaults_page, "Geräte-Standardwerte")
         self.section_tabs.addTab(self.zones_override, "Zonen")
         self.section_tabs.addTab(self.contacts_override, "Kontakte")
@@ -6005,6 +6006,7 @@ class CodeplugsEditor(QWidget):
         self.global_section_widgets: dict[str, QWidget] = {}
         self._expert_mode = True
         self.tabs = QTabWidget()
+        _disable_tab_wheel_scroll(self.tabs)
         self.tabs.setTabsClosable(True)
         self.tabs.tabCloseRequested.connect(self._on_tab_close_requested)
         self.tabs.tabBar().setContextMenuPolicy(Qt.CustomContextMenu)
@@ -7387,12 +7389,14 @@ class CodeplugViewerWidget(QWidget):
         self.codeplug_status_bar.clicked.connect(self._on_status_clicked)
 
         self._codeplug_tabs = QTabWidget()
+        _disable_tab_wheel_scroll(self._codeplug_tabs)
         self._current_vertical_tab_label = "Karte"
         self._codeplug_tabs.currentChanged.connect(self._restore_vertical_tab)
         status_names = []
         for codeplug_dir in codeplug_dirs:
             failed = _codeplug_generation_failed(codeplug_dir)
             file_tabs = QTabWidget()
+            _disable_tab_wheel_scroll(file_tabs)
             file_tabs.setTabPosition(QTabWidget.West)
             file_tabs.currentChanged.connect(
                 lambda index, tabs=file_tabs: self._remember_vertical_tab(tabs, index)
@@ -7954,6 +7958,21 @@ class CacheManagerDialog(QDialog):
         QMessageBox.warning(self, "Fehler beim Aktualisieren", message)
 
 
+class _TabBarWheelBlocker(QObject):
+    """Swallows wheel events aimed at a QTabBar - Qt's default QTabBar.wheelEvent() changes
+    the current tab, too easy to trigger by accident while scrolling nearby content close to
+    a tab strip. See _disable_tab_wheel_scroll()."""
+
+    def eventFilter(self, obj: QObject, event: QEvent) -> bool:
+        return event.type() == QEvent.Wheel
+
+
+def _disable_tab_wheel_scroll(tabs: QTabWidget) -> None:
+    """Installs a _TabBarWheelBlocker on tabs' own tab bar - parented to tabs, so its
+    lifetime is tied to it without needing a separate reference kept on self."""
+    tabs.tabBar().installEventFilter(_TabBarWheelBlocker(tabs))
+
+
 class _TabLabelStyle(QProxyStyle):
     """Renders specific QTabBar tab labels bold/italic by exact text match - plain
     QTabBar/QTabWidget has no per-tab font API at all (QSS only reaches :first/:last by
@@ -8507,6 +8526,7 @@ class MainWindow(QMainWindow):
         self.aprs_talkgroups_tab.aprs_talkgroups_editor.configure(self._all_known_callsigns)
 
         tabs = QTabWidget()
+        _disable_tab_wheel_scroll(tabs)
         tabs.addTab(self.general_tab, "Allgemein")
         tabs.addTab(self.device_defaults_tab, "Geräte-Standardwerte")
         tabs.addTab(self.manual_channels_tab, "Manuelle Kanäle")
