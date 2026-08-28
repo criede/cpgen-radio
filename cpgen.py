@@ -367,23 +367,42 @@ class _TeeStream:
         self.original.flush()
 
 
-def _write_failure_log(base_dir: Path, name: str, log_text: str) -> None:
+def _write_failure_log(base_dir: Path, name: str, log_text: str, snapshot: dict[str, Any] | None = None) -> None:
     """This codeplug failed to generate this run - keep its files directory (never
-    rmtree() the whole thing) but reduce it to just generate.log, deleting any stale
-    CSV/LST/etc. files an earlier successful run left behind there so nothing outdated looks
-    like a valid result. Also (re)writes this codeplug's own zip containing only that log
-    file, so config_gui.py's CodeplugViewerDialog always has a consistent zip/directory pair
-    to point at, whether this run succeeded or not - and can tell the two cases apart (a
-    files_dir with ONLY generate.log in it means this run failed, shown as a red tab there)."""
+    rmtree() the whole thing) but reduce it to just generate.log (plus, if available,
+    view-snapshot.json - see below), deleting any stale CSV/LST/etc. files an earlier
+    successful run left behind there so nothing outdated looks like a valid result. Also
+    (re)writes this codeplug's own zip to match, so config_gui.py's CodeplugViewerDialog
+    always has a consistent zip/directory pair to point at, whether this run succeeded or
+    not - and can tell the two cases apart (a files_dir with no CSVs means this run failed,
+    shown as a red tab there).
+
+    `snapshot` (default None): main()'s own already-built `_build_view_snapshot(codeplug,
+    model)`, when the failure happened AFTER build_codeplug() had already populated
+    codeplug.zones/.channels/.device_type (currently only true for a CodeplugLimitError -
+    device limits exceeded) - written alongside generate.log as view-snapshot.json so
+    config_gui.py's CodeplugStatusBar can still show real statistics for this codeplug
+    despite the run being refused, explicitly requested rather than leaving every failed
+    codeplug with no statistics at all regardless of how much of it was actually built. None
+    (the case for a failure earlier than that, e.g. generate_zones() itself raising
+    CodeplugError - there is no populated codeplug to compute statistics from at all yet)
+    leaves any STALE view-snapshot.json from an earlier successful run for this same
+    codeplug name deleted too, same as every other non-log file here - a stale snapshot from
+    a completely different past run would otherwise look like today's result."""
     files_dir = base_dir / name
     files_dir.mkdir(parents=True, exist_ok=True)
     for existing in files_dir.iterdir():
         if existing.is_file() and existing.name != LOG_FILENAME:
             existing.unlink()
     (files_dir / LOG_FILENAME).write_text(log_text, encoding="utf-8")
+    snapshot_text = json.dumps(snapshot, ensure_ascii=False, indent=2) if snapshot is not None else None
+    if snapshot_text is not None:
+        (files_dir / VIEW_SNAPSHOT_FILENAME).write_text(snapshot_text, encoding="utf-8")
     zip_path = base_dir / f"{name}.zip"
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zip_file:
         zip_file.writestr(LOG_FILENAME, log_text)
+        if snapshot_text is not None:
+            zip_file.writestr(VIEW_SNAPSHOT_FILENAME, snapshot_text)
 
 
 def _resolve_contacts(entries, radioid_client: "radioid.Radioid", label: str) -> list[tuple[str, int]]:
@@ -936,6 +955,13 @@ def main(
         files_dir = base_dir / codeplug.name
         output_path = base_dir / f"{codeplug.name}.zip"
         success = False
+        # Set only when a failure happens AFTER build_codeplug() has already populated
+        # codeplug.zones/.channels/.device_type (currently just the CodeplugLimitError
+        # branch below) - _build_view_snapshot() needs all three, so an earlier failure
+        # (e.g. generate_zones() itself raising CodeplugError, before any of that exists)
+        # simply has nothing to compute statistics from and leaves this None. See
+        # _write_failure_log()'s own docstring for what happens with either value.
+        failure_snapshot: dict[str, Any] | None = None
         try:
             builder_cls = BUILDERS.get(codeplug.manufacturer)
             if builder_cls is None:
@@ -1004,6 +1030,16 @@ def main(
                 print(f"[{label}] refusing to generate - device limits exceeded:", file=sys.stderr)
                 for violation in exc.violations:
                     print(f"  - {violation}", file=sys.stderr)
+                # codeplug.zones/.channels are already fully populated at this point (the
+                # capacity check itself needs them) - unlike an earlier failure (e.g.
+                # generate_zones() itself raising CodeplugError), there's real data to show
+                # statistics from, so it's worth capturing even though the actual CSV/zip
+                # output is refused. Explicitly requested: a failed generation should still
+                # show whatever statistics are available, not just the log.
+                try:
+                    failure_snapshot = _build_view_snapshot(codeplug, model)
+                except Exception:  # noqa: BLE001 - best-effort only, never masks the real failure
+                    failure_snapshot = None
                 exit_code = 1
                 continue
 
@@ -1035,7 +1071,7 @@ def main(
                 with zipfile.ZipFile(output_path, "a", zipfile.ZIP_DEFLATED) as zip_file:
                     zip_file.writestr(LOG_FILENAME, log_text)
             else:
-                _write_failure_log(base_dir, codeplug.name, log_text)
+                _write_failure_log(base_dir, codeplug.name, log_text, snapshot=failure_snapshot)
 
     return exit_code
 

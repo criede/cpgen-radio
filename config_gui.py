@@ -29,12 +29,14 @@ import copy
 import csv
 import functools
 import html
+import io
 import json
 import os
 import platform
 import shutil
 import sys
 import time
+import traceback
 from pathlib import Path
 from typing import Any
 
@@ -424,15 +426,21 @@ def _build_map_html(
     codeplug at all.
 
     `repeater_markers` entries may be a plain (label, lat, lon) 3-tuple (every caller besides
-    CodeplugChannelsMapPanel) or a (label, lat, lon, mode, network) 5-tuple. The latter
-    colors its FILL by the exact mode/network combination; a marker whose own (lat, lon) is one of `zones`' own roaming-zone member
-    coordinates (an "is_roaming" entry's "points" - see
-    config_gui._roaming_zones_to_map_payload()) gets a bold ROAMING_MEMBER_OUTLINE_COLOR
+    CodeplugChannelsMapPanel), a (label, lat, lon, mode, network) 5-tuple, or (only
+    CodeplugChannelsMapPanel, via CodeplugChannelsWorker.run()'s own `result`) a
+    (label, lat, lon, mode, network, callsign, freq_display) 7-tuple. The mode/network form
+    colors its FILL by the exact mode/network combination; a marker whose own (lat, lon) is
+    one of `zones`' own roaming-zone member coordinates (an "is_roaming" entry's "points" -
+    see config_gui._roaming_zones_to_map_payload()) gets a bold ROAMING_MEMBER_OUTLINE_COLOR
     ring regardless of mode, so both pieces of information stay visible on the same marker
     at once. A small fixed-position legend (mode/network colors actually present among
     `repeater_markers`, plus the roaming-outline swatch if any zone is roaming) is drawn
     automatically whenever there's anything to explain - omitted (like the missing-geo box)
-    when there isn't."""
+    when there isn't. Every marker also gets a hover tooltip (Leaflet bindTooltip(), shown on
+    mouseover) with whatever of callsign/freq_display/mode/network it actually has -
+    explicitly requested: "bei mouseover ein Relay in der Karte Rufzeichen, Frequenz, Mode
+    und Netzwerk anzeigen in einem Popup" - falling back to the bare label (`entry[0]`) when
+    no callsign was given, so even a plain 3-tuple caller still gets a minimal tooltip."""
     provider = TILE_PROVIDERS.get(provider_name, TILE_PROVIDERS["OpenStreetMap"])
     repeater_markers = repeater_markers or []
     missing_geo_names = missing_geo_names or []
@@ -668,6 +676,7 @@ def _build_map_html(
       [
         entry[0], entry[1], entry[2], entry[3] if len(entry) > 3 else None,
         entry[4] if len(entry) > 4 else None, tuple(entry[1:3]) in roaming_coords,
+        entry[5] if len(entry) > 5 else None, entry[6] if len(entry) > 6 else None,
       ]
       for entry in repeater_markers
   ])};
@@ -689,6 +698,18 @@ def _build_map_html(
       weight: isRoamingMember ? 3 : 1,
       fillColor: fillColor, fillOpacity: 1
     }}).addTo(map);
+    // Mouseover info popup (Rufzeichen/Frequenz/Mode/Netzwerk) - explicitly requested.
+    // r[6]/r[7] (callsign/frequency display) are only present for CodeplugChannelsMapPanel's
+    // own 7-element marker tuples (see CodeplugChannelsWorker.run()'s own `result` list) -
+    // every other caller's plain 3-tuple still gets a tooltip here, just a shorter one with
+    // only whatever it actually has (mode/network, or nothing beyond the bare name).
+    var callsign = r[6], freqDisplay = r[7];
+    var tooltipLines = [];
+    if (callsign) {{ tooltipLines.push('<b>' + callsign + '</b>'); }}
+    else {{ tooltipLines.push('<b>' + r[0] + '</b>'); }}
+    if (freqDisplay) {{ tooltipLines.push(freqDisplay); }}
+    if (mode) {{ tooltipLines.push(network ? (mode + ' / ' + network) : mode); }}
+    marker.bindTooltip(tooltipLines.join('<br>'));
     // labeledNames === null means "no per-marker restriction, follow show_repeater_labels
     // for everyone" (every caller besides CodeplugChannelsMapPanel) - otherwise only a
     // marker whose own name is in that set is offered up for labeling at all.
@@ -4423,9 +4444,8 @@ def _resolve_codeplug_for_map(full_config: dict[str, Any], match: int | str):
 def _geo_zones_to_map_payload(geo_zones: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Convert an already-resolved "geo_zones" list (place names turned into [lat, lon]
     pairs, e.g. by cpgen._resolve_geo_zones()) into the zone-payload shape _build_map_html()
-    expects - shared by CodeplugChannelsWorker (which gets its geo_zones resolved as a side
-    effect of the full channel build) and GeoZoneShapesWorker (which resolves only this,
-    nothing else, for a fast just-the-outline preview). "color_key" defaults to this entry's
+    expects - CodeplugChannelsWorker gets its geo_zones resolved as a side effect of the
+    full channel build. "color_key" defaults to this entry's
     own name - CodeplugChannelsWorker's own _apply_geo_zone_adjustments_to_payload() gives
     each piece of an auto-split geo-zone its own distinct one instead (see
     codeplug.GeoZoneAdjustment.sub_zones), so a split zone's pieces stay visually
@@ -4504,39 +4524,6 @@ def _roaming_zones_to_map_payload(roaming_zone_points: dict[str, list[tuple[floa
             "is_roaming": True,
         })
     return payloads
-
-
-class GeoZoneShapesWorker(_LowPriorityThread):
-    """Resolves just a codeplug's own effective geo-zones' place-name points to real
-    coordinates (cpgen._resolve_geo_zones() - cached geocoding, same client/cache as
-    everywhere else in this file) on a background thread, without fetching any country's
-    repeaters or calling generate_zones() (see CodeplugChannelsWorker for that - much
-    slower, and only ever started on explicit request). Lets CodeplugChannelsMapPanel zoom
-    to the geo-zones' own outline as soon as it's shown, before any channel has been
-    computed - a geocode lookup is only a live HTTP call the first time a given place name
-    is seen, but even a cache hit is still worth keeping off the GUI thread here."""
-
-    finished_build = Signal(list)  # geo-zone shapes, see _geo_zones_to_map_payload()
-    failed = Signal(str)
-
-    def __init__(self, cpgen_config, codeplug, label: str, parent=None):
-        super().__init__(parent)
-        self.cpgen_config = cpgen_config
-        self.codeplug = codeplug
-        self.label = label
-
-    def run(self) -> None:
-        try:
-            import cpgen as cpgen_module
-            import geoapi_world
-
-            geoapi_world_client = geoapi_world.GeoApiWorld(self.cpgen_config.geoapi_world_config())
-            resolved = cpgen_module._resolve_geo_zones(
-                self.codeplug.zone_filters.get("geo_zones") or [], geoapi_world_client, self.label
-            )
-            self.finished_build.emit(_geo_zones_to_map_payload(resolved))
-        except Exception as exc:  # noqa: BLE001 - surfaced to the user, not swallowed
-            self.failed.emit(str(exc))
 
 
 def _codeplug_stats(codeplug, model) -> dict[str, Any]:
@@ -4637,10 +4624,25 @@ class CodeplugChannelsWorker(_LowPriorityThread):
         self.label = label
 
     def run(self) -> None:
+        import cpgen as cpgen_module
+
+        # Captures every print()/warnings.warn() during this run (e.g. codeplug.py's own
+        # "[label] zone generation failed: ..." from a raised CodeplugError, previously only
+        # ever reaching whatever terminal happened to be running this GUI, invisible in a
+        # packaged build with no console at all) into log_buffer, still also forwarding to
+        # the real stdout/stderr for a CLI-launched GUI - same _TeeStream cpgen.py's own
+        # main() already uses per-codeplug, reused here rather than duplicated. Wraps the
+        # WHOLE method (not just build_codeplug_channels()) so a later, unrelated failure -
+        # the bare `except Exception` below - has this same context available too. Explicitly
+        # requested: show the actual log, scrollable and copyable, instead of a bare message
+        # pointing at a console the user may not even have (see _on_failed()).
+        log_buffer = io.StringIO()
+        original_stdout, original_stderr = sys.stdout, sys.stderr
+        sys.stdout = cpgen_module._TeeStream(original_stdout, log_buffer)
+        sys.stderr = cpgen_module._TeeStream(original_stderr, log_buffer)
         try:
             import brandmeister
             import codeplug as codeplug_module
-            import cpgen as cpgen_module
             import geoapi_world
             import radioid
 
@@ -4655,12 +4657,14 @@ class CodeplugChannelsWorker(_LowPriorityThread):
                 collect_all_repeaters=all_repeaters,
             )
             if total_repeaters is None:
-                self.failed.emit(f"[{self.label}] Kanal-Generierung fehlgeschlagen (siehe Konsole/Terminal-Log).")
+                log_text = log_buffer.getvalue().strip()
+                self.failed.emit(log_text or f"[{self.label}] Kanal-Generierung fehlgeschlagen.")
                 return
             result = [
                 (
                     channel.name, channel.repeater.latitude, channel.repeater.longitude,
-                    channel.mode, channel.network,
+                    channel.mode, channel.network, channel.repeater.callsign,
+                    f"{channel.repeater.rx_frequency:.5f} / {channel.repeater.tx_frequency:.5f} MHz",
                 )
                 for channel in self.codeplug.channels
                 if channel.repeater.latitude is not None and channel.repeater.longitude is not None
@@ -4782,8 +4786,14 @@ class CodeplugChannelsWorker(_LowPriorityThread):
                 result, zones, geo_zone_channel_names, missing_geo_names, stats, geo_zone_counts, unused_repeaters,
                 alphabetical_zone_names, self.codeplug.geo_zone_channels,
             )
-        except Exception as exc:  # noqa: BLE001 - surfaced to the user, not swallowed
-            self.failed.emit(str(exc))
+        except Exception:  # noqa: BLE001 - surfaced to the user, not swallowed
+            # Full traceback, not just str(exc) - an unexpected exception here (as opposed
+            # to the "expected", already-logged CodeplugError case above) usually needs the
+            # traceback to actually diagnose, and log_buffer may not have anything useful in
+            # it at all if the failure happened before any print()/warn() call.
+            self.failed.emit(f"{log_buffer.getvalue()}\n{traceback.format_exc()}".strip())
+        finally:
+            sys.stdout, sys.stderr = original_stdout, original_stderr
 
 
 def _zone_kind(zone: dict[str, Any]) -> str:
@@ -4808,6 +4818,33 @@ def _zone_kind(zone: dict[str, Any]) -> str:
     return "geo"
 
 
+class _ErrorLogDialog(QDialog):
+    """Scrollable, copyable plain-text view of a failure's own captured log/traceback -
+    explicitly requested instead of a plain QMessageBox, whose text field is far harder to
+    select/scroll in full for anything longer than a couple of lines (e.g. a full
+    traceback, or several warnings.warn() lines preceding the actual error) - see
+    CodeplugChannelsMapPanel._on_failed()."""
+
+    def __init__(self, title: str, text: str, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(title)
+        self.resize(700, 450)
+        text_edit = QPlainTextEdit()
+        text_edit.setReadOnly(True)
+        text_edit.setLineWrapMode(QPlainTextEdit.NoWrap)
+        text_edit.setPlainText(text)
+        text_edit.setFont(QFont("Consolas", text_edit.font().pointSize()))
+        close_btn = QPushButton("Schließen")
+        close_btn.clicked.connect(self.accept)
+        close_btn.setDefault(True)
+        button_row = QHBoxLayout()
+        button_row.addStretch(1)
+        button_row.addWidget(close_btn)
+        layout = QVBoxLayout(self)
+        layout.addWidget(text_edit)
+        layout.addLayout(button_row)
+
+
 class CodeplugChannelsMapPanel(QWidget):
     """Map of exactly which channels one "codeplugs:" entry would actually generate, plus
     its effective geo-zones' shapes - reuses cpgen.build_codeplug_channels() (the same
@@ -4822,12 +4859,11 @@ class CodeplugChannelsMapPanel(QWidget):
     inside the override's OverridableSection and is disabled along with the rest of it when
     the override is off). Configured after construction (via configure()) rather than in
     __init__, since the codeplug editor's own instance needs its own tab index - not known
-    until CodeplugsEditor actually adds the tab. As soon as this panel is actually shown
-    (showEvent(), not merely constructed - most codeplug tabs are never the active one),
-    it resolves just the geo-zones' own shapes (GeoZoneShapesWorker - fast, no repeater
-    fetch) and zooms to them, before any channel has been computed; both filters start
-    empty (nothing checked, nothing drawn) until the (slower, explicit) "Kanäle berechnen"
-    build runs."""
+    until CodeplugsEditor actually adds the tab. Starts genuinely empty - no zone list
+    entries, no shapes drawn, both channel-filter tiers unchecked - until "Kanäle berechnen"
+    has actually run at least once for this codeplug (see _channels_ever_built); its own
+    button is bold until then, explicitly requested so a never-computed map doesn't look
+    like a complete (if empty) result, and to draw the eye to the one action needed."""
 
     # Shared vocabulary for both "Kanäle anzeigen" (which markers are drawn at all) and
     # "Kanalnamen anzeigen" (which of the drawn ones also get a text label) -
@@ -4858,10 +4894,19 @@ class CodeplugChannelsMapPanel(QWidget):
         self._config_provider = None
         self._match_provider = None
         self._stats_callback = None
-        self._channels: list[tuple[str, float, float, str, str | None]] = []
+        self._channels: list[tuple[str, float, float, str, str | None, str, str]] = []
         self._geo_zone_channel_names: set[str] = set()
         self._missing_geo_names: list[str] = []
         self._zones: list[dict[str, Any]] = []
+        # True once a real "Kanäle berechnen" build has actually completed for this
+        # codeplug at least once (_on_built()/seed() set it) - explicitly requested: a map
+        # that has never computed real channels starts with a visibly empty zone list and a
+        # bold "Kanäle berechnen" button (see build_btn below) instead of any pre-populated
+        # preview that could look like a complete result. An earlier revision auto-populated
+        # the zone list from a fast, geo-zone-only-shapes preview as soon as this panel was
+        # first shown (GeoZoneShapesWorker, since removed) - superseded by this explicit
+        # request for a genuinely blank first-time state.
+        self._channels_ever_built = False
         # The exact GeneratedChannel objects (full Repeater detail - frequency, city,
         # country, color code, coordinates, ...) from the codeplug the most recent build
         # actually produced - see full_channels()/built. Unlike self._channels (already
@@ -4882,9 +4927,7 @@ class CodeplugChannelsMapPanel(QWidget):
         # "any geo-zone at all" - see _channels_for_tiers().
         self._geo_zone_channel_map: dict[str, list[str]] = {}
         self._worker: CodeplugChannelsWorker | None = None
-        self._shapes_worker: GeoZoneShapesWorker | None = None
         self._window: QDialog | None = None
-        self._shapes_resolved_once = False
         # The modal "please wait" dialog for whichever CodeplugChannelsWorker is currently
         # running - see _start_worker()'s own docstring. None whenever no build is in flight.
         self._progress_dialog: QProgressDialog | None = None
@@ -4906,6 +4949,11 @@ class CodeplugChannelsMapPanel(QWidget):
             "Netzwerke, Geräte-Kapazitätsgrenzen, wirksame Geo-Zonen) tatsächlich generiert "
             "würden - danach über die Auswahl rechts daneben anzeigbar."
         )
+        # Bold until the first successful build (_on_built()/seed() revert it) - draws the
+        # eye to the one action needed on a map that has never actually computed anything
+        # yet, explicitly requested alongside starting with a genuinely empty zone list (see
+        # _channels_ever_built).
+        self._set_build_btn_bold(True)
         self.build_btn.clicked.connect(self._build)
         top.addWidget(self.build_btn)
         top.addWidget(QLabel("Kanäle anzeigen:"))
@@ -4998,32 +5046,10 @@ class CodeplugChannelsMapPanel(QWidget):
         self._match_provider = match_provider
         self._stats_callback = stats_callback
 
-    def showEvent(self, event) -> None:
-        super().showEvent(event)
-        if not self._shapes_resolved_once:
-            self._shapes_resolved_once = True
-            self._resolve_shapes_only()
-
-    def _resolve_shapes_only(self) -> None:
-        if self.map_view is None or self._config_provider is None or self._match_provider is None:
-            return
-        try:
-            cpgen_config, _model, codeplug, _label = _resolve_codeplug_for_map(
-                self._config_provider(), self._match_provider()
-            )
-        except ValueError:
-            return  # not resolvable yet (e.g. a brand-new, still-empty codeplug tab) - fine, stay on the fallback view
-        label = f"{codeplug.callsign or '?'}-{codeplug.device_id or '?'}"
-        self._shapes_worker = GeoZoneShapesWorker(cpgen_config, codeplug, label, self)
-        self._shapes_worker.finished_build.connect(self._on_shapes_built)
-        self._shapes_worker.start()
-
-    def _on_shapes_built(self, zones: list) -> None:
-        if not self._zones:  # a full _build() may already have produced richer data by now - don't clobber it
-            self._zones = zones
-            self._refresh_zone_select_list()
-            self._update_filter_availability()
-            self._render_map()
+    def _set_build_btn_bold(self, bold: bool) -> None:
+        font = self.build_btn.font()
+        font.setBold(bold)
+        self.build_btn.setFont(font)
 
     def _build(self) -> None:
         if self._config_provider is None or self._match_provider is None:
@@ -5108,15 +5134,24 @@ class CodeplugChannelsMapPanel(QWidget):
         self._unused_repeaters = unused_repeaters
         self._alphabetical_zone_names = alphabetical_zone_names
         self._geo_zone_channel_map = geo_zone_channel_map
+        self._channels_ever_built = True
         self._refresh_zone_select_list()
         self._update_filter_availability()
         self.build_btn.setEnabled(True)
         self.build_btn.setText(f"🛰️ Kanäle berechnen ({len(channels)} gefunden)")
+        self._set_build_btn_bold(False)
         if not self.channel_filter_button.selected():
             # set_selected() is silent (no `changed` signal) by design - seeding a selection
             # programmatically should never look like a user's own click - so this render
             # has to be triggered explicitly here instead of relying on that signal.
-            self.channel_filter_button.set_selected({self.FILTER_GEO_ZONE})
+            # FILTER_OV only added when genuinely available (same "has_ov" check
+            # _update_filter_availability() itself uses, called just above) - set_selected()
+            # doesn't consult the enabled/disabled state at all, so blindly including it
+            # regardless would leave it checked while also greyed out.
+            default_selection = {self.FILTER_GEO_ZONE}
+            if any(zone.get("is_ov_voronoi") or zone.get("is_ov_distrikt") for zone in self._zones):
+                default_selection.add(self.FILTER_OV)
+            self.channel_filter_button.set_selected(default_selection)
         self._render_map()
         self._full_channels = list(self._worker.codeplug.channels) if self._worker is not None else []
         if self._stats_callback is not None:
@@ -5140,7 +5175,7 @@ class CodeplugChannelsMapPanel(QWidget):
     def _on_failed(self, message: str) -> None:
         self.build_btn.setEnabled(True)
         self.build_btn.setText("🛰️ Kanäle berechnen")
-        QMessageBox.warning(self, "Fehler bei der Kanal-Berechnung", message)
+        _ErrorLogDialog("Fehler bei der Kanal-Berechnung", message, self).exec()
         self.failed.emit(message)
 
     def _zone_coords_for(self, flag: str) -> set[tuple[float, float]]:
@@ -5175,7 +5210,7 @@ class CodeplugChannelsMapPanel(QWidget):
         unchanged while still making Distrikt-zone channels visible/filterable."""
         return self._zone_coords_for("is_ov_voronoi") | self._zone_coords_for("is_ov_distrikt")
 
-    def _channels_for_tiers(self, tiers: set[str]) -> list[tuple[str, float, float, str, str | None]]:
+    def _channels_for_tiers(self, tiers: set[str]) -> list[tuple[str, float, float, str, str | None, str, str]]:
         """Every codeplug channel belonging to ANY of `tiers` (see the FILTER_* class
         docstring) - a plain union, since these are independent checkboxes, not a single
         choice - shared by _visible_channels() (channel_filter_button) and _render_map()
@@ -5213,7 +5248,7 @@ class CodeplugChannelsMapPanel(QWidget):
             if channel[0] in allowed_names or (channel[1], channel[2]) in allowed_coords
         ]
 
-    def _visible_channels(self) -> list[tuple[str, float, float, str, str | None]]:
+    def _visible_channels(self) -> list[tuple[str, float, float, str, str | None, str, str]]:
         return self._channels_for_tiers(self.channel_filter_button.selected())
 
     def _selected_zone_keys(self) -> set[tuple[str, str]]:
@@ -5240,8 +5275,8 @@ class CodeplugChannelsMapPanel(QWidget):
 
     def _refresh_zone_select_list(self) -> None:
         """Repopulates self.zone_select_list from self._zones' own names - called whenever
-        the zone SET itself might have changed (a fresh build or shapes-only fetch, see
-        _on_built()/_on_shapes_built()). Preserves each still-present zone's own checked
+        the zone SET itself might have changed (a fresh build, see _on_built()/seed()).
+        Preserves each still-present zone's own checked
         state rather than resetting the user's selection on every rebuild - including the
         frequent background ones a 2s staleness poll can trigger with nothing the user
         actually cares about having changed. A newly-appeared zone defaults to checked for
@@ -5307,7 +5342,7 @@ class CodeplugChannelsMapPanel(QWidget):
         """Enables/disables the FILTER_ROAMING_ZONE/FILTER_OV checkboxes on both
         channel_filter_button and show_labels_button, depending on whether the current
         self._zones actually has a shape of that kind at all (an "is_roaming"/
-        "is_ov_voronoi" entry) - called from _on_built()/_on_shapes_built()/seed() whenever
+        "is_ov_voronoi" entry) - called from _on_built()/seed() whenever
         the zone set might have changed. Greyed out (via MultiSelectFilterButton.
         set_option_enabled(), which also force-unchecks it) rather than removed from the
         list entirely - unlike the old plain-combo-box behavior, this keeps the
@@ -5401,13 +5436,16 @@ class CodeplugChannelsMapPanel(QWidget):
         self._unused_repeaters = unused_repeaters or []
         self._alphabetical_zone_names = alphabetical_zone_names or []
         self._geo_zone_channel_map = geo_zone_channel_map or {}
+        # Real, already-computed data - not the "never built" empty-zone-list state
+        # __init__ leaves this panel in until "Kanäle berechnen" actually runs once.
+        self._channels_ever_built = True
         self._refresh_zone_select_list()
         self._update_filter_availability()
-        self._shapes_resolved_once = True  # seeded already - showEvent()'s own fetch would be redundant
         self.channel_filter_button.set_selected(channel_filter)
         if label_filter is not None:
             self.show_labels_button.set_selected(label_filter)
         self.build_btn.setText(f"🛰️ Kanäle berechnen ({len(channels)} gefunden)")
+        self._set_build_btn_bold(False)
         self._render_map()
 
     def _open_in_window(self) -> None:
@@ -7369,10 +7407,17 @@ class CodeplugViewerWidget(QWidget):
                 )
                 map_data = snapshot.get("map") if isinstance(snapshot, dict) else None
                 if isinstance(map_data, dict):
+                    saved_zones = list(map_data.get("zones") or [])
+                    # FILTER_OV by default when this saved snapshot actually has an OV/
+                    # Distrikt shape, same "show OV channels by default" as a live build's
+                    # own _on_built() - explicitly requested.
+                    default_selection = {map_panel.FILTER_GEO_ZONE}
+                    if any(zone.get("is_ov_voronoi") or zone.get("is_ov_distrikt") for zone in saved_zones):
+                        default_selection.add(map_panel.FILTER_OV)
                     map_panel.seed(
                         [tuple(channel) for channel in map_data.get("channels") or []],
                         set(map_data.get("geo_zone_channel_names") or []),
-                        list(map_data.get("zones") or []), {map_panel.FILTER_GEO_ZONE},
+                        saved_zones, default_selection,
                         list(map_data.get("missing_geo_names") or []),
                         alphabetical_zone_names=list(map_data.get("alphabetical_zone_names") or []),
                         geo_zone_channel_map=dict(map_data.get("geo_zone_channel_map") or {}),
@@ -7380,6 +7425,14 @@ class CodeplugViewerWidget(QWidget):
                 file_tabs.addTab(map_panel, "Karte")
                 for csv_path in _sorted_csv_files(codeplug_dir):
                     file_tabs.addTab(_load_csv_into_table(csv_path), csv_path.name)
+            # Statistics are a separate concern from the file tabs above - a FAILED codeplug
+            # still shows only its "Log" tab there (nothing else survived), but a snapshot
+            # can still exist for it (cpgen.py's own _write_failure_log() writes one when
+            # the failure happened late enough that codeplug.zones/.channels were already
+            # populated - e.g. a device-limits refusal, not an earlier generate_zones() one)
+            # - explicitly requested, so the statistics bar isn't blank just because the run
+            # was refused.
+            if snapshot is not None:
                 status_names.append(codeplug_dir.name)
                 stats = snapshot.get("stats") if isinstance(snapshot, dict) else None
                 if stats is not None:

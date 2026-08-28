@@ -2620,10 +2620,10 @@ def _zones_from_groups(
         if not allow_split:
             raise CodeplugError(
                 f"{base_name!r} has {len(member_channels)} channels, exceeding {model.name}'s "
-                f"limit of {model.max_channels_per_zone} per zone. Distrikt zones are never split into "
-                f"sub-zones - narrow this Distrikt's own membership (fewer countries configured "
-                f"alongside Germany, or a smaller channel filter) or choose a device with a higher "
-                f"per-zone capacity."
+                f"limit of {model.max_channels_per_zone} per zone, even split by mode and network "
+                f"(see _split_oversized_distrikt_group()) - narrow this Distrikt's own membership "
+                f"(fewer countries configured alongside Germany, or a smaller channel filter) or "
+                f"choose a device with a higher per-zone capacity."
             )
         chunks = _pack_channels_into_chunks(member_channels, model, base_name)
         for chunk in chunks:
@@ -2896,6 +2896,57 @@ def _merge_distrikt_cells(cells: list[list[tuple[float, float]]]) -> list[list[t
     return result or cells
 
 
+def _split_oversized_distrikt_group(
+    distrikt: str, member_channels: list[GeneratedChannel], model
+) -> list[tuple[str, list[GeneratedChannel]]]:
+    """`member_channels` already exceeds `model.max_channels_per_zone`. Tries, in order: (1)
+    split by `mode` alone (FM/DMR/C4FM/...) - if every resulting per-mode group then fits,
+    use that; (2) otherwise further split by (mode, network) instead - if every resulting
+    group fits THAT way, use that. Explicitly requested: "wenn die Distrikt-Zone zu gross
+    wird für ein Gerät, dann zuerst versuchen, nach Mode... aufzuteilen. Wenn das noch nicht
+    hilft, nach paar Mode/Network aufzuteilen. Meldung im Log in dem Fall" - reported after a
+    real OpenGD77/RT3S generation failed outright (max_channels_per_zone=80, much smaller
+    than AnyTone's 250) the moment any Distrikt (routinely 100+ real members - see #98's own
+    real-data numbers) was selected, since #101's own "never split, just error" was too
+    blunt for a device this small.
+
+    Returns [(suffix, sub_channels), ...] - `suffix` is "FM"/"DMR"/... for a mode-only
+    split, or "DMR BRANDMEISTER"/... for a mode+network split, appended to this Distrikt's
+    own zone name (see _build_ov_distrikt_zones()). A single, unchanged
+    `[("", member_channels)]` means EITHER split still left at least one oversized group -
+    the caller then leaves this Distrikt's one single, still-oversized group for
+    _zones_from_groups()'s own `allow_split=False` gate to raise CodeplugError over, exactly
+    as it always has. A channel with no network is grouped under "Unknown" for step (2),
+    same convention _group_by_country()/_group_for_split() already use elsewhere."""
+    by_mode: dict[str, list[GeneratedChannel]] = {}
+    for channel in member_channels:
+        by_mode.setdefault(channel.mode, []).append(channel)
+    if len(by_mode) > 1 and all(len(chans) <= model.max_channels_per_zone for chans in by_mode.values()):
+        warnings.warn(
+            f"Distrikt zone {distrikt!r} has {len(member_channels)} channels, exceeding "
+            f"{model.name}'s limit of {model.max_channels_per_zone} per zone - split by mode "
+            f"({', '.join(sorted(by_mode))}) instead of one combined zone."
+        )
+        return [(mode, chans) for mode, chans in sorted(by_mode.items())]
+
+    by_mode_network: dict[tuple[str, str], list[GeneratedChannel]] = {}
+    for channel in member_channels:
+        by_mode_network.setdefault((channel.mode, channel.network or "Unknown"), []).append(channel)
+    if len(by_mode_network) > 1 and all(
+        len(chans) <= model.max_channels_per_zone for chans in by_mode_network.values()
+    ):
+        warnings.warn(
+            f"Distrikt zone {distrikt!r} has {len(member_channels)} channels, exceeding "
+            f"{model.name}'s limit of {model.max_channels_per_zone} per zone, even split by "
+            f"mode alone - further split by mode and network "
+            f"({', '.join(f'{mode}/{network}' for mode, network in sorted(by_mode_network))}) "
+            f"instead."
+        )
+        return [(f"{mode} {network}", chans) for (mode, network), chans in sorted(by_mode_network.items())]
+
+    return [("", member_channels)]
+
+
 def _build_ov_distrikt_zones(
     groups: dict[str, list[GeneratedChannel]], cell_by_dok: dict[str, list[tuple[float, float]] | None],
     dok_to_distrikt: dict[str, str], site_by_dok: dict[str, tuple[float, float]],
@@ -2945,13 +2996,15 @@ def _build_ov_distrikt_zones(
     channel would be in a geo-zone) and splitting by country if needed. Per-OV zones
     (`_build_ov_voronoi_zones()`) do NOT get this - only Distrikt zones, as requested.
 
-    Passes `allow_split=False` to `_zones_from_groups()` - explicitly requested: "distrikt-
-    zonen nie in unterzonen aufteilen. Fehlermeldung, wenn die Anzahl Kanäle in einer Zone
-    die Kapazität des spezifischen Geräts überschreitet und Codeplug nicht generieren." A
-    Distrikt with more real member channels than `model.max_channels_per_zone` allows raises
-    CodeplugError instead of being silently fragmented into several "-DISTRIKT-X A-C"/
-    "-DISTRIKT-X D-F" zones the way an oversized per-OV group (or an oversized callsign-
-    prefix group within a country zone) already tolerates.
+    An oversized Distrikt (more real member channels than `model.max_channels_per_zone`
+    allows) is first offered to `_split_oversized_distrikt_group()` - split by mode, or by
+    mode+network if mode alone isn't enough - rather than going straight to
+    `_zones_from_groups()`'s own `allow_split=False` gate (still passed here, and still what
+    actually raises CodeplugError if EVEN a mode+network split leaves a group too big). Every
+    resulting piece of one Distrikt still shares that Distrikt's own single merged cell/label
+    anchor (see below) - splitting is only ever about device channel capacity, never
+    geography, same principle every other oversized-group split in this module already
+    follows.
     No-op (returns ([], {}, {})) if `selected_distrikte` is empty."""
     if not selected_distrikte:
         return [], {}, {}
@@ -2980,9 +3033,36 @@ def _build_ov_distrikt_zones(
             if cell:
                 distrikt_cells[distrikt].append(cell)
         distrikt_cells[distrikt] = _merge_distrikt_cells(distrikt_cells[distrikt])
+
+    # Expand any oversized Distrikt into synthetic "<distrikt>\x00<suffix>" sub-keys BEFORE
+    # _zones_from_groups() ever sees it, one per _split_oversized_distrikt_group() piece -
+    # each sub-key shares its own Distrikt's already-computed cell/label anchor, and gets
+    # its own name via key_to_name below. A Distrikt with no oversized problem at all gets
+    # exactly one, unsuffixed sub-key ("" suffix), i.e. behaves exactly as before this split
+    # logic existed. The synthetic key is never seen outside this function.
+    expanded_groups: dict[str, list[GeneratedChannel]] = {}
+    expanded_cells: dict[str, list[list[tuple[float, float]]]] = {}
+    expanded_label_anchors: dict[str, tuple[float, float]] = {}
+    expanded_keys: set[str] = set()
+    key_to_name: dict[str, str] = {}
+    for distrikt in selected_distrikte:
+        member_channels = distrikt_groups.get(distrikt, [])
+        pieces = [("", member_channels)]
+        if len(member_channels) > model.max_channels_per_zone:
+            pieces = _split_oversized_distrikt_group(distrikt, member_channels, model)
+        for suffix, chans in pieces:
+            key = f"{distrikt}\x00{suffix}" if suffix else distrikt
+            expanded_groups[key] = chans
+            expanded_cells[key] = distrikt_cells.get(distrikt, [])
+            anchor = distrikt_label_anchors.get(distrikt)
+            if anchor:
+                expanded_label_anchors[key] = anchor
+            expanded_keys.add(key)
+            key_to_name[key] = OV_ZONE_NAME_MARKER + f"DISTRIKT-{distrikt}" + (f" {suffix}" if suffix else "")
+
     return _zones_from_groups(
-        distrikt_groups, distrikt_cells, distrikt_label_anchors, selected_distrikte,
-        lambda distrikt: OV_ZONE_NAME_MARKER + f"DISTRIKT-{distrikt}",
+        expanded_groups, expanded_cells, expanded_label_anchors, expanded_keys,
+        lambda key: key_to_name[key],
         model,
         roaming_zone=True,
         allow_split=False,

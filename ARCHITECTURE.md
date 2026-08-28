@@ -547,7 +547,15 @@ own any more (its one field, `include_gps_columns`, was removed - see below) - o
   (`_channels_for_tiers()` unions whichever are checked). `FILTER_ROAMING_ZONE`/`FILTER_OV`
   are greyed out (via `set_option_enabled()`, which also force-unchecks them) whenever the
   current build has no shape of that kind at all, rather than removed from the list -
-  `_update_filter_availability()`, called from `_on_built()`/`_on_shapes_built()`/`seed()`.
+  `_update_filter_availability()`, called from `_on_built()`/`seed()`. `FILTER_OV` is also
+  included in the default selection (alongside `FILTER_GEO_ZONE`) whenever it's available -
+  explicitly requested; `FILTER_GEO_ZONE` alone remains the default otherwise. The panel
+  itself starts with an entirely empty zone list and no shapes drawn (its "Kanäle
+  berechnen" button shown bold) until a build/`seed()` has actually happened once for this
+  codeplug - a superseded revision auto-populated the list from a faster, geo-zone-only-
+  shapes preview (`GeoZoneShapesWorker`) as soon as the panel was first shown, which could
+  look like a complete result before any real channel was ever computed; removed entirely
+  in favor of a genuinely blank first-time state, explicitly requested.
   OV and Distrikt Voronoi zones draw on this same map, but - unlike a roaming zone - with
   their own real geometric shape rather than a synthetic hull: `codeplug._bounded_voronoi_cells()`
   computes the actual `scipy.spatial.Voronoi` tessellation over every `OvSite`'s geocoded
@@ -655,14 +663,17 @@ own any more (its one field, `include_gps_columns`, was removed - see below) - o
 - A repeater marker's own FILL color follows its exact mode/network combination: plain mode
   channels retain `REPEATER_MODE_COLORS`, while each networked combination gets a distinct
   visible color. `CodeplugChannelsMapPanel._channels` carries this as `(name, lat, lon,
-  mode, network)`; every other `_build_map_html()` caller may still pass plain 3-tuples,
-  which fall back to a flat default color. A marker whose own coordinates
+  mode, network, callsign, freq_display)`; every other `_build_map_html()` caller may still
+  pass plain 3-/5-tuples, which fall back to a flat default color and a tooltip built from
+  whatever fields they do have. A marker whose own coordinates
   match a currently-shown roaming zone's own member points gets a bold, distinctly-colored
   OUTLINE on top of that (`ROAMING_MEMBER_OUTLINE_COLOR`) - fill and outline are independent,
   so both facts stay visible on the same marker at once. A small fixed legend
   (`#cpgen-legend`, mirroring the existing `#cpgen-missing-geo` corner box) lists only the
   mode/network combinations actually present among the markers being drawn, plus the roaming-outline swatch when
-  any zone is roaming - omitted entirely when there's nothing to explain.
+  any zone is roaming - omitted entirely when there's nothing to explain. Every marker also
+  gets a hover tooltip (Rufzeichen/Frequenz/Mode/Netzwerk, whatever of those it actually
+  has) - explicitly requested.
 - `CodeplugChannelsMapPanel`'s own "Kanäle anzeigen"/"Kanalnamen anzeigen" combos
   (`CHANNEL_FILTER_*`) gain two more tiers - `CHANNEL_FILTER_ROAMING_ZONES`/
   `CHANNEL_FILTER_GEO_AND_ROAMING_ZONES` - but only while the current build actually has a
@@ -680,7 +691,14 @@ own any more (its one field, `include_gps_columns`, was removed - see below) - o
   viewer never rebuilds a codeplug just to show capacity figures. The Karte/Kanäle live
   preview remains available only on explicit request; older output without a snapshot is
   shown as having no saved statistics. This is the only place capacity stats are shown at all
-  now - see DECISIONS.md. Its actual content-building logic lives in a separate
+  now - see DECISIONS.md. A failed codeplug (`cpgen._write_failure_log()` - its files
+  directory holds only `generate.log`, no CSVs) still gets a `view-snapshot.json` and a
+  statistics-bar row when the failure happened late enough to have one (a
+  `CodeplugLimitError` from `_check_device_limits()`, AFTER `build_codeplug()` already
+  populated `codeplug.zones`/`.channels` - not an earlier `generate_zones()` failure, which
+  has nothing to snapshot) - its own per-file tabs still show only "Log", in red, regardless;
+  only the separate statistics bar's own gating changed. Its actual content-building logic
+  lives in a separate
   `CodeplugViewerWidget(QWidget)` - `CodeplugViewerDialog` just wraps one with window chrome
   and a bottom "📂 Codeplug-Ordner öffnen" (opens whichever codeplug tab is currently active,
   via `CodeplugViewerWidget.current_codeplug_dir()`) / "Schließen" button row.

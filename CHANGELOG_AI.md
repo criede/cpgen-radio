@@ -10,6 +10,31 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**The map's channel-filter now defaults to also showing OV channels when this codeplug has
+any OV/Distrikt zone**, not just Geo-Zone channels as before.
+
+**Every repeater marker on the map now shows a hover tooltip with its callsign, frequency,
+mode and network.**
+
+**A codeplug's map panel now starts genuinely empty - no zones listed, nothing drawn - until
+"Kanäle berechnen" has actually run at least once, with its button shown bold in the
+meantime**, instead of silently pre-populating from a faster, partial geo-zone-only preview
+that could look like a complete result.
+
+**A background channel-computation failure (the map's own "Kanäle berechnen", or the live
+preview generally) now shows its full log/traceback in a scrollable, copyable dialog**,
+instead of a plain, often near-content-free message box.
+
+**A failed codeplug generation run now also captures and shows statistics when there's
+enough data to compute them** (a device-capacity refusal, not an earlier zone-generation
+error) - previously every failed run showed no statistics at all, regardless of how far it
+got.
+
+**A Distrikt zone too large for a device now tries splitting by mode, then by mode and
+network, before giving up** - previously it always refused outright the moment one exceeded
+the device's own per-zone capacity, which happened almost immediately on OpenGD77's smaller
+device family.
+
 **OpenGD77's Channels.csv always includes the "APRS"/"Latitude"/"Longitude" columns now -
 no config option controls this any more - and every channel defaults its own "APRS" column
 to the 144.800 MHz APRS channel instead of "None".**

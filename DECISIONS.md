@@ -2188,3 +2188,150 @@ the two CALL channels, both APRS channels (including "APRS 2M" itself), and the 
 repeater channel - has "APRS" set to "APRS 2M" and the header always carries "APRS"/
 "Latitude"/"Longitude"; a GUI smoke test confirms `CodeplugWidget`/`DeviceDefaultsTab`
 construct, refresh, and round-trip `values()`/`set_values()` without error post-removal.
+
+103. **A Distrikt zone too large for a device now tries splitting by mode, then by
+mode+network, before finally giving up and raising `CodeplugError` (#101's own final
+fallback) - refining, not reverting, that entry.** Explicitly requested after a real
+OpenGD77/RT3S generation failed outright the moment any Distrikt was selected, since
+`max_channels_per_zone=80` (vs. AnyTone's 250) made #101's own blunt "never split, just
+error" trigger almost immediately for real data (#98's own real-Distrikt sizes routinely
+exceed 80). New `_split_oversized_distrikt_group()` tries, in order: (1) group by `mode`
+alone (FM/DMR/C4FM/...) - if every resulting group then fits, use that; (2) otherwise
+group by `(mode, network)` instead - if every resulting group fits that way, use that; (3)
+otherwise leave the single, still-oversized group unchanged, letting
+`_zones_from_groups()`'s existing `allow_split=False` raise exactly as before. Each attempt
+that actually helps `warnings.warn()`s - explicitly requested ("Meldung im Log in dem
+Fall"). `_build_ov_distrikt_zones()` expands each selected Distrikt into one or more
+synthetic `"<distrikt>\x00<suffix>"` sub-keys before ever calling `_zones_from_groups()`
+(never seen outside this function - the real zone name is `"-DISTRIKT-<distrikt> <suffix>"`),
+each sharing that Distrikt's own already-computed cell/label anchor unchanged - splitting is
+about device capacity, never geography, same principle every other oversized-group split in
+this module already follows. Per-OV zones (`_build_ov_voronoi_zones()`) are unaffected -
+still `allow_split=True`, unchanged chunking.
+
+Verified directly: a synthetic 100-channel Distrikt (50 FM + 50 DMR) on a
+`max_channels_per_zone=80` OpenGD77 model splits by mode into two 50-channel zones, warning
+once; a 90-channel, single-mode-but-two-network Distrikt splits by mode+network into two
+45-channel zones, warning once; a 200-channel, single-mode-single-network Distrikt (neither
+split can possibly help) still raises `CodeplugError` exactly as before. Confirmed via the
+full `generate_zones()` pipeline that a truncation collision between two split pieces
+(mode-suffix squeezed out entirely by AnyTone/OpenGD77's own short name limits) is still
+correctly resolved by the pre-existing `_dedupe_zone_names()` - the build succeeds with
+distinct final names even when the suffix itself doesn't survive truncation.
+
+104. **A failed codeplug generation run now behaves consistently and completely: output
+directory and generate.log are kept, CSV/LST output is deleted, statistics are captured
+whenever the failure happened late enough to have them, and the viewer's own red, log-only
+tab reflects all of that.** Reported: "gerade hat das nicht funktioniert bei DB9CRGD77/RT3S,
+weil die Distrikt-Zonen zu gross waren" - alongside an explicit statement of the full
+intended behavior. Investigation found `cpgen.py`'s own `_write_failure_log()` (log-only
+directory, red tab in the viewer) and `config_gui._codeplug_generation_failed()`/
+`_load_view_snapshot()` already existed and worked correctly - but no failure path EVER
+built or wrote a `view-snapshot.json`, since `_build_view_snapshot()` was only ever called
+from the SUCCESS branch, after `codeplug.files[...]` was already being written. A codeplug
+whose own `generate_zones()` raised `CodeplugError` (e.g. #103's own final fallback) never
+has a populated `codeplug.zones`/`.channels` to snapshot at all - genuinely nothing to show
+statistics from - but a `CodeplugLimitError` failure (`_check_device_limits()`, AFTER
+`build_codeplug()` already ran) DOES have a fully-populated codeplug at that point, so this
+case now captures `_build_view_snapshot(codeplug, model)` (best-effort, swallowing its own
+exception rather than masking the real failure) and passes it to a widened
+`_write_failure_log(..., snapshot=...)`, which writes `view-snapshot.json` alongside
+generate.log (and deletes any STALE one from an earlier, unrelated successful run, same as
+every other non-log file there) whenever one was actually captured.
+`config_gui.CodeplugViewerWidget.__init__` now updates the statistics bar for ANY codeplug
+with a loadable snapshot, not only a non-failed one - the per-file tabs stay exactly
+"Log only, red title" for a failed run regardless (that part was already correct and is
+untouched); only the SEPARATE statistics bar's own gating changed, from "not failed" to
+"has a snapshot", so a device-limits-exceeded failure's own numbers (which will naturally
+show red/over-100% via the SAME existing color thresholds a success would use) are visible
+instead of that codeplug simply being absent from the statistics view entirely.
+
+Verified directly: `_write_failure_log()` with a synthetic snapshot writes both
+generate.log and view-snapshot.json to the files directory AND the zip;
+`_codeplug_generation_failed()` still correctly reports this directory as failed (no CSVs);
+`_load_view_snapshot()` reads the file back intact; a live `CodeplugViewerWidget` built from
+that directory shows the failed codeplug's name in its own statistics bar with the correct
+numbers.
+
+105. **A background computation failure (either "Kanäle berechnen" in the map, or an
+unexpected exception anywhere in that same live-preview worker) now shows its full,
+scrollable, copyable log/traceback in a proper dialog, instead of a plain QMessageBox
+carrying either no real content at all or just `str(exc)`.** Investigated per the request
+and found `CodeplugChannelsWorker.run()`'s two failure paths were both effectively useless
+for actually diagnosing anything from the GUI: `build_codeplug_channels()` returning `None`
+(e.g. from a `CodeplugError` deep inside `generate_zones()`) emitted a hardcoded "siehe
+Konsole/Terminal-Log" message - printing the REAL error via a bare `print(..., file=sys.stderr)`
+inside `cpgen._try_generate()`'s own except block, invisible in a packaged build with no
+console at all; the bare `except Exception` at the end of `run()` emitted only `str(exc)`,
+usually useless without the traceback that produced it.
+
+Fixed by wrapping the WHOLE `run()` body (not just the one call) in the same `cpgen._TeeStream`
+main() already uses per-codeplug - captured text still also forwards to the real
+stdout/stderr for a CLI-launched GUI, nothing about a terminal-based run changes. The
+`total_repeaters is None` branch now emits the captured log text (falling back to a short
+generic message only if literally nothing was printed); the bare `except Exception` branch
+now emits the captured log PLUS a full `traceback.format_exc()`, since an unexpected
+exception usually needs the traceback specifically to diagnose. New `_ErrorLogDialog`
+(read-only `QPlainTextEdit`, monospace, scrollable, and copyable via normal text selection -
+a `QPlainTextEdit` with `setReadOnly(True)` still allows both, unlike `setEnabled(False)`)
+replaces the plain `QMessageBox.warning()` in `CodeplugChannelsMapPanel._on_failed()`
+specifically - the ONE `_on_failed()` this request actually named ("beim Klick auf Kanäle
+berechnen in der Karte"); the unrelated Channel-Comparison tool's own same-named method was
+left alone, out of scope.
+
+106. **The map's "Kanäle anzeigen" filter now defaults to also showing OV channels
+whenever this codeplug's build actually has an OV/Distrikt shape, not just Geo-Zone.**
+Explicitly requested. Applied everywhere a default channel-filter selection gets
+established - `CodeplugChannelsMapPanel._on_built()`'s own live-build default, AND
+`CodeplugViewerWidget`'s own saved-snapshot "Karte" tab seeding - by checking the exact same
+`is_ov_voronoi`/`is_ov_distrikt` condition `_update_filter_availability()` itself uses to
+decide whether FILTER_OV should even be enabled at all. Deliberately NOT a bare
+`{FILTER_GEO_ZONE, FILTER_OV}` constant: `MultiSelectFilterButton.set_selected()` doesn't
+consult the enabled/disabled state at all, so unconditionally including FILTER_OV would
+leave it checked-but-greyed-out whenever a build genuinely has no OV/Distrikt shape at all -
+confirmed this exact inconsistency would occur before adding the conditional. The "in
+separatem Fenster öffnen" popup needed no change - it already just mirrors whatever the
+source panel's own live selection currently is.
+
+107. **Every repeater marker on the map now shows a hover tooltip (Rufzeichen, Frequenz,
+Mode, Netzwerk) - previously none did at all.** Explicitly requested:
+"bei mouseover ein Relay in der Karte Rufzeichen, Frequenz, Mode und Netzwerk anzeigen in
+einem Popup." `CodeplugChannelsWorker.run()`'s own per-channel marker tuple widened from
+`(name, lat, lon, mode, network)` to `(name, lat, lon, mode, network, callsign,
+freq_display)` - `freq_display` pre-formatted in Python ("438.72500 / 430.12500 MHz",
+RX/TX) rather than built in JS, keeping the actual number formatting in one place.
+`_build_map_html()`'s own JS marker-building loop (`repeaters.forEach()`) already computed
+`mode`/`network` per marker for its fill color - now also reads the two new fields (`None`
+for every OTHER caller's shorter 3-/5-tuples, exactly like `mode`/`network` already were for
+a plain 3-tuple caller) and calls `bindTooltip()` with whatever's actually available,
+falling back to the bare label when there's no callsign at all (every non-CodeplugChannelsMapPanel
+caller). Uses `bindTooltip()` (Leaflet's own hover-triggered tooltip), not `bindPopup()`
+(click-triggered) - matches "mouseover" literally, and every other informational tooltip
+already in this map (zone name/note, background-repeater callsign) already uses
+`bindTooltip()` for the same reason.
+
+Verified directly: generated map HTML for a synthetic 7-tuple marker contains the callsign,
+the formatted frequency string, and a `bindTooltip()` call; a plain 3-tuple marker (every
+other caller) still generates valid HTML with a `bindTooltip()` call, confirming the
+backward-compatible fallback works.
+
+108. **A codeplug's own live map panel now starts genuinely empty (no zone list entries, no
+shapes drawn, both channel filters unchecked) until "Kanäle berechnen" has actually run at
+least once for it - previously it auto-populated the zone list (and drew geo-zone outlines)
+from a faster, geo-zone-only-shapes preview (`GeoZoneShapesWorker`) as soon as the panel was
+first shown, before any real channel had ever been computed.** Explicitly requested: "wenn
+die Kanäle für einen Karte seit Programmstart noch nie berechnet wurden, dann mit leerer
+Zonenliste starten" - a user could mistake that early, partial preview for a complete
+result. `GeoZoneShapesWorker` (class), `CodeplugChannelsMapPanel._resolve_shapes_only()`/
+`_on_shapes_built()`, and the `showEvent()` override that triggered them were removed
+entirely rather than left as now-dead-weight background computation whose own result would
+just be discarded - new `_channels_ever_built` (set by `_on_built()`/`seed()`, the two paths
+that actually represent real, complete data) is checked nowhere else, since there's no
+early-preview path left to gate. The "Kanäle berechnen" button is bold
+(`_set_build_btn_bold()`) until the first real build (or `seed()` with already-computed
+data) completes - explicitly requested alongside the empty start, drawing the eye to the one
+action needed on a map that hasn't produced anything yet.
+
+Verified directly: a freshly constructed `CodeplugChannelsMapPanel` has an empty
+`zone_select_list` and a bold `build_btn`; calling `_on_built()` (simulating a completed
+build) flips both `_channels_ever_built` to `True` and the button back to normal weight.
