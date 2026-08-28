@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+## v0.0.13 (2026-08-28)
+
 **Scrolling the mouse wheel over any tab bar in the GUI no longer switches the selected
 tab.** Windows' "windows11" widget style turns on wheel-to-switch-tab by default
 (`QStyle.SH_TabBar_AllowWheelScrolling`), which made it too easy to change tabs by accident
