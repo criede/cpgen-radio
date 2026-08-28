@@ -780,6 +780,7 @@ def _analog_channel(generated: GeneratedChannel, config: AnytoneConfig, radio_id
         channel["Band Width"] = "25K"
     if generated.listen_only:
         channel["PTT Prohibit"] = "On"
+        channel["APRS Report Type"] = "Off"
     return channel
 
 
@@ -800,8 +801,6 @@ def _digital_channel(
         channel["Contact/Talk Group"] = f"{config.default_contact_id}/{config.default_contact_name}"
         channel["Contact/Talk Group Call Type"] = config.default_contact_call_type
         channel["Contact/Talk Group TG/DMR ID"] = config.default_contact_id
-    if generated.listen_only:
-        channel["PTT Prohibit"] = "On"
     # DIGITAL_ROW_TEMPLATE's own default ("Digital") assumes the radio can actually report
     # its position over THIS channel's own network - not true without a real APRS talkgroup
     # to report to, whether because the channel has no network at all or because one is
@@ -814,6 +813,12 @@ def _digital_channel(
     # fallback channel already relies on) rather than a Digital report with nowhere to go.
     if _resolve_aprs_talkgroup(codeplug, generated.network, repeater.callsign) is None:
         channel["APRS Report Type"] = "Analog"
+    if generated.listen_only:
+        channel["PTT Prohibit"] = "On"
+        # A receive-only channel can't transmit an APRS beacon either, regardless of
+        # whichever report type the network-resolution above just picked - overrides it
+        # last so listen-only always wins.
+        channel["APRS Report Type"] = "Off"
     return channel
 
 

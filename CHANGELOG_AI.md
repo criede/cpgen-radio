@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Every AnyTone channel with TX disabled ("PTT Prohibit" = "On") now also gets "APRS Report
+Type" set to "Off"**, instead of leaving whatever the network/talkgroup-based default (or
+the DMR/analog template's own unconditional default) had picked - a channel that can't
+transmit at all can't send an APRS beacon over it either.
+
 ## v0.0.13 (2026-08-28)
 
 **Scrolling the mouse wheel over any tab bar in the GUI no longer switches the selected

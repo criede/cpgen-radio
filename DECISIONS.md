@@ -2373,3 +2373,21 @@ The filter is parented to the `QTabWidget` it's installed on (`QObject(tabs)`) r
 kept as a `self` attribute, since `installEventFilter()` doesn't take ownership on its own
 and Qt's own parent-child ownership is enough to keep the Python wrapper alive for as long as
 the tab widget itself is.
+
+111. **`anytone._analog_channel()`/`_digital_channel()` now set Channel.CSV's own "APRS
+Report Type" to `"Off"` on any channel with `generated.listen_only` set (TX-disabled,
+`"PTT Prohibit"` already `"On"`), unconditionally overriding whatever the rest of each
+function had already picked for that field.** Explicitly requested: "auf allen Kanälen, bei
+denen Senden disabled ist, auch APRS upload type auf none setzen." A receive-only channel
+can't transmit an APRS beacon over itself either, regardless of which report type the usual
+logic would otherwise land on - `ANALOG_ROW_TEMPLATE`'s own unconditional `"Analog"` default,
+or `_digital_channel()`'s network/talkgroup-based `"Digital"`/`"Analog"` choice (see entry
+#92). In `_digital_channel()`, the `listen_only` override was moved after the
+talkgroup-resolution check specifically so it always wins last, rather than risking that
+check's own `"Analog"` fallback silently re-enabling APRS reporting on a channel that can't
+transmit at all.
+
+Verified directly via `_analog_channel()`/`_digital_channel()`: a `listen_only=True` analog
+channel gets `"APRS Report Type": "Off"` (was `"Analog"`); a `listen_only=True` digital
+channel on a network with a resolvable APRS talkgroup also gets `"Off"` (would otherwise have
+stayed `"Digital"`) while the same channel with `listen_only=False` still gets `"Digital"`.
