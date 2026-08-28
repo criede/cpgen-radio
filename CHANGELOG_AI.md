@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+## v0.0.14 (2026-08-28)
+
 **Every AnyTone channel with TX disabled ("PTT Prohibit" = "On") now also gets "APRS Report
 Type" set to "Off"**, instead of leaving whatever the network/talkgroup-based default (or
 the DMR/analog template's own unconditional default) had picked - a channel that can't
