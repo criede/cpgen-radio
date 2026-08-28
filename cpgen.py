@@ -470,7 +470,11 @@ def _apply_dmr_id_policy(codeplug, label: str) -> None:
       _resolve_own_dmr_ids(), called before this). dmr_id is forced to "0" and EVERY
       channel becomes listen-only (AnyTone "PTT Prohibit"/OpenGD77 "Rx Only") - an SWL
       operator has no transmitter at all. Silent: this is the whole point of an SWL
-      profile, not a problem to report.
+      profile, not a problem to report. codeplug.roaming_channels/roaming_zones (device-wide
+      RoamingChannel.CSV/RoamingZone.CSV, built by _build_roaming() from each roaming-flagged
+      geo-zone's own member repeaters, not from codeplug.channels - marking channels
+      listen-only above doesn't touch them) are also force-cleared to empty here, since
+      roaming is a transmit feature an SWL operator could never use either.
     - a real callsign with no DMR ID registered at radioid.net AND no 'dmr_id:' override
       configured (codeplug.available_dmr_ids empty, codeplug.dmr_id unset): dmr_id is set
       to "0" too, but only DMR-mode channels become listen-only - analog/FM channels are
@@ -487,6 +491,9 @@ def _apply_dmr_id_policy(codeplug, label: str) -> None:
         codeplug.dmr_id = "0"
         for channel in codeplug.channels:
             channel.listen_only = True
+        codeplug.roaming_channels = []
+        codeplug.roaming_zones = []
+        codeplug.roaming_zone_points = {}
         return
     if not codeplug.available_dmr_ids and not codeplug.dmr_id:
         print(

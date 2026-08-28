@@ -164,8 +164,9 @@ def is_swl_callsign(callsign: str) -> bool:
     """True for a blank/whitespace-only callsign or the literal "SWL" (case-insensitive) -
     a Short Wave Listener profile, not a real licensed callsign radioid.net could ever have
     an entry for. Used by cpgen.py (skip the radioid.net lookup entirely, force dmr_id to
-    "0", mark every channel listen-only, and skip AnyTone's own APRS channels - an SWL
-    operator has no transmitter at all) and anytone.py (same APRS-channel skip)."""
+    "0", mark every channel listen-only, clear roaming_channels/roaming_zones, and skip
+    AnyTone's own APRS channels - an SWL operator has no transmitter at all) and anytone.py
+    (same APRS-channel skip)."""
     return (callsign or "").strip().upper() in ("", "SWL")
 
 

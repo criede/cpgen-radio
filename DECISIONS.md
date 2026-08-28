@@ -2391,3 +2391,24 @@ Verified directly via `_analog_channel()`/`_digital_channel()`: a `listen_only=T
 channel gets `"APRS Report Type": "Off"` (was `"Analog"`); a `listen_only=True` digital
 channel on a network with a resolvable APRS talkgroup also gets `"Off"` (would otherwise have
 stayed `"Digital"`) while the same channel with `listen_only=False` still gets `"Digital"`.
+
+112. **A `listen_only` AnyTone channel now also gets `"Exclude channel from roaming"` set to
+`"1"`, and `cpgen._apply_dmr_id_policy()`'s SWL branch now force-clears
+`codeplug.roaming_channels`/`roaming_zones`/`roaming_zone_points` to empty.** Explicitly
+requested: "deaktiviere in allen receive only channels das Roaming. wenn du einen SWL
+codeplug erzeugst, erzeuge immer eine leere Liste von Roamingzonen." Per-channel exclusion
+alone wasn't enough for the SWL case: `codeplug.roaming_channels`/`roaming_zones` are built
+by `_build_roaming()` straight from each roaming-flagged geo-zone's own member repeaters
+(`codeplug.py`'s `generate_zones()`), not from `codeplug.channels` - marking every channel
+`listen_only` in `_apply_dmr_id_policy()`'s existing SWL branch (see its own docstring on why
+that's safe post-`generate_zones()`) never touched them, so RoamingChannel.CSV/
+RoamingZone.CSV would otherwise still list roaming data for an operator with no transmitter
+at all. Both changes only affect AnyTone - OpenGD77 has no roaming concept, and
+`anytone._analog_channel()`/`_digital_channel()`'s `Exclude channel from roaming` line sits
+right alongside their existing `listen_only` `"PTT Prohibit"`/`"APRS Report Type"` overrides
+(see entry #111).
+
+Verified directly: `_analog_channel()`/`_digital_channel()` with `listen_only=True` produce
+`"Exclude channel from roaming": "1"` (default `"0"` otherwise); a `Codeplug` seeded with a
+non-empty `roaming_channels`/`roaming_zones`/`roaming_zone_points` and `callsign="SWL"` comes
+out with all three empty after `_apply_dmr_id_policy()` runs.

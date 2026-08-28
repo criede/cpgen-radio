@@ -781,6 +781,7 @@ def _analog_channel(generated: GeneratedChannel, config: AnytoneConfig, radio_id
     if generated.listen_only:
         channel["PTT Prohibit"] = "On"
         channel["APRS Report Type"] = "Off"
+        channel["Exclude channel from roaming"] = "1"
     return channel
 
 
@@ -819,6 +820,7 @@ def _digital_channel(
         # whichever report type the network-resolution above just picked - overrides it
         # last so listen-only always wins.
         channel["APRS Report Type"] = "Off"
+        channel["Exclude channel from roaming"] = "1"
     return channel
 
 
