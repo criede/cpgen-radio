@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+## v0.0.10 (2026-08-28)
+
 **The map's channel-filter now defaults to also showing OV channels when this codeplug has
 any OV/Distrikt zone**, not just Geo-Zone channels as before.
 
