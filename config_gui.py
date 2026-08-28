@@ -2021,6 +2021,10 @@ DATA_SOURCE_URLS = {
     "BrandMeister": "brandmeister.network",
 }
 
+# cpgen Radio's own GitHub repository - "Über" menu's "Über cpgen Radio" popup (see
+# MainWindow._show_about_dialog()).
+REPOSITORY_URL = "github.com/criede/cpgen-radio"
+
 
 class ConnectivityCheckWorker(_LowPriorityThread):
     """Runs check_connectivity() for every CONNECTIVITY_SOURCES entry (see
@@ -3638,6 +3642,11 @@ class OvZonesEditor(QWidget):
     generate far too many zones (every one of the 982 Ortsverbände) to ever be a sensible
     bulk action, explicitly requested.
 
+    A single "Entfernung von OV-Grenzen (km)" spin box (default 50, see buffer_km()) sits
+    below the bulk-toggle row, applying to every selected Ortsverband - explicitly
+    requested. See codeplug.generate_zones()'s own "ov_zone_buffer_km" docstring for what it
+    does; this widget only ever reads/writes that one number.
+
     The per-Ortsverband Voronoi tessellation is always computed in full regardless of
     selection - checking a box only decides whether that Distrikt's own zone (and/or its
     OVs' own zones) is actually generated, never which real repeaters are geographically
@@ -3655,6 +3664,7 @@ class OvZonesEditor(QWidget):
 
         self._zone_checks: dict[str, QCheckBox] = {}
         self._all_ov_checks: dict[str, QCheckBox] = {}
+        self.buffer_km_spin: QSpinBox | None = None
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -3685,6 +3695,24 @@ class OvZonesEditor(QWidget):
         bulk_row.addWidget(self.all_ov_off_btn)
         bulk_row.addStretch(1)
         layout.addLayout(bulk_row)
+
+        buffer_row = QHBoxLayout()
+        buffer_label = QLabel("Entfernung von OV-Grenzen (km):")
+        buffer_label.setToolTip(
+            "Ein Kanal außerhalb des eigenen Voronoi-Gebiets eines OVs wird trotzdem in "
+            "dessen OV-Zone aufgenommen, wenn er höchstens so weit von dessen Gebietsgrenze "
+            "entfernt liegt - zusätzlich zu den ohnehin nächstgelegenen Kanälen, nie "
+            "anstelle davon."
+        )
+        self.buffer_km_spin = QSpinBox()
+        self.buffer_km_spin.setRange(0, 500)
+        self.buffer_km_spin.setValue(50)
+        self.buffer_km_spin.setSuffix(" km")
+        self.buffer_km_spin.setToolTip(buffer_label.toolTip())
+        buffer_row.addWidget(buffer_label)
+        buffer_row.addWidget(self.buffer_km_spin)
+        buffer_row.addStretch(1)
+        layout.addLayout(buffer_row)
 
         grid = QGridLayout()
         header_distrikt = QLabel("Distrikt")
@@ -3746,6 +3774,17 @@ class OvZonesEditor(QWidget):
             check.setChecked(
                 distrikt in distrikte_set and bool(distrikt_doks) and distrikt_doks.issubset(doks_set)
             )
+
+    def buffer_km(self) -> int:
+        """codeplug.generate_zones()'s own "ov_zone_buffer_km" - see that field's own
+        docstring. 50 (this widget's own default) if DARC-DOK.yaml is missing and the spin
+        box was never even created - matches codeplug.py's own default, so a missing file
+        never silently changes what would otherwise be generated."""
+        return self.buffer_km_spin.value() if self.buffer_km_spin is not None else 50
+
+    def set_buffer_km(self, value: int) -> None:
+        if self.buffer_km_spin is not None:
+            self.buffer_km_spin.setValue(int(value))
 
 
 # --------------------------------------------------------------------------------------
@@ -4090,6 +4129,10 @@ class ZonesEditor(QWidget):
             result["ov_zones"] = self.ov_zones_editor.selected_doks()
         if self.ov_zones_editor.selected_distrikte() or include_empty_lists:
             result["ov_distrikt_zones"] = self.ov_zones_editor.selected_distrikte()
+        # Always written, unlike the lists above - a plain scalar with its own always-
+        # meaningful default (50) has no "omitted vs explicit empty" ambiguity to worry
+        # about either way.
+        result["ov_zone_buffer_km"] = self.ov_zones_editor.buffer_km()
         if self.geo_zones_editor.values() or include_empty_lists:
             result["geo_zones"] = self.geo_zones_editor.values()
         if self.hotspot_zones_editor.values() or include_empty_lists:
@@ -4117,6 +4160,7 @@ class ZonesEditor(QWidget):
         self.lpd_scan_list_check.setChecked(bool(data.get("lpd_scan_list", False)))
         self.license_free_scan_list_check.setChecked(bool(data.get("license_free_scan_list", False)))
         self.ov_zones_editor.set_selected(data.get("ov_zones") or [], data.get("ov_distrikt_zones") or [])
+        self.ov_zones_editor.set_buffer_km(data.get("ov_zone_buffer_km", 50))
         self.geo_zones_editor.set_values(data.get("geo_zones") or [])
         self.hotspot_zones_editor.set_values(data.get("hotspot_zones") or [])
 
@@ -4327,28 +4371,6 @@ class GenericSettingsEditor(QWidget):
         self._explicitly_cleared = {key for key in (
             "default_contact_id", "aprs_digipeater_path", "aprs_comment"
         ) if key in data and not str(data[key] or "").strip()}
-
-
-class OpenGD77BackendSettingsEditor(QWidget):
-    """The OpenGD77-specific backend field (OpenGD77Config.include_gps_columns) - used both
-    as the shared "Geraete-Standardwerte" default and, wrapped in an OverridableSection, as
-    a codeplug's own override of it."""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.include_gps_columns_check = QCheckBox("APRS/Latitude/Longitude-Spalten in Channels.csv aufnehmen")
-        layout = QVBoxLayout(self)
-        layout.addWidget(self.include_gps_columns_check)
-
-    def values(self, *, include_false_value: bool = False) -> dict[str, Any]:
-        # The codeplug-local OpenGD77 setting layers over ``opengd77:``.  Persisting a
-        # local false is therefore necessary to disable an inherited true.
-        if self.include_gps_columns_check.isChecked() or include_false_value:
-            return {"include_gps_columns": self.include_gps_columns_check.isChecked()}
-        return {}
-
-    def set_values(self, data: dict[str, Any]) -> None:
-        self.include_gps_columns_check.setChecked(bool(data.get("include_gps_columns", False)))
 
 
 # --------------------------------------------------------------------------------------
@@ -4764,6 +4786,28 @@ class CodeplugChannelsWorker(_LowPriorityThread):
             self.failed.emit(str(exc))
 
 
+def _zone_kind(zone: dict[str, Any]) -> str:
+    """Which of CodeplugChannelsMapPanel._refresh_zone_select_list()'s own four headings
+    `zone` belongs to ("roaming"/"ov"/"distrikt"/"geo") - used, together with a zone's own
+    "name", as the STABLE IDENTITY of one zone_select_list row (see that method and
+    _selected_zone_keys()). Name alone is not enough: a Distrikt zone and the roaming zone
+    _build_roaming() derives from it (see codeplug._build_ov_distrikt_zones()'s own
+    roaming_zone=True) share the EXACT SAME name whenever no country-split happened, which
+    is the normal case for a domestic German Distrikt - matching by name alone would then
+    make checking/unchecking either one's own row also affect the other, since both are
+    just "this name is selected" as far as a plain name-keyed set can tell. Checked in this
+    order since "is_roaming"/"is_ov_voronoi"/"is_ov_distrikt" are mutually exclusive flags on
+    the payload shapes this file builds - see _roaming_zones_to_map_payload()/
+    _ov_voronoi_zones_to_map_payload()."""
+    if zone.get("is_roaming"):
+        return "roaming"
+    if zone.get("is_ov_voronoi"):
+        return "ov"
+    if zone.get("is_ov_distrikt"):
+        return "distrikt"
+    return "geo"
+
+
 class CodeplugChannelsMapPanel(QWidget):
     """Map of exactly which channels one "codeplugs:" entry would actually generate, plus
     its effective geo-zones' shapes - reuses cpgen.build_codeplug_channels() (the same
@@ -5108,12 +5152,16 @@ class CodeplugChannelsMapPanel(QWidget):
         own coordinates - there's no name-based geo_zone_channel_map equivalent for either
         of these, see DECISIONS.md) and by _render_map()'s own per-repeater roaming
         highlight. Follows the per-zone multi-select same as a geo-zone would - unchecking
-        one of these zones' own shape also excludes its repeaters here."""
-        selected_names = self._selected_zone_names()
+        one of these zones' own shape also excludes its repeaters here. Matches by
+        `(name, _zone_kind(zone))`, not name alone, since a Distrikt zone and its own
+        derived roaming zone can share one name (see _refresh_zone_select_list()) -
+        `zone.get(flag)` alone already narrows to one kind, but the row lookup itself must
+        still use the same composite key _selected_zone_keys() actually stores."""
+        selected_keys = self._selected_zone_keys()
         return {
             tuple(point)
             for zone in self._zones
-            if zone.get(flag) and str(zone.get("name", "")) in selected_names
+            if zone.get(flag) and (str(zone.get("name", "")), _zone_kind(zone)) in selected_keys
             for point in zone.get("points") or []
         }
 
@@ -5136,7 +5184,7 @@ class CodeplugChannelsMapPanel(QWidget):
         channel) - FILTER_ALL's own extra, non-codeplug repeaters are drawn separately, as
         gray dots, only by _render_map() itself; this method only ever returns real
         codeplug channels. FILTER_GEO_ZONE follows the per-zone multi-select
-        (self.zone_select_list/_selected_zone_names()) - a channel only counts as "in
+        (self.zone_select_list/_selected_zone_keys()) - a channel only counts as "in
         geo-zones" here if it belongs to one of the currently-SELECTED zones, not just any
         geo-zone at all. FILTER_ROAMING_ZONE/FILTER_OV match by the channel's own repeater
         coordinates against _roaming_zone_coords()/_ov_voronoi_zone_coords() instead - only
@@ -5149,10 +5197,11 @@ class CodeplugChannelsMapPanel(QWidget):
         allowed_names: set[str] = set()
         allowed_coords: set[tuple[float, float]] = set()
         if self.FILTER_GEO_ZONE in tiers:
-            selected_names = self._selected_zone_names()
+            selected_keys = self._selected_zone_keys()
             allowed_names = {
                 channel_name
-                for zone_name in selected_names
+                for zone_name, kind in selected_keys
+                if kind == "geo"
                 for channel_name in self._geo_zone_channel_map.get(zone_name, [])
             }
         if self.FILTER_ROAMING_ZONE in tiers:
@@ -5167,9 +5216,14 @@ class CodeplugChannelsMapPanel(QWidget):
     def _visible_channels(self) -> list[tuple[str, float, float, str, str | None]]:
         return self._channels_for_tiers(self.channel_filter_button.selected())
 
-    def _selected_zone_names(self) -> set[str]:
+    def _selected_zone_keys(self) -> set[tuple[str, str]]:
+        """{(name, _zone_kind(zone)), ...} for every currently-checked zone_select_list row -
+        see _refresh_zone_select_list()'s own docstring for why a bare name alone (this
+        method's name before this) isn't a safe identity: a Distrikt zone and its own
+        derived roaming zone can share one name, and checking/unchecking one must not also
+        affect the other."""
         return {
-            self.zone_select_list.item(i).text()
+            self.zone_select_list.item(i).data(Qt.UserRole)
             for i in range(self.zone_select_list.count())
             if self.zone_select_list.item(i).data(Qt.UserRole)
             and self.zone_select_list.item(i).checkState() == Qt.Checked
@@ -5198,9 +5252,17 @@ class CodeplugChannelsMapPanel(QWidget):
         individual OV cells making it up stay opt-in (a user who explicitly checks one, or
         several, or all of a Distrikt's own OVs sees both drawn together just fine - nothing
         here suppresses one for the other, this is purely about the DEFAULT state a newly
-        generated OV zone starts in)."""
+        generated OV zone starts in).
+
+        Each row's `Qt.UserRole` data is a `(name, _zone_kind(zone))` tuple, not a bare
+        `True`/name string - a Distrikt zone and the roaming zone _build_roaming() derives
+        from it share the exact same name whenever no country-split happened (the normal
+        case for a domestic Distrikt), so name alone can't tell those two rows apart; see
+        _zone_kind()'s own docstring and _selected_zone_keys(). The tuple's own truthiness
+        still doubles as "this is a real, selectable row, not a header" the same way the old
+        bare `True` did - a header row never gets `Qt.UserRole` set at all."""
         previously_checked = {
-            self.zone_select_list.item(i).text(): self.zone_select_list.item(i).checkState() == Qt.Checked
+            self.zone_select_list.item(i).data(Qt.UserRole): self.zone_select_list.item(i).checkState() == Qt.Checked
             for i in range(self.zone_select_list.count())
             if self.zone_select_list.item(i).data(Qt.UserRole)
         }
@@ -5231,11 +5293,12 @@ class CodeplugChannelsMapPanel(QWidget):
             self.zone_select_list.addItem(header)
             for zone in zones:
                 name = str(zone.get("name", ""))
+                key = (name, _zone_kind(zone))
                 item = QListWidgetItem(name)
-                item.setData(Qt.UserRole, True)
+                item.setData(Qt.UserRole, key)
                 item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
                 item.setCheckState(
-                    Qt.Checked if previously_checked.get(name, default_checked) else Qt.Unchecked
+                    Qt.Checked if previously_checked.get(key, default_checked) else Qt.Unchecked
                 )
                 self.zone_select_list.addItem(item)
         self.zone_select_list.blockSignals(False)
@@ -5302,8 +5365,10 @@ class CodeplugChannelsMapPanel(QWidget):
     def _render_map(self) -> None:
         if self.map_view is None:
             return
-        selected_zone_names = self._selected_zone_names()
-        visible_zones = [zone for zone in self._zones if str(zone.get("name", "")) in selected_zone_names]
+        selected_zone_keys = self._selected_zone_keys()
+        visible_zones = [
+            zone for zone in self._zones if (str(zone.get("name", "")), _zone_kind(zone)) in selected_zone_keys
+        ]
         selected_tiers = self.channel_filter_button.selected()
         labeled_names = {
             name
@@ -5531,31 +5596,25 @@ class CodeplugWidget(QScrollArea):
         self.dmr_id_edit = QLineEdit()
         self.dmr_id_edit.setPlaceholderText("leer = bei RadioID registrierte ID des Rufzeichens automatisch abfragen")
 
-        # Generic (manufacturer-independent, always shown) and OpenGD77-specific (shown only
-        # for an OpenGD77 codeplug - see _refresh_models()) backend settings - each behind
-        # its own checkbox, same "unchecked -> inherit the shared default" pattern as
+        # Generic (manufacturer-independent, always shown) backend settings, behind its own
+        # checkbox, same "unchecked -> inherit the shared default" pattern as
         # zones_override/contacts_override/talkgroups_override below, instead of the old
         # per-field "blank text means inherit" convention (which couldn't tell "inherit"
         # apart from "override to an explicit empty string", and wasn't obviously an
-        # override at a glance).
+        # override at a glance). OpenGD77 has no manufacturer-specific backend settings of
+        # its own any more (its one field, include_gps_columns, was removed - the GPS
+        # columns/APRS default it used to gate are always on now), so there is no
+        # OpenGD77-specific counterpart here any more.
         self.generic_override = OverridableSection(
             "Eigene Geräte-Standardwerte (statt der globalen)", GenericSettingsEditor(),
             show_inherited_values=True,
         )
-        self.opengd77_override = OverridableSection(
-            "Eigene OpenGD77-Einstellungen (statt der globalen)", OpenGD77BackendSettingsEditor(),
-            show_inherited_values=True,
-        )
-        # Stacked into one "Geräte-Standardwerte" tab (see below) rather than each getting
-        # its own section_tabs page, mirroring the global DeviceDefaultsTab's own layout
-        # (one "Geräte-Standardwerte" tab holding a "Generisch" box and an "OpenGD77" box) -
-        # opengd77_override's own visibility (manufacturer-dependent) is toggled directly on
-        # this widget instead of via a whole separate tab, see _refresh_models().
+        # Stacked into one "Geräte-Standardwerte" tab (see below) rather than getting its
+        # own section_tabs page, mirroring the global DeviceDefaultsTab's own layout.
         self.device_defaults_page = QWidget()
         device_defaults_layout = QVBoxLayout(self.device_defaults_page)
         device_defaults_layout.setContentsMargins(0, 0, 0, 0)
         device_defaults_layout.addWidget(self.generic_override)
-        device_defaults_layout.addWidget(self.opengd77_override)
         device_defaults_layout.addStretch(1)
 
         identity_form = QFormLayout()
@@ -5615,13 +5674,7 @@ class CodeplugWidget(QScrollArea):
                 lambda _checked, s=section, b=base_label: self._update_section_tab_label(s, b)
             )
             self._update_section_tab_label(section, base_label)
-        # "Geräte-Standardwerte" holds two independent overrides (generic_override, always
-        # relevant, and opengd77_override, only for an OpenGD77 codeplug - see
-        # _refresh_models()), so its own tab-label suffix can't hang off just one checkbox's
-        # toggled signal the way the dict-driven loop above does for a tab with a single
-        # OverridableSection.
         self.generic_override.checkbox.toggled.connect(self._update_device_defaults_tab_label)
-        self.opengd77_override.checkbox.toggled.connect(self._update_device_defaults_tab_label)
         self._update_device_defaults_tab_label()
         # QTabWidget initially lays out only its first page. The three inherited editors
         # receive their real (and potentially much larger) global data a little later while
@@ -5662,17 +5715,13 @@ class CodeplugWidget(QScrollArea):
         self.section_tabs.setTabText(index, base_label + suffix)
 
     def _update_device_defaults_tab_label(self) -> None:
-        """Same idea as _update_section_tab_label(), for the one tab that holds TWO
-        independent overrides (generic_override, always relevant, and opengd77_override,
-        only for an OpenGD77 codeplug) - the suffix only appears once EVERY override that's
-        actually relevant right now is unchecked (inheriting the global default)."""
+        """Same idea as _update_section_tab_label(), for the "Geräte-Standardwerte" tab -
+        the suffix appears while generic_override (its only section) is unchecked
+        (inheriting the global default)."""
         index = self.section_tabs.indexOf(self.device_defaults_page)
         if index < 0:
             return
-        inherited = not self.generic_override.enabled()
-        if self.manufacturer_combo.currentText() == "OpenGD77":
-            inherited = inherited and not self.opengd77_override.enabled()
-        suffix = " (globale Einstellungen übernommen)" if inherited else ""
+        suffix = "" if self.generic_override.enabled() else " (globale Einstellungen übernommen)"
         self.section_tabs.setTabText(index, "Geräte-Standardwerte" + suffix)
 
     def _refresh_section_tabs_layout(self, _index: int | None = None) -> None:
@@ -5708,24 +5757,17 @@ class CodeplugWidget(QScrollArea):
         self.model_combo.addItems(models)
         if current in models:
             self.model_combo.setCurrentText(current)
-        # opengd77_override lives inside the merged "Geräte-Standardwerte" tab (see
-        # device_defaults_page), not its own section_tabs page - toggle its own widget
-        # visibility directly rather than via _set_section_tab_visible().
-        self.opengd77_override.setVisible(self._expert_mode and manufacturer == "OpenGD77")
         # OpenGD77's own APRS is FM-only (AFSK on a plain analog TX frequency, configured via
         # APRS.csv) - there's no "digital APRS via a DMR destination talkgroup" concept at all,
         # unlike AnyTone's per-network "Digital APRS" channel (see anytone._aprs_channels()).
         # Hidden rather than cleared: switching back to Anytone brings a previously-entered
-        # override straight back, same as opengd77_override above.
+        # override straight back.
         self._set_section_tab_visible(
             self.aprs_talkgroups_override, self._expert_mode and manufacturer != "OpenGD77"
         )
         # OpenGD77 has no scan-list concept at all - see ZonesEditor.set_scan_lists_supported().
         self.zones_override.inner.set_scan_lists_supported(manufacturer != "OpenGD77")
         self._refresh_scan_list_capacity(self.model_combo.currentText())
-        # opengd77_override's own checked state only counts toward the tab's own "(globale
-        # Einstellungen übernommen)" suffix while it's actually relevant (OpenGD77) - a
-        # manufacturer switch can change that even with neither checkbox itself toggled.
         self._update_device_defaults_tab_label()
 
     def _refresh_scan_list_capacity(self, model_name: str) -> None:
@@ -5801,8 +5843,6 @@ class CodeplugWidget(QScrollArea):
         if self.generic_override.enabled():
             result["generic"] = self.generic_override.inner.values()
         result.update(self._orphaned_anytone_fields)
-        if self.manufacturer_combo.currentText() == "OpenGD77" and self.opengd77_override.enabled():
-            result.update(self.opengd77_override.inner.values(include_false_value=True))
 
         if self.default_talkgroup_edit.text().strip():
             text = self.default_talkgroup_edit.text().strip()
@@ -5870,9 +5910,6 @@ class CodeplugWidget(QScrollArea):
             for key in ("default_contact_name", "default_contact_call_type", "latitude", "longitude")
             if key in entry
         }
-        if "include_gps_columns" in entry:
-            self.opengd77_override.set_enabled(True)
-            self.opengd77_override.inner.set_values(entry)
 
         default_talkgroup = entry.get("default_talkgroup")
         self.default_talkgroup_edit.setText(str(default_talkgroup) if default_talkgroup is not None else "")
@@ -5967,7 +6004,6 @@ class CodeplugsEditor(QWidget):
         )
         widget.aprs_talkgroups_override.configure(lambda: self._global_section_values("aprs_talkgroups"))
         widget.generic_override.configure(lambda: self._global_section_values("generic"))
-        widget.opengd77_override.configure(lambda: self._global_section_values("opengd77"))
         widget.zones_override.configure(lambda: self._global_section_values("zones"))
         widget.contacts_override.configure(lambda: self._global_section_values("contacts"))
         widget.talkgroups_override.configure(lambda: self._global_section_values("talkgroups"))
@@ -6443,10 +6479,14 @@ _GENERIC_FIELD_NAMES = ("default_contact_id", "aprs_digipeater_path", "aprs_comm
 
 
 class DeviceDefaultsTab(QWidget):
-    """Shared "generic:"/"anytone:"/"opengd77:" settings blocks - every "codeplugs:" entry
-    layers its own "generic:" override onto the first regardless of manufacturer, and its
-    own "anytone:"/"opengd77:" override onto whichever of the other two matches its own
-    manufacturer."""
+    """Shared "generic:"/"anytone:" settings blocks - every "codeplugs:" entry layers its
+    own "generic:" override onto the first regardless of manufacturer, and its own
+    "anytone:" override onto the second for an AnyTone codeplug. OpenGD77 has no
+    manufacturer-specific backend settings of its own any more (its one field,
+    include_gps_columns, was removed - the GPS columns/APRS default it used to gate are
+    always on now), so there's no "opengd77:" editor here - CpgenConfig.codeplugs() still
+    always merges an "opengd77:" block for an OpenGD77 codeplug, it's just always empty from
+    this GUI's own perspective now."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -6456,13 +6496,8 @@ class DeviceDefaultsTab(QWidget):
         generic_box = QGroupBox("Generisch (gemeinsame Standardwerte, herstellerübergreifend)")
         QVBoxLayout(generic_box).addWidget(self.generic_editor)
 
-        self.opengd77_editor = OpenGD77BackendSettingsEditor()
-        opengd77_box = QGroupBox("OpenGD77 (gemeinsame Standardwerte)")
-        QVBoxLayout(opengd77_box).addWidget(self.opengd77_editor)
-
         layout = QVBoxLayout(self)
         layout.addWidget(generic_box)
-        layout.addWidget(opengd77_box)
         layout.addStretch(1)
 
     def generic_values(self) -> dict[str, Any]:
@@ -6476,9 +6511,9 @@ class DeviceDefaultsTab(QWidget):
         return dict(self._anytone_passthrough)
 
     def opengd77_values(self) -> dict[str, Any]:
-        return self.opengd77_editor.values()
+        return {}
 
-    def set_values(self, anytone: dict[str, Any], opengd77: dict[str, Any], generic: dict[str, Any]) -> None:
+    def set_values(self, anytone: dict[str, Any], generic: dict[str, Any]) -> None:
         # Migrate: an old config with no "generic:" block yet, but one of the 3 field names
         # still sitting under "anytone:" (where GenericSettingsEditor existed before this
         # split), seeds the new editor from there instead of leaving it looking unset.
@@ -6486,7 +6521,6 @@ class DeviceDefaultsTab(QWidget):
             generic = {key: anytone[key] for key in _GENERIC_FIELD_NAMES if key in anytone}
         self.generic_editor.set_values(generic)
         self._anytone_passthrough = {key: value for key, value in anytone.items() if key not in _GENERIC_FIELD_NAMES}
-        self.opengd77_editor.set_values(opengd77)
 
 
 class TalkgroupsTab(QWidget):
@@ -8411,7 +8445,6 @@ class MainWindow(QMainWindow):
         self.codeplugs_tab.global_section_widgets = {
             "aprs_talkgroups": self.aprs_talkgroups_tab.aprs_talkgroups_editor,
             "generic": self.device_defaults_tab.generic_editor,
-            "opengd77": self.device_defaults_tab.opengd77_editor,
             "zones": self.zones_tab,
             "contacts": self.contacts_tab,
             "talkgroups": self.talkgroups_tab.talkgroups_editor,
@@ -8712,10 +8745,34 @@ class MainWindow(QMainWindow):
         cache_action.triggered.connect(lambda: CacheManagerDialog(self).exec())
 
         about_menu = self.menuBar().addMenu("&Über")
+        about_action = about_menu.addAction("ℹ️ Über cpgen Radio")
+        about_action.triggered.connect(self._show_about_dialog)
         data_sources_menu = about_menu.addMenu("Datenquellen")
         for url in DATA_SOURCE_URLS.values():
             attribution_action = data_sources_menu.addAction(f"Data courtesy of {url}")
             attribution_action.triggered.connect(lambda checked=False, u=url: QDesktopServices.openUrl(QUrl(f"https://{u}")))
+
+    def _show_about_dialog(self) -> None:
+        """"&Über" -> "ℹ️ Über cpgen Radio" - a small, static popup (name, GitHub link,
+        license, issue-reporting hint, copyright), explicitly requested. A plain QMessageBox
+        rather than a custom QDialog - rich-text body (Qt.RichText, set implicitly by the
+        presence of an HTML tag) with a real clickable <a href> is enough here, and
+        QMessageBox already opens such links in the system browser on its own (no
+        linkActivated wiring needed, unlike a bare QLabel elsewhere in this file)."""
+        box = QMessageBox(self)
+        box.setWindowTitle("Über cpgen Radio")
+        box.setTextFormat(Qt.RichText)
+        box.setText(
+            "<h3>cpgen Radio</h3>"
+            "<p>Codeplug Generator for Amateur Radio</p>"
+            f'<p><a href="https://{REPOSITORY_URL}">{REPOSITORY_URL}</a></p>'
+            "<p>Lizenziert unter der GNU General Public License v3 (GPLv3) - siehe die "
+            "LICENSE-Datei im Repository.</p>"
+            "<p>Fehler oder Feature-Wünsche bitte als Issue im GitHub-Repository melden.</p>"
+            "<p>© 2026 Christian Riede, DB9CR</p>"
+        )
+        box.setStandardButtons(QMessageBox.Ok)
+        box.exec()
 
     def _view_codeplugs(self) -> None:
         """Tools-menu/toolbar "📄 Codeplugs anzeigen" - same viewer and orphan-check as
@@ -8984,9 +9041,7 @@ class MainWindow(QMainWindow):
 
     def _populate(self, data: dict[str, Any]) -> None:
         self.general_tab.set_values(data)
-        self.device_defaults_tab.set_values(
-            data.get("anytone") or {}, data.get("opengd77") or {}, data.get("generic") or {}
-        )
+        self.device_defaults_tab.set_values(data.get("anytone") or {}, data.get("generic") or {})
         self.zones_tab.set_values(data.get("zones") or {})
         self.contacts_tab.set_values(data.get("contacts") or [])
         self.talkgroups_tab.talkgroups_editor.set_values(data.get("talkgroups") or [])

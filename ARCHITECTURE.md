@@ -102,10 +102,18 @@ displays that exact output without a second repeater-data fetch or channel build
   (a list of selected Distrikt names) picks which Distrikte do. Real repeater channels from
   `country_channels` (excludes hotspot/license-free/OV-frequency/CALL-APRS channels, the
   same pool country/prefix zones themselves draw from) are narrowed to `channel.repeater.country
-  == "Germany"` FIRST - DARC Ortsverbände/Distrikte are a Germany-only administrative
-  concept, so a repeater from any other configured country (e.g. Italy, Luxembourg) must
-  never be a candidate here, no matter how close it happens to be - then assigned to their
-  nearest Ortsverband ONLY, by the standard nearest-site definition of a Voronoi cell
+  == "Germany"` AND `_repeater_in_germany(lat, lon)` FIRST - DARC Ortsverbände/Distrikte are
+  a Germany-only administrative concept, so a repeater from any other configured country
+  (e.g. Italy, Luxembourg) must never be a candidate here, no matter how close it happens to
+  be; the geographic check additionally catches a repeater a data source itself
+  misattributes to "Germany" despite its real coordinate being across the border (observed
+  with real data: Austrian OE7-prefix repeaters returned as part of Germany's own
+  `build_country_repeaters()` result) - `repeater.country` alone can't catch that, since
+  `build_country_repeaters()` FORCES it to the queried country regardless of the source's
+  own location data. `_repeater_in_germany()` tests the coordinate against the same
+  `_germany_multipolygon()` border polygon `_clip_to_germany()` clips every Ortsverband's own
+  cell to, so membership and drawn shape stay geometrically consistent - then assigned to
+  their nearest Ortsverband ONLY, by the standard nearest-site definition of a Voronoi cell
   (`_assign_nearest_site()`, great-circle distance via `_haversine_km()`, still with no "too
   far away" cutoff among that Germany-only candidate pool, computed once in
   `_ov_group_data()` over EVERY known Ortsverband regardless of selection - membership needs
@@ -132,7 +140,24 @@ displays that exact output without a second repeater-data fetch or channel build
   automatically also builds it a RoamingZone.CSV entry from its own BrandMeister-networked
   members, exactly like a geo-zone's own "roaming_zone" flag already does - no Distrikt-
   specific logic in `_build_roaming()` itself, the existing generic per-zone flag check
-  covers it.
+  covers it. Since that derived roaming zone almost always shares its Distrikt's own exact
+  name (no country-split ever happens for a Germany-only Distrikt), `config_gui.py`'s own
+  map checkbox for the two is disambiguated by `(name, _zone_kind(zone))`, not name alone -
+  see "OV/Distrikt-Voronoi map rendering" below. A selected Distrikt is also never chunked
+  the way an oversized OV group can be: `_zones_from_groups()`'s `allow_split=False` (passed
+  only by `_build_ov_distrikt_zones()`) makes an oversized Distrikt raise `CodeplugError`
+  (aborting generation with a clear message) instead of silently splitting into several
+  "-DISTRIKT-X A-C"/"-DISTRIKT-X D-F" zones.
+
+  `ov_zones`' own membership can additionally be widened via `ov_zone_buffer_km` (default
+  50, config_gui.py's OvZonesEditor "Entfernung von OV-Grenzen (km)") - `_widen_ov_groups_with_buffer()`
+  adds any real channel within that many km of a selected Ortsverband's own Voronoi cell
+  polygon (shapely, local-xy km distance centered on that Ortsverband's own site) on top of
+  its already-existing strict nearest-neighbor members, so a channel can end up in several
+  neighboring OVs' own zones at once. Purely additive to `ov_zones` membership - never
+  touches `_ov_group_data()`'s own shared `groups` dict (`_build_ov_distrikt_zones()` still
+  sees only the strict partition), and never affects the Voronoi cell SHAPES drawn on the
+  map either.
 
 `ov_frequenzen.py` loads `DARC-DOK.yaml`'s nested schema (`ortsverbaende: [{DOK, Distrikt,
 status, Ortsverband, locator, frequenzen: [{band, typ, frequenz_mhz}, ...]}, ...]`,
@@ -328,10 +353,19 @@ distinct cases:
   per-network digital ones plus the `"APRS-2M"` analog fallback) are skipped entirely for an
   SWL callsign in `build_channels()`, since they exist purely to *transmit* a position
   beacon; OpenGD77's own `APRS.csv` beacon-profile row is skipped the same way
-  (`build_aprs_rows()`) - it's otherwise-inert already (no OpenGD77 channel ever references
-  it - the per-channel `"APRS"` column is a hardcoded `"None"` throughout this generator),
-  but skipping it too means an SWL codeplug's `APRS.csv` doesn't carry a plausible-looking
-  but meaningless callsign/SSID row.
+  (`build_aprs_rows()`) - even though every OpenGD77 channel's own per-channel `"APRS"`
+  column now defaults to the "APRS 2M" channel's own name (see
+  `opengd77._default_aprs_channel_name()`), not a hardcoded `"None"` any more, skipping the
+  APRS.csv row itself still means an SWL codeplug's `APRS.csv` doesn't carry a
+  plausible-looking but meaningless callsign/SSID row. OpenGD77's Channels.csv
+  `"APRS"`/`"Latitude"`/`"Longitude"` columns (`CHANNELS_CSV_GPS_COLUMNS`) are always
+  written now - there is no config option gating them any more - and `_default_aprs_channel_name()`
+  looks up "APRS 2M" (`codeplug.APRS_FREQUENCIES[0]`, the 144.800 MHz entry in the CALL/APRS
+  zone) by `repeater.callsign` (stable across name truncation/dedup, unlike `.name`) once per
+  `build_channels()` call and threads it through as every OTHER channel's own "APRS" default
+  too - falling back to `"None"` only if 2m itself is unsupported by the device (no such
+  channel exists at all then). `"Latitude"`/`"Longitude"` stay `"0"` for every channel,
+  same as APRS.csv's own single config row - GPS-tracked, not a fixed position.
 - **Real callsign, no DMR ID registered, no `dmr_id:` override**: `dmr_id` is set to `"0"`
   too (so `anytone.resolved_dmr_id()` doesn't hard-error), but only DMR-mode channels become
   `listen_only` - a missing DMR ID doesn't stop analog/FM transmission. A message is printed
@@ -352,8 +386,8 @@ onto (dict fields) or replace (list fields) the matching global one - see
 `config.CpgenConfig.codeplugs()`'s own docstring for the exact merge rules per field.
 An enabled local `zones:` override writes every zone checkbox explicitly, so either state
 overrides the corresponding global setting rather than an omitted `false` being interpreted
-as inherited. The OpenGD77 GPS-column checkbox follows the same rule. The same "must be
-explicit or an omission reads as inherit" concern applies to `zones:`' own list fields
+as inherited. The same "must be explicit or an omission reads as inherit" concern applies
+to `zones:`' own list fields
 (`geo_zones`/`hotspot_zones`/`ov_zones`/`ov_distrikt_zones`) too, since `_deep_merge()` only
 replaces a key the override dict actually contains: an enabled local override always writes
 all four, even as `[]`, via `ZonesEditor.values(include_empty_lists=True)` - otherwise a
@@ -362,13 +396,14 @@ come back as the global list on the next load instead of staying empty. The glob
 tab's own call keeps the compact, omit-if-empty form (`values()` with no arguments) - there's
 no parent to inherit from at that level, so omission and an explicit `[]` mean the same
 thing. Generic text fields also preserve a deliberate clear as an explicit empty value.
-`config_gui.py`'s
-`OverridableSection` widget is the GUI counterpart: Zones, Contacts, Talkgroups,
-APRS-Talkgroups, Generic, and OpenGD77 settings use side-by-side per-codeplug tabs;
+`config_gui.py`'s `OverridableSection` widget is the GUI counterpart: Zones, Contacts,
+Talkgroups, APRS-Talkgroups and Generic settings use side-by-side per-codeplug tabs;
 unchecked Zones, Contacts, Talkgroups, and APRS-Talkgroups display their inherited global
 values in a disabled form, while checking reveals the remembered local override (initialized
 from global values the first time it is enabled). Normal and APRS talkgroups are separate
-global main-editor tabs, too.
+global main-editor tabs, too. OpenGD77 has no manufacturer-specific settings block of its
+own any more (its one field, `include_gps_columns`, was removed - see below) - only
+"Generic" is shared across both manufacturers now.
 
 ## GUI architecture (`config_gui.py`)
 
@@ -558,7 +593,16 @@ global main-editor tabs, too.
   `_build_map_html()` uses a payload's own `"label_anchor"` unconditionally when present,
   even over a real hull-based average. Both are stored as `Codeplug.ov_voronoi_zone_cells`/
   `ov_distrikt_zone_cells` (name -> list of polygons, lat/lon - always a list, even the
-  single-polygon OV case). Each is kept separate from its own
+  single-polygon OV case) - but only ever ASSEMBLED into that final, name-keyed shape inside
+  `generate_zones()` AFTER `_dedupe_zone_names()` has already run: `_zones_from_groups()`
+  itself returns these keyed by `id(zone)`, not `zone.name`, since several different DOKs/
+  Distrikte can truncate to the exact same device-length name (e.g. "Sachsen" and
+  "Sachsen-Anhalt" both to "-DISTRIKT-SACHSE" on AnyTone's 16-character limit) - a plain
+  `{zone.name: ...}` dict built BEFORE dedup would silently keep only the last of any such
+  collision, and dedup renaming the second one afterwards can't recover data a dict
+  comprehension already discarded. Keying by identity until the very end and only then
+  writing under each zone's own FINAL `.name` guarantees no entry is ever lost this way, no
+  matter how many different keys happen to collide. Each is kept separate from its own
   `Codeplug.ov_voronoi_zone_points`/`ov_distrikt_zone_points` (name -> member repeater
   coordinates, still needed for `_zone_coords_for()`'s own coordinate-based channel-filter
   matching, both folded into the same "OV" tier in `_channels_for_tiers()` rather than
@@ -589,7 +633,13 @@ global main-editor tabs, too.
   channels, in both the live map preview and the saved view-snapshot; the actual generated
   codeplug (`self.zones`/DMRZone.CSV/Channel.CSV) is untouched - an empty zone still isn't
   written there. Scoped to OV zones only, as requested - a Distrikt zone already always gets
-  its outline once selected regardless of channel content (see above).
+  its outline once selected regardless of channel content (see above). Each row's own
+  `Qt.UserRole` data is `(name, _zone_kind(zone))`, not a bare name/`True` - a Distrikt zone
+  and its own derived roaming zone (see above) almost always share one name, so matching by
+  name alone would make checking/unchecking either row's own checkbox also affect the
+  other; `_selected_zone_keys()` (formerly `_selected_zone_names()`) and every consumer
+  (`visible_zones`, `_zone_coords_for()`, `_channels_for_tiers()`'s FILTER_GEO_ZONE branch)
+  match by this same composite key instead.
 - After a channel build, the map's top-right corner lists the final generated country/prefix
   zones (the `#` zones), derived from `Codeplug.zones` rather than configuration guesses.
   It is absent when country-zone generation produced none.

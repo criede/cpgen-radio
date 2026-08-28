@@ -108,10 +108,12 @@ anytone: {}
 # DM-1701/RT-84, MD-2017/RT-82. Every model shares the same firmware-wide capacity limits
 # (1024 channels, 68 zones, 80 channels/zone, 1024 contacts, 76 TG lists, 32 contacts per TG
 # list, 32 DTMF contacts - see opengd77.py's own OPENGD77_MODELS for sourcing).
-opengd77:
-  # Append the "APRS"/"Latitude"/"Longitude" columns to Channels.csv - see
-  # OpenGD77Config.include_gps_columns's own docstring for which CPS builds expect this.
-  include_gps_columns: false
+# No fields of its own any more - Channels.csv's "APRS"/"Latitude"/"Longitude" columns are
+# always written (every channel's own "APRS" defaults to the "APRS 2M" 144.800 MHz
+# channel), with no configuration option controlling that. Kept as an empty block for
+# forward compatibility with the same "anytone:"/"opengd77:" override mechanism a
+# codeplug's own manufacturer-specific settings still use.
+opengd77: {}
 
 # Global defaults for Codeplug.generate_zones() (see codeplug.py), which turns each
 # codeplug's repeater list into codeplug.channels/codeplug.zones before its
@@ -447,9 +449,8 @@ manual_channels:
 #
 # Every other field overrides the manufacturer's settings block above:
 # - Anytone: model must be one of anytone.ANYTONE_MODELS.
-# - OpenGD77: model must be one of opengd77.OPENGD77_MODELS.
-#   include_gps_columns (default false) opts into the "APRS"/"Latitude"/
-#   "Longitude" columns some newer CPS builds expect - see opengd77.py.
+# - OpenGD77: model must be one of opengd77.OPENGD77_MODELS. Channels.csv's "APRS"/
+#   "Latitude"/"Longitude" columns are always written now - no field here controls that.
 codeplugs:
   - callsign: DB9CR
     device_id: HT1
@@ -550,4 +551,3 @@ codeplugs:
     zones:
       countries:
         - Germany
-    include_gps_columns: true  # GPS-equipped model: include the APRS/Latitude/Longitude columns

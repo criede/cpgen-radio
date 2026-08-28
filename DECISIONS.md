@@ -2043,3 +2043,148 @@ confirmed root causes:
   only the largest piece" trade-off for a cell whose real shape spans a mainland-plus-island
   MultiPolygon (e.g. Sylt) - a separate, narrower, already-accepted edge case, not a new bug
   introduced or left by this fix.
+
+99. **Added an "ℹ️ Über cpgen Radio" entry to the "&Über" menu.** Explicitly requested (name,
+clickable GitHub link, license hint, issue-reporting invitation, copyright note). A plain
+`QMessageBox` with `Qt.RichText` and a real `<a href>` - Qt already opens such a link in the
+system browser on its own, no extra wiring needed. New module-level `REPOSITORY_URL`
+constant (`github.com/criede/cpgen-radio`, from `git remote -v`) next to the existing
+`DATA_SOURCE_URLS` it sits alongside in the same menu.
+
+100. **A Distrikt zone's own map checkbox and its derived roaming zone's own map checkbox
+no longer control each other** - explicitly reported: "wenn ein Distrikt zur Anzeige in der
+Karte ausgewählt ist, dann nicht automatisch auch die Roamingzone anzeigen... Aktuell wird
+die Distrikt-Roamingzone immer angezeigt, wenn der Distrikt angezeigt wird, egal ob man die
+Roamingzone des Distrikts an oder ausschaltet." Root cause: #96's own Distrikt-zone roaming
+flag means a Distrikt's own roaming zone (`_build_roaming()`) almost always ends up with the
+EXACT SAME name as the Distrikt zone itself (no country-split ever happens for a
+Germany-only Distrikt) - but `CodeplugChannelsMapPanel._selected_zone_names()`/
+`visible_zones` matched a zone by NAME ALONE, with no regard for which of the four
+zone_select_list headings (GEO-/Roaming-/OV-/Distrikt-Zonen) a checked row actually belonged
+to. Checking either one of the two same-named rows made BOTH shapes "selected" by name,
+regardless of the OTHER row's own state - unchecking the Roaming-Zonen row did nothing as
+long as the Distrikt-Zonen row (sharing that name) stayed checked.
+
+Fixed with a composite identity instead of a bare name: new module-level `_zone_kind(zone)`
+returns which of the four headings a zone payload belongs to
+("roaming"/"ov"/"distrikt"/"geo"), and every zone_select_list row now stores `(name, kind)`
+as its own `Qt.UserRole` data (previously a bare `True`) - `_selected_zone_names()` (renamed
+`_selected_zone_keys()`) returns THAT tuple set, and every consumer (`visible_zones` in
+`_render_map()`, `_zone_coords_for()`, the FILTER_GEO_ZONE branch in
+`_channels_for_tiers()`) matches by the same composite key. `previously_checked` (state
+preserved across a rebuild) is keyed the same way, so round-tripping a user's own selection
+across a background rebuild still works exactly as before - only the DISAMBIGUATION between
+two same-named rows from different headings actually changed.
+
+Verified directly with two synthetic zone payloads sharing one name (one `is_ov_distrikt`,
+one `is_roaming`): both default-checked as before, but unchecking only the roaming row's
+own checkbox now correctly leaves just the Distrikt shape selected - previously either row's
+own check state alone controlled both.
+
+101. **Two more Distrikt-zone requests, both scoped narrowly to Distrikt zones (never
+per-OV zones):**
+
+- **"distrikt-zonen nie in Unterzonen aufteilen. Fehlermeldung, wenn die Anzahl Kanäle in
+  einer Zone die Kapazität des spezifischen Geräts überschreitet und Codeplug nicht
+  generieren."** `_zones_from_groups()` (shared by both OV and Distrikt zone building)
+  gained an `allow_split: bool = True` keyword; `_build_ov_distrikt_zones()` passes `False`,
+  turning its own existing oversized-group chunking branch into a `raise CodeplugError(...)`
+  instead (naming the Distrikt, its channel count, the device's own limit, and what to do
+  about it) - `_build_ov_voronoi_zones()` keeps the default `True`, so per-OV chunking is
+  completely unchanged. `CodeplugError` is already an established "abort this codeplug
+  entirely" signal throughout this module (unknown manufacturer, invalid geo_zones/
+  hotspot_zones entries) - `cpgen.py`'s own `build_codeplug_channels()` already catches it,
+  prints "[label] zone generation failed: ..." to stderr, and returns `None`, which
+  `main()` already treats as "skip this codeplug, exit code 1" - no new plumbing needed, an
+  existing precedent already does exactly what was asked. Confirmed this does NOT trigger
+  `main()`'s own country-dropping retry loop either: that loop's own `while` condition
+  requires `generation_ok` (i.e. NO exception was raised) to even be True before it runs at
+  all - it only ever activates for the unrelated "generation succeeded but the total channel
+  count is still too high" case, never for a raised CodeplugError. Verified directly: a
+  synthetic Distrikt with more members than an (artificially shrunk) `model.max_channels_per_zone`
+  raises `CodeplugError` with a clear message; the equivalent per-OV build with the same tiny
+  capacity still chunks normally, unaffected.
+- **"bei der Auswahl von OV-Zonen ein Eingabefeld, default 50, Entfernung in km von den
+  Grenzen des OVs, innerhalb derer alle Kanäle in die OV-Zone aufgenommen werden sollen."**
+  New `OvZonesEditor` spin box ("Entfernung von OV-Grenzen (km)", default 50, range 0-500) ->
+  `generate_zones()`'s new `ov_zone_buffer_km: float = 50.0` parameter -> new
+  `_widen_ov_groups_with_buffer()`, called from `_build_ov_voronoi_zones()` only (never
+  `_build_ov_distrikt_zones()` - the request was specifically about "der Auswahl von
+  OV-Zonen"). ADDITIVE, not a redefinition of membership: a selected Ortsverband's own
+  strict nearest-neighbor members (from `_assign_nearest_site()`) stay exactly as before;
+  any OTHER real channel within `buffer_km` of that Ortsverband's own Voronoi cell polygon
+  (shapely `Polygon.distance()`, in a local-xy km plane centered on that Ortsverband's own
+  site - consistent with every other geometric computation in this module, and accurate
+  enough at this radius that a per-DOK origin over the module's usual shared, nationwide one
+  introduces no meaningful distortion) is ADDED on top - a channel can end up a member of
+  several neighboring OVs' own zones this way. Returns a brand-new dict rather than mutating
+  `groups` in place, since that same dict is also read by `_build_ov_distrikt_zones()`,
+  whose own membership (and the Voronoi cell shapes drawn on the map, for both zone kinds)
+  must stay exactly the strict nearest-neighbor partition, completely unaffected by this
+  buffer. No-op (falls back to the pre-existing strict-only behavior) if `buffer_km <= 0` or
+  shapely isn't installed - same "optional enhancement degrades gracefully" pattern used
+  throughout this module.
+
+  Verified directly: a synthetic repeater ~44 km from OV "B01" but strictly nearest OV
+  "B02" is, as expected, a member of only B02's own zone at `buffer_km=0`; at
+  `buffer_km=100` it becomes a member of BOTH B01's and B02's own zones; the ORIGINAL
+  `groups` dict passed in is confirmed byte-for-byte unchanged after the call (B01's own
+  strict membership still empty), proving the Distrikt-builder's own shared input is never
+  mutated.
+
+102. **OpenGD77's Channels.csv "APRS"/"Latitude"/"Longitude" columns are always written now
+(no config option controls this any more), and every channel's own "APRS" column defaults
+to the codeplug's own 144.800 MHz APRS channel instead of "None".** Explicitly requested:
+"nimm die lat/lng Informationen immer im OpenGD77 Codeplug auf. Entferne die
+Konfigurationsmöglichkeit dafür. Setze jeden Channel im OpenGD77 per default auf APRS im
+ersten Kanal, den wir in der APRS-Tabelle auf 144.800 konfiguriert haben."
+
+`OpenGD77Config.include_gps_columns` (the toggle) is deleted entirely - `_channels_to_csv()`
+now unconditionally appends `CHANNELS_CSV_GPS_COLUMNS` to the header, and `_analog_channel()`/
+`_digital_channel()` always merge in `_gps_fields()`'s result rather than gating it. New
+`_default_aprs_channel_name(codeplug)` finds the "APRS 2M" channel (codeplug.py's own
+`APRS_FREQUENCIES[0]`, the 144.800 MHz entry in the CALL/APRS zone - "die APRS-Tabelle, die
+wir auf 144.800 konfiguriert haben") by matching `repeater.callsign` (the plan's own label,
+stable across name truncation/dedup) rather than by name, and `build_channels()` computes it
+once and threads it through to every row as that channel's own default "APRS" value -
+falling back to "None" only if 2m itself is ruled out by `model.bands` (so no such channel
+exists at all for this device). `codeplug._APRS_FREQUENCIES` was renamed to the public
+`APRS_FREQUENCIES` (dropping its leading underscore) since it's now genuinely needed
+cross-module, matching this project's own convention (no underscore = used outside its
+defining module, e.g. `OV_ZONE_NAME_MARKER`) - its sibling `_CALL_FREQUENCIES` stays private,
+since nothing outside codeplug.py needs it.
+
+Since `include_gps_columns` was the ONLY OpenGD77-specific backend-settings field that ever
+existed (everything else - `default_contact_id`/`aprs_digipeater_path`/`aprs_comment` -
+already lives under the manufacturer-independent "generic:" block), removing it leaves
+`OpenGD77BackendSettingsEditor` (config_gui.py) with zero remaining fields - deleted
+entirely, along with its per-codeplug `opengd77_override` `OverridableSection` and the
+global "Geräte-Standardwerte" tab's own `opengd77_editor`/"OpenGD77" box, and every place
+that wired either one (visibility toggling, tab-label-suffix logic, `_global_section_values`
+registration, the `set_values()`/`values()` migration for a flat `include_gps_columns` key).
+`DeviceDefaultsTab.opengd77_values()` now just returns `{}` unconditionally (so
+`collect()`'s own unconditional `data["opengd77"] = ...` still writes a harmless empty
+block, matching "anytone:"'s own already-established near-empty-passthrough precedent) -
+deliberately NOT given a new orphaned-field passthrough the way AnyTone's 4 YAML-only
+fields have (`_orphaned_anytone_fields`): there is currently nothing left under "opengd77:"
+worth preserving, and adding a passthrough mechanism for a purely hypothetical future field
+would be speculative, unrequested scope. `config.py`'s own `_BACKEND_OVERRIDE_FIELDS`
+(a frozenset whose one and only member was `"include_gps_columns"`) and the
+`ignore_overrides` branch that filtered by it are both removed as dead code rather than
+left as an empty, do-nothing frozenset. The general "anytone:"/"opengd77:" shared-settings-
+block MECHANISM in config.py itself is untouched (still generic, still able to support a
+real per-manufacturer backend field again in the future) - only the one now-nonexistent
+field and its own GUI plumbing are gone.
+
+Verified: the user's own real `cpgen-config.yaml` has no `include_gps_columns` key anywhere
+(confirmed by direct grep), so this is not a breaking change for any config that actually
+exists right now - a config that DID still set it would raise `TypeError` when constructing
+`OpenGD77Config(**backend_merged)` (config.py has never filtered unknown backend kwargs for
+any manufacturer), same as removing any other dataclass field already would; no
+backwards-compatibility shim was added for that hypothetical case, consistent with this
+project's own stated preference against unneeded compat hacks. A real OpenGD77 generation
+run (`MD9600/RT90` model, one German repeater) confirms every emitted Channels.csv row -
+the two CALL channels, both APRS channels (including "APRS 2M" itself), and the real
+repeater channel - has "APRS" set to "APRS 2M" and the header always carries "APRS"/
+"Latitude"/"Longitude"; a GUI smoke test confirms `CodeplugWidget`/`DeviceDefaultsTab`
+construct, refresh, and round-trip `values()`/`set_values()` without error post-removal.

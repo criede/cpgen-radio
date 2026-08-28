@@ -10,6 +10,37 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**OpenGD77's Channels.csv always includes the "APRS"/"Latitude"/"Longitude" columns now -
+no config option controls this any more - and every channel defaults its own "APRS" column
+to the 144.800 MHz APRS channel instead of "None".**
+
+**Added an "ℹ️ Über cpgen Radio" entry to the "Über" menu** - name, a clickable link to the
+GitHub repository, a license hint, an invitation to open GitHub issues for bugs/feature
+requests, and a copyright note.
+
+**Unchecking a Distrikt's own roaming zone on the map no longer also hides the Distrikt's
+own outline (and vice versa)** - the two used to share one checkbox's worth of visibility by
+name alone whenever they happened to have the exact same name, which was nearly always.
+
+**Distrikt zones are never split into several sub-zones any more.** If a Distrikt's own real
+channel count exceeds the device's per-zone capacity, generation now stops with a clear
+error instead of silently fragmenting that Distrikt into multiple oddly-named zones.
+
+**OV-Zonen gained a new "Entfernung von OV-Grenzen (km)" setting (default 50).** A channel
+just outside an Ortsverband's own strict territory is now also included in that
+Ortsverband's own zone if it's within this many kilometers of its border - in addition to,
+never instead of, its already-existing members.
+
+**Fixed two causes of a Distrikt zone showing the wrong member channels on the map**: two
+Distrikte truncating to the exact same device-length zone name (e.g. "Sachsen"/
+"Sachsen-Anhalt") could make one of them vanish from the map entirely, even though the
+actual generated codeplug was already correct; and a repeater a data source itself
+misattributes to "Germany" despite its real location being across the border (observed:
+Austrian repeaters near the Bavarian border) could still be counted as a member of a German
+Distrikt - both fixed, cutting a real-data mismatch rate of ~18% of member repeaters down to
+~0.8% (the remainder being small, already-known coastal/island clipping precision, not a
+new bug).
+
 **A per-codeplug local "zones:" override that intentionally empties its geo-zones (or
 hotspot-zones/OV-zones/Distrikt-zones) list now actually overrides the global list to
 nothing**, instead of silently falling back to the global list the next time the config is

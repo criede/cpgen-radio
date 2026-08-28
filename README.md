@@ -6,23 +6,45 @@ Generated codeplugs are written to `~/Documents/cpgen-Radio` by default. Change 
 `output_dir:` setting in `cpgen-config.yaml` (or the General tab in the GUI) to use another
 location.
 
-## API
+## Information Sources
+### Hardcoded
+*List of all DARC DOKs and districts with OV Frequencies and locators
+*APRS frequencies 2m and 70cm (Analog, not LORA)
+*Call frequencies 2m and 70cm 25kHz
+
+### Queries to publich databases via API
 To download data from repeaterbook and repeatermap, you need API tokens. All other APIs being used by cpgen work without API keys.
 
-### Repeatermap
+#### Repeatermap
 Apply for API here: https://repeatermap.de/Imprint.php . Mention that you are using my cpgen application to generate a codeplug.
 
-### Repeaterbook
+#### Repeaterbook
 The exact procedure is still unclear. Information on repeaterbook API keys will be updated here when available.
 
-### Radioid.net
+#### Radioid.net
 The API can be used without authentication.
 
-### Brandmeister
+#### Brandmeister
 The API can be used without authentication.
 
-### geoapi.world
+#### geoapi.world
 The API can be used without authentication.
+
+
+## Channel generation
+Sources are correlated. Dupes are eliminated, conflicts are determined.
+* Conflict in Frequency: When a single source lists more than one frequency per callsign, for each frequency a channel is generated. Otherwise, if a majority of sources lists one frequency, one channel withthis frequency is generated. Otherwise, cpgen Radio decides by source trust fr which frequency an channel is generated. 
+* Conflict in Color Code: Wf a majority of sources lists one color code, one channel with this color code is generated. Otherwise, cpgen Radio decides by source trust for which colro code an channel is generated. 
+* Only channels for modes are generated that are supported bu the radio. No d-star channels on DMR radios for example
+
+## Zone generation
+
+## Contacts and talkgroups
+
+## APRS
+
+## Map
+When first viewing the map and after every change, for a full display in the map, click on "calculate channels". 
 
 ## Roadmap
 
