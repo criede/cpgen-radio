@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from config import DEFAULT_CACHE_DIR
 from radioid import Radioid, RadioidConfig
 
 DEVICE_API_URL = "https://api.brandmeister.network/v2/device"
@@ -70,8 +71,8 @@ class BrandmeisterConfig:
     """Access data and cache settings for enriching radioid.net data with BrandMeister attributes."""
 
     callsign: str = ""
-    contact_email: str = ""
-    cache_dir: Path = Path.home() / ".cache" / "cpgen" / "brandmeister"
+    user_agent_override: str = ""
+    cache_dir: Path = DEFAULT_CACHE_DIR / "brandmeister"
     max_cache_age_days: int = 90
     request_timeout: float = 30.0
 
@@ -83,13 +84,16 @@ class BrandmeisterConfig:
         return cls(**data)
 
     def user_agent(self) -> str:
-        ident = self.callsign or self.contact_email or "anonymous"
-        return f"cpgen-brandmeister-client/1.0 ({ident})"
+        if self.user_agent_override:
+            return self.user_agent_override
+        from config import default_user_agent
+
+        return default_user_agent()
 
     def radioid_config(self) -> RadioidConfig:
         return RadioidConfig(
             callsign=self.callsign,
-            contact_email=self.contact_email,
+            user_agent_override=self.user_agent_override,
             cache_dir=self.cache_dir / "radioid",
             max_cache_age_days=self.max_cache_age_days,
             request_timeout=self.request_timeout,
@@ -175,16 +179,19 @@ class Brandmeister:
         ]
 
     def _download_static_talkgroups(self, device_id: int) -> list[dict[str, Any]]:
-        request = urllib.request.Request(
-            f"{DEVICE_API_URL}/{device_id}/talkgroup", headers={"User-Agent": self.config.user_agent()}
-        )
+        headers = {"User-Agent": self.config.user_agent()}
+        request = urllib.request.Request(f"{DEVICE_API_URL}/{device_id}/talkgroup", headers=headers)
         try:
             with urllib.request.urlopen(request, timeout=self.config.request_timeout) as response:
                 return json.loads(response.read().decode("utf-8"))
         except (urllib.error.URLError, urllib.error.HTTPError) as exc:
-            raise BrandmeisterError(f"Failed to fetch static talkgroups for device {device_id}: {exc}") from exc
+            raise BrandmeisterError(
+                f"Failed to fetch static talkgroups for device {device_id}: {exc} (gesendete Header: {headers})"
+            ) from exc
         except json.JSONDecodeError as exc:
-            raise BrandmeisterError(f"Invalid JSON for device {device_id}'s static talkgroups: {exc}") from exc
+            raise BrandmeisterError(
+                f"Invalid JSON for device {device_id}'s static talkgroups: {exc} (gesendete Header: {headers})"
+            ) from exc
 
     def cached_countries(self) -> list[str]:
         """Countries with an on-disk cache file for this (outer, BrandMeister-enriched)
@@ -219,14 +226,19 @@ class Brandmeister:
         return count
 
     def _download_talkgroups(self) -> dict[str, str]:
-        request = urllib.request.Request(TALKGROUP_API_URL, headers={"User-Agent": self.config.user_agent()})
+        headers = {"User-Agent": self.config.user_agent()}
+        request = urllib.request.Request(TALKGROUP_API_URL, headers=headers)
         try:
             with urllib.request.urlopen(request, timeout=self.config.request_timeout) as response:
                 return json.loads(response.read().decode("utf-8"))
         except (urllib.error.URLError, urllib.error.HTTPError) as exc:
-            raise BrandmeisterError(f"Failed to fetch BrandMeister talkgroup list: {exc}") from exc
+            raise BrandmeisterError(
+                f"Failed to fetch BrandMeister talkgroup list: {exc} (gesendete Header: {headers})"
+            ) from exc
         except json.JSONDecodeError as exc:
-            raise BrandmeisterError(f"Invalid JSON from BrandMeister talkgroup list: {exc}") from exc
+            raise BrandmeisterError(
+                f"Invalid JSON from BrandMeister talkgroup list: {exc} (gesendete Header: {headers})"
+            ) from exc
 
     def _build(self, country: str, force_refresh: bool) -> list[dict[str, Any]]:
         repeaters = self._radioid.get_country(country, force_refresh=force_refresh)
@@ -267,14 +279,19 @@ class Brandmeister:
         return {device["id"]: device for device in devices}
 
     def _download_devices_live(self) -> list[dict[str, Any]]:
-        request = urllib.request.Request(DEVICE_API_URL, headers={"User-Agent": self.config.user_agent()})
+        headers = {"User-Agent": self.config.user_agent()}
+        request = urllib.request.Request(DEVICE_API_URL, headers=headers)
         try:
             with urllib.request.urlopen(request, timeout=self.config.request_timeout) as response:
                 devices = json.loads(response.read().decode("utf-8"))
         except (urllib.error.URLError, urllib.error.HTTPError) as exc:
-            raise BrandmeisterError(f"Failed to fetch BrandMeister device list: {exc}") from exc
+            raise BrandmeisterError(
+                f"Failed to fetch BrandMeister device list: {exc} (gesendete Header: {headers})"
+            ) from exc
         except json.JSONDecodeError as exc:
-            raise BrandmeisterError(f"Invalid JSON from BrandMeister device list: {exc}") from exc
+            raise BrandmeisterError(
+                f"Invalid JSON from BrandMeister device list: {exc} (gesendete Header: {headers})"
+            ) from exc
         return devices
 
     def cache_status(self, country: str) -> dict[str, Any]:
@@ -297,6 +314,21 @@ class Brandmeister:
 
     def _write_cache(self, path: Path, data: Any) -> None:
         path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def check_connectivity(config: BrandmeisterConfig | None = None) -> tuple[str, str]:
+    """Live reachability probe for BrandMeister - used by config_gui.py's "Allgemein" tab.
+    Fetches the global talkgroup registry (get_talkgroups(), the smallest of this module's
+    own real endpoints - the device registry is far larger, and repeaters need a country to
+    even ask for) rather than anything country- or device-specific. BrandMeister's API is
+    unauthenticated (BrandmeisterConfig has no api_token field at all), so this never
+    returns "skipped" - only ("ok" | "error", message)."""
+    client = Brandmeister(config)
+    try:
+        talkgroups = client.get_talkgroups(force_refresh=True)
+    except BrandmeisterError as exc:
+        return "error", str(exc)
+    return "ok", f"{len(talkgroups)} Talkgroups geladen"
 
 
 def _default_config() -> BrandmeisterConfig:

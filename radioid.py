@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from config import DEFAULT_CACHE_DIR
+
 REPEATER_API_URL = "https://radioid.net/api/dmr/repeater/"
 USER_API_URL = "https://radioid.net/api/dmr/user/"  # radioid.net's per-operator DMR ID database
 
@@ -24,9 +26,9 @@ class RadioidConfig:
     """Access data and cache settings for the radioid.net DMR repeater API."""
 
     callsign: str = ""
-    contact_email: str = ""
     api_token: str = ""
-    cache_dir: Path = Path.home() / ".cache" / "cpgen" / "radioid"
+    user_agent_override: str = ""
+    cache_dir: Path = DEFAULT_CACHE_DIR / "radioid"
     max_cache_age_days: int = 90
     request_timeout: float = 30.0
 
@@ -38,8 +40,11 @@ class RadioidConfig:
         return cls(**data)
 
     def user_agent(self) -> str:
-        ident = self.callsign or self.contact_email or "anonymous"
-        return f"cpgen-radioid-client/1.0 ({ident})"
+        if self.user_agent_override:
+            return self.user_agent_override
+        from config import default_user_agent
+
+        return default_user_agent()
 
 
 class Radioid:
@@ -125,9 +130,13 @@ class Radioid:
                 with urllib.request.urlopen(request, timeout=self.config.request_timeout) as response:
                     payload = json.loads(response.read().decode("utf-8"))
             except (urllib.error.URLError, urllib.error.HTTPError) as exc:
-                raise RadioidError(f"Failed to fetch radioid.net data (page {page}): {exc}") from exc
+                raise RadioidError(
+                    f"Failed to fetch radioid.net data (page {page}): {exc} (gesendete Header: {headers})"
+                ) from exc
             except json.JSONDecodeError as exc:
-                raise RadioidError(f"Invalid JSON from radioid.net (page {page}): {exc}") from exc
+                raise RadioidError(
+                    f"Invalid JSON from radioid.net (page {page}): {exc} (gesendete Header: {headers})"
+                ) from exc
 
             page_results = payload.get("results")
             if page_results is None:
@@ -138,6 +147,28 @@ class Radioid:
                 break
             page += 1
         return results
+
+
+def check_connectivity(config: RadioidConfig | None = None) -> tuple[str, str]:
+    """Live reachability probe for radioid.net - used by config_gui.py's "Allgemein" tab.
+    Looks up config.callsign's own registered DMR ID(s) (get_dmr_ids(), the lightest real
+    query this module has - a single small user-database lookup, not a whole country's
+    repeater list) rather than a made-up probe callsign, so the same request also confirms
+    the configured callsign actually has something registered. Returns
+    ("skipped", ...) - not an error - if no callsign is configured at all, since there's
+    nothing meaningful to look up; radioid.net's own api_token is optional (works
+    anonymously) so an empty token alone never causes "skipped" here."""
+    resolved_config = config or _default_config()
+    if not resolved_config.callsign:
+        return "skipped", "kein Rufzeichen konfiguriert"
+    client = Radioid(resolved_config)
+    try:
+        dmr_ids = client.get_dmr_ids(resolved_config.callsign, force_refresh=True)
+    except RadioidError as exc:
+        return "error", str(exc)
+    if dmr_ids:
+        return "ok", f"DMR-ID(s) für {resolved_config.callsign}: {', '.join(str(i) for i in dmr_ids)}"
+    return "ok", f"erreichbar, aber keine DMR-ID für {resolved_config.callsign} registriert"
 
 
 def _default_config() -> RadioidConfig:

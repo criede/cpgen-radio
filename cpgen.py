@@ -6,11 +6,16 @@ CSV/LST files are written unzipped into a same-named subdirectory of the current
 directory, and also packaged as a same-named ".zip" directly in the current working
 directory.
 
-If ovfrequenzen.yaml (a German DARC "Ortsverband" round-table-frequency list) exists next to
-this file, every codeplug also gets one channel per listed Ortsverband/band, named "<DOK>
-<Kfz-Kennzeichen-or-Ortsverband>" - not behind any config flag, see _load_ov_channels()/
-ov_frequenzen.py. Each one's Ortsverband city is geocoded, so it automatically joins any
-configured geo_zones entry its city falls within, same as a real repeater would.
+If DARC-DOK.yaml (a DARC "Ortsverband" list) exists next to this file, every codeplug also
+gets one channel per Ortsverband/band with a documented round-table frequency, named
+"<DOK> <Kfz-Kennzeichen-or-Ortsverband>" - not behind any config flag, see
+_load_ov_data()/ov_frequenzen.py. Each one's coordinates come straight from the file's own
+Maidenhead locator field (no geocoding involved), so it automatically joins any configured
+geo_zones entry its location falls within, same as a real repeater would. Every OTHER
+Ortsverband in the file (the large majority, with no documented frequency yet) is still
+resolved as an "OvSite" - used only as a Voronoi-tessellation site for a selected per-OV or
+per-Distrikt zone (see codeplug._build_ov_voronoi_zones()/_build_ov_distrikt_zones()), never
+to generate a channel of its own.
 """
 
 from __future__ import annotations
@@ -39,6 +44,7 @@ from codeplug import (
     OV_ZONE_NAME_MARKER,
     CodeplugError,
     is_swl_callsign,
+    _ov_voronoi_zones_to_map_payload,
     _parse_geo_zone,
     _repeaters_in_geo_zone,
 )
@@ -119,9 +125,10 @@ def _check_device_limits(codeplug, model, label: str) -> None:
       exceed the device).
     - total zones > model.max_zones.
     - (AnyTone only) any single zone's own channel count > model.max_channels_per_zone
-      (geo-zones/hotspot zones are never auto-split, unlike country/prefix zones and the OV
-      zone - see codeplug._pack_channels_into_chunks()/_build_ov_zone() - so this is where
-      an oversized geo-zone/hotspot-zone actually surfaces; see _oversized_zone_advice()).
+      (geo-zones/hotspot zones are never auto-split, unlike country/prefix zones and an OV/
+      Distrikt zone - see codeplug._pack_channels_into_chunks()/_zones_from_groups() - so
+      this is where an oversized geo-zone/hotspot-zone actually surfaces; see
+      _oversized_zone_advice()).
     - total resolved contacts+talkgroups (what DMRTalkGroups.CSV/Contacts.csv actually holds)
       > model.max_contacts (_resolve_talkgroups()'s own max_total already tries to avoid
       this first, by dropping BrandMeister's own global catalog fill-in down to just the
@@ -233,7 +240,7 @@ VIEW_SNAPSHOT_FILENAME = "view-snapshot.json"
 
 
 def _build_view_snapshot(codeplug, model) -> dict:
-    """Return the completed-run capacity data the GUI can display without rebuilding.
+    """Return the completed-run capacity and map data the GUI can display without rebuilding.
 
     This deliberately runs only after the manufacturer builder: `built_scan_lists` has the
     real post-country-split shape there, whereas the editor preview can only estimate it.
@@ -246,8 +253,53 @@ def _build_view_snapshot(codeplug, model) -> dict:
         codeplug.roaming_zones, key=lambda zone: len(zone.channel_indexes), default=None
     )
     scan_list_sizes = [len(scan_list.channels) for scan_list in codeplug.built_scan_lists]
+    adjustments_by_name = {adjustment.name: adjustment for adjustment in codeplug.geo_zone_adjustments}
+    map_zones = []
+    for entry in codeplug.zone_filters.get("geo_zones") or []:
+        name = str(entry.get("name", ""))
+        adjustment = adjustments_by_name.get(name)
+        if adjustment is not None and adjustment.sub_zones:
+            map_zones.extend({
+                "name": spec.name,
+                "mode": spec.mode,
+                "radius_km": float(spec.radius_km or 0),
+                "points": list(spec.points),
+                "color_key": spec.name,
+                "note": adjustment.message,
+                "is_scan_list": codeplug.geo_zone_scan_lists.get(spec.name, False),
+            } for spec in adjustment.sub_zones)
+            continue
+        map_zones.append({
+            "name": name,
+            "mode": str(entry.get("mode", "area")),
+            "radius_km": float(entry.get("radius_km", 0) or 0),
+            "points": list(entry.get("points") or []),
+            "color_key": name,
+            "is_scan_list": codeplug.geo_zone_scan_lists.get(name, False),
+        })
+    for name, points in codeplug.roaming_zone_points.items():
+        map_zones.append({
+            "name": name, "mode": "area", "radius_km": 5.0, "points": list(points),
+            "color_key": name, "is_roaming": True,
+        })
+    # OV-Voronoi/Distrikt zones were missing from every saved snapshot entirely until now -
+    # config_gui.py's own live "🛰️ Kanäle berechnen" map preview (CodeplugChannelsWorker)
+    # always included them, but the "Codeplugs anzeigen" viewer's own "Karte" tab reads only
+    # this snapshot (see its own docstring - never a second live rebuild), so it silently
+    # never drew an OV/Distrikt zone shape at all. Same payload shape/semantics as
+    # CodeplugChannelsWorker.run()'s own two calls - _ov_voronoi_zones_to_map_payload() lives
+    # in codeplug.py specifically so this module can reuse it too, see its own docstring.
+    map_zones.extend(_ov_voronoi_zones_to_map_payload(
+        codeplug.ov_voronoi_zone_points, codeplug.ov_voronoi_zone_cells,
+        codeplug.ov_voronoi_zone_label_points,
+    ))
+    map_zones.extend(_ov_voronoi_zones_to_map_payload(
+        codeplug.ov_distrikt_zone_points, codeplug.ov_distrikt_zone_cells,
+        codeplug.ov_distrikt_zone_label_points,
+        flag="is_ov_distrikt", color_prefix="ov_distrikt", note="Distrikt-Voronoi-Zone",
+    ))
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "stats": {
             "channels": len(codeplug.channels),
             "max_channels": model.max_channels,
@@ -271,6 +323,26 @@ def _build_view_snapshot(codeplug, model) -> dict:
             "max_scan_lists": getattr(model, "max_scan_lists", None),
             "scan_list_channel_max": max(scan_list_sizes) if scan_list_sizes else 0,
             "max_scan_list_channels": getattr(model, "max_scan_list_channels", None),
+        },
+        "map": {
+            "channels": [
+                [channel.name, channel.repeater.latitude, channel.repeater.longitude, channel.mode, channel.network]
+                for channel in codeplug.channels
+                if channel.repeater.latitude is not None and channel.repeater.longitude is not None
+            ],
+            "missing_geo_names": sorted(
+                channel.name for channel in codeplug.channels
+                if channel.repeater.latitude is None or channel.repeater.longitude is None
+            ),
+            "geo_zone_channel_names": [
+                channel.name for zone in codeplug.zones
+                if GEO_ZONE_NAME_MARKER in zone.name for channel in zone.channels
+            ],
+            "zones": map_zones,
+            "alphabetical_zone_names": sorted(
+                zone.name for zone in codeplug.zones if zone.name.startswith(COUNTRY_ZONE_NAME_MARKER)
+            ),
+            "geo_zone_channel_map": codeplug.geo_zone_channels,
         },
     }
 
@@ -587,7 +659,7 @@ def _resolve_geo_zones(geo_zones: list, geoapi_world_client: "geoapi_world.GeoAp
     return resolved
 
 
-def _write_back_geo_zone_radius(cpgen_config: "config.CpgenConfig", codeplug, label: str) -> None:
+def _write_back_geo_zone_radius(cpgen_config: "config.CpgenConfig", codeplug, label: str, config_path: Path) -> None:
     """For every codeplug.geo_zone_adjustments entry with a real new_radius_km (a radius
     shrink - see codeplug.GeoZoneAdjustment; a "waypoints" split has none, nothing scalar
     to persist) whose geo-zone came from THIS codeplug's own local "zones: geo_zones:"
@@ -600,11 +672,13 @@ def _write_back_geo_zone_radius(cpgen_config: "config.CpgenConfig", codeplug, la
     GLOBAL "zones: geo_zones:" block instead - a radius that happens to fit THIS
     codeplug's own device could be wrong for another codeplug's own, possibly larger-
     capacity device sharing the same global entry - only the console message above is
-    printed for those. Re-reads the config file fresh (rather than reusing whatever
-    `cpgen_config` was loaded from at the start of this run) and matches this codeplug by
-    its own callsign/device_id, in case anything else changed the file in the meantime;
-    backs up the previous content first (see config.save_raw_config()) - the same non-
-    destructive-round-trip safety net config_gui.py's own saves already use."""
+    printed for those. Re-reads `config_path` fresh (rather than reusing whatever
+    `cpgen_config` was loaded from at the start of this run - the same file, passed
+    through from main()'s own `config_path`/`resolved_config_path`, so this always writes
+    back into the file generation actually read from, not always USER_CONFIG_PATH) and
+    matches this codeplug by its own callsign/device_id, in case anything else changed the
+    file in the meantime; backs up the previous content first (see config.save_raw_config())
+    - the same non-destructive-round-trip safety net config_gui.py's own saves already use."""
     to_write_back = {
         adjustment.name: adjustment.new_radius_km
         for adjustment in codeplug.geo_zone_adjustments
@@ -613,7 +687,7 @@ def _write_back_geo_zone_radius(cpgen_config: "config.CpgenConfig", codeplug, la
     if not to_write_back:
         return
 
-    data = config.load_raw_config()
+    data = config.load_raw_config(config_path)
     for entry in data.get("codeplugs") or []:
         if entry.get("callsign") != codeplug.callsign or entry.get("device_id") != codeplug.device_id:
             continue
@@ -627,49 +701,24 @@ def _write_back_geo_zone_radius(cpgen_config: "config.CpgenConfig", codeplug, la
                 zone_entry["radius_km"] = new_radius
                 changed.append(f"{zone_entry['name']!r} -> {new_radius:g}km")
         if changed:
-            config.save_raw_config(data)
-            print(f"[{label}] cpgen-config.yaml aktualisiert: {', '.join(changed)}")
+            config.save_raw_config(data, config_path)
+            print(f"[{label}] {config_path} aktualisiert: {', '.join(changed)}")
         return
 
 
-def _load_ov_channels(
-    geoapi_world_client: "geoapi_world.GeoApiWorld", label: str
-) -> list[ov_frequenzen.OvChannelSpec]:
-    """Load ovfrequenzen.yaml (see ov_frequenzen.load()) - present, i.e. not behind any
-    config flag - whenever ov_frequenzen.DEFAULT_PATH exists next to cpgen.py - and geocode
-    each distinct Ortsverband's city (ov_frequenzen.resolve_city_name() - the Ortsverband
-    name itself is routinely not a geocodable place on its own, e.g. "Nürnberg-Süd" is a
-    district label, not anything geoapi.world's place index would recognize) via
-    geoapi.world, appending ", Germany" to the query to disambiguate from a same-named place
-    elsewhere (cached per resolved city name - see geoapi_world.GeoApiWorld.geocode()). An
-    Ortsverband whose city can't be geocoded is dropped (all of its channel specs with it)
-    with a single warning, not fatal."""
+def _load_ov_data() -> tuple[list[ov_frequenzen.OvSite], list[ov_frequenzen.OvChannelSpec]]:
+    """Load DARC-DOK.yaml (see ov_frequenzen.load()) - present, i.e. not behind any config
+    flag - whenever ov_frequenzen.DEFAULT_PATH exists next to cpgen.py. No geocoding
+    involved any more: each entry's own "locator" field (a Maidenhead grid locator) is
+    converted straight to latitude/longitude by ov_frequenzen.load() itself
+    (maidenhead_to_latlon()), so this is a pure, local, no-network file read - unlike
+    earlier revisions of this file, which had no coordinates of their own and needed each
+    Ortsverband's city geocoded live via geoapi.world. An entry with no locator, or an
+    unparseable one, simply comes back with `latitude`/`longitude` left at None (see
+    ov_frequenzen.OvSite's own docstring) rather than being dropped outright."""
     if not ov_frequenzen.DEFAULT_PATH.exists():
-        return []
-
-    specs = ov_frequenzen.load()
-    coordinates_by_city: dict[str, tuple[float, float] | None] = {}
-    for spec in specs:
-        city = ov_frequenzen.resolve_city_name(spec.ortsverband)
-        if city in coordinates_by_city:
-            continue
-        coordinates = geoapi_world_client.geocode(f"{city}, Germany")
-        coordinates_by_city[city] = coordinates
-        if coordinates is None:
-            print(
-                f"[{label}] could not geocode Ortsverband {spec.ortsverband!r} ({city!r}), "
-                f"skipping its channel(s).",
-                file=sys.stderr,
-            )
-
-    resolved = []
-    for spec in specs:
-        coordinates = coordinates_by_city[ov_frequenzen.resolve_city_name(spec.ortsverband)]
-        if coordinates is None:
-            continue
-        spec.latitude, spec.longitude = coordinates
-        resolved.append(spec)
-    return resolved
+        return [], []
+    return ov_frequenzen.load()
 
 
 def build_codeplug_channels(
@@ -681,6 +730,7 @@ def build_codeplug_channels(
     manual_channels_config: "manual_channels.ManualChannelsConfig",
     geoapi_world_client: geoapi_world.GeoApiWorld,
     ov_channels: list[ov_frequenzen.OvChannelSpec],
+    ov_sites: list[ov_frequenzen.OvSite],
     label: str,
     collect_all_repeaters: list | None = None,
 ) -> int | None:
@@ -768,7 +818,8 @@ def build_codeplug_channels(
         )
         try:
             codeplug.generate_zones(
-                model, combined + hotspot_repeaters, ov_channels=ov_channels, **codeplug.zone_filters
+                model, combined + hotspot_repeaters, ov_channels=ov_channels, ov_sites=ov_sites,
+                **codeplug.zone_filters
             )
             return True
         except (CodeplugError, TypeError) as exc:
@@ -821,22 +872,31 @@ def build_codeplug_channels(
     )
 
 
-def main(output_dir: Path | None = None, ignore_codeplug_overrides: bool | None = None) -> int:
-    """Build every configured codeplug. `output_dir` (default: the current directory,
-    matching the CLI's own longstanding behavior) is the base a relative "output:"/the
-    default "<name>.zip" and "<name>/" files directory are resolved against - an absolute
-    "output:" path is used as-is regardless. Passing a custom `output_dir` is how a caller
-    other than this module's own __main__ block (e.g. config_gui.py's "generate" button)
-    places the generated files somewhere other than the process's own working directory.
+def main(
+    output_dir: Path | None = None, ignore_codeplug_overrides: bool | None = None,
+    config_path: Path | None = None,
+) -> int:
+    """Build every configured codeplug. `output_dir` defaults to the configured
+    `output_dir:` (or `~/Documents/cpgen-Radio` when absent) and is the base for each
+    "<name>.zip" and "<name>/" files directory. Passing a custom `output_dir` is how a
+    caller other than this module's own default (e.g. config_gui.py's "generate" button)
+    places the generated files somewhere other than the configured directory.
     `ignore_codeplug_overrides` (default None): passed straight through to
     config.CpgenConfig.codeplugs(); None (the plain CLI's own default) instead derives it
     from the loaded config's own "expert_mode" field (config_gui.py's "Expert-Modus"
     checkbox - not True/False here means "on"/"off" wasn't given explicitly by a caller),
     so a plain `python cpgen.py` run honors the same setting the GUI would have saved.
     config_gui.py's own GenerationWorker still passes it explicitly (the live, possibly
-    not-yet-saved checkbox state at the moment "Generieren" was clicked)."""
-    base_dir = output_dir or Path.cwd()
-    cpgen_config = config.CpgenConfig.load()
+    not-yet-saved checkbox state at the moment "Generieren" was clicked). `config_path`
+    (default None, meaning config.USER_CONFIG_PATH - the plain CLI's own behavior)
+    generates from a DIFFERENT config file - config_gui.py's own GenerationWorker passes
+    whichever file is actually open in the editor, so "Codeplugs generieren" always builds
+    from what's on screen, not silently from USER_CONFIG_PATH regardless. Also the file
+    _write_back_geo_zone_radius() below writes any auto-shrunk geo-zone radius back into,
+    so a write-back always lands in the same file generation itself just read."""
+    resolved_config_path = config_path or config.USER_CONFIG_PATH
+    cpgen_config = config.CpgenConfig.load(resolved_config_path)
+    base_dir = output_dir or cpgen_config.output_dir
     if ignore_codeplug_overrides is None:
         ignore_codeplug_overrides = not cpgen_config.expert_mode
     codeplugs = cpgen_config.codeplugs(ignore_overrides=ignore_codeplug_overrides)
@@ -858,7 +918,7 @@ def main(output_dir: Path | None = None, ignore_codeplug_overrides: bool | None 
     geoapi_world_client = geoapi_world.GeoApiWorld(cpgen_config.geoapi_world_config())
     # Same for every codeplug (not derived from any codeplug's own config), so loaded once
     # here rather than inside the per-codeplug loop below.
-    ov_channels = _load_ov_channels(geoapi_world_client, "ovfrequenzen")
+    ov_sites, ov_channels = _load_ov_data()
 
     exit_code = 0
     for index, (backend_config, codeplug) in enumerate(codeplugs, start=1):
@@ -907,7 +967,7 @@ def main(output_dir: Path | None = None, ignore_codeplug_overrides: bool | None 
 
             total_repeaters = build_codeplug_channels(
                 codeplug, model, repeaterbook_config, brandmeister_config, repeatermap_config,
-                manual_channels_config, geoapi_world_client, ov_channels, label,
+                manual_channels_config, geoapi_world_client, ov_channels, ov_sites, label,
             )
             if total_repeaters is None:
                 exit_code = 1
@@ -917,7 +977,7 @@ def main(output_dir: Path | None = None, ignore_codeplug_overrides: bool | None 
             for adjustment in codeplug.geo_zone_adjustments:
                 print(f"[{label}] {adjustment.message}")
             if codeplug.geo_zone_adjustments:
-                _write_back_geo_zone_radius(cpgen_config, codeplug, label)
+                _write_back_geo_zone_radius(cpgen_config, codeplug, label, resolved_config_path)
 
             # 8 ("Regional"/Cluster) and 9 ("Local") are DMR-MARC/BrandMeister-wide standard
             # talkgroups nearly every repeater carries statically - always pinned, on top of

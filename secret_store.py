@@ -1,0 +1,70 @@
+"""AES-256-GCM at-rest obfuscation for the handful of API tokens/keys config_gui.py saves
+into cpgen-config.yaml (repeaterbook.com/repeatermap.de/radioid.net app tokens, geoapi.world
+API key - see config.SECRET_FIELD_PATHS).
+
+This is explicitly NOT real secrecy: _KEY below is a fixed constant shipped in this same
+open-source file, identical in every checkout and every build (source or packaged), so
+anyone with a copy of cpgen itself can trivially decrypt any blob it ever produced - there
+is no user secret, passphrase, or per-machine key involved. What this actually buys is
+keeping a token out of *plain sight*: a stray `cat`/`grep`/screen-share of cpgen-config.yaml,
+an unencrypted backup or cloud-sync snapshot, a support screenshot. It is not protection
+against a targeted attacker who has (or can get) cpgen itself - do not rely on it for that.
+
+Every value stays plaintext everywhere else in the app (CpgenConfig fields, GUI widgets,
+in-memory YAML dicts) - only config.py's _read_yaml()/save_raw_config() and config_gui.py's
+load_yaml()/save_yaml(), the four disk read/write choke points for cpgen-config.yaml, ever
+see the encrypted form (via config.encrypt_secret_fields()/decrypt_secret_fields()).
+"""
+
+from __future__ import annotations
+
+import base64
+import os
+
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+# Fixed, hardcoded AES-256 key - see module docstring for exactly what this does and
+# doesn't protect against. Never rotate this without a migration path (e.g. try the new
+# key, fall back to an old one on failure) - any config file encrypted under a retired key
+# would otherwise become silently unreadable (see decrypt()'s own fail-quiet behavior).
+_KEY = bytes.fromhex(
+    "3f1c9a2e7b4d8f0163a5e9c2d7b1f4a8e6c39d0b5f2a7e4c1d8b6f39a0e5c2d7"
+)
+
+# Distinguishes an encrypted blob from legacy plaintext (a config saved before this existed)
+# so decrypt() can pass the latter through unchanged rather than mangling it - the same
+# one-time, read-side migration pattern used elsewhere in config.py for a moved/renamed
+# field. "v1" leaves room for a future format change without breaking old files.
+_PREFIX = "enc:v1:"
+
+
+def encrypt(plaintext: str) -> str:
+    """Encrypts `plaintext` (one API token/key) for storage on disk. Passes the empty
+    string through unchanged - nothing to protect, and encrypting it anyway would just
+    make a freshly created config file's "not configured" fields noisy AES blobs instead
+    of empty strings for no benefit. A fresh random nonce every call (AES-GCM requires a
+    unique nonce per encryption under the same key - reusing one leaks the plaintext) means
+    encrypting the same token twice produces two different blobs; both decrypt correctly."""
+    if not plaintext:
+        return ""
+    nonce = os.urandom(12)
+    ciphertext = AESGCM(_KEY).encrypt(nonce, plaintext.encode("utf-8"), None)
+    return _PREFIX + base64.b64encode(nonce + ciphertext).decode("ascii")
+
+
+def decrypt(value: str) -> str:
+    """Reverses encrypt(). A value with no _PREFIX is passed through unchanged - either
+    already empty, or plaintext from a config file saved before this existed (migrated to
+    encrypted form the next time it's saved, not rewritten here). A blob that fails to
+    decrypt (hand-edited, truncated, or corrupted, or encrypted under a since-retired key)
+    is treated as empty rather than raising past this point - losing one token just means
+    that field looks blank and needs re-entering, which is far less disruptive than the
+    whole config file failing to load."""
+    if not value or not value.startswith(_PREFIX):
+        return value
+    try:
+        raw = base64.b64decode(value[len(_PREFIX):])
+        nonce, ciphertext = raw[:12], raw[12:]
+        return AESGCM(_KEY).decrypt(nonce, ciphertext, None).decode("utf-8")
+    except Exception:
+        return ""

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import platform
 import shutil
 import sys
 from dataclasses import dataclass, field
@@ -10,43 +12,115 @@ from typing import Any
 
 import yaml
 
+import secret_store
+
 CONFIG_FILENAME = "cpgen-config.yaml"
 USER_CONFIG_PATH = Path.home() / ".config" / "cpgen" / CONFIG_FILENAME
 
-DEFAULT_CACHE_DIR = Path.home() / ".cache" / "cpgen"
+# config_gui.py's own "Zuletzt geöffnet" recent-files list - GUI bookkeeping, not part of
+# cpgen-config.yaml itself (see MainWindow._ensure_settings_loaded()/_add_recent_file()).
+# The "Allgemein" tab (callsign/tokens/cache_dir/output_dir/expert_mode/...) is NOT in this
+# file - it saves together with whichever cpgen-config.yaml is open, like every other tab
+# (see config_gui.py's collect()/_populate()), so a shared/portable config file always
+# carries its own complete settings with it. Kept right next to USER_CONFIG_PATH rather than
+# a separately-resolved OS-specific location - it already varies by OS exactly as much as
+# USER_CONFIG_PATH itself does (both start from Path.home()), and putting it anywhere else
+# would just be a second, inconsistent path-resolution scheme for no real benefit.
+SETTINGS_FILENAME = "cpgen-settings.yaml"
+USER_SETTINGS_PATH = USER_CONFIG_PATH.parent / SETTINGS_FILENAME
+
+
+def _default_cache_dir() -> Path:
+    """OS-appropriate default for cache_dir - unlike USER_CONFIG_PATH/USER_SETTINGS_PATH
+    (deliberately the same ~/.config/cpgen-shaped path on every OS, for simplicity), the
+    cache itself is large, disposable, and squarely "app cache" in the sense every OS
+    already has its own idiomatic location for: %APPDATA% on Windows (there's no separate
+    %LOCALAPPDATA%-vs-roaming distinction worth making for a few hundred MB of repeater/
+    talkgroup/geocoding JSON), ~/Library/Caches on macOS, and the existing ~/.cache/cpgen
+    (the XDG cache convention) everywhere else."""
+    system = platform.system()
+    if system == "Windows":
+        base = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
+        return Path(base) / "cpgen" / "cache"
+    if system == "Darwin":
+        return Path.home() / "Library" / "Caches" / "cpgen"
+    return Path.home() / ".cache" / "cpgen"
+
+
+DEFAULT_CACHE_DIR = _default_cache_dir()
+DEFAULT_OUTPUT_DIR = Path.home() / "Documents" / "cpgen-Radio"
 DEFAULT_MAX_CACHE_AGE_DAYS = 90
 DEFAULT_REQUEST_TIMEOUT = 30.0
 
-_cache_bootstrapped_from: set[Path] = set()
+# The one file build_portable.py's own --add-data bundles next to the frozen executable,
+# holding just the GitHub release tag (e.g. "v0.0.9") that CI built this exact package
+# from - see _detect_app_version()'s own docstring for why this exists at all (there's no
+# other way to know the version once packaged - see AGENTS.md's "Versioning and releases":
+# the git tag itself is the only version record, and a frozen build has no .git directory).
+VERSION_FILENAME = "_version.txt"
+
+def _detect_app_version() -> str:
+    """The running app's own version - "vX.Y.Z" from whichever GitHub release tag this
+    exact code is (or was built from), used as the default User-Agent identifier for
+    every live API client (see *_config()'s own user_agent()) - a client that
+    self-identifies which cpgen version is making the request. Two sources, in order:
+
+    1. A frozen build (see build_portable.py's own sys.frozen check): reads
+       VERSION_FILENAME, written next to the executable at build
+       time from the CPGEN_VERSION environment variable release.yml sets from the pushed
+       tag - there's no .git directory to ask once packaged.
+    2. A normal source checkout (`python config_gui.py`/`python cpgen.py`): asks git
+       directly (`git describe --tags`, run from this file's own directory) - reports
+       whatever tag (or "<tag>-<n>-g<hash>" if commits happened since) is actually checked
+       out, so a development build never silently claims to be an official release.
+
+    Falls back to "0.0.0-dev" if neither resolves (a shallow clone with no tags, git not
+    installed, or a frozen build missing its own version file) - this is only ever used
+    for a courtesy User-Agent string, never anything load-bearing, so it deliberately
+    never raises."""
+    if getattr(sys, "frozen", False):
+        version_path = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent)) / VERSION_FILENAME
+        if version_path.is_file():
+            text = version_path.read_text(encoding="utf-8").strip()
+            if text:
+                return text
+        return "0.0.0-dev"
+
+    import subprocess
+
+    try:
+        result = subprocess.run(
+            ["git", "describe", "--tags", "--always"],
+            cwd=Path(__file__).resolve().parent,
+            capture_output=True, text=True, timeout=5,
+        )
+        if result.returncode == 0 and result.stdout.strip():
+            return result.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return "0.0.0-dev"
 
 
-def bootstrap_cache_from_bundle(cache_dir: Path) -> None:
-    """If `cache_dir` doesn't exist yet or is completely empty, and this process is a
-    PyInstaller-frozen portable build (see build_portable.py) shipping a pre-seeded
-    "cache/" folder next to the executable, copy that seed data in before any live API
-    client (brandmeister.py/repeaterbook.py/radioid.py/geoapi_world.py) ever touches
-    `cache_dir` - so a portable install starts out with whatever repeater/talkgroup/
-    geocoding data the machine it was built on already had cached, rather than needing a
-    full live fetch (slow, and RepeaterBook rate-limits it) the very first time each data
-    source is used elsewhere. A no-op for a normal `python config_gui.py`/`python
-    cpgen.py` run (sys.frozen is only ever set by PyInstaller), when there's no bundled
-    "cache/" folder to copy from, or when `cache_dir` already has real content - an
-    existing install's own cache is never touched or overwritten. Runs at most once per
-    `cache_dir` per process (see _cache_bootstrapped_from) - CpgenConfig.from_dict() calls
-    this on every load, including several times per GUI session, and repeatedly
-    re-checking an already-populated real cache dir on every one of those would be pure
-    overhead."""
-    if cache_dir in _cache_bootstrapped_from:
-        return
-    _cache_bootstrapped_from.add(cache_dir)
-    if not getattr(sys, "frozen", False):
-        return
-    if cache_dir.exists() and any(cache_dir.iterdir()):
-        return
-    bundled_cache = Path(sys.executable).parent / "cache"
-    if not bundled_cache.is_dir():
-        return
-    shutil.copytree(bundled_cache, cache_dir, dirs_exist_ok=True)
+APP_VERSION = _detect_app_version()
+
+# Fixed User-Agent cpgen sends to every live API it talks to (repeaterbook.com/
+# repeatermap.de/radioid.net/geoapi.world/BrandMeister/Copernicus DEM on AWS) by default,
+# unless overridden (CpgenConfig.user_agent_override, "Allgemein" tab, Expert-Modus only -
+# see default_user_agent()). A link to the project itself (so an API operator can see
+# what's making the request and why) plus a fixed maintainer contact - deliberately NOT
+# each individual installation's own callsign or email (nothing about who's running THIS
+# copy of cpgen belongs in a value every installation sends identically), and deliberately
+# a single hardcoded literal rather than composed from APP_VERSION - a fixed, predictable
+# string an API operator can recognize is simpler to reason about (and to allowlist) than
+# one that changes on every tagged release.
+DEFAULT_USER_AGENT = "cpgen-radio/1.0 (https://github.com/criede/cpgen-radio;db9cr@darc.de)"
+
+
+def default_user_agent() -> str:
+    """The User-Agent every live API client sends by default - see DEFAULT_USER_AGENT's own
+    docstring. Each of the six data-source modules' own user_agent() calls this unless
+    CpgenConfig.user_agent_override is set."""
+    return DEFAULT_USER_AGENT
 
 
 class CpgenConfigError(RuntimeError):
@@ -58,12 +132,19 @@ class CpgenConfig:
     """Access data and cache settings shared across cpgen's data-source modules."""
 
     callsign: str = ""
-    contact_email: str = ""
     cache_dir: Path = DEFAULT_CACHE_DIR
+    # Base for each generated <callsign>-<device_id>/ directory and zip, unless a caller
+    # passes cpgen.main(output_dir=...) explicitly.
+    output_dir: Path = DEFAULT_OUTPUT_DIR
     max_cache_age_days: int = DEFAULT_MAX_CACHE_AGE_DAYS
     request_timeout: float = DEFAULT_REQUEST_TIMEOUT
     repeaterbook_api_token: str = ""
-    repeaterbook_user_agent: str = ""
+    # Overrides default_user_agent() for EVERY live API client (repeaterbook.com/
+    # repeatermap.de/radioid.net/geoapi.world/BrandMeister/Copernicus DEM on AWS) - see
+    # each module's own user_agent(). Shared across all six rather than one override per
+    # source (as it used to be, repeaterbook-only) - the identifying string sent to an API
+    # isn't really a per-source setting, it's "who is this app pretending to be" as a whole.
+    user_agent_override: str = ""
     repeatermap_api_token: str = ""
     radioid_api_token: str = ""
     geoapi_world_api_key: str = ""
@@ -98,10 +179,13 @@ class CpgenConfig:
     expert_mode: bool = True
 
     @classmethod
-    def load(cls) -> "CpgenConfig":
-        """Load cpgen-config.yaml from USER_CONFIG_PATH (missing file -> every field's own
-        default, same as an empty config)."""
-        return cls.from_dict(_read_yaml(USER_CONFIG_PATH))
+    def load(cls, path: Path = USER_CONFIG_PATH) -> "CpgenConfig":
+        """Load cpgen-config.yaml from `path` (default USER_CONFIG_PATH; missing file ->
+        every field's own default, same as an empty config). `path` lets a caller load a
+        DIFFERENT config file than the default - see cpgen.main()'s own `config_path`
+        parameter, which config_gui.py's GenerationWorker passes as whichever file is
+        actually open in the editor, not always USER_CONFIG_PATH."""
+        return cls.from_dict(_read_yaml(path))
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "CpgenConfig":
@@ -110,15 +194,20 @@ class CpgenConfig:
         radioid = data.get("radioid") or {}
         geoapi_world = data.get("geoapi_world") or {}
         cache_dir = Path(data["cache_dir"]).expanduser() if "cache_dir" in data else DEFAULT_CACHE_DIR
-        bootstrap_cache_from_bundle(cache_dir)
+        output_dir_value = data.get("output_dir")
+        output_dir = Path(output_dir_value).expanduser() if output_dir_value else DEFAULT_OUTPUT_DIR
         return cls(
             callsign=data.get("callsign", ""),
-            contact_email=data.get("contact_email", ""),
             cache_dir=cache_dir,
+            output_dir=output_dir,
             max_cache_age_days=data.get("max_cache_age_days", DEFAULT_MAX_CACHE_AGE_DAYS),
             request_timeout=data.get("request_timeout", DEFAULT_REQUEST_TIMEOUT),
             repeaterbook_api_token=repeaterbook.get("api_token", ""),
-            repeaterbook_user_agent=repeaterbook.get("user_agent", ""),
+            # "repeaterbook: user_agent:" was this field's own old, repeaterbook-only
+            # location (before it became shared across every source) - honored as a
+            # fallback only for a config that still has it there and nothing at the new,
+            # top-level key yet, never written back to that old location again.
+            user_agent_override=data.get("user_agent_override") or repeaterbook.get("user_agent", ""),
             repeatermap_api_token=repeatermap.get("api_token", ""),
             radioid_api_token=radioid.get("api_token", ""),
             geoapi_world_api_key=geoapi_world.get("api_key", ""),
@@ -140,8 +229,8 @@ class CpgenConfig:
 
         return RepeaterMapConfig(
             callsign=self.callsign,
-            contact_email=self.contact_email,
             api_token=self.repeatermap_api_token,
+            user_agent_override=self.user_agent_override,
             cache_dir=self.cache_dir / "repeatermap",
             max_cache_age_days=self.max_cache_age_days,
             request_timeout=self.request_timeout,
@@ -157,9 +246,8 @@ class CpgenConfig:
 
         return RepeaterBookConfig(
             callsign=self.callsign,
-            contact_email=self.contact_email,
             api_token=self.repeaterbook_api_token,
-            user_agent_override=self.repeaterbook_user_agent,
+            user_agent_override=self.user_agent_override,
             cache_dir=self.cache_dir / "repeaterbook",
             max_cache_age_days=self.max_cache_age_days,
             request_timeout=self.request_timeout,
@@ -170,8 +258,8 @@ class CpgenConfig:
 
         return RadioidConfig(
             callsign=self.callsign,
-            contact_email=self.contact_email,
             api_token=self.radioid_api_token,
+            user_agent_override=self.user_agent_override,
             cache_dir=self.cache_dir / "radioid",
             max_cache_age_days=self.max_cache_age_days,
             request_timeout=self.request_timeout,
@@ -181,7 +269,9 @@ class CpgenConfig:
         from geoapi_world import GeoApiWorldConfig
 
         return GeoApiWorldConfig(
+            callsign=self.callsign,
             api_key=self.geoapi_world_api_key,
+            user_agent_override=self.user_agent_override,
             cache_dir=self.cache_dir / "geoapiworld",
             max_cache_age_days=self.max_cache_age_days,
             request_timeout=self.request_timeout,
@@ -282,10 +372,11 @@ class CpgenConfig:
         networks/split_zones_by/geo_zones/hotspot_zones) deep-merges onto the global "zones:"
         block (self.zone_settings) to become that Codeplug's zone_filters - the same
         override-a-shared-default pattern as "anytone:"/"opengd77:", just scoped to zone
-        generation instead of the device config. In particular, a local ``ov_zone: false``
-        explicitly disables a global ``ov_zone: true``. Note "geo_zones"/"hotspot_zones" are lists,
-        and _deep_merge only merges nested dicts - a codeplug's own list entirely replaces
-        the global one rather than appending to it, same as any other non-dict value would.
+        generation instead of the device config. Note "geo_zones"/"hotspot_zones"/"ov_zones"/
+        "ov_distrikt_zones" (the last two: selected DOK codes/Distrikt names - see
+        Codeplug.generate_zones()) are lists, and _deep_merge only merges nested dicts - a
+        codeplug's own list entirely replaces the global one rather than appending to it,
+        same as any other non-dict value would.
         "hotspot_zones"' callsigns are additionally looked up live against BrandMeister
         before generate_zones() is even called - see cpgen.py's main(). If neither the
         global nor this entry's own "zones:" sets "hotspot_zones", it defaults to a single
@@ -406,11 +497,63 @@ class CpgenConfig:
 
         return BrandmeisterConfig(
             callsign=self.callsign,
-            contact_email=self.contact_email,
+            user_agent_override=self.user_agent_override,
             cache_dir=self.cache_dir / "brandmeister",
             max_cache_age_days=self.max_cache_age_days,
             request_timeout=self.request_timeout,
         )
+
+    def copernicus_dem_config(self):
+        from copernicus_dem import CopernicusDemConfig
+
+        return CopernicusDemConfig(
+            user_agent_override=self.user_agent_override,
+            cache_dir=self.cache_dir / "copernicus_dem",
+        )
+
+
+# Every API token/key field this app ever writes into cpgen-config.yaml, as
+# (top-level section, key-within-section) pairs - the only values encrypt_secret_fields()/
+# decrypt_secret_fields() (see secret_store.py) ever touch. Everything else in the file
+# (callsign, zone/codeplug definitions, ...) is never a secret and stays
+# plain YAML.
+SECRET_FIELD_PATHS = (
+    ("repeaterbook", "api_token"),
+    ("repeatermap", "api_token"),
+    ("radioid", "api_token"),
+    ("geoapi_world", "api_key"),
+)
+
+
+def _transform_secret_fields(data: dict[str, Any], transform: Any) -> dict[str, Any]:
+    """Returns a copy of `data` with every SECRET_FIELD_PATHS value run through
+    `transform` (secret_store.encrypt when writing to disk, secret_store.decrypt when
+    reading from it). Only the touched top-level/nested dicts are copied - `data` itself
+    (and any nested dict not holding a secret field) is never mutated, so a caller that
+    keeps its own copy around afterward (e.g. config_gui.py's own plaintext dirty-check
+    snapshot, taken right after saving) is unaffected by what this returns."""
+    result = dict(data)
+    for section, key in SECRET_FIELD_PATHS:
+        block = result.get(section)
+        if not isinstance(block, dict) or not isinstance(block.get(key), str):
+            continue
+        new_block = dict(block)
+        new_block[key] = transform(block[key])
+        result[section] = new_block
+    return result
+
+
+def encrypt_secret_fields(data: dict[str, Any]) -> dict[str, Any]:
+    """Returns a copy of `data` with every API token/key (SECRET_FIELD_PATHS) replaced by
+    its at-rest encrypted form (see secret_store.py's own docstring for exactly what this
+    does and doesn't protect against) - call right before writing `data` out as YAML."""
+    return _transform_secret_fields(data, secret_store.encrypt)
+
+
+def decrypt_secret_fields(data: dict[str, Any]) -> dict[str, Any]:
+    """The inverse of encrypt_secret_fields() - call right after reading `data` in from
+    YAML, before anything else looks at it."""
+    return _transform_secret_fields(data, secret_store.decrypt)
 
 
 def _read_yaml(path: Path) -> dict[str, Any]:
@@ -425,33 +568,34 @@ def _read_yaml(path: Path) -> dict[str, Any]:
         return {}
     if not isinstance(data, dict):
         raise CpgenConfigError(f"{path} must contain a YAML mapping at the top level")
-    return data
+    return decrypt_secret_fields(data)
 
 
-def load_raw_config() -> dict[str, Any]:
+def load_raw_config(path: Path = USER_CONFIG_PATH) -> dict[str, Any]:
     """The raw, unparsed cpgen-config.yaml tree (a plain nested dict, exactly what
     config_gui.py's own load_yaml() reads for editing) - unlike CpgenConfig.load(), this
     keeps the full "codeplugs:"/"zones:" structure intact rather than resolving it into
     typed fields, so a caller can locate and edit one specific entry (see
     cpgen._write_back_geo_zone_radius()) and write the whole tree back unchanged
-    otherwise."""
-    return _read_yaml(USER_CONFIG_PATH)
+    otherwise. `path` defaults to USER_CONFIG_PATH but should be whichever file a run
+    actually loaded its config from (cpgen.main()'s own `config_path` - see CpgenConfig.load())
+    so a write-back always targets the same file generation just read."""
+    return _read_yaml(path)
 
 
-def save_raw_config(data: dict[str, Any]) -> None:
-    """Writes `data` back to cpgen-config.yaml, first backing up whatever was there as
-    "cpgen-config.yaml.bak" (overwriting a previous backup - only the most recent pre-
+def save_raw_config(data: dict[str, Any], path: Path = USER_CONFIG_PATH) -> None:
+    """Writes `data` back to `path` (default USER_CONFIG_PATH), first backing up whatever
+    was there as "<path>.bak" (overwriting a previous backup - only the most recent pre-
     change version is kept) - PyYAML's own load/dump round-trip doesn't preserve comments
     or formatting (see config_gui.py's own module docstring for the same, longer-standing
     tradeoff there), so this is the only safety net against losing them, not a full undo
     history."""
-    path = USER_CONFIG_PATH
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
         backup_path = path.with_name(path.name + ".bak")
         shutil.copyfile(path, backup_path)
     with path.open("w", encoding="utf-8") as handle:
-        yaml.safe_dump(data, handle, allow_unicode=True, sort_keys=False)
+        yaml.safe_dump(encrypt_secret_fields(data), handle, allow_unicode=True, sort_keys=False)
 
 
 def _normalize_aprs_talkgroups(value: Any) -> dict[str, Any]:

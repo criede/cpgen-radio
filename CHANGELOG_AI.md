@@ -10,6 +10,360 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**A per-codeplug local "zones:" override that intentionally empties its geo-zones (or
+hotspot-zones/OV-zones/Distrikt-zones) list now actually overrides the global list to
+nothing**, instead of silently falling back to the global list the next time the config is
+loaded.
+
+**Every selected Distrikt zone now also becomes an AnyTone roaming zone (RoamingZone.CSV)
+automatically** - previously only geo-zones flagged for it did. Per-OV zones are unaffected.
+
+**Repeaters from a country other than Germany can no longer be claimed by a German
+Ortsverband's or Distrikt's own zone**, even when one happens to be geographically closer
+to it than any German repeater (e.g. Italian repeaters showing up under "Baden", Luxembourg
+ones under "Rheinland-Pfalz") - DARC Ortsverbände/Distrikte are a Germany-only concept, so
+only German repeaters are ever considered for that nearest-Ortsverband assignment now.
+
+**A selected OV-Zone with no real member channels (no nearby repeater, no round-table
+frequency of its own - e.g. "K38 Schifferstadt") now still shows up, empty, on the map**
+with its own outline and label - previously it was completely invisible, including from the
+"OV-Zonen" selection list itself, since there was nothing to build a real zone out of. Its
+own generated codeplug is unaffected - an empty zone still isn't written to
+Channel.CSV/DMRZone.CSV, only the map preview changed.
+
+**A DMR channel's own "APRS Report Type" now falls back to "Analog" when there's nowhere
+for it to digitally report to** (no network configured, or a network with no APRS
+talkgroup defined for it) - previously always "Digital" regardless.
+
+**The "Codeplugs" tab now reopens on whichever specific codeplug you had selected last
+time**, instead of always the first (or last-added) one, the moment you switch into that
+tab.
+
+**Fixed an OV/Distrikt zone's map label sometimes appearing far outside Germany** (e.g. in
+another country entirely) when its own shape wasn't drawn and one of its real member
+repeaters happened to be geographically distant (a repeater always belongs to its
+*nearest* Ortsverband/Distrikt, with no distance limit) - the label now always anchors to
+that Ortsverband's/Distrikt's own real German location instead.
+
+**The "Codeplugs anzeigen" viewer's own map now shows OV-Voronoi/Distrikt zone outlines
+too**, matching what the live map preview already showed while editing - its saved snapshot
+simply never included them before.
+
+**OV/Ortsverband coordinates now come directly from `DARC-DOK.yaml`'s own Maidenhead
+locator field, not from geocoding each Ortsverband's city.** Faster (no live lookups),
+works fully offline, and an Ortsverband with no locator (or a malformed one) simply gets no
+zone rather than a guessed location.
+
+**OV zone generation is now per-Distrikt, not all-or-nothing, and gained a new Distrikt
+zone level.** The "Zone mit allen OV-Frequenzen erzeugen"/"Zone für jeden OV erzeugen"
+checkboxes are gone, replaced by exactly two checkboxes per DARC-Distrikt (24 of them):
+"Zone erzeugen" (that Distrikt's own zone) and "+ auch alle OVs im Distrikt" (additionally
+generates a zone for every Ortsverband in it). A Distrikt zone's own real repeaters are the
+union of its member Ortsverbände's own Voronoi territories (not a separate, coarser
+tessellation of its own), and it draws that union as a single, real, merged outline on the
+map - not a rough outline around whichever repeaters happened to fall into the zone, and no
+longer a patchwork of small per-OV facets either. On the map, individual OV-zone outlines
+are hidden by default so only the clean Distrikt outlines show at first - checking one (or
+several, or all) of a Distrikt's own OVs shows them alongside its Distrikt outline just
+fine. Both zone kinds can be combined freely with each
+other and with Geo-Zonen. An OV round-table channel now only survives in the generated
+codeplug if it's covered by a selected OV zone, a selected Distrikt zone, or a Geo-Zone.
+"Alle Distrikte an/aus" and "Alle OVs aus" buttons bulk-toggle the checkboxes across all 24
+Distrikte at once (no bulk "an" for the OV checkboxes - that would always mean generating
+all 982 Ortsverbände). Every OV/Distrikt zone shape is now also clipped to Germany's actual
+national border (mainland and islands), not just a rough bounding box, so a border-region
+Ortsverband's own territory no longer visibly spills into a neighboring country or the sea.
+
+**AnyTone scan lists now only ever contain FM channels.** A DMR repeater a scan-list zone
+also happens to cover (for example in an OV zone) still counts toward its normal zone
+membership, just not toward that zone's scan list.
+
+**OV/Ortsverband data now comes from `DARC-DOK.yaml`**, covering all ~980 German DARC
+Ortsverbände instead of the previous ~70, with richer per-frequency detail (band and usage
+type). It replaces the old `ovfrequenzen.yaml` and is bundled the same way in the portable
+build.
+
+**The codeplug-generation window switches itself to the finished output automatically -
+no more "Codeplugs anzeigen" button.** The live log view is replaced in place by the
+Codeplug viewer the instant generation completes. That viewer window itself gained a
+"📂 Codeplug-Ordner öffnen"/"Schließen" button row at the bottom, and the main window's
+toolbar now has a "📂 Codeplug-Ordner öffnen" button next to "Codeplugs anzeigen" (already
+in the Tools menu).
+
+**Codeplug generation ("Codeplugs generieren") now reads from whichever config file is
+actually open in the editor, not always `~/.config/cpgen/cpgen-config.yaml`** - the old
+"generation always reads from X, not the file you just saved" warning dialog is gone,
+since it can no longer happen. A geo-zone radius auto-shrink write-back now lands in that
+same file too. The window title bar shows the full path of the open file (or "Neue
+Konfiguration" for an unsaved one).
+
+**A new "Über" menu lists each live data source's own main site** ("Datenquellen" ->
+"Data courtesy of <domain>", not the API endpoint).
+
+**Every live API request now sends `cpgen-radio/<version> (<Rufzeichen-oder-E-Mail>)`**
+as its User-Agent (the version is this build's own GitHub release tag) - previously each
+of the five data-source modules had its own hardcoded product name and a fixed "/1.0".
+The optional User-Agent override is now one shared field (Expert-Modus only) that applies
+to all five sources, not just repeaterbook.com.
+
+**repeaterbook.com is now optional, matching repeatermap.de** - without a configured
+App-Token, it's skipped entirely (no request, no cache written) instead of trying an
+unauthenticated request; the other sources still fill in the gap. The "Allgemein" tab's
+own cache-directory default is also now consistently OS-specific across all five data
+sources (previously only the shared top-level default was).
+
+**"Codeplug-Ausgabeverzeichnis" and "Cache-Verzeichnis" each have a "Reset auf Standard"
+button** next to "Durchsuchen…", resetting to the same values a newly created
+configuration starts with.
+
+**The per-codeplug "APRS-Talkgroups" tab is more compact**, matching the other per-
+codeplug tabs (Zonen/Kontakte/Talkgroups): the two explanatory paragraphs are now a
+tooltip instead of always-visible text; the global "APRS-Talkgroups (global)" tab keeps
+them as full paragraphs.
+
+**The "Allgemein" tab now has a "Zugänge prüfen" panel** reporting live reachability for
+all five data sources (repeaterbook.com, repeatermap.de, radioid.net, geoapi.world,
+BrandMeister) - a small, targeted request per source, not a full data fetch. Runs
+automatically when the tab is opened and after editing a token/User-Agent field (throttled
+to at most once every 30s), and on demand via its own button. repeaterbook.com and
+repeatermap.de remain optional as before - a missing token is reported as "übersprungen",
+not an error.
+
+**The window title bar now shows the actual file being edited** ("Neue Konfiguration"
+for a not-yet-saved one), and a brand-new configuration's first Save now suggests
+`cpgen-config-<callsign>.yaml` as its filename instead of the bare default.
+
+**`build_portable.py` now actually bundles the real release version into a packaged
+build**, so `config._detect_app_version()`'s frozen-build path (reading `_version.txt`
+next to the executable) resolves to the real tag instead of always falling back to
+"0.0.0-dev" - the piece of the User-Agent work above that was still missing its build-time
+half. `.github/workflows/release.yml`'s three "Build portable distribution" steps now set
+`CPGEN_VERSION` from the pushed tag, matching the installer/`.deb` build steps that already
+did.
+
+**Clicking a data source in the "Über" menu now opens that site in the default browser**
+instead of doing nothing (the entries were previously disabled, display-only text).
+
+**`seed_cache/` and everything that bundled/restored it are gone.** A packaged build now
+starts with an empty cache like a source checkout always did, filled in from live API
+calls as it's used - removes an ~9 MB pre-fetched, occasionally-stale snapshot from the
+repo and from every release artifact.
+
+**The four API tokens/keys on the "Allgemein" tab are now encrypted at rest** (AES-256-GCM,
+a fixed key built into cpgen itself - not real secrecy against anyone with a copy of the
+app, but it keeps a token out of plain sight in the config file, a backup, or a support
+screenshot). A config file saved before this existed still loads fine and gets encrypted
+the next time it's saved.
+
+**Every live API request's default User-Agent no longer includes your callsign or
+contact email** - it's now a fixed `cpgen-radio/<version>
+(https://github.com/criede/cpgen-radio; db9cr@darc.de)` identifying the project itself,
+the same for every installation. The "Kontakt-E-Mail (Fallback für User-Agent)" field is
+gone; the optional User-Agent override still works exactly as before.
+
+**An "✗ nicht erreichbar" row in the "Zugänge prüfen" panel now shows exactly what was
+sent** - hover its tooltip to see the actual `User-Agent`/token headers (or, for
+geoapi.world, the query parameters) that request used, for any API error, not just an
+authentication failure. Makes a wrong or stale token immediately obvious instead of
+needing to go dig through logs.
+
+**The four API token/key fields on "Allgemein" no longer show a stored value in plain
+text** - a "🔒 ... hinterlegt" hint takes its place and the field stays empty. Type a new
+value to replace it; leave the field empty and save to keep the existing one unchanged.
+
+**Fixed: the User-Agent override was silently deleted the next time the config loaded
+after being saved.** It was missing from the editor's list of recognized top-level config
+keys, so reopening the file treated it as unrecognized and stripped it.
+
+**"Zugänge prüfen" no longer runs automatically on startup or while editing a token** -
+only when you click its own button, which now sits above the results table instead of
+below it.
+
+**A brand-new configuration's default DMR contact ID is now 8** (matching its own default
+talkgroup), not the manufacturer backends' previous hardcoded 7. Only affects a newly
+created config - an existing one is unchanged.
+
+**The default User-Agent is now one fixed string,
+`cpgen-radio/1.0 (https://github.com/criede/cpgen-radio;db9cr@darc.de)`**, sent by every
+live API request unless overridden - it no longer changes with cpgen's own release
+version. The "Allgemein" tab's User-Agent-Override field still works exactly as before.
+
+**A "Token anfordern" link next to the repeaterbook.com and repeatermap.de token fields
+opens each source's own token-request page** (repeaterbook.com's API-app page, repeatermap.de's
+imprint/contact page) directly in the default browser.
+
+**Fixed: repeatermap.de's RX/TX frequencies were swapped.** repeatermap.de reports "rx"/
+"tx" from the repeater's own perspective, not the radio's - previously read through
+unswapped (based on an incorrect assumption baked into the code), so every repeatermap.de-
+sourced channel had its uplink and downlink frequencies backwards.
+
+**Fixed: the "verwaiste Codeplug-Ordner" (orphaned folder) check offered to delete a
+codeplug that was just generated, while leaving an actually orphaned one from an older
+config untouched.** It always checked against `~/.config/cpgen/cpgen-config.yaml`
+specifically, never whichever config file was actually open - exactly backwards for
+anyone using a differently-named config file.
+
+**cpgen now reopens whichever config file you had open last time, on every startup** -
+previously it always reopened `~/.config/cpgen/cpgen-config.yaml` specifically, even if
+you'd since switched to working in a different, differently-named file.
+
+**In "Kanäle (Quellenvergleich)", a genuine RX/TX-frequency or color-code disagreement
+between sources is now downgraded from "critical" to "medium" whenever a clear 2-out-of-3
+source majority exists** - the same majority check the RX/TX-reversal case already used,
+now applied to plain frequency/color-code mismatches too, with the conflict text stating
+which value won and by which sources. A tie (only 2 sources contributing, or all 3
+disagreeing) stays "critical", unresolvable either way. Purely a change to this review
+tab's own severity display - actual codeplug generation is unaffected.
+
+**New module: ground elevation lookup via Copernicus DEM GLO-30** (`copernicus_dem.py`) -
+given coordinates, fetches the covering tile from the public Copernicus DEM dataset on AWS,
+caches it locally forever (terrain doesn't go stale), and returns the elevation there. Its
+cache is now part of the "Cache-Management" dialog (its own section: tile count, total
+size, one "Invalidieren" button). Not yet used by any other feature - built as
+standalone groundwork.
+
+**New zone option under "Zonen" > "OV-Frequenzen": "Zone für jeden OV erzeugen"** - creates
+one zone per DARC Ortsverband (from `ovfrequenzen.yaml`), each holding every real repeater
+whose geographically nearest Ortsverband is that one (a Voronoi-cell assignment, no
+distance limit). Independent of the existing "Zone mit allen OV-Frequenzen erzeugen"
+checkbox (that one groups the OV round-table channels themselves, not repeaters) and of
+geo-zones - a repeater can belong to its country zone, a geo-zone, and its nearest OV's
+zone all at once.
+
+**OV Voronoi zones now show up on the codeplug map preview**, with their own deselectable
+"OV-Zonen" section next to "GEO-Zonen"/"Roaming-Zonen" - each drawn as a hull around its
+own member repeaters, in its own distinct color. The "Kanäle anzeigen"/"Kanalnamen
+anzeigen" filters are now checkboxes instead of a single dropdown choice, so any
+combination of Geo-Zone/Roaming-Zone/OV/Codeplug/Alle can be shown or labeled at once.
+
+**Every geo-zone and OV zone now becomes an AnyTone scan list, and scan lists can overlap**
+- a channel is allowed to be a real member of more than one at once now (previously, an
+elaborate rule tried to keep scan lists from overlapping at all, which meant some zones
+never became a scan list even though they obviously should have). Since a channel's own
+Channel.CSV row still only has room for one "Scan List" reference, it's now filled in
+with whichever of its candidate scan lists has the fewest channels overall - previously
+this field was never actually written at all.
+
+**"Konfiguration neu einlesen" now warns before discarding unsaved changes** (a plain
+"Neu einlesen"/"Abbrechen" choice - re-reading the same file is inherently about throwing
+the in-memory edits away, so there's no separate "save first" option here, unlike opening
+a different file). Silent, as before, when there's nothing unsaved to lose.
+
+**A brand-new configuration (missing `cpgen-config.yaml` at startup, or "Neue
+Konfiguration…") has no filename until the first "Speichern" - which now behaves like
+"Speichern unter…" for it, suggesting `cpgen-config.yaml`'s own usual location by
+default**, instead of silently deciding that location in advance.
+
+**`cache_dir`'s own default is now OS-specific** (a real `%APPDATA%\cpgen\cache` on
+Windows, `~/Library/Caches/cpgen` on macOS, unchanged `~/.cache/cpgen` elsewhere) rather
+than one hardcoded path for every platform. Still saved together with the rest of the
+"Allgemein" tab, inside whichever `cpgen-config.yaml` is open, as before.
+
+**The "Datei" menu now has a "Zuletzt geöffnet" (recent files, up to 20) submenu**,
+tracked in a separate small `cpgen-settings.yaml` file next to `cpgen-config.yaml`, and
+opening a different config file, a recent file, or a fresh default configuration now asks
+about unsaved changes first (Speichern/Verwerfen/Abbrechen) - previously only quitting or
+generating a codeplug asked.
+
+**Fixed: every geo-zones map (the "Zonen (global)" tab's map window, its inline preview,
+and a single zone's own edit dialog) now actually shows matched repeaters again.** A
+JavaScript error on page load (`None is not defined`, from a value that skipped `json.dumps`)
+silently aborted the script before it ever reached the code that draws repeater markers -
+the zone shapes still drew fine, so "many found" with nothing plotted on the map was the
+exact, reproducible symptom. Only the codeplug-specific channel map was unaffected.
+
+**Bands/Modes/Networks filters (the global/Codeplug zones filter and the new per-geo-zone
+filter) no longer have Up/Down buttons and always stay sorted alphabetically** - matching
+is set-membership, so their order never affected generation; manual reordering was a
+pointless extra step. Lists where order is actually meaningful (a geo-zone's own route
+points, a hotspot zone's callsigns) are unaffected.
+
+**A missing configuration file now prompts for a callsign and builds a real starter
+config** (one detected-country zone, a starter geo-zone around its capital, license-free
+zones/scan lists on, alphabetical zones off, one AT-D890UV codeplug entry) instead of
+pre-filling from `cpgen-config.yaml.example`. The same default is available any time via the
+"Datei" menu's new "Neue Konfiguration…" action. The main window now also opens on the
+"Codeplugs" tab once at least one country is configured, or "Zonen (global)" otherwise.
+
+**Fixed: explicitly turning off "Alphabetische Länder-/Präfix-Zonen generieren" on the
+global Zones tab no longer silently reverts to on after the next save/reload.** Its
+absent-from-file default is `true` (unlike every other zones checkbox, which defaults to
+`false`), so the compact global serialization needed to write it explicitly whenever
+unchecked instead of omitting it like the others.
+
+**The OpenGD77-specific backend settings tab is now folded into "Geräte-Standardwerte"**
+for an OpenGD77 codeplug, instead of its own separate tab - mirroring the global Device
+Defaults tab's own layout. Its inherited-values graying now matches its new sibling.
+
+**Every codeplug-tab override checkbox now bolds its own main label**, with the
+"(statt der globalen)"-style parenthetical explanation in normal weight right after it.
+
+**Geo-zones can now carry their own Bands/Modes/Networks filter.** Each geo-zone's edit
+dialog has the same three filter fields as the global/Codeplug zones filter; a zone-level
+value narrows what already passed the global filter and can never widen it. The global
+filter's own label now says explicitly that it applies to every generated zone, alphabetical
+and geo.
+
+**Codeplug subtabs now show "(globale Einstellungen übernommen)" in their label whenever
+that section isn't locally overridden**, so it's visible on the tab bar itself which
+sections use the global default without opening each one.
+
+**Codeplug device defaults ("Geräte-Standardwerte") is now the first Codeplug subtab and
+follows the same inherited-values pattern as Zones/Contacts/Talkgroups**: it shows the
+effective global defaults in gray until its own override checkbox is enabled.
+
+**The codeplug editor's channel map no longer changes height when switching subtabs.** It
+now keeps a fixed height regardless of which Zones/Contacts/Talkgroups/... subtab is open.
+
+**Talkgroup editing is now split into Talkgroups and APRS-Talkgroups tabs.** The global
+settings use these two tabs, and the Codeplug override area mirrors them alongside Zones,
+Contacts, generic, and OpenGD77 settings.
+
+**Dropdown fields now keep content width instead of stretching across their form.** Each
+selection control remains wide enough for its longest option but can be narrower than the
+window.
+
+**Codeplug settings subtabs now lay out correctly on their first display.** Zones, Contacts,
+and Talkgroups no longer need to be visited once before their labels and inherited content
+are painted at their correct positions.
+
+**All selection dropdowns now reserve the width of their longest option.** This prevents
+option labels from being cut off, including dynamically populated model and map filters.
+
+**The map's zone selector is now grouped by zone type.** Non-selectable `GEO-Zonen` and
+`Roaming-Zonen` headings separate the two shape types while keeping the existing per-zone
+show/hide controls and “Alle an/aus” actions.
+
+**Codeplug Zones, Contacts, and Talkgroups are now sibling tabs.** Inherited values are
+shown read-only in gray below each local-override checkbox; enabling the checkbox restores
+that section's editable local values.
+
+**The empty generated-codeplug “Kanäle” viewer tab was removed.** The saved map and the
+manufacturer CSV tabs remain the authoritative output views.
+
+**The generated-codeplug viewer opens on its saved map.** “Karte” is now the first vertical
+tab, keeps the selected vertical tab when switching codeplugs, and reads finalized channel
+and zone-map data from the generation snapshot instead of recomputing it.
+
+**The GUI now recognizes `output_dir:` as a supported global setting.** Opening an existing
+configuration with the new codeplug-output directory no longer offers to remove it.
+
+**License-free scan lists now show their channel counts.** Individual ScanList.CSV names
+end in their fixed count, and the summary shows its total; the codeplug editor warns against
+the selected AnyTone model's per-scan-list channel limit before generation.
+
+**RX/TX reversals between repeater databases no longer generate duplicate channels.** A
+source majority determines the retained direction and yields a medium comparison conflict;
+without a majority, the higher output frequency is retained and the conflict is critical.
+
+**License-free scan lists can now be selected and summarized independently.** “Scanlisten
+zusammenfassen” combines only the selected PMR446, FREENET, and LPD433 individual scan lists;
+the generated combined list is named after its source zones.
+
+**Codeplug output now has a configurable, user-visible home.** The General tab and
+`output_dir:` configuration select the base directory for generation, viewing, and cleanup;
+the default is now `~/Documents/cpgen-Radio` rather than an application-data folder.
+
 ## v0.0.9 (2026-08-26)
 
 **Inherited codeplug settings are no longer shown as disabled duplicate forms.** Local

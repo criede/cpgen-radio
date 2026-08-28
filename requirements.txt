@@ -1,2 +1,8 @@
 PyYAML
 PySide6
+cryptography
+numpy
+tifffile
+imagecodecs
+scipy
+shapely

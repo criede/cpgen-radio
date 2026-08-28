@@ -22,6 +22,8 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
+from config import DEFAULT_CACHE_DIR
+
 SEARCH_API_URL = "https://geoapi.world/api/search.php"
 
 
@@ -36,9 +38,18 @@ class GeoApiWorldConfig:
     """Access data and cache settings for geoapi.world's place-search API."""
 
     api_key: str = ""  # optional - see the module docstring
-    cache_dir: Path = Path.home() / ".cache" / "cpgen" / "geoapiworld"
+    callsign: str = ""
+    user_agent_override: str = ""
+    cache_dir: Path = DEFAULT_CACHE_DIR / "geoapiworld"
     max_cache_age_days: int = 90
     request_timeout: float = 30.0
+
+    def user_agent(self) -> str:
+        if self.user_agent_override:
+            return self.user_agent_override
+        from config import default_user_agent
+
+        return default_user_agent()
 
 
 class GeoApiWorld:
@@ -68,17 +79,26 @@ class GeoApiWorld:
         if self.config.api_key:
             params["key"] = self.config.api_key
         url = f"{SEARCH_API_URL}?{urllib.parse.urlencode(params)}"
-        request = urllib.request.Request(url)
+        headers = {"User-Agent": self.config.user_agent()}
+        # geoapi.world takes its (optional) api_key as a "key" query parameter, not a
+        # header - included here too so an error message shows everything that identified
+        # this request, not just the headers.
+        sent = {**headers, "query_params": params}
+        request = urllib.request.Request(url, headers=headers)
         try:
             with urllib.request.urlopen(request, timeout=self.config.request_timeout) as response:
                 payload = json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             body = exc.read().decode("utf-8", errors="replace")
-            raise GeoApiWorldError(f"Failed to geocode {place_name!r}: HTTP {exc.code}: {body}") from exc
+            raise GeoApiWorldError(
+                f"Failed to geocode {place_name!r}: HTTP {exc.code}: {body} (gesendet: {sent})"
+            ) from exc
         except urllib.error.URLError as exc:
-            raise GeoApiWorldError(f"Failed to geocode {place_name!r}: {exc}") from exc
+            raise GeoApiWorldError(f"Failed to geocode {place_name!r}: {exc} (gesendet: {sent})") from exc
         except json.JSONDecodeError as exc:
-            raise GeoApiWorldError(f"Invalid JSON from geoapi.world for {place_name!r}: {exc}") from exc
+            raise GeoApiWorldError(
+                f"Invalid JSON from geoapi.world for {place_name!r}: {exc} (gesendet: {sent})"
+            ) from exc
 
         results = payload.get("results") or []
         if not results:
@@ -100,6 +120,26 @@ class GeoApiWorld:
 
     def _write_cache(self, path: Path, data: list[float] | None) -> None:
         path.write_text(json.dumps(data), encoding="utf-8")
+
+
+# A well-known, verified-live place name (see the module docstring's own example query) -
+# used only by check_connectivity() (config_gui.py's "Allgemein" tab), never real generation.
+CONNECTIVITY_CHECK_PLACE = "Bayreuth"
+
+
+def check_connectivity(config: GeoApiWorldConfig | None = None) -> tuple[str, str]:
+    """Live reachability probe for geoapi.world - geocodes CONNECTIVITY_CHECK_PLACE (a
+    single, already-lightweight query - see geocode()) rather than a whole country's worth
+    of data. No api_key is required for normal use (see the module docstring), so this
+    never returns "skipped" - only ("ok" | "error", message)."""
+    client = GeoApiWorld(config)
+    try:
+        coordinates = client.geocode(CONNECTIVITY_CHECK_PLACE, force_refresh=True)
+    except GeoApiWorldError as exc:
+        return "error", str(exc)
+    if coordinates is None:
+        return "error", f"kein Treffer für {CONNECTIVITY_CHECK_PLACE!r} - unerwartet für einen bekannten Ort"
+    return "ok", f"{CONNECTIVITY_CHECK_PLACE}: {coordinates[0]:.4f}, {coordinates[1]:.4f}"
 
 
 def _default_config() -> GeoApiWorldConfig:

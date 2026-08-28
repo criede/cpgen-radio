@@ -4,11 +4,22 @@ dialog (Tools menu). Thin orchestration only: each source's own on-disk cache fo
 fully owned by that source's own module (brandmeister.py/repeaterbook.py/repeatermapde.py/
 radioid.py) - this module just picks the right client and calls its own public
 cached_countries()/cache_status()/invalidate_country()/invalidate_all() methods.
+
+Copernicus DEM (copernicus_dem.py) is deliberately NOT part of SOURCES/the per-country
+model above - its cache is keyed by 1x1-degree map tile, not by country (there is no fixed,
+enumerable "every possible tile" list the way COUNTRY_SUGGESTIONS is for the others, and a
+tile is never something a user would pick by name), it needs no api_token, and it never
+goes stale the way a live repeater database can (so there's no "Aktualisieren"/refresh
+concept either - see copernicus_dem.py's own module docstring). See
+elevation_cache_status()/elevation_invalidate_all() below instead - config_gui.py's
+CacheManagerDialog gives it its own, simpler UI section rather than forcing it through the
+generic per-source loop.
 """
 
 from __future__ import annotations
 
 import brandmeister
+import copernicus_dem
 import repeaterbook
 import repeatermapde
 
@@ -202,3 +213,18 @@ def refresh(
     for country in target_countries:
         client.get_country(country, force_refresh=True)
     return target_countries
+
+
+def elevation_cache_status(config: "copernicus_dem.CopernicusDemConfig | None" = None) -> dict:
+    """{"tile_count", "missing_count", "total_bytes"} for the Copernicus DEM cache - see
+    copernicus_dem.cache_status()'s own docstring for why there's no age/expiry field here,
+    unlike cache_status() above for the other three sources."""
+    return copernicus_dem.cache_status(config)
+
+
+def elevation_invalidate_all(config: "copernicus_dem.CopernicusDemConfig | None" = None) -> int:
+    """Deletes every cached Copernicus DEM tile/marker file. Unlike invalidate() above,
+    there's no per-item selection (a tile isn't something a user picks by name the way a
+    country is) and no api_token gate (Copernicus DEM needs none) - always the whole cache.
+    Returns how many files were deleted."""
+    return copernicus_dem.invalidate_all(config)

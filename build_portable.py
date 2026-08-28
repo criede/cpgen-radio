@@ -2,18 +2,11 @@
 """Build a portable distribution of cpgen for the current platform: a dist/cpgen/ folder
 containing cpgen(.exe on Windows) - launches config_gui.py's GUI directly, no console
 window - plus every DLL/shared-library/Qt resource PyInstaller finds it needs, the example
-config, ovfrequenzen.yaml, the bundled APRS symbol sprite sheets, and - unless
---no-cache-seed is passed - a copy of seed_cache/ (checked into the repo - a curated,
-DACH-focused snapshot of BrandMeister/radioid.net/RepeaterBook/repeatermap.de/geoapi.world
-data, refreshed occasionally by hand; see seed_cache/README.md) as dist/cpgen/cache/. That
-seed lets a copy of the folder placed on another machine start out with already-downloaded
-repeater/talkgroup/geocoding data instead of an empty cache - see
-config.bootstrap_cache_from_bundle(), which copies it into the real cache directory the
-first time the portable build runs there and finds nothing. Runs on Windows, Linux and
-macOS alike (see .github/workflows/release.yml, which runs this on all three, without
---no-cache-seed, so every official release ships this seed) - on macOS, PyInstaller's own
---windowed/--onedir combination still produces a single dist/cpgen/ folder (not a .app
-bundle; packaging/macos/build_dmg.sh wraps it into one for the .dmg).
+config, DARC-DOK.yaml, and the bundled APRS symbol sprite sheets. Runs on Windows,
+Linux and macOS alike (see .github/workflows/release.yml, which runs this on all three) -
+on macOS, PyInstaller's own --windowed/--onedir combination still produces a single
+dist/cpgen/ folder (not a .app bundle; packaging/macos/build_dmg.sh wraps it into one for
+the .dmg).
 
 Not a true installer (nothing is written to Program Files/a package manager/the registry) -
 "portable" here means the whole dist/cpgen/ folder can be copied anywhere (a USB stick, a
@@ -22,7 +15,7 @@ packaging/ for the separate installable-package builds (Windows: Inno Setup; Lin
 macOS: .dmg), which start from this same PyInstaller output.
 
 Usage:
-    python build_portable.py [--no-cache-seed] [--zip]
+    python build_portable.py [--zip]
 
 Requires PyInstaller and Pillow (pip install pyinstaller Pillow) - neither is a runtime
 dependency of cpgen itself, so they're deliberately not in requirements.txt. Pillow is only
@@ -34,6 +27,7 @@ build_icon() below.
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 import subprocess
 import sys
@@ -50,13 +44,27 @@ APP_NAME = "cpgen"
 # breaking a feature (e.g. codeplug generation) only once packaged, not during normal
 # `python config_gui.py` development runs where every module is just importable from disk.
 HIDDEN_IMPORTS = [
-    "anytone", "brandmeister", "cache_admin", "codeplug", "config", "cpgen",
-    "geoapi_world", "license_free", "manual_channels", "opengd77", "ov_frequenzen",
-    "radioid", "repeaterbook", "repeatermapde", "repeaters",
+    "anytone", "brandmeister", "cache_admin", "codeplug", "config", "copernicus_dem", "cpgen",
+    "geoapi_world", "germany_border", "license_free", "manual_channels", "opengd77",
+    "ov_frequenzen", "radioid", "repeaterbook", "repeatermapde", "repeaters",
 ]
 
 
 ICON_SOURCE = ROOT / "assets" / "icon.png"
+
+
+def write_version_file() -> Path:
+    """Write the release version (from the CPGEN_VERSION env var, set by
+    .github/workflows/release.yml for tagged builds) to a file bundled into the frozen
+    build via --add-data, so config._detect_app_version() can read it at runtime instead of
+    falling back to "0.0.0-dev" (its git-describe detection only works from a dev checkout).
+    """
+    from config import VERSION_FILENAME
+
+    BUILD_DIR.mkdir(parents=True, exist_ok=True)
+    version_path = BUILD_DIR / VERSION_FILENAME
+    version_path.write_text(os.environ.get("CPGEN_VERSION", "0.0.0-dev"), encoding="utf-8")
+    return version_path
 
 
 def build_icon() -> Path | None:
@@ -97,6 +105,7 @@ def build_exe() -> Path:
         raise SystemExit(1)
 
     icon_path = build_icon()
+    version_path = write_version_file()
 
     args = [
         "--name", APP_NAME,
@@ -106,8 +115,9 @@ def build_exe() -> Path:
         "--distpath", str(DIST_DIR),
         "--workpath", str(BUILD_DIR),
         "--specpath", str(BUILD_DIR),
+        "--add-data", f"{version_path}{';' if sys.platform == 'win32' else ':'}.",
         "--add-data", f"{ROOT / 'cpgen-config.yaml.example'}{';' if sys.platform == 'win32' else ':'}.",
-        "--add-data", f"{ROOT / 'ovfrequenzen.yaml'}{';' if sys.platform == 'win32' else ':'}.",
+        "--add-data", f"{ROOT / 'DARC-DOK.yaml'}{';' if sys.platform == 'win32' else ':'}.",
         "--add-data", f"{ROOT / 'aprs-symbols-primary.png'}{';' if sys.platform == 'win32' else ':'}.",
         "--add-data", f"{ROOT / 'aprs-symbols-alternate.png'}{';' if sys.platform == 'win32' else ':'}.",
         # PySide6-Addons' QtWebEngine ships its own subprocess executable, locales and
@@ -115,6 +125,27 @@ def build_exe() -> Path:
         # blunt but reliable way to make sure all of that actually ends up in dist/, not
         # just the plain-PySide6 pieces plain import analysis would find on its own.
         "--collect-all", "PySide6",
+        # cryptography (secret_store.py's AESGCM) ships a compiled Rust extension module -
+        # --collect-all makes sure that binary actually ends up in dist/, not just the
+        # pure-Python wrapper plain import analysis would find on its own.
+        "--collect-all", "cryptography",
+        # imagecodecs (copernicus_dem.py's Copernicus DEM tile decoding, via tifffile) ships
+        # a large number of compiled codec extension modules - --collect-all is the only
+        # reliable way to get all of them into dist/, since plain import analysis has no way
+        # to know which ones tifffile might load at runtime depending on a tile's own
+        # compression. numpy needs the same treatment for its own compiled core.
+        "--collect-all", "imagecodecs",
+        "--collect-all", "numpy",
+        # scipy (codeplug.py's own _bounded_voronoi_cells() - the real Voronoi-diagram
+        # geometry behind the OV/Distrikt zone pickers, see DECISIONS.md) also ships
+        # compiled extension modules (built on numpy's own C API) PyInstaller's plain
+        # import analysis can't fully discover on its own.
+        "--collect-all", "scipy",
+        # shapely (codeplug.py's own _clip_to_germany() - clips an OV/Distrikt zone's own
+        # Voronoi cell down to Germany's real national border, see germany_border.py) wraps
+        # the compiled GEOS library as a bundled shared library, not just Python - plain
+        # import analysis won't find that binary on its own either.
+        "--collect-all", "shapely",
     ]
     if icon_path is not None:
         args += ["--icon", str(icon_path)]
@@ -128,24 +159,6 @@ def build_exe() -> Path:
     return DIST_DIR / APP_NAME
 
 
-def seed_cache(app_dir: Path) -> None:
-    source = ROOT / "seed_cache"
-    if not source.is_dir():
-        print(f"No seed_cache/ directory at {source} - building without a seed (--no-cache-seed behavior).")
-        return
-    dest = app_dir / "cache"
-    if dest.exists():
-        shutil.rmtree(dest)
-    dest.mkdir(parents=True)
-    # Only the per-source subdirectories - not seed_cache/README.md, which documents this
-    # directory itself and has no business sitting in a live cache/ folder.
-    for entry in source.iterdir():
-        if entry.is_dir():
-            shutil.copytree(entry, dest / entry.name)
-    total_bytes = sum(f.stat().st_size for f in dest.rglob("*") if f.is_file())
-    print(f"Seeded {dest} from {source} ({total_bytes / 1_000_000:.1f} MB).")
-
-
 def zip_dist(app_dir: Path) -> Path:
     archive_base = DIST_DIR / APP_NAME
     archive_path = shutil.make_archive(str(archive_base), "zip", root_dir=DIST_DIR, base_dir=app_dir.name)
@@ -155,13 +168,10 @@ def zip_dist(app_dir: Path) -> Path:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--no-cache-seed", action="store_true", help="Don't bundle seed_cache/.")
     parser.add_argument("--zip", action="store_true", help="Also produce dist/cpgen.zip.")
     args = parser.parse_args()
 
     app_dir = build_exe()
-    if not args.no_cache_seed:
-        seed_cache(app_dir)
     if args.zip:
         zip_dist(app_dir)
     exe_name = f"{APP_NAME}.exe" if sys.platform == "win32" else APP_NAME

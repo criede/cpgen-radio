@@ -9,11 +9,14 @@ the reference client, qdmr's RepeaterMapSource (see hmatuschek/qdmr on GitHub - 
 project repeatermap.de itself names as its own official integration): queried with no
 lat/lon/radius, GET https://repeatermap.de/api/v1/repeaters.php returns that whole default
 region's FM+DMR repeaters in one response, {"repeaters": [{"call", "mode" ("FM"/"DMR"),
-"rx", "tx" (MHz, from the operator's own radio's perspective - "rx" is what it receives,
-i.e. the repeater's output, matching repeaters.Repeater.rx_frequency's own convention
-exactly - verified against qdmr's own Channel-filling code, which copies a
-RepeaterDatabaseEntry's rxFrequency/txFrequency straight into a channel's own rx/tx
-fields), "lat", "lon", "qth"}, ...]}. Authentication is an "X-API-Token" header - the token
+"rx", "tx" (MHz, from the REPEATER's own perspective, not the operator's radio's - "rx" is
+what the repeater itself receives, i.e. the radio's own transmit/uplink frequency, the
+opposite of repeaters.Repeater.rx_frequency's own convention. An earlier version of this
+docstring claimed the opposite ("already the radio's own perspective", "verified against
+qdmr's own Channel-filling code") - that was wrong; repeaters._from_repeatermap() now
+swaps "rx"/"tx" when building a Repeater from this data, the same correction
+_from_hotspot_device() already applies to BrandMeister's own hotspot "tx"/"rx"), "lat",
+"lon", "qth"}, ...]}. Authentication is an "X-API-Token" header - the token
 repeatermap.de issues is itself a hex string (confirmed against qdmr's own settings UI,
 which round-trips the stored token through QByteArray::toHex()/fromHex() with no other
 transformation), sent lowercased here to match qdmr's own apiToken.toHex().toLower().
@@ -33,6 +36,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from config import DEFAULT_CACHE_DIR
+
 API_URL = "https://repeatermap.de/api/v1/repeaters.php"
 CACHE_FILENAME = "repeaters.json"
 
@@ -46,9 +51,9 @@ class RepeaterMapConfig:
     """Access data and cache settings for the repeatermap.de API."""
 
     callsign: str = ""
-    contact_email: str = ""
     api_token: str = ""
-    cache_dir: Path = Path.home() / ".cache" / "cpgen" / "repeatermap"
+    user_agent_override: str = ""
+    cache_dir: Path = DEFAULT_CACHE_DIR / "repeatermap"
     max_cache_age_days: int = 90
     request_timeout: float = 30.0
 
@@ -60,8 +65,11 @@ class RepeaterMapConfig:
         return cls(**data)
 
     def user_agent(self) -> str:
-        ident = self.callsign or self.contact_email or "anonymous"
-        return f"cpgen-repeatermap-client/1.0 ({ident})"
+        if self.user_agent_override:
+            return self.user_agent_override
+        from config import default_user_agent
+
+        return default_user_agent()
 
 
 class RepeaterMap:
@@ -144,16 +152,40 @@ class RepeaterMap:
                 payload = json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             body = exc.read().decode("utf-8", errors="replace")
-            raise RepeaterMapError(f"Failed to fetch repeatermap.de data: HTTP {exc.code}: {body}") from exc
+            raise RepeaterMapError(
+                f"Failed to fetch repeatermap.de data: HTTP {exc.code}: {body} (gesendete Header: {headers})"
+            ) from exc
         except urllib.error.URLError as exc:
-            raise RepeaterMapError(f"Failed to fetch repeatermap.de data: {exc}") from exc
+            raise RepeaterMapError(
+                f"Failed to fetch repeatermap.de data: {exc} (gesendete Header: {headers})"
+            ) from exc
         except json.JSONDecodeError as exc:
-            raise RepeaterMapError(f"Invalid JSON from repeatermap.de: {exc}") from exc
+            raise RepeaterMapError(
+                f"Invalid JSON from repeatermap.de: {exc} (gesendete Header: {headers})"
+            ) from exc
 
         repeaters = payload.get("repeaters")
         if repeaters is None:
             raise RepeaterMapError(f"Unexpected repeatermap.de response: {payload}")
         return repeaters
+
+
+def check_connectivity(config: RepeaterMapConfig | None = None) -> tuple[str, str]:
+    """Live reachability probe for repeatermap.de - used by config_gui.py's "Allgemein"
+    tab. Unlike repeaterbook.check_connectivity(), returns ("skipped", ...) rather than
+    attempting a request at all when no api_token is configured - repeatermap.de access is
+    deliberately optional (see get_country()'s own docstring; a token isn't self-service),
+    so "not configured" isn't an error here, just a fact worth reporting distinctly from
+    "configured but unreachable"."""
+    resolved_config = config or _default_config()
+    if not resolved_config.api_token:
+        return "skipped", "kein API-Token konfiguriert (repeatermap.de wird übersprungen)"
+    client = RepeaterMap(resolved_config)
+    try:
+        repeaters = client.get_country("Germany", force_refresh=True)
+    except RepeaterMapError as exc:
+        return "error", str(exc)
+    return "ok", f"{len(repeaters)} Relais geladen"
 
 
 def _is_germany(country: str) -> bool:

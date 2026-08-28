@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from config import DEFAULT_CACHE_DIR
+
 US_CA_EXPORT_URL = "https://www.repeaterbook.com/api/export.php"
 ROW_EXPORT_URL = "https://www.repeaterbook.com/api/exportROW.php"
 US_CA_COUNTRIES = {"united states", "canada"}
@@ -40,10 +42,9 @@ class RepeaterBookConfig:
     """Access data and cache settings for the repeaterbook.com API."""
 
     callsign: str = ""
-    contact_email: str = ""
     api_token: str = ""
     user_agent_override: str = ""
-    cache_dir: Path = Path.home() / ".cache" / "cpgen" / "repeaterbook"
+    cache_dir: Path = DEFAULT_CACHE_DIR / "repeaterbook"
     max_cache_age_days: int = 90
     request_timeout: float = 30.0
 
@@ -57,8 +58,9 @@ class RepeaterBookConfig:
     def user_agent(self) -> str:
         if self.user_agent_override:
             return self.user_agent_override
-        ident = self.callsign or self.contact_email or "anonymous"
-        return f"cpgen-repeaterbook-client/1.0 ({ident})"
+        from config import default_user_agent
+
+        return default_user_agent()
 
 
 class RepeaterBook:
@@ -70,11 +72,22 @@ class RepeaterBook:
 
     def get_country(self, country: str, force_refresh: bool = False) -> list[dict[str, Any]]:
         """Return all repeaters for `country` as a list of dicts, refreshing the cache if
-        stale. If repeaterbook.com is currently rate-limited (this call or an earlier one,
-        even from a previous process - see _mark_rate_limited()), falls back to this
-        country's cache even if stale/expired, rather than raising, as long as there's a
-        cache at all - "some (possibly outdated) data" beats none for a country the caller
-        still wants included in a codeplug."""
+        stale. Without a configured api_token, returns an empty list for every country
+        instead of even attempting an unauthenticated request - repeaterbook.com's own API
+        now requires one (see the module docstring's own note); repeaters.py already merges
+        this source in parallel with BrandMeister/radioid.net/repeatermap.de, so a codeplug
+        still builds fine from whichever of those it does have access to. Same "optional,
+        silently skip" contract as repeatermapde.RepeaterMap.get_country()'s own api_token
+        check - deliberately checked before the cache lookup below, so a stale cache from a
+        since-removed token is never served back either.
+
+        If repeaterbook.com is currently rate-limited (this call or an earlier one, even
+        from a previous process - see _mark_rate_limited()), falls back to this country's
+        cache even if stale/expired, rather than raising, as long as there's a cache at all -
+        "some (possibly outdated) data" beats none for a country the caller still wants
+        included in a codeplug."""
+        if not self.config.api_token:
+            return []
         cache_path = self._cache_path(country)
         if not force_refresh and self._is_cache_fresh(cache_path):
             return self._read_cache(cache_path)
@@ -174,13 +187,21 @@ class RepeaterBook:
             if _is_rate_limited(exc.code, body):
                 self._mark_rate_limited()
                 raise RepeaterBookRateLimitedError(
-                    f"repeaterbook.com rate-limited the request for {country}: HTTP {exc.code}: {body}"
+                    f"repeaterbook.com rate-limited the request for {country}: HTTP {exc.code}: {body} "
+                    f"(gesendete Header: {headers})"
                 ) from exc
-            raise RepeaterBookError(f"Failed to fetch repeaterbook data for {country}: HTTP {exc.code}: {body}") from exc
+            raise RepeaterBookError(
+                f"Failed to fetch repeaterbook data for {country}: HTTP {exc.code}: {body} "
+                f"(gesendete Header: {headers})"
+            ) from exc
         except urllib.error.URLError as exc:
-            raise RepeaterBookError(f"Failed to fetch repeaterbook data for {country}: {exc}") from exc
+            raise RepeaterBookError(
+                f"Failed to fetch repeaterbook data for {country}: {exc} (gesendete Header: {headers})"
+            ) from exc
         except json.JSONDecodeError as exc:
-            raise RepeaterBookError(f"Invalid JSON from repeaterbook for {country}: {exc}") from exc
+            raise RepeaterBookError(
+                f"Invalid JSON from repeaterbook for {country}: {exc} (gesendete Header: {headers})"
+            ) from exc
 
         if payload.get("ok") is False:
             raise RepeaterBookError(f"repeaterbook.com rejected the request for {country}: {payload.get('message')}")
@@ -188,6 +209,34 @@ class RepeaterBook:
         if results is None:
             raise RepeaterBookError(f"Unexpected repeaterbook response for {country}: {payload}")
         return results
+
+
+# A tiny, low-repeater-count country - used only by check_connectivity() (config_gui.py's
+# "Allgemein" tab), never by real generation, so an occasional reachability probe costs as
+# little bandwidth/request weight as realistically possible while still exercising the
+# exact same request path (headers, rate-limit gate, response parsing) real generation does.
+CONNECTIVITY_CHECK_COUNTRY = "Liechtenstein"
+
+
+def check_connectivity(config: RepeaterBookConfig | None = None) -> tuple[str, str]:
+    """Live reachability probe for repeaterbook.com - fetches CONNECTIVITY_CHECK_COUNTRY's
+    own (small) repeater list via the normal get_country(force_refresh=True) path, so it's
+    a genuine end-to-end check (auth header, real HTTP round-trip, real response parsing),
+    not just a local token-presence check. This still counts as one real request against
+    repeaterbook.com's own rate limiting (see RATE_LIMIT_COOLDOWN_HOURS) - callers should
+    debounce how often this runs (see config_gui.py's own "Zugänge prüfen" wiring), not
+    call it on every keystroke. Returns ("skipped", ...) without attempting a request at
+    all when no api_token is configured - see get_country()'s own docstring, repeaterbook.com
+    access is optional, same as repeatermapde.check_connectivity()."""
+    resolved_config = config or _default_config()
+    if not resolved_config.api_token:
+        return "skipped", "kein API-Token konfiguriert (repeaterbook.com wird übersprungen)"
+    client = RepeaterBook(resolved_config)
+    try:
+        repeaters = client.get_country(CONNECTIVITY_CHECK_COUNTRY, force_refresh=True)
+    except RepeaterBookError as exc:
+        return "error", str(exc)
+    return "ok", f"{len(repeaters)} Relais für {CONNECTIVITY_CHECK_COUNTRY} geladen"
 
 
 def _is_rate_limited(status_code: int, body: str) -> bool:

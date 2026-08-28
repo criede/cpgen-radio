@@ -289,12 +289,14 @@ def build_country_repeaters(
     sharing one callsign), each becomes its own channel - _cluster_by_source() never puts
     two of one source's own entries in the same group; if multiple sources disagree about
     the same real channel's rx_frequency/tx_frequency/color_code, exactly one channel is
-    still produced, taking the disputed value from the highest-priority source that has one
-    at all (_SOURCE_PRIORITY: radioid.net/BrandMeister, then repeatermap.de, then
-    RepeaterBook). manual_channels.py entries are still merged in afterward via the older,
-    tighter _find_match()/_merge_into() (exact callsign + near-exact frequency) - a manual
-    entry is meant to enrich/correct one already-known channel or add a genuinely new one,
-    not to participate in the wider cross-source disagreement resolution above.
+    still produced. Normally, a disputed value comes from the highest-priority source
+    (_SOURCE_PRIORITY: radioid.net/BrandMeister, then repeatermap.de, then RepeaterBook).
+    For an exact RX/TX reversal, a source majority chooses the orientation; a tie chooses the
+    higher receiver/output frequency. manual_channels.py entries are still merged afterward
+    via the older, tighter _find_match()/_merge_into() (exact callsign + near-exact
+    frequency) - a manual entry is meant to enrich/correct one already-known channel or add
+    a genuinely new one, not to participate in the wider cross-source disagreement
+    resolution above.
     """
     digital_records = Brandmeister(brandmeister_config).get_country(country, force_refresh=force_refresh)
     try:
@@ -352,10 +354,16 @@ CHANNEL_COMPARISON_FREQUENCY_TOLERANCE_MHZ = 0.5
 @dataclass
 class ChannelConflict:
     """One specific disagreement within a ChannelComparison group. `severity`: "critical"
-    (RX/TX frequency or color code - would put a real channel on the wrong dial position or
-    DMR color code, "sehr schlecht"), "medium" (currently unused - kept as the fallback for
-    any COMPARABLE_FIELD_SEVERITY-less field a future comparable field might add), or "low"
-    (a harmless, easily-corrected quirk - callsign spelling/suffix, city name)."""
+    (RX/TX frequency, an RX/TX reversal, or color code with NO source majority - nothing
+    tips the scale toward any one value, would put a real channel on the wrong dial
+    position or DMR color code, "sehr schlecht"), "medium" (the same three, but a strict
+    source majority exists - see _majority_value()/_swapped_frequency_orientations() - a
+    resolvable disagreement, still worth a human's attention but less alarming than an
+    unresolvable one), or "low" (a harmless, easily-corrected quirk - callsign spelling/
+    suffix, city name). This severity is purely for ChannelComparison's own review display -
+    build_country_repeaters()'s real merge (_resolve_group()) is unaffected by any of this
+    except the RX/TX-reversal case, which already had its own majority-based resolution
+    before this field existed."""
 
     field: str
     severity: str
@@ -469,24 +477,51 @@ def _cluster_bucket(entries: list[tuple[str, Repeater]]) -> list[dict[str, Repea
     ever considering the merely-close one."""
     clusters: list[dict[str, Repeater]] = [{source: repeater} for source, repeater in entries]
     while True:
-        best_pair = None  # (distance, i, j)
+        best_pair = None  # (match_kind, distance, i, j)
         for i in range(len(clusters)):
             for j in range(i + 1, len(clusters)):
                 if set(clusters[i]) & set(clusters[j]):
                     continue  # would give the merged cluster two entries from one source
-                distance = min(
-                    abs(a.rx_frequency - b.rx_frequency)
+                matches = [
+                    _cluster_pair_score(a, b)
                     for a in clusters[i].values() for b in clusters[j].values()
-                )
-                if distance <= CHANNEL_COMPARISON_FREQUENCY_TOLERANCE_MHZ:
-                    if best_pair is None or distance < best_pair[0]:
-                        best_pair = (distance, i, j)
+                ]
+                matches = [match for match in matches if match is not None]
+                if matches:
+                    match_kind, distance = min(matches)
+                    candidate = (match_kind, distance, i, j)
+                    if best_pair is None or candidate < best_pair:
+                        best_pair = candidate
         if best_pair is None:
             break
-        _distance, i, j = best_pair
+        _match_kind, _distance, i, j = best_pair
         clusters[i].update(clusters[j])
         del clusters[j]
     return clusters
+
+
+def _frequencies_are_swapped(first: Repeater, second: Repeater) -> bool:
+    """True only for the same unordered pair written in opposite RX/TX directions.
+    This is deliberately much stricter than normal comparison clustering, so genuinely
+    different same-callsign channels cannot be mistaken for a source-direction typo."""
+    return (
+        abs(first.rx_frequency - second.tx_frequency) <= FREQUENCY_MATCH_TOLERANCE_MHZ
+        and abs(first.tx_frequency - second.rx_frequency) <= FREQUENCY_MATCH_TOLERANCE_MHZ
+    )
+
+
+def _cluster_pair_score(first: Repeater, second: Repeater) -> tuple[int, float] | None:
+    """Sort key for one cross-source clustering candidate. Ordinary RX matches win over
+    reversed-pair matches when both would be possible for a callsign with multiple sites."""
+    rx_distance = abs(first.rx_frequency - second.rx_frequency)
+    if rx_distance <= CHANNEL_COMPARISON_FREQUENCY_TOLERANCE_MHZ:
+        return (0, rx_distance)
+    if _frequencies_are_swapped(first, second):
+        return (1, max(
+            abs(first.rx_frequency - second.tx_frequency),
+            abs(first.tx_frequency - second.rx_frequency),
+        ))
+    return None
 
 
 # Priority order for resolving a disputed field (rx_frequency, tx_frequency, color_code)
@@ -499,6 +534,69 @@ def _cluster_bucket(entries: list[tuple[str, Repeater]]) -> list[dict[str, Repea
 _SOURCE_PRIORITY = ["radioid", "repeatermap", "repeaterbook"]
 
 
+def _majority_value(values: dict[str, Any], tolerance: float = 0.0) -> tuple[Any, list[str]] | None:
+    """Buckets `values` (source -> a disputed field's own value, e.g. rx_frequency or
+    color_code) into groups of mutually-agreeing sources (within `tolerance` for a numeric
+    field, exact equality for one like color_code where 0 is passed) - the same "does this
+    source agree with that one" test _swapped_frequency_orientations() already uses via
+    FREQUENCY_MATCH_TOLERANCE_MHZ. Returns (majority_value, agreeing_sources) only if the
+    largest bucket is STRICTLY bigger than every other one - a real majority, not a
+    plurality tied with another bucket - or None otherwise (only one source contributed at
+    all, or every bucket ties, e.g. 2 sources disagreeing 1-1, or 3 sources each reporting a
+    different value 1-1-1). Mirrors _resolved_frequency_primary()'s own same/reversed
+    majority check, generalized to more than two buckets and to non-frequency fields."""
+    buckets: list[tuple[Any, list[str]]] = []
+    for source, value in values.items():
+        for bucket_value, sources in buckets:
+            agrees = abs(bucket_value - value) <= tolerance if tolerance else bucket_value == value
+            if agrees:
+                sources.append(source)
+                break
+        else:
+            buckets.append((value, [source]))
+    if len(buckets) < 2:
+        return None
+    buckets.sort(key=lambda bucket: len(bucket[1]), reverse=True)
+    if len(buckets[0][1]) > len(buckets[1][1]):
+        return buckets[0]
+    return None
+
+
+def _swapped_frequency_orientations(group: dict[str, Repeater]) -> tuple[list[str], list[str]] | None:
+    """Split a group into its two exact RX/TX orientations, or return None unless every
+    source reports the same unordered pair and at least one source reverses it."""
+    ordered_sources = [source for source in _SOURCE_PRIORITY if source in group]
+    ordered_sources.extend(sorted(set(group) - set(ordered_sources)))
+    baseline = group[ordered_sources[0]]
+    same, reversed_sources = [], []
+    for source in ordered_sources:
+        repeater = group[source]
+        if (
+            abs(repeater.rx_frequency - baseline.rx_frequency) <= FREQUENCY_MATCH_TOLERANCE_MHZ
+            and abs(repeater.tx_frequency - baseline.tx_frequency) <= FREQUENCY_MATCH_TOLERANCE_MHZ
+        ):
+            same.append(source)
+        elif _frequencies_are_swapped(baseline, repeater):
+            reversed_sources.append(source)
+        else:
+            return None
+    return (same, reversed_sources) if same and reversed_sources else None
+
+
+def _resolved_frequency_primary(group: dict[str, Repeater], ordered: list[Repeater]) -> Repeater:
+    """Select frequency orientation by a proven reversal majority, falling back to the
+    higher RX/output frequency only for an exact tie; unrelated disagreements retain source
+    priority through `ordered`."""
+    orientations = _swapped_frequency_orientations(group)
+    if orientations is None:
+        return ordered[0]
+    same, reversed_sources = orientations
+    if len(same) != len(reversed_sources):
+        winning_sources = set(same if len(same) > len(reversed_sources) else reversed_sources)
+        return next(group[source] for source in _SOURCE_PRIORITY if source in winning_sources)
+    return max(group.values(), key=lambda repeater: repeater.rx_frequency)
+
+
 def _resolve_group(group: dict[str, Repeater]) -> Repeater:
     """Collapse one _cluster_by_source() group (one or more sources' own record of the same
     real channel) into a single Repeater for build_country_repeaters(). Each disputed field
@@ -506,19 +604,22 @@ def _resolve_group(group: dict[str, Repeater]) -> Repeater:
     longitude) takes the value from the highest-_SOURCE_PRIORITY source that has one at
     all - covering both "sources disagree" (the higher-priority source's own value wins,
     the lower-priority one is discarded) and "the highest-priority source doesn't have this
-    repeater/field at all" (falls through to the next one) with the same single rule.
-    Fields where "disputed" isn't really meaningful (modes, networks, city, state, notes,
-    sources) still union/gap-fill across every contributing source regardless of priority,
-    same as the older _merge_into() already did."""
+    repeater/field at all" (falls through to the next one) with the same single rule. An
+    exact RX/TX reversal is the deliberate exception: source majority selects its orientation,
+    while a tie selects the higher RX/output frequency. Fields where "disputed" isn't really
+    meaningful (modes, networks, city, state, notes, sources) still union/gap-fill across
+    every contributing source regardless of priority, same as the older _merge_into() already
+    did."""
     ordered = [group[source] for source in _SOURCE_PRIORITY if source in group]
     primary = ordered[0]
+    frequency_primary = _resolved_frequency_primary(group, ordered)
     latitude = next((r.latitude for r in ordered if r.latitude is not None), None)
     longitude = next((r.longitude for r in ordered if r.longitude is not None), None)
     result = Repeater(
         callsign=primary.callsign,
-        rx_frequency=primary.rx_frequency,
-        tx_frequency=primary.tx_frequency,
-        band=primary.band,
+        rx_frequency=frequency_primary.rx_frequency,
+        tx_frequency=frequency_primary.tx_frequency,
+        band=_band_for(frequency_primary.rx_frequency),
         color_code=next((r.color_code for r in ordered if r.color_code is not None), None),
         ctcss_uplink=next((r.ctcss_uplink for r in ordered if r.ctcss_uplink is not None), None),
         ctcss_downlink=next((r.ctcss_downlink for r in ordered if r.ctcss_downlink is not None), None),
@@ -581,10 +682,11 @@ def compare_country_channels(
 
     Grouping: every source's own records are bucketed by "base" callsign (_base_callsign() -
     tolerates a differing/missing "-suffix" across sources), then within each bucket,
-    clustered by rx_frequency proximity (CHANNEL_COMPARISON_FREQUENCY_TOLERANCE_MHZ) so two
-    genuinely different repeaters sharing a base callsign (e.g. distinct "-1"/"-2" modules)
-    still end up as separate groups rather than one conflict-laden mess. A group with only
-    one source contributing has nothing to compare and so trivially has zero conflicts.
+    clustered by rx_frequency proximity (CHANNEL_COMPARISON_FREQUENCY_TOLERANCE_MHZ), plus
+    exact reversed RX/TX pairs, so two genuinely different repeaters sharing a base callsign
+    (e.g. distinct "-1"/"-2" modules) still end up as separate groups rather than one
+    conflict-laden mess. A group with only one source contributing has nothing to compare and
+    so trivially has zero conflicts.
 
     manual_channels.py entries are deliberately excluded - comparing a manually-entered
     channel against itself is meaningless (there's only ever one "source" for it, the user's
@@ -677,7 +779,11 @@ def compare_country_channels(
             # match) - any conflict here is then more likely that kind of clustering
             # artifact than a genuine single-channel data disagreement, so it's downgraded
             # to "low" rather than possibly alarming as "critical" over an ambiguous match.
-            conflicts = [ChannelConflict(conflict.field, "low", conflict.description) for conflict in conflicts]
+            conflicts = [
+                conflict if conflict.field == "frequency_direction"
+                else ChannelConflict(conflict.field, "low", conflict.description)
+                for conflict in conflicts
+            ]
         representative = next(iter(group.values())).callsign
         comparisons.append(ChannelComparison(
             callsign=representative, country=country, per_source=dict(group), conflicts=conflicts,
@@ -697,20 +803,64 @@ def _compare_group(
         detail = ", ".join(f"{source}: {value}" for source, value in sorted(callsigns.items()))
         conflicts.append(ChannelConflict("callsign", "low", f"Rufzeichen-Schreibweise weicht ab - {detail}"))
 
-    rx_values = {source: repeater.rx_frequency for source, repeater in group.items()}
-    if max(rx_values.values()) - min(rx_values.values()) > FREQUENCY_MATCH_TOLERANCE_MHZ:
-        detail = ", ".join(f"{source}: {value:.4f} MHz" for source, value in sorted(rx_values.items()))
-        conflicts.append(ChannelConflict("rx_frequency", "critical", f"Unterschiedliche RX-Frequenz - {detail}"))
+    swapped_orientations = _swapped_frequency_orientations(group)
+    if swapped_orientations is not None:
+        same, reversed_sources = swapped_orientations
+        severity = "medium" if len(same) != len(reversed_sources) else "critical"
+        majority = "Mehrheit" if severity == "medium" else "keine Mehrheit"
+        detail = ", ".join(
+            f"{source}: RX {repeater.rx_frequency:.4f} / TX {repeater.tx_frequency:.4f} MHz"
+            for source, repeater in sorted(group.items())
+        )
+        conflicts.append(ChannelConflict(
+            "frequency_direction", severity,
+            f"RX/TX-Frequenzen vertauscht ({majority}) - {detail}",
+        ))
+    else:
+        rx_values = {source: repeater.rx_frequency for source, repeater in group.items()}
+        if max(rx_values.values()) - min(rx_values.values()) > FREQUENCY_MATCH_TOLERANCE_MHZ:
+            detail = ", ".join(f"{source}: {value:.4f} MHz" for source, value in sorted(rx_values.items()))
+            majority = _majority_value(rx_values, FREQUENCY_MATCH_TOLERANCE_MHZ)
+            if majority is not None:
+                value, sources = majority
+                conflicts.append(ChannelConflict(
+                    "rx_frequency", "medium",
+                    f"Unterschiedliche RX-Frequenz (Mehrheit {value:.4f} MHz: {', '.join(sorted(sources))}) - {detail}",
+                ))
+            else:
+                conflicts.append(ChannelConflict(
+                    "rx_frequency", "critical", f"Unterschiedliche RX-Frequenz (keine Mehrheit) - {detail}"
+                ))
 
-    tx_values = {source: repeater.tx_frequency for source, repeater in group.items()}
-    if max(tx_values.values()) - min(tx_values.values()) > FREQUENCY_MATCH_TOLERANCE_MHZ:
-        detail = ", ".join(f"{source}: {value:.4f} MHz" for source, value in sorted(tx_values.items()))
-        conflicts.append(ChannelConflict("tx_frequency", "critical", f"Unterschiedliche TX-Frequenz - {detail}"))
+        tx_values = {source: repeater.tx_frequency for source, repeater in group.items()}
+        if max(tx_values.values()) - min(tx_values.values()) > FREQUENCY_MATCH_TOLERANCE_MHZ:
+            detail = ", ".join(f"{source}: {value:.4f} MHz" for source, value in sorted(tx_values.items()))
+            majority = _majority_value(tx_values, FREQUENCY_MATCH_TOLERANCE_MHZ)
+            if majority is not None:
+                value, sources = majority
+                conflicts.append(ChannelConflict(
+                    "tx_frequency", "medium",
+                    f"Unterschiedliche TX-Frequenz (Mehrheit {value:.4f} MHz: {', '.join(sorted(sources))}) - {detail}",
+                ))
+            else:
+                conflicts.append(ChannelConflict(
+                    "tx_frequency", "critical", f"Unterschiedliche TX-Frequenz (keine Mehrheit) - {detail}"
+                ))
 
     color_codes = {source: repeater.color_code for source, repeater in group.items() if repeater.color_code is not None}
     if len(set(color_codes.values())) > 1:
         detail = ", ".join(f"{source}: {value}" for source, value in sorted(color_codes.items()))
-        conflicts.append(ChannelConflict("color_code", "critical", f"Unterschiedlicher Farbcode - {detail}"))
+        majority = _majority_value(color_codes)
+        if majority is not None:
+            value, sources = majority
+            conflicts.append(ChannelConflict(
+                "color_code", "medium",
+                f"Unterschiedlicher Farbcode (Mehrheit {value}: {', '.join(sorted(sources))}) - {detail}",
+            ))
+        else:
+            conflicts.append(ChannelConflict(
+                "color_code", "critical", f"Unterschiedlicher Farbcode (keine Mehrheit) - {detail}"
+            ))
 
     radioid_repeater = group.get("radioid")
     if radioid_repeater is not None:
@@ -879,11 +1029,12 @@ def _from_repeaterbook(record: dict[str, Any]) -> Repeater | None:
 
 
 def _from_repeatermap(record: dict[str, Any]) -> Repeater | None:
-    """"rx"/"tx" are already from the operator's own radio's perspective, same convention
-    as Repeater.rx_frequency/tx_frequency itself - see repeatermapde.py's own module
-    docstring for how that was confirmed against qdmr's source, not assumed."""
-    rx = _to_float(record.get("rx"))
-    tx = _to_float(record.get("tx"))
+    """"rx"/"tx" are from the REPEATER's own perspective (its own receive/transmit), the
+    opposite of Repeater.rx_frequency/tx_frequency's own convention (the operator's radio's
+    perspective) - swapped here, same reasoning as _from_hotspot_device()'s own BrandMeister
+    "tx"/"rx" swap. See repeatermapde.py's own module docstring for how this was corrected."""
+    rx = _to_float(record.get("tx"))
+    tx = _to_float(record.get("rx"))
     if rx is None or tx is None:
         return None
 

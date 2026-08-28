@@ -2,6 +2,10 @@
 
 Codeplug Generator for Amateur Radio
 
+Generated codeplugs are written to `~/Documents/cpgen-Radio` by default. Change the
+`output_dir:` setting in `cpgen-config.yaml` (or the General tab in the GUI) to use another
+location.
+
 ## API
 To download data from repeaterbook and repeatermap, you need API tokens. All other APIs being used by cpgen work without API keys.
 

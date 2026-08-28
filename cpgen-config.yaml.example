@@ -3,18 +3,19 @@
 # Copy this file to:
 #   ~/.config/cpgen/cpgen-config.yaml
 
-# Your callsign, used to build a courteous User-Agent for repeaterbook.com,
-# radioid.net and BrandMeister API requests. This has nothing to do with any
-# codeplug's own callsign below - cpgen can build codeplugs for OMs other
-# than whoever's API credentials are configured here.
+# Your callsign - used by radioid.net's own connectivity check (looks up this
+# callsign's registered DMR ID) and to name "My Hotspots" zones. This has
+# nothing to do with any codeplug's own callsign below - cpgen can build
+# codeplugs for OMs other than whoever's API credentials are configured here.
 callsign: DL1TEST
-
-# Contact email, used as a fallback in the User-Agent if callsign is unset.
-contact_email: you@example.com
 
 # Base directory for cached repeater data. Each source gets its own
 # subdirectory underneath (repeaterbook/, radioid/, brandmeister/).
 cache_dir: ~/.cache/cpgen
+
+# Base directory for generated codeplug folders and zip files. The GUI's "Codeplugs
+# generieren" action and a plain "python cpgen.py" run both use this value.
+output_dir: ~/Documents/cpgen-Radio
 
 # How many days a cached country's data stays valid before being re-fetched.
 max_cache_age_days: 90
@@ -241,18 +242,27 @@ opengd77:
 #   marine_scan_list/pmr_scan_list/freenet_scan_list/lpd_scan_list: booleans (all default
 #     false) - additionally build an AnyTone ScanList.CSV scan list from that band's own
 #     zone, if enabled above (a no-op if the matching band itself is off).
-#   license_free_scan_list: boolean (default false) - additionally build one more scan list
-#     combining every enabled pmr/freenet/lpd zone's channels into one. Deliberately never
-#     includes marine, since it isn't actually license-free (see above). A no-op if none of
-#     pmr/freenet/lpd is enabled.
-#   ov_zone: boolean (default false) - build one more zone (German DARC "Ortsverband"
-#     round-table/"Vereinsfrequenz" channels, read from ovfrequenzen.yaml if present -
-#     unrelated to "countries:") holding every one of them. Without this, only OV channels
-#     whose city falls inside a geo_zones entry remain in the final codeplug; every other OV
-#     channel is omitted because it would belong to no zone. A no-op if there are no OV
-#     channels to begin with (no ovfrequenzen.yaml, none geocoded, or model.bands excludes
-#     them all). This zone is never itself a scan list - an OV channel can still end up in
-#     one only indirectly, via a geo_zones entry its city geographically falls within.
+#   license_free_scan_list: boolean (default false) - additionally combine the channels from
+#     the selected pmr_scan_list/freenet_scan_list/lpd_scan_list entries into one scan list.
+#     Its name is generated from the selected zone names; it is a no-op unless at least two
+#     individual lists are selected. Individual and combined ScanList.CSV names end with
+#     their respective member count. Marine is deliberately never included, since it isn't
+#     actually license-free (see above).
+#   ov_zones: list of DOK codes (default empty) - German DARC "Ortsverband" round-table/
+#     "Vereinsfrequenz" channels and real repeaters are read from DARC-DOK.yaml, if present
+#     (unrelated to "countries:"). Every real repeater is always assigned to its
+#     geographically nearest Ortsverband (a genuine Voronoi tessellation over ALL known
+#     Ortsverbände, whether listed here or not); listing a DOK here just decides whether
+#     THAT Ortsverband's own zone (its nearest repeaters, plus its own round-table channel
+#     if it has one) actually gets generated. An OV channel whose own DOK isn't listed here,
+#     whose Distrikt isn't in ov_distrikt_zones below, and whose city falls inside no
+#     geo_zones entry either, is dropped - it would belong to no zone.
+#   ov_distrikt_zones: list of DARC-Distrikt names (default empty), e.g. "Baden" - the same
+#     idea one level up: one zone per listed Distrikt, sited at the centroid of all its own
+#     Ortsverbände, holding the real repeaters nearest that centroid plus every one of its
+#     Ortsverbände's own round-table channels. Independent of ov_zones above - a repeater
+#     can belong to both its nearest Ortsverband's own zone and its nearest Distrikt's zone
+#     at once.
 zones:
   # Positive list - only repeaters from these countries are fetched/considered at all.
   # Every codeplug below happens to override this with its own "zones:countries" (see

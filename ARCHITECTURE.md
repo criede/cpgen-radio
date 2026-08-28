@@ -19,7 +19,9 @@ cpgen-config.yaml
   repeaters.py          build_country_repeaters(country) per configured country - fetches
       |                 and cross-source-merges RepeaterBook + BrandMeister/radioid.net +
       |                 repeatermap.de + manual_channels.py into one deduplicated
-      |                 Repeater list; hotspot_repeaters() separately, by callsign
+      |                 Repeater list. Exact RX/TX reversals use a source majority (or the
+      |                 higher output frequency on a tie); hotspot_repeaters() separately,
+      |                 by callsign
       v
   cpgen.build_codeplug_channels()
       |                 filters by bands/modes/networks, resolves any geo_zones place-name
@@ -43,7 +45,7 @@ cpgen-config.yaml
       |                  <name>.zip + generate.log + view-snapshot.json (or, on failure,
       |                  reduces files_dir to just generate.log instead of deleting it outright)
       v
-  <callsign>-<device_id>/*.csv, <callsign>-<device_id>.zip, generate.log, view-snapshot.json
+  output_dir/<callsign>-<device_id>/*.csv, <callsign>-<device_id>.zip, generate.log, view-snapshot.json
 ```
 
 `config_gui.py`'s own live preview (`CodeplugChannelsMapPanel`/`CodeplugChannelsWorker`)
@@ -55,6 +57,14 @@ AnyTone-specific numbers that only exist post-build (e.g. the exact, country-spl
 `ScanList.CSV` row sizes) are upper-bound estimates in the GUI and only exactly right after
 a real generation run.
 
+`output_dir:` is a global configuration value used by both the GUI and CLI. It defaults to
+`~/Documents/cpgen-Radio`; every codeplug's files directory and zip are written below it.
+Each successful generation's `view-snapshot.json` also holds the finalized map markers and
+zone shapes (geo-zones, roaming zones, and OV-Voronoi/Distrikt zones - `cpgen._build_view_snapshot()`
+calls `codeplug._ov_voronoi_zones_to_map_payload()` for the latter two, same payload shape
+config_gui.py's own live map preview uses), so the Codeplug viewer's first "Karte" tab
+displays that exact output without a second repeater-data fetch or channel build.
+
 ## Zone types and how a channel ends up in one
 
 `codeplug.generate_zones()` builds several independent kinds of zone from the same filtered
@@ -65,14 +75,97 @@ a real generation run.
   callsign-prefix run to fit `max_channels_per_zone`.
 - **Geo-zones** (`+`) - explicit `geo_zones:` entries, matched by geographic radius/route
   rather than country. A repeater's channel can legitimately belong to both a geo-zone and
-  its normal country/prefix zone at once.
+  its normal country/prefix zone at once. Each entry may also carry its own
+  `bands`/`modes`/`networks` lists (`codeplug.GeoZoneSpec`, applied in
+  `_repeaters_in_geo_zone()`) - same shape as the codeplug-wide `zones: bands:`/`modes:`/
+  `networks:` filter, but scoped to just this one zone. It only ever narrows what the
+  codeplug-wide filter already passed through; it can never re-include a repeater the
+  codeplug-wide filter excluded. Every consumer that matches repeaters against a
+  `GeoZoneSpec` (capacity checks, size splits, country splits) goes through
+  `_repeaters_in_geo_zone()`, so this applies uniformly without a separate check in each one.
 - **Hotspot zones** (`*`) - explicit `hotspot_zones:` entries, matched by callsign against
   live BrandMeister hotspot devices, never mixed with shared-repeater zones.
 - **License-free zones** (`_`) - fixed, non-amateur channel plans (Marine/PMR446/
-  Freenet/LPD433), not derived from any repeater data at all.
+  Freenet/LPD433), not derived from any repeater data at all. Their individual PMR446,
+  Freenet and LPD433 scan lists can additionally be summarized in one named-after-sources
+  scan list; only the individually selected lists contribute to that summary. Every one of
+  these ScanList.CSV names includes its member count, while the editor warns using the
+  selected AnyTone model's per-list capacity.
 - **CALL/APRS zone** (`.`) - always present: IARU Region 1 calling frequencies plus the
   German 2m/70cm APRS gateway frequencies; the two calling channels are also appended to
   every geo-zone regardless of what matched geographically.
+- **OV/Distrikt zones** (`-`) - two independent, per-item-selectable kinds, both from
+  `DARC-DOK.yaml` (all 982 German DARC "Ortsverbände" across 24 "Distrikte", not just the
+  ~96 Ortsverbände with a documented round-table frequency - see `ov_frequenzen.py`'s
+  `OvSite`/`OvChannelSpec` split below), both empty (no zones) by default: `ov_zones` (a
+  list of selected DOK codes) picks which Ortsverbände get their own zone; `ov_distrikt_zones`
+  (a list of selected Distrikt names) picks which Distrikte do. Real repeater channels from
+  `country_channels` (excludes hotspot/license-free/OV-frequency/CALL-APRS channels, the
+  same pool country/prefix zones themselves draw from) are narrowed to `channel.repeater.country
+  == "Germany"` FIRST - DARC Ortsverbände/Distrikte are a Germany-only administrative
+  concept, so a repeater from any other configured country (e.g. Italy, Luxembourg) must
+  never be a candidate here, no matter how close it happens to be - then assigned to their
+  nearest Ortsverband ONLY, by the standard nearest-site definition of a Voronoi cell
+  (`_assign_nearest_site()`, great-circle distance via `_haversine_km()`, still with no "too
+  far away" cutoff among that Germany-only candidate pool, computed once in
+  `_ov_group_data()` over EVERY known Ortsverband regardless of selection - membership needs
+  every neighboring site to be geometrically correct), plus, per Ortsverband, its own OV
+  round-table channel if it has one (`_build_ov_channels()`'s own `OvChannelSpec`-derived
+  channels, folded in by DOK). A Distrikt zone is NOT a second, separate Voronoi
+  tessellation - it is the UNION of every one of that Distrikt's own Ortsverbände's
+  already-computed groups (`_build_ov_distrikt_zones()`), covering the Distrikt's full
+  administrative membership regardless of which individual Ortsverbände are themselves in
+  `ov_zones`. Checking/unchecking a box only decides whether a given group is actually
+  emitted as a zone at all, via `_zones_from_groups()`'s own `selected_keys` gate - it never
+  changes who's nearest whom. Both zone kinds can freely overlap with each other, a
+  repeater's own country/prefix zone, and any geo-zone it also matches - a repeater can
+  belong to its nearest Ortsverband's zone AND that Ortsverband's Distrikt's zone AND a
+  geo-zone all at once. The zones' real geometric map shapes (a single polygon for an OV
+  zone, a multi-polygon union of its member OVs' own polygons for a Distrikt zone) are a
+  separate computation - see "OV/Distrikt-Voronoi map rendering" below. An OV channel not
+  folded into any selected OV/Distrikt zone and not covered by a geo-zone either is dropped
+  entirely - see `generate_zones()`'s own orphan-channel check. A selected Ortsverband with
+  zero real member channels and no round-table channel of its own gets no real zone here
+  either (nothing for a device to show) - but see `_add_empty_ov_zone_map_entries()` below,
+  which still makes it appear, empty, on the map. Every selected Distrikt zone (never a
+  per-OV zone) is additionally flagged `GeneratedZone.roaming_zone=True`, so `_build_roaming()`
+  automatically also builds it a RoamingZone.CSV entry from its own BrandMeister-networked
+  members, exactly like a geo-zone's own "roaming_zone" flag already does - no Distrikt-
+  specific logic in `_build_roaming()` itself, the existing generic per-zone flag check
+  covers it.
+
+`ov_frequenzen.py` loads `DARC-DOK.yaml`'s nested schema (`ortsverbaende: [{DOK, Distrikt,
+status, Ortsverband, locator, frequenzen: [{band, typ, frequenz_mhz}, ...]}, ...]`,
+replacing the old flat `ovfrequenzen.yaml`'s `2m_Frequenz`/`70cm_Frequenz`/`23cm_Frequenz`
+columns) into two separate lists: `OvSite` (dok, ortsverband, distrikt - every
+`status: aktiv` entry, 982 of them, used purely as a Voronoi-tessellation site, at both the
+OV and Distrikt level) and `OvChannelSpec` (dok, ortsverband, band, frequency - only entries
+with a `typ: trefffrequenz` frequency in a known band, ~96 of them, used to actually
+generate round-table channels). Each entry's own `locator` field (a Maidenhead grid
+locator, e.g. `"JN47oq"`) is converted straight to latitude/longitude by
+`maidenhead_to_latlon()` inside `load()` itself - a pure, local, no-network computation, so
+neither `ov_frequenzen.py` nor `cpgen.py`'s `_load_ov_data()` (a thin existence-check
+wrapper around `load()` now) ever geocodes an Ortsverband's city through a live API, unlike
+earlier revisions of this file. An entry with no `locator`, or an unparseable one, keeps
+`latitude`/`longitude` at `None` - every downstream Voronoi/geo computation already treats
+that as "no site here" and simply excludes it, satisfying "wenn keine Koordinaten in der
+Datei sind, dann lässt man die Zone weg" without any extra code.
+`codeplug.generate_zones()` takes both lists as separate `ov_sites`/`ov_channels`
+parameters, alongside the `ov_zones`/`ov_distrikt_zones` selection lists. `config_gui.py`'s
+`OvZonesEditor` is deliberately coarse: exactly two checkboxes per Distrikt (24 of them,
+from `ov_frequenzen.all_distrikte()`), no per-Ortsverband picker at all - "Zone erzeugen"
+(that Distrikt's own zone, feeding `ov_distrikt_zones`) and "+ auch alle OVs im Distrikt"
+(only enabled while the first is checked, force-unchecked/disabled otherwise - it only ever
+makes sense as an addition to the Distrikt zone), which, when checked, expands to every one
+of that Distrikt's own DOKs in `ov_zones` - there is no way to select just some of a
+Distrikt's own Ortsverbände; they're all-or-nothing. Two bulk-toggle button rows sit above
+the grid: "Alle Distrikte an/aus" (every "Zone erzeugen" box at once) and "Alle OVs aus"
+only - no matching "an" button, since turning on "+ auch alle OVs im Distrikt" everywhere
+at once would always generate all 982 Ortsverbände's own zones, never a sensible bulk
+action. Distrikt/DOK names come from `ov_frequenzen.load()` directly - a local file read,
+no geocoding needed just to list names - cached process-wide via `_cached_ov_sites()` since
+several `ZonesEditor` instances (global tab + one per per-codeplug override) would
+otherwise re-parse the same ~7500-line file each.
 
 ## Geo-zone capacity handling
 
@@ -107,30 +200,51 @@ returns already-matched (spec, channels) pairs directly instead of bare specs.
 
 ## Automatic AnyTone scan-list selection
 
-Which geo-zones become an AnyTone `ScanList.CSV` entry is decided automatically by
-`codeplug._determine_geo_zone_scan_lists()`, from each geo-zone's own channel-set
-relationship to every other geo-zone - never a manual per-zone option:
+Every geo-zone AND every OV/Distrikt zone (both a selected per-Ortsverband Voronoi zone and
+a selected per-Distrikt Voronoi zone) becomes an AnyTone `ScanList.CSV` entry automatically -
+never a manual per-zone option - unless it's already over the device's own
+`max_scan_list_channels` on its own (`codeplug._determine_geo_zone_scan_lists()`/
+`_fits_scan_list()`). Scan lists are explicitly allowed to overlap: the same channel can be
+a genuine member of several `ScanList.CSV` rows at once (e.g. a geo-zone and an OV Voronoi
+zone both covering the same repeater) - there used to be a whole set-containment
+computation here specifically to avoid that (disjoint/properly-nested/tied-then-random-pick
+rules, since AnyTone's own scan lists previously had to be non-overlapping by construction),
+removed entirely, explicitly requested.
 
-- Fully disjoint from every other geo-zone -> becomes its own scan list.
-- Properly contains one or more other geo-zones (and isn't itself contained by a bigger
-  one) -> becomes the scan list for that whole nested group.
-- Several geo-zones with the exact same channel membership -> one is picked at random
-  (AnyTone scan lists must not overlap).
-- Already over the device's own `max_scan_list_channels` on its own -> excluded from
-  candidacy entirely, before the rules above even run - so a smaller geo-zone it happens to
-  contain can still win in its place.
+What still needs exactly one answer is each channel's own single `Channel.CSV` "Scan List"
+field (previously always left at its template default, "None", since a channel only ever
+had at most one real candidate before) - `anytone._resolve_channel_scan_lists()` picks,
+for a channel that ended up in several scan lists, whichever one has the FEWEST members
+overall (spreads membership across the codeplug's own zone structure rather than one large,
+early-built scan list absorbing everything it happens to also cover); a tie resolves to
+whichever scan list comes first in `Codeplug.built_scan_lists`' own fixed build order, not
+randomly. Runs after `anytone.build_scan_list_rows()` (which sets `built_scan_lists`, the
+real, final, post-country-split shape) but before `Channel.CSV` is serialized, mutating the
+already-built channel rows in place.
 
-A resulting scan-list zone's name gets a `$` prefix (before the usual `+`), and
+A resulting scan-list zone's name gets a `$` prefix (before the usual `+`/`-`), and
 `Codeplug.geo_zone_channels`/`Codeplug.geo_zone_scan_lists` expose the per-zone membership/
 decision for `config_gui.py`'s own map preview (per-zone multi-select, thicker outline for
-a scan-list zone) without it having to reverse-parse the final, sanitized zone name.
+a scan-list geo-zone specifically - not yet extended to an OV zone's own map styling)
+without it having to reverse-parse the final, sanitized zone name.
+
+Only FM channels ever become a `ScanList.CSV` **member**, explicitly requested -
+`anytone.build_scan_list_rows()` filters each zone's channels to `mode == "FM"` before
+building its scan list (a DMR channel a scan-list zone also happens to cover, e.g. an OV
+Voronoi zone whose real-repeater membership is never mode-filtered, is simply left out of
+that zone's own scan list; that DMR channel's own `Channel.CSV` "Scan List" field then
+correctly stays "None" if it has no other FM-covering candidate). A zone left with no FM
+members at all this way produces no `ScanList.CSV` row for itself either. This mode filter
+is separate from, and applied before, `_resolve_channel_scan_lists()`'s scan-list-count
+concerns above - it never affects a zone's own `DMRZone.CSV`/`Channel.CSV` membership,
+which still includes both FM and DMR channels as normal.
 
 `max_scan_list_channels` above caps how many channels *one* scan list may hold, and only
-affects which geo-zones are candidates in the first place. The device's own total scan-list
-*count* is a separate, independent limit (`max_scan_lists`), checked the same way as every
-other real capacity limit in `cpgen._check_device_limits()` (see "End-to-end pipeline"
-above) against `Codeplug.built_scan_lists` - the actual, final, post-country-split scan-list
-shape `anytone.build_scan_list_rows()` produces.
+affects which geo-/OV zones are candidates in the first place. The device's own total
+scan-list *count* is a separate, independent limit (`max_scan_lists`), checked the same way
+as every other real capacity limit in `cpgen._check_device_limits()` (see "End-to-end
+pipeline" above) against `Codeplug.built_scan_lists` - the actual, final,
+post-country-split scan-list shape `anytone.build_scan_list_rows()` produces.
 
 ## Roaming zones
 
@@ -238,17 +352,137 @@ onto (dict fields) or replace (list fields) the matching global one - see
 `config.CpgenConfig.codeplugs()`'s own docstring for the exact merge rules per field.
 An enabled local `zones:` override writes every zone checkbox explicitly, so either state
 overrides the corresponding global setting rather than an omitted `false` being interpreted
-as inherited. The OpenGD77 GPS-column checkbox follows the same rule. Generic text fields
-also preserve a deliberate clear as an explicit empty value. `config_gui.py`'s
-`OverridableSection` widget is the GUI counterpart: unchecked hides inherited settings;
-checked reveals this codeplug's own local override, initialized from global values the first
-time it is enabled.
+as inherited. The OpenGD77 GPS-column checkbox follows the same rule. The same "must be
+explicit or an omission reads as inherit" concern applies to `zones:`' own list fields
+(`geo_zones`/`hotspot_zones`/`ov_zones`/`ov_distrikt_zones`) too, since `_deep_merge()` only
+replaces a key the override dict actually contains: an enabled local override always writes
+all four, even as `[]`, via `ZonesEditor.values(include_empty_lists=True)` - otherwise a
+deliberately emptied local list (e.g. "no geo-zones for this one codeplug") would silently
+come back as the global list on the next load instead of staying empty. The global "Zonen"
+tab's own call keeps the compact, omit-if-empty form (`values()` with no arguments) - there's
+no parent to inherit from at that level, so omission and an explicit `[]` mean the same
+thing. Generic text fields also preserve a deliberate clear as an explicit empty value.
+`config_gui.py`'s
+`OverridableSection` widget is the GUI counterpart: Zones, Contacts, Talkgroups,
+APRS-Talkgroups, Generic, and OpenGD77 settings use side-by-side per-codeplug tabs;
+unchecked Zones, Contacts, Talkgroups, and APRS-Talkgroups display their inherited global
+values in a disabled form, while checking reveals the remembered local override (initialized
+from global values the first time it is enabled). Normal and APRS talkgroups are separate
+global main-editor tabs, too.
 
 ## GUI architecture (`config_gui.py`)
 
 - `MainWindow` hosts one tab per config section (General, Device Defaults, Zones (global),
   Contacts, Talkgroups, Manual Channels, Channel Comparison, Codeplugs) - no top status
   bar; `CodeplugStatusBar` now lives in `CodeplugViewerDialog` instead (see below).
+- The "Allgemein" tab (`GeneralTab` - callsign, output_dir, cache_dir,
+  max_cache_age_days, request_timeout, the four data-source API credential blocks,
+  expert_mode) saves together with whichever `cpgen-config.yaml` is open, like every other
+  tab (`MainWindow.collect()`/`_populate()`) - a shared/portable config file this way always
+  carries its own complete settings with it, and switching config files changes
+  "Allgemein" right along with everything else. `cache_dir`'s own default is OS-specific
+  (`config._default_cache_dir()` - a real `%APPDATA%\cpgen\cache` on Windows,
+  `~/Library/Caches/cpgen` on macOS, unchanged `~/.cache/cpgen` elsewhere) rather than one
+  hardcoded path for every platform.
+- The four API token/key fields never show a value that's already stored - `set_values()`
+  clears the edit field and shows a "🔒 ... hinterlegt" hint label instead
+  (`GeneralTab._stored_secrets` holds the real value); `values()`'s own `_resolve_secret()`
+  falls back to that stored value when the field is left empty, so an untouched field means
+  "keep what's on disk", only actually typing something new overwrites it. `save_file()`
+  calls `refresh_secret_fields()` again right after a successful save (with the just-saved
+  data) so a freshly typed token doesn't linger visible in its own field afterward - it
+  clears and the hint takes back over, same as if that same value had just been loaded
+  from disk.
+- Each live data-source module (`repeaterbook.py`/`repeatermapde.py`/`radioid.py`/
+  `geoapi_world.py`/`brandmeister.py`) exports its own `check_connectivity(config) ->
+  ("ok"|"skipped"|"error", message)` - a single small real request through that module's
+  own normal public method (`force_refresh=True`), scaled down to the smallest genuinely
+  real probe available (a tiny fixed country, one callsign lookup, one place-name geocode),
+  never a bulk fetch and never a fabricated "ping" endpoint. `GeneralTab`'s own "Zugänge
+  prüfen" panel (`ConnectivityCheckWorker`, a `_LowPriorityThread`) runs all five at once on
+  a background thread and reports the results - repeaterbook.com/repeatermap.de stay
+  optional as they always were (a missing token still just means "skipped", not an error);
+  this panel only ever reports reachability, it never blocks or fails real generation over
+  it. Runs ONLY on an explicit click of `connectivity_check_btn` (positioned above the
+  table, inside the same `connectivity_box`) - never automatically (not on tab-show/
+  startup, not on editing a token/User-Agent field) - so cpgen never makes a live request,
+  and possibly trips repeaterbook.com's own shared rate-limit cooldown, without the user
+  deliberately asking for one. Every request each
+  module's own `_download()` builds includes the actual sent headers (`User-Agent` plus
+  whichever token/key header that source uses, or - geoapi.world's own `api_key`, which
+  travels as a `key` query parameter, not a header - the full set of query params) in ANY
+  error it raises, not only an authentication failure - `check_connectivity()` relays that
+  message verbatim, so an "✗ nicht erreichbar" row's tooltip shows exactly what was sent,
+  the easiest way to spot a stale/mistyped token. These are real credential values in
+  plaintext, shown because this is a local diagnostic panel the user themselves is
+  reading - never logged or sent anywhere else.
+- `config.USER_SETTINGS_PATH` (`~/.config/cpgen/cpgen-settings.yaml`, right next to
+  `USER_CONFIG_PATH`) holds only the "Zuletzt geöffnet" recent-files list (capped at 20,
+  most-recent-first, `MainWindow._add_recent_file()`) - loaded once per run
+  (`_ensure_settings_loaded()`) and persisted immediately on every change, independent of
+  the normal Save action. `is_dirty()`/`_confirm_discard_before_opening()` (the
+  "Ungespeicherte Änderungen" prompt shown before opening a different file, a recent file,
+  or a fresh default configuration) never consider it - opening or saving a file is never
+  itself an "unsaved change".
+- At startup, `MainWindow._most_recent_existing_file()` tries `self._recent_files` first
+  (most-recent-first; skips an entry that's since been deleted/moved rather than stopping
+  there) and reopens whichever file was actually open last, falling back to
+  `USER_CONFIG_PATH` (a pre-existing install with no recent-files entry yet) and then to
+  `_create_default_config()` (a genuinely fresh install) - `USER_CONFIG_PATH` is no longer
+  tried unconditionally regardless of what was actually last open.
+- At startup (and via the "Datei" menu's "Neue Konfiguration…" action, mid-session), a
+  missing `USER_CONFIG_PATH` no longer pre-fills the form from `cpgen-config.yaml.example` -
+  it prompts for a callsign and populates `build_default_cpgen_config()`'s own opinionated
+  single-country starter config instead (detected OS country via `_detect_os_country()`,
+  every license-free zone/scan list on, one starter geo-zone around that country's own
+  capital, no alphabetical country/prefix zones) - the same callsign also becomes
+  `general_tab.callsign_edit`'s own value, via the normal `_populate()` path.
+  `_apply_startup_tab_selection()` then opens on "Codeplugs" once at least one country is
+  configured, "Zonen (global)" otherwise - called once at real startup and again after
+  every default-config creation. `_create_default_config()` leaves `MainWindow.current_path`
+  at `None` (no filename yet) rather than pre-assigning `USER_CONFIG_PATH` - `save_file()`'s
+  existing `current_path is None -> _save_as()` branch means a brand-new config's first
+  Save behaves like "Speichern unter…", suggesting `cpgen-config-<callsign>.yaml` next to
+  `USER_CONFIG_PATH` rather than deciding the location silently. The title bar always shows
+  `current_path`'s own full path (or "Neue Konfiguration").
+- The last-selected per-codeplug sub-tab (inside `CodeplugsEditor.tabs`, e.g. "DB9CR-HT1")
+  is remembered by NAME (never index - a codeplug can be added/removed/reordered between
+  sessions) in `WINDOW_STATE_PATH` (`"main_window/last_codeplug_tab"`, the same
+  `QSettings`-backed INI `_save_window_geometry()` already uses), saved once from
+  `closeEvent()`, and restored via the already-existing `CodeplugsEditor.show_codeplug(name)`
+  the first time the "Codeplugs" top-level tab itself becomes active in a session
+  (`MainWindow._on_main_tab_changed()` on `self._main_tabs.currentChanged`, guarded by a
+  one-shot flag so a later deliberate switch during the same session is never overridden
+  back).
+- "Codeplugs generieren" (`MainWindow._generate_codeplugs()`) reads from `current_path`
+  itself, not always `config.USER_CONFIG_PATH` - `cpgen.main()`'s own `config_path`
+  parameter (default `None` = `USER_CONFIG_PATH`, so a plain CLI run is unaffected),
+  threaded through `config.CpgenConfig.load(path)` and `config.load_raw_config()`/
+  `save_raw_config(data, path)` (so a geo-zone radius auto-shrink write-back also lands in
+  the same file). `GenerationWorker`/`GenerationDialog` pass it through from
+  `self.current_path`, which `is_dirty()`'s own save-prompt guarantees is a real, just-saved
+  path by the time generation starts (see above).
+- Every live data-source module's own `user_agent()` calls `config.default_user_agent()`
+  unless overridden: a single hardcoded literal, `config.DEFAULT_USER_AGENT` -
+  `"cpgen-radio/1.0 (https://github.com/criede/cpgen-radio;db9cr@darc.de)"` - the same
+  string for every installation and every version, not composed from `config.APP_VERSION`
+  (`_detect_app_version()`'s git-describe/`_version.txt` detection still exists and is
+  still correct, just no longer consumed by the User-Agent). The optional override
+  (`CpgenConfig.user_agent_override`, "Allgemein" tab, Expert-Modus only) is one shared
+  field covering all five sources, not a per-source setting.
+- The four API tokens/keys `GeneralTab` saves (`repeaterbook`/`repeatermap`/`radioid`'s own
+  `api_token`, `geoapi_world`'s `api_key`) are encrypted at rest (AES-256-GCM, a fixed key
+  hardcoded in `secret_store.py` - NOT real secrecy against anyone with a copy of cpgen
+  itself, see that module's own docstring for exactly what it does and doesn't protect
+  against) whenever `cpgen-config.yaml` is written, and transparently decrypted whenever
+  it's read - everywhere else in the app (`CpgenConfig` fields, GUI widgets, in-memory YAML
+  dicts) sees plaintext. `config.encrypt_secret_fields()`/`decrypt_secret_fields()`
+  (`config.SECRET_FIELD_PATHS` lists exactly which fields) are the only two functions that
+  ever touch the encrypted form, called from all four disk read/write choke points
+  (`config._read_yaml()`/`save_raw_config()`, `config_gui.py`'s own `load_yaml()`/
+  `save_yaml()`). A config file saved before this existed still loads (a value without the
+  `enc:v1:` prefix is legacy plaintext, passed through unchanged) and gets encrypted on its
+  next save.
 - Every codeplug's own live channel/map preview runs on a background `QThread`
   (`CodeplugChannelsWorker`, subclassing `_LowPriorityThread` - see AGENTS.md) so the UI
   never blocks on a live BrandMeister/RepeaterBook/geocoding fetch. It starts only from an
@@ -269,9 +503,105 @@ time it is enabled.
 - The map itself is a self-contained Leaflet.js HTML page (`_build_map_html()`) rendered in
   a `QWebEngineView` - no external Leaflet plugins, just plain markers/circles/polygons, since
   `QWebEngineView` doesn't reliably resolve `L.marker()`'s own default icon image.
+- `CodeplugChannelsMapPanel`'s "Kanäle anzeigen"/"Kanalnamen anzeigen" filters are
+  `MultiSelectFilterButton`s (a `QToolButton` + popup `QMenu` holding one `QWidgetAction`-
+  wrapped checkable `QListWidget` - the standard Qt trick for a multiselect "dropdown",
+  since a plain `QMenu`'s own `QAction`s would close the menu on every click), not
+  single-choice combo boxes - any combination of `FILTER_GEO_ZONE`/`FILTER_ROAMING_ZONE`/
+  `FILTER_OV`/`FILTER_CODEPLUG`/`FILTER_ALL` can be shown or labeled at once
+  (`_channels_for_tiers()` unions whichever are checked). `FILTER_ROAMING_ZONE`/`FILTER_OV`
+  are greyed out (via `set_option_enabled()`, which also force-unchecks them) whenever the
+  current build has no shape of that kind at all, rather than removed from the list -
+  `_update_filter_availability()`, called from `_on_built()`/`_on_shapes_built()`/`seed()`.
+  OV and Distrikt Voronoi zones draw on this same map, but - unlike a roaming zone - with
+  their own real geometric shape rather than a synthetic hull: `codeplug._bounded_voronoi_cells()`
+  computes the actual `scipy.spatial.Voronoi` tessellation over every `OvSite`'s geocoded
+  location (projected into the same local-xy plane `_haversine_km()`'s siblings already
+  use), clips each site's own unbounded-by-default region down to a padded bounding box via
+  a pure-Python Sutherland-Hodgman `_clip_polygon()` (the standard "bounded Voronoi diagram"
+  technique: four far points added before computing the diagram so every real site's region
+  comes out bounded), further clips that down to actual German territory via
+  `_clip_to_germany()` (shapely, `germany_border.POLYGONS` - the mainland plus every real
+  island Natural Earth's 1:10m "Admin 0 - Countries" dataset resolves, public domain -
+  explicitly requested: "die Ausdehnung der OVs und Distrikte auf deutsches Staatsgebiet
+  beschränken"; `_clip_polygon()`'s own Sutherland-Hodgman algorithm can't do this itself,
+  since it assumes a CONVEX clip shape and Germany's real border isn't one - degrades
+  gracefully to the bounding-box-only shape if shapely isn't installed, or for the rare
+  edge case of a tiny island barely wider than its own Ortsverband's Maidenhead-locator
+  precision), and `_ov_group_data()` returns this once as `cell_by_dok`, shared by both zone
+  kinds. `_build_ov_voronoi_zones()` wraps each DOK's own single polygon in a one-element
+  list; `_build_ov_distrikt_zones()` instead collects the polygon of EVERY Ortsverband
+  contributing to a given Distrikt, then merges them into one real, single, unified outline
+  via `_merge_distrikt_cells()` (shapely's own `unary_union()`) - not a separate coarser
+  tessellation of its own (explicitly requested: "nimm als Distrikt-Zone nicht die
+  Voronoi-Zone auf Distrikt-Ebene, sondern die Vereinigungsmenge aller OV-Zonen"), and NOT
+  the earlier "many small facets sharing one color" look either - a real merge, since
+  shapely is already a hard dependency (border clipping, above) by the time this runs, so
+  the dependency-avoidance reasoning that originally justified the un-merged look no longer
+  applies. Always computed once a Distrikt is itself selected, regardless of which (if any)
+  of its own OVs also have their own separately selected zone - avoiding the double-drawn
+  look this could create together with those same OVs' own individually-drawn cells is
+  handled entirely by `config_gui._refresh_zone_select_list()`'s own per-group DEFAULT
+  checked state instead (a newly-appeared "OV-Zonen" entry defaults to UNCHECKED, every
+  other group including "Distrikt-Zonen" still defaults to checked) - explicitly requested
+  and confirmed: "wenn in der Karte ein Distrikt aktiviert wird, dann nur die
+  Distrikt-Umrisse zeichnen, nicht die OVs innerhalb des Distrikts" means the DEFAULT view,
+  not a hard suppression rule - a user who deliberately checks both a Distrikt and one of
+  its own OVs sees both drawn together with no conflict. A zone's own map LABEL never comes
+  from averaging its real member
+  repeaters, unlike every other zone kind - `Codeplug.ov_voronoi_zone_label_points`/
+  `ov_distrikt_zone_label_points` (name -> a fixed point, that Ortsverband's own geocoded
+  site, or a Distrikt's own mean of its member Ortsverbände's sites) anchor it instead -
+  a defensive choice, kept even now that generate_zones() restricts _assign_nearest_site()'s
+  own candidate pool to Germany-only channels (see above), rather than trusting every
+  future caller/data source to uphold that invariant before averaging real member points.
+  `_build_map_html()` uses a payload's own `"label_anchor"` unconditionally when present,
+  even over a real hull-based average. Both are stored as `Codeplug.ov_voronoi_zone_cells`/
+  `ov_distrikt_zone_cells` (name -> list of polygons, lat/lon - always a list, even the
+  single-polygon OV case). Each is kept separate from its own
+  `Codeplug.ov_voronoi_zone_points`/`ov_distrikt_zone_points` (name -> member repeater
+  coordinates, still needed for `_zone_coords_for()`'s own coordinate-based channel-filter
+  matching, both folded into the same "OV" tier in `_channels_for_tiers()` rather than
+  getting a separate tier each) - `_ov_voronoi_zones_to_map_payload()` (called once per
+  kind, with a different `flag`/`color_prefix`/`note`) takes both dicts, putting the
+  polygon list on the payload as `"cell_polygon"` and leaving `"points"` for matching only,
+  never drawn. `_build_map_html()`'s hull-computation loop uses `cell_polygon` directly as
+  its own "hulls" list when present, instead of deriving one from `points`/`radius_km`.
+  Tagged `"is_ov_voronoi"`/`"is_ov_distrikt"` rather than `"is_roaming"` in the map-HTML JS
+  so both kinds keep their own distinct per-zone palette color (there can be dozens
+  tessellating the whole map at once, unlike the usual handful of roaming zones sharing one
+  fixed color) while still skipping the per-point markers/radius-circle a real geo-zone gets
+  (nothing configured to mark - the underlying repeaters already have their own markers).
+  The OV-level Voronoi diagram itself is computed once over every known Ortsverband (982 of
+  them), not just the subset that ends up with member channels - a real tessellation's cell
+  boundaries depend on all neighboring sites, not only the ones with traffic; there is no
+  separate Distrikt-level diagram at all any more. `zone_select_list` (the per-zone checkbox
+  list left of the map) groups these
+  under their own "OV-Zonen"/"Distrikt-Zonen" headings, alongside the existing "GEO-Zonen"/
+  "Roaming-Zonen" ones - same deselectable-shape mechanism, no special-casing needed beyond
+  the extra groups. A selected Ortsverband whose own `groups[dok]` came back empty (no real
+  repeater nearest it, no round-table channel of its own - e.g. "K38 Schifferstadt") still
+  gets an entry here: `_add_empty_ov_zone_map_entries()` runs after `_build_ov_voronoi_zones()`
+  in `generate_zones()`, adding a `[]`-points entry (plus that Ortsverband's own already-
+  computed cell/label anchor) to `Codeplug.ov_voronoi_zone_points`/`_cells`/`_label_points`
+  for every such DOK - since `_ov_voronoi_zones_to_map_payload()` iterates `zone_points`, not
+  `Codeplug.zones`, this is enough for it to appear, outlined and labeled but with no
+  channels, in both the live map preview and the saved view-snapshot; the actual generated
+  codeplug (`self.zones`/DMRZone.CSV/Channel.CSV) is untouched - an empty zone still isn't
+  written there. Scoped to OV zones only, as requested - a Distrikt zone already always gets
+  its outline once selected regardless of channel content (see above).
 - After a channel build, the map's top-right corner lists the final generated country/prefix
   zones (the `#` zones), derived from `Codeplug.zones` rather than configuration guesses.
   It is absent when country-zone generation produced none.
+- The map's zone selector separates normal geo-zone shapes from roaming-zone shapes with
+  non-selectable `GEO-Zonen` and `Roaming-Zonen` headings. Its bulk show/hide controls only
+  affect actual zones, so the grouping does not alter the selected-zone filter semantics.
+- `NoWheelComboBox` reserves the width of its longest option once populated, but uses a fixed
+  content-width policy so form layouts do not stretch it across the whole window. This keeps
+  every selection dropdown readable, including options inserted later by a live map build.
+- The Codeplug override `QTabWidget` schedules a layout pass after the
+  inherited global values have populated its initially hidden pages and after every page
+  switch. This avoids stale first-paint geometry in Qt's nested scroll-area/tab layout.
 - A repeater marker's own FILL color follows its exact mode/network combination: plain mode
   channels retain `REPEATER_MODE_COLORS`, while each networked combination gets a distinct
   visible color. `CodeplugChannelsMapPanel._channels` carries this as `(name, lat, lon,
@@ -300,7 +630,17 @@ time it is enabled.
   viewer never rebuilds a codeplug just to show capacity figures. The Karte/Kanäle live
   preview remains available only on explicit request; older output without a snapshot is
   shown as having no saved statistics. This is the only place capacity stats are shown at all
-  now - see DECISIONS.md.
+  now - see DECISIONS.md. Its actual content-building logic lives in a separate
+  `CodeplugViewerWidget(QWidget)` - `CodeplugViewerDialog` just wraps one with window chrome
+  and a bottom "📂 Codeplug-Ordner öffnen" (opens whichever codeplug tab is currently active,
+  via `CodeplugViewerWidget.current_codeplug_dir()`) / "Schließen" button row.
+  `GenerationDialog` (the live log shown while `cpgen.main()` runs) embeds a
+  `CodeplugViewerWidget` directly in its own `QStackedWidget` once the run finishes, swapping
+  away from the log view automatically - no button, no separate window; `MainWindow`'s own
+  Tools-menu/toolbar "Codeplugs anzeigen" still opens a standalone `CodeplugViewerDialog`
+  instead, and the toolbar (like the Tools menu already did) also has a "📂 Codeplug-Ordner
+  öffnen" action next to it, opening `output_dir` as a whole
+  (`MainWindow._open_codeplug_folder()`).
 
 ## Caching
 
@@ -310,14 +650,29 @@ subdirectory of `cache_dir` (`config.CpgenConfig.cache_dir`, defaulting to
 `~/.cache/cpgen` / `%LOCALAPPDATA%/cpgen`), with its own TTL
 (`max_cache_age_days`)  and, for RepeaterBook, a persisted rate-limit cooldown so a 429
 doesn't get retried immediately by a later process. `cache_admin.py` is the GUI's
-management dialog for inspecting/invalidating/refreshing this cache per country. A packaged
-release ships pre-seeded with `seed_cache/`'s data (see `build_portable.py`) so a fresh
-install has usable data immediately instead of an empty cache.
+management dialog for inspecting/invalidating/refreshing this cache per country. A
+packaged install starts with an empty cache and fills it from live API calls as it's used.
+
+`copernicus_dem.py` (ground elevation via Copernicus DEM GLO-30, fetched as public
+Cloud-Optimized GeoTIFFs from AWS Open Data) is a live data source too but doesn't fit
+that per-country/TTL model: it caches one whole `.tif` file per 1x1-degree map tile
+touched (`cache_dir/copernicus_dem/`), with no `max_cache_age_days` at all - terrain data
+doesn't go stale - and a `.missing` marker file for a confirmed-uncovered cell (open ocean)
+so a later lookup there skips the network entirely. Reading a tile needs `tifffile` +
+`imagecodecs` (Copernicus DEM's own COGs use a TIFF "floating point predictor" tifffile
+has no pure-Python fallback for) - both are runtime dependencies (`requirements.txt`)
+added specifically for this module, alongside `numpy`. `cache_admin.py`'s own
+`elevation_cache_status()`/`elevation_invalidate_all()` (and `config_gui.py`'s
+`CacheManagerDialog._build_elevation_box()`, its own UI section rather than forced through
+the per-country list widget the other sources use) are its only cache-admin surface -
+there is no per-tile selection (nothing enumerable to pick from in advance, unlike a fixed
+country list) and no "Aktualisieren"/refresh concept (nothing to re-fetch that would ever
+differ).
 
 ## Packaging and releases
 
 `build_portable.py` runs PyInstaller (`--onedir --windowed`) to produce a portable
-`dist/cpgen/` folder (optionally zipped), seeding it with `seed_cache/`. Its `build_icon()`
+`dist/cpgen/` folder (optionally zipped). Its `build_icon()`
 step first converts the one committed app icon source (`assets/icon.png`) into whatever
 format the current platform's own tooling wants (`.ico` on Windows, `.icns` on macOS, via
 Pillow - not a runtime dependency of cpgen itself, only a build-time one) and passes it to

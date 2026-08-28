@@ -398,33 +398,46 @@ def build_talkgroup_rows(codeplug: Codeplug) -> list[dict[str, str]]:
 
 
 def build_scan_list_rows(codeplug: Codeplug, model: AnytoneModel) -> list[dict[str, str]]:
-    """Build ScanList.CSV rows: one per zone flagged scan_list=True (for a geo-zone,
-    decided automatically - see codeplug._determine_geo_zone_scan_lists() - never a manual
-    option; a license-free band's own "<band>_scan_list" flag stays manual, see
-    GeoZoneSpec/Codeplug.generate_zones()), in codeplug.zones' order, with that zone's
-    channels as the scan list's members - same name and (before
-    _split_scan_list_zone_by_country() below) member/frequency lists as its DMRZone.CSV
-    entry. codeplug.extra_scan_lists is appended after codeplug.zones - currently just the
+    """Build ScanList.CSV rows: one per zone flagged scan_list=True (every geo-zone and OV
+    zone gets one automatically - see codeplug._determine_geo_zone_scan_lists()/
+    _fits_scan_list() - never a manual option; a license-free band's own
+    "<band>_scan_list" flag stays manual, see GeoZoneSpec/Codeplug.generate_zones()), in
+    codeplug.zones' order, with that zone's channels as the scan list's members - same
+    member/frequency lists as its DMRZone.CSV entry before
+    _split_scan_list_zone_by_country() below. License-free lists deliberately use a
+    separate count-suffixed name; all other lists keep the zone name. codeplug.
+    extra_scan_lists is appended after codeplug.zones - currently just the
     combined "license_free_scan_list" entry, if enabled (see codeplug.
     _build_license_free_zones()), which unlike every other scan list here has no zone of its
     own in codeplug.zones/DMRZone.CSV. A zone spanning more than one country becomes several
-    rows instead, one per country - see _split_scan_list_zone_by_country(). There is
-    deliberately no cross-zone overlap handling here any more: a geo-zone only ever becomes
-    scan_list=True when its own channel membership already guarantees no overlap with any
-    other scan-list zone (see _determine_geo_zone_scan_lists()'s own docstring), so a member
-    appearing in more than one ScanList.CSV row simply can't happen for those; the
-    remaining, unrelated scan-list sources (license-free bands) are each fixed, disjoint
-    channel sets by construction. Nothing here trims an oversized scan list down to
-    AnytoneModel.max_scan_list_channels any more either - cpgen.py's own
+    rows instead, one per country - see _split_scan_list_zone_by_country(). Scan lists are
+    explicitly allowed to overlap now - the same channel can be a genuine member of several
+    ScanList.CSV rows at once (a geo-zone and an OV Voronoi zone both covering the same
+    repeater, say); see _resolve_channel_scan_lists() for how each channel's own single
+    Channel.CSV "Scan List" field still picks just one of them. Nothing here trims an
+    oversized scan list down to AnytoneModel.max_scan_list_channels either - cpgen.py's own
     _check_device_limits() (reading codeplug.built_scan_lists, set below) refuses to
     generate at all when one is too big, rather than silently dropping members. The
     remaining columns are fixed defaults taken verbatim from a real export - see
-    SCAN_LIST_ROW_DEFAULTS."""
+    SCAN_LIST_ROW_DEFAULTS. Only FM channels ever become a scan list MEMBER - explicitly
+    requested; a DMR channel a scan-list zone also happens to cover (e.g. an OV Voronoi
+    zone, whose real-repeater membership is never mode-filtered - see
+    codeplug._build_ov_voronoi_zones()) is simply left out of that zone's own
+    "Scan Channel Member" list. A zone left with no FM members at all this way (e.g. a
+    geo-zone or OV Voronoi zone covering only DMR repeaters) produces no ScanList.CSV row
+    for itself either, same as any other zone with zero members (see the "no channels,
+    skipping" warning below) - nothing FM to scan there."""
     scan_zones = [
         split_zone
         for zone in codeplug.zones + codeplug.extra_scan_lists
         if zone.scan_list
-        for split_zone in _split_scan_list_zone_by_country(zone, model)
+        for split_zone in _split_scan_list_zone_by_country(
+            GeneratedZone(
+                name=zone.name, channels=[c for c in zone.channels if c.mode == "FM"],
+                scan_list=True, scan_list_name=zone.scan_list_name,
+            ),
+            model,
+        )
     ]
     # For cpgen.py's own _check_device_limits() to check each one's own member count
     # against model.max_scan_list_channels as a hard error - see this function's own
@@ -438,7 +451,7 @@ def build_scan_list_rows(codeplug: Codeplug, model: AnytoneModel) -> list[dict[s
             warnings.warn(f"Scan list {zone.name!r} has no channels, skipping.")
             continue
         row = dict(SCAN_LIST_ROW_DEFAULTS)
-        row["Scan List Name"] = zone.name
+        row["Scan List Name"] = zone.scan_list_name or zone.name
         row["Scan Channel Member"] = "|".join(channel.name for channel in zone.channels)
         row["Scan Channel Member RX Frequency"] = "|".join(
             f"{channel.repeater.rx_frequency:.5f}" for channel in zone.channels
@@ -450,6 +463,36 @@ def build_scan_list_rows(codeplug: Codeplug, model: AnytoneModel) -> list[dict[s
     for index, row in enumerate(rows, start=1):
         row["No."] = str(index)
     return rows
+
+
+def _resolve_channel_scan_lists(channels: list[dict[str, str]], built_scan_lists: list[GeneratedZone]) -> None:
+    """Fills in each already-built Channel.CSV row's own "Scan List" field in place -
+    previously always left at its template default, "None" (see CHANNEL_CSV_HEADER's own
+    ANALOG_ROW_TEMPLATE/DIGITAL_ROW_TEMPLATE), back when scan lists were built
+    non-overlapping by construction (codeplug._determine_geo_zone_scan_lists()'s old
+    set-containment computation - removed), so a channel only ever had at most one real
+    candidate anyway and nothing needed to pick between several. Now that scan lists can
+    overlap, a channel may belong to several of `built_scan_lists` (the FINAL, already
+    country-split shape - see build_scan_list_rows(), which sets codeplug.built_scan_lists
+    before this runs) at once - this picks whichever candidate has the FEWEST members
+    overall. Deliberately not "first matched" or alphabetical: "fewest members" spreads
+    scan-list membership across this codeplug's own zone structure roughly evenly, rather
+    than one large, early-built scan list silently absorbing every channel that happens to
+    also belong to it. Ties (equal member count) resolve to whichever scan list comes first
+    in `built_scan_lists` - deterministic given that list's own fixed build order, not
+    random. A channel not covered by any scan list at all keeps the template default,
+    "None"."""
+    channel_rows_by_name = {row["Channel Name"]: row for row in channels}
+    best_scan_list_by_channel_name: dict[str, GeneratedZone] = {}
+    for scan_list in built_scan_lists:
+        for channel in scan_list.channels:
+            current_best = best_scan_list_by_channel_name.get(channel.name)
+            if current_best is None or len(scan_list.channels) < len(current_best.channels):
+                best_scan_list_by_channel_name[channel.name] = scan_list
+    for channel_name, scan_list in best_scan_list_by_channel_name.items():
+        row = channel_rows_by_name.get(channel_name)
+        if row is not None:
+            row["Scan List"] = scan_list.scan_list_name or scan_list.name
 
 
 def _split_scan_list_zone_by_country(zone: GeneratedZone, model: AnytoneModel) -> list[GeneratedZone]:
@@ -477,7 +520,9 @@ def _split_scan_list_zone_by_country(zone: GeneratedZone, model: AnytoneModel) -
     split_zones = []
     for country, members in by_country.items():
         name = sanitize_channel_name(
-            f"{zone.name} {country_prefix(country)}", model.channel_name_allowed_chars, model.channel_name_max_length
+            f"{zone.scan_list_name or zone.name} {country_prefix(country)}",
+            model.channel_name_allowed_chars,
+            model.channel_name_max_length,
         )
         split_zones.append(GeneratedZone(name=name, channels=members + borderless, scan_list=True))
     return split_zones
@@ -673,6 +718,10 @@ class Anytone:
                     f"Scan list {scan_list.name!r} has {len(scan_list.channels)} channels, exceeding "
                     f"{self.config.model}'s limit of {model.max_scan_list_channels} per scan list."
                 )
+        # Only meaningful once codeplug.built_scan_lists exists (set by build_scan_list_rows()
+        # just above) - mutates the already-built `channels` rows in place, so this has to
+        # run before they're serialized into Channel.CSV below.
+        _resolve_channel_scan_lists(channels, codeplug.built_scan_lists)
 
         files = {
             "Channel.CSV": _channels_to_csv(channels, model).encode("utf-8"),
@@ -753,6 +802,18 @@ def _digital_channel(
         channel["Contact/Talk Group TG/DMR ID"] = config.default_contact_id
     if generated.listen_only:
         channel["PTT Prohibit"] = "On"
+    # DIGITAL_ROW_TEMPLATE's own default ("Digital") assumes the radio can actually report
+    # its position over THIS channel's own network - not true without a real APRS talkgroup
+    # to report to, whether because the channel has no network at all or because one is
+    # configured but nothing resolves for it (_resolve_aprs_talkgroup() - repeater-level
+    # override, else the network's own default, either possibly unset) - explicitly
+    # requested: "wenn für einen Repeater entweder kein Netz konfiguriert ist oder ein Netz
+    # konfiguriert ist, aber für das Netz keine APRS-Talkgroup definiert ist, dann setze den
+    # APRS Report Type auf Analog." Falls back to the radio's own analog APRS path instead
+    # (same TOCALL/beacon-interval setup build_aprs_row()'s own ANALOG_ROW_TEMPLATE-based
+    # fallback channel already relies on) rather than a Digital report with nowhere to go.
+    if _resolve_aprs_talkgroup(codeplug, generated.network, repeater.callsign) is None:
+        channel["APRS Report Type"] = "Analog"
     return channel
 
 

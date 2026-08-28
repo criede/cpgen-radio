@@ -1,14 +1,37 @@
-"""Reads ovfrequenzen.yaml (German DARC "Ortsverband" round-table/"Vereinsfrequenz" list)
-into one OvChannelSpec per populated band per entry. Pure parsing only - no network access -
-so cpgen.py's _load_ov_channels() geocodes each entry's city (via geoapi_world.py) before
-handing the result to codeplug._build_ov_channels(), keeping codeplug.py itself free of any
-live API dependency, same as every other data source in this project.
+"""Reads DARC-DOK.yaml (a DARC "Ortsverband" list: DOK, name, district, a Maidenhead
+locator, and - for the minority with one documented - a round-table/"Trefffrequenz") into
+an OvSite per Ortsverband and an OvChannelSpec per real round-table frequency. Pure parsing
+only - no network access at all: each entry's own "locator" field (a 4- or 6-character
+Maidenhead grid locator, e.g. "JN47oq") is converted straight to latitude/longitude by
+maidenhead_to_latlon() below, so - unlike the file's earlier revisions - nothing here ever
+needs geocoding an Ortsverband's city through a live API. codeplug.py stays free of any live
+API dependency for OV data this way, same as every other data source in this project. An
+entry with no "locator" at all, or one that doesn't parse, simply gets `latitude`/
+`longitude` left at None - see OvSite's own docstring for what that means downstream.
+
+Unlike the older, smaller ovfrequenzen.yaml this file replaces (a flat "<band>_Frequenz"
+column per entry, ~70 entries, band inferred from the frequency's own value since the
+column name itself was occasionally wrong), DARC-DOK.yaml is both far larger (982
+Ortsverbände) and self-describing: each entry already carries its own real "Distrikt",
+"status", a "locator", and a "frequenzen:" list where each real frequency states its own
+"band" and "typ" ("trefffrequenz" for an OV's own round-table/calling frequency, "relais"/
+"simplex" for other kinds this file also tracks but which are not that) directly - no need
+to infer either from the frequency value any more.
+
+Every Ortsverband becomes an OvSite regardless of whether it has a documented frequency at
+all (most don't yet - see the file's own "meta: qualitaet" note) - a Voronoi-zone
+tessellation needs every real Ortsverband's own location as a site, not just the minority
+with a documented Trefffrequenz (see codeplug._build_ov_voronoi_zones()). Only a
+"trefffrequenz"-typed entry becomes an OvChannelSpec, i.e. an actual channel to generate.
+Each OvSite also carries its own "Distrikt" (one of the 24 DARC Distrikte, e.g. "Baden") -
+used for a second, coarser Voronoi tessellation over Distrikt centroids (see
+codeplug._build_ov_distrikt_zones()) and to group config_gui.py's per-OV zone checkboxes.
 """
 
 from __future__ import annotations
 
-import re
 import sys
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -18,45 +41,13 @@ from brandmeister import ascii_safe_name
 
 # sys._MEIPASS (set only by a PyInstaller-frozen build - see build_portable.py) is where
 # --add-data bundles this file; Path(__file__).parent is the right fallback for a normal
-# source checkout, where this file and ovfrequenzen.yaml really do sit side by side.
-DEFAULT_PATH = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "ovfrequenzen.yaml"
+# source checkout, where this file and DARC-DOK.yaml really do sit side by side.
+DEFAULT_PATH = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "DARC-DOK.yaml"
 
-# (low MHz, high MHz, band label) - matches repeaters.BANDS' own 2m/70cm/23cm labels, so an
-# OV frequency's computed band lines up with AnytoneModel.bands/OpenGD77Model.bands
-# filtering. Computed from the frequency itself rather than trusted from the YAML file's own
-# "70cm_Frequenz" key - the file has at least one clear mislabel (Heidelberg's
-# "70cm_Frequenz" is 145.625 MHz, actually 2m), so the key names in ovfrequenzen.yaml are
-# only ever used to know which cell to read - never as the band label itself.
-_BAND_RANGES = [
-    (144.0, 148.0, "2m"),
-    (420.0, 450.0, "70cm"),
-    (1240.0, 1300.0, "23cm"),
-]
-
-# (low MHz, high MHz) FM (/DV on 23cm) repeater input/output segments per the official
-# IARU Region 1 / DARC bandplan for Germany - an OV frequency falling in one of these is
-# skipped by load(), since it's a repeater channel, not the simplex/calling frequency an OV
-# round-table net actually uses (one real example this catches: Konstanz's listed
-# "2m_Frequenz" of 145.600 MHz is the very first channel of the 2m repeater-output segment).
-# Deliberately excludes the separate "PR Duplex Digipeater" segments on 70cm/23cm - a
-# different (packet-radio) service an OV round-table frequency would never actually use.
-# Sources: a DARC amateur-radio-course bandplan handout (2m: "FM-Relais Eingabe/Ausgabe"
-# 145.000-145.1875/145.600-145.7875 MHz; 70cm: "FM Relais Ein/Aus" 431.050-431.825/
-# 438.650-439.425 MHz) and DARC's own 23cm bandplan PDF (23cm: "FM/DV Relaisausgabe(n)/
-# -eingaben" 1242.025-1242.700, 1270.025-1270.700 and 1298.025-1298.975 MHz).
-_REPEATER_SEGMENTS = [
-    (145.000, 145.1875),
-    (145.600, 145.7875),
-    (431.050, 431.825),
-    (438.650, 439.425),
-    (1242.025, 1242.700),
-    (1270.025, 1270.700),
-    (1298.025, 1298.975),
-]
-
-
-def _is_repeater_frequency(frequency_mhz: float) -> bool:
-    return any(low <= frequency_mhz <= high for low, high in _REPEATER_SEGMENTS)
+# The only bands repeaters.BANDS/AnytoneModel.bands/OpenGD77Model.bands actually recognize -
+# an entry naming any other band string (shouldn't happen, but the file is hand-curated) is
+# simply skipped, same "can't place it, don't guess" reasoning used elsewhere.
+_KNOWN_BANDS = {"2m", "70cm", "23cm"}
 
 # Kfz-Kennzeichen for an Ortsverband's city, used in the channel name in place of the city
 # name (see channel_label()) - "wenn existent" (only if one exists): a city listed here has
@@ -85,7 +76,6 @@ KFZ_KENNZEICHEN: dict[str, str] = {
 }
 
 _CITY_SUFFIX_RE = re.compile(r"[- ](Süd|Nord|Ost|West|Land|\d+)$")
-_FREQUENCY_COLUMNS = ["2m_Frequenz", "70cm_Frequenz", "23cm_Frequenz"]
 
 # An Ortsverband name generic suffix-stripping (_normalize_ov_city()) can't reduce to its
 # real city on its own - a club-nickname prefix rather than a district suffix.
@@ -97,24 +87,16 @@ def _normalize_ov_city(name: str) -> str:
 
 
 def resolve_city_name(ortsverband: str) -> str:
-    """The real, geocodable place name for an Ortsverband - _CITY_NAME_OVERRIDES first (for
-    a club-nickname prefix generic suffix-stripping can't handle, e.g. "Saxonia Dresden" ->
+    """The real place name for an Ortsverband - _CITY_NAME_OVERRIDES first (for a
+    club-nickname prefix generic suffix-stripping can't handle, e.g. "Saxonia Dresden" ->
     "Dresden"), else _normalize_ov_city() (strips a "-Süd"/"-Nord"/"-Ost"/"-West"/"-Land"/
     trailing-number district suffix, e.g. "Nürnberg-Süd" -> "Nürnberg", "Erfurt 1" ->
-    "Erfurt"), else the name as given - already geocodable as-is for most entries, including
-    a Berlin district like "Charlottenburg" (a real, independently-recognized place name).
-    Used for geocoding (see cpgen.py's _load_ov_channels()); channel_label()'s own
-    KFZ_KENNZEICHEN lookup uses the same resolution, but always falls back to the *original*
+    "Erfurt"), else the name as given. Used only by channel_label()'s own KFZ_KENNZEICHEN
+    lookup below (coordinates come from each entry's own "locator" field - see load()/
+    maidenhead_to_latlon() - not from this name at all) - falls back to the *original*
     Ortsverband name (not this resolved one) when no plate is found, since the two only need
     to agree on which Kennzeichen to use, not on the displayed label."""
     return _CITY_NAME_OVERRIDES.get(ortsverband) or _normalize_ov_city(ortsverband)
-
-
-def _band_for(frequency_mhz: float) -> str | None:
-    for low, high, label in _BAND_RANGES:
-        if low <= frequency_mhz <= high:
-            return label
-    return None
 
 
 def channel_label(dok: str, ortsverband: str) -> str:
@@ -132,10 +114,31 @@ def channel_label(dok: str, ortsverband: str) -> str:
 
 
 @dataclass
+class OvSite:
+    """One DARC Ortsverband's own identity/location - every active entry in DARC-DOK.yaml
+    becomes one of these, regardless of whether it has any documented round-table
+    frequency (see OvChannelSpec for that). `latitude`/`longitude` are set directly by
+    load() below, from the entry's own "locator" field (maidenhead_to_latlon()) - None here
+    means the entry had no locator at all, or an unparseable one, so this site simply takes
+    no part in any Voronoi tessellation ("wenn keine Koordinaten in der Datei sind, dann
+    lässt man die Zone weg", explicitly requested - see codeplug._build_ov_voronoi_zones()'s
+    own `sites` dict, built only from entries with a resolved coordinate). `distrikt` (the
+    file's own "Distrikt" field, e.g. "Baden") groups sites for
+    codeplug._build_ov_distrikt_zones()'s own, coarser Distrikt-level tessellation."""
+
+    dok: str
+    ortsverband: str
+    distrikt: str = ""
+    latitude: float | None = None
+    longitude: float | None = None
+
+
+@dataclass
 class OvChannelSpec:
-    """One (Ortsverband, band) channel to generate - see load(). `latitude`/`longitude` are
-    filled in afterward by cpgen.py's _load_ov_channels(), once the Ortsverband's city has
-    been geocoded - None here means "not yet resolved"."""
+    """One (Ortsverband, band) round-table channel to generate - see load(). `latitude`/
+    `longitude` are set directly by load() below, from the same "locator" field its own
+    OvSite uses (maidenhead_to_latlon()) - None here means no channel-worthy coordinate
+    could be resolved, same reasoning as OvSite's own docstring."""
 
     dok: str
     ortsverband: str
@@ -145,38 +148,107 @@ class OvChannelSpec:
     longitude: float | None = None
 
 
-def load(path: Path | str = DEFAULT_PATH) -> list[OvChannelSpec]:
-    """Parse ovfrequenzen.yaml's "ortsverbaende:" list into one OvChannelSpec per populated
-    band per entry - a "<freq1> / <freq2>" cell becomes two specs, sharing the same DOK/
-    Ortsverband. A band left empty ("" - see the file's own "hinweise.note": "Leer = nicht
-    verfügbar") is skipped, as is a value that isn't parseable as a frequency once a
-    trailing "R" (the file's own "R = Relais" marker - not currently used by any entry, but
-    handled defensively) is stripped. A frequency landing in a known FM repeater
-    input/output segment (_REPEATER_SEGMENTS) is skipped too - an OV entry is meant to be a
-    round-table/calling frequency, not a repeater channel."""
+def maidenhead_to_latlon(locator: str) -> tuple[float, float] | None:
+    """Converts a Maidenhead grid locator (e.g. "JN47oq", 6 characters - a 4-character one
+    like "JN47" also works, just coarser) to (latitude, longitude) - the center of the cell
+    the locator identifies, since a locator names an area, not a point. Field (first 2
+    letters, A-R, case-insensitive) is 20°lon x 10°lat; square (next 2 digits, 0-9) divides
+    a field into 2°lon x 1°lat cells; subsquare (last 2 letters, A-X, case-insensitive, only
+    for a 6-character locator) further divides a square into 24x24 cells of 5'lon x 2.5'lat
+    each. Returns None for anything that isn't a well-formed 4- or 6-character locator
+    (wrong length, a field/subsquare letter out of range, a square character that isn't a
+    digit) - "can't place it, don't guess" beats trusting a malformed value blindly; a
+    caller (load() below) leaves the matching OvSite/OvChannelSpec's own latitude/longitude
+    at None in that case, which every downstream Voronoi/geo computation already treats as
+    "no site here" (see e.g. codeplug._build_ov_voronoi_zones()'s own `sites` dict, built
+    only from entries with a resolved coordinate)."""
+    if len(locator) not in (4, 6):
+        return None
+    locator = locator.upper()
+    try:
+        field_lon = ord(locator[0]) - ord("A")
+        field_lat = ord(locator[1]) - ord("A")
+        square_lon = int(locator[2])
+        square_lat = int(locator[3])
+    except (ValueError, IndexError):
+        return None
+    if not (0 <= field_lon < 18 and 0 <= field_lat < 18):
+        return None
+    lon = -180.0 + field_lon * 20 + square_lon * 2
+    lat = -90.0 + field_lat * 10 + square_lat * 1
+    if len(locator) == 6:
+        try:
+            subsquare_lon = ord(locator[4]) - ord("A")
+            subsquare_lat = ord(locator[5]) - ord("A")
+        except IndexError:
+            return None
+        if not (0 <= subsquare_lon < 24 and 0 <= subsquare_lat < 24):
+            return None
+        # Center of the 5'lon x 2.5'lat subsquare cell (a square's own 2°lon x 1°lat span
+        # divided into 24 parts each way): the subsquare's own lower-left corner plus half
+        # a subsquare cell's width/height.
+        lon += subsquare_lon * (2 / 24) + (1 / 24)
+        lat += subsquare_lat * (1 / 24) + (1 / 48)
+    else:
+        # No subsquare at all - center of the whole 2°lon x 1°lat square instead.
+        lon += 1.0
+        lat += 0.5
+    return lat, lon
+
+
+def load(path: Path | str = DEFAULT_PATH) -> tuple[list[OvSite], list[OvChannelSpec]]:
+    """Parse DARC-DOK.yaml's "ortsverbaende:" list into (one OvSite per active Ortsverband,
+    one OvChannelSpec per "trefffrequenz"-typed frequency entry among them - a "relais"/
+    "simplex"-typed one, also tracked in this file but not an OV's own round-table/calling
+    frequency, is skipped). An Ortsverband with `status` other than "aktiv" is skipped
+    entirely, from both lists (none exist in the file as of this writing, but the field is
+    real and handled defensively); one with no "frequenzen:" at all, or none of them
+    "trefffrequenz"-typed, still becomes an OvSite (a real, existing Ortsverband - see
+    OvSite's own docstring for why a site doesn't need a channel to be one) just with no
+    matching OvChannelSpec. A "band" this codebase doesn't recognize (repeaters.BANDS'
+    2m/70cm/23cm) is skipped defensively - shouldn't happen in a hand-curated file, but
+    "can't place it, don't guess" beats trusting an unrecognized value blindly.
+
+    Each entry's own "locator" field is converted to (latitude, longitude) once
+    (maidenhead_to_latlon()) and applied to both its OvSite and every OvChannelSpec built
+    from it - no separate geocoding step, unlike this file's earlier revisions. An entry
+    with no "locator" at all, or one maidenhead_to_latlon() can't parse, still produces an
+    OvSite/OvChannelSpec (same "still a real, existing Ortsverband" reasoning as the
+    frequenzen case above) - just with `latitude`/`longitude` left at None, which every
+    downstream Voronoi/geo computation already treats as "no site here"."""
     data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    sites: list[OvSite] = []
     specs: list[OvChannelSpec] = []
     for entry in data.get("ortsverbaende") or []:
         dok = str(entry.get("DOK") or "").strip()
         ortsverband = str(entry.get("Ortsverband") or "").strip()
         if not dok or not ortsverband:
             continue
-        for column in _FREQUENCY_COLUMNS:
-            raw = entry.get(column)
-            if not raw:
+        if str(entry.get("status") or "").strip().lower() != "aktiv":
+            continue
+        distrikt = str(entry.get("Distrikt") or "").strip()
+        coordinates = maidenhead_to_latlon(str(entry.get("locator") or "").strip())
+        latitude, longitude = coordinates if coordinates else (None, None)
+        sites.append(OvSite(dok=dok, ortsverband=ortsverband, distrikt=distrikt, latitude=latitude, longitude=longitude))
+        for freq_entry in entry.get("frequenzen") or []:
+            if str(freq_entry.get("typ") or "").strip().lower() != "trefffrequenz":
                 continue
-            for part in str(raw).split("/"):
-                part = part.strip().rstrip("Rr").strip()
-                if not part:
-                    continue
-                try:
-                    frequency = float(part)
-                except ValueError:
-                    continue
-                band = _band_for(frequency)
-                if band is None:
-                    continue
-                if _is_repeater_frequency(frequency):
-                    continue
-                specs.append(OvChannelSpec(dok=dok, ortsverband=ortsverband, band=band, frequency=frequency))
-    return specs
+            band = str(freq_entry.get("band") or "").strip()
+            if band not in _KNOWN_BANDS:
+                continue
+            frequency = freq_entry.get("frequenz_mhz")
+            if not isinstance(frequency, (int, float)):
+                continue
+            specs.append(OvChannelSpec(
+                dok=dok, ortsverband=ortsverband, band=band, frequency=float(frequency),
+                latitude=latitude, longitude=longitude,
+            ))
+    return sites, specs
+
+
+def all_distrikte(sites: list[OvSite]) -> list[str]:
+    """Every distinct, non-empty `OvSite.distrikt` among `sites`, sorted - the 24 DARC
+    Distrikte (e.g. "Baden", "Berlin", ...), used only by config_gui.py to populate its
+    per-Distrikt bulk-toggle picker; codeplug._build_ov_distrikt_zones() derives the same
+    grouping itself directly from `sites` rather than calling this."""
+    return sorted({site.distrikt for site in sites if site.distrikt})
