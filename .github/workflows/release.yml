@@ -3,9 +3,12 @@ name: Release
 # Builds cpgen (config_gui.py, packaged as "cpgen"/"cpgen.exe" - see build_portable.py) for
 # Windows, Linux and macOS on GitHub-hosted runners: a portable .zip and an installable
 # package (Windows: Inno Setup .exe; Linux: .deb; macOS: .dmg) for each. Pushing a version
-# tag (vX.Y.Z) additionally publishes all six files as a GitHub Release. The three build
-# jobs also run on a manual trigger (Actions tab > Release > Run workflow) without
-# publishing anything, to test a build without cutting a release.
+# tag (vX.Y.Z) additionally publishes all six files as a GitHub Release - each build job
+# uploads its own two files straight onto that release as soon as it's built them, with no
+# upload-artifact/download-artifact round trip through Actions' own artifact storage (see
+# DECISIONS.md #109). The three build jobs also run on a manual trigger (Actions tab >
+# Release > Run workflow) without publishing anything, to test a build without cutting a
+# release.
 
 on:
   push:
@@ -14,8 +17,51 @@ on:
   workflow_dispatch:
 
 jobs:
+  create-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      # Release notes come from this tag's own section in CHANGELOG_AI.md (see AGENTS.md's
+      # "Keeping the docs current" - every user-visible change is supposed to get an entry
+      # there before a release is tagged) - extracts everything between this tag's own
+      # "## vX.Y.Z (...)" heading and the next "## " heading (or end of file), so the
+      # heading itself isn't duplicated (the release title already shows the tag/version).
+      # Falls back to a visible placeholder (plus a workflow warning) if no matching section
+      # exists, rather than silently publishing an empty release body.
+      - name: Extract release notes from CHANGELOG_AI.md
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          awk -v tag="$TAG" '
+            $0 ~ "^## " tag "( |$)" { found=1; next }
+            found && /^## / { found=0 }
+            found { print }
+          ' CHANGELOG_AI.md > release_notes.md
+          if [ ! -s release_notes.md ]; then
+            echo "_No CHANGELOG_AI.md entry found for ${TAG} - see CHANGELOG_AI.md for the full history._" > release_notes.md
+            echo "::warning::No CHANGELOG_AI.md section found for tag ${TAG} - add one before tagging next time."
+          fi
+          echo "--- release_notes.md ---"
+          cat release_notes.md
+      # Creates (or updates) the release with its notes but no files yet, so the release
+      # (and its body) exists before the three build jobs below each attach their own two
+      # files directly once they're built.
+      - uses: softprops/action-gh-release@v3
+        with:
+          body_path: release_notes.md
+          # Appends GitHub's own auto-generated notes (full commit list since the previous
+          # tag, "Full Changelog" compare link) below the curated CHANGELOG_AI.md body above.
+          generate_release_notes: true
+
   build-windows:
+    needs: create-release
+    if: always() && needs.create-release.result != 'failure' && needs.create-release.result != 'cancelled'
     runs-on: windows-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -33,28 +79,27 @@ jobs:
           CPGEN_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '0.0.0' }}
         run: python build_portable.py --zip
       - name: Rename portable archive
-        run: Rename-Item dist\cpgen.zip cpgen-windows-portable.zip
+        run: Rename-Item dist\cpgen.zip dist\cpgen-windows-portable.zip
       - name: Build installer
         env:
           CPGEN_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '0.0.0' }}
         run: |
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging\windows\installer.iss
-          Rename-Item dist\cpgen-setup.exe cpgen-windows-setup.exe
-      # These artifacts are only a job-to-job handoff to the `release` job below, which
-      # publishes the real files onto the GitHub Release itself (separate, unbounded
-      # storage) - not a deliverable on their own. A short retention keeps them from
-      # piling up against the repo's own Actions storage quota, which is also why every
-      # upload-artifact step in this file sets it (see DECISIONS.md #22).
-      - uses: actions/upload-artifact@v6
+          Rename-Item dist\cpgen-setup.exe dist\cpgen-windows-setup.exe
+      - name: Upload to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v3
         with:
-          name: windows-artifacts
-          path: |
+          files: |
             dist/cpgen-windows-portable.zip
             dist/cpgen-windows-setup.exe
-          retention-days: 1
 
   build-linux:
+    needs: create-release
+    if: always() && needs.create-release.result != 'failure' && needs.create-release.result != 'cancelled'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -84,16 +129,20 @@ jobs:
         env:
           CPGEN_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '0.0.0' }}
         run: bash packaging/linux/build_deb.sh
-      - uses: actions/upload-artifact@v6
+      - name: Upload to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v3
         with:
-          name: linux-artifacts
-          path: |
+          files: |
             dist/cpgen-linux-portable.zip
             dist/cpgen_*_amd64.deb
-          retention-days: 1
 
   build-macos:
+    needs: create-release
+    if: always() && needs.create-release.result != 'failure' && needs.create-release.result != 'cancelled'
     runs-on: macos-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -115,60 +164,10 @@ jobs:
       # image with a drag-to-Applications shortcut.
       - name: Build .dmg
         run: bash packaging/macos/build_dmg.sh
-      - uses: actions/upload-artifact@v6
+      - name: Upload to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v3
         with:
-          name: macos-artifacts
-          path: |
-            dist/cpgen-macos-portable.zip
-            dist/cpgen.dmg
-          retention-days: 1
-
-  release:
-    needs: [build-windows, build-linux, build-macos]
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v7
-        with:
-          path: dist
-          merge-multiple: true
-      - name: List downloaded artifacts
-        run: ls -la dist
-      # Release notes come from this tag's own section in CHANGELOG_AI.md (see AGENTS.md's
-      # "Keeping the docs current" - every user-visible change is supposed to get an entry
-      # there before a release is tagged) - extracts everything between this tag's own
-      # "## vX.Y.Z (...)" heading and the next "## " heading (or end of file), so the
-      # heading itself isn't duplicated (the release title already shows the tag/version).
-      # Falls back to a visible placeholder (plus a workflow warning) if no matching section
-      # exists, rather than silently publishing an empty release body.
-      - name: Extract release notes from CHANGELOG_AI.md
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          awk -v tag="$TAG" '
-            $0 ~ "^## " tag "( |$)" { found=1; next }
-            found && /^## / { found=0 }
-            found { print }
-          ' CHANGELOG_AI.md > release_notes.md
-          if [ ! -s release_notes.md ]; then
-            echo "_No CHANGELOG_AI.md entry found for ${TAG} - see CHANGELOG_AI.md for the full history._" > release_notes.md
-            echo "::warning::No CHANGELOG_AI.md section found for tag ${TAG} - add one before tagging next time."
-          fi
-          echo "--- release_notes.md ---"
-          cat release_notes.md
-      - uses: softprops/action-gh-release@v3
-        with:
-          body_path: release_notes.md
-          # Appends GitHub's own auto-generated notes (full commit list since the previous
-          # tag, "Full Changelog" compare link) below the curated CHANGELOG_AI.md body above.
-          generate_release_notes: true
           files: |
-            dist/cpgen-windows-portable.zip
-            dist/cpgen-windows-setup.exe
-            dist/cpgen-linux-portable.zip
-            dist/cpgen_*_amd64.deb
             dist/cpgen-macos-portable.zip
             dist/cpgen.dmg

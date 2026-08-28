@@ -2335,3 +2335,21 @@ action needed on a map that hasn't produced anything yet.
 Verified directly: a freshly constructed `CodeplugChannelsMapPanel` has an empty
 `zone_select_list` and a bold `build_btn`; calling `_on_built()` (simulating a completed
 build) flips both `_channels_ever_built` to `True` and the button back to normal weight.
+
+109. **`release.yml`'s three `build-*` jobs now upload their own two files straight onto
+the GitHub Release with `softprops/action-gh-release`, instead of stashing them via
+`upload-artifact` for a separate `release` job to `download-artifact` and publish at the
+end.** Explicitly requested ("Artefakt-Upload überspringen und direkt ins Release
+schreiben") to drop the round trip through Actions' own artifact storage entirely - the
+`upload-artifact`/`download-artifact` pair existed only as a same-run hand-off, and entry
+#22's `retention-days: 1` was already a workaround for that storage costing a real quota hit
+once; removing the round trip removes the reason #22 existed, though the entry is kept per
+this file's own "never delete an old entry" rule. A new `create-release` job (tag pushes
+only) runs first and creates the release with its CHANGELOG_AI.md-derived body but no files,
+so the release (and its notes) exist before any `build-*` job's own upload step runs; each
+`build-*` job depends on it (`needs: create-release`, with an `if:` that still lets the job
+run when `create-release` was skipped, i.e. on a non-tag `workflow_dispatch` test build) but
+only actually uploads to the release when `github.ref` is a `v*` tag. Calling
+`action-gh-release` multiple times against the same release from parallel jobs is safe for
+adding files (each job's `files:` only add its own two assets) as long as the release itself
+already exists before they run, which is exactly what `create-release` guarantees.
