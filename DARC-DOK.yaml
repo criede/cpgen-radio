@@ -1,0 +1,7487 @@
+meta:
+  beschreibung: DARC-Ortsverbände in Deutschland – aktive Arbeitsliste mit normalisiertem Frequenzschema
+  erstellt: '2026-08-26'
+  anzahl_ortsverbaende: 982
+  umfang: DARC-Distrikte A–Y; VFDB-DOK Zxx nicht enthalten
+  quellen:
+  - name: DARC DOK-Liste
+    url: https://www.darc.de/fileadmin/filemounts/referate/dx/DOK-Liste.pdf
+    hinweis: offizielle historische Grund-/Plausibilitätsliste; Dokumentinhalt teilweise älter
+  - name: DARC OV-Frequenzen
+    url: https://www.darc.de/fileadmin/filemounts/distrikte/l/OV-Frequenzen/OV-Frequenzen.pdf
+    hinweis: OV-Trefffrequenzen soweit bekannt; nicht als alleiniger Aktivstatus verwendet
+  - name: AFU-Base DOK-Liste
+    url: https://afu-base.de/dok-liste/
+    hinweis: aktuelle Sekundärquelle für aktive/verwendete DOKs; mit DARC-Quellen gegengeprüft
+  qualitaet:
+    ov_liste: Best-effort-Abgleich Stand 2026-08-26; einzelne DARC-Strukturänderungen können der öffentlichen Quellenlage
+      nachlaufen.
+    frequenzen: 'Nur bereits vorhandene oder konkret recherchierte Frequenzen eingetragen. Leere Liste bedeutet: nicht belastbar
+      recherchiert, nicht ''keine Frequenz''.'
+    regel: Keine Frequenzen geraten.
+ortsverbaende:
+- DOK: A01
+  Distrikt: Baden
+  Ortsverband: Konstanz
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.6
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: A02
+  Distrikt: Baden
+  Ortsverband: Bruchsal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 144.725
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 433.55
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 23cm
+    frequenz_mhz: 438.675
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: A03
+  Distrikt: Baden
+  Ortsverband: Baden-Baden
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.25
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 433.25
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 23cm
+    frequenz_mhz: 1298.45
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: A04
+  Distrikt: Baden
+  Ortsverband: Bühl
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A05
+  Distrikt: Baden
+  Ortsverband: Freiburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A06
+  Distrikt: Baden
+  Ortsverband: Heidelberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.35
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 145.625
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: A07
+  Distrikt: Baden
+  Ortsverband: Karlsruhe
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.675
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: A08
+  Distrikt: Baden
+  Ortsverband: Lahr
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A09
+  Distrikt: Baden
+  Ortsverband: Dreiländereck
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A10
+  Distrikt: Baden
+  Ortsverband: Mannheim
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 144.775
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 23cm
+    frequenz_mhz: 439.025
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: A11
+  Distrikt: Baden
+  Ortsverband: Offenburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A12
+  Distrikt: Baden
+  Ortsverband: Pforzheim
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.25
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 145.65
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 23cm
+    frequenz_mhz: 439.375
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: A13
+  Distrikt: Baden
+  Ortsverband: Hochrhein-Klettgau
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A14
+  Distrikt: Baden
+  Ortsverband: Schwarzwald
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A15
+  Distrikt: Baden
+  Ortsverband: Renchtal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A16
+  Distrikt: Baden
+  Ortsverband: Emmendingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A17
+  Distrikt: Baden
+  Ortsverband: Bad Säckingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A18
+  Distrikt: Baden
+  Ortsverband: Furtwangen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A19
+  Distrikt: Baden
+  Ortsverband: Odenwald
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A20
+  Distrikt: Baden
+  Ortsverband: Weinheim
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A21
+  Distrikt: Baden
+  Ortsverband: Hochschwarzwald
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A22
+  Distrikt: Baden
+  Ortsverband: Kraichgau
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A23
+  Distrikt: Baden
+  Ortsverband: Alte Grafschaft Wertheim
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A24
+  Distrikt: Baden
+  Ortsverband: Ettlingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A25
+  Distrikt: Baden
+  Ortsverband: Singen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A26
+  Distrikt: Baden
+  Ortsverband: Rastatt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A27
+  Distrikt: Baden
+  Ortsverband: Pfinzgau
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A28
+  Distrikt: Baden
+  Ortsverband: Haslach/Kinzigtal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A29
+  Distrikt: Baden
+  Ortsverband: Buchen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A30
+  Distrikt: Baden
+  Ortsverband: Kehl
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A31
+  Distrikt: Baden
+  Ortsverband: Überlingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A32
+  Distrikt: Baden
+  Ortsverband: Waldkirch
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A33
+  Distrikt: Baden
+  Ortsverband: Kaiserstuhl
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A34
+  Distrikt: Baden
+  Ortsverband: Titisee
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A35
+  Distrikt: Baden
+  Ortsverband: Durlach
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A36
+  Distrikt: Baden
+  Ortsverband: Walzbachtal Bretten
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A37
+  Distrikt: Baden
+  Ortsverband: Wiesental
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A39
+  Distrikt: Baden
+  Ortsverband: Wiesloch-Walldorf
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A40
+  Distrikt: Baden
+  Ortsverband: Rheinstetten
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A41
+  Distrikt: Baden
+  Ortsverband: Ladenburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A43
+  Distrikt: Baden
+  Ortsverband: Eberbach
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A44
+  Distrikt: Baden
+  Ortsverband: Markdorf
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A45
+  Distrikt: Baden
+  Ortsverband: Madonnenland
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A46
+  Distrikt: Baden
+  Ortsverband: Tauber-Franken
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A47
+  Distrikt: Baden
+  Ortsverband: Markgräflerland
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A48
+  Distrikt: Baden
+  Ortsverband: Pfullendorf
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A50
+  Distrikt: Baden
+  Ortsverband: Murgtal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A53
+  Distrikt: Baden
+  Ortsverband: Philippsburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: A55
+  Distrikt: Baden
+  Ortsverband: Selbstbau
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: B01
+  Distrikt: Franken
+  Ortsverband: Fürth
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.4
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 430.375
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+- DOK: B02
+  Distrikt: Franken
+  Ortsverband: Ansbach
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.55
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+  - band: 23cm
+    frequenz_mhz: 439.4
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+- DOK: B03
+  Distrikt: Franken
+  Ortsverband: Marktredwitz
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.775
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+- DOK: B04
+  Distrikt: Franken
+  Ortsverband: Aschaffenburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.4
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 434.8
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+- DOK: B05
+  Distrikt: Franken
+  Ortsverband: Bamberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.625
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 438.325
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+  - band: 23cm
+    frequenz_mhz: 1298.65
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+- DOK: B06
+  Distrikt: Franken
+  Ortsverband: Bayreuth
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.275
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+  - band: 2m
+    frequenz_mhz: 145.3
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 438.8
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+- DOK: B07
+  Distrikt: Franken
+  Ortsverband: Kulmbach
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.45
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+- DOK: B08
+  Distrikt: Franken
+  Ortsverband: Erlangen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 144.825
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+  - band: 2m
+    frequenz_mhz: 145.55
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 439.125
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+- DOK: B09
+  Distrikt: Franken
+  Ortsverband: Hof an der Saale
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.525
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+- DOK: B10
+  Distrikt: Franken
+  Ortsverband: Bad Neustadt an der Saale
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: B11
+  Distrikt: Franken
+  Ortsverband: Nürnberg-Süd
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.475
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 438.65
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+- DOK: B12
+  Distrikt: Franken
+  Ortsverband: Hersbruck
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: B13
+  Distrikt: Franken
+  Ortsverband: Schwabach-Roth
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: B14
+  Distrikt: Franken
+  Ortsverband: Schweinfurt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.55
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 438.95
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+- DOK: B15
+  Distrikt: Franken
+  Ortsverband: Selb
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: B16
+  Distrikt: Franken
+  Ortsverband: Neustadt an der Aisch
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: B17
+  Distrikt: Franken
+  Ortsverband: Würzburg-Nord
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.525
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 438.85
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+- DOK: B18
+  Distrikt: Franken
+  Ortsverband: Würzburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: B19
+  Distrikt: Franken
+  Ortsverband: Coburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: B20
+  Distrikt: Franken
+  Ortsverband: Weissenburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: B21
+  Distrikt: Franken
+  Ortsverband: Kronach
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.35
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 438.725
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+- DOK: B22
+  Distrikt: Franken
+  Ortsverband: Feuchtwangen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.4
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+- DOK: B23
+  Distrikt: Franken
+  Ortsverband: Naila
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.225
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 439.15
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+- DOK: B24
+  Distrikt: Franken
+  Ortsverband: Miltenberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 144.825
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 439.175
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+- DOK: B25
+  Distrikt: Franken
+  Ortsverband: Nürnberg-Nord
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.45
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 438.75
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+- DOK: B26
+  Distrikt: Franken
+  Ortsverband: Forchheim
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.575
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 430.2
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+- DOK: B27
+  Distrikt: Franken
+  Ortsverband: Höchstadt/Aisch
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.5
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+- DOK: B28
+  Distrikt: Franken
+  Ortsverband: Lichtenfels
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 144.725
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 439.025
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+  - band: 23cm
+    frequenz_mhz: 1298.4
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+- DOK: B29
+  Distrikt: Franken
+  Ortsverband: Ochsenfurt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 144.725
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 433.375
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+- DOK: B30
+  Distrikt: Franken
+  Ortsverband: Schwarzachtal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.375
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 430.95
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+- DOK: B31
+  Distrikt: Franken
+  Ortsverband: Uttenreuth
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 144.55
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 433.55
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+- DOK: B32
+  Distrikt: Franken
+  Ortsverband: Pegnitz
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.575
+    typ: relais
+    verwendung: OV-Talk
+    shift_mhz: -0.6
+    ctcss_hz: 88.5
+    quelle:
+      typ: OV-Webseite
+      url: https://darc-b32.de/
+      stand: 2026-08
+      verifiziert: true
+- DOK: B33
+  Distrikt: Franken
+  Ortsverband: Eckental
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.325
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+- DOK: B34
+  Distrikt: Franken
+  Ortsverband: Lauf
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.275
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 430.275
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+- DOK: B35
+  Distrikt: Franken
+  Ortsverband: Main-Spessart
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 144.775
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 439.05
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+- DOK: B36
+  Distrikt: Franken
+  Ortsverband: Ebrachtal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.525
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 433.525
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 439.3
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+- DOK: B37
+  Distrikt: Franken
+  Ortsverband: Hassberge
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.55
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 438.675
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+- DOK: B38
+  Distrikt: Franken
+  Ortsverband: Fränkische Schweiz
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 144.775
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+- DOK: B39
+  Distrikt: Franken
+  Ortsverband: Helmbrechts
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.25
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+- DOK: B40
+  Distrikt: Franken
+  Ortsverband: Herzogenaurach
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 144.65
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 433.3
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+- DOK: B41
+  Distrikt: Franken
+  Ortsverband: Eichstätt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 144.725
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 439.175
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+- DOK: B42
+  Distrikt: Franken
+  Ortsverband: Bad Kissingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 144.425
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 433.425
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+  - band: 23cm
+    frequenz_mhz: 1298.575
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+- DOK: B43
+  Distrikt: Franken
+  Ortsverband: Hohe Rhön
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.45
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 433.5
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: DARC OV-Frequenzliste / Distriktseite
+      stand: 2026-08
+      verifiziert: false
+- DOK: B44
+  Distrikt: Franken
+  Ortsverband: West-Mittelfranken
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 144.575
+    typ: simplex
+    verwendung: OV-Frequenz
+    quelle:
+      typ: DARC Distrikt Franken / Frankenrundspruch
+      stand: 2026-08
+      verifiziert: true
+- DOK: C01
+  Distrikt: Oberbayern
+  Ortsverband: Vaterstetten
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.35
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 433.35
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: C02
+  Distrikt: Oberbayern
+  Ortsverband: Waldkraiburg
+  status: aktiv
+  status_quelle: DARC-/Sekundärabgleich; in AFU-Base-Liste fehlend
+  frequenzen: []
+- DOK: C03
+  Distrikt: Oberbayern
+  Ortsverband: Garmisch-Partenkirchen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: C04
+  Distrikt: Oberbayern
+  Ortsverband: Freising
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: C05
+  Distrikt: Oberbayern
+  Ortsverband: Ingolstadt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: C06
+  Distrikt: Oberbayern
+  Ortsverband: Dachau
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: C07
+  Distrikt: Oberbayern
+  Ortsverband: Isarwinkel
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: C08
+  Distrikt: Oberbayern
+  Ortsverband: Oberland
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: C09
+  Distrikt: Oberbayern
+  Ortsverband: München-Land
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: C10
+  Distrikt: Oberbayern
+  Ortsverband: Hausham
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: C11
+  Distrikt: Oberbayern
+  Ortsverband: München-Ost
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: C12
+  Distrikt: Oberbayern
+  Ortsverband: München-Nord
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.25
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: C13
+  Distrikt: Oberbayern
+  Ortsverband: München-West
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: C14
+  Distrikt: Oberbayern
+  Ortsverband: Rosenheim
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.275
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 438.7
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 439.1
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: C15
+  Distrikt: Oberbayern
+  Ortsverband: Inn-Salzach
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: C16
+  Distrikt: Oberbayern
+  Ortsverband: Traunstein
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: C17
+  Distrikt: Oberbayern
+  Ortsverband: Würmsee
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: C18
+  Distrikt: Oberbayern
+  Ortsverband: München-Süd
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.3
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 438.95
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: C19
+  Distrikt: Oberbayern
+  Ortsverband: Moosschwaige-Germering
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: C20
+  Distrikt: Oberbayern
+  Ortsverband: Pfaffenwinkel
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: C21
+  Distrikt: Oberbayern
+  Ortsverband: Landsberg/Lech
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: C22
+  Distrikt: Oberbayern
+  Ortsverband: Pfaffenhofen/Ilm
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: C23
+  Distrikt: Oberbayern
+  Ortsverband: Ammersee
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: C24
+  Distrikt: Oberbayern
+  Ortsverband: Ebersberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: C25
+  Distrikt: Oberbayern
+  Ortsverband: Erding
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: C26
+  Distrikt: Oberbayern
+  Ortsverband: Eching
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: C27
+  Distrikt: Oberbayern
+  Ortsverband: Freilassing - Berchtesgadener Land
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: C28
+  Distrikt: Oberbayern
+  Ortsverband: Fürstenfeldbruck
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: C29
+  Distrikt: Oberbayern
+  Ortsverband: Wasserburg/Inn
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: C30
+  Distrikt: Oberbayern
+  Ortsverband: Würmtal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: C31
+  Distrikt: Oberbayern
+  Ortsverband: Mangfalltal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: C32
+  Distrikt: Oberbayern
+  Ortsverband: Ismaning
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: C33
+  Distrikt: Oberbayern
+  Ortsverband: Isartal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: C34
+  Distrikt: Oberbayern
+  Ortsverband: München-Harlaching
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: C35
+  Distrikt: Oberbayern
+  Ortsverband: Alztal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: C36
+  Distrikt: Oberbayern
+  Ortsverband: Schongau
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: C37
+  Distrikt: Oberbayern
+  Ortsverband: Herrsching
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: C73
+  Distrikt: Oberbayern
+  Ortsverband: Überörtlicher OV
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: D01
+  Distrikt: Berlin
+  Ortsverband: Charlottenburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 144.725
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: D02
+  Distrikt: Berlin
+  Ortsverband: Kreuzberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.4
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: D03
+  Distrikt: Berlin
+  Ortsverband: Neukölln
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.55
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: D04
+  Distrikt: Berlin
+  Ortsverband: Reinickendorf
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.45
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 430.45
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: D05
+  Distrikt: Berlin
+  Ortsverband: Schöneberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: D06
+  Distrikt: Berlin
+  Ortsverband: Spandau
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: D07
+  Distrikt: Berlin
+  Ortsverband: Steglitz
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: D08
+  Distrikt: Berlin
+  Ortsverband: Tempelhof
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: D10
+  Distrikt: Berlin
+  Ortsverband: Wedding
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: D11
+  Distrikt: Berlin
+  Ortsverband: Wilmersdorf
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: D12
+  Distrikt: Berlin
+  Ortsverband: Zehlendorf
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.225
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 145.7
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: D13
+  Distrikt: Berlin
+  Ortsverband: Märkisches Viertel
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: D14
+  Distrikt: Berlin
+  Ortsverband: Lichtenrade
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: D15
+  Distrikt: Berlin
+  Ortsverband: Prenzlauer Berg 1
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: D16
+  Distrikt: Berlin
+  Ortsverband: Pankow
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: D17
+  Distrikt: Berlin
+  Ortsverband: Berlin-Mitte
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: D19
+  Distrikt: Berlin
+  Ortsverband: Friedrichshain
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: D20
+  Distrikt: Berlin
+  Ortsverband: Hohenschönhausen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: D21
+  Distrikt: Berlin
+  Ortsverband: Köpenick
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: D22
+  Distrikt: Berlin
+  Ortsverband: Soziale Medien
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: D23
+  Distrikt: Berlin
+  Ortsverband: Freunde des CCC
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: D24
+  Distrikt: Berlin
+  Ortsverband: BIG-ATV
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: D25
+  Distrikt: Berlin
+  Ortsverband: Treptow
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: D26
+  Distrikt: Berlin
+  Ortsverband: Lichtenberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: D27
+  Distrikt: Berlin
+  Ortsverband: Marzahn-Hellersdorf
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E01
+  Distrikt: Hamburg
+  Ortsverband: Cuxhaven
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E02
+  Distrikt: Hamburg
+  Ortsverband: Hamburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 144.525
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 438.85
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: E03
+  Distrikt: Hamburg
+  Ortsverband: Lübeck
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.525
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 438.9
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: E04
+  Distrikt: Hamburg
+  Ortsverband: Stade
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E05
+  Distrikt: Hamburg
+  Ortsverband: Lüneburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.35
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 438.775
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: E06
+  Distrikt: Hamburg
+  Ortsverband: Sachsenwald
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E07
+  Distrikt: Hamburg
+  Ortsverband: Harburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E08
+  Distrikt: Hamburg
+  Ortsverband: Bad Oldesloe
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E09
+  Distrikt: Hamburg
+  Ortsverband: Ahrensburg-Großhansdorf
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E10
+  Distrikt: Hamburg
+  Ortsverband: Welcome Point
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E11
+  Distrikt: Hamburg
+  Ortsverband: Bäderstrasse
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E12
+  Distrikt: Hamburg
+  Ortsverband: Norderstedt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E13
+  Distrikt: Hamburg
+  Ortsverband: Hamburg-Alstertal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E14
+  Distrikt: Hamburg
+  Ortsverband: Hamburg-Ost
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E15
+  Distrikt: Hamburg
+  Ortsverband: Pinneberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E16
+  Distrikt: Hamburg
+  Ortsverband: Hamburg-Nord-West
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E17
+  Distrikt: Hamburg
+  Ortsverband: Tostedt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E18
+  Distrikt: Hamburg
+  Ortsverband: Bergedorf
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E19
+  Distrikt: Hamburg
+  Ortsverband: Buxtehude
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E20
+  Distrikt: Hamburg
+  Ortsverband: Insel Helgoland
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E21
+  Distrikt: Hamburg
+  Ortsverband: Buchholz
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E22
+  Distrikt: Hamburg
+  Ortsverband: Süderelbe
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E23
+  Distrikt: Hamburg
+  Ortsverband: Trave
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E24
+  Distrikt: Hamburg
+  Ortsverband: Barger Au
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E25
+  Distrikt: Hamburg
+  Ortsverband: Bargteheide
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E26
+  Distrikt: Hamburg
+  Ortsverband: Oberalster
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E27
+  Distrikt: Hamburg
+  Ortsverband: Hamburg-Flughafen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E28
+  Distrikt: Hamburg
+  Ortsverband: Hammonia
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E29
+  Distrikt: Hamburg
+  Ortsverband: Teufelsbrück
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E30
+  Distrikt: Hamburg
+  Ortsverband: Herzogtum Lauenburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E31
+  Distrikt: Hamburg
+  Ortsverband: Hamburg-Eilbek
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E32
+  Distrikt: Hamburg
+  Ortsverband: Wingst
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E33
+  Distrikt: Hamburg
+  Ortsverband: Winsen/Luhe
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E34
+  Distrikt: Hamburg
+  Ortsverband: Lüneburg-Ilmenau
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E35
+  Distrikt: Hamburg
+  Ortsverband: Scharbeutz
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E36
+  Distrikt: Hamburg
+  Ortsverband: Vierlande
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E37
+  Distrikt: Hamburg
+  Ortsverband: Finkenwerder
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E38
+  Distrikt: Hamburg
+  Ortsverband: Süd-Stormarn
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: E39
+  Distrikt: Hamburg
+  Ortsverband: Ratzeburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F01
+  Distrikt: Hessen
+  Ortsverband: Arolsen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F02
+  Distrikt: Hessen
+  Ortsverband: Bergstrasse
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F03
+  Distrikt: Hessen
+  Ortsverband: Darmstadt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 144.69
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: F04
+  Distrikt: Hessen
+  Ortsverband: Gelnhausen
+  status: aktiv
+  status_quelle: DARC-/Sekundärabgleich; in AFU-Base-Liste fehlend
+  frequenzen: []
+- DOK: F05
+  Distrikt: Hessen
+  Ortsverband: Frankfurt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 144.725
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 434.725
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 23cm
+    frequenz_mhz: 1297.725
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: F06
+  Distrikt: Hessen
+  Ortsverband: Fulda
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F07
+  Distrikt: Hessen
+  Ortsverband: Gießen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F08
+  Distrikt: Hessen
+  Ortsverband: Groß-Gerau
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F09
+  Distrikt: Hessen
+  Ortsverband: Hanau
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F10
+  Distrikt: Hessen
+  Ortsverband: Hoher Meissner
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F11
+  Distrikt: Hessen
+  Ortsverband: Bad Homburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F12
+  Distrikt: Hessen
+  Ortsverband: Kassel
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.35
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 438.85
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: F13
+  Distrikt: Hessen
+  Ortsverband: Kronberg
+  status: aktiv
+  status_quelle: DARC-/Sekundärabgleich; in AFU-Base-Liste fehlend
+  frequenzen: []
+- DOK: F14
+  Distrikt: Hessen
+  Ortsverband: Limburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F15
+  Distrikt: Hessen
+  Ortsverband: Marburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F16
+  Distrikt: Hessen
+  Ortsverband: Rüsselsheim
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F17
+  Distrikt: Hessen
+  Ortsverband: Wetterau
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F18
+  Distrikt: Hessen
+  Ortsverband: Usingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F19
+  Distrikt: Hessen
+  Ortsverband: Wetzlar
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F20
+  Distrikt: Hessen
+  Ortsverband: Wiesbaden
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F21
+  Distrikt: Hessen
+  Ortsverband: Frankenberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F22
+  Distrikt: Hessen
+  Ortsverband: Idstein
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F23
+  Distrikt: Hessen
+  Ortsverband: Offenbach
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F24
+  Distrikt: Hessen
+  Ortsverband: Lampertheim
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F25
+  Distrikt: Hessen
+  Ortsverband: Lauterbach
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F26
+  Distrikt: Hessen
+  Ortsverband: Dillkreis
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F27
+  Distrikt: Hessen
+  Ortsverband: Main-Taunus
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F28
+  Distrikt: Hessen
+  Ortsverband: Eschwege
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F29
+  Distrikt: Hessen
+  Ortsverband: Dreieich
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F30
+  Distrikt: Hessen
+  Ortsverband: Heusenstamm
+  status: aktiv
+  status_quelle: DARC-/Sekundärabgleich; in AFU-Base-Liste fehlend
+  frequenzen: []
+- DOK: F31
+  Distrikt: Hessen
+  Ortsverband: Nidderau
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F32
+  Distrikt: Hessen
+  Ortsverband: Hersfeld-Rotenburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F33
+  Distrikt: Hessen
+  Ortsverband: Vogelsberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F34
+  Distrikt: Hessen
+  Ortsverband: Schwalm-Knüll
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F35
+  Distrikt: Hessen
+  Ortsverband: Mümlingtal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F36
+  Distrikt: Hessen
+  Ortsverband: Melsungen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F37
+  Distrikt: Hessen
+  Ortsverband: Rheingau
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F38
+  Distrikt: Hessen
+  Ortsverband: Seligenstadt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F39
+  Distrikt: Hessen
+  Ortsverband: Ober-Ramstadt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F40
+  Distrikt: Hessen
+  Ortsverband: Großkrotzenburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F42
+  Distrikt: Hessen
+  Ortsverband: Griesheim
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.6625
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 438.8
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: F43
+  Distrikt: Hessen
+  Ortsverband: Eschborn
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F44
+  Distrikt: Hessen
+  Ortsverband: Rhein-Main
+  status: aktiv
+  status_quelle: DARC-/Sekundärabgleich; in AFU-Base-Liste fehlend
+  frequenzen: []
+- DOK: F45
+  Distrikt: Hessen
+  Ortsverband: Babenhausen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F46
+  Distrikt: Hessen
+  Ortsverband: Weilburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F47
+  Distrikt: Hessen
+  Ortsverband: Korbach
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F49
+  Distrikt: Hessen
+  Ortsverband: Frankfurt-West
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F50
+  Distrikt: Hessen
+  Ortsverband: Überwald
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F51
+  Distrikt: Hessen
+  Ortsverband: Wächtersbach
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F52
+  Distrikt: Hessen
+  Ortsverband: Bad Wildungen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F54
+  Distrikt: Hessen
+  Ortsverband: Rodgau
+  status: aktiv
+  status_quelle: DARC-/Sekundärabgleich; in AFU-Base-Liste fehlend
+  frequenzen: []
+- DOK: F55
+  Distrikt: Hessen
+  Ortsverband: Alsfeld
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F56
+  Distrikt: Hessen
+  Ortsverband: Gross-Umstadt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F57
+  Distrikt: Hessen
+  Ortsverband: Frankfurt-Nord
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F58
+  Distrikt: Hessen
+  Ortsverband: Wiesecktal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F59
+  Distrikt: Hessen
+  Ortsverband: Heusenstamm/Mühlheim
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F60
+  Distrikt: Hessen
+  Ortsverband: Gernsheim
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F61
+  Distrikt: Hessen
+  Ortsverband: Niddatal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F62
+  Distrikt: Hessen
+  Ortsverband: Büdingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F64
+  Distrikt: Hessen
+  Ortsverband: Schiffenberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F65
+  Distrikt: Hessen
+  Ortsverband: Rodenbach
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F66
+  Distrikt: Hessen
+  Ortsverband: Weiterstadt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F68
+  Distrikt: Hessen
+  Ortsverband: Münster-Hessen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F69
+  Distrikt: Hessen
+  Ortsverband: Bad Hersfeld Stadt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F71
+  Distrikt: Hessen
+  Ortsverband: Butzbach
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F72
+  Distrikt: Hessen
+  Ortsverband: Fuchskaute
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F73
+  Distrikt: Hessen
+  Ortsverband: Vellmar
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F74
+  Distrikt: Hessen
+  Ortsverband: Dornburg-Westerburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F75
+  Distrikt: Hessen
+  Ortsverband: Schöneck
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: F76
+  Distrikt: Hessen
+  Ortsverband: Baunatal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G01
+  Distrikt: Köln-Aachen
+  Ortsverband: Aachen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.55
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 433.45
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: G02
+  Distrikt: Köln-Aachen
+  Ortsverband: Alsdorf
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G03
+  Distrikt: Köln-Aachen
+  Ortsverband: Bonn
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.825
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 145.7
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: G04
+  Distrikt: Köln-Aachen
+  Ortsverband: Düren
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G05
+  Distrikt: Köln-Aachen
+  Ortsverband: Eschweiler
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G06
+  Distrikt: Köln-Aachen
+  Ortsverband: Euskirchen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G07
+  Distrikt: Köln-Aachen
+  Ortsverband: Gummersbach
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G08
+  Distrikt: Köln-Aachen
+  Ortsverband: Bonn-Bad Godesberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G09
+  Distrikt: Köln-Aachen
+  Ortsverband: Bad Honnef
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G10
+  Distrikt: Köln-Aachen
+  Ortsverband: Köln
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 144.775
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: G11
+  Distrikt: Köln-Aachen
+  Ortsverband: Leverkusen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G12
+  Distrikt: Köln-Aachen
+  Ortsverband: Porz
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G13
+  Distrikt: Köln-Aachen
+  Ortsverband: Selfkant
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G14
+  Distrikt: Köln-Aachen
+  Ortsverband: Herzogenrath
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G15
+  Distrikt: Köln-Aachen
+  Ortsverband: Siegburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G16
+  Distrikt: Köln-Aachen
+  Ortsverband: Jülich
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G17
+  Distrikt: Köln-Aachen
+  Ortsverband: Rösrath
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G18
+  Distrikt: Köln-Aachen
+  Ortsverband: Rurland
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G19
+  Distrikt: Köln-Aachen
+  Ortsverband: Bergisch Gladbach
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G20
+  Distrikt: Köln-Aachen
+  Ortsverband: Bergheim/Erft
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G21
+  Distrikt: Köln-Aachen
+  Ortsverband: Dormagen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G22
+  Distrikt: Köln-Aachen
+  Ortsverband: Gemünd
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G23
+  Distrikt: Köln-Aachen
+  Ortsverband: Meckenheim
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G24
+  Distrikt: Köln-Aachen
+  Ortsverband: Köln-Deutz
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G25
+  Distrikt: Köln-Aachen
+  Ortsverband: Siebengebirge
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G26
+  Distrikt: Köln-Aachen
+  Ortsverband: Rureifel
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G27
+  Distrikt: Köln-Aachen
+  Ortsverband: Troisdorf
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G29
+  Distrikt: Köln-Aachen
+  Ortsverband: Kerpen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G33
+  Distrikt: Köln-Aachen
+  Ortsverband: Bonn-Hardtberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G35
+  Distrikt: Köln-Aachen
+  Ortsverband: Köln-Nord
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G37
+  Distrikt: Köln-Aachen
+  Ortsverband: Wesseling
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G38
+  Distrikt: Köln-Aachen
+  Ortsverband: Wegberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G40
+  Distrikt: Köln-Aachen
+  Ortsverband: Pulheim
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G41
+  Distrikt: Köln-Aachen
+  Ortsverband: Heimbach
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G43
+  Distrikt: Köln-Aachen
+  Ortsverband: Wahnbachtal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G44
+  Distrikt: Köln-Aachen
+  Ortsverband: Köln-Dellbrück
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G45
+  Distrikt: Köln-Aachen
+  Ortsverband: Aachen Burtscheid
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G46
+  Distrikt: Köln-Aachen
+  Ortsverband: Swisttal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G47
+  Distrikt: Köln-Aachen
+  Ortsverband: Zülpich
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G48
+  Distrikt: Köln-Aachen
+  Ortsverband: Königswinter
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G50
+  Distrikt: Köln-Aachen
+  Ortsverband: Hürth
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G51
+  Distrikt: Köln-Aachen
+  Ortsverband: Aquisgranum
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G53
+  Distrikt: Köln-Aachen
+  Ortsverband: Niederkassel
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G54
+  Distrikt: Köln-Aachen
+  Ortsverband: Eitorf
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G55
+  Distrikt: Köln-Aachen
+  Ortsverband: AGFAA (FA-Ausw.Amt Bonn)
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G56
+  Distrikt: Köln-Aachen
+  Ortsverband: Stolberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: G73
+  Distrikt: Köln-Aachen
+  Ortsverband: Köln-Aachen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H01
+  Distrikt: Niedersachsen
+  Ortsverband: Alfeld
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H02
+  Distrikt: Niedersachsen
+  Ortsverband: Walsrode
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H03
+  Distrikt: Niedersachsen
+  Ortsverband: Braunschweig
+  status: aktiv
+  status_quelle: DARC-/Sekundärabgleich; in AFU-Base-Liste fehlend
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.45
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: H04
+  Distrikt: Niedersachsen
+  Ortsverband: Bückeburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H05
+  Distrikt: Niedersachsen
+  Ortsverband: Celle Stadt & Land
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H06
+  Distrikt: Niedersachsen
+  Ortsverband: Clausthal-Zellerfeld
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H07
+  Distrikt: Niedersachsen
+  Ortsverband: Fassberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H08
+  Distrikt: Niedersachsen
+  Ortsverband: Gifhorn
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H09
+  Distrikt: Niedersachsen
+  Ortsverband: Goslar
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H10
+  Distrikt: Niedersachsen
+  Ortsverband: Göttingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H12
+  Distrikt: Niedersachsen
+  Ortsverband: Hameln
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H13
+  Distrikt: Niedersachsen
+  Ortsverband: Hannover
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.275
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 430.275
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: H14
+  Distrikt: Niedersachsen
+  Ortsverband: Hannoversch Münden
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H15
+  Distrikt: Niedersachsen
+  Ortsverband: Hildesheim
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H16
+  Distrikt: Niedersachsen
+  Ortsverband: Holzminden
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H17
+  Distrikt: Niedersachsen
+  Ortsverband: Nienburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H18
+  Distrikt: Niedersachsen
+  Ortsverband: Northeim
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H19
+  Distrikt: Niedersachsen
+  Ortsverband: Osterode
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H20
+  Distrikt: Niedersachsen
+  Ortsverband: Peine
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H21
+  Distrikt: Niedersachsen
+  Ortsverband: Salzgitter-Bad
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H22
+  Distrikt: Niedersachsen
+  Ortsverband: Seesen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H23
+  Distrikt: Niedersachsen
+  Ortsverband: Uelzen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H24
+  Distrikt: Niedersachsen
+  Ortsverband: Wolfsburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.55
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 439.05
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: H25
+  Distrikt: Niedersachsen
+  Ortsverband: Stadthagen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H27
+  Distrikt: Niedersachsen
+  Ortsverband: Einbeck
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H28
+  Distrikt: Niedersachsen
+  Ortsverband: Lüchow-Dannenberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H29
+  Distrikt: Niedersachsen
+  Ortsverband: Deister
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H30
+  Distrikt: Niedersachsen
+  Ortsverband: Helmstedt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H31
+  Distrikt: Niedersachsen
+  Ortsverband: Langenhagen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H32
+  Distrikt: Niedersachsen
+  Ortsverband: Lehrte
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H33
+  Distrikt: Niedersachsen
+  Ortsverband: Salzgitter-Lebenstedt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H34
+  Distrikt: Niedersachsen
+  Ortsverband: Uslar Solling
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H35
+  Distrikt: Niedersachsen
+  Ortsverband: Steinhuder Meer
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H36
+  Distrikt: Niedersachsen
+  Ortsverband: Wolfenbüttel
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H37
+  Distrikt: Niedersachsen
+  Ortsverband: Wedemark
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H38
+  Distrikt: Niedersachsen
+  Ortsverband: Leinetal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H39
+  Distrikt: Niedersachsen
+  Ortsverband: Marienburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H40
+  Distrikt: Niedersachsen
+  Ortsverband: Barsinghausen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H41
+  Distrikt: Niedersachsen
+  Ortsverband: Eichsfeld/Duderstadt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H42
+  Distrikt: Niedersachsen
+  Ortsverband: Garbsen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H43
+  Distrikt: Niedersachsen
+  Ortsverband: Soltau
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H44
+  Distrikt: Niedersachsen
+  Ortsverband: Bad Pyrmont
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H45
+  Distrikt: Niedersachsen
+  Ortsverband: Hannover-Nordost
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H47
+  Distrikt: Niedersachsen
+  Ortsverband: Laatzen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H48
+  Distrikt: Niedersachsen
+  Ortsverband: Hannover Schwarzer Bär
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H50
+  Distrikt: Niedersachsen
+  Ortsverband: Südheide
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H51
+  Distrikt: Niedersachsen
+  Ortsverband: Dransfeld
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H54
+  Distrikt: Niedersachsen
+  Ortsverband: Nord-Elm
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H57
+  Distrikt: Niedersachsen
+  Ortsverband: Rinteln
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H59
+  Distrikt: Niedersachsen
+  Ortsverband: Braunschweig-Nordwest
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H60
+  Distrikt: Niedersachsen
+  Ortsverband: Harz+Heide
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H61
+  Distrikt: Niedersachsen
+  Ortsverband: Neustadt a.Rübenberge
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H62
+  Distrikt: Niedersachsen
+  Ortsverband: Hameln-West
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H63
+  Distrikt: Niedersachsen
+  Ortsverband: Calenberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H64
+  Distrikt: Niedersachsen
+  Ortsverband: Goslar-Nord
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H65
+  Distrikt: Niedersachsen
+  Ortsverband: Hannover Hohes Ufer
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H66
+  Distrikt: Niedersachsen
+  Ortsverband: Braunschweig-Schuntertal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: H73
+  Distrikt: Niedersachsen
+  Ortsverband: Braunschweig
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I01
+  Distrikt: Nordsee
+  Ortsverband: Ammerland
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I02
+  Distrikt: Nordsee
+  Ortsverband: Harlingerland
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I03
+  Distrikt: Nordsee
+  Ortsverband: Wesermarsch
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I04
+  Distrikt: Nordsee
+  Ortsverband: Bremen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.625
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 438.875
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: I05
+  Distrikt: Nordsee
+  Ortsverband: Bremerhaven
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I06
+  Distrikt: Nordsee
+  Ortsverband: Emden
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I07
+  Distrikt: Nordsee
+  Ortsverband: Leer
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I08
+  Distrikt: Nordsee
+  Ortsverband: Lingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I09
+  Distrikt: Nordsee
+  Ortsverband: Norden
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I10
+  Distrikt: Nordsee
+  Ortsverband: Norderney
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I11
+  Distrikt: Nordsee
+  Ortsverband: Oldenburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.225
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 438.65
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: I12
+  Distrikt: Nordsee
+  Ortsverband: Osnabrück
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I13
+  Distrikt: Nordsee
+  Ortsverband: Varel
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I14
+  Distrikt: Nordsee
+  Ortsverband: Vegesack
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I15
+  Distrikt: Nordsee
+  Ortsverband: Verden
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I16
+  Distrikt: Nordsee
+  Ortsverband: Wilhelmshaven
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I17
+  Distrikt: Nordsee
+  Ortsverband: Grafschaft Hoya
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I18
+  Distrikt: Nordsee
+  Ortsverband: Delmenhorst
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I19
+  Distrikt: Nordsee
+  Ortsverband: Rotenburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I20
+  Distrikt: Nordsee
+  Ortsverband: Vechta
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I21
+  Distrikt: Nordsee
+  Ortsverband: Grafschaft Bentheim
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I23
+  Distrikt: Nordsee
+  Ortsverband: Teufelsmoor
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I25
+  Distrikt: Nordsee
+  Ortsverband: Syke
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I26
+  Distrikt: Nordsee
+  Ortsverband: Meppen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I27
+  Distrikt: Nordsee
+  Ortsverband: Hansa
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I28
+  Distrikt: Nordsee
+  Ortsverband: Grönegau
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I30
+  Distrikt: Nordsee
+  Ortsverband: Aurich
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I31
+  Distrikt: Nordsee
+  Ortsverband: Diepholz
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I32
+  Distrikt: Nordsee
+  Ortsverband: Rastede
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I33
+  Distrikt: Nordsee
+  Ortsverband: Nordhorn
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I34
+  Distrikt: Nordsee
+  Ortsverband: Schinkel
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I35
+  Distrikt: Nordsee
+  Ortsverband: Cloppenburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I36
+  Distrikt: Nordsee
+  Ortsverband: Bremervörde
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I37
+  Distrikt: Nordsee
+  Ortsverband: Dörenberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I38
+  Distrikt: Nordsee
+  Ortsverband: Osning
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I39
+  Distrikt: Nordsee
+  Ortsverband: Achim
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I40
+  Distrikt: Nordsee
+  Ortsverband: Sulingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I42
+  Distrikt: Nordsee
+  Ortsverband: Bersenbrück
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I43
+  Distrikt: Nordsee
+  Ortsverband: Niedergrafschaft
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I44
+  Distrikt: Nordsee
+  Ortsverband: Weyhe
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I45
+  Distrikt: Nordsee
+  Ortsverband: Worpswede
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I47
+  Distrikt: Nordsee
+  Ortsverband: Altkreis Wittlage
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I48
+  Distrikt: Nordsee
+  Ortsverband: Ahlhorn
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I49
+  Distrikt: Nordsee
+  Ortsverband: Schortens Jeverland
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I50
+  Distrikt: Nordsee
+  Ortsverband: Goldenstedt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I51
+  Distrikt: Nordsee
+  Ortsverband: Petersdorf
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I52
+  Distrikt: Nordsee
+  Ortsverband: Bramgau
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I53
+  Distrikt: Nordsee
+  Ortsverband: Huchting
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I54
+  Distrikt: Nordsee
+  Ortsverband: Fehngebiet
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I55
+  Distrikt: Nordsee
+  Ortsverband: Hage
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I56
+  Distrikt: Nordsee
+  Ortsverband: Unterweser
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I57
+  Distrikt: Nordsee
+  Ortsverband: Papenburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I58
+  Distrikt: Nordsee
+  Ortsverband: Wiesmoor
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: I73
+  Distrikt: Nordsee
+  Ortsverband: Auekamp
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K01
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Ahrweiler
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K02
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Diez
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K03
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Idar-Oberstein
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.675
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 438.85
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: K04
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Bad Kreuznach
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K05
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Koblenz
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K06
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Ludwigshafen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K07
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Mainz
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 144.55
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 439.3
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: K08
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Neuwied
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.55
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 144.7625
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: K09
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Pirmasens
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K10
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Trier
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.32
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 439.175
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: K11
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Worms
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K12
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Zweibrücken
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K13
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Neustadt/Weinstraße
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K14
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Landau
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K15
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Bingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K16
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Kaiserslautern
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K17
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Speyer
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K18
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Westerwald
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K19
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Kirn
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K20
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Andernach
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K21
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Alzey
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K22
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Wasgau
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K23
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Germersheim
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K24
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Loreley
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K25
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Konz
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K26
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: RLP online
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K27
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Frankenthal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K28
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Hunsrück
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K29
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Ingelheim
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K30
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Linzer Höhe
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K31
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Südeifel
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K32
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Mittelrhein
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K33
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Nierstein-Oppenheim
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K34
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Vulkaneifel
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K36
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Obere Kyll
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K38
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Schifferstadt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K39
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Westpfalz
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K40
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Kannenbäckerland
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K41
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Sieg-Hellertal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K42
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Limburgerhof
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K43
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Vallendar
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K44
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Dahn
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K45
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Cochem
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K46
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Nieder-Olm
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K47
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Mayen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K48
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Mittelmosel
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K50
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Altenkirchen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K52
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Hochwald
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K53
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Mainz-Lerchenberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K54
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Donnersberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K55
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Untere Nahe
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: K56
+  Distrikt: Rheinland-Pfalz
+  Ortsverband: Bodenheim
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: L01
+  Distrikt: Ruhrgebiet
+  Ortsverband: Meiderich
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: L02
+  Distrikt: Ruhrgebiet
+  Ortsverband: Duisburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.525
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 430.05
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: L03
+  Distrikt: Ruhrgebiet
+  Ortsverband: Gladbeck
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: L04
+  Distrikt: Ruhrgebiet
+  Ortsverband: Emmerich
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: L05
+  Distrikt: Ruhrgebiet
+  Ortsverband: Essen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.65
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 439.075
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: L06
+  Distrikt: Ruhrgebiet
+  Ortsverband: Goch
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: L07
+  Distrikt: Ruhrgebiet
+  Ortsverband: Kamp-Lintfort
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: L08
+  Distrikt: Ruhrgebiet
+  Ortsverband: Holten
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: L10
+  Distrikt: Ruhrgebiet
+  Ortsverband: Essen-Nord
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: L11
+  Distrikt: Ruhrgebiet
+  Ortsverband: Essen-Haarzopf
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: L12
+  Distrikt: Ruhrgebiet
+  Ortsverband: Xanten
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: L13
+  Distrikt: Ruhrgebiet
+  Ortsverband: Bottrop-Eigen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: L14
+  Distrikt: Ruhrgebiet
+  Ortsverband: Moers
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: L15
+  Distrikt: Ruhrgebiet
+  Ortsverband: Mülheim
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: L16
+  Distrikt: Ruhrgebiet
+  Ortsverband: Duisburg-Huckingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: L17
+  Distrikt: Ruhrgebiet
+  Ortsverband: Geldern
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: L18
+  Distrikt: Ruhrgebiet
+  Ortsverband: Oberhausen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: L19
+  Distrikt: Ruhrgebiet
+  Ortsverband: Rees-Rhede
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: L20
+  Distrikt: Ruhrgebiet
+  Ortsverband: Rheinhausen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: L22
+  Distrikt: Ruhrgebiet
+  Ortsverband: Kirchhellen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: L23
+  Distrikt: Ruhrgebiet
+  Ortsverband: Wesel
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: L24
+  Distrikt: Ruhrgebiet
+  Ortsverband: Voerde
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: L26
+  Distrikt: Ruhrgebiet
+  Ortsverband: Bottrop
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: L29
+  Distrikt: Ruhrgebiet
+  Ortsverband: Walsum
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: L30
+  Distrikt: Ruhrgebiet
+  Ortsverband: Dinslaken
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: L31
+  Distrikt: Ruhrgebiet
+  Ortsverband: Kleve
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: L33
+  Distrikt: Ruhrgebiet
+  Ortsverband: Ruhrgebiet
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: M01
+  Distrikt: Schleswig-Holstein
+  Ortsverband: Eckernförde
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: M02
+  Distrikt: Schleswig-Holstein
+  Ortsverband: Eutin
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: M03
+  Distrikt: Schleswig-Holstein
+  Ortsverband: Flensburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.6
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 438.825
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: M04
+  Distrikt: Schleswig-Holstein
+  Ortsverband: Husum
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: M05
+  Distrikt: Schleswig-Holstein
+  Ortsverband: Itzehoe
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: M06
+  Distrikt: Schleswig-Holstein
+  Ortsverband: Kiel
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.425
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: M07
+  Distrikt: Schleswig-Holstein
+  Ortsverband: Lütjenburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: M08
+  Distrikt: Schleswig-Holstein
+  Ortsverband: Meldorf
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: M09
+  Distrikt: Schleswig-Holstein
+  Ortsverband: Neumünster
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: M10
+  Distrikt: Schleswig-Holstein
+  Ortsverband: Grömitz
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: M11
+  Distrikt: Schleswig-Holstein
+  Ortsverband: Preetz
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: M12
+  Distrikt: Schleswig-Holstein
+  Ortsverband: Rendsburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: M13
+  Distrikt: Schleswig-Holstein
+  Ortsverband: Schleswig
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: M14
+  Distrikt: Schleswig-Holstein
+  Ortsverband: Bad Segeberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: M15
+  Distrikt: Schleswig-Holstein
+  Ortsverband: Süderbrarup
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: M16
+  Distrikt: Schleswig-Holstein
+  Ortsverband: Nortorf
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: M17
+  Distrikt: Schleswig-Holstein
+  Ortsverband: Heide
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: M19
+  Distrikt: Schleswig-Holstein
+  Ortsverband: Sylt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: M20
+  Distrikt: Schleswig-Holstein
+  Ortsverband: Heiligenhafen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: M21
+  Distrikt: Schleswig-Holstein
+  Ortsverband: Uetersen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: M22
+  Distrikt: Schleswig-Holstein
+  Ortsverband: Barmstedt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: M23
+  Distrikt: Schleswig-Holstein
+  Ortsverband: Plön
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: M24
+  Distrikt: Schleswig-Holstein
+  Ortsverband: Norderschlei
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: M25
+  Distrikt: Schleswig-Holstein
+  Ortsverband: Kiel-Ost
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: M27
+  Distrikt: Schleswig-Holstein
+  Ortsverband: Elmshorn
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: M30
+  Distrikt: Schleswig-Holstein
+  Ortsverband: Eidertal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: M31
+  Distrikt: Schleswig-Holstein
+  Ortsverband: Kiel-Nord
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: M32
+  Distrikt: Schleswig-Holstein
+  Ortsverband: Oeversee
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: M33
+  Distrikt: Schleswig-Holstein
+  Ortsverband: Westensee
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: M34
+  Distrikt: Schleswig-Holstein
+  Ortsverband: Fehmarn
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: M35
+  Distrikt: Schleswig-Holstein
+  Ortsverband: Brunsbüttel
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N01
+  Distrikt: Westfalen-Nord
+  Ortsverband: Bielefeld
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 144.575
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 430.55
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: N02
+  Distrikt: Westfalen-Nord
+  Ortsverband: Brackwede
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N04
+  Distrikt: Westfalen-Nord
+  Ortsverband: Detmold
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.425
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 430.2
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: N05
+  Distrikt: Westfalen-Nord
+  Ortsverband: Bad Driburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N06
+  Distrikt: Westfalen-Nord
+  Ortsverband: Gelsenkirchen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N08
+  Distrikt: Westfalen-Nord
+  Ortsverband: Herford
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N10
+  Distrikt: Westfalen-Nord
+  Ortsverband: Hiltrup
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N11
+  Distrikt: Westfalen-Nord
+  Ortsverband: Lengerich
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N12
+  Distrikt: Westfalen-Nord
+  Ortsverband: Minden
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N13
+  Distrikt: Westfalen-Nord
+  Ortsverband: Münster
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.7
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: N14
+  Distrikt: Westfalen-Nord
+  Ortsverband: Paderborn
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N15
+  Distrikt: Westfalen-Nord
+  Ortsverband: Büren
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N16
+  Distrikt: Westfalen-Nord
+  Ortsverband: Rheine
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N17
+  Distrikt: Westfalen-Nord
+  Ortsverband: Bocholt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N18
+  Distrikt: Westfalen-Nord
+  Ortsverband: Oer-Erkenschwick/Recklinghausen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N19
+  Distrikt: Westfalen-Nord
+  Ortsverband: Marl
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N20
+  Distrikt: Westfalen-Nord
+  Ortsverband: Herten
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N21
+  Distrikt: Westfalen-Nord
+  Ortsverband: Waltrop-Datteln
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N22
+  Distrikt: Westfalen-Nord
+  Ortsverband: Wiehengebirge
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N23
+  Distrikt: Westfalen-Nord
+  Ortsverband: Borken
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N24
+  Distrikt: Westfalen-Nord
+  Ortsverband: Beverungen-Lauenförde
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N25
+  Distrikt: Westfalen-Nord
+  Ortsverband: Neubeckum
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N26
+  Distrikt: Westfalen-Nord
+  Ortsverband: Lemgo
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N28
+  Distrikt: Westfalen-Nord
+  Ortsverband: Dülmen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N29
+  Distrikt: Westfalen-Nord
+  Ortsverband: Lüdinghausen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N30
+  Distrikt: Westfalen-Nord
+  Ortsverband: Bad Salzuflen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N32
+  Distrikt: Westfalen-Nord
+  Ortsverband: Münsterland
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N33
+  Distrikt: Westfalen-Nord
+  Ortsverband: Greven-Emsdetten
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N34
+  Distrikt: Westfalen-Nord
+  Ortsverband: Ahlen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N35
+  Distrikt: Westfalen-Nord
+  Ortsverband: Monasterium
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N38
+  Distrikt: Westfalen-Nord
+  Ortsverband: Herrlichkeit-Lembeck
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N39
+  Distrikt: Westfalen-Nord
+  Ortsverband: Senden
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N40
+  Distrikt: Westfalen-Nord
+  Ortsverband: Velen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N41
+  Distrikt: Westfalen-Nord
+  Ortsverband: Gronau
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N42
+  Distrikt: Westfalen-Nord
+  Ortsverband: Haltern
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N43
+  Distrikt: Westfalen-Nord
+  Ortsverband: Bünde
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N44
+  Distrikt: Westfalen-Nord
+  Ortsverband: Telgte
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N46
+  Distrikt: Westfalen-Nord
+  Ortsverband: Nienberge
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N47
+  Distrikt: Westfalen-Nord
+  Ortsverband: Gütersloh
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N48
+  Distrikt: Westfalen-Nord
+  Ortsverband: Hiddenhausen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N49
+  Distrikt: Westfalen-Nord
+  Ortsverband: Ibbenbüren
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N50
+  Distrikt: Westfalen-Nord
+  Ortsverband: Buer
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N51
+  Distrikt: Westfalen-Nord
+  Ortsverband: Harsewinkel
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N52
+  Distrikt: Westfalen-Nord
+  Ortsverband: Vlotho
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N53
+  Distrikt: Westfalen-Nord
+  Ortsverband: Stadtlohn
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N59
+  Distrikt: Westfalen-Nord
+  Ortsverband: Widukind
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N60
+  Distrikt: Westfalen-Nord
+  Ortsverband: Salzkotten
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N61
+  Distrikt: Westfalen-Nord
+  Ortsverband: Paderborn-Elsen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: N62
+  Distrikt: Westfalen-Nord
+  Ortsverband: Wüllen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O01
+  Distrikt: Westfalen-Süd
+  Ortsverband: Altena
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O02
+  Distrikt: Westfalen-Süd
+  Ortsverband: Sundern
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O03
+  Distrikt: Westfalen-Süd
+  Ortsverband: Belecke
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O04
+  Distrikt: Westfalen-Süd
+  Ortsverband: Bochum
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O05
+  Distrikt: Westfalen-Süd
+  Ortsverband: Dortmund
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.375
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 438.65
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: O06
+  Distrikt: Westfalen-Süd
+  Ortsverband: Schwerte
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O08
+  Distrikt: Westfalen-Süd
+  Ortsverband: Hagen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O09
+  Distrikt: Westfalen-Süd
+  Ortsverband: Halver
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O10
+  Distrikt: Westfalen-Süd
+  Ortsverband: Hamm
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 144.8
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 439.225
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: O11
+  Distrikt: Westfalen-Süd
+  Ortsverband: Iserlohn
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O12
+  Distrikt: Westfalen-Süd
+  Ortsverband: Kamen-Unna
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O14
+  Distrikt: Westfalen-Süd
+  Ortsverband: Lüdenscheid
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O15
+  Distrikt: Westfalen-Süd
+  Ortsverband: Lünen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O16
+  Distrikt: Westfalen-Süd
+  Ortsverband: Siegerland
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O17
+  Distrikt: Westfalen-Süd
+  Ortsverband: Soest
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O18
+  Distrikt: Westfalen-Süd
+  Ortsverband: Werdohl
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O19
+  Distrikt: Westfalen-Süd
+  Ortsverband: Wetter
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O22
+  Distrikt: Westfalen-Süd
+  Ortsverband: Castrop-Rauxel
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O23
+  Distrikt: Westfalen-Süd
+  Ortsverband: Menden
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O25
+  Distrikt: Westfalen-Süd
+  Ortsverband: Plettenberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O26
+  Distrikt: Westfalen-Süd
+  Ortsverband: Hattingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O27
+  Distrikt: Westfalen-Süd
+  Ortsverband: Ennepetal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O28
+  Distrikt: Westfalen-Süd
+  Ortsverband: Lennestadt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O29
+  Distrikt: Westfalen-Süd
+  Ortsverband: Brilon
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O30
+  Distrikt: Westfalen-Süd
+  Ortsverband: Meschede
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O31
+  Distrikt: Westfalen-Süd
+  Ortsverband: Volmetal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O32
+  Distrikt: Westfalen-Süd
+  Ortsverband: Schwelm
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O33
+  Distrikt: Westfalen-Süd
+  Ortsverband: Wattenscheid
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O34
+  Distrikt: Westfalen-Süd
+  Ortsverband: Geseke
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O35
+  Distrikt: Westfalen-Süd
+  Ortsverband: Ruhr-Universität Bochum
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O36
+  Distrikt: Westfalen-Süd
+  Ortsverband: Hemer
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O37
+  Distrikt: Westfalen-Süd
+  Ortsverband: Erwitte
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O38
+  Distrikt: Westfalen-Süd
+  Ortsverband: Herne
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O39
+  Distrikt: Westfalen-Süd
+  Ortsverband: Eder-Lahn
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O40
+  Distrikt: Westfalen-Süd
+  Ortsverband: Bochum-Ost
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O41
+  Distrikt: Westfalen-Süd
+  Ortsverband: Dortmund-Süd
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O42
+  Distrikt: Westfalen-Süd
+  Ortsverband: Herscheid
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O43
+  Distrikt: Westfalen-Süd
+  Ortsverband: Biggesee
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O44
+  Distrikt: Westfalen-Süd
+  Ortsverband: Winterberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O45
+  Distrikt: Westfalen-Süd
+  Ortsverband: Dortmunder Schulen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O46
+  Distrikt: Westfalen-Süd
+  Ortsverband: Werne
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O47
+  Distrikt: Westfalen-Süd
+  Ortsverband: Bergkamen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O48
+  Distrikt: Westfalen-Süd
+  Ortsverband: Herbede
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O49
+  Distrikt: Westfalen-Süd
+  Ortsverband: Werl
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O51
+  Distrikt: Westfalen-Süd
+  Ortsverband: Hagen-Süd
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O52
+  Distrikt: Westfalen-Süd
+  Ortsverband: Dortmund-West
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O53
+  Distrikt: Westfalen-Süd
+  Ortsverband: Marsberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O54
+  Distrikt: Westfalen-Süd
+  Ortsverband: Dortmunder Hochschulen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: O55
+  Distrikt: Westfalen-Süd
+  Ortsverband: Uni Siegen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P01
+  Distrikt: Württemberg
+  Ortsverband: Backnang
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 144.625
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 23cm
+    frequenz_mhz: 1296.625
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: P02
+  Distrikt: Württemberg
+  Ortsverband: Esslingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.25
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 438.775
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: P03
+  Distrikt: Württemberg
+  Ortsverband: Friedrichshafen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P04
+  Distrikt: Württemberg
+  Ortsverband: Heidenheim
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P05
+  Distrikt: Württemberg
+  Ortsverband: Heilbronn
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P06
+  Distrikt: Württemberg
+  Ortsverband: Ludwigsburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P07
+  Distrikt: Württemberg
+  Ortsverband: Reutlingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P08
+  Distrikt: Württemberg
+  Ortsverband: Nürtingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P09
+  Distrikt: Württemberg
+  Ortsverband: Ravensburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P10
+  Distrikt: Württemberg
+  Ortsverband: Rottweil
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P11
+  Distrikt: Württemberg
+  Ortsverband: Stuttgart
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.75
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 438.7
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 23cm
+    frequenz_mhz: 1258.15
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: P12
+  Distrikt: Württemberg
+  Ortsverband: Tübingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P13
+  Distrikt: Württemberg
+  Ortsverband: Tuttlingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P14
+  Distrikt: Württemberg
+  Ortsverband: Ulm
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P15
+  Distrikt: Württemberg
+  Ortsverband: Mühlacker-Vaihingen/Enz
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P16
+  Distrikt: Württemberg
+  Ortsverband: Wangen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P18
+  Distrikt: Württemberg
+  Ortsverband: Herrenberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P19
+  Distrikt: Württemberg
+  Ortsverband: Freudenstadt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P20
+  Distrikt: Württemberg
+  Ortsverband: Schwäbisch Hall
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P21
+  Distrikt: Württemberg
+  Ortsverband: Biberach
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P22
+  Distrikt: Württemberg
+  Ortsverband: Aalen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P23
+  Distrikt: Württemberg
+  Ortsverband: Schwäbisch Gmünd
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P24
+  Distrikt: Württemberg
+  Ortsverband: Leonberg/Rutesheim
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P25
+  Distrikt: Württemberg
+  Ortsverband: Crailsheim
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P26
+  Distrikt: Württemberg
+  Ortsverband: Böblingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P27
+  Distrikt: Württemberg
+  Ortsverband: Schramberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P28
+  Distrikt: Württemberg
+  Ortsverband: Bopfingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P29
+  Distrikt: Württemberg
+  Ortsverband: Sigmaringen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P30
+  Distrikt: Württemberg
+  Ortsverband: Balingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P31
+  Distrikt: Württemberg
+  Ortsverband: Ermstal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P32
+  Distrikt: Württemberg
+  Ortsverband: Nordschwarzwald
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P33
+  Distrikt: Württemberg
+  Ortsverband: Hohenlohe
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P34
+  Distrikt: Württemberg
+  Ortsverband: Albstadt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P35
+  Distrikt: Württemberg
+  Ortsverband: Kirchheim
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P36
+  Distrikt: Württemberg
+  Ortsverband: Sulz am Neckar
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P37
+  Distrikt: Württemberg
+  Ortsverband: Waiblingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P38
+  Distrikt: Württemberg
+  Ortsverband: Geislingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P39
+  Distrikt: Württemberg
+  Ortsverband: Ulm-West
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P40
+  Distrikt: Württemberg
+  Ortsverband: Unterland
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P42
+  Distrikt: Württemberg
+  Ortsverband: Sindelfingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P43
+  Distrikt: Württemberg
+  Ortsverband: Donau-Bussen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P45
+  Distrikt: Württemberg
+  Ortsverband: Primtal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P46
+  Distrikt: Württemberg
+  Ortsverband: Schussental
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P47
+  Distrikt: Württemberg
+  Ortsverband: Wendlingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P48
+  Distrikt: Württemberg
+  Ortsverband: Filderstadt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P49
+  Distrikt: Württemberg
+  Ortsverband: Laupheim
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P50
+  Distrikt: Württemberg
+  Ortsverband: Möckmühl
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P51
+  Distrikt: Württemberg
+  Ortsverband: Stromberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P52
+  Distrikt: Württemberg
+  Ortsverband: Hohenzollern
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P53
+  Distrikt: Württemberg
+  Ortsverband: Laichingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P54
+  Distrikt: Württemberg
+  Ortsverband: Leinfelden-Echterdingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P55
+  Distrikt: Württemberg
+  Ortsverband: Schwieberdingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.3625
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 430.35
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: P56
+  Distrikt: Württemberg
+  Ortsverband: Taubertal-Mitte
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P57
+  Distrikt: Württemberg
+  Ortsverband: Ertingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P61
+  Distrikt: Württemberg
+  Ortsverband: Hohenasperg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: P62
+  Distrikt: Württemberg
+  Ortsverband: Virtuelles Württemberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Q01
+  Distrikt: Saar
+  Ortsverband: Saarbrücken
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.45
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 23cm
+    frequenz_mhz: 1298.4
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: Q02
+  Distrikt: Saar
+  Ortsverband: St.Ingbert
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Q03
+  Distrikt: Saar
+  Ortsverband: Neunkirchen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Q04
+  Distrikt: Saar
+  Ortsverband: Merzig
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Q05
+  Distrikt: Saar
+  Ortsverband: Völklingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Q06
+  Distrikt: Saar
+  Ortsverband: Schmelz
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Q07
+  Distrikt: Saar
+  Ortsverband: Homburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Q08
+  Distrikt: Saar
+  Ortsverband: Sulzbach-Fischbachtal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Q09
+  Distrikt: Saar
+  Ortsverband: Saarlouis
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Q10
+  Distrikt: Saar
+  Ortsverband: St.Wendel
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Q11
+  Distrikt: Saar
+  Ortsverband: Südsaar
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Q12
+  Distrikt: Saar
+  Ortsverband: Beckingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Q13
+  Distrikt: Saar
+  Ortsverband: Illingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Q15
+  Distrikt: Saar
+  Ortsverband: Lebach
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Q16
+  Distrikt: Saar
+  Ortsverband: Überherrn
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Q17
+  Distrikt: Saar
+  Ortsverband: Blieskastel
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Q18
+  Distrikt: Saar
+  Ortsverband: Wiesbach
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Q19
+  Distrikt: Saar
+  Ortsverband: Bergweiler
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Q21
+  Distrikt: Saar
+  Ortsverband: Schwarzwälder Hochwald
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: R01
+  Distrikt: Nordrhein
+  Ortsverband: Düsseldorf
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.475
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 439.475
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: R02
+  Distrikt: Nordrhein
+  Ortsverband: Grenzland
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: R03
+  Distrikt: Nordrhein
+  Ortsverband: Heiligenhaus
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: R04
+  Distrikt: Nordrhein
+  Ortsverband: Hilden
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: R05
+  Distrikt: Nordrhein
+  Ortsverband: Kempen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: R06
+  Distrikt: Nordrhein
+  Ortsverband: Krefeld
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.2
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 439.575
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: R07
+  Distrikt: Nordrhein
+  Ortsverband: Langenberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: R09
+  Distrikt: Nordrhein
+  Ortsverband: Neandertal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: R10
+  Distrikt: Nordrhein
+  Ortsverband: Mönchengladbach
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: R11
+  Distrikt: Nordrhein
+  Ortsverband: Neuss
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: R12
+  Distrikt: Nordrhein
+  Ortsverband: Ratingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: R13
+  Distrikt: Nordrhein
+  Ortsverband: Remscheid
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: R14
+  Distrikt: Nordrhein
+  Ortsverband: Solingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: R15
+  Distrikt: Nordrhein
+  Ortsverband: Velbert
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: R16
+  Distrikt: Nordrhein
+  Ortsverband: Wuppertal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: R17
+  Distrikt: Nordrhein
+  Ortsverband: Willich
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: R19
+  Distrikt: Nordrhein
+  Ortsverband: Wermelskirchen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: R20
+  Distrikt: Nordrhein
+  Ortsverband: Meerbusch
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: R21
+  Distrikt: Nordrhein
+  Ortsverband: Korschenbroich
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: R22
+  Distrikt: Nordrhein
+  Ortsverband: Düsseldorf-Lohhausen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: R24
+  Distrikt: Nordrhein
+  Ortsverband: Haan
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: R25
+  Distrikt: Nordrhein
+  Ortsverband: Leichlingen-Lagenfeld
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: R26
+  Distrikt: Nordrhein
+  Ortsverband: Düsseldorf-Wersten
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: R27
+  Distrikt: Nordrhein
+  Ortsverband: Nettetal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: R29
+  Distrikt: Nordrhein
+  Ortsverband: Wülfrath
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: R31
+  Distrikt: Nordrhein
+  Ortsverband: Kaarst
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: R32
+  Distrikt: Nordrhein
+  Ortsverband: Vollrather Höhe
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: R33
+  Distrikt: Nordrhein
+  Ortsverband: Schiefbahn
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: R34
+  Distrikt: Nordrhein
+  Ortsverband: Schwalmtal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: R55
+  Distrikt: Nordrhein
+  Ortsverband: Nordrhein - Viel Glück
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: R57
+  Distrikt: Nordrhein
+  Ortsverband: Nordrhein - Heinrich Hertz
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S01
+  Distrikt: Sachsen
+  Ortsverband: Saxonia Dresden
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 144.5375
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: S02
+  Distrikt: Sachsen
+  Ortsverband: Riesa
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S03
+  Distrikt: Sachsen
+  Ortsverband: Liebstadt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S04
+  Distrikt: Sachsen
+  Ortsverband: Löbau
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S05
+  Distrikt: Sachsen
+  Ortsverband: Dresden-Nord
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S06
+  Distrikt: Sachsen
+  Ortsverband: Dresden-Land
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 144.725
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 438.875
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: S07
+  Distrikt: Sachsen
+  Ortsverband: TU Dresden
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S08
+  Distrikt: Sachsen
+  Ortsverband: Görlitz
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S09
+  Distrikt: Sachsen
+  Ortsverband: Pentacon Dresden
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S10
+  Distrikt: Sachsen
+  Ortsverband: Sächsische Schweiz
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S12
+  Distrikt: Sachsen
+  Ortsverband: Sohland
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S13
+  Distrikt: Sachsen
+  Ortsverband: Me Dresden
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S14
+  Distrikt: Sachsen
+  Ortsverband: Glashütte
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S15
+  Distrikt: Sachsen
+  Ortsverband: Neustadt/Sa.
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S16
+  Distrikt: Sachsen
+  Ortsverband: Bautzen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S18
+  Distrikt: Sachsen
+  Ortsverband: Großenhain
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S19
+  Distrikt: Sachsen
+  Ortsverband: Klingenberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S20
+  Distrikt: Sachsen
+  Ortsverband: Dresden-Reick
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S21
+  Distrikt: Sachsen
+  Ortsverband: Westlausitz
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S22
+  Distrikt: Sachsen
+  Ortsverband: Kamenz
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S24
+  Distrikt: Sachsen
+  Ortsverband: Zittau
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S25
+  Distrikt: Sachsen
+  Ortsverband: Bautzen-Land
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S26
+  Distrikt: Sachsen
+  Ortsverband: Stolpen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S27
+  Distrikt: Sachsen
+  Ortsverband: Freital
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S28
+  Distrikt: Sachsen
+  Ortsverband: Weißwasser
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S29
+  Distrikt: Sachsen
+  Ortsverband: Hoyerswerda
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S31
+  Distrikt: Sachsen
+  Ortsverband: Leipzig-Marienplatz
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 144.725
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 145.775
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: S32
+  Distrikt: Sachsen
+  Ortsverband: Bad Lausick
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S33
+  Distrikt: Sachsen
+  Ortsverband: Zschopautal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S34
+  Distrikt: Sachsen
+  Ortsverband: Borsdorf
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S35
+  Distrikt: Sachsen
+  Ortsverband: Kohrener-Land
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S36
+  Distrikt: Sachsen
+  Ortsverband: Eilenburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S37
+  Distrikt: Sachsen
+  Ortsverband: Leipzig
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S38
+  Distrikt: Sachsen
+  Ortsverband: Pegau
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S41
+  Distrikt: Sachsen
+  Ortsverband: Schkeuditz
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S42
+  Distrikt: Sachsen
+  Ortsverband: Borna
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S44
+  Distrikt: Sachsen
+  Ortsverband: Mittweida
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S45
+  Distrikt: Sachsen
+  Ortsverband: Aue-Schwarzenberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S46
+  Distrikt: Sachsen
+  Ortsverband: Werdau
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S47
+  Distrikt: Sachsen
+  Ortsverband: Chemnitz 2
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S48
+  Distrikt: Sachsen
+  Ortsverband: Annaberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S49
+  Distrikt: Sachsen
+  Ortsverband: Olbernhau
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S50
+  Distrikt: Sachsen
+  Ortsverband: Burgstädt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S51
+  Distrikt: Sachsen
+  Ortsverband: Oelsnitz
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S52
+  Distrikt: Sachsen
+  Ortsverband: Callenberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S53
+  Distrikt: Sachsen
+  Ortsverband: Plauen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S54
+  Distrikt: Sachsen
+  Ortsverband: Chemnitz-Süd
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S55
+  Distrikt: Sachsen
+  Ortsverband: Freiberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S56
+  Distrikt: Sachsen
+  Ortsverband: Auerbach
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S57
+  Distrikt: Sachsen
+  Ortsverband: Glauchau-Meerane
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S58
+  Distrikt: Sachsen
+  Ortsverband: Hohenstein
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S59
+  Distrikt: Sachsen
+  Ortsverband: Limbach-Oberfrohna
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S60
+  Distrikt: Sachsen
+  Ortsverband: Zwickau
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S62
+  Distrikt: Sachsen
+  Ortsverband: Klingenthal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S63
+  Distrikt: Sachsen
+  Ortsverband: Stollberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S64
+  Distrikt: Sachsen
+  Ortsverband: Wolkenstein
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S65
+  Distrikt: Sachsen
+  Ortsverband: Schönau
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: S69
+  Distrikt: Sachsen
+  Ortsverband: Torgau
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: T01
+  Distrikt: Schwaben
+  Ortsverband: Augsburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.2625
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 438.675
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: T02
+  Distrikt: Schwaben
+  Ortsverband: Günzburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: T03
+  Distrikt: Schwaben
+  Ortsverband: Kaufbeuren
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: T04
+  Distrikt: Schwaben
+  Ortsverband: Kempten
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: T05
+  Distrikt: Schwaben
+  Ortsverband: Krumbach
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: T06
+  Distrikt: Schwaben
+  Ortsverband: Lechfeld
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: T07
+  Distrikt: Schwaben
+  Ortsverband: Memmingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: T08
+  Distrikt: Schwaben
+  Ortsverband: Neuburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: T09
+  Distrikt: Schwaben
+  Ortsverband: Nördlingen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: T10
+  Distrikt: Schwaben
+  Ortsverband: Ottobeuren/Unterallgäu
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: T11
+  Distrikt: Schwaben
+  Ortsverband: Pfronten-Füssen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: T12
+  Distrikt: Schwaben
+  Ortsverband: Sonthofen-Oberallgäu
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: T13
+  Distrikt: Schwaben
+  Ortsverband: Lindau-Westallgäu
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: T14
+  Distrikt: Schwaben
+  Ortsverband: Marktoberdorf
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: T15
+  Distrikt: Schwaben
+  Ortsverband: Illertissen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: T16
+  Distrikt: Schwaben
+  Ortsverband: Illertal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: T17
+  Distrikt: Schwaben
+  Ortsverband: Gersthofen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: T18
+  Distrikt: Schwaben
+  Ortsverband: Donauried
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: T19
+  Distrikt: Schwaben
+  Ortsverband: Friedberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: T20
+  Distrikt: Schwaben
+  Ortsverband: Schmuttertal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: T21
+  Distrikt: Schwaben
+  Ortsverband: Donauwörth
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: U01
+  Distrikt: Bayern-Ost
+  Ortsverband: Amberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: U02
+  Distrikt: Bayern-Ost
+  Ortsverband: Bayerwald
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: U03
+  Distrikt: Bayern-Ost
+  Ortsverband: Cham
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: U04
+  Distrikt: Bayern-Ost
+  Ortsverband: Deggendorf
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: U05
+  Distrikt: Bayern-Ost
+  Ortsverband: Greding
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: U06
+  Distrikt: Bayern-Ost
+  Ortsverband: Bad Griesbach im Rottal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: U07
+  Distrikt: Bayern-Ost
+  Ortsverband: Dingolfing/Landau
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: U08
+  Distrikt: Bayern-Ost
+  Ortsverband: Landshut
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: U09
+  Distrikt: Bayern-Ost
+  Ortsverband: Naabtal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: U10
+  Distrikt: Bayern-Ost
+  Ortsverband: Neumarkt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: U11
+  Distrikt: Bayern-Ost
+  Ortsverband: Passau
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: U12
+  Distrikt: Bayern-Ost
+  Ortsverband: Rottal-Inn
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: U13
+  Distrikt: Bayern-Ost
+  Ortsverband: Regensburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.75
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 438.9
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 23cm
+    frequenz_mhz: 1298.275
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: U14
+  Distrikt: Bayern-Ost
+  Ortsverband: Straubing
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: U15
+  Distrikt: Bayern-Ost
+  Ortsverband: Sulzbach-Rosenberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: U16
+  Distrikt: Bayern-Ost
+  Ortsverband: Freyung
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: U17
+  Distrikt: Bayern-Ost
+  Ortsverband: Weiden
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: U18
+  Distrikt: Bayern-Ost
+  Ortsverband: Schwandorf
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: U19
+  Distrikt: Bayern-Ost
+  Ortsverband: Wegscheid
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: U20
+  Distrikt: Bayern-Ost
+  Ortsverband: Oberpfälzer Wald
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: U21
+  Distrikt: Bayern-Ost
+  Ortsverband: Parsberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: U22
+  Distrikt: Bayern-Ost
+  Ortsverband: Altdorf
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: U23
+  Distrikt: Bayern-Ost
+  Ortsverband: Stiftland
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: U24
+  Distrikt: Bayern-Ost
+  Ortsverband: Neustadt/Donau
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: U25
+  Distrikt: Bayern-Ost
+  Ortsverband: Vilsbiburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: U26
+  Distrikt: Bayern-Ost
+  Ortsverband: Kötzting
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: U27
+  Distrikt: Bayern-Ost
+  Ortsverband: Städte-Dreieck
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: U29
+  Distrikt: Bayern-Ost
+  Ortsverband: Regenstauf
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: U30
+  Distrikt: Bayern-Ost
+  Ortsverband: Pocking
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: U73
+  Distrikt: Bayern-Ost
+  Ortsverband: Bayern Ost
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: V01
+  Distrikt: Mecklenburg-Vorpommern
+  Ortsverband: Rostock-Süd
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.525
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 438.8
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: V02
+  Distrikt: Mecklenburg-Vorpommern
+  Ortsverband: Rostock-Mitte
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: V03
+  Distrikt: Mecklenburg-Vorpommern
+  Ortsverband: Stralsund
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: V04
+  Distrikt: Mecklenburg-Vorpommern
+  Ortsverband: Ribnitz-Damgarten
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: V05
+  Distrikt: Mecklenburg-Vorpommern
+  Ortsverband: Rostock-Nord
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: V06
+  Distrikt: Mecklenburg-Vorpommern
+  Ortsverband: Bad Doberan
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: V07
+  Distrikt: Mecklenburg-Vorpommern
+  Ortsverband: Warnemünde
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: V08
+  Distrikt: Mecklenburg-Vorpommern
+  Ortsverband: Rügen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: V10
+  Distrikt: Mecklenburg-Vorpommern
+  Ortsverband: Grevesmühlen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: V11
+  Distrikt: Mecklenburg-Vorpommern
+  Ortsverband: Greifswald
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: V12
+  Distrikt: Mecklenburg-Vorpommern
+  Ortsverband: Barth-Marlow
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: V13
+  Distrikt: Mecklenburg-Vorpommern
+  Ortsverband: Hochschule Wismar
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: V14
+  Distrikt: Mecklenburg-Vorpommern
+  Ortsverband: Schwerin
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: V15
+  Distrikt: Mecklenburg-Vorpommern
+  Ortsverband: Güstrow
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: V16
+  Distrikt: Mecklenburg-Vorpommern
+  Ortsverband: Grabow
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: V18
+  Distrikt: Mecklenburg-Vorpommern
+  Ortsverband: Plau am See
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: V19
+  Distrikt: Mecklenburg-Vorpommern
+  Ortsverband: Hagenow
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: V20
+  Distrikt: Mecklenburg-Vorpommern
+  Ortsverband: Bützow
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: V22
+  Distrikt: Mecklenburg-Vorpommern
+  Ortsverband: Neubrandenburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: V23
+  Distrikt: Mecklenburg-Vorpommern
+  Ortsverband: Naturpark Mecklenburgische Schweiz
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: V25
+  Distrikt: Mecklenburg-Vorpommern
+  Ortsverband: Ueckermünde
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: V26
+  Distrikt: Mecklenburg-Vorpommern
+  Ortsverband: Neustrelitz
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: V27
+  Distrikt: Mecklenburg-Vorpommern
+  Ortsverband: Pasewalk
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: V28
+  Distrikt: Mecklenburg-Vorpommern
+  Ortsverband: Ludwigslust
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: V29
+  Distrikt: Mecklenburg-Vorpommern
+  Ortsverband: Parchim
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: V30
+  Distrikt: Mecklenburg-Vorpommern
+  Ortsverband: Wolgast
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: W01
+  Distrikt: Sachsen-Anhalt
+  Ortsverband: Burg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: W02
+  Distrikt: Sachsen-Anhalt
+  Ortsverband: Halberstadt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: W03
+  Distrikt: Sachsen-Anhalt
+  Ortsverband: Gardelegen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: W04
+  Distrikt: Sachsen-Anhalt
+  Ortsverband: Tangermünde
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: W05
+  Distrikt: Sachsen-Anhalt
+  Ortsverband: Magdeburg-Nord
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: W06
+  Distrikt: Sachsen-Anhalt
+  Ortsverband: Stendal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: W08
+  Distrikt: Sachsen-Anhalt
+  Ortsverband: Staßfurt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: W09
+  Distrikt: Sachsen-Anhalt
+  Ortsverband: Wernigerode
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: W10
+  Distrikt: Sachsen-Anhalt
+  Ortsverband: Magdeburg-Süd
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: W12
+  Distrikt: Sachsen-Anhalt
+  Ortsverband: Oschersleben
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: W13
+  Distrikt: Sachsen-Anhalt
+  Ortsverband: Salzwedel
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: W14
+  Distrikt: Sachsen-Anhalt
+  Ortsverband: Salzland Staßfurt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: W15
+  Distrikt: Sachsen-Anhalt
+  Ortsverband: Haldensleben
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: W17
+  Distrikt: Sachsen-Anhalt
+  Ortsverband: Zeitz
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: W18
+  Distrikt: Sachsen-Anhalt
+  Ortsverband: Dessau
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: W19
+  Distrikt: Sachsen-Anhalt
+  Ortsverband: Halle
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.475
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: W20
+  Distrikt: Sachsen-Anhalt
+  Ortsverband: Quedlinburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: W21
+  Distrikt: Sachsen-Anhalt
+  Ortsverband: Merseburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: W22
+  Distrikt: Sachsen-Anhalt
+  Ortsverband: ZAB Dessau
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: W23
+  Distrikt: Sachsen-Anhalt
+  Ortsverband: Bernburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: W24
+  Distrikt: Sachsen-Anhalt
+  Ortsverband: Halle-Neustadt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: W26
+  Distrikt: Sachsen-Anhalt
+  Ortsverband: Mansfeld
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: W27
+  Distrikt: Sachsen-Anhalt
+  Ortsverband: Bitterfeld
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: W28
+  Distrikt: Sachsen-Anhalt
+  Ortsverband: Wolfen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: W29
+  Distrikt: Sachsen-Anhalt
+  Ortsverband: Wittenberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: W30
+  Distrikt: Sachsen-Anhalt
+  Ortsverband: Gräfenhainichen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: W31
+  Distrikt: Sachsen-Anhalt
+  Ortsverband: Naumburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: W33
+  Distrikt: Sachsen-Anhalt
+  Ortsverband: Ballenstedt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: W34
+  Distrikt: Sachsen-Anhalt
+  Ortsverband: Weißenfels
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: W35
+  Distrikt: Sachsen-Anhalt
+  Ortsverband: MLU Halle
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: W36
+  Distrikt: Sachsen-Anhalt
+  Ortsverband: Schönebeck
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: W37
+  Distrikt: Sachsen-Anhalt
+  Ortsverband: Wolmirstedt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: W38
+  Distrikt: Sachsen-Anhalt
+  Ortsverband: Saalkreis-Ost
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X01
+  Distrikt: Thüringen
+  Ortsverband: Kyffhäuser
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X02
+  Distrikt: Thüringen
+  Ortsverband: Mühlhausen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X03
+  Distrikt: Thüringen
+  Ortsverband: Weimar
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X04
+  Distrikt: Thüringen
+  Ortsverband: Erfurt 1
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 144.8
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 433.8
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: X05
+  Distrikt: Thüringen
+  Ortsverband: Sondershausen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X06
+  Distrikt: Thüringen
+  Ortsverband: Sömmerda
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X07
+  Distrikt: Thüringen
+  Ortsverband: Nordhausen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X08
+  Distrikt: Thüringen
+  Ortsverband: Gebra
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X09
+  Distrikt: Thüringen
+  Ortsverband: Erfurt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X10
+  Distrikt: Thüringen
+  Ortsverband: Arnstadt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X11
+  Distrikt: Thüringen
+  Ortsverband: Eisenach
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X12
+  Distrikt: Thüringen
+  Ortsverband: Heiligenstadt/Eichsfeld
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X13
+  Distrikt: Thüringen
+  Ortsverband: Südharz
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X14
+  Distrikt: Thüringen
+  Ortsverband: Obereichsfeld/Worbis
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X15
+  Distrikt: Thüringen
+  Ortsverband: Apolda
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X16
+  Distrikt: Thüringen
+  Ortsverband: Drei Gleichen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X17
+  Distrikt: Thüringen
+  Ortsverband: Gotha
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X19
+  Distrikt: Thüringen
+  Ortsverband: Mittleres Ilmtal
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X20
+  Distrikt: Thüringen
+  Ortsverband: Gera
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X21
+  Distrikt: Thüringen
+  Ortsverband: Pößneck
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X22
+  Distrikt: Thüringen
+  Ortsverband: Jena
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X23
+  Distrikt: Thüringen
+  Ortsverband: Lobenstein-Schleiz
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X24
+  Distrikt: Thüringen
+  Ortsverband: Rudolstadt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X25
+  Distrikt: Thüringen
+  Ortsverband: Hermsdorf
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X26
+  Distrikt: Thüringen
+  Ortsverband: Saalfeld
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X27
+  Distrikt: Thüringen
+  Ortsverband: Zeulenroda
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X28
+  Distrikt: Thüringen
+  Ortsverband: Greiz
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X29
+  Distrikt: Thüringen
+  Ortsverband: Sonneberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X30
+  Distrikt: Thüringen
+  Ortsverband: Ilmenau
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X31
+  Distrikt: Thüringen
+  Ortsverband: Suhl/Zella-Mehlis
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X32
+  Distrikt: Thüringen
+  Ortsverband: Schmalkalden
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X33
+  Distrikt: Thüringen
+  Ortsverband: Hildburghausen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X34
+  Distrikt: Thüringen
+  Ortsverband: TU Ilmenau
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X36
+  Distrikt: Thüringen
+  Ortsverband: Bad Salzungen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X37
+  Distrikt: Thüringen
+  Ortsverband: Meiningen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X38
+  Distrikt: Thüringen
+  Ortsverband: Radioclub Oberweissbach
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X40
+  Distrikt: Thüringen
+  Ortsverband: Altenburger Land
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X41
+  Distrikt: Thüringen
+  Ortsverband: Schmölln
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X42
+  Distrikt: Thüringen
+  Ortsverband: Kahla
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X43
+  Distrikt: Thüringen
+  Ortsverband: Rennsteig
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X45
+  Distrikt: Thüringen
+  Ortsverband: Osterland
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: X46
+  Distrikt: Thüringen
+  Ortsverband: Saale-Holzland
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Y01
+  Distrikt: Brandenburg
+  Ortsverband: Uckermark
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Y02
+  Distrikt: Brandenburg
+  Ortsverband: Oranienburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Y03
+  Distrikt: Brandenburg
+  Ortsverband: Wittstock-Pritzwalk
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Y04
+  Distrikt: Brandenburg
+  Ortsverband: Premnitz
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Y05
+  Distrikt: Brandenburg
+  Ortsverband: Ludwigsfelde
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Y06
+  Distrikt: Brandenburg
+  Ortsverband: Brandenburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Y07
+  Distrikt: Brandenburg
+  Ortsverband: Königs Wusterhausen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Y08
+  Distrikt: Brandenburg
+  Ortsverband: Nauen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Y09
+  Distrikt: Brandenburg
+  Ortsverband: Potsdam
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen:
+  - band: 2m
+    frequenz_mhz: 145.675
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+  - band: 70cm
+    frequenz_mhz: 144.7
+    typ: trefffrequenz
+    verwendung: OV-Ansprech-/Trefffrequenz
+    quelle:
+      typ: Ausgangsliste des Nutzers
+      angabe: DARC e.V.
+      stand: 2026-08
+      verifiziert: false
+- DOK: Y10
+  Distrikt: Brandenburg
+  Ortsverband: Neuruppin
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Y11
+  Distrikt: Brandenburg
+  Ortsverband: Teltow
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Y13
+  Distrikt: Brandenburg
+  Ortsverband: Eisenhüttenstadt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Y14
+  Distrikt: Brandenburg
+  Ortsverband: Bernau
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Y15
+  Distrikt: Brandenburg
+  Ortsverband: Spreeaue
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Y16
+  Distrikt: Brandenburg
+  Ortsverband: Angermünde
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Y17
+  Distrikt: Brandenburg
+  Ortsverband: Neuenhagen
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Y19
+  Distrikt: Brandenburg
+  Ortsverband: Schwedt
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Y21
+  Distrikt: Brandenburg
+  Ortsverband: Strausberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Y22
+  Distrikt: Brandenburg
+  Ortsverband: Frankfurt/Oder
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Y24
+  Distrikt: Brandenburg
+  Ortsverband: Cottbus
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Y25
+  Distrikt: Brandenburg
+  Ortsverband: Senftenberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Y26
+  Distrikt: Brandenburg
+  Ortsverband: Guben
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Y27
+  Distrikt: Brandenburg
+  Ortsverband: Forst/Lausitz
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Y28
+  Distrikt: Brandenburg
+  Ortsverband: Spreewald
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Y30
+  Distrikt: Brandenburg
+  Ortsverband: Spremberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Y33
+  Distrikt: Brandenburg
+  Ortsverband: Neißestadt Forst
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Y34
+  Distrikt: Brandenburg
+  Ortsverband: Dabendorf
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Y35
+  Distrikt: Brandenburg
+  Ortsverband: Luckenwalde
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Y36
+  Distrikt: Brandenburg
+  Ortsverband: Eberswalde-Finow
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Y37
+  Distrikt: Brandenburg
+  Ortsverband: Jessen-Herzberg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Y38
+  Distrikt: Brandenburg
+  Ortsverband: Finsterwalde
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Y42
+  Distrikt: Brandenburg
+  Ortsverband: Barnim
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Y43
+  Distrikt: Brandenburg
+  Ortsverband: Elbe-Elster
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
+- DOK: Y73
+  Distrikt: Brandenburg
+  Ortsverband: Mark Brandenburg
+  status: aktiv
+  status_quelle: AFU-Base DOK-Liste (Abruf 2026-08-26)
+  frequenzen: []
