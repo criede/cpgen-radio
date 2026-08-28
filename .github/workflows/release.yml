@@ -79,13 +79,13 @@ jobs:
           CPGEN_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '0.0.0' }}
         run: python build_portable.py --zip
       - name: Rename portable archive
-        run: Rename-Item dist\cpgen.zip dist\cpgen-windows-portable.zip
+        run: Rename-Item dist\cpgen.zip cpgen-windows-portable.zip
       - name: Build installer
         env:
           CPGEN_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '0.0.0' }}
         run: |
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging\windows\installer.iss
-          Rename-Item dist\cpgen-setup.exe dist\cpgen-windows-setup.exe
+          Rename-Item dist\cpgen-setup.exe cpgen-windows-setup.exe
       - name: Upload to release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v3
