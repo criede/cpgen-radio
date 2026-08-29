@@ -2641,3 +2641,45 @@ channel's own regular display name (not a synthetic roaming-channel name), and
 correctly resolves a `{"manufacturer": "Hytera", "model": "PD755"}` entry into a working
 `HyteraConfig`; the pre-existing AnyTone bonus-subdirectory `cpsprogrammer.build_files()` path
 was re-verified unaffected by the `scan_zones()` fix.
+
+116. **`cpsprogrammer.py`'s ZoneList.csv/ScanList.csv/RoamList.csv/RXGroups.csv column
+counts are now fixed to the real target device's own declared per-list capacity, not
+dynamically sized to the widest list this particular codeplug's own data happened to
+build - superseding entry #114's own claim that a dynamic width was correct.** A real
+CPSProgrammer import against the dynamic-width output from entries #114/#115 failed outright:
+"Fatal Error: The selected CSV seems to be incompatible. Key or column [tg33] is missing."
+(RXGroups.csv) and a scanlist import that finished with "Scanlists written: 0". Re-examining
+the real sample files that entry #114 was built from: their own header-width VARIATION
+(`Ch1..Ch16` in one file, `Ch1..Ch32` in another) is per TARGET DEVICE, not per actual
+content - within any one real sample file, every row is the same, full width regardless of
+how few members it actually uses (trailing unused columns stay empty, `";;;;"`) - a detail
+entry #114 noted in passing ("Empty channels use zero-strings") without drawing the
+conclusion that the width itself has to be fixed, not content-derived. CPSProgrammer's own
+parser evidently expects a row's column count to already match whichever target device is
+currently selected in its own UI, not "as wide as this file's own content needs."
+
+`build_files()` gained three new required (no default) parameters -
+`max_zone_channels`/`max_scan_list_channels`/`max_roaming_zone_channels` - forcing every
+caller to supply its own real per-model capacity rather than risk silently falling back to
+the broken dynamic behavior. `hytera.py`'s own call site passes `HyteraModel`'s own
+`max_channels_per_zone`/`max_scan_list_channels`/`max_channels_per_roaming_zone` directly;
+`cpgen.py`'s bonus-subdirectory call site passes the source manufacturer's own
+`max_channels_per_zone` (present on every model) plus `getattr(model,
+"max_scan_list_channels"/"max_roaming_channels_per_zone", <AnyTone's own real number>)` -
+OpenGD77 has neither attribute at all (no native scan-list/roaming concept), so its own
+bonus-subdirectory files fall back to AnyTone's real numbers, a reasonable stand-in given
+CPSProgrammer's own supported targets were never tied to cpgen's "manufacturer" concept to
+begin with (see entry #114's own note that CPSProgrammer drives Anytone/Hytera/TYT/Retevis
+alike from the exact same generic CSVs). `_write_list_csv()` also gained an explicit
+`member_prefix` parameter (`"Ch"` vs. RXGroups.csv's own `"tg"`) rather than inferring it,
+and now builds its header from `width` directly instead of `rows[0].keys()`, so an empty
+list (e.g. no scan lists configured at all) still gets the full target-device-width header
+instead of shrinking to just the list-name column.
+
+Verified directly: a `HyteraModel(max_contacts_per_tg_list=64, max_channels_per_zone=256,
+max_scan_list_channels=32, max_channels_per_roaming_zone=32)` run through
+`hytera.Hytera.build_codeplug()` produces exactly 65/257/33/33-column headers (list-name
+column + declared width) for RXGroups/ZoneList/ScanList/RoamList.csv regardless of how many
+members any individual row actually has; the AnyTone bonus-subdirectory path re-verified
+against `AnytoneModel`'s own real 250/105/32 limits produces the matching 251/106/33-column
+headers.

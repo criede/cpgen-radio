@@ -1082,7 +1082,20 @@ def main(
             # unprefixed, as its own PRIMARY (only) output; running it again here would just
             # duplicate the same files a second time under a redundant "cpsprogrammer/" prefix.
             if codeplug.manufacturer != "Hytera":
-                codeplug.files.update(cpsprogrammer.build_files(codeplug))
+                # OpenGD77 has no native scan-list/roaming concept, so model.max_scan_list_
+                # channels/max_roaming_channels_per_zone don't exist on OpenGD77Model at all -
+                # falls back to AnyTone's own real numbers in that case (see
+                # cpsprogrammer.build_files()'s own docstring on why that's a reasonable
+                # stand-in: CPSProgrammer's own supported targets aren't tied to cpgen's
+                # "manufacturer" concept to begin with).
+                codeplug.files.update(
+                    cpsprogrammer.build_files(
+                        codeplug,
+                        max_zone_channels=model.max_channels_per_zone,
+                        max_scan_list_channels=getattr(model, "max_scan_list_channels", 105),
+                        max_roaming_zone_channels=getattr(model, "max_roaming_channels_per_zone", 64),
+                    )
+                )
 
             try:
                 _check_device_limits(codeplug, model, label)

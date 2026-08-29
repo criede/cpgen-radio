@@ -35,11 +35,18 @@ real files):
 - ZoneList.csv/ScanList.csv/RoamList.csv: "<ZoneList|ScanList|RoamList>;Ch1;Ch2;...", one row
   per zone/scan-list/roaming-zone, member columns holding each member CHANNEL's own on-radio
   display name (not a raw repeater callsign - see _channel_display_name() below). Header
-  width is sized to the largest list actually built, matching how every real sample file's
-  own header width varies (Ch1..Ch16 in one, Ch1..Ch32 in another) rather than a single fixed
-  column count - CPSProgrammer's own format has no universal cap here, and this module
-  doesn't re-truncate what the source manufacturer's own build_codeplug() already sized
-  correctly for the real target device.
+  width is FIXED at the real target device's own declared per-list capacity
+  (build_files()'s own max_zone_channels/max_scan_list_channels/max_roaming_zone_channels
+  parameters), the same width on every row regardless of how many members that particular
+  row actually has - trailing unused columns stay empty (";;;;"), matching how a real
+  ScanList.csv sample's own rows do exactly this (a scan list with 3 real members is still a
+  full-width "Ch1..Ch32" row, not a narrower 3-column one). Different real sample files do
+  have different widths from each other (Ch1..Ch16 in one, Ch1..Ch32 in another) - that's
+  per TARGET DEVICE, not per actual content; sizing dynamically to "the largest entry this
+  particular codeplug's own data happens to need" instead (this module's own earlier design)
+  broke a real CPSProgrammer import outright ("Key or column [tg33] is missing" - CPSProgrammer's
+  own parser expects the column count to already match the current target device, not
+  whatever a given file's content happens to use).
 - RXGroups.csv: "RxGroups;tg1;tg2;...", one row per codeplug.build_receive_group_lists()
   entry, each member a talkgroup NAME (not a raw ID) - same five named lists
   anytone.py's ReceiveGroupCallList.CSV/opengd77.py's TG_Lists.csv already build from that
@@ -213,30 +220,38 @@ def build_channel_rows(
     return rows, display_names
 
 
-def _zone_member_rows(list_name_column: str, entries: list[tuple[str, list[str]]]) -> list[dict[str, str]]:
+def _zone_member_rows(list_name_column: str, entries: list[tuple[str, list[str]]], width: int) -> list[dict[str, str]]:
     """Shared row-builder for ZoneList.csv/ScanList.csv/RoamList.csv - `entries` is
-    (list name, member channel display names) pairs; column count is sized to the longest
-    entry (see the module docstring)."""
-    max_members = max((len(members) for _name, members in entries), default=0)
+    (list name, member channel display names) pairs. Column count is `width` (the real target
+    device's own declared per-list capacity), fixed regardless of how many members any given
+    entry actually has, matching every real sample file's own convention (a real ScanList.csv
+    sample has "Ch1..Ch32" with most rows trailing off into empty ";;;;" - a scan list with
+    only 3 real members does NOT get a narrower 3-column row of its own) - see the module
+    docstring. Earlier sizing this dynamically to the widest entry actually built broke a
+    real CPSProgrammer import ("Key or column [tg33] is missing") - CPSProgrammer's own
+    parser expects every row's own column count to already match its current target
+    device's real capacity, not "as wide as this particular file's own content happens to
+    need"."""
     rows = []
     for name, members in entries:
         row = {list_name_column: name}
-        for index in range(1, max_members + 1):
+        for index in range(1, width + 1):
             row[f"Ch{index}"] = members[index - 1] if index <= len(members) else ""
         rows.append(row)
     return rows
 
 
-def build_zone_rows(codeplug: Codeplug, display_names: dict[int, str]) -> list[dict[str, str]]:
+def build_zone_rows(codeplug: Codeplug, display_names: dict[int, str], max_width: int) -> list[dict[str, str]]:
     """Build ZoneList.csv rows - one per codeplug.zones entry (every real device zone,
     regardless of its own scan_list/roaming_zone flags), member columns holding each member
     channel's own display name (see build_channel_rows()). A zone with no members produces no
-    row at all - nothing to reference."""
+    row at all - nothing to reference. `max_width` is the target device's own real
+    max_channels_per_zone (see _zone_member_rows())."""
     entries = [
         (zone.name, [display_names[id(c)] for c in zone.channels if id(c) in display_names])
         for zone in codeplug.zones
     ]
-    return _zone_member_rows("ZoneList", [(name, members) for name, members in entries if members])
+    return _zone_member_rows("ZoneList", [(name, members) for name, members in entries if members], max_width)
 
 
 def scan_zones(codeplug: Codeplug) -> list[GeneratedZone]:
@@ -269,17 +284,18 @@ def scan_zones(codeplug: Codeplug) -> list[GeneratedZone]:
     ]
 
 
-def build_scan_rows(codeplug: Codeplug, display_names: dict[int, str]) -> list[dict[str, str]]:
-    """Build ScanList.csv rows - see _scan_zones() for where the list of scan lists itself
-    comes from."""
+def build_scan_rows(codeplug: Codeplug, display_names: dict[int, str], max_width: int) -> list[dict[str, str]]:
+    """Build ScanList.csv rows - see scan_zones() for where the list of scan lists itself
+    comes from. `max_width` is the target device's own real max_scan_list_channels (see
+    _zone_member_rows())."""
     entries = [
         (zone.name, [display_names[id(c)] for c in zone.channels if id(c) in display_names])
         for zone in scan_zones(codeplug)
     ]
-    return _zone_member_rows("ScanList", [(name, members) for name, members in entries if members])
+    return _zone_member_rows("ScanList", [(name, members) for name, members in entries if members], max_width)
 
 
-def build_roam_rows(codeplug: Codeplug, display_names: dict[int, str]) -> list[dict[str, str]]:
+def build_roam_rows(codeplug: Codeplug, display_names: dict[int, str], max_width: int) -> list[dict[str, str]]:
     """Build RoamList.csv rows from codeplug.roaming_zones/roaming_channels - empty if this
     codeplug has no roaming at all (every OpenGD77-sourced codeplug, and any AnyTone one with
     no roaming-flagged geo/Distrikt zones). Member channel names reuse
@@ -287,7 +303,8 @@ def build_roam_rows(codeplug: Codeplug, display_names: dict[int, str]) -> list[d
     docstring) rather than re-deriving that fairly intricate frequency/color-code-based
     naming a second time - roaming channels aren't GeneratedChannel instances at all
     (RoamingChannel: just rx/tx frequency + color code, no repeater/name of their own), so
-    display_names (keyed by regular channel identity) doesn't cover them."""
+    display_names (keyed by regular channel identity) doesn't cover them. `max_width` is the
+    target device's own real max_roaming_channels_per_zone (see _zone_member_rows())."""
     if not codeplug.roaming_zones:
         return []
     roaming_names = [row["Name"] for row in build_roaming_channel_rows(codeplug)]
@@ -295,10 +312,12 @@ def build_roam_rows(codeplug: Codeplug, display_names: dict[int, str]) -> list[d
         (zone.name, [roaming_names[i] for i in zone.channel_indexes if i < len(roaming_names)])
         for zone in codeplug.roaming_zones
     ]
-    return _zone_member_rows("RoamList", [(name, members) for name, members in entries if members])
+    return _zone_member_rows("RoamList", [(name, members) for name, members in entries if members], max_width)
 
 
-def build_roam_rows_from_zones(codeplug: Codeplug, display_names: dict[int, str]) -> list[dict[str, str]]:
+def build_roam_rows_from_zones(
+    codeplug: Codeplug, display_names: dict[int, str], max_width: int
+) -> list[dict[str, str]]:
     """Build RoamList.csv rows Hytera's own way: a roaming-flagged zone's RoamList.csv entry
     references that SAME zone's own regular member channels directly (identical to
     build_zone_rows() above, just filtered to zone.roaming_zone), not AnyTone's own
@@ -306,13 +325,14 @@ def build_roam_rows_from_zones(codeplug: Codeplug, display_names: dict[int, str]
     requested: "zum Roaming werden die normalen Channels verwendet, keine speziellen
     Roamingchannels." codeplug.roaming_channels/roaming_zones (still populated by
     Codeplug.generate_zones()'s own manufacturer-agnostic core, which runs before any
-    manufacturer is even chosen) are deliberately never read here."""
+    manufacturer is even chosen) are deliberately never read here. `max_width` is the target
+    device's own real max_channels_per_roaming_zone (see _zone_member_rows())."""
     entries = [
         (zone.name, [display_names[id(c)] for c in zone.channels if id(c) in display_names])
         for zone in codeplug.zones
         if zone.roaming_zone
     ]
-    return _zone_member_rows("RoamList", [(name, members) for name, members in entries if members])
+    return _zone_member_rows("RoamList", [(name, members) for name, members in entries if members], max_width)
 
 
 def build_rx_group_rows(codeplug: Codeplug, max_members: int = MAX_RECEIVE_GROUP_LIST_MEMBERS) -> list[dict[str, str]]:
@@ -320,24 +340,26 @@ def build_rx_group_rows(codeplug: Codeplug, max_members: int = MAX_RECEIVE_GROUP
     lists anytone.py's ReceiveGroupCallList.CSV/opengd77.py's TG_Lists.csv already build from
     that same shared source. `max_members` (default 32, AnyTone/OpenGD77's own uniform limit -
     codeplug.MAX_RECEIVE_GROUP_LIST_MEMBERS) is passed straight to build_receive_group_lists()
-    - Hytera's own real receive-group-list capacity is 64, twice that."""
+    - Hytera's own real receive-group-list capacity is 64, twice that. Also the fixed column
+    width every row gets (see _zone_member_rows()'s own docstring on why a dynamic,
+    content-based width broke a real CPSProgrammer import - the same fix applies here)."""
     groups = build_receive_group_lists(codeplug, max_members)
-    max_group_size = max((len(group.members) for group in groups), default=0)
     rows = []
     for group in groups:
         row = {RX_GROUPS_LIST_NAME_COLUMN: group.name}
-        for index in range(1, max_group_size + 1):
+        for index in range(1, max_members + 1):
             row[f"{RX_GROUPS_MEMBER_PREFIX}{index}"] = group.members[index - 1][1] if index <= len(group.members) else ""
         rows.append(row)
     return rows
 
 
-def _write_list_csv(list_name_column: str, rows: list[dict[str, str]]) -> str:
-    """Serializes ZoneList/ScanList/RoamList/RXGroups.csv - see build_zone_rows() etc. Every
-    row must already share the exact same set of keys (build_*_rows() above always sizes
-    every row to the same max-members width), so a plain header taken from the first row (or
-    just the list-name column alone, if there are no rows at all) is enough."""
-    fieldnames = list(rows[0].keys()) if rows else [list_name_column]
+def _write_list_csv(list_name_column: str, member_prefix: str, rows: list[dict[str, str]], width: int) -> str:
+    """Serializes ZoneList/ScanList/RoamList/RXGroups.csv - see build_zone_rows() etc.
+    `width` is the same fixed column count build_*_rows() above already sized every row to
+    (see _zone_member_rows()) - used directly here rather than inferred from rows[0], so the
+    header comes out at the full target-device width even when there are zero rows at all
+    (e.g. no scan lists configured) instead of shrinking to just the list-name column."""
+    fieldnames = [list_name_column] + [f"{member_prefix}{n}" for n in range(1, width + 1)]
     return _write_semicolon_csv(fieldnames, rows)
 
 
@@ -363,6 +385,9 @@ def _write_semicolon_csv(fieldnames: list[str], rows: list[dict[str, str]]) -> s
 def build_files(
     codeplug: Codeplug,
     *,
+    max_zone_channels: int,
+    max_scan_list_channels: int,
+    max_roaming_zone_channels: int,
     prefix: str = "cpsprogrammer/",
     max_receive_group_members: int = MAX_RECEIVE_GROUP_LIST_MEMBERS,
     roaming_from_zones: bool = False,
@@ -374,6 +399,19 @@ def build_files(
     result is ready to merge straight into an AnyTone/OpenGD77 codeplug's own codeplug.files -
     see cpgen.py's main()) - hytera.py passes "" instead, since these files are Hytera's ONLY
     output, not a bonus subdirectory alongside a native format that doesn't exist for it.
+
+    `max_zone_channels`/`max_scan_list_channels`/`max_roaming_zone_channels` are required, no
+    default - every ZoneList/ScanList/RoamList.csv column count is fixed to the real target
+    device's own declared capacity (see _zone_member_rows()'s own docstring on why: a real
+    CPSProgrammer import broke on a dynamically-sized column count). Each caller passes its
+    own real model's own equivalent field (model.max_channels_per_zone/max_scan_list_channels/
+    max_roaming_channels_per_zone for AnyTone via cpgen.py's own call site,
+    max_channels_per_roaming_zone for Hytera - see hytera.py's own call site); OpenGD77 has no
+    native scan-list/roaming concept of its own, so cpgen.py's own call site falls back to
+    AnyTone's real numbers there too, a reasonable stand-in given CPSProgrammer's own
+    supported targets are shared across manufacturers to begin with (see the module
+    docstring's own note on CPSProgrammer not being tied to cpgen's "manufacturer" concept at
+    all).
 
     `max_receive_group_members` (default 32, AnyTone/OpenGD77's own uniform limit) is passed
     straight to build_rx_group_rows()/build_receive_group_lists() - hytera.py passes 64.
@@ -387,17 +425,26 @@ def build_files(
     channel_rows, display_names = build_channel_rows(codeplug, rx_group_ts2_name)
     files = {
         f"{prefix}Channels.csv": _write_channels_csv(channel_rows).encode("utf-8"),
-        f"{prefix}ZoneList.csv": _write_list_csv("ZoneList", build_zone_rows(codeplug, display_names)).encode("utf-8"),
-        f"{prefix}ScanList.csv": _write_list_csv("ScanList", build_scan_rows(codeplug, display_names)).encode("utf-8"),
+        f"{prefix}ZoneList.csv": _write_list_csv(
+            "ZoneList", "Ch", build_zone_rows(codeplug, display_names, max_zone_channels), max_zone_channels
+        ).encode("utf-8"),
+        f"{prefix}ScanList.csv": _write_list_csv(
+            "ScanList", "Ch", build_scan_rows(codeplug, display_names, max_scan_list_channels), max_scan_list_channels
+        ).encode("utf-8"),
         f"{prefix}RXGroups.csv": _write_list_csv(
-            RX_GROUPS_LIST_NAME_COLUMN, build_rx_group_rows(codeplug, max_receive_group_members)
+            RX_GROUPS_LIST_NAME_COLUMN,
+            RX_GROUPS_MEMBER_PREFIX,
+            build_rx_group_rows(codeplug, max_receive_group_members),
+            max_receive_group_members,
         ).encode("utf-8"),
     }
     roam_rows = (
-        build_roam_rows_from_zones(codeplug, display_names)
+        build_roam_rows_from_zones(codeplug, display_names, max_roaming_zone_channels)
         if roaming_from_zones
-        else build_roam_rows(codeplug, display_names)
+        else build_roam_rows(codeplug, display_names, max_roaming_zone_channels)
     )
     if roam_rows:
-        files[f"{prefix}RoamList.csv"] = _write_list_csv("RoamList", roam_rows).encode("utf-8")
+        files[f"{prefix}RoamList.csv"] = _write_list_csv(
+            "RoamList", "Ch", roam_rows, max_roaming_zone_channels
+        ).encode("utf-8")
     return files

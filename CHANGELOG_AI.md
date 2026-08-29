@@ -38,6 +38,17 @@ entirely from every CPSProgrammer-rendered file (Channels/ZoneList/ScanList/RXGr
 RoamList.csv), not merely left transmit-configured - this format has no TX-inhibit column at
 all, unlike AnyTone's "PTT Prohibit"/OpenGD77's "Rx Only".
 
+**Fixed a real CPSProgrammer import failure** ("Key or column [tg33] is missing", "Scanlists
+written: 0") - ZoneList.csv/ScanList.csv/RoamList.csv/RXGroups.csv column counts are now
+fixed to the real target device's own declared capacity (e.g. always "Ch1".."Ch256" for
+Hytera's own zones), not dynamically sized to whichever list in that particular codeplug
+happened to have the most members - CPSProgrammer's own parser expects every row's column
+count to already match its current target device, not "as wide as this file's own content
+needs." This also fixed a related capacity-check bug: the scan-list-membership fallback used
+for OpenGD77/Hytera wasn't excluding `listen_only` channels from its own count, which could
+make `cpgen._check_device_limits()` compare against a number more than what actually ends up
+rendered.
+
 ## v0.0.14 (2026-08-28)
 
 **Every AnyTone channel with TX disabled ("PTT Prohibit" = "On") now also gets "APRS Report

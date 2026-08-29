@@ -167,6 +167,9 @@ class Hytera:
 
         codeplug.files = cpsprogrammer.build_files(
             codeplug,
+            max_zone_channels=model.max_channels_per_zone,
+            max_scan_list_channels=model.max_scan_list_channels,
+            max_roaming_zone_channels=model.max_channels_per_roaming_zone,
             prefix="",
             max_receive_group_members=model.max_contacts_per_tg_list,
             roaming_from_zones=True,
