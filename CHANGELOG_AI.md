@@ -62,6 +62,13 @@ preview can't override it either), and the corresponding "Alphabetische Länder-
 generieren" checkbox is hidden and force-unchecked in a Hytera codeplug's own local zones
 override.
 
+**Hytera's own model list is now split into a VHF and a UHF variant per model line**
+(`hytera.HYTERA_MODELS`: "PD755 VHF"/"PD755 UHF", plus new "PD785 VHF"/"PD785 UHF" and "PD985
+VHF"/"PD985 UHF" model lines) - a real PD-series radio is single-band hardware, so there's no
+combined SKU to model as one entry; each variant's own `bands` field (already how
+AnyTone/OpenGD77 declare supported bands) restricts channel generation to just that one band.
+PD785/PD985's own capacity numbers reuse PD755's, since none specific to them were given.
+
 ## v0.0.14 (2026-08-28)
 
 **Every AnyTone channel with TX disabled ("PTT Prohibit" = "On") now also gets "APRS Report

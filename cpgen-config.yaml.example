@@ -452,9 +452,11 @@ manual_channels:
 # - Anytone: model must be one of anytone.ANYTONE_MODELS.
 # - OpenGD77: model must be one of opengd77.OPENGD77_MODELS. Channels.csv's "APRS"/
 #   "Latitude"/"Longitude" columns are always written now - no field here controls that.
-# - Hytera: model must be one of hytera.HYTERA_MODELS (currently just "PD755"). Unlike
-#   Anytone/OpenGD77, this manufacturer has no native cpgen-built CSV format at all - its
-#   output is exclusively CPSProgrammer's (DL5MCC, https://dl5mcc.de/cpsprogrammer) own
+# - Hytera: model must be one of hytera.HYTERA_MODELS - one VHF and one UHF variant each for
+#   PD755/PD785/PD985 (e.g. "PD755 UHF"; a real PD-series radio is single-band hardware, so
+#   there's no combined entry). Unlike Anytone/OpenGD77, this manufacturer has no native
+#   cpgen-built CSV format at all - its output is exclusively CPSProgrammer's
+#   (DL5MCC, https://dl5mcc.de/cpsprogrammer) own
 #   generic Channels/ZoneList/ScanList/RXGroups[/RoamList].csv, written at the top level of
 #   this codeplug's own output rather than a bonus "cpsprogrammer/" subdirectory the way
 #   every Anytone/OpenGD77 codeplug also gets alongside its own native files - see

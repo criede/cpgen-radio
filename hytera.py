@@ -1,6 +1,7 @@
-"""Builds a Hytera codeplug (PD755). Unlike anytone.py/opengd77.py, this manufacturer has no
-native cpgen-built CSV format of its own at all - cpgen-generated Hytera output is
-EXCLUSIVELY CPSProgrammer's (DL5MCC, https://dl5mcc.de/cpsprogrammer) own generic
+"""Builds a Hytera codeplug (PD755/PD785/PD985, each as a separate VHF or UHF hardware
+variant - see HYTERA_MODELS). Unlike anytone.py/opengd77.py, this manufacturer has no native
+cpgen-built CSV format of its own at all - cpgen-generated Hytera output is EXCLUSIVELY
+CPSProgrammer's (DL5MCC, https://dl5mcc.de/cpsprogrammer) own generic
 Channels/ZoneList/ScanList/RXGroups/RoamList.csv format (see cpsprogrammer.py), written at
 the TOP LEVEL of this codeplug's own output directory/zip - not nested under a
 "cpsprogrammer/" prefix the way AnyTone/OpenGD77 get it as a BONUS alongside their own real
@@ -20,8 +21,28 @@ channel_name_max_length/channel_name_allowed_chars and channel_name()'s own nami
 convention ("<callsign>-<band digits><network-or-mode>") are copied verbatim from AnyTone's
 own (see anytone.channel_name()) as a reasonable default, not sourced from anything
 PD755-specific - this project has no verified evidence pointing to a different Hytera naming
-convention. bands=("70cm",) IS sourced, from that same abandoned CPS-export attempt's own
-"Basic Information" sheet ("Frequency Range [MHz]: 400-470") - PD755 is UHF-only, no 2m.
+convention.
+
+Explicitly requested: "den Gerätetyp PD785 unterteilen in eine VHF und eine UHF Variante,
+diese Eigenschaft beim Gerätetyp speichern. Beim Generieren des Codeplugs dann nur Kanäle für
+die unterstützten Bänder generieren" - extended to all three model lines (PD755/PD785/PD985)
+per the same request's own follow-up ("generate both in vhf anf uhf variants, also create a
+985 in both variants"), since a real PD-series portable is genuinely single-band hardware -
+there's no combined VHF+UHF SKU to model as one entry. "This property" is just HyteraModel's
+own pre-existing `bands` field (already how AnyTone/OpenGD77 declare their own supported
+bands) - a `bands=("2m",)` VHF variant and a `bands=("70cm",)` UHF variant per model line,
+nothing new needed structurally. "Only generate channels for the supported bands" was already
+true generically (codeplug._filter_repeaters()/_build_channels() drop any repeater whose band
+isn't in `model.bands` for every manufacturer, not something specific to add here) - this
+just makes sure each variant's own `bands` tuple is actually a single real band, not both.
+`bands=("70cm",)` for the UHF variants specifically IS sourced, from that same abandoned
+Conventional Channel.xls attempt's own "Basic Information" sheet ("Frequency Range [MHz]:
+400-470") for a real PD755 unit; VHF's `bands=("2m",)` and every number for PD785/PD985 (both
+variants) are NOT independently sourced at all - reusing PD755's own already-given capacity
+numbers verbatim, since no PD785/PD985-specific ones were provided and CPSProgrammer's own
+support table (see cpsprogrammer.py's module docstring) already treats "PD785x (AR685x)" as
+one combined entry rather than several distinct capacity profiles, making a shared profile
+across all three model lines a reasonable stand-in - flag for correction if wrong.
 
 Roaming works differently here than AnyTone's own RoamingChannel.CSV/RoamingZone.CSV -
 explicitly requested: "zum Roaming werden die normalen Channels verwendet, keine speziellen
@@ -90,7 +111,17 @@ class HyteraModel:
     bands: tuple[str, ...] = ("70cm",)
 
 
-HYTERA_MODELS = {model.name: model for model in [HyteraModel("PD755")]}
+# One VHF (2m, bands=("2m",)) and one UHF (70cm, bands=("70cm",) - the default) variant per
+# real PD-series model line - see the module docstring on why these are separate entries
+# rather than one dual-band model.
+HYTERA_MODELS = {
+    model.name: model
+    for line in ("PD755", "PD785", "PD985")
+    for model in [
+        HyteraModel(f"{line} VHF", bands=("2m",)),
+        HyteraModel(f"{line} UHF"),
+    ]
+}
 
 
 @dataclass

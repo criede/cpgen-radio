@@ -2754,3 +2754,36 @@ switching back to `"Anytone"` restores both to visible. The `build_codeplug_chan
 level enforcement was verified by mirroring its exact inserted code against a `Codeplug`
 seeded with `zone_filters={"generate_country_zones": True}` and confirming it flips to
 `False`.
+
+119. **`hytera.HYTERA_MODELS` now has a VHF and a UHF variant per model line (`"PD755 VHF"`/
+`"PD755 UHF"`, plus new `"PD785 VHF"`/`"PD785 UHF"` and `"PD985 VHF"`/`"PD985 UHF"` lines) -
+no bare `"PD755"` entry any more.** Explicitly requested: "den Gerätetyp PD785 unterteilen in
+eine VHF und eine UHF Variante, diese Eigenschaft beim Gerätetyp speichern. Beim Generieren
+des Codeplugs dann nur Kanäle für die unterstützten Bänder generieren" - clarified via
+`AskUserQuestion` (the request named "PD785" specifically, a genuinely different Hytera model
+from the "PD755" this project had actually built so far - not a typo to just silently
+correct) to also cover PD755 and a new "PD985" line: "generate both in vhf anf uhf variants,
+als[o] create a 985 in both variants." A real PD-series portable is single-band hardware (no
+combined VHF+UHF SKU exists to model as one entry), so "this property" is just `HyteraModel`'s
+own pre-existing `bands` field (`bands=("2m",)` for VHF, the existing default `("70cm",)` for
+UHF) - no new field needed. "Only generate channels for the supported bands" was already true
+generically before this request (`codeplug._filter_repeaters()`/`_build_channels()` already
+drop any repeater whose band isn't in `model.bands`, for every manufacturer, not something
+Hytera-specific to add) - this entry just makes sure each variant's own `bands` tuple is
+actually a single real band instead of the old bare `"PD755"` entry's implicit UHF-only
+default covering the whole model line ambiguously.
+
+PD785/PD985's own capacity numbers (`max_channels`/`max_zones`/`max_channels_per_zone`/etc.)
+are NOT independently sourced - reusing PD755's own already-user-provided numbers verbatim
+(see entry #115), since none specific to PD785/PD985 were given this time either; flagged in
+`hytera.py`'s own module docstring as a stand-in, not a verified fact, consistent with
+`AGENTS.md`'s "never fabricate a device capacity number" rule (there was nothing left to
+fabricate here - PD755's own numbers are simply being reused, not invented fresh, but the
+docstring says so explicitly rather than implying they're PD785/PD985-confirmed).
+
+Verified directly: `HYTERA_MODELS` contains exactly six entries with the right `bands`
+(`("2m",)`/`("70cm",)`) split; `Codeplug.generate_zones()` run against one 2m and one
+70cm repeater with `HYTERA_MODELS["PD755 UHF"]` produces only the 70cm repeater's own channel
+(plus the UHF-band CALL/APRS synthetic channels); the same run with `"PD755 VHF"` instead
+produces the VHF-band synthetic channels and would keep only the 2m repeater; `config_gui.py`'s
+own model combo lists all six entries once "Hytera" is selected.
