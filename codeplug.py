@@ -929,16 +929,49 @@ def _assign_timeslot(talkgroup_id: int) -> str:
     return "1" if len(str(talkgroup_id)) <= 3 else "2"
 
 
+# Every receive-group/TG-list NAME (as opposed to MAX_RECEIVE_GROUP_LIST_MEMBERS below, which
+# limits its own membership) is capped at 16 characters on-device, uniform across every
+# manufacturer this project supports (explicitly requested) - same length as
+# channel_name_max_length happens to be everywhere too, though tracked as its own constant
+# since the two are conceptually unrelated fields.
+MAX_RECEIVE_GROUP_LIST_NAME_LENGTH = 16
+
+
+def _truncate_unique(names: list[str], max_length: int) -> list[str]:
+    """Truncates each of `names` to `max_length` characters, appending a numeric
+    disambiguating suffix ("2", "3", ...) to any that would otherwise collide with an
+    earlier one in the list once truncated - same disambiguating-suffix idiom as
+    _dedupe_channel_names()/anytone.build_roaming_channel_rows() elsewhere in this codebase,
+    applied to a short, fixed list of names instead of mutating GeneratedChannel objects in
+    place. Order-dependent: a later name that collides gets the suffix, never an earlier one
+    already assigned its own plain truncation."""
+    seen: dict[str, int] = {}
+    result = []
+    for name in names:
+        truncated = name[:max_length]
+        seen[truncated] = seen.get(truncated, 0) + 1
+        occurrence = seen[truncated]
+        if occurrence > 1:
+            suffix = str(occurrence)
+            truncated = truncated[: max(0, max_length - len(suffix))] + suffix
+        result.append(truncated)
+    return result
+
+
 # Receive-group-list names build_receive_group_lists() below can produce - shared across
 # every manufacturer module (anytone.py's ReceiveGroupCallList.CSV, opengd77.py's
 # TG_Lists.csv) so a channel referencing one of these by name means the same thing
 # everywhere. Order matches the fixed, non-config-dependent priority a radio operator would
 # actually want them listed in - narrowest/most-specific reflex groups first, broadest last.
-RX_GROUP_REGIONAL = "Brandmeister Regional"
-RX_GROUP_DMRPLUS = "DMR+"
-RX_GROUP_PINNED = "Brandmeister Pinned"
-RX_GROUP_PINNED_TS2 = "Brandmeister Pinned TS2"
-RX_GROUP_MANUAL = "Brandmeister manual"
+# Truncated (see _truncate_unique()) from their own full, readable labels below - "Brandmeister
+# Pinned" and "Brandmeister Pinned TS2" collide once both are cut to 16 characters
+# ("Brandmeister Pin"), so the second one actually emitted, RX_GROUP_PINNED_TS2, gets the "2"
+# disambiguating suffix ("Brandmeister Pi2") rather than either being silently indistinguishable
+# on-device from the other.
+(RX_GROUP_REGIONAL, RX_GROUP_DMRPLUS, RX_GROUP_PINNED, RX_GROUP_PINNED_TS2, RX_GROUP_MANUAL) = _truncate_unique(
+    ["Brandmeister Regional", "DMR+", "Brandmeister Pinned", "Brandmeister Pinned TS2", "Brandmeister manual"],
+    MAX_RECEIVE_GROUP_LIST_NAME_LENGTH,
+)
 
 # Every manufacturer this project supports caps a single receive-group/TG-list entry at 32
 # members (AnyTone's own ReceiveGroupCallList.CSV, OpenGD77's TG_Lists.csv - see

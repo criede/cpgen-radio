@@ -2832,3 +2832,69 @@ whichever tab happens to be current); a live `MainWindow` wired end-to-end confi
 `generate_requested.emit("DB9CR-HT2")` calls `_generate_codeplugs(only="DB9CR-HT2")`, while
 actually triggering the two pre-existing "Codeplugs generieren" `QAction`s both still call it
 with `only=None` (the lambda fix in effect, not the `checked` bool leaking through).
+
+121. **`hytera.HyteraConfig.resolved_model()` now resolves a bare `"PD755"` to `"PD755 UHF"`
+before looking it up, instead of raising `HyteraError` outright** - real fallout from entry
+#119's VHF/UHF split: a codeplug saved (in the GUI or by hand) back when `"PD755"` was the
+only Hytera model name now fails generation with "Unknown Hytera model 'PD755'" the moment
+that entry shipped, since the bare name no longer exists in `HYTERA_MODELS` at all. New
+`_LEGACY_MODEL_ALIASES = {"PD755": "PD755 UHF"}` plus a small public `resolve_model_name()`
+function resolve it transparently - `"PD755 UHF"` specifically because that's what the name
+always meant in practice (the only variant that existed at the time, itself UHF-only per
+entry #115's own sourced `bands=("70cm",)`).
+
+This also fixed a related, easy-to-miss GUI bug: `CodeplugWidget.set_values()`'s own
+`self.model_combo.setCurrentText(model)` silently does nothing when `model` doesn't match any
+combo item (a bare `"PD755"` doesn't, once the split shipped) - the combo was left showing
+whichever item happened to be first alphabetically (`"PD755 UHF"`, coincidentally the exact
+right answer here, which is precisely what made the underlying bug so easy to miss: the GUI
+LOOKED correctly selected while the value actually stored on disk was still the stale,
+invalid `"PD755"`). `set_values()` now calls `hytera.resolve_model_name()` on a Hytera
+codeplug's own `model` value before handing it to `setCurrentText()`, so the combo's own
+selection is the TRUE resolved value, not a coincidental fallback - and since `values()`
+reads back `model_combo.currentText()` for serialization, the next save self-heals the
+stale `"PD755"` in the file to `"PD755 UHF"` without needing a one-off migration script.
+
+Verified directly: `HyteraConfig(model="PD755").resolved_model().name == "PD755 UHF"`; a
+genuinely unknown model (`"PD999"`) still raises `HyteraError` normally; a live
+`CodeplugWidget.set_values({"manufacturer": "Hytera", "model": "PD755", ...})` leaves the
+model combo showing `"PD755 UHF"` and `values()`'s own `"model"` key already reads back as
+`"PD755 UHF"`, not the stale input.
+
+122. **Every receive-group/TG-list NAME is now capped at 16 characters, uniform across every
+manufacturer - `codeplug.RX_GROUP_REGIONAL`/`RX_GROUP_PINNED`/`RX_GROUP_PINNED_TS2`/
+`RX_GROUP_MANUAL` are now `"Brandmeister Reg"`/`"Brandmeister Pin"`/`"Brandmeister Pi2"`/
+`"Brandmeister man"` instead of their own full, readable labels (`RX_GROUP_DMRPLUS`, `"DMR+"`,
+was already short enough, unchanged).** Explicitly requested: "limitation rxgroup name length
+für alle devices 16 zeichen. ggf kürzen und Eindeutigkeit herstellen." New
+`codeplug._truncate_unique()` (same disambiguating-suffix idiom as
+`_dedupe_channel_names()`/`anytone.build_roaming_channel_rows()` elsewhere in this codebase,
+just returning a new list of strings instead of mutating `GeneratedChannel` objects in place)
+computes all five constants ONCE at module load, from their own full labels, truncating each
+to `MAX_RECEIVE_GROUP_LIST_NAME_LENGTH` (16) and appending a numeric suffix to any that would
+otherwise collide after truncation - `"Brandmeister Pinned"` and `"Brandmeister Pinned TS2"`
+both cut down to the identical `"Brandmeister Pin"`, so the second one processed
+(`RX_GROUP_PINNED_TS2`) gets bumped to `"Brandmeister Pi2"`.
+
+Critically, the CONSTANTS THEMSELVES had to become their own truncated values - not just the
+list's own name truncated separately inside `build_receive_group_lists()` while leaving
+`RX_GROUP_PINNED_TS2` etc. at their old, full values - since `anytone.py`/`opengd77.py`/
+`cpsprogrammer.py` all check membership like `RX_GROUP_PINNED_TS2 in receive_group_names`
+(the set of names `build_receive_group_lists()` actually returned) to decide what to write
+into a channel's own "Receive Group List"/"TG List"/"rxgroup2" column: if only the RETURNED
+list names were shortened while the constant a caller compares against stayed full-length,
+that check would always be `False` (the truncated name never equals the untruncated constant),
+silently breaking every channel's own RX-group reference across all three manufacturer
+modules at once. Making the constants themselves the already-truncated values means every
+existing consumer picks up the fix automatically through its existing import, with no changes
+needed in `anytone.py`/`opengd77.py`/`cpsprogrammer.py` beyond one docstring clarification
+(`anytone.build_receive_group_rows()`) pointing at the real, current values instead of the
+conceptual full names still used for readability in prose elsewhere.
+
+Verified directly: `RX_GROUP_REGIONAL`/`RX_GROUP_PINNED`/`RX_GROUP_PINNED_TS2`/
+`RX_GROUP_MANUAL` are all exactly 16 characters and mutually unique (`RX_GROUP_DMRPLUS` stays
+`"DMR+"`, unaffected); a full Hytera build's own `RXGroups.csv`/`Channels.csv` shows
+`"Brandmeister Pi2"` as both the list's own row name and the digital channel's own
+`rxgroup2` reference, correctly matching; the same cross-check against a full AnyTone build's
+own `ReceiveGroupCallList.CSV`/`Channel.CSV` confirms the "Receive Group List" column also
+reads `"Brandmeister Pi2"`, not the old, now-broken full-length name.

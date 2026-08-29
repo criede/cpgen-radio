@@ -5956,6 +5956,14 @@ class CodeplugWidget(QScrollArea):
             self.manufacturer_combo.setCurrentText(manufacturer)
         self._refresh_models(self.manufacturer_combo.currentText())
         model = str(entry.get("model", ""))
+        if model and manufacturer == "Hytera":
+            # An old saved "PD755" (from before the VHF/UHF split - see hytera.py's own
+            # module docstring) would otherwise leave the combo silently showing whichever
+            # item happens to be first, looking selected while the real stored value stays
+            # invalid - see hytera.resolve_model_name()'s own docstring.
+            import hytera
+
+            model = hytera.resolve_model_name(model)
         if model:
             self.model_combo.setCurrentText(model)
         self.dmr_id_edit.setText(str(entry.get("dmr_id", "")) if entry.get("dmr_id") is not None else "")

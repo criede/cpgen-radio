@@ -123,6 +123,25 @@ HYTERA_MODELS = {
     ]
 }
 
+# The bare "PD755" name this project's very first Hytera model briefly shipped as, before the
+# VHF/UHF split (see the module docstring) - a config saved back then, or by anyone who typed
+# the old name from before this change, would otherwise fail outright with "Unknown Hytera
+# model" instead of resolving to what "PD755" always actually meant in practice (UHF-only -
+# the sole variant that existed at the time). resolved_model() below resolves through this
+# first; nothing else in HYTERA_MODELS/config_gui.py needs to know about it.
+_LEGACY_MODEL_ALIASES = {"PD755": "PD755 UHF"}
+
+
+def resolve_model_name(name: str) -> str:
+    """Resolves `name` through _LEGACY_MODEL_ALIASES if it's a known legacy alias, else
+    returns it unchanged. Used by resolved_model() below, and by config_gui.py's own
+    CodeplugWidget.set_values() so a Hytera codeplug tab's own model combo selects the
+    CURRENT valid name for an old saved "PD755" config, instead of setCurrentText() silently
+    failing to match anything and leaving the combo showing whatever its own first item
+    happens to be (misleadingly looking selected, when the underlying value on disk is still
+    the stale, now-invalid one)."""
+    return _LEGACY_MODEL_ALIASES.get(name, name)
+
 
 @dataclass
 class HyteraConfig:
@@ -147,7 +166,7 @@ class HyteraConfig:
     aprs_comment: str = ""
 
     def resolved_model(self) -> HyteraModel:
-        model = HYTERA_MODELS.get(self.model)
+        model = HYTERA_MODELS.get(resolve_model_name(self.model))
         if model is None:
             available = ", ".join(sorted(HYTERA_MODELS))
             raise HyteraError(f"Unknown Hytera model {self.model!r}. Supported models: {available}")

@@ -414,12 +414,14 @@ def build_talkgroup_rows(codeplug: Codeplug) -> list[dict[str, str]]:
 
 def build_receive_group_rows(codeplug: Codeplug) -> list[dict[str, str]]:
     """Build ReceiveGroupCallList.CSV rows: one per codeplug.build_receive_group_lists()
-    entry (see its own docstring for what each of the five named lists holds) - every digital
-    channel's own "Receive Group List" column references "Brandmeister Pinned TS2"
-    specifically, if it has any members (see _digital_channel()). Already capped at 32
-    members each (codeplug.MAX_RECEIVE_GROUP_LIST_MEMBERS, matching
-    AnytoneModel.max_contacts_per_tg_list) and well under AnytoneModel.max_tg_lists (250) at
-    only five rows."""
+    entry (see its own docstring for what each of the five named lists holds, and
+    codeplug.RX_GROUP_PINNED_TS2/etc. for why their own names are shorter than the
+    conceptual "Brandmeister Pinned TS2" etc. labels the rest of this project's own comments
+    still use for readability) - every digital channel's own "Receive Group List" column
+    references RX_GROUP_PINNED_TS2 specifically, if it has any members (see
+    _digital_channel()). Already capped at 32 members each
+    (codeplug.MAX_RECEIVE_GROUP_LIST_MEMBERS, matching AnytoneModel.max_contacts_per_tg_list)
+    and well under AnytoneModel.max_tg_lists (250) at only five rows."""
     return [
         {"G List Name": group.name}
         | {f"Contact{index}": name for index, (_tg_id, name) in enumerate(group.members, start=1)}

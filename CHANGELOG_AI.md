@@ -74,6 +74,16 @@ that one codeplug (`cpgen.main()`'s new `only` parameter) instead of every confi
 then jumps straight to the embedded viewer showing only that codeplug's own output, same as
 a normal full "Codeplugs generieren" run does for everything.
 
+**Fixed "Unknown Hytera model 'PD755'" for any config saved before the VHF/UHF model split**
+- a bare "PD755" now transparently resolves to "PD755 UHF" (what it always meant when it was
+the only variant), both at generation time and in the GUI's own model combo, which no longer
+silently shows a misleading default when an old model name doesn't match anything.
+
+**Every receive-group/TG-list name is now capped at 16 characters, uniform across every
+manufacturer** - "Brandmeister Regional"/"Pinned"/"Pinned TS2"/"manual" are truncated to
+"Brandmeister Reg"/"Pin"/"Pi2"/"man" (a numeric suffix disambiguates "Pinned" from "Pinned
+TS2", which would otherwise both cut down to the identical "Brandmeister Pin").
+
 ## v0.0.14 (2026-08-28)
 
 **Every AnyTone channel with TX disabled ("PTT Prohibit" = "On") now also gets "APRS Report
