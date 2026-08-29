@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import io
 import json
+import shutil
 import sys
 import zipfile
 from pathlib import Path
@@ -29,6 +30,7 @@ from pathlib import Path
 import anytone
 import brandmeister
 import config
+import cpsprogrammer
 import geoapi_world
 import manual_channels
 import opengd77
@@ -392,7 +394,14 @@ def _write_failure_log(base_dir: Path, name: str, log_text: str, snapshot: dict[
     files_dir = base_dir / name
     files_dir.mkdir(parents=True, exist_ok=True)
     for existing in files_dir.iterdir():
-        if existing.is_file() and existing.name != LOG_FILENAME:
+        if existing.name == LOG_FILENAME:
+            continue
+        if existing.is_dir():
+            # e.g. the "cpsprogrammer/" subdirectory (see cpsprogrammer.build_files()) - an
+            # earlier successful run's own files, wholesale-removed same as any stale
+            # top-level file, since nothing in there is ever hand-edited by a user.
+            shutil.rmtree(existing)
+        else:
             existing.unlink()
     (files_dir / LOG_FILENAME).write_text(log_text, encoding="utf-8")
     snapshot_text = json.dumps(snapshot, ensure_ascii=False, indent=2) if snapshot is not None else None
@@ -1025,11 +1034,27 @@ def main(
             codeplug.resolved_talkgroups = _resolve_talkgroups(
                 pinned_talkgroups, talkgroup_catalog, label, max_talkgroups
             )
+            # See Codeplug.pinned_talkgroup_ids/manual_talkgroup_ids' own docstrings - used by
+            # codeplug.build_receive_group_lists() (the "Brandmeister Pinned"/"Brandmeister
+            # Pinned TS2"/"Brandmeister manual" receive-group lists). A second, separate
+            # _talkgroup_names() call each rather than reusing _resolve_talkgroups()'s own
+            # internal one, since that boundary between the pinned prefix and its
+            # BrandMeister-catalog auto-fill tail isn't otherwise exposed to this caller.
+            codeplug.pinned_talkgroup_ids = set(_talkgroup_names(pinned_talkgroups, talkgroup_catalog, label))
+            codeplug.manual_talkgroup_ids = set(_talkgroup_names(codeplug.talkgroups, talkgroup_catalog, label))
             codeplug.resolved_default_talkgroup = _resolve_default_talkgroup(
                 codeplug.default_talkgroup, pinned_talkgroups, talkgroup_catalog, label
             )
 
             codeplug = builder_cls(backend_config).build_codeplug(codeplug)
+            # Not a manufacturer of its own - an alternate rendering of this SAME already-
+            # built codeplug (same channels/zones/contacts/roaming, already sized for `model`
+            # by build_codeplug() above) into CPSProgrammer's own generic CSV format, written
+            # into a "cpsprogrammer/" subdirectory alongside the native files - see
+            # cpsprogrammer.py's own module docstring. Runs before _check_device_limits()
+            # below on purpose - that check only ever refuses/discards an already-built
+            # codeplug, never mutates it, so it doesn't matter which order these two run in.
+            codeplug.files.update(cpsprogrammer.build_files(codeplug))
 
             try:
                 _check_device_limits(codeplug, model, label)
@@ -1057,7 +1082,9 @@ def main(
                 _build_view_snapshot(codeplug, model), ensure_ascii=False, indent=2
             ).encode("utf-8")
             for filename, content in codeplug.files.items():
-                (files_dir / filename).write_bytes(content)
+                path = files_dir / filename
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(content)
 
             zip_bytes = codeplug.to_zip_bytes()
             output_path.write_bytes(zip_bytes)

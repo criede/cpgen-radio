@@ -387,6 +387,19 @@ class Codeplug:
     # `talkgroups` first (ascending), then the remaining catalog (ascending) - populated by
     # cpgen.py, same lifecycle as resolved_contacts above.
     resolved_talkgroups: list[tuple[int, str]] = field(default_factory=list)
+    # The talkgroup IDs actually pinned for this codeplug - `talkgroups` (resolved) + the
+    # always-pinned 8/Regional and 9/Local + every geo-zone's own live static-talkgroup reads
+    # (cpgen.py's _collect_geo_zone_static_talkgroups()) - i.e. exactly the IDs that make up
+    # resolved_talkgroups' own pinned-first prefix, without the BrandMeister-catalog auto-fill
+    # tail mixed in. Populated by cpgen.py, same lifecycle as resolved_talkgroups above. Used
+    # by build_receive_group_lists() below for the "Brandmeister Pinned"/"Brandmeister Pinned
+    # TS2" receive-group lists.
+    pinned_talkgroup_ids: set[int] = field(default_factory=set)
+    # The subset of pinned_talkgroup_ids that came from this codeplug's own "talkgroups:"
+    # config entries specifically - excludes the always-pinned 8/9 and any geo-zone static
+    # read. Populated by cpgen.py, same lifecycle as pinned_talkgroup_ids above. Used by
+    # build_receive_group_lists() below for the "Brandmeister manual" receive-group list.
+    manual_talkgroup_ids: set[int] = field(default_factory=set)
     # Raw "default_talkgroup" config value - the talkgroup (by ID or by name) every digital
     # channel's Channel.CSV "Contact/Talk Group" ends up set to, in place of the
     # manufacturer's own built-in default (e.g. AnyTone's "XLX"/7 - see
@@ -890,6 +903,106 @@ class Codeplug:
             for filename, content in self.files.items():
                 zip_file.writestr(filename, content)
         return buffer.getvalue()
+
+
+def _assign_timeslot(talkgroup_id: int) -> str:
+    """"TS Override" for one talkgroup - "1" for a wide-reaching ID (worldwide/continental/
+    national - BrandMeister's own DMR-ID numbering puts these at 1-3 digits: single-digit
+    technical IDs like 8/Regional or 9/Local, 2-digit specials like 91/World or 92/Europe,
+    3-digit MCC-based national codes like 262/Germany), "2" for anything narrower (4+ digit
+    regional/state subdivisions, 5-digit TAC channels, 6-digit repeater-own IDs used as
+    local TGs, and 7-digit private-call DMR IDs, which naturally fall under the same
+    threshold).
+
+    This is a documented convention, not an official BrandMeister rule - there isn't one.
+    BrandMeister's own position is that timeslot is a per-repeater setting each sysop
+    configures individually (published live via BrandMeister's own API as static
+    per-repeater talkgroup/slot assignments), not a network-wide talkgroup property; several
+    community sources even describe the opposite convention for some regions. This
+    particular ≤3-digits-vs-4+-digits split was verified against a real, working codeplug's
+    own Contacts.csv export (every single entry, both talkgroups and private calls, matched
+    it with zero exceptions) rather than invented from the digit-count description alone.
+    Freely overridable afterward in the CPS - this is only ever a starting point.
+
+    Shared between opengd77.py's own Contacts.csv "TS Override" column and
+    build_receive_group_lists() below (the "Brandmeister Pinned TS2" list)."""
+    return "1" if len(str(talkgroup_id)) <= 3 else "2"
+
+
+# Receive-group-list names build_receive_group_lists() below can produce - shared across
+# every manufacturer module (anytone.py's ReceiveGroupCallList.CSV, opengd77.py's
+# TG_Lists.csv) so a channel referencing one of these by name means the same thing
+# everywhere. Order matches the fixed, non-config-dependent priority a radio operator would
+# actually want them listed in - narrowest/most-specific reflex groups first, broadest last.
+RX_GROUP_REGIONAL = "Brandmeister Regional"
+RX_GROUP_DMRPLUS = "DMR+"
+RX_GROUP_PINNED = "Brandmeister Pinned"
+RX_GROUP_PINNED_TS2 = "Brandmeister Pinned TS2"
+RX_GROUP_MANUAL = "Brandmeister manual"
+
+# Every manufacturer this project supports caps a single receive-group/TG-list entry at 32
+# members (AnyTone's own ReceiveGroupCallList.CSV, OpenGD77's TG_Lists.csv - see
+# OpenGD77Model.max_contacts_per_tg_list) - explicitly requested as a uniform limit rather
+# than tracked per-model, since every model this project has ever supported already agrees
+# on it.
+MAX_RECEIVE_GROUP_LIST_MEMBERS = 32
+
+
+@dataclass(frozen=True)
+class ReceiveGroupList:
+    """One named receive-group/TG list - see build_receive_group_lists() below.
+
+    members: (talkgroup_id, "<id>/<name>") pairs, same shape and same names as
+    Codeplug.resolved_talkgroups, ascending by ID, capped at
+    MAX_RECEIVE_GROUP_LIST_MEMBERS."""
+
+    name: str
+    members: list[tuple[int, str]]
+
+
+def build_receive_group_lists(codeplug: Codeplug) -> list[ReceiveGroupList]:
+    """Builds the fixed set of receive-group/TG lists every manufacturer module renders into
+    its own CSV shape (anytone.build_receive_group_rows(), opengd77.build_tg_list_rows()) -
+    explicitly requested rather than the single, network-agnostic "every pinned talkgroup"
+    list this project used to build (OpenGD77's own former "Angepinnt" TG_Lists.csv entry):
+
+    - "Brandmeister Regional": just talkgroup 8 (BrandMeister's own Regional/Cluster TG).
+    - "DMR+": talkgroups 8 and 9 - a fixed pair, not derived from this codeplug's own
+      "talkgroups:" config at all, since DMR+ reflectors conventionally use both regardless
+      of what a BrandMeister-oriented config happens to pin.
+    - "Brandmeister Pinned": every one of Codeplug.pinned_talkgroup_ids (this codeplug's own
+      "talkgroups:" config entries + the always-pinned 8/9 + every geo-zone's own live
+      static-talkgroup reads) - the direct successor to the old "Angepinnt" list, but now
+      exact (pinned_talkgroup_ids has no BrandMeister-catalog auto-fill tail mixed in the way
+      slicing resolved_talkgroups[:32] used to risk when there were fewer than 32 pins).
+    - "Brandmeister Pinned TS2": pinned_talkgroup_ids narrowed to whichever normally run on
+      TS2 (_assign_timeslot() == "2" - 4+ digit regional/local/repeater-own IDs), unioned
+      with EVERY manual_talkgroup_ids entry regardless of its own TS convention - a talkgroup
+      the operator explicitly pinned by hand is assumed to want it reachable on TS2 (this
+      codeplug's own channels' working slot - see anytone._digital_channel()/
+      opengd77._digital_channel(), both always TS2) even if it would normally read as TS1.
+      This is the list every digital channel's own receive-group reference actually points
+      at (anytone.py's "Receive Group List"/opengd77.py's "TG List" columns).
+    - "Brandmeister manual": exactly Codeplug.manual_talkgroup_ids - this codeplug's own
+      "talkgroups:" config entries alone, excluding the always-pinned 8/9 and any geo-zone
+      static read.
+
+    A list with no members at all is omitted entirely (e.g. "Brandmeister manual" for a
+    codeplug with no "talkgroups:" config of its own) rather than emitted empty."""
+    by_id = dict(codeplug.resolved_talkgroups)
+
+    def resolve(ids: set[int] | list[int]) -> list[tuple[int, str]]:
+        return [(tid, by_id[tid]) for tid in sorted(set(ids)) if tid in by_id][:MAX_RECEIVE_GROUP_LIST_MEMBERS]
+
+    ts2_pinned = {tid for tid in codeplug.pinned_talkgroup_ids if _assign_timeslot(tid) == "2"}
+    candidates = [
+        ReceiveGroupList(RX_GROUP_REGIONAL, resolve({8})),
+        ReceiveGroupList(RX_GROUP_DMRPLUS, resolve({8, 9})),
+        ReceiveGroupList(RX_GROUP_PINNED, resolve(codeplug.pinned_talkgroup_ids)),
+        ReceiveGroupList(RX_GROUP_PINNED_TS2, resolve(ts2_pinned | codeplug.manual_talkgroup_ids)),
+        ReceiveGroupList(RX_GROUP_MANUAL, resolve(codeplug.manual_talkgroup_ids)),
+    ]
+    return [group for group in candidates if group.members]
 
 
 # Maps Codeplug.manufacturer to the module providing its channel_name(repeater, mode, model)

@@ -7,7 +7,8 @@ the current roadmap, and [CHANGELOG_AI.md](CHANGELOG_AI.md) for a log of AI-assi
 
 ## What this project is
 
-cpgen generates amateur-radio DMR/FM codeplugs (AnyTone CPS CSV/LST sets, OpenGD77 CSV sets)
+cpgen generates amateur-radio DMR/FM codeplugs (AnyTone CPS CSV/LST sets, OpenGD77 CSV sets -
+each also gets an alternate CPSProgrammer-format CSV rendering alongside its native files)
 from live repeater data (RepeaterBook, BrandMeister, repeatermap.de, radioid.net) plus a
 user's own YAML config (`cpgen-config.yaml`, modeled by `cpgen-config.yaml.example`). It
 ships both as a CLI (`cpgen.py`) and a PySide6 GUI (`config_gui.py`) editing that same
@@ -25,6 +26,9 @@ one module:
   selection all live here.
 - `anytone.py` / `opengd77.py` - manufacturer-specific builders that turn a generic
   `Codeplug` into that device's actual CSV/LST files.
+- `cpsprogrammer.py` - not a manufacturer of its own; renders that same already-built
+  `Codeplug` a second time into CPSProgrammer's (DL5MCC) generic CSV format, merged into
+  `codeplug.files` under a `"cpsprogrammer/"` prefix right after the real builder runs.
 - `config.py` - loads/merges `cpgen-config.yaml` (global settings + per-codeplug overrides)
   into `CpgenConfig`/`Codeplug` objects.
 - `config_gui.py` - the PySide6 GUI; by far the largest file. Edits the same YAML the CLI

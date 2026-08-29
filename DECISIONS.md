@@ -2412,3 +2412,137 @@ Verified directly: `_analog_channel()`/`_digital_channel()` with `listen_only=Tr
 `"Exclude channel from roaming": "1"` (default `"0"` otherwise); a `Codeplug` seeded with a
 non-empty `roaming_channels`/`roaming_zones`/`roaming_zone_points` and `callsign="SWL"` comes
 out with all three empty after `_apply_dmr_id_policy()` runs.
+
+113. **Receive-group/TG-list output across every manufacturer now comes from
+`codeplug.build_receive_group_lists()` - five fixed named lists ("Brandmeister Regional",
+"DMR+", "Brandmeister Pinned", "Brandmeister Pinned TS2", "Brandmeister manual" - see that
+function's own docstring for exactly what each holds) - replacing OpenGD77's former single
+"Angepinnt" TG_Lists.csv entry outright and giving AnyTone a ReceiveGroupCallList.CSV it
+never built before.** Explicitly requested, spelling out each list's own membership rule in
+detail. Two new `Codeplug` fields back this: `pinned_talkgroup_ids` (this codeplug's own
+resolved pinned-prefix IDs - `talkgroups:` config + the always-pinned 8/9 + geo-zone static
+reads) and `manual_talkgroup_ids` (just the `talkgroups:` config entries, resolved). Both are
+populated in `cpgen.py`'s `main()` via a second, separate `_talkgroup_names()` call rather
+than reusing `_resolve_talkgroups()`'s own internal one - that function's return value mixes
+the pinned prefix with its BrandMeister-catalog auto-fill tail with no boundary marker
+exposed to the caller, which is exactly the imprecision the old `resolved_talkgroups[:32]`
+slice OpenGD77's "Angepinnt" list used to risk whenever there were fewer than 32 real pins
+(it would silently pull in unrelated catalog entries to pad out to 32). `_assign_timeslot()`
+(opengd77.py's own TS-convention heuristic - see its docstring) moved to `codeplug.py` since
+the "Brandmeister Pinned TS2" list needs it too, not just OpenGD77's own Contacts.csv "TS
+Override" column any more. Every list is capped at 32 members
+(`codeplug.MAX_RECEIVE_GROUP_LIST_MEMBERS` - explicitly a uniform limit across manufacturers,
+not tracked per-model, since AnyTone and OpenGD77 already agreed on it); `AnytoneModel`
+gained matching `max_tg_lists`/`max_contacts_per_tg_list` fields (250/32) alongside
+`OpenGD77Model`'s pre-existing ones (76/32) - not wired into `cpgen._check_device_limits()`,
+since five lists of ≤32 members each can never exceed either budget by construction, making a
+runtime check dead code. Every digital channel's own "Receive Group List"
+(AnyTone)/"TG List" (OpenGD77) column references "Brandmeister Pinned TS2" specifically - but
+only if `build_receive_group_lists()` actually built one (it can come out empty and so be
+omitted if nothing is pinned and nothing was configured manually), computed once per
+`build_channels()` call rather than per channel, falling back to the manufacturer's own
+existing "None" default otherwise.
+
+ReceiveGroupCallList.CSV's own header (`"G List Name"` + `Contact1`..`Contact32`) is
+user-provided, not independently verified against a real CPS export - this project had never
+built this file before. Its exact filename slot in `Anytone.LST` is unknown too (see
+`LST_SLOT_INDEX`'s own comment on a wrong slot index there previously causing real import
+corruption for every file after it), so it's deliberately written into `codeplug.files`
+*after* `Anytone.LST` is already built, not wired into "Import from File List"'s own
+automatic file-type recognition - still lands in the zip/output directory for a manual
+per-file import in CPS until the real slot number is confirmed.
+
+Verified directly: a `Codeplug` with `talkgroups: [9]`, `pinned_talkgroup_ids={8,9}`,
+`manual_talkgroup_ids={9}` produces "Brandmeister Regional"=[8], "DMR+"=[8,9], "Brandmeister
+Pinned"=[8,9], "Brandmeister Pinned TS2"=[9] (9 is 1-digit/TS1 by `_assign_timeslot()`'s own
+convention, but included anyway because it was manually pinned), "Brandmeister manual"=[9];
+every digital channel's own Receive Group List/TG List column reads "Brandmeister Pinned
+TS2"; a `Codeplug` with nothing pinned/configured at all produces zero lists and every
+channel falls back to "None" with no crash.
+
+114. **A new `cpsprogrammer.py` module renders an already-built `Codeplug` a second time
+into CPSProgrammer's (DL5MCC, https://dl5mcc.de/cpsprogrammer) own generic CSV format,
+written into a `codeplug.files["cpsprogrammer/..."]` subdirectory right after the real
+manufacturer's own `build_codeplug()` runs (see `cpgen.py`'s `main()`).** Explicitly
+requested - and explicitly NOT a new manufacturer: "der cpsprogrammer ist kein neuer
+hersteller, sondern eine alternative generierungsmethode für den gleichen CPS [Zielgerät]."
+CPSProgrammer itself is a "programming robot" that drives an already-open vendor CPS window
+(Anytone, Hytera, TYT, Retevis, ...) from generic CSVs rather than importing a codeplug file
+directly, so this reuses the SAME already-capacity-checked channels/zones/contacts/roaming
+the real manufacturer builder just produced, rather than a second, independent generation
+pass with its own model/capacity concept.
+
+Every column layout is taken verbatim from CPSProgrammer's own real sample files and its
+"CPSProgrammer.INI - Documentation" PDF (both downloaded directly, not just the project's own
+web page, whose prose turned out to paraphrase a few details incorrectly against the real
+files - e.g. claiming a `pwr` value of lowercase `"h"` where every real sample actually has
+uppercase `"H"`, and describing a `"c"` CTCSS-applies-to-both-directions column that doesn't
+exist in any real header at all). Two format-critical details came from the INI PDF
+specifically:
+- A channel's own on-radio display name is `callsign + " " + NET-delimiter + CallExt1/2`,
+  and `NET-delimiter` is looked up per network name from a `[NetDelimiter]` section in the
+  END USER's OWN LOCAL `CPSProgrammer.ini` (e.g. `dmr-plus=#`) - unknowable to this project,
+  since it's personal, unshared configuration on whatever machine actually runs
+  CPSProgrammer. `cpsprogrammer.py` always leaves Channels.csv's own `net` column BLANK,
+  guaranteeing no delimiter ever applies (an unmatched net name falls back to none) - the
+  alternative (populating it with the repeater's real network name) would only produce a
+  CORRECT ZoneList.csv/ScanList.csv cross-reference for a user who happens to already have
+  that exact network name mapped to the empty string in their own ini, silently breaking for
+  everyone else.
+- cpgen's own channel model has exactly one contact per DMR channel (every digital channel
+  shares `codeplug.resolved_default_talkgroup`, or a fixed manufacturer default if that's
+  unset - unlike CPSProgrammer's own native TS1+TS2-per-row convention (`callext1`/
+  `txcontact1`/`rxgroup1` for TS1, `callext2`/`txcontact2`/`rxgroup2` for TS2, `mix` empty
+  producing two physical channels per row). Every digital row here uses `mix=s2`
+  (single-timeslot) and fills only the TS2 columns, matching every other cpgen-generated
+  channel's own fixed TS2 default (`anytone._digital_channel()`/`opengd77._digital_channel()`)
+  rather than inventing a second TS1 contact this project doesn't otherwise track.
+
+ZoneList.csv/ScanList.csv/RoamList.csv member-column width (`Ch1`..`Ch<N>`) is sized to the
+largest list actually being written, not a fixed count - real sample files vary this width
+themselves (`Ch1..Ch16` in one, `Ch1..Ch32` in another), and since this module never
+re-truncates a zone/scan-list/roaming-zone the source manufacturer's own `build_codeplug()`
+already sized correctly for the real target device, there's no fixed cap of its own to size
+against. `ScanList.csv` prefers `codeplug.built_scan_lists` (AnyTone's own final,
+country-split, FM-only-membership shape) when the source manufacturer populated it, falling
+back to the same `scan_list=True`-zones-plus-`extra_scan_lists`, FM-only-membership policy
+directly for a manufacturer (OpenGD77) whose own CSV format has no scan-list concept and so
+never populates it. `RoamList.csv`'s own member names reuse
+`anytone.build_roaming_channel_rows()`'s "Name" computation verbatim rather than re-deriving
+that frequency/color-code-based naming a second time - roaming channels aren't
+`GeneratedChannel` instances at all, so the regular channel-display-name lookup doesn't cover
+them.
+
+Every column value is written with `_write_semicolon_csv()` - CPSProgrammer's own dialect
+(semicolon-delimited, unquoted) confirmed from every real sample - not this project's shared,
+comma-delimited `csv.QUOTE_ALL` writer, since a quoted field would likely just become part of
+the value as far as CPSProgrammer's own parser is concerned. OWASP CSV-formula-injection
+mitigation (`anytone._csv_safe_value()`, reused directly rather than duplicated) is applied
+only to genuinely free-text columns (`callsign`/`city`/`cnty`/`country`/`ctry`/`longcall`/
+`txcontact*`/`rxgroup*`/`scanlist*`) - critically NOT to `shift`, whose real values are
+routinely negative (e.g. `-7.600` for a standard 70cm repeater pair); applying it uniformly
+the way `anytone._write_csv()` does elsewhere would have silently corrupted every such value
+into `"'-7.600"`, since `-` is one of the mitigation's own trigger characters.
+
+`cpgen.py`'s own file-writing loop (`(files_dir / filename).write_bytes(content)`) and
+`_write_failure_log()`'s stale-file cleanup (previously `if existing.is_file(): ...unlink()`,
+silently ignoring any subdirectory entirely) both needed fixing for a `codeplug.files` key
+containing `/` to work at all - the writer now creates `path.parent` first, and the cleanup
+now `shutil.rmtree()`s a stale subdirectory wholesale rather than leaving it untouched
+between runs.
+
+Verified directly: a synthetic `Codeplug` (one DMR channel on a scan-list zone, one FM
+channel, a roaming zone, five receive-group lists) run through `anytone.Anytone.build_codeplug()`
+then `cpsprogrammer.build_files()` produces correct `Channels.csv` (`mix=s2`, `shift=-7.600`
+un-mangled, `callext2=2TG9`, `rxgroup2=Brandmeister Pinned TS2`), `ZoneList.csv` (both
+channels present, DMR referenced as `"DB0TEST-70DMR 2TG9"`), `ScanList.csv` (FM channel
+only, matching AnyTone's own scan-list policy), `RXGroups.csv` (dynamically sized to 2
+columns, matching the largest list's real member count), and `RoamList.csv` (channel name
+identical to `RoamingChannel.CSV`'s own `"R438,975-7,6-1"`); the same run through
+`opengd77.OpenGD77.build_codeplug()` with no talkgroups configured at all produces
+header-only `RXGroups.csv`/`ScanList.csv` with no crash, and falls back to `cpsprogrammer.py`'s
+own `7/XLX` default contact (`codeplug.resolved_default_talkgroup` was `None`, and this
+module has no access to OpenGD77Config's own, different `7/7` default). `codeplug.files`
+disk-writing and failure-cleanup were verified directly too: a `"cpsprogrammer/Channels.csv"`
+key writes correctly through the fixed loop, and a subsequent failure-log cleanup pass
+removes the whole subdirectory.

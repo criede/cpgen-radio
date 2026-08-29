@@ -10,6 +10,23 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Every generated codeplug now also gets a "cpsprogrammer/" subdirectory** alongside its
+native AnyTone/OpenGD77 files, holding the exact same channels/zones/contacts/roaming
+rendered into CPSProgrammer's (DL5MCC, https://dl5mcc.de/cpsprogrammer) own generic
+Channels/ZoneList/ScanList/RXGroups[/RoamList].csv format - CPSProgrammer isn't a new
+manufacturer here, it's a "programming robot" that drives an already-open vendor CPS window
+from these same CSVs, so this is an alternate rendering of the same already-built codeplug,
+not a second generation pass.
+
+**Every manufacturer's receive-group/TG-list output was reworked from a single "every pinned
+talkgroup" list into five fixed named lists**: "Brandmeister Regional" (TG8), "DMR+" (TG8+9),
+"Brandmeister Pinned" (every pinned talkgroup), "Brandmeister Pinned TS2" (pinned talkgroups
+that normally run on TS2, plus every manually-pinned one regardless of its own TS), and
+"Brandmeister manual" (only this codeplug's own "talkgroups:" config entries). AnyTone gains
+a ReceiveGroupCallList.CSV it never built before (every digital channel's own "Receive Group
+List" now references "Brandmeister Pinned TS2"); OpenGD77's TG_Lists.csv gets the same five
+lists in place of its former single "Angepinnt" entry.
+
 ## v0.0.14 (2026-08-28)
 
 **Every AnyTone channel with TX disabled ("PTT Prohibit" = "On") now also gets "APRS Report

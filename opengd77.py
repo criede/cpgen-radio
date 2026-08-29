@@ -24,13 +24,14 @@ already beacons APRS on 2m without any further manual CPS editing.
 
 Contacts.csv/TG_Lists.csv/DTMF.csv column layouts are taken from a real CPS-exported sample
 (not the PDF, which doesn't cover these three). Contacts.csv's "TS Override" column is
-filled per _assign_timeslot() - see its own docstring for the exact rule and why it's a
-documented convention rather than an official BrandMeister recommendation (there isn't
-one - timeslot is a per-repeater setting, not a network-wide talkgroup property). TG_Lists.csv
-gets one list ("Angepinnt") built from codeplug.resolved_talkgroups' own pinned-first order
-(config "talkgroups:" pins + the always-pinned 8/Regional and 9/Local + any geo-zone static
-reads - see cpgen.py's _resolve_talkgroups()), capped at 32 members (OPENGD77_MAX_CONTACTS_PER_TG_LIST).
-DTMF.csv has no corresponding cpgen config concept at all, so it's always header-only.
+filled per codeplug._assign_timeslot() - see its own docstring for the exact rule and why
+it's a documented convention rather than an official BrandMeister recommendation (there
+isn't one - timeslot is a per-repeater setting, not a network-wide talkgroup property).
+TG_Lists.csv gets one row per codeplug.build_receive_group_lists() entry (five fixed named
+lists - see that function's own docstring), each capped at 32 members
+(codeplug.MAX_RECEIVE_GROUP_LIST_MEMBERS); every digital channel's own "TG List" column
+references "Brandmeister Pinned TS2" specifically, if it has any members. DTMF.csv has no
+corresponding cpgen config concept at all, so it's always header-only.
 
 Device capacity limits (OPENGD77_MODELS below) are firmware-wide constants shared by every
 supported radio - confirmed against the firmware's own codeplug.h
@@ -55,11 +56,14 @@ from dataclasses import dataclass
 
 from codeplug import (
     APRS_FREQUENCIES,
+    RX_GROUP_PINNED_TS2,
     Codeplug,
     DEFAULT_NAME_CHARS,
     GeneratedChannel,
     GeneratedZone,
+    _assign_timeslot,
     band_digits,
+    build_receive_group_lists,
     is_swl_callsign,
     sanitize_channel_name,
 )
@@ -143,9 +147,10 @@ CONTACTS_CSV_HEADER = ["Contact Name", "ID", "ID Type", "TS Override"]
 
 # Confirmed from a real CPS-exported TG_Lists.csv sample - one row per RX group list, up to
 # 32 member contacts (OpenGD77Model.max_contacts_per_tg_list), referenced by name from a
-# digital channel's own "TG List" column.
+# digital channel's own "TG List" column. Rows come from codeplug.build_receive_group_lists()
+# (see build_tg_list_rows() below) - RX_GROUP_PINNED_TS2 is the one every digital channel's
+# own "TG List" column actually references.
 TG_LIST_CSV_HEADER = ["TG List Name"] + [f"Contact{n}" for n in range(1, 33)]
-TG_LIST_NAME = "Angepinnt"  # holds codeplug.resolved_talkgroups' own pinned-first entries
 
 # Confirmed from a real CPS-exported DTMF.csv sample - always header-only here (see the
 # module docstring: no cpgen config concept maps to a DTMF contact list at all).
@@ -233,27 +238,6 @@ def channel_name(repeater: Repeater, mode: str, network: str | None, model: Open
     return sanitize_channel_name(name, model.channel_name_allowed_chars, model.channel_name_max_length)
 
 
-def _assign_timeslot(talkgroup_id: int) -> str:
-    """"TS Override" for one talkgroup - "1" for a wide-reaching ID (worldwide/continental/
-    national - BrandMeister's own DMR-ID numbering puts these at 1-3 digits: single-digit
-    technical IDs like 8/Regional or 9/Local, 2-digit specials like 91/World or 92/Europe,
-    3-digit MCC-based national codes like 262/Germany), "2" for anything narrower (4+ digit
-    regional/state subdivisions, 5-digit TAC channels, 6-digit repeater-own IDs used as
-    local TGs, and 7-digit private-call DMR IDs, which naturally fall under the same
-    threshold).
-
-    This is a documented convention, not an official BrandMeister rule - there isn't one.
-    BrandMeister's own position is that timeslot is a per-repeater setting each sysop
-    configures individually (published live via BrandMeister's own API as static
-    per-repeater talkgroup/slot assignments), not a network-wide talkgroup property; several
-    community sources even describe the opposite convention for some regions. This
-    particular ≤3-digits-vs-4+-digits split was verified against a real, working codeplug's
-    own Contacts.csv export (every single entry, both talkgroups and private calls, matched
-    it with zero exceptions) rather than invented from the digit-count description alone.
-    Freely overridable afterward in the CPS - this is only ever a starting point."""
-    return "1" if len(str(talkgroup_id)) <= 3 else "2"
-
-
 def build_contact_rows(codeplug: Codeplug) -> list[dict[str, str]]:
     """Build Contacts.csv rows: every talkgroup in codeplug.resolved_talkgroups (see
     cpgen.py's _resolve_talkgroups() - BrandMeister's global registry plus any explicitly-
@@ -274,18 +258,17 @@ def build_contact_rows(codeplug: Codeplug) -> list[dict[str, str]]:
 
 
 def build_tg_list_rows(codeplug: Codeplug) -> list[dict[str, str]]:
-    """Build TG_Lists.csv rows - a single TG_LIST_NAME list holding the first
-    max_contacts_per_tg_list (32) entries of codeplug.resolved_talkgroups, which are already
-    pinned-first ordered (see build_contact_rows()'s own docstring) - so this ends up being
-    exactly the pinned "talkgroups:" config entries plus the always-pinned 8/Regional and
-    9/Local, in priority order, truncated at 32 if there happen to be more pins than that.
-    Empty (no rows at all) if there are no talkgroups to begin with."""
-    if not codeplug.resolved_talkgroups:
-        return []
-    row: dict[str, str] = {"TG List Name": TG_LIST_NAME}
-    for index, (_talkgroup_id, name) in enumerate(codeplug.resolved_talkgroups[:32], start=1):
-        row[f"Contact{index}"] = name
-    return [row]
+    """Build TG_Lists.csv rows: one per codeplug.build_receive_group_lists() entry (see its
+    own docstring for what each of the five named lists holds) - the direct successor to
+    this module's former single "Angepinnt" list, replaced outright rather than kept
+    alongside these. Already capped at 32 members each
+    (codeplug.MAX_RECEIVE_GROUP_LIST_MEMBERS, matching OpenGD77Model.max_contacts_per_tg_list)
+    and well under OpenGD77Model.max_tg_lists (76) at only five rows. Empty (no rows at all)
+    if there are no talkgroups to begin with."""
+    return [
+        {"TG List Name": group.name} | {f"Contact{index}": name for index, (_tg_id, name) in enumerate(group.members, start=1)}
+        for group in build_receive_group_lists(codeplug)
+    ]
 
 
 def build_dtmf_rows() -> list[dict[str, str]]:
@@ -355,12 +338,19 @@ def _default_aprs_channel_name(codeplug: Codeplug) -> str:
 def build_channels(config: OpenGD77Config, codeplug: Codeplug) -> list[dict[str, str]]:
     """Build Channels.csv rows from codeplug.channels (see Codeplug.generate_zones)."""
     aprs_channel_name = _default_aprs_channel_name(codeplug)
+    # Every digital channel's own "TG List" references RX_GROUP_PINNED_TS2 - but that list is
+    # only ever built (codeplug.build_receive_group_lists()) if it actually has members (e.g.
+    # no config "talkgroups:" entries and nothing pinned happens to fall on TS2 by
+    # _assign_timeslot()'s own convention), so this checks once, up front, rather than
+    # referencing a TG_Lists.csv row that might not exist.
+    receive_group_names = {group.name for group in build_receive_group_lists(codeplug)}
+    tg_list_name = RX_GROUP_PINNED_TS2 if RX_GROUP_PINNED_TS2 in receive_group_names else "None"
     channels: list[dict[str, str]] = []
     for generated in codeplug.channels:
         if generated.mode == "FM":
             channels.append(_analog_channel(generated, config, aprs_channel_name))
         elif generated.mode == "DMR":
-            channels.append(_digital_channel(generated, config, codeplug, aprs_channel_name))
+            channels.append(_digital_channel(generated, config, codeplug, aprs_channel_name, tg_list_name))
     for index, channel in enumerate(channels, start=1):
         channel["Channel Number"] = str(index)
     return channels
@@ -444,7 +434,11 @@ def _resolve_default_contact(config: OpenGD77Config, codeplug: Codeplug) -> tupl
 
 
 def _digital_channel(
-    generated: GeneratedChannel, config: OpenGD77Config, codeplug: Codeplug, aprs_channel_name: str
+    generated: GeneratedChannel,
+    config: OpenGD77Config,
+    codeplug: Codeplug,
+    aprs_channel_name: str,
+    tg_list_name: str,
 ) -> dict[str, str]:
     repeater = generated.repeater
     if codeplug.resolved_default_talkgroup is not None:
@@ -461,7 +455,7 @@ def _digital_channel(
         "Colour Code": str(repeater.color_code) if repeater.color_code is not None else "1",
         "Timeslot": _assign_timeslot(int(talkgroup_id)),
         "Contact": contact_name,
-        "TG List": TG_LIST_NAME if codeplug.resolved_talkgroups else "None",
+        "TG List": tg_list_name,
         "DMR ID": "None",
         "TS1_TA_Tx": "Off",
         "TS2_TA_Tx ID": "Off",

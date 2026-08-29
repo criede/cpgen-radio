@@ -39,6 +39,12 @@ cpgen-config.yaml
       |                 manufacturer-specific: turns codeplug.channels/.zones/... into the
       |                 actual CSV/LST file contents (codeplug.files)
       v
+  cpsprogrammer.build_files()
+      |                 not a manufacturer of its own - renders that SAME already-built
+      |                 codeplug a second time into CPSProgrammer's own generic CSV format
+      |                 (Channels/ZoneList/ScanList/RXGroups[/RoamList].csv), merged into
+      |                 codeplug.files under a "cpsprogrammer/" prefix
+      v
   cpgen.py main()        cpgen._check_device_limits() - hard capacity check (raises
       |                  CodeplugLimitError, refusing to generate, if still over any real
       |                  device limit at this point) - then writes files_dir/*.csv +

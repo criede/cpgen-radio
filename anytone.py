@@ -38,12 +38,14 @@ import warnings
 from dataclasses import dataclass
 
 from codeplug import (
+    RX_GROUP_PINNED_TS2,
     Codeplug,
     DEFAULT_NAME_CHARS,
     GeneratedChannel,
     GeneratedZone,
     RoamingChannel,
     band_digits,
+    build_receive_group_lists,
     is_swl_callsign,
     sanitize_channel_name,
 )
@@ -119,6 +121,13 @@ class AnytoneModel:
     max_scan_list_channels: int = 105
     max_scan_lists: int = 250
     max_contacts: int = 10000
+    # ReceiveGroupCallList.CSV's own device-wide row total and per-list member cap - user-
+    # provided, not independently verified against a published spec sheet, same status as
+    # max_scan_list_channels/max_scan_lists above. max_contacts_per_tg_list (32) is a
+    # uniform limit shared with OpenGD77Model.max_contacts_per_tg_list - see
+    # codeplug.MAX_RECEIVE_GROUP_LIST_MEMBERS.
+    max_tg_lists: int = 250
+    max_contacts_per_tg_list: int = 32
 
 
 HANDHELD_MODELS = [
@@ -136,6 +145,12 @@ MOBILE_MODELS = [
     AnytoneModel("AT-D578UV III Pro", "mobile", 4000),
 ]
 ANYTONE_MODELS = {model.name: model for model in HANDHELD_MODELS + MOBILE_MODELS}
+
+# ReceiveGroupCallList.CSV - user-provided, not independently verified against a published
+# CPS export sample (this project had never built this file before - every channel's own
+# "Receive Group List" column stayed at its template default, "None"). Flag for correction if
+# wrong. Up to 32 members per list - see AnytoneModel.max_contacts_per_tg_list.
+RECEIVE_GROUP_CSV_HEADER = ["G List Name"] + [f"Contact{n}" for n in range(1, 33)]
 
 CHANNEL_CSV_HEADER = [
     "No.", "Channel Name", "Receive Frequency", "Transmit Frequency", "Channel Type", "Transmit Power", "Band Width",
@@ -395,6 +410,21 @@ def build_talkgroup_rows(codeplug: Codeplug) -> list[dict[str, str]]:
     for index, row in enumerate(rows, start=1):
         row["No."] = str(index)
     return rows
+
+
+def build_receive_group_rows(codeplug: Codeplug) -> list[dict[str, str]]:
+    """Build ReceiveGroupCallList.CSV rows: one per codeplug.build_receive_group_lists()
+    entry (see its own docstring for what each of the five named lists holds) - every digital
+    channel's own "Receive Group List" column references "Brandmeister Pinned TS2"
+    specifically, if it has any members (see _digital_channel()). Already capped at 32
+    members each (codeplug.MAX_RECEIVE_GROUP_LIST_MEMBERS, matching
+    AnytoneModel.max_contacts_per_tg_list) and well under AnytoneModel.max_tg_lists (250) at
+    only five rows."""
+    return [
+        {"G List Name": group.name}
+        | {f"Contact{index}": name for index, (_tg_id, name) in enumerate(group.members, start=1)}
+        for group in build_receive_group_lists(codeplug)
+    ]
 
 
 def build_scan_list_rows(codeplug: Codeplug, model: AnytoneModel) -> list[dict[str, str]]:
@@ -660,12 +690,18 @@ def build_channels(config: AnytoneConfig, codeplug: Codeplug, radio_id_name: str
     transmitter to do that with; the every-channel listen-only flagging alone
     (cpgen._apply_dmr_id_policy()) wouldn't stop these being generated in the first place,
     since they're built here from codeplug.aprs_* config, not from codeplug.channels."""
+    # Every digital channel's own "Receive Group List" references RX_GROUP_PINNED_TS2 - but
+    # that list is only ever built (codeplug.build_receive_group_lists()) if it actually has
+    # members, so this checks once, up front, rather than referencing a
+    # ReceiveGroupCallList.CSV row that might not exist.
+    receive_group_names = {group.name for group in build_receive_group_lists(codeplug)}
+    receive_group_list_name = RX_GROUP_PINNED_TS2 if RX_GROUP_PINNED_TS2 in receive_group_names else "None"
     channels: list[dict[str, str]] = []
     for generated in codeplug.channels:
         if generated.mode == "FM":
             channels.append(_analog_channel(generated, config, radio_id_name))
         elif generated.mode == "DMR":
-            channels.append(_digital_channel(generated, config, codeplug, radio_id_name))
+            channels.append(_digital_channel(generated, config, codeplug, radio_id_name, receive_group_list_name))
     if not is_swl_callsign(codeplug.callsign):
         channels.extend(_aprs_channels(config, codeplug, radio_id_name))
     for index, channel in enumerate(channels, start=1):
@@ -736,6 +772,15 @@ class Anytone:
             "APRS.CSV": _aprs_to_csv(build_aprs_row(channels, self.config, codeplug)).encode("utf-8"),
         }
         files["Anytone.LST"] = _build_lst(list(files.keys())).encode("utf-8")
+        # Deliberately added AFTER Anytone.LST is built, not into the dict _build_lst() reads
+        # above - LST_SLOT_INDEX's own real slot numbers were captured from an actual CPS
+        # reference LST, and this file's own slot within it isn't known (flag for correction
+        # if you can confirm it from your own CPS's "File -> New" blank-project LST); guessing
+        # wrong here previously caused real import corruption for every file after it (see
+        # LST_SLOT_INDEX's own comment). Still written into the zip/output directory - just
+        # not wired into "Import from File List"'s own automatic file-type recognition, so
+        # it needs a manual per-file import in CPS until the real slot number is confirmed.
+        files["ReceiveGroupCallList.CSV"] = _receive_groups_to_csv(build_receive_group_rows(codeplug)).encode("utf-8")
 
         codeplug.device_type = model.name
         codeplug.files = files
@@ -786,11 +831,16 @@ def _analog_channel(generated: GeneratedChannel, config: AnytoneConfig, radio_id
 
 
 def _digital_channel(
-    generated: GeneratedChannel, config: AnytoneConfig, codeplug: Codeplug, radio_id_name: str
+    generated: GeneratedChannel,
+    config: AnytoneConfig,
+    codeplug: Codeplug,
+    radio_id_name: str,
+    receive_group_list_name: str,
 ) -> dict[str, str]:
     repeater = generated.repeater
     channel = dict(DIGITAL_ROW_TEMPLATE)
     channel.update(_common_fields(generated, radio_id_name))
+    channel["Receive Group List"] = receive_group_list_name
     if repeater.color_code is not None:
         channel["RX Color Code"] = str(repeater.color_code)
     if codeplug.resolved_default_talkgroup is not None:
@@ -1006,6 +1056,10 @@ def _write_csv(fieldnames: list[str], rows: list[dict[str, str]]) -> str:
 
 def _aprs_to_csv(row: dict[str, str]) -> str:
     return _write_csv(APRS_CSV_HEADER, [row])
+
+
+def _receive_groups_to_csv(rows: list[dict[str, str]]) -> str:
+    return _write_csv(RECEIVE_GROUP_CSV_HEADER, rows)
 
 
 def _channel_name(callsign: str, suffix: str) -> str:
