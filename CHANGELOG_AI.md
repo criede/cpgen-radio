@@ -16,15 +16,27 @@ against v2.06.01.001.EM5/PD755, no public automation surface exists for this app
 syncs Contact, Rx Group List, Digital Channel, and Analog Channel to the codeplug's own
 already-generated CSVs, in that dependency order (a Digital Channel's own Rx Group List/Tx
 Contact Name fields can only reference a Rx Group List/Contact that already exists, and a Rx
-Group List's own members likewise need their Contacts to exist first). Contact sync is
-add-only - it only ever adds a Contact for a pinned talkgroup that's genuinely missing,
-matched by name, never renaming/deleting an existing one; the other three categories each get
-an overwrite-existing/add-extra/delete-extra pass, skipping any record that's already correct.
-The Contact grid turned out to be a custom-drawn MFCGridCtrl with zero readable/writable child
-controls - unlike every other field this module drives via plain window messages, adding a
-Contact needs a hard-won sequence of genuine simulated mouse clicks and keystrokes (with the
-grid's own display sort turned off first, so a new row lands at a known screen position) to
-reach its own in-place cell editor at all.
+Group List's own members likewise need their Contacts to exist first; Digital Channel sync
+also sets 3 fixed BrandMeister multi-site fields - Slot Operation, Pseudo Trunk Designated TX,
+IP Multi-site Connect). Rx Group List/Digital Channel/Analog Channel each get an
+overwrite-existing/add-extra/delete-extra pass, skipping any record that's already correct.
+
+Contact sync is a genuine full reconcile, driven by CPS's own native Tools > "Export/Import
+Conventional Contact" menu commands rather than live grid clicking - the Contact grid turned
+out to be a custom-drawn MFCGridCtrl with zero readable/writable child controls, making a
+targeted "find and delete this one stale row" operation fundamentally unsafe to build by
+clicking alone. Export/Import round-trips a real XLSX file (despite its own misleading ".xls"
+extension) that this module edits directly with openpyxl: every pinned talkgroup gets rebuilt
+fresh as a `!`-prefixed Group Call every run, every manually-configured `contacts:` entry gets
+matched to an existing Contact by its real Call ID and renamed to a `%`-prefixed lowercase
+callsign, and every other real Contact (private calls the radio itself auto-created from
+receiving a call, "Alert Call" entries, ...) is left completely untouched. Confirmed live,
+repeatedly: an unmodified export/import round trip is byte-for-byte identical, a single added/
+removed row in the file changes exactly that one Contact, and a second sync run doesn't
+duplicate anything. Driving the Export/Import dialogs also uncovered a real Windows COM
+deadlock (`RPC_E_CANTCALLOUT_ININPUTSYNCCALL`) that happens if a button triggering a native
+Save/Open dialog is clicked via `SendMessage` instead of genuine simulated input - worth
+knowing for any future dialog automation in this app.
 
 **Every generated codeplug now also gets a "cpsprogrammer/" subdirectory** alongside its
 native AnyTone/OpenGD77 files, holding the exact same channels/zones/contacts/roaming

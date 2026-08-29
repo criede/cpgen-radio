@@ -14,9 +14,15 @@ new ones under the appropriate category, or create a new category when necessary
 
 ## Hytera CPS Automation (`hytera_automation.py`)
 
-- [x] Digital Channel sync (overwrite-existing/add-extra/delete-extra, skip-if-already-correct).
+- [x] Digital Channel sync (overwrite-existing/add-extra/delete-extra, skip-if-already-correct),
+  including Slot Operation/Pseudo Trunk Designated TX/IP Multi-site Connect.
 - [x] Analog Channel sync (same engine as Digital Channel).
-- [x] Contact sync (add-only, matched by name - every pinned talkgroup as a Group Call).
+- [x] Contact sync - full reconcile via CPS's own native Export/Import Conventional Contact
+  (`sync_contacts_via_import()`), not live grid clicking: every pinned talkgroup rebuilt fresh
+  as a "!"-prefixed Group Call, every manually-configured contact (`contacts:` config,
+  `Contacts.csv`) matched by Call ID and renamed to a "%"-prefixed lowercase callsign, every
+  other real Contact left untouched. Confirmed live idempotent (repeat runs don't duplicate).
+  The older single-row `add_contact()` grid-clicking path is kept for one-off manual use only.
 - [x] Rx Group List sync (rebuild Members from the Available/Members ListBoxes).
 - [ ] Scan List sync - import order is fixed as Contact, Rx Group List, Digital Channel, Scan
   List, Analog Channel (`clear_and_fill_from_csv()`'s own docstring); exact mechanism/mapping

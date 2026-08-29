@@ -96,6 +96,8 @@ from __future__ import annotations
 
 import csv
 import os
+import shutil
+import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -129,7 +131,7 @@ MAIN_WINDOW_TITLE = "Customer Programming Software"
 # two separate full runs) that a single navigate/set-fields/navigate-away-to-commit attempt
 # silently fails roughly 1 in 4 times, with no error of any kind. See that function's own
 # verify-and-retry loop.
-_MAX_COMMIT_ATTEMPTS = 3
+_MAX_COMMIT_ATTEMPTS = 5
 
 # The real Start Menu shortcut this application installs, confirmed live (v2.06.01.001.EM5) -
 # NOT the raw CPS.exe path under Program Files: an earlier version of this module guessed at
@@ -1338,7 +1340,7 @@ def _select_listbox_item(content_hwnd: int, listbox_hwnd: int, text: str) -> Non
     if index == -1:  # LB_ERR
         raise HyteraAutomationError(
             f"{text!r} ist kein vorhandener Eintrag in dieser Liste - erst als Contact anlegen "
-            "(siehe add_contact()/add_contacts_from_csv())."
+            "(siehe sync_contacts_via_import())."
         )
     win32gui.SendMessage(listbox_hwnd, LB_SETSEL, False, -1)
     win32gui.SendMessage(listbox_hwnd, LB_SETSEL, True, index)
@@ -1371,8 +1373,8 @@ def set_rx_group_list_fields(main_hwnd: int, values: HyteraRxGroupListValues) ->
     (case-insensitive match via the Available ListBox's own LB_FINDSTRINGEXACT, see
     _select_listbox_item()) - see HyteraRxGroupListValues' own docstring. Raises
     HyteraAutomationError immediately on the first member that isn't found, rather than silently
-    skipping it - a caller's own add_contacts_from_csv() pass is expected to run BEFORE this one
-    for exactly this reason (see clear_and_fill_from_csv()'s own call order).
+    skipping it - a caller's own sync_contacts_via_import() pass is expected to run BEFORE this
+    one for exactly this reason (see clear_and_fill_from_csv()'s own call order).
 
     Rebuilds Members from scratch rather than diffing against whatever's already there:
     repeatedly selects the Members ListBox's own FIRST item and clicks "<< Remove" until it's
@@ -1483,12 +1485,10 @@ def load_rx_group_lists_from_csv(codeplug_dir: Path) -> list[HyteraRxGroupListVa
 
 def load_contacts_from_csv(codeplug_dir: Path) -> list[HyteraContactValues]:
     """Every real DMR talkgroup referenced by ANY of load_rx_group_lists_from_csv()'s own lists,
-    deduplicated by ID and turned into a HyteraContactValues ready for add_contact() - exactly
-    the set of Contacts a Rx Group List sync actually needs to already exist (see
+    deduplicated by ID and turned into a HyteraContactValues ready for sync_contacts_via_import()
+    - exactly the set of Contacts a Rx Group List sync actually needs to already exist (see
     set_rx_group_list_fields()'s own docstring: every member must already be a real Contact), no
-    more and no less. Order is first-seen across the RXGroups.csv rows (stable, not re-sorted) -
-    irrelevant in practice since add_contacts_from_csv() only ever APPENDS (see its own
-    docstring on why this list is treated as add-only)."""
+    more and no less. Order is first-seen across the RXGroups.csv rows (stable, not re-sorted)."""
     csv_path = codeplug_dir / "RXGroups.csv"
     if not csv_path.exists():
         raise HyteraAutomationError(f"{csv_path} nicht gefunden - dieses Codeplug wurde noch nicht generiert.")
@@ -1508,16 +1508,534 @@ def load_contacts_from_csv(codeplug_dir: Path) -> list[HyteraContactValues]:
     return contacts
 
 
-# --- Contact grid (MFCGridCtrl) automation -----------------------------------------------
+# --- Contact grid automation: native Export/Import, not live grid-clicking ----------------
 #
-# Everything below this point exists only to support ONE narrow exception to this module's
-# own "plain SendMessage only" rule (see the module docstring's "LIVE-TESTED WRITE PATH"
-# note): the Contact page's own grid is an MFCGridCtrl, confirmed live to have ZERO child
-# windows even while a cell is visibly in edit mode - it draws its own in-place cell editor
-# entirely itself, so there is no real Edit control child to WM_SETTEXT the way every other
-# field in this module targets, and no way to read a cell's own text back either. The only
-# confirmed-live-working path is genuine, coordinate-based mouse/keyboard input - see
-# add_contact()'s own docstring for the full, hard-won sequence.
+# The Contact page's own grid is a custom-drawn MFCGridCtrl with ZERO readable/writable child
+# controls (confirmed live, repeatedly - see e.g. _CONTACT_ALIAS_CLICK_DX's own docstring
+# below, still used by add_contact() for the one-off/manual-testing path) - there is no
+# message-based way to read an arbitrary existing row, which makes any kind of RECONCILE
+# (delete stale entries, rename existing ones) fundamentally unsafe to do by live clicking: a
+# "delete this specific named row" primitive doesn't exist, and building one would mean either
+# fragile screenshot OCR or unreliable position-tracking that silently breaks the moment the
+# grid's real content differs even slightly from what the code assumed.
+#
+# Hytera CPS has its own native Tools > "Export Conventional Contact" / "Import Conventional
+# Contact" menu commands instead - confirmed live to solve this completely: Export writes the
+# CPS's own full Contact roster (No./Call Alias/Call Type/Call ID, one row per Contact,
+# CPS's own real "No." order) to a file that's despite its own ".xls" extension actually a
+# real XLSX (a ZIP archive - `PK\x03\x04` magic bytes - confirmed live via zipfile/openpyxl,
+# NOT the old binary BIFF format xlrd expects), with one sheet per Contact category ("DMR
+# Services_Contact" is the one this module cares about, alongside "XPT Service Contact",
+# "HDC1200 Services Contact", etc.). Import reads that exact same file shape back and
+# REPLACES the selected category's own Contacts with EXACTLY the file's own content - not a
+# merge/add-only operation: confirmed live, three times in a row - (1) an unmodified
+# re-export/re-import round trip left the roster byte-for-byte identical, (2) adding one row
+# to the file and importing added exactly that one row with nothing else touched, (3) removing
+# a row from the file and importing made that Contact disappear from the live grid with
+# everything else preserved. This is a genuine full RECONCILE primitive, driven entirely by
+# plain Python file edits (openpyxl) - no grid clicking, no OCR, no row-position tracking
+# needed at all for the Group Call rebuild this module's own Contact sync policy calls for.
+#
+# CRITICAL, confirmed-live gotcha: every button in this whole Export/Import dialog flow MUST
+# be clicked with REAL simulated input (click_input()/coordinate-based real clicks - see
+# _click_dialog_button()), never BM_CLICK/SendMessage. A native Save-As/Open common dialog is
+# backed by its own COM machinery; SendMessage-invoking the button that triggers it blocks the
+# calling thread synchronously (that's what SendMessage does) while that same thread's message
+# queue is what the common dialog's own internal marshalling needs to use to actually open -
+# confirmed live: this deadlocks with a real "Ein ausgehender Aufruf kann nicht ausgeführt
+# werden, da die Anwendung einen eingabe-synchronisierten Aufruf weiterleitet" dialog (Windows'
+# own RPC_E_CANTCALLOUT_ININPUTSYNCCALL, surfaced natively) that then has to be dismissed
+# before anything can proceed. Plain checkbox toggles (the category selector) are NOT a
+# problem via BM_CLICK - they don't open anything - and BM_CLICK is actually SAFER than a real
+# click for those specifically, since it targets a known HWND directly rather than a screen
+# coordinate (see _click_dialog_button()'s own docstring on why coordinate-based real clicks
+# need an explicit foreground check first).
+
+# Prepended to every Contact's own Call Alias this module creates/renames, so an operator (or
+# the radio's own device-side alphabetical Contact List Sort - see _set_contact_list_sort()'s
+# own docstring on why that's a device, not a CPS-editor, behavior) can tell "managed by cpgen"
+# entries apart from real, hand-entered or device-auto-generated ones at a glance, and so they
+# sort together near the front. Plain ASCII punctuation, both comfortably below 'A' (65) and
+# '0' (48) in byte value - a reasonable, standard assumption for how embedded radio firmware
+# sorts strings, but NOT independently verified against a real device's own Contacts menu (no
+# hardware to check against during development - see the module's own crash-avoidance notes on
+# always preferring live verification where possible). CONTACT_TG_PREFIX sorts before
+# CONTACT_MANUAL_PREFIX ("!" = 0x21 < "%" = 0x25) - pinned talkgroups first, manually-configured
+# individual contacts second, matching the order explicitly requested.
+CONTACT_TG_PREFIX = "!"
+CONTACT_MANUAL_PREFIX = "%"
+
+DMR_CONTACT_SHEET_NAME = "DMR Services_Contact"
+
+# Every checkbox the real "Öffnen" (Import) dialog shows under "Select Contact Category to
+# Import", confirmed live (all checked by default) - this module only ever wants "DMR Services
+# Contact" checked, leaving every other real category (XPT/HDC1200/2-Tone/5-Tone/Phone List)
+# completely untouched, both to avoid touching data this module has no model for at all, and
+# because a real Contact whose own Call Type doesn't match the imported category gets silently
+# dropped from the DMR sheet's own reconciled result otherwise (confirmed live: a leftover
+# "XPT Group Call"-typed row present in the exported file disappeared after a DMR-only import,
+# even though it was never explicitly removed from the file - the app itself filters by type
+# when importing into one specific category).
+_CONTACT_IMPORT_CATEGORIES = [
+    "DMR Services Contact",
+    "XPT Service Contact",
+    "HDC1200 Services Contact",
+    "2-Tone Services Contact",
+    "5-Tone Services Contact List",
+    "Phone List",
+]
+
+
+def _attach_foreground(main_hwnd: int) -> tuple[int, int]:
+    """Forces `main_hwnd` to become the REAL Win32 foreground window (GetForegroundWindow() ==
+    main_hwnd) - needed for any REAL mouse/keyboard input this module ever sends (the Export/
+    Import dialog flow above, and add_contact()'s own grid clicking below); every message-based
+    interaction elsewhere in this module doesn't care about foreground state at all.
+
+    Confirmed live: a plain SetForegroundWindow() call from this automation's own background
+    process fails outright (Windows' own foreground-lock protection - undocumented, but a
+    well-known OS restriction; raises pywintypes.error with no message). AttachThreadInput()
+    (joining this process' input queue to the target window's owning thread's) plus
+    BringWindowToTop() first is the confirmed-live workaround. Even this combination was
+    observed to be inconsistent ACROSS separate process invocations (worked once, failed on an
+    immediately-following, code-identical run) - the actual SetForegroundWindow() call is
+    wrapped in try/except and never raises out of this function, since BringWindowToTop() and
+    the AttachThreadInput() state alone were still enough, on their own, for the mouse/keyboard
+    steps that follow to reach the right window on every run actually tested live. Callers that
+    need to be SURE a click will land correctly (see _click_dialog_button()) must still check
+    win32gui.GetForegroundWindow() == main_hwnd themselves right after calling this - it is not
+    guaranteed.
+
+    Returns (this_thread_id, target_thread_id) - pass both to _detach_foreground() afterward.
+    Callers should do the ENTIRE mouse+keyboard sequence for one interaction inside one attach/
+    detach pair, in one process - splitting a click and its follow-up keystrokes across separate
+    script invocations was confirmed live to lose this state in between and silently misdeliver
+    the input (e.g. a scroll attempt that visibly did nothing)."""
+    current_tid = win32api.GetCurrentThreadId()
+    target_tid = win32process.GetWindowThreadProcessId(main_hwnd)[0]
+    ctypes.windll.user32.AttachThreadInput(current_tid, target_tid, True)
+    win32gui.BringWindowToTop(main_hwnd)
+    try:
+        win32gui.SetForegroundWindow(main_hwnd)
+    except Exception:
+        pass
+    return current_tid, target_tid
+
+
+def _detach_foreground(current_tid: int, target_tid: int) -> None:
+    ctypes.windll.user32.AttachThreadInput(current_tid, target_tid, False)
+
+
+def _real_click(x: int, y: int, *, double: bool = False) -> None:
+    """A genuine, coordinate-based simulated mouse click at real SCREEN coordinates (x, y) -
+    win32api.SetCursorPos() + mouse_event(), NOT pywinauto's own click_input(): confirmed live
+    that only this exact real-input path reaches the Contact grid's own in-place cell editor
+    with genuine CONTROL-LEVEL keyboard focus (a window merely being the real foreground window,
+    per _attach_foreground(), was NOT by itself enough; simulated keystrokes sent right after
+    only a BM_CLICK-created row, with no real click on the cell itself, landed on the dialog's
+    own button MNEMONIC handling instead of the cell). `double`=True fires two down/up pairs in
+    quick succession to simulate a real double-click, needed to actually ENTER edit mode - a
+    single click only SELECTS the cell, confirmed live (and a SEPARATE, later single click on an
+    already-selected cell was confirmed live, against a real pre-existing Contact, to enter
+    rename/edit mode from that single click alone - similar to Windows Explorer's slow-double-
+    click-to-rename; always double-clicking in one motion, as this function does, avoids that
+    hazard entirely)."""
+    win32api.SetCursorPos((x, y))
+    time.sleep(0.1)
+    for _ in range(2 if double else 1):
+        win32api.mouse_event(win32con.MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
+        time.sleep(0.05)
+        win32api.mouse_event(win32con.MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
+        time.sleep(0.05)
+
+
+def _find_button_by_text(root_hwnd: int, text: str) -> int | None:
+    """Recursive Button search (any depth, via _find_descendants_by_class()) by EXACT text -
+    needed for the native Export/Import common dialogs, whose own controls sit nested deeper
+    than this module's own simpler content dialogs (which use _child_windows()'s direct-
+    children-only search)."""
+    for h in _find_descendants_by_class(root_hwnd, "Button"):
+        if win32gui.GetWindowText(h) == text:
+            return h
+    return None
+
+
+def _click_dialog_button(dialog_hwnd: int, text: str, *, fallback_xy: tuple[int, int] | None = None) -> None:
+    """Real-clicks a dialog's own button, found by exact text (_find_button_by_text()) - falls
+    back to a fixed (dx, dy) screen-pixel offset from `dialog_hwnd`'s own top-left corner if
+    the button can't be found by text at all (confirmed live needed for the native Save-As
+    dialog's own "Speichern" button specifically - pywinauto's own title-based child_window()
+    lookup failed to find it even though plain win32gui.EnumChildWindows finds every OTHER
+    button in the same dialog family without issue, a quirk never fully explained but reliably
+    worked around this way).
+
+    Aborts (raises HyteraAutomationError) rather than clicking blind if `dialog_hwnd` isn't
+    genuinely the real foreground window right before the click - confirmed live, the hard
+    way, that a concurrent human using the real CPS window at the same time can cause a
+    coordinate-based click meant for this dialog to land somewhere else entirely (once,
+    memorably, the operator's own browser)."""
+    btn = _find_button_by_text(dialog_hwnd, text)
+    current_tid, target_tid = _attach_foreground(dialog_hwnd)
+    try:
+        if win32gui.GetForegroundWindow() != dialog_hwnd:
+            raise HyteraAutomationError(
+                f"Konnte den echten Vordergrundfokus für den Knopf {text!r} nicht sicherstellen - "
+                "vermutlich wird CPS gerade parallel von einem Menschen bedient. Abgebrochen, "
+                "kein Klick gesendet (siehe AGENTS.md zu paralleler Nutzung)."
+            )
+        if btn is not None:
+            rect = win32gui.GetWindowRect(btn)
+            click_x, click_y = (rect[0] + rect[2]) // 2, (rect[1] + rect[3]) // 2
+        elif fallback_xy is not None:
+            rect = win32gui.GetWindowRect(dialog_hwnd)
+            click_x, click_y = rect[0] + fallback_xy[0], rect[1] + fallback_xy[1]
+        else:
+            raise HyteraAutomationError(f"Knopf {text!r} in Dialog {dialog_hwnd} nicht gefunden.")
+        _real_click(click_x, click_y, double=False)
+    finally:
+        _detach_foreground(current_tid, target_tid)
+
+
+def _wait_for_window(predicate: Callable[[int, str], bool], timeout: float = 20.0) -> int:
+    """Polls EnumWindows for the first visible top-level window matching `predicate(hwnd,
+    title)` - used throughout the Export/Import flow instead of _find_owned_dialog() since the
+    native Save-As/Open common dialogs aren't always found via the GW_OWNER relationship that
+    helper relies on. Raises HyteraAutomationError on timeout."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        found: list[int] = []
+
+        def _cb(h: int, _: None) -> None:
+            if win32gui.IsWindowVisible(h):
+                text = win32gui.GetWindowText(h)
+                if text and predicate(h, text):
+                    found.append(h)
+
+        win32gui.EnumWindows(_cb, None)
+        if found:
+            return found[0]
+        time.sleep(0.2)
+    raise HyteraAutomationError("Timeout beim Warten auf ein erwartetes Dialogfenster.")
+
+
+def export_contact_list(main_hwnd: int, dest_path: Path, timeout: float = 20.0) -> None:
+    """Exports the CPS's own full, real Contact roster to `dest_path` via Tools > "Export
+    Conventional Contact" - see this section's own header comment for the full picture of why
+    this exists and how it was confirmed live. `dest_path` should end in ".xls" (matching what
+    CPS itself always writes/expects - see read_contact_roster()'s own docstring on why that
+    extension is misleading but must be kept for CPS's own Import dialog to accept the file
+    later); any existing file at that exact path is deleted first so CPS's own "already
+    exists, replace?" confirmation never has a chance to appear (this function doesn't handle
+    that dialog - always give it a fresh, not-already-used path instead).
+
+    Every dialog click here uses real simulated input (_click_dialog_button()) - see this
+    section's own header comment on the confirmed-live SendMessage/COM deadlock this avoids."""
+    if dest_path.exists():
+        dest_path.unlink()
+    app = Application(backend="win32").connect(handle=main_hwnd)
+    win = app.top_window()
+    win.set_focus()
+    menu = win.menu()
+    tools = next(i for i in menu.items() if i.text() == "&Tools")
+    export_item = next(i for i in tools.sub_menu().items() if i.text() == "Export Conventional Contact")
+    export_item.click_input()
+
+    progress_dlg = _wait_for_window(lambda h, t: t == "Export Contact", timeout)
+    _click_dialog_button(progress_dlg, "OK")
+
+    save_dlg = _wait_for_window(lambda h, t: t == "Speichern unter", timeout)
+    edit_candidates = _find_descendants_by_class(save_dlg, "Edit")
+    if not edit_candidates:
+        raise HyteraAutomationError("Dateiname-Feld im Speichern-Dialog nicht gefunden.")
+    win32gui.SendMessage(edit_candidates[0], WM_SETTEXT, 0, str(dest_path))
+    # Confirmed live: pywinauto's own title-based lookup fails to find this specific button,
+    # even though the button is really there - see _click_dialog_button()'s own docstring.
+    # (378, 398) is this dialog's own real, confirmed-live screen-pixel offset for "Speichern".
+    _click_dialog_button(save_dlg, "Speichern", fallback_xy=(378, 398))
+
+    success_dlg = _wait_for_window(lambda h, t: t == "CPS", timeout)
+    _click_dialog_button(success_dlg, "OK")
+    if not dest_path.exists():
+        raise HyteraAutomationError(
+            f"Export als abgeschlossen gemeldet, aber {dest_path} wurde nicht gefunden."
+        )
+
+
+def import_contact_list(
+    main_hwnd: int, src_path: Path, category: str = "DMR Services Contact", timeout: float = 20.0
+) -> None:
+    """Imports `src_path` (the exact file shape export_contact_list()/write_contact_roster()
+    produce) via Tools > "Import Conventional Contact", scoped to ONLY `category` (default
+    "DMR Services Contact" - see _CONTACT_IMPORT_CATEGORIES' own docstring on why every other
+    real category is left unchecked). REPLACES that category's own Contacts with exactly the
+    file's own content - see this section's own header comment for the confirmed-live evidence
+    this is a true reconcile, not a merge.
+
+    Confirmed live: the Contact page's own tab (if it happened to be open) gets closed as a
+    side effect of a successful import - the underlying data was just reloaded from disk out
+    from under it. A caller that wants to look at the result afterward needs to navigate back
+    to it via the tree again, not assume it's still open."""
+    app = Application(backend="win32").connect(handle=main_hwnd)
+    win = app.top_window()
+    win.set_focus()
+    menu = win.menu()
+    tools = next(i for i in menu.items() if i.text() == "&Tools")
+    import_item = next(i for i in tools.sub_menu().items() if i.text() == "Import Conventional Contact")
+    import_item.click_input()
+
+    open_dlg = _wait_for_window(lambda h, t: t == "Öffnen", timeout)
+    edit_candidates = _find_descendants_by_class(open_dlg, "Edit")
+    if not edit_candidates:
+        raise HyteraAutomationError("Dateiname-Feld im Öffnen-Dialog nicht gefunden.")
+    win32gui.SendMessage(edit_candidates[0], WM_SETTEXT, 0, str(src_path))
+
+    for name in _CONTACT_IMPORT_CATEGORIES:
+        btn = _find_button_by_text(open_dlg, name)
+        if btn is None:
+            raise HyteraAutomationError(f"Kategorie-Checkbox {name!r} im Öffnen-Dialog nicht gefunden.")
+        checked = win32gui.SendMessage(btn, BM_GETCHECK, 0, 0) == BST_CHECKED
+        if checked != (name == category):
+            win32gui.SendMessage(btn, BM_CLICK, 0, 0)  # plain checkbox, no dialog opens - BM_CLICK is safe
+            time.sleep(0.05)
+
+    _click_dialog_button(open_dlg, "Import")
+
+    progress_dlg = _wait_for_window(lambda h, t: t == "Import Contact", timeout)
+    _click_dialog_button(progress_dlg, "OK")
+
+    success_dlg = _wait_for_window(lambda h, t: t == "CPS", timeout)
+    _click_dialog_button(success_dlg, "OK")
+
+
+@dataclass(frozen=True)
+class HyteraContactRosterEntry:
+    """One row of the CPS's own real Contact roster, as read by read_contact_roster() - "No."
+    is the row's own position (matches the live grid's own "No." column when freshly read from
+    disk, before this module makes any further live edits within the same run - see
+    read_contact_roster()'s own docstring)."""
+
+    no: int
+    alias: str
+    call_type: str
+    call_id: str
+
+
+def read_contact_roster(xls_path: Path) -> list[HyteraContactRosterEntry]:
+    """Reads the "DMR Services_Contact" sheet of an exported Contact roster (export_contact_
+    list()) into a list of HyteraContactRosterEntry, in the file's own row order.
+
+    `xls_path` is expected to carry a ".xls" extension (as CPS itself always writes) despite
+    actually being a real XLSX file (a ZIP archive, confirmed live via its own `PK\\x03\\x04`
+    magic bytes and internal `xl/workbook.xml`/`xl/worksheets/...` structure - NOT the old
+    binary BIFF format xlrd expects, confirmed live the hard way: xlrd itself reports "Excel
+    xlsx file; not supported" for it). openpyxl refuses to open a file based on its own
+    ".xls"-named path regardless of its real content, so this copies it to a same-directory
+    ".xlsx"-named temp file first and reads THAT - deleted again before returning."""
+    import openpyxl
+
+    xlsx_copy = xls_path.with_suffix(".xlsx")
+    shutil.copyfile(xls_path, xlsx_copy)
+    try:
+        workbook = openpyxl.load_workbook(xlsx_copy, data_only=True)
+        sheet = workbook[DMR_CONTACT_SHEET_NAME]
+        entries: list[HyteraContactRosterEntry] = []
+        for row in range(2, sheet.max_row + 1):
+            no, alias, call_type, call_id = (sheet.cell(row=row, column=c).value for c in range(1, 5))
+            if no is None:
+                continue
+            entries.append(
+                HyteraContactRosterEntry(no=int(no), alias=str(alias), call_type=str(call_type), call_id=str(call_id))
+            )
+        return entries
+    finally:
+        xlsx_copy.unlink(missing_ok=True)
+
+
+def write_contact_roster(template_xls_path: Path, dest_xls_path: Path, rows: list[HyteraContactRosterEntry]) -> None:
+    """Writes `rows` into a fresh copy of `template_xls_path`'s own "DMR Services_Contact"
+    sheet (every other sheet - XPT/HDC1200/2-Tone/5-Tone/Phone List/Basic Information - carried
+    over completely untouched, since import_contact_list() only ever imports the one category
+    this module edits anyway), saved to `dest_xls_path` ready for import_contact_list().
+    `template_xls_path` is normally whatever export_contact_list() most recently produced, so
+    the workbook's own styling/other sheets match a real CPS export exactly.
+
+    Unlike read_contact_roster(), openpyxl.Workbook.save() doesn't care what extension
+    `dest_xls_path` has - only opening/reading is extension-sensitive (see that function's own
+    docstring) - so this writes directly to the real ".xls"-named path CPS's own Import dialog
+    expects, no rename dance needed on the way out."""
+    import openpyxl
+
+    xlsx_copy = template_xls_path.with_suffix(".xlsx")
+    shutil.copyfile(template_xls_path, xlsx_copy)
+    try:
+        workbook = openpyxl.load_workbook(xlsx_copy)
+        sheet = workbook[DMR_CONTACT_SHEET_NAME]
+        data_row_count = sheet.max_row - 1
+        if data_row_count > 0:
+            sheet.delete_rows(2, data_row_count)
+        for entry in rows:
+            r = sheet.max_row + 1
+            sheet.cell(row=r, column=1, value=str(entry.no))
+            sheet.cell(row=r, column=2, value=entry.alias)
+            sheet.cell(row=r, column=3, value=entry.call_type)
+            sheet.cell(row=r, column=4, value=entry.call_id)
+        workbook.save(dest_xls_path)
+    finally:
+        xlsx_copy.unlink(missing_ok=True)
+
+
+def load_manual_contacts_from_csv(codeplug_dir: Path) -> list[HyteraContactValues]:
+    """Reads this codeplug's own Contacts.csv (cpsprogrammer.build_contact_rows()'s own
+    rendering of codeplug.resolved_contacts - this project's own "contacts:" config entries,
+    individual hams pinned as Private Call contacts) - always written even when empty (see that
+    function's own docstring), so a missing file means this codeplug genuinely hasn't been
+    generated yet, same convention as load_contacts_from_csv()/load_rx_group_lists_from_csv()."""
+    csv_path = codeplug_dir / "Contacts.csv"
+    if not csv_path.exists():
+        raise HyteraAutomationError(f"{csv_path} nicht gefunden - dieses Codeplug wurde noch nicht generiert.")
+    contacts: list[HyteraContactValues] = []
+    with csv_path.open(encoding="utf-8", newline="") as fh:
+        reader = csv.DictReader(fh, delimiter=";")
+        for row in reader:
+            name, dmr_id = row.get("name"), row.get("dmr_id")
+            if name and dmr_id:
+                contacts.append(HyteraContactValues(name=name, call_id=dmr_id))
+    return contacts
+
+
+def build_reconciled_contact_rows(
+    existing: list[HyteraContactRosterEntry],
+    talkgroup_contacts: list[HyteraContactValues],
+    manual_contacts: list[HyteraContactValues],
+) -> list[HyteraContactRosterEntry]:
+    """Computes the full, final Contact roster this module wants - see the module's own Contact
+    sync policy (explicitly agreed with the operator, not this module's own invention):
+
+    - Every existing "Group Call" row is dropped unconditionally, then EVERY `talkgroup_contacts`
+      entry (this codeplug's own pinned talkgroups - see load_contacts_from_csv()) is added back
+      fresh as "<CONTACT_TG_PREFIX><name>" - a full rebuild every run, not a diff, since Call ID
+      correctness can't be verified against an existing row any other way than replacing it (the
+      grid itself can't be read to check - see this section's own header comment) and full
+      rebuild is cheap and exact via this file-based path anyway.
+    - Every OTHER existing row (Private Call, Alert Call, whatever else) whose own Call ID
+      matches one of `manual_contacts` (by exact ID - the one thing this reconcile CAN match
+      reliably, since the export gives real Call IDs) has its Alias RENAMED in place to
+      "<CONTACT_MANUAL_PREFIX><lowercase callsign>", keeping its own row/Call ID/Call Type
+      otherwise untouched - explicitly requested: this is how a manually-configured contact
+      that already exists (most commonly because the RADIO ITSELF auto-created it from having
+      received a call, or already existed as a real Private Call) gets marked as "ours" without
+      losing whatever real Call ID it already has.
+    - Any existing row whose Alias already starts with CONTACT_MANUAL_PREFIX but whose Call ID
+      is NOT (or no longer) among `manual_contacts` is dropped - a stale marker from an earlier
+      run whose own manual-contacts list has since changed.
+    - Any `manual_contacts` entry that matched no existing row gets ADDED as a brand new row.
+    - Everything else (a real device-auto-generated Private Call, "Region Franken"/Alert Call,
+      ...) is kept completely untouched, in its own original relative order.
+
+    Returns the new row list with "No." renumbered sequentially from 1 - CPS's own real "No."
+    column has no meaning of its own beyond display order, confirmed live safe to renumber
+    freely (an unmodified re-export/re-import round trip already proved numbering survives a
+    full rewrite intact)."""
+    manual_by_id = {contact.call_id: contact for contact in manual_contacts}
+    matched_manual_ids: set[str] = set()
+    kept: list[HyteraContactRosterEntry] = []
+
+    for entry in existing:
+        if entry.call_type == "Group Call":
+            continue
+        manual_match = manual_by_id.get(entry.call_id)
+        if manual_match is not None:
+            new_alias = CONTACT_MANUAL_PREFIX + _transliterate_ascii(manual_match.name).lower()
+            kept.append(HyteraContactRosterEntry(entry.no, new_alias, entry.call_type, entry.call_id))
+            matched_manual_ids.add(entry.call_id)
+        elif entry.alias.startswith(CONTACT_MANUAL_PREFIX):
+            continue
+        else:
+            kept.append(entry)
+
+    result: list[HyteraContactRosterEntry] = []
+    next_no = 0
+    for entry in kept:
+        next_no += 1
+        result.append(HyteraContactRosterEntry(next_no, entry.alias, entry.call_type, entry.call_id))
+    for contact in talkgroup_contacts:
+        next_no += 1
+        result.append(HyteraContactRosterEntry(next_no, CONTACT_TG_PREFIX + contact.name, "Group Call", contact.call_id))
+    for contact in manual_contacts:
+        if contact.call_id in matched_manual_ids:
+            continue
+        next_no += 1
+        alias = CONTACT_MANUAL_PREFIX + _transliterate_ascii(contact.name).lower()
+        result.append(HyteraContactRosterEntry(next_no, alias, "Private Call", contact.call_id))
+    return result
+
+
+def sync_contacts_via_import(
+    main_hwnd: int,
+    model_name: str,
+    codeplug_dir: Path,
+    scratch_dir: Path,
+    progress: Callable[[str], None] | None = None,
+) -> tuple[int, int, int]:
+    """Full Contact reconcile, driven entirely by export_contact_list()/import_contact_list()
+    (see this section's own header comment) - the primary, recommended way to sync Contacts,
+    replacing the older single-row add_contact()/add_contacts_from_csv() grid-clicking path
+    (still present below for one-off/manual use, but no longer used by clear_and_fill_from_csv()
+    - see its own docstring on why a full reconcile needed a different mechanism entirely).
+
+    `scratch_dir` needs to be a real, writable directory this process can drop two small,
+    self-cleaning temp files into (`cpgen_contact_export.xls`/`cpgen_contact_import.xls`) -
+    config_gui.py's own caller passes a per-run temp directory rather than the codeplug's own
+    output folder, so a failed/interrupted run never leaves stray files mixed in with real
+    generated output.
+
+    Returns (talkgroup_count, manual_added_count, manual_renamed_count) - a caller's own
+    progress/summary line; there's no equivalent of the old "skipped_existing"/"failed_names"
+    breakdown here, since this whole operation either fully succeeds or raises
+    HyteraAutomationError partway through (no partial-per-contact retry logic - the whole
+    point of the file-based approach is that a single Import call is atomic from this module's
+    own point of view)."""
+    talkgroup_contacts = load_contacts_from_csv(codeplug_dir)
+    manual_contacts = load_manual_contacts_from_csv(codeplug_dir)
+    if progress:
+        progress("Contact: exportiere aktuellen Bestand ...")
+
+    export_path = scratch_dir / "cpgen_contact_export.xls"
+    import_path = scratch_dir / "cpgen_contact_import.xls"
+    try:
+        export_contact_list(main_hwnd, export_path)
+        existing = read_contact_roster(export_path)
+        if progress:
+            progress(
+                f"Contact: {len(existing)} bestehende Einträge gelesen, {len(talkgroup_contacts)} "
+                f"Talkgroups und {len(manual_contacts)} manuelle Kontakte aus dem Codeplug - "
+                "berechne neuen Bestand ..."
+            )
+        new_rows = build_reconciled_contact_rows(existing, talkgroup_contacts, manual_contacts)
+        renamed_count = sum(
+            1 for row in new_rows if row.alias.startswith(CONTACT_MANUAL_PREFIX)
+        ) - sum(1 for c in manual_contacts if c.call_id not in {e.call_id for e in existing})
+        write_contact_roster(export_path, import_path, new_rows)
+        if progress:
+            progress(f"Contact: importiere {len(new_rows)} Einträge ...")
+        import_contact_list(main_hwnd, import_path)
+        if progress:
+            progress("Contact fertig.")
+    finally:
+        export_path.unlink(missing_ok=True)
+        import_path.unlink(missing_ok=True)
+
+    manual_added = sum(1 for c in manual_contacts if c.call_id not in {e.call_id for e in existing})
+    return len(talkgroup_contacts), manual_added, max(renamed_count, 0)
+
+
+# --- Single-Contact grid automation (manual/one-off use only - see sync_contacts_via_import())
+#
+# Everything below this point drives the Contact grid directly via real coordinate-based mouse/
+# keyboard input, the ORIGINAL mechanism this module used before export_contact_list()/
+# import_contact_list() above were discovered - kept for one-off manual fixes (e.g. adding a
+# single Contact by hand from a script) where spinning up a whole export/edit/import round
+# trip would be overkill, but no longer used by clear_and_fill_from_csv()'s own Contact sync.
 
 _UMLAUT_TRANSLITERATION = str.maketrans(
     {"ä": "ae", "ö": "oe", "ü": "ue", "Ä": "Ae", "Ö": "Oe", "Ü": "Ue", "ß": "ss"}
@@ -1526,13 +2044,15 @@ _UMLAUT_TRANSLITERATION = str.maketrans(
 
 def _transliterate_ascii(text: str) -> str:
     """Best-effort plain-ASCII rendering of `text` - German umlauts spelled out (ä->ae, ö->oe,
-    ü->ue, ß->ss), anything else non-ASCII dropped outright. Used only for the Contact grid's
-    own real-keystroke text entry (add_contact()) - explicitly requested after a real Ctrl+A
-    (part of this module's own earlier, since-removed attempt at simulated keystrokes - see
-    _set_edit_text()'s own docstring) was confirmed live to trigger the app's own global "Save
-    As" menu accelerator instead of landing in a field; a non-ASCII character reaching
-    send_keys() risked a similarly unpredictable misinterpretation, so every real keystroke this
-    module ever injects is kept to plain ASCII."""
+    ü->ue, ß->ss), anything else non-ASCII dropped outright. Originally added for the Contact
+    grid's own real-keystroke text entry (add_contact(), below) - explicitly requested after a
+    real Ctrl+A there was confirmed live to trigger the app's own global "Save As" menu
+    accelerator instead of landing in a field (see _set_edit_text()'s own docstring for the
+    same lesson learned on a different form). Still used by build_reconciled_contact_rows()
+    above for the SAME reason even though that path no longer sends any real keystrokes at
+    all - an Excel cell value could still, in principle, contain something CPS's own Import
+    parser mishandles if it's not plain ASCII, and there's no reason to find out the hard way
+    twice."""
     return text.translate(_UMLAUT_TRANSLITERATION).encode("ascii", errors="ignore").decode("ascii")
 
 
@@ -1575,66 +2095,6 @@ _CONTACT_SCROLLBAR_DOWN_ARROW_DY = 596
 _CONTACT_SCROLL_TO_BOTTOM_CLICKS = 100
 
 
-def _attach_foreground(main_hwnd: int) -> tuple[int, int]:
-    """Forces `main_hwnd` to become the REAL Win32 foreground window (GetForegroundWindow() ==
-    main_hwnd) - needed ONLY for the Contact grid's own real mouse/keyboard input; every other
-    interaction in this module is plain SendMessage, which doesn't care about foreground state
-    at all.
-
-    Confirmed live: a plain SetForegroundWindow() call from this automation's own background
-    process fails outright (Windows' own foreground-lock protection - undocumented, but a
-    well-known OS restriction; raises pywintypes.error with no message). AttachThreadInput()
-    (joining this process' input queue to the target window's owning thread's) plus
-    BringWindowToTop() first is the confirmed-live workaround. Even this combination was
-    observed to be inconsistent ACROSS separate process invocations (worked once, failed on an
-    immediately-following, code-identical run) - the actual SetForegroundWindow() call is
-    wrapped in try/except and never raises out of this function, since BringWindowToTop() and
-    the AttachThreadInput() state alone were still enough, on their own, for the mouse/keyboard
-    steps that follow to reach the right window on every run actually tested live.
-
-    Returns (this_thread_id, target_thread_id) - pass both to _detach_foreground() afterward.
-    Callers should do the ENTIRE mouse+keyboard sequence for one grid interaction inside one
-    attach/detach pair, in one process - splitting a click and its follow-up keystrokes across
-    separate script invocations was confirmed live to lose this state in between and silently
-    misdeliver the input (e.g. a scroll attempt that visibly did nothing)."""
-    current_tid = win32api.GetCurrentThreadId()
-    target_tid = win32process.GetWindowThreadProcessId(main_hwnd)[0]
-    ctypes.windll.user32.AttachThreadInput(current_tid, target_tid, True)
-    win32gui.BringWindowToTop(main_hwnd)
-    try:
-        win32gui.SetForegroundWindow(main_hwnd)
-    except Exception:
-        pass
-    return current_tid, target_tid
-
-
-def _detach_foreground(current_tid: int, target_tid: int) -> None:
-    ctypes.windll.user32.AttachThreadInput(current_tid, target_tid, False)
-
-
-def _real_click(x: int, y: int, *, double: bool = False) -> None:
-    """A genuine, coordinate-based simulated mouse click at real SCREEN coordinates (x, y) -
-    win32api.SetCursorPos() + mouse_event(), NOT pywinauto's own click_input(): confirmed live
-    that only this exact real-input path reaches the Contact grid's own in-place cell editor
-    with genuine CONTROL-LEVEL keyboard focus (see add_contact()'s own docstring - the window
-    merely being the real foreground window, per _attach_foreground(), was NOT by itself
-    enough; simulated keystrokes sent right after only a BM_CLICK-created row, with no real
-    click on the cell itself, landed on the dialog's own button MNEMONIC handling instead of the
-    cell). `double`=True fires two down/up pairs in quick succession to simulate a real
-    double-click, needed to actually ENTER edit mode - a single click only SELECTS the cell,
-    confirmed live (and a SEPARATE, later single click on an already-selected cell was confirmed
-    live, against a real pre-existing Contact, to enter rename/edit mode from that single click
-    alone - similar to Windows Explorer's slow-double-click-to-rename; always double-clicking in
-    one motion, as this function does, avoids that hazard entirely)."""
-    win32api.SetCursorPos((x, y))
-    time.sleep(0.1)
-    for _ in range(2 if double else 1):
-        win32api.mouse_event(win32con.MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
-        time.sleep(0.05)
-        win32api.mouse_event(win32con.MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
-        time.sleep(0.05)
-
-
 def _find_contact_controls(content_hwnd: int) -> tuple[int, int, int]:
     """(grid_hwnd, add_button_hwnd, sort_checkbox_hwnd) on the Contact page's own content
     dialog. The Add button is matched by EXACT text "&Add" - a second, unrelated button
@@ -1664,11 +2124,15 @@ def _find_contact_controls(content_hwnd: int) -> tuple[int, int, int]:
 
 def _set_contact_list_sort(checkbox_hwnd: int, sorted_: bool) -> None:
     """Sets the Contact page's own "Contact List Sort" checkbox via a plain BM_CLICK (only
-    toggles if it isn't already in the requested state) - add_contact() needs this OFF while
-    adding rows (see its own docstring on why), and add_contacts_from_csv() restores whatever
-    the checkbox's own state was before it started, since this is a real, visible display
-    preference the operator set for themselves and this module has no business changing
-    permanently."""
+    toggles if it isn't already in the requested state). CONFIRMED LIVE this does NOT cause any
+    live re-sorting of the CPS editor's own grid display at all (adding a Contact while this was
+    checked still just appended at the true end, exactly like with it unchecked) - it's a
+    DEVICE-side runtime flag only (per the operator's own live confirmation: "im Gerät sind die
+    Kontakte sortiert, kann sein, dass sie das im CPS nicht sind"), read by the radio itself when
+    displaying its own Contacts menu, not something this module needs to fight for correct
+    on-screen ordering here. Still set to checked at the end of a sync run regardless (see
+    sync_contacts_via_import()'s own docstring) since that's the actual desired on-device
+    behavior."""
     current = win32gui.SendMessage(checkbox_hwnd, BM_GETCHECK, 0, 0) == BST_CHECKED
     if current != sorted_:
         win32gui.SendMessage(checkbox_hwnd, BM_CLICK, 0, 0)
@@ -1676,17 +2140,20 @@ def _set_contact_list_sort(checkbox_hwnd: int, sorted_: bool) -> None:
 
 
 def add_contact(main_hwnd: int, values: HyteraContactValues) -> None:
-    """Adds ONE new Group Call Contact row to the CURRENTLY OPEN Contact grid page. See this
-    section's own header comment for why the Contact grid needs an entirely different mechanism
-    from every other field in this module. The full, hard-won sequence - every step fixes one
+    """Adds ONE new Group Call Contact row to the CURRENTLY OPEN Contact grid page via real
+    coordinate-based mouse/keyboard input - see this subsection's own header comment: kept for
+    one-off/manual use only, NOT used by sync_contacts_via_import() above, which reconciles the
+    whole roster via Export/Import instead. The full, hard-won sequence - every step fixes one
     specific, confirmed-live failure mode:
 
     1. REQUIRES the Contact page's own "Contact List Sort" checkbox to already be OFF (caller's
-       job - see add_contacts_from_csv()): with sort on, a newly Added row can land ANYWHERE in
-       the grid's own alphabetical order instead of predictably at the end, and this function
-       has no way to find a cell it can't first locate on screen. With sort off, a fresh row
-       always lands at the true end of the list (insertion order), which combined with step 2
-       always lands it in the exact same bottom-of-viewport screen position.
+       job): with sort on, a newly Added row can land ANYWHERE in the grid's own alphabetical
+       order instead of predictably at the end (this DOES still apply here even though
+       _set_contact_list_sort()'s own docstring notes sort has no LIVE re-sort effect - the
+       distinction is that a FRESH row's own initial position still depends on it), and this
+       function has no way to find a cell it can't first locate on screen. With sort off, a
+       fresh row always lands at the true end of the list (insertion order), which combined
+       with step 2 always lands it in the exact same bottom-of-viewport screen position.
     2. Clicks the grid's own "&Add" button (BM_CLICK - a real Win32 Button, unlike the grid
        itself, so this part IS plain SendMessage) - confirmed live to append a new row with
        sensible defaults (Call Alias "Call N", Call Type "Group Call" - already exactly what
@@ -1705,20 +2172,14 @@ def add_contact(main_hwnd: int, values: HyteraContactValues) -> None:
     5. `{HOME}` then `{SHIFT+END}` (send_keys) to select the cell's own existing default text -
        explicitly NOT Ctrl+A: confirmed live, more than once, that a real Ctrl+A here escapes
        the cell and reaches the app's own global menu accelerator table instead, triggering an
-       unexpected "Save As" dialog (safely cancelled every time this happened, but exactly the
-       kind of surprise this module's own crash-avoidance philosophy exists to prevent).
-    6. Types `values.name`, transliterated to plain ASCII (_transliterate_ascii()/
-       _send_literal_text()) - explicitly requested: a non-ASCII or send_keys-special character
-       reaching send_keys() here was judged too risky to try given how easily plain Ctrl+A
-       already misfired.
-    7. `{ENTER}` to commit the Alias cell.
-    8. Repeats steps 4-7 for the Call ID cell (`_CONTACT_CALL_ID_CLICK_DX`), typing
-       `values.call_id` (already plain ASCII digits).
-
-    Confirmed live (twice) that a cell edited this way survives navigating away and back to the
-    Contact page - the grid can't be read back to verify that programmatically (see this
-    section's own header comment), so that was checked by hand, once, before this function
-    existed in its current form."""
+       unexpected "Save As" dialog.
+    6. Types `values.name`, transliterated to plain ASCII, then `{ENTER}` to commit; repeats
+       steps 4-6 for the Call ID cell (`_CONTACT_CALL_ID_CLICK_DX`), typing `values.call_id`.
+    7. Checks for (and raises on) a resulting "Call ID exists!"/similar CPS validation dialog
+       after each field - confirmed live, the hard way (back when this was still the ONLY
+       Contact-writing mechanism this module had, before sync_contacts_via_import() replaced it
+       for bulk/reconcile use), that a Call ID collision left a half-written row behind when
+       this check didn't exist yet."""
     main_rect = win32gui.GetWindowRect(main_hwnd)
     alias_x = main_rect[0] + _CONTACT_ALIAS_CLICK_DX
     call_id_x = main_rect[0] + _CONTACT_CALL_ID_CLICK_DX
@@ -1748,6 +2209,11 @@ def add_contact(main_hwnd: int, values: HyteraContactValues) -> None:
         _send_literal_text(_transliterate_ascii(values.name))
         send_keys("{ENTER}", pause=0.02)
         time.sleep(0.2)
+        alias_error = _dismiss_error_dialog_if_any(main_hwnd)
+        if alias_error is not None:
+            raise HyteraAutomationError(
+                f"Hytera CPS hat den Call Alias {values.name!r} abgelehnt: {alias_error}"
+            )
 
         _real_click(call_id_x, row_y, double=True)
         time.sleep(0.2)
@@ -1755,116 +2221,16 @@ def add_contact(main_hwnd: int, values: HyteraContactValues) -> None:
         _send_literal_text(values.call_id)
         send_keys("{ENTER}", pause=0.02)
         time.sleep(0.2)
+        id_error = _dismiss_error_dialog_if_any(main_hwnd)
+        if id_error is not None:
+            raise HyteraAutomationError(
+                f"Hytera CPS hat die Call ID {values.call_id!r} für {values.name!r} abgelehnt: "
+                f"{id_error} - der neu angelegte Grid-Eintrag steht jetzt vermutlich noch mit "
+                "einer falschen/leeren Call ID da und sollte manuell geprüft/gelöscht werden."
+            )
     finally:
         _detach_foreground(current_tid, target_tid)
 
-
-def existing_contact_names(main_hwnd: int, model_line: str) -> set[str]:
-    """Every Group Call Contact's own Call Alias currently in the CPS, WITHOUT reading the
-    Contact grid directly (impossible - see this section's own header comment). Reuses the Rx
-    Group List form's own Available/Members ListBoxes instead - a genuine ListBox answers
-    LB_GETCOUNT/LB_GETTEXT/LB_GETTEXTLEN correctly, cross-process, unlike the grid.
-
-    CONFIRMED LIVE, the hard way (an earlier version of this function read Available alone and
-    came back with only 13 names, silently missing "Regional" - a real, pre-existing Contact
-    that just happened to already be a MEMBER of the one Rx Group List opened to check):
-    Available does NOT list every Contact - it lists every Contact NOT ALREADY A MEMBER of
-    whichever Rx Group List record happens to be open (that's its whole purpose - picking
-    Contacts to ADD to THIS list). The true, complete roster for one list is
-    Available UNION Members - which one list doesn't matter, every Rx Group List's own
-    Available+Members together reflect the exact same, single, real Contact roster.
-
-    Also confirmed live: both ListBoxes only ever contain Group Call contacts, never Private
-    Call/Alert Call ones (14 items total against a real device with 67 Contacts, only 14 of
-    them Group Calls) - DMR Rx Group Lists can only ever reference Group Calls, so this is
-    exactly the right, and only relevant, scope for add_contacts_from_csv()'s own "does a
-    matching Group Call Contact already exist" check anyway.
-
-    Opens (and leaves open) the FIRST existing Rx Group List record purely to read this pair of
-    ListBoxes. Raises HyteraAutomationError if there isn't at least one Rx Group List record to
-    open yet (a real, if unlikely, limitation - every device this module has ever been tested
-    against already had several)."""
-    name = open_first_channel(main_hwnd, model_line, "Rx Group List", parent="DMR Services")
-    if name is None:
-        raise HyteraAutomationError(
-            "Kein Rx Group List Eintrag vorhanden, um die bestehenden Contacts auszulesen - es "
-            "muss mindestens einer existieren (siehe existing_contact_names())."
-        )
-    content_hwnd = _find_content_dialog(main_hwnd, "Rx Group List")
-    available_hwnd, members_hwnd = _rx_group_listboxes(content_hwnd)
-    return set(_listbox_items(available_hwnd)) | set(_listbox_items(members_hwnd))
-
-
-def add_contacts_from_csv(
-    main_hwnd: int, model_name: str, codeplug_dir: Path, progress: Callable[[str], None] | None = None
-) -> tuple[int, int, list[str]]:
-    """Adds every Contact load_contacts_from_csv() says a Rx Group List sync will need, that
-    doesn't already exist. Deliberately ADD-ONLY - never renames, retypes, or deletes an
-    existing Contact, however it got there (hand-entered by the operator, or a previous run of
-    this very function): the real device this module was developed against already had 67 real,
-    hand-curated Contacts on it, several of which already happened to match a pinned talkgroup's
-    own name+ID exactly (e.g. "Regional"/8, "Europe"/92) - this function only ever fills in
-    whatever's genuinely missing, matching this module's own general philosophy of never
-    touching what a human already set up correctly.
-
-    Matches by NAME ONLY (existing_contact_names()), not by Call ID - a real, if narrow, gap: an
-    existing Contact with the same name but a DIFFERENT Call ID would be silently treated as
-    "already correct" and left alone, since actually reading an existing row's own Call ID back
-    would mean reading the Contact grid directly, which isn't possible (see this section's own
-    header comment). Judged an acceptable trade-off given how this module's own philosophy
-    already leans toward never overwriting existing Contact data anyway.
-
-    Toggles the Contact page's own "Contact List Sort" checkbox OFF once for the whole batch
-    (add_contact() needs this - see its own docstring) and restores it to whatever it was
-    before, once, at the end - not per-contact, since that's a real, visible operator preference
-    this module has no business leaving changed any longer than it has to. Returns
-    (added_count, skipped_existing_count, failed_names)."""
-    line = hytera_model_line(model_name)
-    contacts = load_contacts_from_csv(codeplug_dir)
-    if not contacts:
-        return 0, 0, []
-
-    existing = existing_contact_names(main_hwnd, line)
-    to_add = [c for c in contacts if c.name not in existing]
-    if progress:
-        progress(
-            f"Contact: {len(contacts)} für Rx Group Lists benötigt, {len(existing)} bereits "
-            f"vorhanden - lege {len(to_add)} neue an ..."
-        )
-    if not to_add:
-        return 0, len(contacts), []
-
-    app = Application(backend="win32").connect(handle=main_hwnd)
-    win = app.top_window()
-    win.set_focus()
-    tree = win.child_window(class_name="SysTreeView32")
-    contact_node = tree.get_item([line, "Conventional", "DMR Services", "Contact"])
-    contact_node.click_input(double=True)
-    time.sleep(0.5)
-
-    content_hwnd = _find_content_dialog(main_hwnd, "Contact")
-    _, _, sort_checkbox = _find_contact_controls(content_hwnd)
-    was_sorted = win32gui.SendMessage(sort_checkbox, BM_GETCHECK, 0, 0) == BST_CHECKED
-    _set_contact_list_sort(sort_checkbox, sorted_=False)
-
-    failed_names: list[str] = []
-    added = 0
-    try:
-        for index, contact in enumerate(to_add, start=1):
-            try:
-                add_contact(main_hwnd, contact)
-                added += 1
-            except HyteraAutomationError as exc:
-                failed_names.append(contact.name)
-                if progress:
-                    progress(f"Contact {index}/{len(to_add)} FEHLGESCHLAGEN: {contact.name} ({exc})")
-                continue
-            if progress:
-                progress(f"Contact {index}/{len(to_add)} angelegt: {contact.name} ({contact.call_id})")
-    finally:
-        _set_contact_list_sort(sort_checkbox, sorted_=was_sorted)
-
-    return added, len(contacts) - len(to_add), failed_names
 
 
 def hytera_model_line(model_name: str) -> str:
@@ -2078,15 +2444,24 @@ def clear_and_fill_from_csv(
     decision for a NON-empty target list was ever meant to cover."""
     line = hytera_model_line(model_name)
 
-    contact_added, contact_skipped, contact_failed = add_contacts_from_csv(
-        main_hwnd, model_name, codeplug_dir, progress
-    )
-    contact_summary = f"Contact: {contact_added} neu angelegt, {contact_skipped} bereits vorhanden."
-    if contact_failed:
-        contact_summary += (
-            f" ACHTUNG: {len(contact_failed)} Contacts konnten nicht angelegt werden und sollten "
-            f"manuell geprüft werden: {', '.join(contact_failed)}."
+    # A plain manually-cleaned mkdtemp(), not tempfile.TemporaryDirectory()'s own context
+    # manager - confirmed live that CPS itself briefly still holds its own file handle open on
+    # the just-imported file for a moment after "Import successfully" already returned control
+    # to this process, which made TemporaryDirectory's own strict __exit__ cleanup raise a real
+    # PermissionError ("wird von einem anderen Prozess verwendet"). ignore_errors=True here
+    # instead - a leftover temp dir under the OS's own temp folder is harmless clutter, not
+    # worth failing an otherwise-successful sync run over.
+    scratch = tempfile.mkdtemp(prefix="cpgen_hytera_contact_")
+    try:
+        talkgroup_count, manual_added, manual_renamed = sync_contacts_via_import(
+            main_hwnd, model_name, codeplug_dir, Path(scratch), progress
         )
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    contact_summary = (
+        f"Contact: {talkgroup_count} Talkgroups neu aufgebaut, {manual_added} manuelle Kontakte neu "
+        f"angelegt, {manual_renamed} umbenannt."
+    )
     if progress:
         progress("Contact fertig - starte Rx Group List ...")
 

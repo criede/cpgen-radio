@@ -6,3 +6,6 @@ tifffile
 imagecodecs
 scipy
 shapely
+pywin32; sys_platform == "win32"
+pywinauto; sys_platform == "win32"
+openpyxl; sys_platform == "win32"

@@ -51,6 +51,9 @@ real files):
   entry, each member a talkgroup NAME (not a raw ID) - same five named lists
   anytone.py's ReceiveGroupCallList.CSV/opengd77.py's TG_Lists.csv already build from that
   same shared source (see codeplug.build_receive_group_lists()'s own docstring).
+- Contacts.csv: "name;dmr_id", one row per codeplug.resolved_contacts entry - NOT a real
+  CPSProgrammer file at all (it has no such convention); a cpgen-specific bonus file read only
+  by hytera_automation.py's own Contact sync (see build_contact_rows()'s own docstring).
 
 Two format-critical details came from the INI documentation PDF specifically, not the
 samples alone:
@@ -366,6 +369,23 @@ def build_rx_group_rows(codeplug: Codeplug, max_members: int = MAX_RECEIVE_GROUP
     return rows
 
 
+CONTACTS_CSV_HEADER = ["name", "dmr_id"]
+
+
+def build_contact_rows(codeplug: Codeplug) -> list[dict[str, str]]:
+    """Build Contacts.csv rows from codeplug.resolved_contacts - this project's own "contacts:"
+    config entries (individual hams pinned as Private Call contacts), already resolved to
+    (name, dmr_id) pairs by cpgen.py's own _resolve_contacts(). NOT part of CPSProgrammer's own
+    real file format (it has no such convention) - this is a cpgen-specific bonus file, read
+    back only by hytera_automation.py, to know which Private Call contacts its own Contact sync
+    should create/rename in the real Hytera CPS (see that module's own docstring)."""
+    return [{"name": name, "dmr_id": str(dmr_id)} for name, dmr_id in codeplug.resolved_contacts]
+
+
+def _write_contacts_csv(rows: list[dict[str, str]]) -> str:
+    return _write_semicolon_csv(CONTACTS_CSV_HEADER, rows)
+
+
 def _write_list_csv(list_name_column: str, member_prefix: str, rows: list[dict[str, str]], width: int) -> str:
     """Serializes ZoneList/ScanList/RoamList/RXGroups.csv - see build_zone_rows() etc.
     `width` is the same fixed column count build_*_rows() above already sized every row to
@@ -462,6 +482,7 @@ def build_files(
             build_rx_group_rows(codeplug, max_receive_group_members),
             max_receive_group_members,
         ).encode("utf-8"),
+        f"{prefix}Contacts.csv": _write_contacts_csv(build_contact_rows(codeplug)).encode("utf-8"),
     }
     roam_rows = (
         build_roam_rows_from_zones(codeplug, display_names, max_roaming_zone_channels)
