@@ -223,6 +223,10 @@ class Hytera:
             prefix="",
             max_receive_group_members=model.max_contacts_per_tg_list,
             roaming_from_zones=True,
+            # "auf Hytera keine APRS-Frequenzen als Kanal anlegen" - explicitly requested;
+            # see cpsprogrammer.build_channel_rows()'s own docstring. The CALL 2M/CALL 70CM
+            # calling channels are unaffected - only the two synthetic APRS ones are excluded.
+            exclude_aprs_channels=True,
         )
         codeplug.device_type = model.name
         return codeplug

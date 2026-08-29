@@ -146,7 +146,7 @@ def _channel_display_name(generated: GeneratedChannel, callext: str) -> str:
 
 
 def build_channel_rows(
-    codeplug: Codeplug, rx_group_ts2_name: str
+    codeplug: Codeplug, rx_group_ts2_name: str, exclude_aprs_channels: bool = False
 ) -> tuple[list[dict[str, str]], dict[int, str]]:
     """Build Channels.csv rows from codeplug.channels, plus a lookup from id(GeneratedChannel)
     to that channel's own resulting display name (see _channel_display_name()) - every other
@@ -166,12 +166,25 @@ def build_channel_rows(
     such a channel in place would make it fully transmit-capable once imported. Omitting it
     from Channels.csv also removes it from every Zone/ScanList/RoamList.csv reference below
     (display_names simply has no entry for it) - a real, cpsprogrammer.py/hytera.py-specific
-    behavioral gap from AnyTone/OpenGD77's own native output worth knowing about."""
+    behavioral gap from AnyTone/OpenGD77's own native output worth knowing about.
+
+    `exclude_aprs_channels` (default False): also skip every synthetic APRS calling channel
+    (Codeplug.generate_zones()'s own always-on APRS_FREQUENCIES entries, real callsign "APRS
+    2M"/"APRS 70CM" - see codeplug.py's own module docstring) the same way a listen_only
+    channel is skipped above. Explicitly requested for Hytera specifically (hytera.py passes
+    True) - "auf Hytera keine APRS-Frequenzen als Kanal anlegen" - so AnyTone/OpenGD77's own
+    equivalent bonus cpsprogrammer.py export (which always passes False) keeps its existing
+    output unchanged."""
     talkgroup_id, contact_name = _default_contact(codeplug)
     callext2 = f"2TG{talkgroup_id}"
     display_names: dict[int, str] = {}
     rows: list[dict[str, str]] = []
-    for num, generated in enumerate((c for c in codeplug.channels if not c.listen_only), start=1):
+    channels = (
+        c
+        for c in codeplug.channels
+        if not c.listen_only and not (exclude_aprs_channels and c.repeater.callsign in ("APRS 2M", "APRS 70CM"))
+    )
+    for num, generated in enumerate(channels, start=1):
         repeater = generated.repeater
         row = {
             "0": "1",
@@ -391,6 +404,7 @@ def build_files(
     prefix: str = "cpsprogrammer/",
     max_receive_group_members: int = MAX_RECEIVE_GROUP_LIST_MEMBERS,
     roaming_from_zones: bool = False,
+    exclude_aprs_channels: bool = False,
 ) -> dict[str, bytes]:
     """Renders `codeplug` (already fully built by its real manufacturer's own build_codeplug()
     - see the module docstring) into CPSProgrammer's own CSV format, one file each for
@@ -419,10 +433,21 @@ def build_files(
     `roaming_from_zones` (default False) selects which roaming convention to render:
     False uses AnyTone's own codeplug.roaming_zones (build_roam_rows()); True uses Hytera's
     own zone-native convention instead (build_roam_rows_from_zones()) - see that function's
-    own docstring for why they're genuinely different, not just two APIs for the same data."""
+    own docstring for why they're genuinely different, not just two APIs for the same data.
+
+    `exclude_aprs_channels` (default False) is passed straight to build_channel_rows() - see
+    its own docstring; hytera.py passes True."""
+    # Same codeplug.receive_group_list_enabled gate (default True; see its own docstring)
+    # anytone.py/opengd77.py apply to their own "Receive Group List"/"TG List" columns -
+    # disabled leaves every digital channel's own "rxgroup2" empty, receiving only its own
+    # configured contact.
     receive_group_names = {group.name for group in build_receive_group_lists(codeplug, max_receive_group_members)}
-    rx_group_ts2_name = RX_GROUP_PINNED_TS2 if RX_GROUP_PINNED_TS2 in receive_group_names else ""
-    channel_rows, display_names = build_channel_rows(codeplug, rx_group_ts2_name)
+    rx_group_ts2_name = (
+        RX_GROUP_PINNED_TS2
+        if codeplug.receive_group_list_enabled and RX_GROUP_PINNED_TS2 in receive_group_names
+        else ""
+    )
+    channel_rows, display_names = build_channel_rows(codeplug, rx_group_ts2_name, exclude_aprs_channels)
     files = {
         f"{prefix}Channels.csv": _write_channels_csv(channel_rows).encode("utf-8"),
         f"{prefix}ZoneList.csv": _write_list_csv(

@@ -12,6 +12,16 @@ new ones under the appropriate category, or create a new category when necessary
 - [x] Split large roaming zones like geo-zones (waypoint type only), after country splitting.
 - [x] Option to split large waypoint geo-zones by country before further splitting them for size limits.
 
+## Hytera CPS Automation (`hytera_automation.py`)
+
+- [x] Digital Channel sync (overwrite-existing/add-extra/delete-extra, skip-if-already-correct).
+- [x] Analog Channel sync (same engine as Digital Channel).
+- [x] Contact sync (add-only, matched by name - every pinned talkgroup as a Group Call).
+- [x] Rx Group List sync (rebuild Members from the Available/Members ListBoxes).
+- [ ] Scan List sync - import order is fixed as Contact, Rx Group List, Digital Channel, Scan
+  List, Analog Channel (`clear_and_fill_from_csv()`'s own docstring); exact mechanism/mapping
+  still to be discussed before implementing.
+
 ## Geo-Zones
 
 - [ ] Allow zones to be disabled so they are not generated without having to delete them.

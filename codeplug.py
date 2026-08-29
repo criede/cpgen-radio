@@ -412,6 +412,17 @@ class Codeplug:
     # DMRTalkGroups.CSV's own Name column format - populated by cpgen.py, same lifecycle as
     # resolved_contacts above. None if `default_talkgroup` was unset or couldn't be resolved.
     resolved_default_talkgroup: tuple[int, str] | None = None
+    # Whether every digital channel's own "Receive Group List" (anytone.py)/"TG List"
+    # (opengd77.py)/"rxgroup2" (cpsprogrammer.py, Hytera's only output format) gets set to
+    # the "Brandmeister Pinned TS2" receive-group list build_receive_group_lists() below
+    # builds (RX_GROUP_PINNED_TS2, if it has any members) - True (default, today's own
+    # previously-unconditional behavior, kept as the default on request) - or left empty/
+    # "None" so the radio only ever receives that channel's own configured contact, the more
+    # common shape of a hand-built codeplug. Resolved from the global
+    # "receive_group_list_enabled" config value, or this codeplug's own
+    # "receive_group_list_enabled" override if it has one - see config.py's
+    # CpgenConfig.codeplugs() docstring.
+    receive_group_list_enabled: bool = True
     # Zone-generation filter/grouping options (countries/bands/modes/networks/split_zones_by -
     # see generate_zones()), resolved from the global "zones:" config block merged with this
     # codeplug's own "zones:" override.
@@ -1991,6 +2002,87 @@ def _resolve_oversized_geo_zone(
     return [spec], GeoZoneAdjustment(name=spec.name, new_radius_km=None, message=message)
 
 
+def _count_roaming_repeaters(spec: GeoZoneSpec, repeaters: list[Repeater]) -> int:
+    """How many of `repeaters` would actually become roaming-channel members if a zone built
+    from `spec` were flagged roaming_zone=True - matches `spec` geographically (and any
+    band/mode/network filter it carries, via _repeaters_in_geo_zone()), carries BrandMeister,
+    and has a color code, mirroring _build_roaming()'s own member filter exactly (a repeater
+    with no color code can't produce a roaming channel there either - see its own docstring)
+    so a size check here means the same thing that function's own eventual count means.
+    Doesn't dedupe by (rx, tx, color code) the way _build_roaming()'s own key_to_index does -
+    a real per-zone roaming-channel count could be marginally smaller than this if two
+    matched repeaters happen to share all three values exactly, so this is a conservative
+    (never-too-low) upper bound, not an exact prediction; shrinking a little further than
+    strictly required in that rare case is a fine trade for not duplicating that dedup
+    bookkeeping here just for a size estimate."""
+    matched = _repeaters_in_geo_zone(repeaters, spec)
+    return sum(1 for repeater in matched if "BrandMeister" in repeater.networks and repeater.color_code is not None)
+
+
+def _resolve_oversized_roaming_zone(
+    spec: GeoZoneSpec, repeaters: list[Repeater], model
+) -> tuple[GeoZoneSpec, GeoZoneAdjustment | None]:
+    """`spec` is already flagged roaming_zone=True and (by the time _build_geo_zones() calls
+    this) fits model.max_channels_per_zone - see _resolve_oversized_geo_zone(), which runs
+    first and only ever shrinks/splits for THAT, channel-count limit. But roaming counts
+    distinct repeaters, not raw channels (_count_roaming_repeaters()), against its own,
+    separate and often much smaller model.max_roaming_channels_per_zone - a zone comfortably
+    under the channel-count cap (e.g. many repeaters contributing just one or two channels
+    each) can still be well over the roaming one, and nothing previously checked that at all;
+    cpgen.py's own _check_device_limits() would only catch it much later, as an outright
+    generation failure with no automatic fix attempted, unlike an oversized geo-zone's own
+    channel count. Only ever called for a zone _build_roaming()'s own route-based chunking
+    can't already fix on its own (a real, >=2-point "waypoints" route - see the caller in
+    _build_geo_zones()); shrinks radius_km in the same _GEO_ZONE_RADIUS_STEP_KM steps
+    _resolve_oversized_geo_zone() uses for its own radius fallback, this time checking the
+    roaming count instead of the channel count, until it fits or the radius reaches 0.
+    Deliberately no "split into pieces" option here the way the channel-count case has for a
+    waypoints route - a non-route zone (the only kind reaching this function) has no route to
+    split along, and radius-shrinking is the only geometric lever it has. Returns the
+    (possibly unchanged) spec to actually build the zone's own channels/roaming members from,
+    and a GeoZoneAdjustment if anything changed (or nothing helped) - the same reporting
+    mechanism _resolve_oversized_geo_zone() itself uses, so this surfaces in the exact same
+    "was this zone auto-adjusted" places (map preview, generation log) rather than a separate,
+    unannounced mechanism.
+
+    model.max_roaming_channels_per_zone (getattr-guarded, like _build_roaming()'s own read of
+    it) is None for a manufacturer/model with no roaming concept at all (OpenGD77, Hytera) -
+    nothing to check there, so this returns immediately."""
+    max_per_zone = getattr(model, "max_roaming_channels_per_zone", None)
+    if max_per_zone is None:
+        return spec, None
+    original_count = _count_roaming_repeaters(spec, repeaters)
+    if original_count <= max_per_zone:
+        return spec, None
+
+    radius = spec.radius_km
+    while radius > 0:
+        radius = max(0.0, radius - _GEO_ZONE_RADIUS_STEP_KM)
+        shrunk = GeoZoneSpec(
+            name=spec.name, mode=spec.mode, radius_km=radius, points=spec.points,
+            roaming_zone=spec.roaming_zone,
+            read_static_talkgroups=spec.read_static_talkgroups, sort_by_distance=spec.sort_by_distance,
+            bands=spec.bands, modes=spec.modes, networks=spec.networks,
+        )
+        count = _count_roaming_repeaters(shrunk, repeaters)
+        if count > 0 and count <= max_per_zone:
+            message = (
+                f"Roaming-Zone {spec.name!r} hatte {original_count} Roaming-Kanäle (Limit "
+                f"{max_per_zone} pro Roaming-Zone) - Radius von {spec.radius_km:g}km auf "
+                f"{radius:g}km verkleinert (jetzt {count})."
+            )
+            return shrunk, GeoZoneAdjustment(name=spec.name, new_radius_km=radius, message=message)
+        if radius <= 0:
+            break
+
+    message = (
+        f"Roaming-Zone {spec.name!r} hat {original_count} Roaming-Kanäle (Limit {max_per_zone} pro "
+        f"Roaming-Zone) und konnte auch durch Verkleinern des Radius nicht klein genug gemacht werden "
+        f"- wird trotzdem so erzeugt; bitte die Konfiguration prüfen."
+    )
+    return spec, GeoZoneAdjustment(name=spec.name, new_radius_km=None, message=message)
+
+
 def _resolve_geo_zone_by_country(
     spec: GeoZoneSpec, repeaters: list[Repeater], channels: list[GeneratedChannel], model, call_channels: list[GeneratedChannel]
 ) -> tuple[list[tuple[GeoZoneSpec, list[GeneratedChannel]]], GeoZoneAdjustment | None]:
@@ -2216,6 +2308,39 @@ def _build_geo_zones(
             if adjustment is not None:
                 adjustment.sub_zones = list(specs_to_build)
                 adjustments.append(adjustment)
+
+        # Fitting model.max_channels_per_zone above says nothing about whether a roaming_zone
+        # piece also fits the SEPARATE model.max_roaming_channels_per_zone limit - roaming
+        # counts distinct repeaters, not raw channels, so it needs its own check. Skipped for
+        # a real, >=2-point "waypoints" route piece (the same route_points condition the
+        # zone-building loop below uses) - _build_roaming() already splits an oversized route
+        # zone into further pieces along itself; re-shrinking its radius here first would only
+        # produce a smaller, differently-shaped zone for that later split to work from, not a
+        # better one. See _resolve_oversized_roaming_zone()'s own docstring.
+        if any(sub_spec.roaming_zone for sub_spec in specs_to_build):
+            resolved_specs = []
+            for sub_spec in specs_to_build:
+                is_route_piece = sub_spec.mode == "waypoints" and len(sub_spec.points) >= 2
+                if sub_spec.roaming_zone and not is_route_piece:
+                    sub_spec, roaming_adjustment = _resolve_oversized_roaming_zone(sub_spec, unique_repeaters, model)
+                    if roaming_adjustment is not None:
+                        # A plain "area" zone (the only kind reaching here - see the guard
+                        # above) is never split, only ever (at most) already radius-shrunk
+                        # once for the channel-count limit above - so `specs_to_build` is
+                        # always exactly one piece by this point, and `sub_zones` here is
+                        # correspondingly always this one, now-further-shrunk spec. Set the
+                        # same way _resolve_oversized_geo_zone()'s own channel-count
+                        # adjustment sets it (GeoZoneAdjustment's own docstring) - both
+                        # adjustments share this entry's ORIGINAL name, and
+                        # _build_view_snapshot()'s own adjustments_by_name dict keys on that
+                        # name, keeping only the LAST one for the map to draw from; leaving
+                        # this one's sub_zones empty would make the map fall back to the
+                        # channel-only (less-shrunk, roaming-oversized) shape instead of the
+                        # real final one.
+                        roaming_adjustment.sub_zones = [sub_spec]
+                        adjustments.append(roaming_adjustment)
+                resolved_specs.append(sub_spec)
+            specs_to_build = resolved_specs
 
         for sub_spec in specs_to_build:
             matched_ids = {id(repeater) for repeater in _repeaters_in_geo_zone(unique_repeaters, sub_spec)}

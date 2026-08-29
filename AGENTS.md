@@ -88,6 +88,21 @@ There's no pytest suite - verify changes with short, throwaway scripts instead:
 5. Delete every scratch test file again once it's served its purpose, and confirm with
    `git status --short` that only real source changes remain staged/modified.
 
+### Testing against a live, running external application
+
+Some work (e.g. `hytera_automation.py`'s own Win32 GUI automation of the real Hytera CPS
+desktop app) interacts with a real, already-running application outside this repo, not code
+under test here - a different risk from the throwaway scripts above, since that application
+can hold the user's own real, unsaved data and the user may be sitting at it themselves.
+
+- **Ask before testing interaction with it**, every time, even if the user already approved
+  the underlying feature/approach - confirm they're not mid-use themselves right now. A
+  concurrent click from either side races unpredictably (this has actually happened: a
+  background test script and the user's own manual clicks collided mid-session).
+- **Once finished, give the all-clear** - tell the user explicitly that testing is done, so
+  they know it's safe to use the application themselves again without stepping on something
+  still in progress.
+
 ## Conventions
 
 - Docstrings explain **why**, not what - a hidden constraint, a past bug that shaped the

@@ -166,6 +166,12 @@ class CpgenConfig:
     contact_definitions: list[Any] = field(default_factory=list)
     talkgroup_definitions: list[Any] = field(default_factory=list)
     default_talkgroup: Any = None
+    # Global default for Codeplug.receive_group_list_enabled - see codeplugs()'s own
+    # docstring for the merge-with-a-codeplug's-own-override lifecycle, same pattern as
+    # default_talkgroup above. Defaults True (today's only, previously unconditional
+    # behavior - see codeplug.py's own field), so an existing config saved before this field
+    # existed keeps behaving exactly as before.
+    receive_group_list_enabled: bool = True
     # Raw "manual_channels:" entries - see manual_channels.py, validated lazily by
     # manual_channels_config() (ManualChannelSpec.from_dict() per entry) rather than here,
     # same as contact_definitions/talkgroup_definitions above.
@@ -221,6 +227,7 @@ class CpgenConfig:
             contact_definitions=list(data.get("contacts") or []),
             talkgroup_definitions=list(data.get("talkgroups") or []),
             default_talkgroup=data.get("default_talkgroup"),
+            receive_group_list_enabled=bool(data.get("receive_group_list_enabled", True)),
             manual_channel_definitions=list(data.get("manual_channels") or []),
             codeplug_definitions=list(data.get("codeplugs") or []),
             expert_mode=bool(data.get("expert_mode", True)),
@@ -392,6 +399,14 @@ class CpgenConfig:
         by cpgen.py before generate_zones(). Unset (the default) leaves the manufacturer's own
         built-in default contact in place (e.g. AnyTone's "XLX"/7).
 
+        An entry's own "receive_group_list_enabled" (if present, i.e. not None) overrides the
+        global "receive_group_list_enabled" (self.receive_group_list_enabled, default True)
+        to become that Codeplug's own field of the same name - whether every digital
+        channel's own "Receive Group List"/"TG List"/Hytera's "rxgroup2" gets set to the
+        "Brandmeister Pinned TS2" receive-group list (anytone.py/opengd77.py/cpsprogrammer.py
+        all read this the same way) or left empty/"None" so the radio only ever receives that
+        channel's own configured contact - the more common shape of a hand-built codeplug.
+
         An entry's own "generic:" sub-block (if present) deep-merges onto the global
         "generic:" block (self.generic_settings) - same override-a-shared-default pattern as
         "zones:"/"anytone:"/"opengd77:". Holds manufacturer-independent defaults
@@ -408,10 +423,22 @@ class CpgenConfig:
         for entry in definitions:
             raw = dict(entry)
             zone_overrides = raw.pop("zones", None) or {}
+            # "countries" used to live directly on a codeplug entry, before it was folded
+            # into the "zones:" override block - migrated here the same way config_gui.py's
+            # own CodeplugsEditor.set_values() already does for the GUI form (only when the
+            # entry's own "zones:" doesn't already set its own "countries", which wins),
+            # rather than left to fall through into backend_overrides below, where it would
+            # reach AnytoneConfig/OpenGD77Config/HyteraConfig's own constructor as an
+            # unexpected keyword and raise a raw TypeError instead of just working like the
+            # GUI's own resave of the same file already would.
+            legacy_countries = raw.pop("countries", None)
+            if legacy_countries and "countries" not in zone_overrides:
+                zone_overrides["countries"] = legacy_countries
             aprs_talkgroups_override = _normalize_aprs_talkgroups(raw.pop("aprs_talkgroups", None))
             contacts_override = raw.pop("contacts", None)
             talkgroups_override = raw.pop("talkgroups", None)
             default_talkgroup_override = raw.pop("default_talkgroup", None)
+            receive_group_list_override = raw.pop("receive_group_list_enabled", None)
             generic_override = raw.pop("generic", None) or {}
             codeplug_fields = {key: value for key, value in raw.items() if key in self._CODEPLUG_FIELDS}
             backend_overrides = {key: value for key, value in raw.items() if key not in self._CODEPLUG_FIELDS}
@@ -422,6 +449,7 @@ class CpgenConfig:
                 contacts_override = None
                 talkgroups_override = None
                 default_talkgroup_override = None
+                receive_group_list_override = None
                 generic_override = {}
 
             label = f"{codeplug_fields.get('callsign') or '?'}-{codeplug_fields.get('device_id') or '?'}"
@@ -457,6 +485,11 @@ class CpgenConfig:
             )
             codeplug_fields["default_talkgroup"] = (
                 default_talkgroup_override if default_talkgroup_override is not None else self.default_talkgroup
+            )
+            codeplug_fields["receive_group_list_enabled"] = (
+                receive_group_list_override
+                if receive_group_list_override is not None
+                else self.receive_group_list_enabled
             )
             codeplug = Codeplug(**codeplug_fields)
             if not codeplug.zone_filters.get("hotspot_zones"):

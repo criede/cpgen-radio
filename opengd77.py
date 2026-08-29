@@ -338,13 +338,19 @@ def _default_aprs_channel_name(codeplug: Codeplug) -> str:
 def build_channels(config: OpenGD77Config, codeplug: Codeplug) -> list[dict[str, str]]:
     """Build Channels.csv rows from codeplug.channels (see Codeplug.generate_zones)."""
     aprs_channel_name = _default_aprs_channel_name(codeplug)
-    # Every digital channel's own "TG List" references RX_GROUP_PINNED_TS2 - but that list is
-    # only ever built (codeplug.build_receive_group_lists()) if it actually has members (e.g.
-    # no config "talkgroups:" entries and nothing pinned happens to fall on TS2 by
-    # _assign_timeslot()'s own convention), so this checks once, up front, rather than
-    # referencing a TG_Lists.csv row that might not exist.
+    # Every digital channel's own "TG List" references RX_GROUP_PINNED_TS2 - but only if
+    # codeplug.receive_group_list_enabled (default True; see its own docstring) is set, AND
+    # that list is only ever built (codeplug.build_receive_group_lists()) if it actually has
+    # members (e.g. no config "talkgroups:" entries and nothing pinned happens to fall on TS2
+    # by _assign_timeslot()'s own convention), so this checks once, up front, rather than
+    # referencing a TG_Lists.csv row that might not exist. Disabled (or no members) leaves
+    # every digital channel receiving only its own configured contact.
     receive_group_names = {group.name for group in build_receive_group_lists(codeplug)}
-    tg_list_name = RX_GROUP_PINNED_TS2 if RX_GROUP_PINNED_TS2 in receive_group_names else "None"
+    tg_list_name = (
+        RX_GROUP_PINNED_TS2
+        if codeplug.receive_group_list_enabled and RX_GROUP_PINNED_TS2 in receive_group_names
+        else "None"
+    )
     channels: list[dict[str, str]] = []
     for generated in codeplug.channels:
         if generated.mode == "FM":

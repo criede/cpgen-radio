@@ -693,11 +693,19 @@ def build_channels(config: AnytoneConfig, codeplug: Codeplug, radio_id_name: str
     (cpgen._apply_dmr_id_policy()) wouldn't stop these being generated in the first place,
     since they're built here from codeplug.aprs_* config, not from codeplug.channels."""
     # Every digital channel's own "Receive Group List" references RX_GROUP_PINNED_TS2 - but
-    # that list is only ever built (codeplug.build_receive_group_lists()) if it actually has
-    # members, so this checks once, up front, rather than referencing a
-    # ReceiveGroupCallList.CSV row that might not exist.
+    # only if codeplug.receive_group_list_enabled (default True; see its own docstring) is
+    # set, AND that list is only ever built (codeplug.build_receive_group_lists()) if it
+    # actually has members, so this checks once, up front, rather than referencing a
+    # ReceiveGroupCallList.CSV row that might not exist. Disabled (or no members) leaves
+    # every digital channel receiving only its own configured contact - the more common
+    # shape of a hand-built codeplug, explicitly requested as an opt-out of the previously
+    # unconditional default.
     receive_group_names = {group.name for group in build_receive_group_lists(codeplug)}
-    receive_group_list_name = RX_GROUP_PINNED_TS2 if RX_GROUP_PINNED_TS2 in receive_group_names else "None"
+    receive_group_list_name = (
+        RX_GROUP_PINNED_TS2
+        if codeplug.receive_group_list_enabled and RX_GROUP_PINNED_TS2 in receive_group_names
+        else "None"
+    )
     channels: list[dict[str, str]] = []
     for generated in codeplug.channels:
         if generated.mode == "FM":

@@ -1123,8 +1123,8 @@ KNOWN_TOP_LEVEL_KEYS = {
     "callsign", "cache_dir", "output_dir", "max_cache_age_days", "request_timeout",
     "user_agent_override",
     "repeaterbook", "repeatermap", "radioid", "geoapi_world", "anytone", "opengd77", "generic", "zones",
-    "contacts", "talkgroups", "aprs_talkgroups", "default_talkgroup", "manual_channels", "codeplugs",
-    "expert_mode",
+    "contacts", "talkgroups", "aprs_talkgroups", "default_talkgroup", "receive_group_list_enabled",
+    "manual_channels", "codeplugs", "expert_mode",
 }
 
 
@@ -1902,6 +1902,45 @@ class ContactsEditor(QWidget):
                     self._add_row("dmr_id", str(entry.get("dmr_id", "")), str(entry.get("name", "")))
                 else:
                     self._add_row("callsign", str(entry.get("callsign", "")), str(entry.get("name", "")))
+
+
+class ContactsTab(QWidget):
+    """Global "contacts:" list plus "receive_group_list_enabled" - same "editor plus one
+    extra global setting" shape as TalkgroupsTab below (talkgroups_editor +
+    default_talkgroup_edit), just for the contacts side.
+
+    receive_group_list_enabled controls whether every digital channel's own "Receive Group
+    List" (anytone.py)/"TG List" (opengd77.py)/"rxgroup2" (cpsprogrammer.py, Hytera) gets set
+    to the "Brandmeister Pinned TS2" receive-group list, or left empty so the radio only
+    receives that channel's own configured contact - see codeplug.py's own
+    Codeplug.receive_group_list_enabled docstring. Defaults checked (True), matching the
+    previously-unconditional behavior - explicitly kept as the default, this is an opt-out,
+    not an opt-in."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.contacts_editor = ContactsEditor()
+        self.receive_group_list_check = QCheckBox(
+            "Gepinnte TS2-Talkgroups (\"Brandmeister Pinned TS2\") als Receive Group List/"
+            "TG List auf jedem digitalen Kanal setzen"
+        )
+        self.receive_group_list_check.setChecked(True)
+        self.receive_group_list_check.setToolTip(
+            "Aus: jeder digitale Kanal empfängt nur seinen eigenen Kontakt (kein \"Receive "
+            "Group List\"/\"TG List\"-Feld gesetzt) - der Normalfall in einem von Hand "
+            "gebauten Codeplug. An (Standard): jeder Kanal empfängt zusätzlich alle "
+            "angepinnten Talkgroups, die normalerweise auf Zeitschlitz 2 laufen."
+        )
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.contacts_editor)
+        layout.addWidget(self.receive_group_list_check)
+        layout.addStretch(1)
+
+    def receive_group_list_enabled(self) -> bool:
+        return self.receive_group_list_check.isChecked()
+
+    def set_receive_group_list_enabled(self, value: bool) -> None:
+        self.receive_group_list_check.setChecked(bool(value))
 
 
 class TalkgroupsEditor(QWidget):
@@ -5714,6 +5753,31 @@ class CodeplugWidget(QScrollArea):
         self.contacts_override = OverridableSection(
             "Eigene Kontaktliste (statt der globalen)", ContactsEditor(), show_inherited_values=True,
         )
+        # A per-codeplug receive_group_list_enabled override (see config.py's
+        # CpgenConfig.codeplugs() docstring) is independent of contacts_override's own
+        # contact-LIST override above (config.py merges the two separately - one is a
+        # replace-not-merge list, the other a tri-state bool with its own None-means-inherit
+        # default) - not itself wrapped in an OverridableSection (that widget's own "copy from
+        # global"/inherited-values machinery is built for a whole list/dict editor, not one
+        # setting), just a plain 3-item combo placed above contacts_override in the same tab.
+        self.receive_group_list_combo = QComboBox()
+        self.receive_group_list_combo.addItem("(globale Einstellung übernehmen)", None)
+        self.receive_group_list_combo.addItem("An", True)
+        self.receive_group_list_combo.addItem("Aus", False)
+        self.receive_group_list_combo.setToolTip(
+            "Ob jeder digitale Kanal seine \"Receive Group List\"/\"TG List\" auf die "
+            "gepinnten TS2-Talkgroups setzt (globaler Schalter im \"Kontakte "
+            "(global)\"-Tab) oder leer lässt (nur der Kanal-Kontakt selbst wird empfangen)."
+        )
+        receive_group_row = QHBoxLayout()
+        receive_group_row.addWidget(QLabel("Gepinnte TS2-Talkgroups als Receive Group List/TG List:"))
+        receive_group_row.addWidget(self.receive_group_list_combo)
+        receive_group_row.addStretch(1)
+        self.contacts_container = QWidget()
+        contacts_container_layout = QVBoxLayout(self.contacts_container)
+        contacts_container_layout.setContentsMargins(0, 0, 0, 0)
+        contacts_container_layout.addLayout(receive_group_row)
+        contacts_container_layout.addWidget(self.contacts_override)
         self.talkgroups_override = OverridableSection(
             "Eigene Talkgroup-Liste (statt der globalen)", TalkgroupsEditor(), show_inherited_values=True,
         )
@@ -5721,7 +5785,7 @@ class CodeplugWidget(QScrollArea):
         _disable_tab_wheel_scroll(self.section_tabs)
         self.section_tabs.addTab(self.device_defaults_page, "Geräte-Standardwerte")
         self.section_tabs.addTab(self.zones_override, "Zonen")
-        self.section_tabs.addTab(self.contacts_override, "Kontakte")
+        self.section_tabs.addTab(self.contacts_container, "Kontakte")
         self.section_tabs.addTab(self.talkgroups_override, "Talkgroups")
         self.section_tabs.addTab(self.aprs_talkgroups_override, "APRS-Talkgroups")
         # Suffix each section tab's own label with "(globale Einstellungen übernommen)"
@@ -5733,6 +5797,12 @@ class CodeplugWidget(QScrollArea):
             self.talkgroups_override: "Talkgroups",
             self.aprs_talkgroups_override: "APRS-Talkgroups",
         }
+        # _update_section_tab_label() needs the TAB WIDGET itself (section_tabs.indexOf) -
+        # every section here IS its own tab widget, except contacts_override, which is
+        # wrapped inside contacts_container (see above) alongside receive_group_list_combo;
+        # this maps the exception, defaulting (via .get(section, section)) to the section
+        # itself for every other, unwrapped one.
+        self._section_tab_widgets: dict[QWidget, QWidget] = {self.contacts_override: self.contacts_container}
         for section, base_label in self._section_tab_base_labels.items():
             section.checkbox.toggled.connect(
                 lambda _checked, s=section, b=base_label: self._update_section_tab_label(s, b)
@@ -5772,7 +5842,8 @@ class CodeplugWidget(QScrollArea):
         self._refresh_models(self.manufacturer_combo.currentText())
 
     def _update_section_tab_label(self, section: QWidget, base_label: str) -> None:
-        index = self.section_tabs.indexOf(section)
+        tab_widget = self._section_tab_widgets.get(section, section)
+        index = self.section_tabs.indexOf(tab_widget)
         if index < 0:
             return
         suffix = "" if section.enabled() else " (globale Einstellungen übernommen)"
@@ -5944,6 +6015,9 @@ class CodeplugWidget(QScrollArea):
             )
         if self.contacts_override.enabled():
             result["contacts"] = self.contacts_override.inner.values()
+        receive_group_list_override = self.receive_group_list_combo.currentData()
+        if receive_group_list_override is not None:
+            result["receive_group_list_enabled"] = receive_group_list_override
         if self.talkgroups_override.enabled():
             result["talkgroups"] = self.talkgroups_override.inner.values()
         return result
@@ -6017,6 +6091,8 @@ class CodeplugWidget(QScrollArea):
         if "contacts" in entry:
             self.contacts_override.set_enabled(True)
             self.contacts_override.inner.set_values(entry.get("contacts") or [])
+        receive_group_list_index = self.receive_group_list_combo.findData(entry.get("receive_group_list_enabled"))
+        self.receive_group_list_combo.setCurrentIndex(max(0, receive_group_list_index))
         if "talkgroups" in entry:
             self.talkgroups_override.set_enabled(True)
             self.talkgroups_override.inner.set_values(entry.get("talkgroups") or [])
@@ -6054,6 +6130,12 @@ class CodeplugsEditor(QWidget):
     # to _generate_codeplugs(only=...), same save-prompt/GenerationDialog flow as the
     # "Codeplugs generieren" menu/toolbar action, just scoped to one codeplug.
     generate_requested = Signal(str)
+    # Emitted by the same context menu's "Diesen Codeplug anschauen" - MainWindow connects
+    # this to _view_one_codeplug(), which opens a CodeplugViewerDialog scoped to just this
+    # one codeplug's own already-generated output directory (default_output_dir()/name), or
+    # tells the operator it hasn't been generated yet. Purely a read of whatever's already on
+    # disk - unlike generate_requested, never touches self.current_path/is_dirty() at all.
+    view_requested = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -6143,11 +6225,14 @@ class CodeplugsEditor(QWidget):
             return
         menu = QMenu(self)
         generate_action = menu.addAction("Nur diesen Codeplug erzeugen")
+        view_action = menu.addAction("Diesen Codeplug anschauen")
         clone_action = menu.addAction("Codeplug klonen")
         delete_action = menu.addAction("Codeplug löschen")
         action = menu.exec(self.tabs.tabBar().mapToGlobal(position))
         if action is generate_action:
             self.generate_requested.emit(self._tab_title(self.tabs.widget(index).values()))
+        elif action is view_action:
+            self.view_requested.emit(self._tab_title(self.tabs.widget(index).values()))
         elif action is clone_action:
             self._clone_tab(index)
         elif action is delete_action:
@@ -7403,6 +7488,209 @@ def _sorted_csv_files(codeplug_dir: Path) -> list[Path]:
     return [by_name[name] for name in ordered_names] + [by_name[name] for name in remaining]
 
 
+class _HyteraRunWorker(_LowPriorityThread):
+    """Runs hytera_automation.clear_and_fill_from_csv() on a background thread - see
+    HyteraActionsWidget below. Imports hytera_automation lazily (inside run(), not at module
+    import time) so this file still imports cleanly on a non-Windows dev machine, or one
+    without pywin32/pywinauto installed - hytera_automation.py itself is Windows-only (see its
+    own module docstring).
+
+    If CPS was just launched fresh (ensure_main_window()) or is otherwise open with no project
+    loaded (hytera_automation.has_codeplug_loaded() False - a real, confirmed-live state, not
+    hypothetical), this asks the OPERATOR what to do rather than failing outright or guessing:
+    request_codeplug_choice fires and blocks THIS thread (see _ask_codeplug_choice()) until
+    HyteraActionsWidget, connected with Qt.BlockingQueuedConnection, has shown a dialog on the
+    GUI thread and recorded the answer in codeplug_choice_result - "read" runs
+    hytera_automation.read_from_radio() (the same toolbar-Read sequence this project's own
+    manual crash-recovery already used successfully), "manual" trusts the operator did it
+    themselves in the real CPS window, "cancel" stops the whole run. Either way,
+    has_codeplug_loaded() is checked again immediately after - explicitly requested ("schauen
+    ob codeplug geladen, wenn nicht nochmal fragen") - looping back to the same dialog rather
+    than assuming success, since a manual "File > Open" can be cancelled, and a radio read can
+    fail with no radio connected."""
+
+    progress = Signal(str)
+    finished_run = Signal(str)
+    failed = Signal(str)
+    request_codeplug_choice = Signal()
+
+    def __init__(self, codeplug_dir: Path, model_name: str, parent=None):
+        super().__init__(parent)
+        self._codeplug_dir = codeplug_dir
+        self._model_name = model_name
+        self.codeplug_choice_result = "cancel"
+
+    def _ask_codeplug_choice(self) -> str:
+        self.codeplug_choice_result = "cancel"
+        self.request_codeplug_choice.emit()
+        return self.codeplug_choice_result
+
+    def run(self) -> None:
+        try:
+            import hytera_automation
+
+            main_hwnd = hytera_automation.ensure_main_window(
+                launch_timeout=30.0, progress=self.progress.emit,
+            )
+            while not hytera_automation.has_codeplug_loaded(main_hwnd):
+                choice = self._ask_codeplug_choice()
+                if choice == "cancel":
+                    self.failed.emit(
+                        "Abgebrochen - im geöffneten Hytera CPS ist kein Codeplug geladen."
+                    )
+                    return
+                if choice == "read":
+                    try:
+                        hytera_automation.read_from_radio(main_hwnd, progress=self.progress.emit)
+                    except hytera_automation.HyteraAutomationError as exc:
+                        self.progress.emit(f"Lesen vom Funkgerät fehlgeschlagen: {exc}")
+                if not hytera_automation.has_codeplug_loaded(main_hwnd):
+                    self.progress.emit("Noch immer kein Codeplug im CPS erkannt.")
+            summary = hytera_automation.clear_and_fill_from_csv(
+                main_hwnd, self._model_name, self._codeplug_dir, progress=self.progress.emit,
+            )
+        except Exception as exc:
+            self.failed.emit(str(exc))
+            return
+        self.finished_run.emit(summary)
+
+
+class HyteraActionsWidget(QWidget):
+    """Vertical-tab "Actions" pane for a Hytera codeplug (see CodeplugViewerWidget) - a single
+    button that drives a REAL, separately-running Hytera "Customer Programming Software"
+    window via hytera_automation.py: clears its Digital Channel table, then re-fills it from
+    this codeplug's own already-generated Channels.csv, using simulated clicks exactly like a
+    human operator would (see that module's own docstring for the full reverse-engineering
+    background this design is built on, and its explicit crash-avoidance notes - this fragile,
+    legacy MFC application crashed twice during that exploration, both times immediately after
+    a pywinauto automation_id lookup this module deliberately never performs).
+
+    Only ever constructed by CodeplugViewerWidget for a successfully-generated Hytera codeplug
+    on Windows - this widget itself does not re-check either condition. Contact, Rx Group List,
+    Digital Channel, and Analog Channel are all synced, in that order (see
+    hytera_automation.clear_and_fill_from_csv()'s own docstring on why Contact/Rx Group List
+    have to go first) - each gets its own line in the run summary; Contact is add-only (see
+    hytera_automation.add_contacts_from_csv()'s own docstring), the other three each get their
+    own overwrite-first/add-extra/delete-extra pass.
+
+    Runs the automation itself on a background thread (_HyteraRunWorker) so the GUI's own
+    event loop never blocks mid-run, with live progress lines appended to a read-only log
+    below the button - the exact sequence of steps this automation performs against someone
+    else's real, currently-open CPS window is deliberately never hidden behind a single
+    "done"/"failed" popup."""
+
+    def __init__(self, codeplug_dir: Path, model_name: str, parent=None):
+        super().__init__(parent)
+        self._codeplug_dir = codeplug_dir
+        self._model_name = model_name
+        self._worker: _HyteraRunWorker | None = None
+
+        warning = _wrapped_label(
+            "Diese Aktion greift auf ein PARALLEL LAUFENDES Hytera CPS-Fenster zu (wird "
+            "gestartet, falls es noch nicht läuft) und gleicht dort „Contact“, „Rx Group "
+            "List“, „Digital Channel“ und „Analog Channel“ jeweils mit den hier generierten "
+            "Daten ab: bei Contact werden nur fehlende Talkgroups NEU angelegt (bestehende "
+            "Contacts werden nie umbenannt/gelöscht), bei den anderen drei werden bestehende "
+            "Einträge zuerst überschrieben, überzählige am Ende gelöscht, fehlende neu angelegt "
+            "- per simulierten Maus-/Tastatureingaben, wie eine Bedienperson. Vorher im CPS "
+            "sichern/exportieren, falls der dortige Stand noch gebraucht wird. Wurde CPS gerade "
+            "erst gestartet, muss darin zuerst ein Codeplug geöffnet oder vom Funkgerät gelesen "
+            "werden, bevor diese Aktion erneut gestartet wird. Der Digital-Channel-Teil wurde "
+            "ausführlich live gegen eine echte CPS-Instanz getestet; Analog Channel, Contact und "
+            "Rx Group List sind neu und noch nicht vollständig live erprobt - bei Unsicherheit "
+            "zuerst mit einem unwichtigen Test-Codeplug prüfen."
+        )
+        warning.setStyleSheet("color: #b45309;")
+
+        self.run_btn = QPushButton("📥 Dateien in Hytera CPS importieren")
+        self.run_btn.clicked.connect(self._on_run_clicked)
+
+        self.log_view = QPlainTextEdit()
+        self.log_view.setReadOnly(True)
+        self.log_view.setLineWrapMode(QPlainTextEdit.NoWrap)
+        self.log_view.setPlaceholderText(
+            "Noch nicht ausgeführt. Hytera CPS muss bereits geöffnet und der passende "
+            "Codeplug geladen sein."
+        )
+
+        layout = QVBoxLayout(self)
+        layout.addWidget(warning)
+        layout.addWidget(self.run_btn)
+        layout.addWidget(self.log_view, 1)
+
+    def _append_log(self, text: str) -> None:
+        self.log_view.appendPlainText(text)
+
+    def _on_run_clicked(self) -> None:
+        if self._worker is not None:
+            return
+        reply = QMessageBox.question(
+            self, "Dateien in Hytera CPS importieren",
+            "Dies löscht ALLE bestehenden Kanäle im geöffneten Hytera CPS-Fenster (Digital "
+            "Channel) unwiderruflich und legt danach die hier generierten neu an. Ist das "
+            "geöffnete CPS-Fenster bereit (richtiges Gerät, keine ungesicherten wichtigen "
+            "Änderungen)?",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+        )
+        if reply != QMessageBox.Yes:
+            return
+        self.log_view.clear()
+        self.run_btn.setEnabled(False)
+        self.run_btn.setText("Läuft …")
+        worker = _HyteraRunWorker(self._codeplug_dir, self._model_name, self)
+        worker.progress.connect(self._append_log)
+        worker.finished_run.connect(self._on_finished)
+        worker.failed.connect(self._on_failed)
+        worker.finished_run.connect(lambda *_: self._clear_worker())
+        worker.failed.connect(lambda *_: self._clear_worker())
+        worker.request_codeplug_choice.connect(
+            lambda w=worker: self._on_request_codeplug_choice(w), Qt.BlockingQueuedConnection
+        )
+        self._worker = worker
+        worker.start()
+
+    def _clear_worker(self) -> None:
+        self._worker = None
+        self.run_btn.setEnabled(True)
+        self.run_btn.setText("📥 Dateien in Hytera CPS importieren")
+
+    def _on_request_codeplug_choice(self, worker: "_HyteraRunWorker") -> None:
+        """Runs on THIS (the GUI) thread even though it's called from the worker's background
+        thread - the Qt.BlockingQueuedConnection in _on_run_clicked() queues this onto the GUI
+        event loop and blocks the worker's own emit() call until it returns, which is exactly
+        what lets a plain, synchronous QMessageBox be used here instead of a more elaborate
+        async back-and-forth. Sets worker.codeplug_choice_result directly (read by
+        _HyteraRunWorker._ask_codeplug_choice() right after emit() unblocks) rather than a
+        second signal back - simplest correct way to return one answer across this boundary."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Question)
+        box.setWindowTitle("Kein Codeplug im CPS geladen")
+        box.setText(
+            "Im geöffneten Hytera CPS-Fenster ist noch kein Codeplug geladen.\n\n"
+            "1. Automatisch vom angeschlossenen Funkgerät lesen, oder\n"
+            "2. Die Datei manuell im CPS-Fenster öffnen (z. B. „Open“) und danach unten "
+            "bestätigen."
+        )
+        read_btn = box.addButton("1: Automatisch vom Funkgerät lesen", QMessageBox.ActionRole)
+        manual_btn = box.addButton("2: Manuell geöffnet – weiter", QMessageBox.ActionRole)
+        box.addButton("Abbrechen", QMessageBox.RejectRole)
+        box.exec()
+        clicked = box.clickedButton()
+        if clicked is read_btn:
+            worker.codeplug_choice_result = "read"
+        elif clicked is manual_btn:
+            worker.codeplug_choice_result = "manual"
+        else:
+            worker.codeplug_choice_result = "cancel"
+
+    def _on_finished(self, summary: str) -> None:
+        self._append_log(f"Fertig: {summary}")
+
+    def _on_failed(self, message: str) -> None:
+        self._append_log(f"Fehler: {message}")
+        QMessageBox.critical(self, "Fehler bei Hytera CPS-Automatisierung", message)
+
+
 class CodeplugViewerWidget(QWidget):
     """Shows every generated codeplug's CSV files - one tab per codeplug along the top
     (QTabWidget's default position), each containing a further tab per CSV file on the left
@@ -7413,11 +7701,15 @@ class CodeplugViewerWidget(QWidget):
     build_codeplug_channels()) and "Kanäle" (the same on-demand live channel list, but as a table of every
     GeneratedChannel/Repeater property instead of a map - see _CHANNEL_TABLE_COLUMNS -
     refreshed via CodeplugChannelsMapPanel.built rather than its own separate live
-    computation, since map_panel already does the exact same fetch for "Karte"). That config
-    is read fresh from disk (USER_CONFIG_PATH) rather than any in-memory GUI state, matching
-    by this codeplug's own "<callsign>-<device_id>" name - generation always requires saving
-    first (see MainWindow._generate_codeplugs()), so the on-disk file is exactly what was
-    used to produce the CSVs these other tabs already show.
+    computation, since map_panel already does the exact same fetch for "Karte"), plus an
+    "Actions" tab for a Hytera codeplug specifically (see HyteraActionsWidget). Every one of
+    these is read fresh from disk, matching by this codeplug's own "<callsign>-<device_id>"
+    name - from `config_path` if the caller passed one (whichever file generation actually
+    ran against - MainWindow.current_path/GenerationDialog.config_path; the SAME parameter
+    _known_codeplug_names() already requires callers pass for this exact reason: a config
+    saved anywhere other than the very first default USER_CONFIG_PATH would otherwise make
+    every one of these lookups fail to find its own codeplug, well before the Actions tab
+    even gets a chance to check its manufacturer), else USER_CONFIG_PATH.
 
     A codeplug whose last run FAILED (see _codeplug_generation_failed() - its files
     directory holds only generate.log, no CSVs, since cpgen.py's own _write_failure_log()
@@ -7438,9 +7730,14 @@ class CodeplugViewerWidget(QWidget):
 
     _FAILED_TAB_COLOR = QColor("#c0392b")
 
-    def __init__(self, codeplug_dirs: list[Path], parent=None):
+    def __init__(self, codeplug_dirs: list[Path], config_path: Path | None = None, parent=None):
         super().__init__(parent)
         import cpgen as cpgen_module
+
+        # See the class docstring - whichever config file generation actually ran against;
+        # None means USER_CONFIG_PATH (config_gui.py's own convention for "no override", same
+        # as _known_codeplug_names()'s own `config_path` parameter).
+        self._config_path = config_path
 
         # Kept for current_codeplug_dir() (CodeplugViewerDialog's own "Ordner öffnen"
         # button, one level up) - same order _codeplug_tabs' own tabs were added in below.
@@ -7465,9 +7762,30 @@ class CodeplugViewerWidget(QWidget):
             log_path = codeplug_dir / cpgen_module.LOG_FILENAME
             snapshot = _load_view_snapshot(codeplug_dir)
             if not failed:
+                # "Actions" is added first (leftmost/topmost among this codeplug's own
+                # vertical tabs) so its own trigger button is the first thing visible -
+                # explicitly requested. Only for a Hytera codeplug (the only manufacturer
+                # hytera_automation.py targets) on Windows (that module's own hard
+                # requirement) - resolved fresh from self._config_path (see the class
+                # docstring) via the same _resolve_codeplug_for_map() the "Karte"/"Kanäle"
+                # tabs below use, so this agrees with them on which codeplug entry (if any) a
+                # given output directory actually belongs to. A ValueError (entry removed/
+                # renamed since generation, unknown manufacturer, ...) just means no
+                # "Actions" tab - the CSV/Log tabs below are unaffected either way.
+                if platform.system() == "Windows":
+                    try:
+                        _, hytera_model, resolved_codeplug, _label = _resolve_codeplug_for_map(
+                            load_yaml(self._config_path or USER_CONFIG_PATH), codeplug_dir.name
+                        )
+                    except ValueError:
+                        resolved_codeplug = None
+                    if resolved_codeplug is not None and resolved_codeplug.manufacturer == "Hytera":
+                        file_tabs.addTab(
+                            HyteraActionsWidget(codeplug_dir, hytera_model.name), "Actions"
+                        )
                 map_panel = CodeplugChannelsMapPanel(show_open_window_button=False)
                 map_panel.configure(
-                    config_provider=lambda: load_yaml(USER_CONFIG_PATH),
+                    config_provider=lambda: load_yaml(self._config_path or USER_CONFIG_PATH),
                     match_provider=lambda name=codeplug_dir.name: name,
                 )
                 map_data = snapshot.get("map") if isinstance(snapshot, dict) else None
@@ -7560,7 +7878,7 @@ class CodeplugViewerDialog(QDialog):
     Channel.CSV (or the "Kanäle" tab itself) benefits from all the screen space a viewer can
     get."""
 
-    def __init__(self, codeplug_dirs: list[Path], parent=None):
+    def __init__(self, codeplug_dirs: list[Path], config_path: Path | None = None, parent=None):
         super().__init__(parent)
         self.setWindowTitle(
             f"Codeplug: {codeplug_dirs[0].name}" if len(codeplug_dirs) == 1 else "Codeplug-Ansicht"
@@ -7568,7 +7886,7 @@ class CodeplugViewerDialog(QDialog):
         self.resize(1100, 700)
         self.setWindowFlags(self.windowFlags() | Qt.WindowMaximizeButtonHint | Qt.WindowMinimizeButtonHint)
 
-        self.viewer = CodeplugViewerWidget(codeplug_dirs, self)
+        self.viewer = CodeplugViewerWidget(codeplug_dirs, config_path=config_path, parent=self)
 
         open_folder_btn = QPushButton("📂 Codeplug-Ordner öffnen")
         open_folder_btn.clicked.connect(self._open_folder)
@@ -7720,7 +8038,7 @@ class GenerationDialog(QDialog):
                     self, self.output_dir, codeplug_dirs, _known_codeplug_names(self.config_path)
                 )
         if codeplug_dirs:
-            viewer = CodeplugViewerWidget(codeplug_dirs, self)
+            viewer = CodeplugViewerWidget(codeplug_dirs, config_path=self.config_path, parent=self)
             self.stack.addWidget(viewer)
             self.stack.setCurrentWidget(viewer)
         if platform.system() == "Windows":
@@ -8579,7 +8897,7 @@ class MainWindow(QMainWindow):
         self.general_tab = GeneralTab()
         self.device_defaults_tab = DeviceDefaultsTab()
         self.zones_tab = ZonesEditor()
-        self.contacts_tab = ContactsEditor()
+        self.contacts_tab = ContactsTab()
         self.talkgroups_tab = TalkgroupsTab()
         self.aprs_talkgroups_tab = AprsTalkgroupsTab()
         self.manual_channels_tab = ManualChannelsEditor()
@@ -8594,7 +8912,7 @@ class MainWindow(QMainWindow):
             "aprs_talkgroups": self.aprs_talkgroups_tab.aprs_talkgroups_editor,
             "generic": self.device_defaults_tab.generic_editor,
             "zones": self.zones_tab,
-            "contacts": self.contacts_tab,
+            "contacts": self.contacts_tab.contacts_editor,
             "talkgroups": self.talkgroups_tab.talkgroups_editor,
         }
         self.codeplugs_tab.set_expert_mode(self.general_tab.expert_mode_check.isChecked())
@@ -8602,6 +8920,8 @@ class MainWindow(QMainWindow):
         # "Nur diesen Codeplug erzeugen" (a codeplug tab's own context menu) - see
         # _generate_codeplugs()'s own `only` parameter.
         self.codeplugs_tab.generate_requested.connect(self._generate_codeplugs)
+        # "Diesen Codeplug anschauen" (same context menu) - see _view_one_codeplug().
+        self.codeplugs_tab.view_requested.connect(self._view_one_codeplug)
         self.aprs_talkgroups_tab.aprs_talkgroups_editor.configure(self._all_known_callsigns)
 
         tabs = QTabWidget()
@@ -8749,14 +9069,18 @@ class MainWindow(QMainWindow):
             return self.save_file()
         return clicked is discard_btn
 
-    def _reload_user_config(self) -> None:
-        """"Konfiguration neu einlesen" - re-reads USER_CONFIG_PATH from disk, discarding
-        any unsaved in-memory changes. Deliberately NOT _confirm_discard_before_opening()'s
-        own 3-button Speichern/Verwerfen/Abbrechen - offering to save first makes sense when
-        switching to a genuinely different file, but re-reading THIS SAME file is inherently
-        about throwing the in-memory edits away to get back what's actually on disk, so a
-        plain two-way "Neu einlesen (verwirft Änderungen) / Abbrechen" is the honest choice
-        here instead. A no-op prompt-wise if nothing is actually dirty."""
+    def _reload_current_file(self) -> None:
+        """"Konfiguration neu einlesen" - re-reads self.current_path from disk (see
+        _build_menu(); disabled while current_path is None, so this is never reached without
+        a real file behind it), discarding any unsaved in-memory changes. Deliberately NOT
+        _confirm_discard_before_opening()'s own 3-button Speichern/Verwerfen/Abbrechen -
+        offering to save first makes sense when switching to a genuinely different file, but
+        re-reading THIS SAME file is inherently about throwing the in-memory edits away to
+        get back what's actually on disk, so a plain two-way "Neu einlesen (verwirft
+        Änderungen) / Abbrechen" is the honest choice here instead. A no-op prompt-wise if
+        nothing is actually dirty."""
+        if self.current_path is None:
+            return
         if self.is_dirty():
             box = QMessageBox(self)
             box.setIcon(QMessageBox.Warning)
@@ -8770,7 +9094,7 @@ class MainWindow(QMainWindow):
             box.exec()
             if box.clickedButton() is not reload_btn:
                 return
-        self.load_file(USER_CONFIG_PATH, confirm=False)
+        self.load_file(self.current_path, confirm=False)
 
     def _create_default_config(self, *, confirm: bool = True) -> bool:
         """Prompts for a callsign, then populates the form with cpgen's own opinionated
@@ -8859,8 +9183,16 @@ class MainWindow(QMainWindow):
         new_config = menu.addAction("&Neue Konfiguration…")
         new_config.triggered.connect(self._create_default_config)
 
-        open_user = menu.addAction(f"&Konfiguration neu einlesen ({USER_CONFIG_PATH})")
-        open_user.triggered.connect(self._reload_user_config)
+        # Label/enabled state is kept in sync with self.current_path by _update_window_title()
+        # (the same already-established single hook point every current_path change already
+        # calls through - see its own docstring) rather than a fixed path baked in here: this
+        # used to always target USER_CONFIG_PATH regardless of what was actually open, so
+        # reloading while a DIFFERENT file (opened via "Andere Datei öffnen…"/"Zuletzt
+        # geöffnet") was current would silently discard THAT file's own edits and load an
+        # unrelated one instead - exactly the "nowhere should silently fall back to the
+        # default config file" class of bug this project explicitly wants to stay free of.
+        self._reload_action = menu.addAction("&Konfiguration neu einlesen")
+        self._reload_action.triggered.connect(self._reload_current_file)
 
         open_other = menu.addAction("&Andere Datei öffnen…")
         open_other.triggered.connect(self._open_other)
@@ -8950,7 +9282,35 @@ class MainWindow(QMainWindow):
         # Non-modal (.show(), not .exec()) - editing the main window while the viewer is
         # open is allowed; a fresh instance each time (not reused) so its content always
         # reflects whatever's on disk right now, not a stale snapshot from an earlier click.
-        self._codeplug_viewer = CodeplugViewerDialog(codeplug_dirs, self)
+        self._codeplug_viewer = CodeplugViewerDialog(codeplug_dirs, config_path=self.current_path, parent=self)
+        self._codeplug_viewer.show()
+        self._codeplug_viewer.raise_()
+        self._codeplug_viewer.activateWindow()
+
+    def _view_one_codeplug(self, name: str) -> None:
+        """"Diesen Codeplug anschauen" (a codeplug tab's own context menu, see
+        CodeplugsEditor.view_requested) - opens a viewer scoped to just `name`'s own already-
+        generated output directory (default_output_dir() / name, the same location
+        cpgen.py's own main() writes to), same criterion _find_codeplug_dirs() uses for "was
+        this actually generated" (at least one .csv, or a generate.log from a failed run) so
+        an empty/stray folder someone put there by hand isn't treated as real output. Unlike
+        _view_codeplugs(), never prunes/deletes anything - this is a single, explicitly-named
+        lookup, not a sweep across everything under output_dir, so there's no "orphan" to
+        even consider here."""
+        import cpgen as cpgen_module
+
+        codeplug_dir = default_output_dir() / name
+        has_output = codeplug_dir.is_dir() and any(
+            f.suffix.lower() == ".csv" or f.name == cpgen_module.LOG_FILENAME for f in codeplug_dir.iterdir()
+        )
+        if not has_output:
+            QMessageBox.information(
+                self, "Kein Codeplug gefunden",
+                f'"{name}" wurde noch nicht generiert (kein Ordner unter {codeplug_dir}).',
+            )
+            return
+        # Non-modal, fresh instance each time - same reasoning as _view_codeplugs() above.
+        self._codeplug_viewer = CodeplugViewerDialog([codeplug_dir], config_path=self.current_path, parent=self)
         self._codeplug_viewer.show()
         self._codeplug_viewer.raise_()
         self._codeplug_viewer.activateWindow()
@@ -9011,9 +9371,21 @@ class MainWindow(QMainWindow):
         itself changes (load_file()/_create_default_config()/_save_as()) rather than
         folded into _populate() - _create_default_config() sets current_path AFTER calling
         _populate(), so relying on _populate() alone would show the wrong (stale) path
-        there."""
+        there.
+
+        Also keeps the "Datei" menu's own "Konfiguration neu einlesen" action's label/enabled
+        state matching current_path (see _build_menu()) - the same single hook point, so
+        there's no separate place that could fall out of sync with it. Disabled while
+        current_path is None: a brand-new, never-saved config has nothing on disk yet to
+        discard the in-memory form and reload from."""
         suffix = str(self.current_path) if self.current_path is not None else "Neue Konfiguration"
         self.setWindowTitle(f"{suffix} - cpgen-config.yaml Editor")
+        if self.current_path is not None:
+            self._reload_action.setText(f"&Konfiguration neu einlesen ({self.current_path})")
+            self._reload_action.setEnabled(True)
+        else:
+            self._reload_action.setText("&Konfiguration neu einlesen")
+            self._reload_action.setEnabled(False)
 
     def _restore_window_geometry(self) -> None:
         """Restores the window position/size saved by the last closeEvent() (see
@@ -9208,7 +9580,8 @@ class MainWindow(QMainWindow):
         self.general_tab.set_values(data)
         self.device_defaults_tab.set_values(data.get("anytone") or {}, data.get("generic") or {})
         self.zones_tab.set_values(data.get("zones") or {})
-        self.contacts_tab.set_values(data.get("contacts") or [])
+        self.contacts_tab.contacts_editor.set_values(data.get("contacts") or [])
+        self.contacts_tab.set_receive_group_list_enabled(data.get("receive_group_list_enabled", True))
         self.talkgroups_tab.talkgroups_editor.set_values(data.get("talkgroups") or [])
         self.talkgroups_tab.set_default_talkgroup(data.get("default_talkgroup"))
         self.aprs_talkgroups_tab.aprs_talkgroups_editor.set_values(
@@ -9231,9 +9604,10 @@ class MainWindow(QMainWindow):
         zones = self.zones_tab.values()
         if zones:
             data["zones"] = zones
-        contacts = self.contacts_tab.values()
+        contacts = self.contacts_tab.contacts_editor.values()
         if contacts:
             data["contacts"] = contacts
+        data["receive_group_list_enabled"] = self.contacts_tab.receive_group_list_enabled()
         talkgroups = self.talkgroups_tab.talkgroups_editor.values()
         if talkgroups:
             data["talkgroups"] = talkgroups

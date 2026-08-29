@@ -10,6 +10,22 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**A Hytera codeplug's "Actions" tab can now drive a real, separately-running Hytera CPS
+window directly** (`hytera_automation.py`, via Win32 GUI automation - reverse-engineered live
+against v2.06.01.001.EM5/PD755, no public automation surface exists for this app) - one button
+syncs Contact, Rx Group List, Digital Channel, and Analog Channel to the codeplug's own
+already-generated CSVs, in that dependency order (a Digital Channel's own Rx Group List/Tx
+Contact Name fields can only reference a Rx Group List/Contact that already exists, and a Rx
+Group List's own members likewise need their Contacts to exist first). Contact sync is
+add-only - it only ever adds a Contact for a pinned talkgroup that's genuinely missing,
+matched by name, never renaming/deleting an existing one; the other three categories each get
+an overwrite-existing/add-extra/delete-extra pass, skipping any record that's already correct.
+The Contact grid turned out to be a custom-drawn MFCGridCtrl with zero readable/writable child
+controls - unlike every other field this module drives via plain window messages, adding a
+Contact needs a hard-won sequence of genuine simulated mouse clicks and keystrokes (with the
+grid's own display sort turned off first, so a new row lands at a known screen position) to
+reach its own in-place cell editor at all.
+
 **Every generated codeplug now also gets a "cpsprogrammer/" subdirectory** alongside its
 native AnyTone/OpenGD77 files, holding the exact same channels/zones/contacts/roaming
 rendered into CPSProgrammer's (DL5MCC, https://dl5mcc.de/cpsprogrammer) own generic
