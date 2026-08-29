@@ -2787,3 +2787,48 @@ Verified directly: `HYTERA_MODELS` contains exactly six entries with the right `
 (plus the UHF-band CALL/APRS synthetic channels); the same run with `"PD755 VHF"` instead
 produces the VHF-band synthetic channels and would keep only the 2m repeater; `config_gui.py`'s
 own model combo lists all six entries once "Hytera" is selected.
+
+120. **A codeplug tab's own context menu gained "Nur diesen Codeplug erzeugen"**, generating
+just that one codeplug and jumping straight into a viewer scoped to only it - explicitly
+requested: "direkt in die Anzeige springen, in der Anzeige dann auch nur diesen Codeplug
+anzeigen." `cpgen.main()` gained an `only: str | None = None` parameter (matching each
+codeplug's own `"<callsign>-<device_id>"` name, the same format `CodeplugsEditor._tab_title()`/
+`current_names()` already use) - every OTHER configured codeplug is skipped outright (not
+fetched, not built, its own on-disk output untouched), not merely hidden from the result.
+Threaded straight through `GenerationWorker`/`GenerationDialog`, both of which already existed
+for the "generate everything" path (`MainWindow._generate_codeplugs()`) - reused rather than
+duplicated, since the only real difference is this one parameter and which directories the
+embedded viewer ends up showing afterward.
+
+`GenerationDialog._on_finished()` already embeds a `CodeplugViewerWidget` in place once
+generation finishes for the FULL run too ("direkt in die Anzeige springen" was already true
+generically, nothing new needed there) - the only piece missing was scoping which directories
+it shows: normally `_find_codeplug_dirs(output_dir)` sweeps every already-generated codeplug's
+own directory under `output_dir` (from ANY past run, not just this one) then prunes ones no
+longer in the config; with `only` set, it uses `[output_dir / only]` directly instead if that
+directory exists, skipping both the sweep and the prune - correct by construction, since
+`only` already came from the live, currently-open config's own tab list.
+
+`CodeplugsEditor` gained a new `generate_requested = Signal(str)`, emitted by the context
+menu with that tab's own `_tab_title()` name, connected directly to
+`MainWindow._generate_codeplugs` (now accepting `only: str | None = None` as its first
+parameter). This exposed a real, easy-to-miss Qt footgun: the two PRE-EXISTING
+`QAction.triggered.connect(self._generate_codeplugs)` connections (the "Codeplugs
+generieren" menu item and toolbar button) used to work by relying on `_generate_codeplugs`
+having zero extra parameters, so Qt silently dropped `triggered`'s own `checked: bool`
+argument; once it gained a parameter Qt COULD deliver that bool into, it would have started
+receiving `only=False` on every ordinary "generate everything" click - `False is not None`,
+so the new `only is not None` filter in `cpgen.main()` would have started matching zero
+codeplugs by name, silently breaking the main "generate everything" action entirely. Both
+call sites were rewritten as `lambda checked=False: self._generate_codeplugs()` to force
+`only` to its real default regardless of what `triggered` passes - `CodeplugsEditor.
+generate_requested`'s own connection is unaffected (a `Signal(str)` genuinely providing a
+name the slot should receive, not a spurious bool to discard).
+
+Verified directly: filtering a two-codeplug `CpgenConfig.codeplugs()` result by
+`f"{c.callsign}-{c.device_id}" == only` correctly isolates the second entry; a live
+`CodeplugsEditor`'s context-menu action correctly emits the clicked tab's own name (not
+whichever tab happens to be current); a live `MainWindow` wired end-to-end confirms
+`generate_requested.emit("DB9CR-HT2")` calls `_generate_codeplugs(only="DB9CR-HT2")`, while
+actually triggering the two pre-existing "Codeplugs generieren" `QAction`s both still call it
+with `only=None` (the lambda fix in effect, not the `checked` bool leaking through).

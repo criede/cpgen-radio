@@ -944,7 +944,7 @@ def build_codeplug_channels(
 
 def main(
     output_dir: Path | None = None, ignore_codeplug_overrides: bool | None = None,
-    config_path: Path | None = None,
+    config_path: Path | None = None, only: str | None = None,
 ) -> int:
     """Build every configured codeplug. `output_dir` defaults to the configured
     `output_dir:` (or `~/Documents/cpgen-Radio` when absent) and is the base for each
@@ -963,7 +963,15 @@ def main(
     whichever file is actually open in the editor, so "Codeplugs generieren" always builds
     from what's on screen, not silently from USER_CONFIG_PATH regardless. Also the file
     _write_back_geo_zone_radius() below writes any auto-shrunk geo-zone radius back into,
-    so a write-back always lands in the same file generation itself just read."""
+    so a write-back always lands in the same file generation itself just read.
+
+    `only` (default None, meaning every configured codeplug): restricts this run to just the
+    one codeplug whose own "<callsign>-<device_id>" name (same format as each codeplug's own
+    label below, and config_gui.py's own CodeplugsEditor._tab_title()/current_names()) equals
+    this - config_gui.py's own tab context menu passes it ("Nur diesen Codeplug erzeugen").
+    Every other configured codeplug is skipped outright: not fetched, not built, its own
+    files_dir/zip on disk untouched either way. If nothing matches, prints a message and
+    returns 1, the same "nothing to do" outcome as an empty "codeplugs:" list."""
     resolved_config_path = config_path or config.USER_CONFIG_PATH
     cpgen_config = config.CpgenConfig.load(resolved_config_path)
     base_dir = output_dir or cpgen_config.output_dir
@@ -976,6 +984,14 @@ def main(
             file=sys.stderr,
         )
         return 1
+    if only is not None:
+        codeplugs = [
+            (backend_config, codeplug) for backend_config, codeplug in codeplugs
+            if f"{codeplug.callsign or '?'}-{codeplug.device_id or '?'}" == only
+        ]
+        if not codeplugs:
+            print(f"No codeplug named {only!r} found in {resolved_config_path}.", file=sys.stderr)
+            return 1
 
     repeaterbook_config = cpgen_config.repeaterbook_config()
     brandmeister_config = cpgen_config.brandmeister_config()

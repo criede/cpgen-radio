@@ -6041,6 +6041,11 @@ class CodeplugsEditor(QWidget):
     # keep its own placeholder list in sync, dropping a since-removed codeplug's entry and
     # picking up a new one immediately, without waiting for that codeplug's own first build.
     names_changed = Signal(list)
+    # Emitted by a codeplug tab's own context menu ("Nur diesen Codeplug erzeugen") with
+    # that codeplug's own "<callsign>-<device_id>" name - MainWindow connects this straight
+    # to _generate_codeplugs(only=...), same save-prompt/GenerationDialog flow as the
+    # "Codeplugs generieren" menu/toolbar action, just scoped to one codeplug.
+    generate_requested = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -6129,10 +6134,13 @@ class CodeplugsEditor(QWidget):
         if index < 0:
             return
         menu = QMenu(self)
+        generate_action = menu.addAction("Nur diesen Codeplug erzeugen")
         clone_action = menu.addAction("Codeplug klonen")
         delete_action = menu.addAction("Codeplug löschen")
         action = menu.exec(self.tabs.tabBar().mapToGlobal(position))
-        if action is clone_action:
+        if action is generate_action:
+            self.generate_requested.emit(self._tab_title(self.tabs.widget(index).values()))
+        elif action is clone_action:
             self._clone_tab(index)
         elif action is delete_action:
             self._on_tab_close_requested(index)
@@ -7250,19 +7258,22 @@ class GenerationWorker(_LowPriorityThread):
     GenerationDialog's text view instead of wherever this GUI's own stdout/stderr happen to
     go. `config_path` (default None, meaning cpgen.main()'s own USER_CONFIG_PATH default) is
     MainWindow._generate_codeplugs()'s own self.current_path - generation reads whichever
-    file is actually open in the editor, not always USER_CONFIG_PATH regardless."""
+    file is actually open in the editor, not always USER_CONFIG_PATH regardless. `only`
+    (default None, meaning every configured codeplug) is passed straight through to
+    cpgen.main()'s own `only` parameter - see its docstring."""
 
     output_written = Signal(str)
     finished_generation = Signal(int)  # cpgen.main()'s own exit code
 
     def __init__(
         self, output_dir: Path, ignore_codeplug_overrides: bool = False, config_path: Path | None = None,
-        parent=None,
+        parent=None, only: str | None = None,
     ):
         super().__init__(parent)
         self.output_dir = output_dir
         self.ignore_codeplug_overrides = ignore_codeplug_overrides
         self.config_path = config_path
+        self.only = only
 
     def run(self) -> None:
         import cpgen
@@ -7274,7 +7285,7 @@ class GenerationWorker(_LowPriorityThread):
         try:
             exit_code = cpgen.main(
                 output_dir=self.output_dir, ignore_codeplug_overrides=self.ignore_codeplug_overrides,
-                config_path=self.config_path,
+                config_path=self.config_path, only=self.only,
             )
         except Exception as exc:  # noqa: BLE001 - reported in the dialog, not a crash
             stream.write(f"\nFehler: {exc}\n")
@@ -7601,17 +7612,25 @@ class GenerationDialog(QDialog):
     button (opens `output_dir` in Explorer, without closing this dialog) plus a plain
     "Schließen" button next to it, or, everywhere else, the output path as text next to an
     OK button - these still control THIS dialog's own lifecycle/output_dir, independent of
-    whichever codeplug tab the embedded viewer happens to have active."""
+    whichever codeplug tab the embedded viewer happens to have active.
+
+    `only` (default None, meaning every configured codeplug): restricts the run to just one
+    codeplug (see GenerationWorker/cpgen.main()'s own `only`) - the embedded viewer then also
+    only ever shows that one codeplug's own directory, not every already-generated one under
+    `output_dir` (see _on_finished()). config_gui.py's own codeplug-tab context menu ("Nur
+    diesen Codeplug erzeugen") passes this; MainWindow._generate_codeplugs()'s own "Codeplugs
+    generieren" menu/toolbar action leaves it at the default."""
 
     def __init__(
         self, output_dir: Path, ignore_codeplug_overrides: bool = False, config_path: Path | None = None,
-        parent=None,
+        parent=None, only: str | None = None,
     ):
         super().__init__(parent)
-        self.setWindowTitle("Codeplugs werden erzeugt…")
+        self.setWindowTitle(f"Codeplug {only!r} wird erzeugt…" if only else "Codeplugs werden erzeugt…")
         self.resize(1200, 700)
         self.setWindowFlags(self.windowFlags() | Qt.WindowMaximizeButtonHint | Qt.WindowMinimizeButtonHint)
         self.output_dir = output_dir
+        self.only = only
         # Same file GenerationWorker actually reads from (see its own docstring) - passed
         # through to _known_codeplug_names() by _on_finished()'s own orphan-check, so it
         # checks the SAME config generation just used, not always USER_CONFIG_PATH
@@ -7661,7 +7680,7 @@ class GenerationDialog(QDialog):
         layout.addWidget(self.stack)
         layout.addLayout(bottom)
 
-        self.worker = GenerationWorker(output_dir, ignore_codeplug_overrides, config_path, self)
+        self.worker = GenerationWorker(output_dir, ignore_codeplug_overrides, config_path, self, only)
         self.worker.output_written.connect(self._append_text)
         self.worker.finished_generation.connect(self._on_finished)
         self.worker.start()
@@ -7680,11 +7699,18 @@ class GenerationDialog(QDialog):
         # exit_code 0 run - a partial failure still leaves every SUCCEEDED codeplug's own
         # files there, plus a red, log-only tab for each one that failed (see
         # _codeplug_generation_failed()), so the viewer is worth showing either way.
-        codeplug_dirs = _find_codeplug_dirs(self.output_dir)
-        if codeplug_dirs:
-            codeplug_dirs = _prune_orphaned_codeplug_dirs(
-                self, self.output_dir, codeplug_dirs, _known_codeplug_names(self.config_path)
-            )
+        if self.only:
+            # Scoped to just the one codeplug this run actually targeted (see this class's
+            # own docstring) - not _find_codeplug_dirs()'s full sweep of everything ever
+            # generated under output_dir, most of which this run never touched at all.
+            only_dir = self.output_dir / self.only
+            codeplug_dirs = [only_dir] if only_dir.is_dir() else []
+        else:
+            codeplug_dirs = _find_codeplug_dirs(self.output_dir)
+            if codeplug_dirs:
+                codeplug_dirs = _prune_orphaned_codeplug_dirs(
+                    self, self.output_dir, codeplug_dirs, _known_codeplug_names(self.config_path)
+                )
         if codeplug_dirs:
             viewer = CodeplugViewerWidget(codeplug_dirs, self)
             self.stack.addWidget(viewer)
@@ -8565,6 +8591,9 @@ class MainWindow(QMainWindow):
         }
         self.codeplugs_tab.set_expert_mode(self.general_tab.expert_mode_check.isChecked())
         self.general_tab.expert_mode_check.toggled.connect(self.codeplugs_tab.set_expert_mode)
+        # "Nur diesen Codeplug erzeugen" (a codeplug tab's own context menu) - see
+        # _generate_codeplugs()'s own `only` parameter.
+        self.codeplugs_tab.generate_requested.connect(self._generate_codeplugs)
         self.aprs_talkgroups_tab.aprs_talkgroups_editor.configure(self._all_known_callsigns)
 
         tabs = QTabWidget()
@@ -8845,7 +8874,11 @@ class MainWindow(QMainWindow):
 
         tools_menu = self.menuBar().addMenu("&Tools")
         generate_menu_action = tools_menu.addAction("▶ &Codeplugs generieren")
-        generate_menu_action.triggered.connect(self._generate_codeplugs)
+        # Lambda, not a direct connection: QAction.triggered passes a "checked" bool that
+        # would otherwise land in _generate_codeplugs()'s own `only` parameter (Qt matches a
+        # signal's own arguments to however many a connected slot accepts) - `only=False`
+        # would then filter every codeplug's own name against literal False, matching none.
+        generate_menu_action.triggered.connect(lambda checked=False: self._generate_codeplugs())
 
         view_menu_action = tools_menu.addAction("📄 Codeplugs anzeigen")
         view_menu_action.triggered.connect(self._view_codeplugs)
@@ -8952,7 +8985,8 @@ class MainWindow(QMainWindow):
         save_action = toolbar.addAction("💾 Speichern")
         save_action.triggered.connect(self.save_file)
         generate_action = toolbar.addAction("▶ Codeplugs generieren")
-        generate_action.triggered.connect(self._generate_codeplugs)
+        # See generate_menu_action's own comment above on why this can't be a direct connection.
+        generate_action.triggered.connect(lambda checked=False: self._generate_codeplugs())
         view_action = toolbar.addAction("📄 Codeplugs anzeigen")
         view_action.triggered.connect(self._view_codeplugs)
         open_folder_action = toolbar.addAction("📂 Codeplug-Ordner öffnen")
@@ -9038,7 +9072,7 @@ class MainWindow(QMainWindow):
         else:
             event.ignore()
 
-    def _generate_codeplugs(self) -> None:
+    def _generate_codeplugs(self, only: str | None = None) -> None:
         """If there are unsaved changes, ask whether to save them or cancel (rather than
         silently saving - a person who typo'd the "generate" trigger should get a chance to
         back out, not have their half-finished edit persisted for them); confirmed or
@@ -9055,7 +9089,15 @@ class MainWindow(QMainWindow):
         disk keeps every per-codeplug override exactly as configured (Expert-Modus never
         touches what gets written), but this generation run itself builds every codeplug as
         if only the global defaults existed - "act as if the overrides don't even exist",
-        not "silently delete them"."""
+        not "silently delete them".
+
+        `only` (default None, meaning every configured codeplug): restricts the run to just
+        one codeplug's own name - self.codeplugs_tab.generate_requested (a codeplug tab's own
+        context menu, "Nur diesen Codeplug erzeugen") connects here directly, passing it
+        through to GenerationDialog/cpgen.main()'s own `only`. The unsaved-changes prompt
+        above still applies unconditionally even for a single-codeplug run - generation
+        always reads from disk (self.current_path), so any unsaved edit (to this codeplug or
+        a shared/global setting it inherits from) needs saving first regardless of scope."""
         if self.is_dirty():
             box = QMessageBox(self)
             box.setIcon(QMessageBox.Warning)
@@ -9070,7 +9112,7 @@ class MainWindow(QMainWindow):
 
         output_dir = self.general_tab.output_dir()
         ignore_overrides = not self.general_tab.expert_mode_check.isChecked()
-        dialog = GenerationDialog(output_dir, ignore_overrides, self.current_path, self)
+        dialog = GenerationDialog(output_dir, ignore_overrides, self.current_path, self, only=only)
         dialog.exec()
 
     def _open_other(self) -> None:

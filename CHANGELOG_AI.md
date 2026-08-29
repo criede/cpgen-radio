@@ -69,6 +69,11 @@ combined SKU to model as one entry; each variant's own `bands` field (already ho
 AnyTone/OpenGD77 declare supported bands) restricts channel generation to just that one band.
 PD785/PD985's own capacity numbers reuse PD755's, since none specific to them were given.
 
+**A codeplug tab's own context menu now has "Nur diesen Codeplug erzeugen"** - generates just
+that one codeplug (`cpgen.main()`'s new `only` parameter) instead of every configured one,
+then jumps straight to the embedded viewer showing only that codeplug's own output, same as
+a normal full "Codeplugs generieren" run does for everything.
+
 ## v0.0.14 (2026-08-28)
 
 **Every AnyTone channel with TX disabled ("PTT Prohibit" = "On") now also gets "APRS Report
