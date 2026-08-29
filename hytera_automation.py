@@ -289,6 +289,7 @@ LB_GETTEXT = 0x0189
 LB_GETTEXTLEN = 0x018A
 LB_FINDSTRINGEXACT = 0x01A2
 LB_SETCURSEL = 0x0186
+LB_SETSEL = 0x0185
 LBN_SELCHANGE = 1
 
 
@@ -1316,19 +1317,31 @@ def _listbox_items(hwnd: int) -> list[str]:
 
 def _select_listbox_item(content_hwnd: int, listbox_hwnd: int, text: str) -> None:
     """Selects the item matching `text` (exact, case-insensitive - LB_FINDSTRINGEXACT) in
-    ListBox `listbox_hwnd` via LB_SETCURSEL, then fires a synthetic LBN_SELCHANGE notification
-    (WM_COMMAND to `content_hwnd`) - same reasoning as _set_combo_by_text()'s own CBN_SELCHANGE:
-    a plain LB_SETCURSEL changes which item LOOKS selected but doesn't, by itself, tell the
-    parent dialog a selection actually changed. Raises HyteraAutomationError if `text` isn't
-    currently in the list (e.g. a Rx Group List member that isn't a real Contact yet) rather
-    than silently selecting nothing."""
+    ListBox `listbox_hwnd`, then fires a synthetic LBN_SELCHANGE notification (WM_COMMAND to
+    `content_hwnd`) - same reasoning as _set_combo_by_text()'s own CBN_SELCHANGE: a plain
+    selection message changes which item LOOKS selected but doesn't, by itself, tell the parent
+    dialog a selection actually changed.
+
+    Uses LB_SETSEL, NOT LB_SETCURSEL - confirmed live (the hard way: LB_SETCURSEL silently
+    returned LB_ERR and a subsequent "Add >>" click added whatever item was actually still
+    selected from before, e.g. "Bayern"/"Deutschland" instead of the intended "Regional"/
+    "Europe") that both the Available and Members ListBoxes on this form carry the
+    LBS_EXTENDEDSEL style - LB_SETCURSEL is documented as invalid for a multi-selection-style
+    ListBox (LBS_MULTIPLESEL or LBS_EXTENDEDSEL) even though this app only ever visibly uses
+    single selection within it; LB_SETSEL is the message that actually works for that style.
+    Deselects everything first (LB_SETSEL wParam=FALSE, lParam=-1) so a leftover selection from
+    a previous call can never end up ADDITIONALLY selected alongside the new one.
+
+    Raises HyteraAutomationError if `text` isn't currently in the list (e.g. a Rx Group List
+    member that isn't a real Contact yet) rather than silently selecting nothing."""
     index = win32gui.SendMessage(listbox_hwnd, LB_FINDSTRINGEXACT, -1, text)
     if index == -1:  # LB_ERR
         raise HyteraAutomationError(
             f"{text!r} ist kein vorhandener Eintrag in dieser Liste - erst als Contact anlegen "
             "(siehe add_contact()/add_contacts_from_csv())."
         )
-    win32gui.SendMessage(listbox_hwnd, LB_SETCURSEL, index, 0)
+    win32gui.SendMessage(listbox_hwnd, LB_SETSEL, False, -1)
+    win32gui.SendMessage(listbox_hwnd, LB_SETSEL, True, index)
     ctrl_id = win32gui.GetDlgCtrlID(listbox_hwnd)
     wparam = (LBN_SELCHANGE << 16) | (ctrl_id & 0xFFFF)
     win32gui.SendMessage(content_hwnd, win32con.WM_COMMAND, wparam, listbox_hwnd)
@@ -1393,7 +1406,8 @@ def set_rx_group_list_fields(main_hwnd: int, values: HyteraRxGroupListValues) ->
         raise HyteraAutomationError('"&Add >>"/"<< &Remove"-Knöpfe im Rx Group List Formular nicht gefunden.')
 
     while win32gui.SendMessage(members_hwnd, LB_GETCOUNT, 0, 0) > 0:
-        win32gui.SendMessage(members_hwnd, LB_SETCURSEL, 0, 0)
+        win32gui.SendMessage(members_hwnd, LB_SETSEL, False, -1)
+        win32gui.SendMessage(members_hwnd, LB_SETSEL, True, 0)
         win32gui.SendMessage(remove_btn, BM_CLICK, 0, 0)
         time.sleep(0.05)
 
@@ -1530,10 +1544,15 @@ def _send_literal_text(text: str) -> None:
     syntax treats specially (+^%~(){}) - contact names are short, plain words in practice, but
     escaping unconditionally costs nothing and avoids either a send_keys() syntax error or,
     worse, an accidental modifier-key combination reaching the app (exactly the kind of surprise
-    this module avoids everywhere else - see _transliterate_ascii()'s own docstring)."""
+    this module avoids everywhere else - see _transliterate_ascii()'s own docstring).
+
+    `with_spaces=True` - confirmed live this was needed: pywinauto's own send_keys() silently
+    DROPS a literal space character by default (treats it as an argument separator, not a key
+    to actually press), which without this turned "DMR+ Reflector" into "DMR+Reflector" the
+    first time this function was exercised against a real Contact."""
     escaped = "".join(f"{{{ch}}}" if ch in _SEND_KEYS_SPECIAL else ch for ch in text)
     if escaped:
-        send_keys(escaped, pause=0.02)
+        send_keys(escaped, pause=0.02, with_spaces=True)
 
 
 # Real SCREEN-PIXEL offsets from the main window's own top-left corner (win32gui.GetWindowRect
@@ -1741,17 +1760,30 @@ def add_contact(main_hwnd: int, values: HyteraContactValues) -> None:
 
 
 def existing_contact_names(main_hwnd: int, model_line: str) -> set[str]:
-    """Every Contact's own Call Alias currently in the CPS, WITHOUT reading the Contact grid
-    directly (impossible - see this section's own header comment). Reuses the Rx Group List
-    form's own "Available" ListBox instead: confirmed live that it always lists literally every
-    current Contact's own bare name (that's its whole purpose - picking Contacts to add to a Rx
-    Group List), and a genuine ListBox answers LB_GETCOUNT/LB_GETTEXT/LB_GETTEXTLEN correctly,
-    cross-process, unlike the grid. Opens (and leaves open) the FIRST existing Rx Group List
-    record purely to read its own Available ListBox - which one doesn't matter, every Rx Group
-    List's own Available list reflects the exact same, single, real Contact roster. Raises
-    HyteraAutomationError if there isn't at least one Rx Group List record to open yet (a real,
-    if unlikely, limitation - every device this module has ever been tested against already had
-    several)."""
+    """Every Group Call Contact's own Call Alias currently in the CPS, WITHOUT reading the
+    Contact grid directly (impossible - see this section's own header comment). Reuses the Rx
+    Group List form's own Available/Members ListBoxes instead - a genuine ListBox answers
+    LB_GETCOUNT/LB_GETTEXT/LB_GETTEXTLEN correctly, cross-process, unlike the grid.
+
+    CONFIRMED LIVE, the hard way (an earlier version of this function read Available alone and
+    came back with only 13 names, silently missing "Regional" - a real, pre-existing Contact
+    that just happened to already be a MEMBER of the one Rx Group List opened to check):
+    Available does NOT list every Contact - it lists every Contact NOT ALREADY A MEMBER of
+    whichever Rx Group List record happens to be open (that's its whole purpose - picking
+    Contacts to ADD to THIS list). The true, complete roster for one list is
+    Available UNION Members - which one list doesn't matter, every Rx Group List's own
+    Available+Members together reflect the exact same, single, real Contact roster.
+
+    Also confirmed live: both ListBoxes only ever contain Group Call contacts, never Private
+    Call/Alert Call ones (14 items total against a real device with 67 Contacts, only 14 of
+    them Group Calls) - DMR Rx Group Lists can only ever reference Group Calls, so this is
+    exactly the right, and only relevant, scope for add_contacts_from_csv()'s own "does a
+    matching Group Call Contact already exist" check anyway.
+
+    Opens (and leaves open) the FIRST existing Rx Group List record purely to read this pair of
+    ListBoxes. Raises HyteraAutomationError if there isn't at least one Rx Group List record to
+    open yet (a real, if unlikely, limitation - every device this module has ever been tested
+    against already had several)."""
     name = open_first_channel(main_hwnd, model_line, "Rx Group List", parent="DMR Services")
     if name is None:
         raise HyteraAutomationError(
@@ -1759,8 +1791,8 @@ def existing_contact_names(main_hwnd: int, model_line: str) -> set[str]:
             "muss mindestens einer existieren (siehe existing_contact_names())."
         )
     content_hwnd = _find_content_dialog(main_hwnd, "Rx Group List")
-    available_hwnd, _ = _rx_group_listboxes(content_hwnd)
-    return set(_listbox_items(available_hwnd))
+    available_hwnd, members_hwnd = _rx_group_listboxes(content_hwnd)
+    return set(_listbox_items(available_hwnd)) | set(_listbox_items(members_hwnd))
 
 
 def add_contacts_from_csv(
