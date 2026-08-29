@@ -1455,12 +1455,14 @@ def load_rx_group_lists_from_csv(codeplug_dir: Path) -> list[HyteraRxGroupListVa
 
     CRITICAL naming-format translation this function exists to do: RXGroups.csv's own members
     are "<id>/<name>" strings (e.g. "8/Regional" - cpsprogrammer's own generic convention,
-    shared with AnyTone/OpenGD77's own receive-group-list CSVs), but the real Hytera CPS's own
-    Contact list uses BARE names only (confirmed live: a real "Franken" Rx Group List's own
-    Available/Members ListBoxes show "Regional", never "8/Regional") - every member here is the
-    bare name half only (_split_talkgroup_member()), matching what set_rx_group_list_fields()
-    actually needs to find in the Available ListBox, and what load_contacts_from_csv() builds as
-    each Contact's own Call Alias."""
+    shared with AnyTone/OpenGD77's own receive-group-list CSVs), but a real Hytera CPS Contact's
+    own Call Alias is the bare name half - PLUS, since sync_contacts_via_import() rebuilds every
+    Group Call talkgroup Contact with CONTACT_TG_PREFIX prepended (e.g. "8/Regional" becomes the
+    real Contact "!Regional", not "Regional" - see that function's own docstring), every member
+    here gets that same prefix prepended too, or set_rx_group_list_fields()'s own
+    _select_listbox_item() lookup would raise "not found" against every real Available ListBox
+    item once Contact sync has actually run (a real bug, caught only because the operator
+    pointed out this function hadn't been updated to match - not independently noticed here)."""
     csv_path = codeplug_dir / "RXGroups.csv"
     if not csv_path.exists():
         raise HyteraAutomationError(f"{csv_path} nicht gefunden - dieses Codeplug wurde noch nicht generiert.")
@@ -1477,7 +1479,7 @@ def load_rx_group_lists_from_csv(codeplug_dir: Path) -> list[HyteraRxGroupListVa
                     continue
                 _, member_name = _split_talkgroup_member(value)
                 if member_name:
-                    members.append(member_name)
+                    members.append(CONTACT_TG_PREFIX + member_name)
             if members:
                 lists.append(HyteraRxGroupListValues(name=name, members=members))
     return lists
@@ -1994,7 +1996,21 @@ def sync_contacts_via_import(
     breakdown here, since this whole operation either fully succeeds or raises
     HyteraAutomationError partway through (no partial-per-contact retry logic - the whole
     point of the file-based approach is that a single Import call is atomic from this module's
-    own point of view)."""
+    own point of view).
+
+    CRITICAL, confirmed-live side effect: every EXISTING Rx Group List's own Members get
+    silently emptied by this function, even ones that already correctly referenced a Contact
+    whose own visible name never changed. Hytera CPS evidently keeps a Rx Group List's own
+    Members as references to a Contact's own internal record, not by name - Import REPLACES
+    the whole "DMR Services Contact" category (confirmed live: a fresh Contact record, even
+    one that ends up with an unchanged visible name/Call ID, is a structurally NEW record as
+    far as CPS's own internal state is concerned), so every existing cross-reference into that
+    category from anywhere else breaks the instant this function runs, whether or not that
+    particular Contact's own row actually changed. This is exactly why
+    clear_and_fill_from_csv() runs Rx Group List sync immediately after Contact sync, every
+    single time, unconditionally - never treat a standalone call to this function as "done"
+    without also re-running set_rx_group_list_fields() against every real Rx Group List right
+    after, or every one of them will end up looking emptied out until that happens."""
     talkgroup_contacts = load_contacts_from_csv(codeplug_dir)
     manual_contacts = load_manual_contacts_from_csv(codeplug_dir)
     if progress:
