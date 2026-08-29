@@ -104,6 +104,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 import ctypes
+import ctypes.wintypes
 
 import win32api
 import win32con
@@ -117,6 +118,8 @@ WM_GETTEXT = 0x000D
 WM_GETTEXTLENGTH = 0x000E
 CB_SELECTSTRING = 0x014D
 CB_GETCOUNT = 0x0146
+CB_GETCURSEL = 0x0147
+CB_SETCURSEL = 0x014E
 CB_GETLBTEXT = 0x0148
 CB_GETLBTEXTLEN = 0x0149
 BM_SETCHECK = 0x00F1
@@ -382,7 +385,18 @@ def _dismiss_error_dialog_if_any(main_hwnd: int) -> str | None:
     clicked OK by hand (confirmed live, twice). Returns the dialog's own message text if one
     was found and dismissed, else None. A no-op, single EnumWindows pass in the near-certain
     case that no such dialog is open - cheap enough to call after every Channel Alias write
-    without meaningfully slowing a normal run down."""
+    without meaningfully slowing a normal run down.
+
+    Dismisses via a REAL coordinate click (_real_click()), NOT BM_CLICK - confirmed live, the
+    hard way, that BM_CLICK does NOT reliably dismiss this specific dialog (unlike most other
+    buttons this module clicks via BM_CLICK successfully): a real, live sync run left this
+    dialog genuinely still open after a BM_CLICK "dismissal", and the very next call in that
+    same run (navigate_to_channel(), via Application(...).top_window()) picked up the leftover
+    dialog as the app's own "top window" instead of the real main frame, crashing with a
+    completely unrelated-looking ElementNotFoundError ("SysTreeView32 ... parent: 'CPS'
+    #32770") - a real error dialog left open cascades into failures far away from where it
+    actually came from. Polls briefly afterward to confirm the dialog is REALLY gone before
+    returning, rather than assuming one real click was enough."""
     dialog = _find_owned_dialog(main_hwnd)
     if dialog is None:
         return None
@@ -396,7 +410,16 @@ def _dismiss_error_dialog_if_any(main_hwnd: int) -> str | None:
         elif cls == "Button" and text == "OK":
             ok_button = hwnd
     if ok_button is not None:
-        win32gui.SendMessage(ok_button, BM_CLICK, 0, 0)
+        deadline = time.monotonic() + 5.0
+        while win32gui.IsWindow(dialog) and time.monotonic() < deadline:
+            rect = win32gui.GetWindowRect(ok_button)
+            click_x, click_y = (rect[0] + rect[2]) // 2, (rect[1] + rect[3]) // 2
+            current_tid, target_tid = _attach_foreground(dialog)
+            try:
+                _real_click(click_x, click_y, double=False)
+            finally:
+                _detach_foreground(current_tid, target_tid)
+            time.sleep(0.2)
     return message or "Unbekannter Fehlerdialog"
 
 
@@ -588,6 +611,25 @@ def _get_checkbox_checked(hwnd: int) -> bool:
     return win32gui.SendMessage(hwnd, BM_GETCHECK, 0, 0) == BST_CHECKED
 
 
+def _get_combo_text(hwnd: int) -> str:
+    """A ComboBox/ComboBoxEx32's own currently SELECTED item text, via CB_GETCURSEL +
+    CB_GETLBTEXT - NOT _get_control_text() (WM_GETTEXT-based), which was confirmed live to NOT
+    reflect a ComboBoxEx32's own current selection at all (returned "" even right after a real,
+    confirmed-live-successful selection - see _set_comboex_by_text()'s own docstring for the
+    matching write-side quirk on the very same control type; verified independently via
+    CB_GETCURSEL/CB_GETLBTEXT that the real selection WAS there the whole time). CB_GETCURSEL/
+    CB_GETLBTEXT are standard, universally-supported combo messages that work correctly for a
+    plain ComboBox too, so this is safe to use for any combo field, not just Tx Contact Name.
+    Returns "" if nothing is currently selected (CB_GETCURSEL's own CB_ERR, -1)."""
+    index = win32gui.SendMessage(hwnd, CB_GETCURSEL, 0, 0)
+    if ctypes.c_int32(index).value < 0:
+        return ""
+    length = win32gui.SendMessage(hwnd, CB_GETLBTEXTLEN, index, 0)
+    buf = win32gui.PyMakeBuffer(2 * (length + 1))
+    win32gui.SendMessage(hwnd, CB_GETLBTEXT, index, buf)
+    return bytes(buf).decode("utf-16-le", errors="ignore").rstrip("\x00")
+
+
 def _floats_close(a: str, b: str, tol: float = 1e-4) -> bool:
     """Whether two frequency/CTCSS-tone strings represent the same number within `tol` -
     confirmed live that this app always reformats a written frequency to 6 decimal places on
@@ -648,9 +690,25 @@ def _set_combo_by_text(content_hwnd: int, control_hwnd: int, value: str) -> None
     alone changes which item LOOKS selected but doesn't, by itself, notify the parent the way a
     real click/keystroke-driven selection would. Raises HyteraAutomationError if `value` isn't
     one of the combo's own existing items (e.g. a Rx Group List/Contact name that hasn't been
-    created in this codeplug yet) rather than silently leaving the field at whatever it was."""
+    created in this codeplug yet) rather than silently leaving the field at whatever it was.
+
+    CONFIRMED LIVE, the hard way: comparing the raw win32gui.SendMessage() return value against
+    literal -1 NEVER actually detects CB_ERR - pywin32's own generic SendMessage() wrapper
+    returns an UNSIGNED 32-bit value (4294967295, not -1) for this message, so `result == -1`
+    silently never matched, meaning this function has been swallowing every genuinely failed
+    match without ever raising, for as long as it's existed - discovered only because Tx
+    Contact Name kept coming out empty/unset with no error anywhere in a real sync run.
+    ctypes.c_int32(result).value re-interprets the same 32 bits as signed, matching LRESULT's
+    own real, documented signedness, so CB_ERR (-1) actually compares equal to -1 now.
+
+    Delegates to _set_comboex_by_text() for a ComboBoxEx32 control (Tx Contact Name is the only
+    one in this module) - confirmed live that CB_SELECTSTRING doesn't work on that control type
+    at all (see that function's own docstring)."""
+    if win32gui.GetClassName(control_hwnd) == "ComboBoxEx32":
+        _set_comboex_by_text(content_hwnd, control_hwnd, value)
+        return
     result = win32gui.SendMessage(control_hwnd, CB_SELECTSTRING, -1, value)
-    if result == -1:  # CB_ERR
+    if ctypes.c_int32(result).value == -1:  # CB_ERR
         raise HyteraAutomationError(
             f"{value!r} isn't one of this ComboBox's own existing items - it needs to already "
             "exist in the CPS (e.g. under DMR Services > Rx Group List, or DMR Services > "
@@ -660,6 +718,127 @@ def _set_combo_by_text(content_hwnd: int, control_hwnd: int, value: str) -> None
     ctrl_id = win32gui.GetDlgCtrlID(control_hwnd)
     wparam = (CBN_SELCHANGE << 16) | (ctrl_id & 0xFFFF)
     win32gui.SendMessage(content_hwnd, win32con.WM_COMMAND, wparam, control_hwnd)
+
+
+# Confirmed live, real screen pixels: the vertical spacing between adjacent item centers in a
+# ComboBoxEx32's own dropdown list (see _set_comboex_by_text()'s own docstring for how this was
+# derived - CB_GETDROPPEDCONTROLRECT's own real-screen-coordinate rect, cross-checked against
+# two known-good click points 3 rows apart).
+_COMBOEX_DROPDOWN_ROW_HEIGHT = 17
+CB_GETDROPPEDCONTROLRECT = 0x0152
+
+
+def _set_comboex_by_text(content_hwnd: int, control_hwnd: int, value: str) -> None:
+    """The _set_combo_by_text() equivalent for a ComboBoxEx32 control (Tx Contact Name is the
+    only one in this module) - CONFIRMED LIVE that neither CB_SELECTSTRING nor CB_SETCURSEL
+    work on this control type at all: CB_SELECTSTRING (sent to the ComboBoxEx32 wrapper's own
+    hwnd, or to its own embedded plain-ComboBox child found via EnumChildWindows - NOT
+    CBEM_GETCOMBOCONTROL, which returned a bare 0/unsupported through pywin32's own
+    SendMessage() wrapper here) always returned CB_ERR regardless of the target string.
+    CB_SETCURSEL by explicit index "succeeded" (returned the index back) but left the
+    control's own visible text completely unchanged. Real simulated keyboard type-ahead
+    (pywinauto.keyboard.send_keys() while genuinely focused/foreground) was ALSO tried and
+    dropped - confirmed live, twice, to land on a wrong, unrelated item (once "ECHO" instead
+    of "!Regional", once "!Europe" instead of "!Regional" - i.e. only the first character or
+    two actually registered before the control's own incremental-search state seemingly
+    reset), even with a `{HOME}` reset and a retry loop.
+
+    The only mechanism confirmed live to work RELIABLY: open the dropdown for real (F4) and
+    real-click the target item's own row directly, by SCREEN position - CB_GETDROPPEDCONTROLRECT
+    returns the open dropdown's own rect in genuine screen coordinates (a documented Win32
+    guarantee, unlike this app's OWN internal coordinate space most other forms in this module
+    use - see the module docstring), so the target row's Y center can be computed directly:
+    the closed control's own bottom edge (win32gui.GetWindowRect()) is where the LIST portion
+    starts (confirmed live), then _COMBOEX_DROPDOWN_ROW_HEIGHT per item down to the target's
+    own index (found via a plain CB_GETLBTEXT scan - exact text match, case-sensitive, matching
+    _select_listbox_item()'s own convention).
+
+    Only handles a target within the FIRST screenful of the dropdown (no scrolling implemented)
+    - raises HyteraAutomationError if the index would need scrolling to reach, or if `value`
+    isn't a real item at all. Every real target this module ever passes here (a CONTACT_TG_
+    PREFIX-prefixed talkgroup Contact) sorts within the first few items already (right after
+    the fixed "None" placeholder), so this has never actually been a practical limitation - but
+    it IS a real one, not something incidentally worked around.
+
+    Verifies the result via _get_combo_text() afterward (CB_GETCURSEL/CB_GETLBTEXT - NOT
+    _get_control_text()/WM_GETTEXT, which was ALSO confirmed live to not reflect this control's
+    own current selection at all, a second, independent quirk of this same control type)."""
+    count = win32gui.SendMessage(control_hwnd, CB_GETCOUNT, 0, 0)
+    target_index = None
+    for i in range(count):
+        length = win32gui.SendMessage(control_hwnd, CB_GETLBTEXTLEN, i, 0)
+        buf = win32gui.PyMakeBuffer(2 * (length + 1))
+        win32gui.SendMessage(control_hwnd, CB_GETLBTEXT, i, buf)
+        if bytes(buf).decode("utf-16-le", errors="ignore").rstrip("\x00") == value:
+            target_index = i
+            break
+    if target_index is None:
+        raise HyteraAutomationError(
+            f"{value!r} isn't one of this ComboBox's own existing items - it needs to already "
+            "exist in the CPS (e.g. under DMR Services > Contact) before a channel can "
+            "reference it."
+        )
+
+    control_rect = win32gui.GetWindowRect(control_hwnd)
+    list_top = control_rect[3]
+    list_center_x = (control_rect[0] + control_rect[2]) // 2
+    main_hwnd = win32gui.GetAncestor(content_hwnd, win32con.GA_ROOT)
+    _focus_control(content_hwnd, control_hwnd)
+    # CONFIRMED LIVE: the dropdown does NOT always open with item 0 at the very top of the
+    # list - it scrolls/positions itself around whichever item is CURRENTLY selected instead
+    # (a real, live-confirmed miss: with some other item already selected, list_top's own
+    # "item 0 starts here" assumption was off by exactly that item's own row offset, clicking
+    # a completely different, wrong item as a result). CB_SETCURSEL(0) doesn't update the
+    # control's own visible text (see this function's own docstring on why that alone can't be
+    # used to SET the field) but it DOES still update the control's own internal current-
+    # selection index, which is enough to make the dropdown open from item 0 predictably.
+    win32gui.SendMessage(control_hwnd, CB_SETCURSEL, 0, 0)
+    CB_GETDROPPEDSTATE = 0x0157
+    current_tid, target_tid = _attach_foreground(main_hwnd)
+    try:
+        is_open = False
+        for open_attempt in range(3):
+            send_keys("{F4}", pause=0.1)
+            time.sleep(0.4)
+            is_open = bool(win32gui.SendMessage(control_hwnd, CB_GETDROPPEDSTATE, 0, 0))
+            if is_open:
+                break
+            # F4 can toggle - if it was already open from a stray previous state, this press
+            # would have CLOSED it instead of opening it. Confirmed live this whole mechanism
+            # is timing-sensitive enough (a click that lands before the dropdown is genuinely
+            # open falls through onto whatever real screen position is underneath instead -
+            # confirmed live, the hard way, that this can land on and focus a totally
+            # unrelated NEIGHBOURING field a couple rows below) that skipping this check and
+            # just hoping a fixed sleep was long enough is not good enough to click blind.
+            time.sleep(0.2)
+        if not is_open:
+            raise HyteraAutomationError(
+                f"Dropdown for this ComboBoxEx32 never actually opened after {open_attempt + 1} "
+                "F4 attempts - refusing to click blind."
+            )
+        dropped_rect = ctypes.wintypes.RECT()
+        ctypes.windll.user32.SendMessageW(control_hwnd, CB_GETDROPPEDCONTROLRECT, 0, ctypes.byref(dropped_rect))
+        max_visible_rows = max(0, (dropped_rect.bottom - list_top) // _COMBOEX_DROPDOWN_ROW_HEIGHT)
+        if target_index >= max_visible_rows:
+            send_keys("{ESC}", pause=0.05)
+            raise HyteraAutomationError(
+                f"{value!r} is item {target_index} in this ComboBox, past the "
+                f"{max_visible_rows} rows visible without scrolling - _set_comboex_by_text() "
+                "doesn't support scrolling the dropdown yet."
+            )
+        click_y = list_top + target_index * _COMBOEX_DROPDOWN_ROW_HEIGHT + _COMBOEX_DROPDOWN_ROW_HEIGHT // 2
+        _real_click(list_center_x, click_y, double=False)
+        time.sleep(0.2)
+    finally:
+        _detach_foreground(current_tid, target_tid)
+
+    actual = _get_combo_text(control_hwnd)
+    if actual != value:
+        raise HyteraAutomationError(
+            f"{value!r} isn't one of this ComboBox's own existing items (landed on {actual!r} "
+            "instead) - it needs to already exist in the CPS (e.g. under DMR Services > "
+            "Contact) before a channel can reference it."
+        )
 
 
 def _set_checkbox(content_hwnd: int, control_hwnd: int, checked: bool) -> None:
@@ -1153,11 +1332,15 @@ def read_digital_channel_fields(main_hwnd: int) -> HyteraChannelValues:
     cycle for) a record that already matches its own sync target - a real, measurable speedup
     once most channels are already correct, the common case for every run after the first.
     rx_group_list/tx_contact_name read back as None when the ComboBox's own current text is
-    empty, matching HyteraChannelValues' own "None = unset" convention."""
+    empty, matching HyteraChannelValues' own "None = unset" convention. tx_contact_name is read
+    via _get_combo_text() (CB_GETCURSEL/CB_GETLBTEXT), NOT _get_control_text() - that field's
+    own control is a ComboBoxEx32, confirmed live to not reflect its current selection via
+    WM_GETTEXT at all (see _set_comboex_by_text()'s own docstring for the matching write-side
+    quirk on the same control)."""
     content_hwnd = _find_content_dialog(main_hwnd, "Digital Channel")
     labels = DIGITAL_CHANNEL_LABELS
     rx_group_list = _get_control_text(_find_value_control(content_hwnd, labels["rx_group_list"]))
-    tx_contact_name = _get_control_text(_find_value_control(content_hwnd, labels["tx_contact_name"]))
+    tx_contact_name = _get_combo_text(_find_value_control(content_hwnd, labels["tx_contact_name"]))
     return HyteraChannelValues(
         name=_get_control_text(_find_value_control(content_hwnd, labels["name"])),
         color_code=_get_control_text(_find_value_control(content_hwnd, labels["color_code"])),
@@ -1271,6 +1454,14 @@ def load_channels_from_csv(codeplug_dir: Path) -> tuple[list[HyteraChannelValues
             tx = rx + float(row["shift"])
             power_level = "High" if row.get("pwr") == "H" else "Low"
             if row.get("type") == "d":
+                # "txcontact2" is "<id>/<name>" (e.g. "8/Regional" - same convention as an
+                # RXGroups.csv member, see _split_talkgroup_member()) - the real Tx Contact
+                # Name ComboBox needs the bare name half, CONTACT_TG_PREFIX-prepended to match
+                # what sync_contacts_via_import() actually names that talkgroup's own real
+                # Contact (see load_rx_group_lists_from_csv()'s own docstring for the same
+                # translation, needed for the exact same reason).
+                raw_tx_contact = row.get("txcontact2") or ""
+                tx_contact_name = CONTACT_TG_PREFIX + _split_talkgroup_member(raw_tx_contact)[1] if raw_tx_contact else None
                 digital.append(
                     HyteraChannelValues(
                         name=row["callsign"],
@@ -1280,7 +1471,7 @@ def load_channels_from_csv(codeplug_dir: Path) -> tuple[list[HyteraChannelValues
                         power_level=power_level,
                         rx_only=False,
                         rx_group_list=row.get("rxgroup2") or None,
-                        tx_contact_name=row.get("txcontact2") or None,
+                        tx_contact_name=tx_contact_name,
                         slot_operation=DIGITAL_CHANNEL_SLOT_OPERATION,
                         pseudo_trunk_designated_tx=DIGITAL_CHANNEL_PSEUDO_TRUNK_DESIGNATED_TX,
                         ip_multi_site_connect=DIGITAL_CHANNEL_IP_MULTI_SITE_CONNECT,
@@ -2342,13 +2533,29 @@ def _sync_channel_category(
             continue
 
         committed_ok = False
+        set_error: HyteraAutomationError | None = None
         for attempt in range(1, _MAX_COMMIT_ATTEMPTS + 1):
-            set_fields(main_hwnd, target)
+            set_error = None
+            try:
+                set_fields(main_hwnd, target)
+            except HyteraAutomationError as exc:
+                # CONFIRMED LIVE: an uncaught exception here (e.g. a real "The alias exist!"
+                # collision - see set_digital_channel_fields()'s own docstring) used to abort
+                # this WHOLE category's sync outright, taking down every position after it too
+                # (and, upstream, the whole clear_and_fill_from_csv() run) over ONE bad channel.
+                # A position-based overwrite can genuinely collide this way: `target`'s own
+                # name may already exist at a DIFFERENT position this loop hasn't reached (and
+                # thus renamed away) yet - retrying the SAME position won't fix that on its own,
+                # but letting the loop continue to the NEXT position (which might be exactly the
+                # one blocking this one) means a later run - or occasionally even a later
+                # position in the SAME run, once more renames have happened - can still succeed
+                # where this one didn't, instead of the whole category just stopping cold.
+                set_error = exc
             time.sleep(0.3)
             navigate_to_channel(main_hwnd, model_line, category, next_index, parent)
             time.sleep(0.2)
             names_now = channel_names(main_hwnd, model_line, category, parent)
-            committed_ok = index < len(names_now) and names_now[index] == target.name
+            committed_ok = set_error is None and index < len(names_now) and names_now[index] == target.name
             if committed_ok or attempt == _MAX_COMMIT_ATTEMPTS:
                 break
             navigate_to_channel(main_hwnd, model_line, category, index, parent)
@@ -2358,7 +2565,12 @@ def _sync_channel_category(
         else:
             failed_names.append(target.name)
         if progress:
-            status = "" if committed_ok else " - FEHLGESCHLAGEN nach mehreren Versuchen"
+            if committed_ok:
+                status = ""
+            elif set_error is not None:
+                status = f" - FEHLGESCHLAGEN: {set_error}"
+            else:
+                status = " - FEHLGESCHLAGEN nach mehreren Versuchen"
             progress(f"{category} {index + 1}/{len(values)} überschrieben: {target.name}{status}")
 
     added = 0
@@ -2367,7 +2579,21 @@ def _sync_channel_category(
         for offset, target in enumerate(values[len(existing_names) :]):
             add_channel(main_hwnd, model_line, category, parent=parent)
             time.sleep(0.3)
-            set_fields(main_hwnd, target)
+            try:
+                set_fields(main_hwnd, target)
+            except HyteraAutomationError as exc:
+                # Same reasoning as the overwrite loop above - one bad new channel (e.g. a real
+                # alias/combo-value collision) must not abort every channel still queued after
+                # it. The blank, freshly-Added record is left in place either way (never
+                # deleted automatically - a human should look at exactly what CPS itself
+                # rejected and why).
+                failed_names.append(target.name)
+                if progress:
+                    progress(
+                        f"{category} {len(existing_names) + offset + 1}/{len(values)} FEHLGESCHLAGEN "
+                        f"beim Neuanlegen: {target.name} ({exc})"
+                    )
+                continue
             time.sleep(0.3)
             added += 1
             if progress:
