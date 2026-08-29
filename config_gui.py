@@ -330,18 +330,21 @@ def _count_generic_channels(repeaters: list) -> int:
 
 
 def _oversized_device_models(repeaters: list) -> list[str]:
-    """Every known Anytone/OpenGD77 device model name whose own max_channels_per_zone this
-    repeater set's own channel count - using THAT model's own real mode/band filtering, the
-    same rule codeplug._build_channels() itself applies during a real generation run, not
+    """Every known Anytone/OpenGD77/Hytera device model name whose own max_channels_per_zone
+    this repeater set's own channel count - using THAT model's own real mode/band filtering,
+    the same rule codeplug._build_channels() itself applies during a real generation run, not
     the unfiltered _count_generic_channels() figure - would already exceed on its own (i.e.
     before counting anything else that might also land in the same zone). Used by the
     global "Zonen (global)" tab's own geo-zones table to warn, per zone, which device types
     it's already too large for - see GeoZonesEditor's own "Warnung" column."""
     import anytone
+    import hytera
     import opengd77
 
     affected = []
-    for model in list(anytone.ANYTONE_MODELS.values()) + list(opengd77.OPENGD77_MODELS.values()):
+    models = list(anytone.ANYTONE_MODELS.values()) + list(opengd77.OPENGD77_MODELS.values())
+    models += list(hytera.HYTERA_MODELS.values())
+    for model in models:
         count = len(_build_channels(repeaters, None, lambda *_args: "", model))
         if count > model.max_channels_per_zone:
             affected.append(model.name)
@@ -823,7 +826,7 @@ NETWORK_SUGGESTIONS = sorted(repeaters.NETWORK_MODES)
 # EchoLink/IRLP/AllStar/WIRES-X - a DMR APRS talkgroup (see AprsTalkgroupsEditor) is
 # meaningless for those, since they carry no DMR traffic at all to beacon over.
 DMR_NETWORK_SUGGESTIONS = sorted(name for name, mode in repeaters.NETWORK_MODES.items() if mode == "DMR")
-MANUFACTURERS = ["Anytone", "OpenGD77"]
+MANUFACTURERS = ["Anytone", "OpenGD77", "Hytera"]
 MANUAL_CHANNEL_MODES = ["FM", "DMR"]
 
 # Conventional APRS SSID meanings (0-15) - shown as an editable combo box's suggestions
@@ -1066,6 +1069,12 @@ def _opengd77_models() -> list[str]:
     import opengd77
 
     return sorted(opengd77.OPENGD77_MODELS)
+
+
+def _hytera_models() -> list[str]:
+    import hytera
+
+    return sorted(hytera.HYTERA_MODELS)
 
 
 # --------------------------------------------------------------------------------------
@@ -2401,7 +2410,7 @@ class GeoZoneDialog(QDialog):
         self.radius_spin.setValue(50)
         self.radius_spin.setSuffix(" km")
         self.points_editor = StringListEditor(add_label='Ort ("Stadt, Land") oder "lat, lon"')
-        self.roaming_zone_check = QCheckBox("Roaming-Zone erzeugen (AnyTone RoamingZone.CSV)")
+        self.roaming_zone_check = QCheckBox("Roaming-Zone erzeugen (AnyTone RoamingZone.CSV / Hytera RoamList.csv)")
         self.read_static_talkgroups_check = QCheckBox(
             "TGs aus den BrandMeister-Repeatern in der Zone auslesen und als angepinnte TGs hinzufügen"
         )
@@ -5792,30 +5801,43 @@ class CodeplugWidget(QScrollArea):
     def _refresh_models(self, manufacturer: str) -> None:
         current = self.model_combo.currentText()
         self.model_combo.clear()
-        models = _anytone_models() if manufacturer == "Anytone" else _opengd77_models()
+        if manufacturer == "Anytone":
+            models = _anytone_models()
+        elif manufacturer == "Hytera":
+            models = _hytera_models()
+        else:
+            models = _opengd77_models()
         self.model_combo.addItems(models)
         if current in models:
             self.model_combo.setCurrentText(current)
         # OpenGD77's own APRS is FM-only (AFSK on a plain analog TX frequency, configured via
         # APRS.csv) - there's no "digital APRS via a DMR destination talkgroup" concept at all,
         # unlike AnyTone's per-network "Digital APRS" channel (see anytone._aprs_channels()).
-        # Hidden rather than cleared: switching back to Anytone brings a previously-entered
-        # override straight back.
+        # Hytera has no APRS output at all (see hytera.py's own module docstring - this
+        # format has no APRS.csv equivalent either). Hidden rather than cleared: switching
+        # back to Anytone brings a previously-entered override straight back.
         self._set_section_tab_visible(
-            self.aprs_talkgroups_override, self._expert_mode and manufacturer != "OpenGD77"
+            self.aprs_talkgroups_override, self._expert_mode and manufacturer not in ("OpenGD77", "Hytera")
         )
         # OpenGD77 has no scan-list concept at all - see ZonesEditor.set_scan_lists_supported().
+        # Hytera does (cpsprogrammer.py's own ScanList.csv, from the same zone.scan_list flags
+        # AnyTone uses), so it stays supported here.
         self.zones_override.inner.set_scan_lists_supported(manufacturer != "OpenGD77")
         self._refresh_scan_list_capacity(self.model_combo.currentText())
         self._update_device_defaults_tab_label()
 
     def _refresh_scan_list_capacity(self, model_name: str) -> None:
-        if self.manufacturer_combo.currentText() != "Anytone":
-            self.zones_override.inner.set_scan_list_capacity(None)
-            return
-        import anytone
+        manufacturer = self.manufacturer_combo.currentText()
+        if manufacturer == "Anytone":
+            import anytone
 
-        model = anytone.ANYTONE_MODELS.get(model_name)
+            model = anytone.ANYTONE_MODELS.get(model_name)
+        elif manufacturer == "Hytera":
+            import hytera
+
+            model = hytera.HYTERA_MODELS.get(model_name)
+        else:
+            model = None
         self.zones_override.inner.set_scan_list_capacity(
             model.max_scan_list_channels if model is not None else None,
             model.name if model is not None else "",
@@ -5871,9 +5893,10 @@ class CodeplugWidget(QScrollArea):
             result["aprs_symbol_table"] = self.aprs_symbol_table_edit.text().strip()
         if self.aprs_symbol_code_edit.text().strip():
             result["aprs_symbol_code"] = self.aprs_symbol_code_edit.text().strip()
-        # OpenGD77 has no digital-APRS-via-talkgroup concept at all (see _refresh_models()) -
-        # never written for one, even if a stray override was set before switching manufacturer.
-        if self.manufacturer_combo.currentText() != "OpenGD77" and self.aprs_talkgroups_override.enabled():
+        # OpenGD77/Hytera have no digital-APRS-via-talkgroup concept at all (see
+        # _refresh_models()) - never written for one, even if a stray override was set before
+        # switching manufacturer.
+        if self.manufacturer_combo.currentText() not in ("OpenGD77", "Hytera") and self.aprs_talkgroups_override.enabled():
             result["aprs_talkgroups"] = self.aprs_talkgroups_override.inner.values()
         # No "countries" key here at all - it lives entirely under "zones:" now (this
         # widget's own zones override, or the global Zonen tab if that's not set), edited in

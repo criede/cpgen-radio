@@ -2683,3 +2683,40 @@ column + declared width) for RXGroups/ZoneList/ScanList/RoamList.csv regardless 
 members any individual row actually has; the AnyTone bonus-subdirectory path re-verified
 against `AnytoneModel`'s own real 250/105/32 limits produces the matching 251/106/33-column
 headers.
+
+117. **`config_gui.py` now lets "Hytera" be selected in the "Hersteller" dropdown** - entry
+#115 added the manufacturer to `cpgen.py`/`config.py` but never wired it into the GUI at all,
+so it existed only as a config-file-only manufacturer until "neuer Hersteller Hytera ist im
+Codeplug nicht auswählbar" pointed that out directly. `MANUFACTURERS` gained `"Hytera"`; a new
+`_hytera_models()` mirrors `_anytone_models()`/`_opengd77_models()`; `CodeplugWidget.
+_refresh_models()`/`_refresh_scan_list_capacity()` both gained a real `elif manufacturer ==
+"Hytera":` branch (`hytera.HYTERA_MODELS`, `model.max_scan_list_channels`) rather than falling
+into the existing `else` (which was OpenGD77's own "no such concept" branch - Hytera DOES have
+a real scan-list capacity, via `cpsprogrammer.py`'s own `ScanList.csv`, unlike OpenGD77). The
+APRS-talkgroups override panel is now hidden for Hytera too (`manufacturer not in
+("OpenGD77", "Hytera")`, was just `!= "OpenGD77"`) - Hytera has no APRS output at all (see
+entry #115). `_oversized_device_models()` (the geo-zones table's own per-model capacity
+warning column) now also checks every `HyteraModel`. The scan-lists-supported toggle
+(`!= "OpenGD77"`) needed no change - Hytera already falls on the "supported" side of that one
+inequality check, correctly, since it does have real scan lists.
+
+Also fixed a related clarity gap surfaced while auditing every remaining `manufacturer ==`/
+`!=` branch in `config_gui.py`: the geo-zone editor's own "Roaming-Zone erzeugen" checkbox was
+still labeled `"(AnyTone RoamingZone.CSV)"` specifically, even though the underlying
+`roaming_zone` flag (`GeoZoneSpec`/`GeneratedZone`) has been manufacturer-agnostic all along
+(`Codeplug.generate_zones()`'s own core sets it regardless of which manufacturer eventually
+consumes it) and now feeds Hytera's own `RoamList.csv` too (entry #115) - relabeled to
+`"(AnyTone RoamingZone.CSV / Hytera RoamList.csv)"`. Deliberately NOT extended further this
+pass: the GUI's own live map/status-bar roaming statistics
+(`_build_view_snapshot()`-adjacent code reading `codeplug.roaming_zones`/
+`roaming_channels`/`roaming_zone_channel_max`) still only reflects AnyTone's own
+deduplicated-by-frequency roaming structures, which stay empty for a Hytera codeplug even
+when it has real roaming-flagged zones going into `RoamList.csv` - a real but separate,
+deeper preview-accuracy gap flagged to the user rather than silently addressed alongside a
+"make it selectable" request.
+
+Verified directly (live `QApplication`/`CodeplugWidget` instantiation, not just a syntax
+check): switching the manufacturer combo to `"Hytera"` populates the model combo with exactly
+`["PD755"]`, hides the APRS-talkgroups tab, and `_refresh_scan_list_capacity("PD755")` reports
+`(32, "PD755")`; `values()` round-trips `{"manufacturer": "Hytera", "model": "PD755"}`
+correctly, and `set_values()` restores the same combo state from a saved entry.

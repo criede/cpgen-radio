@@ -49,6 +49,13 @@ for OpenGD77/Hytera wasn't excluding `listen_only` channels from its own count, 
 make `cpgen._check_device_limits()` compare against a number more than what actually ends up
 rendered.
 
+**Hytera is now selectable in the GUI** (`config_gui.py`'s "Hersteller" dropdown) - the model
+list, scan-list capacity display, and the license-free "Scan-Liste" checkboxes all now handle
+it the same way they already did for AnyTone/OpenGD77; the APRS-talkgroups override panel is
+hidden for it too, same as OpenGD77 (Hytera has no APRS output at all). The geo-zone editor's
+own "Roaming-Zone erzeugen" checkbox label now mentions Hytera's RoamList.csv alongside
+AnyTone's RoamingZone.CSV, since the underlying flag now feeds both.
+
 ## v0.0.14 (2026-08-28)
 
 **Every AnyTone channel with TX disabled ("PTT Prohibit" = "On") now also gets "APRS Report
