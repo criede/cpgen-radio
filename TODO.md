@@ -79,7 +79,6 @@ new ones under the appropriate category, or create a new category when necessary
 - [X] Rename the repository.
 - [ ] Program radios without the manufacturer CPS: read, modify, and write.
 - [ ] Support additional devices:
-  - Hytera
   - Yaesu C4FM
   - Yaesu all-mode transceivers
   - IC-705
