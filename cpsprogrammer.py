@@ -1,14 +1,22 @@
-"""Renders an already-built Codeplug (Anytone.Anytone.build_codeplug() or
-opengd77.OpenGD77.build_codeplug() - either one, this module doesn't care which) a second
-time into CPSProgrammer's own generic Channels/ScanList/ZoneList/RXGroups[/RoamList].csv
-format, written into a "cpsprogrammer/" subdirectory alongside the manufacturer's own native
-files (see cpgen.py's main(), right after build_codeplug() runs).
+"""Renders an already-built Codeplug into CPSProgrammer's own generic
+Channels/ScanList/ZoneList/RXGroups[/RoamList].csv format. Used two different ways:
+
+- For AnyTone/OpenGD77 (anytone.Anytone.build_codeplug()/opengd77.OpenGD77.build_codeplug() -
+  either one, build_files() doesn't care which): a SECOND, alternate rendering of the same
+  already-built codeplug, written into a "cpsprogrammer/" subdirectory alongside that
+  manufacturer's own native files (see cpgen.py's main(), right after build_codeplug() runs) -
+  not a second, independent generation pass, since it reuses the exact same
+  channels/zones/contacts/roaming the real manufacturer builder already produced and
+  capacity-checked.
+- For Hytera (hytera.Hytera.build_codeplug()): the ONLY output - see hytera.py's own module
+  docstring for why this manufacturer has no native cpgen-built CSV format of its own at all.
+  build_files(prefix="", ...) then writes these files at the top level of that codeplug's own
+  output instead of a bonus subdirectory.
 
 CPSProgrammer (by DL5MCC, https://dl5mcc.de/cpsprogrammer) isn't a manufacturer of its own -
 it's a "programming robot" that drives an already-open vendor CPS window (Anytone, Hytera,
-TYT, Retevis, ...) from these same generic CSVs, so this is an ALTERNATE RENDERING of the
-same channels/zones/contacts/roaming this codeplug's real manufacturer builder already
-produced and capacity-checked, not a second, independent generation pass.
+TYT, Retevis, ...) from these same generic CSVs, rather than importing a codeplug file
+directly.
 
 Every column layout below is taken verbatim from CPSProgrammer's own real sample files and
 its "CPSProgrammer.INI - Documentation" PDF (both downloaded from the site above, not just
@@ -77,7 +85,14 @@ real CPSProgrammer import if anything here turns out wrong:
 from __future__ import annotations
 
 from anytone import _csv_safe_value, build_roaming_channel_rows
-from codeplug import RX_GROUP_PINNED_TS2, Codeplug, GeneratedChannel, GeneratedZone, build_receive_group_lists
+from codeplug import (
+    MAX_RECEIVE_GROUP_LIST_MEMBERS,
+    RX_GROUP_PINNED_TS2,
+    Codeplug,
+    GeneratedChannel,
+    GeneratedZone,
+    build_receive_group_lists,
+)
 
 CHANNELS_CSV_HEADER = [
     "0", "num", "type", "callsign", "dmrid", "qrg", "shift", "cc", "mix", "ctcss", "net",
@@ -135,12 +150,21 @@ def build_channel_rows(
     `rx_group_ts2_name` is "Brandmeister Pinned TS2" if codeplug.build_receive_group_lists()
     actually built one (it can come out empty and so be omitted - see that function's own
     docstring), else "" - every digital channel's own "rxgroup2" references it, or stays
-    blank rather than pointing at an RXGroups.csv row that doesn't exist."""
+    blank rather than pointing at an RXGroups.csv row that doesn't exist.
+
+    A generated.listen_only channel (license-free/SWL - see codeplug.GeneratedChannel's own
+    docstring) is skipped entirely, not merely left transmit-configured - unlike AnyTone's
+    explicit "PTT Prohibit"/OpenGD77's "Rx Only", CPSProgrammer's own Channels.csv has no
+    TX-inhibit column of any kind (see the module docstring's own verified header), so leaving
+    such a channel in place would make it fully transmit-capable once imported. Omitting it
+    from Channels.csv also removes it from every Zone/ScanList/RoamList.csv reference below
+    (display_names simply has no entry for it) - a real, cpsprogrammer.py/hytera.py-specific
+    behavioral gap from AnyTone/OpenGD77's own native output worth knowing about."""
     talkgroup_id, contact_name = _default_contact(codeplug)
     callext2 = f"2TG{talkgroup_id}"
     display_names: dict[int, str] = {}
     rows: list[dict[str, str]] = []
-    for num, generated in enumerate(codeplug.channels, start=1):
+    for num, generated in enumerate((c for c in codeplug.channels if not c.listen_only), start=1):
         repeater = generated.repeater
         row = {
             "0": "1",
@@ -215,19 +239,30 @@ def build_zone_rows(codeplug: Codeplug, display_names: dict[int, str]) -> list[d
     return _zone_member_rows("ZoneList", [(name, members) for name, members in entries if members])
 
 
-def _scan_zones(codeplug: Codeplug) -> list[GeneratedZone]:
+def scan_zones(codeplug: Codeplug) -> list[GeneratedZone]:
     """The final scan-list shape to render into ScanList.csv - codeplug.built_scan_lists if
     the source manufacturer builder already computed one (AnyTone: post country-split, FM-
     only members, exactly matching its own real ScanList.CSV), otherwise a same-policy
     (scan_list=True zones, FM-only members) fallback straight from codeplug.zones +
-    codeplug.extra_scan_lists for a manufacturer (OpenGD77) whose own CSV format has no
-    scan-list concept at all and so never populates built_scan_lists."""
+    codeplug.extra_scan_lists for a manufacturer (OpenGD77, Hytera) whose own CSV format has
+    no scan-list concept at all and so never populates built_scan_lists on its own - hytera.py
+    calls this directly to populate codeplug.built_scan_lists itself before
+    cpgen._check_device_limits() runs, so that check's own existing
+    max_scan_list_channels/max_scan_lists logic (built for AnyTone, but written generically
+    against codeplug.built_scan_lists/getattr(model, ...) with no manufacturer gate at all)
+    applies to Hytera for free."""
     if codeplug.built_scan_lists:
         return codeplug.built_scan_lists
     return [
         GeneratedZone(
             name=zone.scan_list_name or zone.name,
-            channels=[c for c in zone.channels if c.mode == "FM"],
+            # listen_only excluded here too, not just FM-filtered - build_channel_rows()
+            # omits such a channel from Channels.csv entirely (see its own docstring), so a
+            # member count including it here would let cpgen._check_device_limits() compare
+            # against a number build_scan_rows() below will never actually render that many
+            # of, risking a false-positive refusal (or worse, a false-negative pass) against
+            # max_scan_list_channels.
+            channels=[c for c in zone.channels if c.mode == "FM" and not c.listen_only],
         )
         for zone in codeplug.zones + codeplug.extra_scan_lists
         if zone.scan_list
@@ -239,7 +274,7 @@ def build_scan_rows(codeplug: Codeplug, display_names: dict[int, str]) -> list[d
     comes from."""
     entries = [
         (zone.name, [display_names[id(c)] for c in zone.channels if id(c) in display_names])
-        for zone in _scan_zones(codeplug)
+        for zone in scan_zones(codeplug)
     ]
     return _zone_member_rows("ScanList", [(name, members) for name, members in entries if members])
 
@@ -263,16 +298,35 @@ def build_roam_rows(codeplug: Codeplug, display_names: dict[int, str]) -> list[d
     return _zone_member_rows("RoamList", [(name, members) for name, members in entries if members])
 
 
-def build_rx_group_rows(codeplug: Codeplug) -> list[dict[str, str]]:
+def build_roam_rows_from_zones(codeplug: Codeplug, display_names: dict[int, str]) -> list[dict[str, str]]:
+    """Build RoamList.csv rows Hytera's own way: a roaming-flagged zone's RoamList.csv entry
+    references that SAME zone's own regular member channels directly (identical to
+    build_zone_rows() above, just filtered to zone.roaming_zone), not AnyTone's own
+    deduplicated-by-frequency RoamingChannel/GeneratedRoamingZone mechanism - explicitly
+    requested: "zum Roaming werden die normalen Channels verwendet, keine speziellen
+    Roamingchannels." codeplug.roaming_channels/roaming_zones (still populated by
+    Codeplug.generate_zones()'s own manufacturer-agnostic core, which runs before any
+    manufacturer is even chosen) are deliberately never read here."""
+    entries = [
+        (zone.name, [display_names[id(c)] for c in zone.channels if id(c) in display_names])
+        for zone in codeplug.zones
+        if zone.roaming_zone
+    ]
+    return _zone_member_rows("RoamList", [(name, members) for name, members in entries if members])
+
+
+def build_rx_group_rows(codeplug: Codeplug, max_members: int = MAX_RECEIVE_GROUP_LIST_MEMBERS) -> list[dict[str, str]]:
     """Build RXGroups.csv rows from codeplug.build_receive_group_lists() - same five named
     lists anytone.py's ReceiveGroupCallList.CSV/opengd77.py's TG_Lists.csv already build from
-    that same shared source."""
-    groups = build_receive_group_lists(codeplug)
-    max_members = max((len(group.members) for group in groups), default=0)
+    that same shared source. `max_members` (default 32, AnyTone/OpenGD77's own uniform limit -
+    codeplug.MAX_RECEIVE_GROUP_LIST_MEMBERS) is passed straight to build_receive_group_lists()
+    - Hytera's own real receive-group-list capacity is 64, twice that."""
+    groups = build_receive_group_lists(codeplug, max_members)
+    max_group_size = max((len(group.members) for group in groups), default=0)
     rows = []
     for group in groups:
         row = {RX_GROUPS_LIST_NAME_COLUMN: group.name}
-        for index in range(1, max_members + 1):
+        for index in range(1, max_group_size + 1):
             row[f"{RX_GROUPS_MEMBER_PREFIX}{index}"] = group.members[index - 1][1] if index <= len(group.members) else ""
         rows.append(row)
     return rows
@@ -306,28 +360,44 @@ def _write_semicolon_csv(fieldnames: list[str], rows: list[dict[str, str]]) -> s
     return "\r\n".join(lines) + "\r\n"
 
 
-def build_files(codeplug: Codeplug) -> dict[str, bytes]:
+def build_files(
+    codeplug: Codeplug,
+    *,
+    prefix: str = "cpsprogrammer/",
+    max_receive_group_members: int = MAX_RECEIVE_GROUP_LIST_MEMBERS,
+    roaming_from_zones: bool = False,
+) -> dict[str, bytes]:
     """Renders `codeplug` (already fully built by its real manufacturer's own build_codeplug()
     - see the module docstring) into CPSProgrammer's own CSV format, one file each for
     Channels/ZoneList/ScanList/RXGroups, plus RoamList only if this codeplug actually has any
-    roaming zones. Returned with a "cpsprogrammer/" prefix on every filename, ready to merge
-    straight into codeplug.files - see cpgen.py's main()."""
-    receive_group_names = {group.name for group in build_receive_group_lists(codeplug)}
+    roaming zones. Every filename is prepended with `prefix` (default "cpsprogrammer/", so the
+    result is ready to merge straight into an AnyTone/OpenGD77 codeplug's own codeplug.files -
+    see cpgen.py's main()) - hytera.py passes "" instead, since these files are Hytera's ONLY
+    output, not a bonus subdirectory alongside a native format that doesn't exist for it.
+
+    `max_receive_group_members` (default 32, AnyTone/OpenGD77's own uniform limit) is passed
+    straight to build_rx_group_rows()/build_receive_group_lists() - hytera.py passes 64.
+
+    `roaming_from_zones` (default False) selects which roaming convention to render:
+    False uses AnyTone's own codeplug.roaming_zones (build_roam_rows()); True uses Hytera's
+    own zone-native convention instead (build_roam_rows_from_zones()) - see that function's
+    own docstring for why they're genuinely different, not just two APIs for the same data."""
+    receive_group_names = {group.name for group in build_receive_group_lists(codeplug, max_receive_group_members)}
     rx_group_ts2_name = RX_GROUP_PINNED_TS2 if RX_GROUP_PINNED_TS2 in receive_group_names else ""
     channel_rows, display_names = build_channel_rows(codeplug, rx_group_ts2_name)
     files = {
-        "cpsprogrammer/Channels.csv": _write_channels_csv(channel_rows).encode("utf-8"),
-        "cpsprogrammer/ZoneList.csv": _write_list_csv("ZoneList", build_zone_rows(codeplug, display_names)).encode(
-            "utf-8"
-        ),
-        "cpsprogrammer/ScanList.csv": _write_list_csv("ScanList", build_scan_rows(codeplug, display_names)).encode(
-            "utf-8"
-        ),
-        "cpsprogrammer/RXGroups.csv": _write_list_csv(RX_GROUPS_LIST_NAME_COLUMN, build_rx_group_rows(codeplug)).encode(
-            "utf-8"
-        ),
+        f"{prefix}Channels.csv": _write_channels_csv(channel_rows).encode("utf-8"),
+        f"{prefix}ZoneList.csv": _write_list_csv("ZoneList", build_zone_rows(codeplug, display_names)).encode("utf-8"),
+        f"{prefix}ScanList.csv": _write_list_csv("ScanList", build_scan_rows(codeplug, display_names)).encode("utf-8"),
+        f"{prefix}RXGroups.csv": _write_list_csv(
+            RX_GROUPS_LIST_NAME_COLUMN, build_rx_group_rows(codeplug, max_receive_group_members)
+        ).encode("utf-8"),
     }
-    roam_rows = build_roam_rows(codeplug, display_names)
+    roam_rows = (
+        build_roam_rows_from_zones(codeplug, display_names)
+        if roaming_from_zones
+        else build_roam_rows(codeplug, display_names)
+    )
     if roam_rows:
-        files["cpsprogrammer/RoamList.csv"] = _write_list_csv("RoamList", roam_rows).encode("utf-8")
+        files[f"{prefix}RoamList.csv"] = _write_list_csv("RoamList", roam_rows).encode("utf-8")
     return files

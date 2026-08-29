@@ -1,0 +1,175 @@
+"""Builds a Hytera codeplug (PD755). Unlike anytone.py/opengd77.py, this manufacturer has no
+native cpgen-built CSV format of its own at all - cpgen-generated Hytera output is
+EXCLUSIVELY CPSProgrammer's (DL5MCC, https://dl5mcc.de/cpsprogrammer) own generic
+Channels/ZoneList/ScanList/RXGroups/RoamList.csv format (see cpsprogrammer.py), written at
+the TOP LEVEL of this codeplug's own output directory/zip - not nested under a
+"cpsprogrammer/" prefix the way AnyTone/OpenGD77 get it as a BONUS alongside their own real
+native files, since for Hytera these files ARE the only/real output.
+
+Why no native Hytera format: an earlier attempt to build one directly from real Hytera CPS
+exports (Conventional Channel.xls/Conventional Contact.xls, PD755) hit a hard wall - no
+Zone/RadioID/ScanList export existed at all, and even the Digital Channel sheet had no
+contact/timeslot column, with no verified public spec to fall back on either. CPSProgrammer
+sidesteps all of that: it's a generic, already-verified-from-real-samples format that drives
+Hytera's own CPS via GUI automation instead of a direct file import, so it never needed a
+Hytera-specific CSV spec to begin with.
+
+Every capacity number on HyteraModel below was given directly by the project owner, not
+independently verified against a published spec sheet - flag for correction if wrong.
+channel_name_max_length/channel_name_allowed_chars and channel_name()'s own naming
+convention ("<callsign>-<band digits><network-or-mode>") are copied verbatim from AnyTone's
+own (see anytone.channel_name()) as a reasonable default, not sourced from anything
+PD755-specific - this project has no verified evidence pointing to a different Hytera naming
+convention. bands=("70cm",) IS sourced, from that same abandoned CPS-export attempt's own
+"Basic Information" sheet ("Frequency Range [MHz]: 400-470") - PD755 is UHF-only, no 2m.
+
+Roaming works differently here than AnyTone's own RoamingChannel.CSV/RoamingZone.CSV -
+explicitly requested: "zum Roaming werden die normalen Channels verwendet, keine speziellen
+Roamingchannels." A roaming-flagged zone's own RoamList.csv row references that SAME zone's
+own regular member channels directly (cpsprogrammer.build_roam_rows_from_zones()), not
+AnyTone's own deduplicated-by-frequency RoamingChannel mechanism - see build_codeplug()'s own
+comment on why codeplug.roaming_channels/roaming_zones (still populated by the
+manufacturer-agnostic Codeplug.generate_zones() core, since that runs before any manufacturer
+is even known) are simply never read here, and why max_channels_per_roaming_zone is checked
+against zone.channels directly in cpgen._check_device_limits() (via getattr(), the same
+mechanism AnyTone's own max_roaming_channels_per_zone uses - see that function's own
+docstring) rather than against roaming_zone.channel_indexes.
+
+A generated.listen_only channel (license-free/SWL) is dropped entirely from every Hytera
+output file, not merely left transmit-configured - see cpsprogrammer.build_channel_rows()'s
+own docstring for why: CPSProgrammer's own Channels.csv has no TX-inhibit column at all,
+unlike AnyTone's explicit "PTT Prohibit"/OpenGD77's "Rx Only", so omission is the only way
+this format can guarantee such a channel stays non-transmitting once imported.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import cpsprogrammer
+from codeplug import DEFAULT_NAME_CHARS, Codeplug, band_digits, sanitize_channel_name
+from repeaters import Repeater
+
+
+class HyteraError(RuntimeError):
+    """Raised for invalid Hytera configuration, such as an unknown radio model."""
+
+
+@dataclass(frozen=True)
+class HyteraModel:
+    """One supported Hytera radio and its channel/zone/roaming/RX-group/scan-list capacity -
+    every number here is user-provided, not independently verified (see the module
+    docstring).
+
+    max_channels_per_roaming_zone (32): the most member channels a single RoamList.csv entry
+    can hold - see the module docstring on how this is checked (zone.channels directly, not
+    AnyTone's own roaming_zone.channel_indexes).
+    max_tg_lists/max_contacts_per_tg_list (32/64): passed to
+    codeplug.build_receive_group_lists() via cpsprogrammer.build_files() - this radio's own
+    real receive-group-list capacity is double AnyTone/OpenGD77's own uniform 32-member limit,
+    though still only five lists are ever built regardless (see that function's own
+    docstring), well under either number.
+    max_scan_lists/max_scan_list_channels (32/32): checked via cpgen._check_device_limits()'s
+    existing, manufacturer-generic max_scan_lists/max_scan_list_channels logic against
+    codeplug.built_scan_lists - build_codeplug() below populates that itself
+    (cpsprogrammer.scan_zones()), since Hytera has no manufacturer-specific scan-list builder
+    of its own the way AnyTone's build_scan_list_rows() is."""
+
+    name: str
+    max_channels: int = 1024
+    max_zones: int = 64
+    max_channels_per_zone: int = 256
+    max_channels_per_roaming_zone: int = 32
+    max_tg_lists: int = 32
+    max_contacts_per_tg_list: int = 64
+    max_scan_lists: int = 32
+    max_scan_list_channels: int = 32
+    channel_name_max_length: int = 16
+    channel_name_allowed_chars: str = DEFAULT_NAME_CHARS
+    modes: tuple[str, ...] = ("FM", "DMR")
+    bands: tuple[str, ...] = ("70cm",)
+
+
+HYTERA_MODELS = {model.name: model for model in [HyteraModel("PD755")]}
+
+
+@dataclass
+class HyteraConfig:
+    """Configuration for one Hytera codeplug build.
+
+    default_contact_id/default_contact_name/aprs_digipeater_path/aprs_comment exist only so
+    this dataclass accepts the same "generic:" config block AnytoneConfig/OpenGD77Config both
+    do (see config.py's own CpgenConfig.codeplugs(), which merges "generic:" into every
+    manufacturer's own backend config unconditionally - without these fields, a config with a
+    global "generic:" block set would raise a TypeError building a Hytera entry) - none of
+    them are actually read anywhere in this module. cpsprogrammer.py's own channel/contact
+    rendering has no manufacturer config object to consult at all (see its
+    _default_contact()'s own docstring), and this format has no APRS.csv equivalent."""
+
+    model: str
+    callsign: str = ""
+    device_id: str = ""
+    default_contact_name: str = "XLX"
+    default_contact_call_type: str = "Group Call"
+    default_contact_id: str = "7"
+    aprs_digipeater_path: str = "WIDE1-1WIDE2-1"
+    aprs_comment: str = ""
+
+    def resolved_model(self) -> HyteraModel:
+        model = HYTERA_MODELS.get(self.model)
+        if model is None:
+            available = ", ".join(sorted(HYTERA_MODELS))
+            raise HyteraError(f"Unknown Hytera model {self.model!r}. Supported models: {available}")
+        return model
+
+    def resolved_callsign(self) -> str:
+        # A blank callsign is valid - it's an SWL (Short Wave Listener, no license) profile,
+        # same as an explicit "SWL" - see codeplug.is_swl_callsign().
+        return self.callsign
+
+    def resolved_device_id(self) -> str:
+        if not self.device_id:
+            raise HyteraError("This codeplug has no 'device_id'. Set one per codeplug entry, e.g. 'HT1'.")
+        return self.device_id
+
+
+def channel_name(repeater: Repeater, mode: str, network: str | None, model: HyteraModel) -> str:
+    """Build a channel name as "<callsign>-<band digits><network-or-mode>", e.g. "DB0ABC-70DMR"
+    - identical convention to anytone.channel_name() (see the module docstring on why: a
+    reasonable default, not sourced from anything PD755-specific). Called once per
+    (repeater, mode[, network]) by Codeplug.generate_zones() to build codeplug.channels."""
+    label = network if network else mode
+    name = f"{repeater.callsign or 'REPEATER'}-{band_digits(repeater.band)}{label}"
+    return sanitize_channel_name(name, model.channel_name_allowed_chars, model.channel_name_max_length)
+
+
+class Hytera:
+    """Fills in a Codeplug for one Hytera radio from its already-generated zones/channels -
+    exclusively via cpsprogrammer.py's own generic renderer (see the module docstring)."""
+
+    def __init__(self, config: HyteraConfig):
+        self.config = config
+
+    def build_codeplug(self, codeplug: Codeplug) -> Codeplug:
+        """Populate and return `codeplug` (its channels/zones are already set by
+        generate_zones())."""
+        model = self.config.resolved_model()
+        self.config.resolved_callsign()
+        self.config.resolved_device_id()
+
+        # Populated here (not by a Hytera-specific scan-list builder, since there isn't
+        # one) so cpgen._check_device_limits()'s existing, manufacturer-generic
+        # max_scan_lists/max_scan_list_channels logic - built for AnyTone, but written
+        # against codeplug.built_scan_lists/getattr(model, ...) with no manufacturer gate at
+        # all - applies to Hytera too, for free. See cpsprogrammer.scan_zones()'s own
+        # docstring.
+        codeplug.built_scan_lists = cpsprogrammer.scan_zones(codeplug)
+
+        codeplug.files = cpsprogrammer.build_files(
+            codeplug,
+            prefix="",
+            max_receive_group_members=model.max_contacts_per_tg_list,
+            roaming_from_zones=True,
+        )
+        codeplug.device_type = model.name
+        return codeplug

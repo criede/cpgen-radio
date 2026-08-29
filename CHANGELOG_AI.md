@@ -27,6 +27,17 @@ a ReceiveGroupCallList.CSV it never built before (every digital channel's own "R
 List" now references "Brandmeister Pinned TS2"); OpenGD77's TG_Lists.csv gets the same five
 lists in place of its former single "Angepinnt" entry.
 
+**Added a new manufacturer, "Hytera" (model "PD755")** - unlike AnyTone/OpenGD77, this
+manufacturer has no native cpgen-built CSV format at all: its output is exclusively
+CPSProgrammer's own generic CSVs, written at the top level of the codeplug's own output
+rather than a bonus "cpsprogrammer/" subdirectory. Roaming works differently for it than
+AnyTone's own RoamingChannel.CSV/RoamingZone.CSV: a roaming-flagged zone's RoamList.csv entry
+references that same zone's own regular member channels directly, not a deduplicated-by-
+frequency roaming-channel list. A `listen_only` (license-free/SWL) channel is now omitted
+entirely from every CPSProgrammer-rendered file (Channels/ZoneList/ScanList/RXGroups/
+RoamList.csv), not merely left transmit-configured - this format has no TX-inhibit column at
+all, unlike AnyTone's "PTT Prohibit"/OpenGD77's "Rx Only".
+
 ## v0.0.14 (2026-08-28)
 
 **Every AnyTone channel with TX disabled ("PTT Prohibit" = "On") now also gets "APRS Report

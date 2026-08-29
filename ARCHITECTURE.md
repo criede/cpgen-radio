@@ -36,12 +36,16 @@ cpgen-config.yaml
       |                 license-free zones + the CALL/APRS zone + roaming channels/zones
       v
   anytone.Anytone.build_codeplug()  or  opengd77.OpenGD77.build_codeplug()
-      |                 manufacturer-specific: turns codeplug.channels/.zones/... into the
-      |                 actual CSV/LST file contents (codeplug.files)
+      |                 (or hytera.Hytera.build_codeplug(), which just calls
+      |                 cpsprogrammer.build_files() itself, unprefixed, as its ONLY output -
+      |                 see hytera.py's own module docstring) - manufacturer-specific: turns
+      |                 codeplug.channels/.zones/... into the actual CSV/LST file contents
+      |                 (codeplug.files)
       v
   cpsprogrammer.build_files()
-      |                 not a manufacturer of its own - renders that SAME already-built
-      |                 codeplug a second time into CPSProgrammer's own generic CSV format
+      |                 skipped for Hytera (already ran above) - for Anytone/OpenGD77, not a
+      |                 manufacturer of its own, renders that SAME already-built codeplug a
+      |                 second time into CPSProgrammer's own generic CSV format
       |                 (Channels/ZoneList/ScanList/RXGroups[/RoamList].csv), merged into
       |                 codeplug.files under a "cpsprogrammer/" prefix
       v

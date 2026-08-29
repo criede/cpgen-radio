@@ -2546,3 +2546,98 @@ module has no access to OpenGD77Config's own, different `7/7` default). `codeplu
 disk-writing and failure-cleanup were verified directly too: a `"cpsprogrammer/Channels.csv"`
 key writes correctly through the fixed loop, and a subsequent failure-log cleanup pass
 removes the whole subdirectory.
+
+115. **A new manufacturer, `hytera.py` (model `PD755`), has no native cpgen-built CSV format
+of its own at all - its entire output is `cpsprogrammer.build_files(codeplug, prefix="", ...)`
+(see entry #114), written at the top level of its own output directory/zip rather than a
+bonus `"cpsprogrammer/"` subdirectory.** Explicitly requested: "Erzeuge für diesen Hersteller
+ausschließlich die Dateien im Format von CPSProgrammer" - and directly follows from the
+earlier abandoned attempt at a real native Hytera format (entry logged only as a dropped
+`TODO.md` wishlist item, no code was ever written): the real Hytera CPS exports available had
+no Zone/RadioID/ScanList data at all, and even the Digital Channel sheet had no contact/
+timeslot column, with no verified public spec to fall back on. CPSProgrammer sidesteps all of
+that - it's a generic, already-verified format, so it never needed a Hytera-specific CSV spec
+to begin with. `cpgen.py`'s own unconditional post-`build_codeplug()` `cpsprogrammer.
+build_files()` call (entry #114) is skipped for `codeplug.manufacturer == "Hytera"`, since
+`hytera.Hytera.build_codeplug()` already did the exact same thing itself, unprefixed - running
+it again would just duplicate every file a second time under a redundant prefix.
+
+Every `HyteraModel` capacity number is user-provided, not independently verified (see
+`AGENTS.md`'s own "never fabricate a device capacity number" rule) - `max_channels`/
+`max_zones`/`max_channels_per_zone` (1024/64/256) feed `Codeplug.generate_zones()`'s own
+zone-sizing directly, same as any other model; `max_tg_lists`/`max_contacts_per_tg_list`
+(32/64) are passed straight into `codeplug.build_receive_group_lists()`'s now-parameterized
+`max_members` argument (previously a fixed module constant, `codeplug.
+MAX_RECEIVE_GROUP_LIST_MEMBERS = 32` - AnyTone/OpenGD77 keep that as their own default,
+Hytera's own real per-list capacity is double it); `max_scan_lists`/`max_scan_list_channels`
+(32/32) reuse `cpgen._check_device_limits()`'s existing, already-manufacturer-generic
+(`getattr`/`codeplug.built_scan_lists`, no manufacturer gate) checks for free -
+`Hytera.build_codeplug()` populates `codeplug.built_scan_lists` itself via
+`cpsprogrammer.scan_zones()` (renamed from `_scan_zones` - now used by two callers) before
+that check runs, since Hytera has no manufacturer-specific scan-list builder of its own the
+way `anytone.build_scan_list_rows()` is. `channel_name()`/`channel_name_max_length`/
+`channel_name_allowed_chars` copy AnyTone's own naming convention verbatim as a reasonable
+default, NOT sourced from anything PD755-specific. `bands=("70cm",)` IS sourced, from that
+same earlier abandoned CPS-export attempt's own "Basic Information" sheet ("Frequency Range
+[MHz]: 400-470") - PD755 is UHF-only, no 2m, unlike every other model this project supports.
+
+**Roaming works differently for Hytera than AnyTone's own deduplicated-by-frequency
+RoamingChannel.CSV/RoamingZone.CSV mechanism** - explicitly requested: "zum Roaming werden
+die normalen Channels verwendet, keine speziellen Roamingchannels." New
+`cpsprogrammer.build_roam_rows_from_zones()` builds a roaming-flagged zone's own RoamList.csv
+entry from that SAME zone's regular member channels directly (identical structure to
+`build_zone_rows()`, just filtered to `zone.roaming_zone`) - `codeplug.roaming_channels`/
+`roaming_zones` (still populated by `Codeplug.generate_zones()`'s own manufacturer-agnostic
+core, which runs before any manufacturer is even chosen) are simply never read for Hytera.
+`cpsprogrammer.build_files()` gained a `roaming_from_zones: bool = False` parameter selecting
+between the two conventions - `hytera.py` passes `True`, the AnyTone/OpenGD77 bonus-
+subdirectory case keeps `False` (its own `build_roam_rows()`, unchanged). Correspondingly,
+`cpgen._check_device_limits()` gained a new, genuinely generic (`getattr(model,
+"max_channels_per_roaming_zone", None)`, no manufacturer gate needed - only `HyteraModel`
+defines that attribute at all) check against `zone.channels` directly for any
+`zone.roaming_zone` entry, alongside the pre-existing AnyTone-only `codeplug.roaming_zones`/
+`channel_indexes`-based one. The existing hard per-zone `max_channels_per_zone` check
+(previously gated `if codeplug.manufacturer == "Anytone"`, since OpenGD77 has its own CSV-
+write-time truncation safety net instead - see that check's own docstring) was extended to
+`("Anytone", "Hytera")`, since Hytera's own cpsprogrammer.py-based output has no such
+truncation safety net either.
+
+**A `listen_only` channel is now omitted entirely from every `cpsprogrammer.py`-rendered
+file** (`Channels.csv` and, transitively, every `Zone/ScanList/RoamList/RXGroups.csv`
+reference to it), not merely left transmit-configured - CPSProgrammer's own real `Channels.csv`
+header (verified in entry #114) has no TX-inhibit column of any kind, unlike AnyTone's
+explicit `"PTT Prohibit"`/OpenGD77's `"Rx Only"`, so omission is the only way this format can
+guarantee such a channel stays non-transmitting once imported - a real, safety-motivated
+behavioral divergence from both native formats worth knowing about (a license-free/SWL
+channel that's fully absent from a Hytera codeplug, rather than present-but-marked-receive-
+only the way it is for AnyTone/OpenGD77). This surfaced a real bug in `cpsprogrammer.
+scan_zones()`'s own fallback path (used by OpenGD77's bonus subdirectory too, not just
+Hytera): its FM-only member filter didn't ALSO exclude `listen_only` channels, so
+`codeplug.built_scan_lists`'s own member count (what `cpgen._check_device_limits()` checks
+`max_scan_list_channels` against) could overcount relative to what `build_scan_rows()` would
+actually render - fixed by adding `and not c.listen_only` to that filter. The pre-existing,
+generic `max_channels_per_zone`/new `max_channels_per_roaming_zone` checks still read
+`zone.channels` directly (unfiltered) rather than the post-omission rendered count, which can
+make them slightly over-conservative for a zone mixing `listen_only` and regular channels -
+accepted deliberately rather than entangling the manufacturer-agnostic `_check_device_limits()`
+with cpsprogrammer.py's own rendering decisions, since the failure direction is a safe one (an
+occasional unnecessary refusal, never a silent oversized pass).
+
+`HyteraConfig` also declares `default_contact_id`/`default_contact_name`/
+`aprs_digipeater_path`/`aprs_comment` fields that nothing in this module actually reads -
+needed only so `config.py`'s own `CpgenConfig.codeplugs()` (which unconditionally merges the
+global `"generic:"` settings block into every manufacturer's own backend config) doesn't raise
+a `TypeError` for a Hytera entry when that global block happens to be set.
+
+Verified directly: a synthetic `Codeplug` (`manufacturer="Hytera"`, one DMR channel, one FM
+channel, one `listen_only` FM channel, a roaming-flagged zone reusing the DMR channel) run
+through `hytera.Hytera(HyteraConfig(model="PD755", ...)).build_codeplug()` produces files at
+the top level (no `"cpsprogrammer/"` prefix) with the `listen_only` channel absent from
+`Channels.csv`/`ZoneList.csv`/`ScanList.csv` entirely, `RoamList.csv` referencing the DMR
+channel's own regular display name (not a synthetic roaming-channel name), and
+`built_scan_lists` correctly excluding the `listen_only` channel from its own member count;
+`cpgen._check_device_limits()` correctly refuses an oversized roaming zone against a test
+`HyteraModel`'s own `max_channels_per_roaming_zone`; `config.py`'s `CpgenConfig.codeplugs()`
+correctly resolves a `{"manufacturer": "Hytera", "model": "PD755"}` entry into a working
+`HyteraConfig`; the pre-existing AnyTone bonus-subdirectory `cpsprogrammer.build_files()` path
+was re-verified unaffected by the `scan_zones()` fix.

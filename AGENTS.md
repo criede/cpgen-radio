@@ -8,7 +8,8 @@ the current roadmap, and [CHANGELOG_AI.md](CHANGELOG_AI.md) for a log of AI-assi
 ## What this project is
 
 cpgen generates amateur-radio DMR/FM codeplugs (AnyTone CPS CSV/LST sets, OpenGD77 CSV sets -
-each also gets an alternate CPSProgrammer-format CSV rendering alongside its native files)
+each also gets an alternate CPSProgrammer-format CSV rendering alongside its native files;
+Hytera has no native format at all, so it gets CPSProgrammer's own CSVs as its only output)
 from live repeater data (RepeaterBook, BrandMeister, repeatermap.de, radioid.net) plus a
 user's own YAML config (`cpgen-config.yaml`, modeled by `cpgen-config.yaml.example`). It
 ships both as a CLI (`cpgen.py`) and a PySide6 GUI (`config_gui.py`) editing that same
@@ -24,11 +25,14 @@ one module:
 - `codeplug.py` - manufacturer-agnostic zone/channel generation (`Codeplug.generate_zones()`)
   shared by every backend; geo-zone matching, auto-split/shrink, automatic scan-list
   selection all live here.
-- `anytone.py` / `opengd77.py` - manufacturer-specific builders that turn a generic
-  `Codeplug` into that device's actual CSV/LST files.
-- `cpsprogrammer.py` - not a manufacturer of its own; renders that same already-built
-  `Codeplug` a second time into CPSProgrammer's (DL5MCC) generic CSV format, merged into
-  `codeplug.files` under a `"cpsprogrammer/"` prefix right after the real builder runs.
+- `anytone.py` / `opengd77.py` / `hytera.py` - manufacturer-specific builders that turn a
+  generic `Codeplug` into that device's actual CSV/LST files. `hytera.py` has no native
+  format of its own - it just calls `cpsprogrammer.build_files()` directly, unprefixed, as
+  its only output (no verified real Hytera CPS export ever covered Zone/RadioID/ScanList
+  data - see `hytera.py`'s own module docstring).
+- `cpsprogrammer.py` - not a manufacturer of its own; renders an already-built `Codeplug`
+  into CPSProgrammer's (DL5MCC) generic CSV format - a bonus `"cpsprogrammer/"`-prefixed
+  subdirectory alongside Anytone/OpenGD77's own native files, or Hytera's entire output.
 - `config.py` - loads/merges `cpgen-config.yaml` (global settings + per-codeplug overrides)
   into `CpgenConfig`/`Codeplug` objects.
 - `config_gui.py` - the PySide6 GUI; by far the largest file. Edits the same YAML the CLI
@@ -55,9 +59,10 @@ There is no `tests/` directory and no pytest suite - see "Testing" below.
   and is meant to be hardcoded here like any other checked-in file. Read/edit/commit it like
   any other repo file when the task calls for it.
 - **Never fabricate a device capacity number.** Every `max_*` limit in `anytone.py`/
-  `opengd77.py` is either from a vendor spec sheet or explicitly marked "user-confirmed, not
-  independently verified" in its own docstring - if you don't have a real source, say so and
-  ask rather than guessing a number that becomes a hard generation-blocking limit.
+  `opengd77.py`/`hytera.py` is either from a vendor spec sheet or explicitly marked
+  "user-confirmed, not independently verified" in its own docstring - if you don't have a
+  real source, say so and ask rather than guessing a number that becomes a hard
+  generation-blocking limit.
 - **A hard capacity violation (`CodeplugLimitError`) must refuse to generate, never silently
   truncate.** `cpgen._check_device_limits()` is the single place these are enforced; a
   `warnings.warn()` elsewhere in the same call chain is fine for an already-recovered/
@@ -89,7 +94,7 @@ There's no pytest suite - verify changes with short, throwaway scripts instead:
   current design, a source citation for a "magic" number. Comments in test/config code
   follow the same style. Don't add a docstring/comment that just restates the code.
 - Dataclasses (`@dataclass`) for most structured data (`Codeplug`, `GeneratedZone`,
-  `GeoZoneSpec`, `AnytoneModel`, ...); `AnytoneModel`/`OpenGD77Model` are frozen.
+  `GeoZoneSpec`, `AnytoneModel`, ...); `AnytoneModel`/`OpenGD77Model`/`HyteraModel` are frozen.
 - Name markers on generated zones distinguish their origin at a glance: `+` geo-zone, `*`
   hotspot, `_` license-free, `.` CALL/APRS, `#` country/prefix, `$` (prepended before `+`)
   an automatically-selected AnyTone scan list - see the constants at the top of

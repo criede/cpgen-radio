@@ -150,6 +150,7 @@ class CpgenConfig:
     geoapi_world_api_key: str = ""
     anytone_settings: dict[str, Any] = field(default_factory=dict)
     opengd77_settings: dict[str, Any] = field(default_factory=dict)
+    hytera_settings: dict[str, Any] = field(default_factory=dict)
     # Manufacturer-independent defaults - AnytoneConfig/OpenGD77Config's own
     # default_contact_id/aprs_digipeater_path/aprs_comment fields (both dataclasses declare
     # them; see codeplugs() below for how this layers under a manufacturer's own "anytone:"/
@@ -213,6 +214,7 @@ class CpgenConfig:
             geoapi_world_api_key=geoapi_world.get("api_key", ""),
             anytone_settings=dict(data.get("anytone") or {}),
             opengd77_settings=dict(data.get("opengd77") or {}),
+            hytera_settings=dict(data.get("hytera") or {}),
             generic_settings=dict(data.get("generic") or {}),
             zone_settings=dict(data.get("zones") or {}),
             aprs_talkgroups_settings=_normalize_aprs_talkgroups(data.get("aprs_talkgroups")),
@@ -302,6 +304,10 @@ class CpgenConfig:
             from opengd77 import OpenGD77Config
 
             return OpenGD77Config, self.opengd77_settings
+        if manufacturer == "Hytera":
+            from hytera import HyteraConfig
+
+            return HyteraConfig, self.hytera_settings
         return None, None
 
     def codeplugs(self, ignore_overrides: bool = False):
@@ -345,8 +351,9 @@ class CpgenConfig:
         _normalize_aprs_talkgroups().
 
         "manufacturer" (default "Anytone") selects both which builder class cpgen.py uses and
-        which shared settings block ("anytone:" or "opengd77:") the entry's remaining fields
-        layer onto to become that manufacturer's own config object. For an unrecognized
+        which shared settings block ("anytone:", "opengd77:" or "hytera:") the entry's
+        remaining fields layer onto to become that manufacturer's own config object. For an
+        unrecognized
         manufacturer, that config object is None instead of raising - validated by cpgen.py, not
         here, so one bad entry doesn't abort loading every other codeplug. With no "codeplugs:"
         list, a lone top-level "anytone:" block is treated as a single Anytone definition (with

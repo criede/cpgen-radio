@@ -960,11 +960,17 @@ class ReceiveGroupList:
     members: list[tuple[int, str]]
 
 
-def build_receive_group_lists(codeplug: Codeplug) -> list[ReceiveGroupList]:
+def build_receive_group_lists(
+    codeplug: Codeplug, max_members: int = MAX_RECEIVE_GROUP_LIST_MEMBERS
+) -> list[ReceiveGroupList]:
     """Builds the fixed set of receive-group/TG lists every manufacturer module renders into
-    its own CSV shape (anytone.build_receive_group_rows(), opengd77.build_tg_list_rows()) -
-    explicitly requested rather than the single, network-agnostic "every pinned talkgroup"
-    list this project used to build (OpenGD77's own former "Angepinnt" TG_Lists.csv entry):
+    its own CSV shape (anytone.build_receive_group_rows(), opengd77.build_tg_list_rows(),
+    cpsprogrammer.build_rx_group_rows()) - explicitly requested rather than the single,
+    network-agnostic "every pinned talkgroup" list this project used to build (OpenGD77's own
+    former "Angepinnt" TG_Lists.csv entry). `max_members` defaults to
+    MAX_RECEIVE_GROUP_LIST_MEMBERS (32, AnyTone/OpenGD77's own uniform real limit) - a caller
+    with a different real per-list capacity (Hytera's own 64, via cpsprogrammer.py) passes its
+    own value instead:
 
     - "Brandmeister Regional": just talkgroup 8 (BrandMeister's own Regional/Cluster TG).
     - "DMR+": talkgroups 8 and 9 - a fixed pair, not derived from this codeplug's own
@@ -992,7 +998,7 @@ def build_receive_group_lists(codeplug: Codeplug) -> list[ReceiveGroupList]:
     by_id = dict(codeplug.resolved_talkgroups)
 
     def resolve(ids: set[int] | list[int]) -> list[tuple[int, str]]:
-        return [(tid, by_id[tid]) for tid in sorted(set(ids)) if tid in by_id][:MAX_RECEIVE_GROUP_LIST_MEMBERS]
+        return [(tid, by_id[tid]) for tid in sorted(set(ids)) if tid in by_id][:max_members]
 
     ts2_pinned = {tid for tid in codeplug.pinned_talkgroup_ids if _assign_timeslot(tid) == "2"}
     candidates = [
@@ -1008,7 +1014,7 @@ def build_receive_group_lists(codeplug: Codeplug) -> list[ReceiveGroupList]:
 # Maps Codeplug.manufacturer to the module providing its channel_name(repeater, mode, model)
 # function. Imported lazily (inside _channel_name_builder) since anytone.py/opengd77.py both
 # import from this module - importing them here at module load time would be circular.
-_MANUFACTURER_MODULES = {"Anytone": "anytone", "OpenGD77": "opengd77"}
+_MANUFACTURER_MODULES = {"Anytone": "anytone", "OpenGD77": "opengd77", "Hytera": "hytera"}
 
 
 def _channel_name_builder(manufacturer: str):
