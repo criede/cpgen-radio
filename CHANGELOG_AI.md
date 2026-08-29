@@ -56,6 +56,12 @@ hidden for it too, same as OpenGD77 (Hytera has no APRS output at all). The geo-
 own "Roaming-Zone erzeugen" checkbox label now mentions Hytera's RoamList.csv alongside
 AnyTone's RoamingZone.CSV, since the underlying flag now feeds both.
 
+**Hytera never generates the automatic alphabetical country/prefix zones now** - enforced in
+`cpgen.build_codeplug_channels()` itself (so a hand-edited config or the GUI's own live
+preview can't override it either), and the corresponding "Alphabetische Länder-/Präfix-Zonen
+generieren" checkbox is hidden and force-unchecked in a Hytera codeplug's own local zones
+override.
+
 ## v0.0.14 (2026-08-28)
 
 **Every AnyTone channel with TX disabled ("PTT Prohibit" = "On") now also gets "APRS Report

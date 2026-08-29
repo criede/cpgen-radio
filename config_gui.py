@@ -4096,6 +4096,22 @@ class ZonesEditor(QWidget):
         )
         self._refresh_license_free_scan_list_enabled()
 
+    def set_country_zones_supported(self, supported: bool) -> None:
+        """Hides generate_country_zones_check/restrict_country_zones_check (and, when
+        disabling, force-unchecks the first one) when `supported` is False - Hytera never
+        gets the automatic alphabetical country/prefix zones (explicitly requested).
+        Authoritatively enforced in cpgen.build_codeplug_channels() regardless of this
+        widget's own state (see its own comment) - this only keeps the local zones-override
+        editor from showing an option that's always overridden to False anyway.
+
+        Called from CodeplugWidget._refresh_models() with that codeplug's own manufacturer;
+        the global "Zonen (global)" tab never calls this (stays always-supported -
+        manufacturer-agnostic, same reasoning as set_scan_lists_supported())."""
+        if not supported:
+            self.generate_country_zones_check.setChecked(False)
+        self.generate_country_zones_check.setVisible(supported)
+        self.restrict_country_zones_check.setVisible(supported)
+
     def set_scan_list_capacity(self, max_channels: int | None, model_name: str = "") -> None:
         """Show a device-specific warning for an oversized selected license-free summary.
         The generator still performs the authoritative post-build hard-limit check."""
@@ -5823,6 +5839,9 @@ class CodeplugWidget(QScrollArea):
         # Hytera does (cpsprogrammer.py's own ScanList.csv, from the same zone.scan_list flags
         # AnyTone uses), so it stays supported here.
         self.zones_override.inner.set_scan_lists_supported(manufacturer != "OpenGD77")
+        # Hytera never gets alphabetical country/prefix zones - see
+        # ZonesEditor.set_country_zones_supported()'s own docstring.
+        self.zones_override.inner.set_country_zones_supported(manufacturer != "Hytera")
         self._refresh_scan_list_capacity(self.model_combo.currentText())
         self._update_device_defaults_tab_label()
 

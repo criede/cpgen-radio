@@ -2720,3 +2720,37 @@ check): switching the manufacturer combo to `"Hytera"` populates the model combo
 `["PD755"]`, hides the APRS-talkgroups tab, and `_refresh_scan_list_capacity("PD755")` reports
 `(32, "PD755")`; `values()` round-trips `{"manufacturer": "Hytera", "model": "PD755"}`
 correctly, and `set_values()` restores the same combo state from a saved entry.
+
+118. **A Hytera codeplug never gets the automatic alphabetical country/prefix ("#") zones,
+enforced in `cpgen.build_codeplug_channels()` itself, not just the GUI.** Explicitly
+requested, no reason given: "auf Hytera nie alphabetische Länder-Zonen generieren." The
+enforcement point is `build_codeplug_channels()` - right after the "no countries configured"
+early-return, before `codeplug.generate_zones(**codeplug.zone_filters)` runs -
+`codeplug.zone_filters["generate_country_zones"] = False` whenever
+`codeplug.manufacturer == "Hytera"`, unconditionally overriding whatever the config file (or
+a stray GUI override) says. This one function is shared by `cpgen.py`'s own `main()` AND
+`config_gui.py`'s live map/channel preview (`CodeplugChannelsMapPanel`/
+`CodeplugChannelsWorker` - see `ARCHITECTURE.md`), so a hand-edited
+`generate_country_zones: true` in a Hytera codeplug's own config, or a stale GUI override
+from before it was switched to Hytera, can't silently re-enable it either way - the GUI-side
+change below is a UX nicety on top, not the actual enforcement.
+
+`ZonesEditor` (used both by the global "Zonen (global)" tab and each codeplug's own local
+"Eigene Zonenfilter" override) gained `set_country_zones_supported(bool)`, mirroring
+`set_scan_lists_supported()`'s own established pattern exactly: hides
+`generate_country_zones_check`/`restrict_country_zones_check` and force-unchecks the first
+when disabled. `CodeplugWidget._refresh_models()` calls it with `manufacturer != "Hytera"` -
+only the LOCAL per-codeplug override, never the global tab (same reasoning
+`set_scan_lists_supported()` already documents: the global tab is manufacturer-agnostic,
+since an AnyTone codeplug in the same config file could still be inheriting from it even
+while a Hytera one overrides locally).
+
+Verified directly: calling `set_country_zones_supported(False)` unchecks
+`generate_country_zones_check` and hides both checkboxes (confirmed via a live, actually-
+`.show()`n `QApplication`/`CodeplugWidget`, with the zones-override section expanded and its
+own tab selected - `isVisible()` on a Qt widget reflects the WHOLE ancestor chain, so testing
+it against a hidden/inactive tab gives a false negative regardless of the code under test);
+switching back to `"Anytone"` restores both to visible. The `build_codeplug_channels()` -
+level enforcement was verified by mirroring its exact inserted code against a `Codeplug`
+seeded with `zone_filters={"generate_country_zones": True}` and confirming it flips to
+`False`.

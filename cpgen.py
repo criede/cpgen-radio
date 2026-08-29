@@ -826,6 +826,17 @@ def build_codeplug_channels(
         print(f"[{label}] no countries configured, skipping.", file=sys.stderr)
         return None
 
+    # Hytera never gets the automatic alphabetical country/prefix ("#") zones, regardless of
+    # what "generate_country_zones" says in the config file or the GUI's own local zones
+    # override (config_gui.py's ZonesEditor.set_country_zones_supported() hides and
+    # force-unchecks that same checkbox for a Hytera codeplug, but this is the one place that
+    # actually matters - it applies uniformly to the CLI, a hand-edited config, AND the GUI's
+    # own live preview, all of which reach generate_zones() through here). Explicitly
+    # requested, no reason given - flag for correction if a real use case for it ever
+    # surfaces.
+    if codeplug.manufacturer == "Hytera":
+        codeplug.zone_filters["generate_country_zones"] = False
+
     # (country, repeaters) pairs, in the configured "countries:" order - kept separate
     # rather than one flat list so a whole country can be dropped by name below if the
     # device's channel limit is exceeded.
