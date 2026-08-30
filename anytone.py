@@ -87,11 +87,14 @@ class AnytoneModel:
     contact_column_name: Channel.CSV's digital-contact column is named "Contact" on every
     model except the AT-D890UV, which alone calls it "Contact/Talk Group" - same content
     either way, just a different header.
-    max_scan_list_channels (105) - the most members a single ScanList.CSV entry can hold,
-    across the whole D868UV/D878UV/D890UV/D578UV family - user-confirmed, not independently
-    verified against a published spec sheet (an earlier guess of 50 for the D868UV/D878UV/
-    D890UV specifically has been superseded by this uniform, user-provided figure) - see
-    build_scan_list_rows().
+    max_scan_list_channels - the most members a single ScanList.CSV entry can hold - CONFIRMED
+    LIVE per-model, by deliberately filling a real ScanList.CSV entry in each model's own CPS
+    until it refused any more members: 50 for the D878UV/D578UV family (the class default
+    below - an EARLIER guess of 105, since discarded, turned out to be wrong; the ORIGINAL
+    guess of 50 this project started with was actually right all along), 100 for the
+    AT-D890UV specifically (its own CPS/data format genuinely differs elsewhere too - see
+    contact_column_name), 32 for the AT-D868UV (its own older, simpler zone_frequency_columns
+    =False format) - see build_scan_list_rows().
     max_scan_lists (250) - the device-wide ScanList.CSV row total, across the whole
     D868UV/D878UV/D890UV/D578UV family - user-confirmed, not independently verified against
     a published spec sheet.
@@ -118,7 +121,7 @@ class AnytoneModel:
     max_roaming_channels_per_zone: int = 64
     max_roaming_zones: int = 64
     contact_column_name: str = "Contact"
-    max_scan_list_channels: int = 105
+    max_scan_list_channels: int = 50
     max_scan_lists: int = 250
     max_contacts: int = 10000
     # ReceiveGroupCallList.CSV's own device-wide row total and per-list member cap - user-
@@ -136,12 +139,14 @@ class AnytoneModel:
 
 
 HANDHELD_MODELS = [
-    AnytoneModel("AT-D868UV", "handheld", 4000, zone_frequency_columns=False),
+    AnytoneModel("AT-D868UV", "handheld", 4000, zone_frequency_columns=False, max_scan_list_channels=32),
     AnytoneModel("AT-D878UV", "handheld", 4000),
     AnytoneModel("AT-D878UV Plus", "handheld", 4000),
     AnytoneModel("AT-D878UV II", "handheld", 4000),
     AnytoneModel("AT-D878UV II Plus", "handheld", 4000),
-    AnytoneModel("AT-D890UV", "handheld", 4000, contact_column_name="Contact/Talk Group"),
+    AnytoneModel(
+        "AT-D890UV", "handheld", 4000, contact_column_name="Contact/Talk Group", max_scan_list_channels=100
+    ),
 ]
 MOBILE_MODELS = [
     AnytoneModel("AT-D578UV", "mobile", 4000),
@@ -151,11 +156,19 @@ MOBILE_MODELS = [
 ]
 ANYTONE_MODELS = {model.name: model for model in HANDHELD_MODELS + MOBILE_MODELS}
 
-# ReceiveGroupCallList.CSV - user-provided, not independently verified against a published
-# CPS export sample (this project had never built this file before - every channel's own
-# "Receive Group List" column stayed at its template default, "None"). Flag for correction if
-# wrong. Up to 32 members per list - see AnytoneModel.max_contacts_per_tg_list.
-RECEIVE_GROUP_CSV_HEADER = ["G List Name"] + [f"Contact{n}" for n in range(1, 33)]
+# ReceiveGroupCallList.CSV - CONFIRMED from a real user-provided export (a bare header,
+# but from an AT-D890UV CPS project, so the column set/order/names themselves are real):
+# "No.","Group Name","Contact","Contact TG/DMR ID" - a LONG/normalized layout, one row per
+# (group, member) pair, NOT the wide "one row per group, up to 32 Contact<N> columns" shape
+# this module originally guessed at (that guess is what real CPS rejected with
+# "ImportFromFileError" - see build_receive_group_rows()). "No." is a single index counting
+# every row in the whole file (matching every other Anytone CSV's own "No." convention -
+# RadioIDList.CSV/DMRTalkGroups.CSV/ScanList.CSV/... - not restarting per group), "Contact"
+# is the member's own Name (matching how every other file here - e.g. Channel.CSV's digital
+# contact column - references a contact, by name, not by ID) and "Contact TG/DMR ID" is that
+# same contact's numeric ID as plain text. Up to 32 members per list - see
+# AnytoneModel.max_contacts_per_tg_list.
+RECEIVE_GROUP_CSV_HEADER = ["No.", "Group Name", "Contact", "Contact TG/DMR ID"]
 
 # GPSRoaming.CSV - CONFIRMED from a real user-provided export (unlike this module's own
 # first attempt at this header, which guessed at APRS.CSV's own degree/minute-hundredths
@@ -447,20 +460,27 @@ def build_talkgroup_rows(codeplug: Codeplug) -> list[dict[str, str]]:
 
 
 def build_receive_group_rows(codeplug: Codeplug) -> list[dict[str, str]]:
-    """Build ReceiveGroupCallList.CSV rows: one per codeplug.build_receive_group_lists()
-    entry (see its own docstring for what each of the five named lists holds, and
-    codeplug.RX_GROUP_PINNED_TS2/etc. for why their own names are shorter than the
-    conceptual "Brandmeister Pinned TS2" etc. labels the rest of this project's own comments
-    still use for readability) - every digital channel's own "Receive Group List" column
-    references RX_GROUP_PINNED_TS2 specifically, if it has any members (see
-    _digital_channel()). Already capped at 32 members each
-    (codeplug.MAX_RECEIVE_GROUP_LIST_MEMBERS, matching AnytoneModel.max_contacts_per_tg_list)
-    and well under AnytoneModel.max_tg_lists (250) at only five rows."""
-    return [
-        {"G List Name": group.name}
-        | {f"Contact{index}": name for index, (_tg_id, name) in enumerate(group.members, start=1)}
+    """Build ReceiveGroupCallList.CSV rows: one row per (group, member) pair across every
+    codeplug.build_receive_group_lists() entry (see its own docstring for what each of the
+    five named lists holds, and codeplug.RX_GROUP_PINNED_TS2/etc. for why their own names
+    are shorter than the conceptual "Brandmeister Pinned TS2" etc. labels the rest of this
+    project's own comments still use for readability) - see RECEIVE_GROUP_CSV_HEADER's own
+    comment for why this is a LONG layout (one row per member, "Group Name" repeated across
+    consecutive rows for the same list), not one row per group with up to 32 Contact<N>
+    columns. Every digital channel's own "Receive Group List" column references
+    RX_GROUP_PINNED_TS2 specifically, if it has any members (see _digital_channel()). Each
+    group already capped at 32 members (codeplug.MAX_RECEIVE_GROUP_LIST_MEMBERS, matching
+    AnytoneModel.max_contacts_per_tg_list) and well under AnytoneModel.max_tg_lists (250) at
+    only five groups, so the flattened row TOTAL here (well under 5*32=160) stays nowhere
+    near any real row-count limit either."""
+    rows = [
+        {"Group Name": group.name, "Contact": name, "Contact TG/DMR ID": str(tg_id)}
         for group in build_receive_group_lists(codeplug)
+        for tg_id, name in group.members
     ]
+    for index, row in enumerate(rows, start=1):
+        row["No."] = str(index)
+    return rows
 
 
 def build_gps_roaming_rows(codeplug: Codeplug, model: AnytoneModel) -> list[dict[str, str]]:
