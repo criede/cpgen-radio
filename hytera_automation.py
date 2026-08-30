@@ -2045,8 +2045,13 @@ def navigate_to_roam_list(main_hwnd: int, model_name: str, index: int, attempts:
     open - same resilient retry-the-whole-cycle mechanism as navigate_to_zone() (see its own
     docstring); needed here for the exact same reason - Roam List Phase 2 (sync_roam_lists())
     runs immediately after the Channel XLS import, right in CPS's own asynchronous
-    post-import tree-rebuild window, and a real live run hit exactly this as "No open 'Roam'
-    record editor found - double-click a channel in the tree first"."""
+    post-import tree-rebuild window.
+
+    The record editor's own "#32770" content dialog is titled "Roam List", NOT "Roam" -
+    confirmed live via direct win32gui inspection of a real open record (a real live run first
+    hit "No open 'Roam' record editor found" with the wrong title here, even with the editor
+    genuinely open, because "Roam" is only the TREE category's own name, unlike Zone where the
+    tree category and content dialog happen to share the exact same title "Zone")."""
     last_error: HyteraAutomationError | None = None
     for _attempt in range(1, attempts + 1):
         try:
@@ -2060,7 +2065,7 @@ def navigate_to_roam_list(main_hwnd: int, model_name: str, index: int, attempts:
                 )
             name = children[index].text()
             children[index].click_input(double=True)
-            _find_content_dialog(main_hwnd, "Roam", timeout=0.2)
+            _find_content_dialog(main_hwnd, "Roam List", timeout=0.2)
             _find_nav_bar(main_hwnd)
             return name
         except HyteraAutomationError as exc:
@@ -2109,8 +2114,15 @@ def _set_roam_list_alias(main_hwnd: int, name: str) -> None:
     """Sets ONLY the currently-open Roam List's own "Roam List Alias" field - the Phase 1 half
     of set_roam_list_fields() (see sync_roam_list_aliases()'s own docstring for why Roam List
     programming needs two separate passes), deliberately skipping the Available/Members
-    manipulation entirely."""
-    content = _find_content_dialog(main_hwnd, "Roam")
+    manipulation entirely.
+
+    The content dialog is titled "Roam List", NOT "Roam" (confirmed live via direct win32gui
+    inspection - see navigate_to_roam_list()'s own docstring). The "Roam List Alias" label
+    itself sits BELOW the Available/Members tables on the real form (confirmed live) - unlike
+    Zone's own "Zone Alias", which sits above them - but this doesn't affect
+    _find_value_control()'s own label-to-the-right proximity search, which only cares about the
+    label's immediate Y band, not its position relative to the tables."""
+    content = _find_content_dialog(main_hwnd, "Roam List")
     _set_edit_text(content, _find_value_control(content, "Roam List Alias"), name)
     alias_error = _dismiss_error_dialog_if_any(main_hwnd)
     if alias_error is not None:
@@ -2120,10 +2132,11 @@ def _set_roam_list_alias(main_hwnd: int, name: str) -> None:
 def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
     """Rebuilds the currently open Roam List through its Alias and Available/Members controls -
     see this section's own header comment; mirrors set_zone_fields() exactly, just against the
-    "Roam" content dialog. This is Phase 2 (full rebuild including membership) - see
+    "Roam List" content dialog (see _set_roam_list_alias()'s own docstring on why that's not
+    "Roam"). This is Phase 2 (full rebuild including membership) - see
     sync_roam_list_aliases()'s own docstring for Phase 1 (alias only, no membership)."""
     _set_roam_list_alias(main_hwnd, values.name)
-    content = _find_content_dialog(main_hwnd, "Roam")
+    content = _find_content_dialog(main_hwnd, "Roam List")
     available, members = _roam_listviews(content)
     buttons = {
         text: _find_button_by_text(content, text)

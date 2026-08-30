@@ -3130,3 +3130,23 @@ getters (`_zone_tree_node()`/`_roam_tree_node()`) rather than `navigate_to_chann
 one. Zone sync (`sync_zones()`) had this exact same latent bug even before Roam List existed -
 it also runs right after an XLS-import-heavy step (the Digital Channel service-field
 correction pass) - so this fix covers both, not just the one actually reported live.
+
+139. **The Roam List record editor's own "#32770" content dialog is titled "Roam List", not
+"Roam" - #135/#138's own `_find_content_dialog(main_hwnd, "Roam")` calls kept failing with "No
+open 'Roam' record editor found" even with the editor genuinely, visibly open live.** Root
+cause found by directly inspecting the live, already-open CPS window via a plain win32gui
+script (`EnumWindows`/`EnumChildWindows`/`GetWindowText` only - never
+`print_control_identifiers()`, which the module docstring already flags as crash-prone) rather
+than guessing again: the real dialog's own window text is "Roam List"
+(`hwnd=... text='Roam List' rect=(256, 121, 1920, 947)`), title bar showing
+"[ROAM-BT-Regional]" for the record actually open at the time. "Roam" is only the TREE
+category's own name (correctly confirmed live in #135) - unlike Zone, where the tree category
+and its content dialog happen to share the exact same title "Zone", Roam List's tree category
+("Roam") and content dialog ("Roam List") DON'T match, so the "reuse the tree label as the
+dialog title" assumption that worked for Zone silently didn't generalize.
+`navigate_to_roam_list()`/`_set_roam_list_alias()`/`set_roam_list_fields()` now all use "Roam
+List" for `_find_content_dialog()`. Also confirmed live in the same session: the "Roam List
+Alias" field sits BELOW the Available/Members tables on the real form (Zone's own "Zone Alias"
+sits above them) - noted in `_set_roam_list_alias()`'s own docstring, but doesn't need a code
+change, since `_find_value_control()`'s label-to-the-right proximity search only cares about a
+label's own Y band, not its position relative to unrelated ListView controls.
