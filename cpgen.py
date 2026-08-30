@@ -221,6 +221,17 @@ def _check_device_limits(codeplug, model, label: str) -> None:
             f"configure fewer geo_zones with 'roaming_zone: true' and/or fewer 'roaming_clusters'."
         )
 
+    # GPS Roaming (Optional Settings > GPS Ranging) - a separate, GPS-position-triggered
+    # feature, unrelated to the DMR frequency-roaming checks above despite the similar name -
+    # see codeplug._build_gps_roaming_zones()'s own docstring. AnyTone only (getattr).
+    max_gps_roaming_zones = getattr(model, "max_gps_roaming_zones", None)
+    if max_gps_roaming_zones is not None and len(codeplug.gps_roaming_zones) > max_gps_roaming_zones:
+        violations.append(
+            f"{model.name} supports at most {max_gps_roaming_zones} GPS roaming zones, but "
+            f"{len(codeplug.gps_roaming_zones)} were generated (one per generated OV/Distrikt "
+            f"zone). Affects: the whole codeplug. Fix: select fewer 'ov_zones'/'ov_distrikt_zones'."
+        )
+
     # Hytera only (via getattr - AnyTone/OpenGD77 don't define this attribute at all): its own
     # roaming uses a roaming-flagged zone's own REGULAR member channels directly (see
     # hytera.py's own module docstring on why - "normale Channels", not AnyTone's own
@@ -1145,6 +1156,19 @@ def main(
                 print(f"[{label}] {adjustment.message}")
             if codeplug.geo_zone_adjustments:
                 _write_back_geo_zone_radius(cpgen_config, codeplug, label, resolved_config_path)
+
+            # Explicitly requested: GPSRoaming.CSV's own radius values are meaningless
+            # unless the radio's own "Optional Settings > GPS Ranging > Distance Unit" is
+            # set to metric - CPS/the radio would otherwise interpret the SAME number as
+            # e.g. feet/miles instead. Only relevant for AnyTone (getattr - GPS Roaming is
+            # AnyTone-only, see codeplug._build_gps_roaming_zones()'s own docstring), and
+            # only when any GPS roaming zone was actually generated.
+            if codeplug.manufacturer == "Anytone" and codeplug.gps_roaming_zones:
+                print(
+                    f"[{label}] {len(codeplug.gps_roaming_zones)} GPS-Roaming-Zonen (GPSRoaming.CSV) erzeugt - "
+                    f"in CPS unter 'Optional Settings > GPS Ranging' muss 'Distance Unit' auf 'metric' "
+                    f"stehen, sonst wird der Radius falsch interpretiert."
+                )
 
             # 8 ("Regional"/Cluster) and 9 ("Local") are DMR-MARC/BrandMeister-wide standard
             # talkgroups nearly every repeater carries statically - always pinned, on top of

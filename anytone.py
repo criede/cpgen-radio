@@ -128,6 +128,11 @@ class AnytoneModel:
     # codeplug.MAX_RECEIVE_GROUP_LIST_MEMBERS.
     max_tg_lists: int = 250
     max_contacts_per_tg_list: int = 32
+    # "GPS Roaming" table row cap (Optional Settings > GPS Ranging) - a separate,
+    # GPS-position-triggered feature, unrelated to max_roaming_channels/max_roaming_zones
+    # above (DMR frequency roaming) - user-provided, not independently verified against a
+    # published spec sheet, same status as max_scan_list_channels/max_scan_lists.
+    max_gps_roaming_zones: int = 32
 
 
 HANDHELD_MODELS = [
@@ -151,6 +156,19 @@ ANYTONE_MODELS = {model.name: model for model in HANDHELD_MODELS + MOBILE_MODELS
 # "Receive Group List" column stayed at its template default, "None"). Flag for correction if
 # wrong. Up to 32 members per list - see AnytoneModel.max_contacts_per_tg_list.
 RECEIVE_GROUP_CSV_HEADER = ["G List Name"] + [f"Contact{n}" for n in range(1, 33)]
+
+# GPSRoaming.CSV - NOT independently verified against a real CPS export sample (this
+# project had never built this file before, unlike RoamingChannel.CSV/RoamingZone.CSV -
+# see their own header comments for the real-export-confirmed contrast). The degree/minute
+# columns follow the exact naming APRS.CSV's own "Fixed Location Beacon" fields already use
+# (confirmed from a real export - see build_aprs_row()/_to_degrees_minutes()), a reasoned,
+# informed guess given AnyTone CPS's own internal naming consistency, but the file/column
+# names themselves are not confirmed. Flag for correction if wrong.
+GPS_ROAMING_CSV_HEADER = [
+    "No.", "Name", "Latitude", "LatiDegree", "LatiMinInt", "LatiMinMark", "North or South",
+    "Longitude", "LongtiDegree", "LongtiMinInt", "LongtiMinMark", "East or West Hemisphere",
+    "Radius(m)",
+]
 
 CHANNEL_CSV_HEADER = [
     "No.", "Channel Name", "Receive Frequency", "Transmit Frequency", "Channel Type", "Transmit Power", "Band Width",
@@ -427,6 +445,47 @@ def build_receive_group_rows(codeplug: Codeplug) -> list[dict[str, str]]:
         | {f"Contact{index}": name for index, (_tg_id, name) in enumerate(group.members, start=1)}
         for group in build_receive_group_lists(codeplug)
     ]
+
+
+def build_gps_roaming_rows(codeplug: Codeplug) -> list[dict[str, str]]:
+    """Build GPSRoaming.CSV rows from codeplug.gps_roaming_zones (already sorted ascending
+    by radius - see codeplug._build_gps_roaming_zones()'s own docstring on why: explicitly
+    requested). One row per generated OV-Voronoi/Distrikt zone - a wholly separate feature
+    from RoamingChannel.CSV/RoamingZone.CSV (DMR frequency roaming) despite the similar
+    name; see GPS_ROAMING_CSV_HEADER's own header comment on why the exact column shape
+    here isn't independently confirmed against a real export. Coordinates are written BOTH
+    as plain decimal (6 places) AND as degree/minute (_to_degrees_minutes(), same real,
+    confirmed-from-an-export convention build_aprs_row() already uses for its own "Fixed
+    Location Beacon" fields) - explicitly requested ("die Koordinaten müssen dezimal und
+    als grad minuten angegeben werden"), not because this module knows which one the real
+    CPS import actually needs. Radius is written in meters (radius_km * 1000, rounded to
+    the nearest whole meter) - explicitly requested ("Radius in Metern")."""
+    rows = []
+    for index, zone in enumerate(codeplug.gps_roaming_zones, start=1):
+        lat_degree, lat_min_int, lat_min_mark, north_south = _to_degrees_minutes(
+            zone.center_lat, positive_hemisphere="0"
+        )
+        lon_degree, lon_min_int, lon_min_mark, east_west = _to_degrees_minutes(
+            zone.center_lon, positive_hemisphere="1"
+        )
+        rows.append(
+            {
+                "No.": str(index),
+                "Name": zone.name,
+                "Latitude": f"{zone.center_lat:.6f}",
+                "LatiDegree": lat_degree,
+                "LatiMinInt": lat_min_int,
+                "LatiMinMark": lat_min_mark,
+                "North or South": north_south,
+                "Longitude": f"{zone.center_lon:.6f}",
+                "LongtiDegree": lon_degree,
+                "LongtiMinInt": lon_min_int,
+                "LongtiMinMark": lon_min_mark,
+                "East or West Hemisphere": east_west,
+                "Radius(m)": str(round(zone.radius_km * 1000)),
+            }
+        )
+    return rows
 
 
 def build_scan_list_rows(codeplug: Codeplug, model: AnytoneModel) -> list[dict[str, str]]:
@@ -756,6 +815,12 @@ class Anytone:
                 f"{self.config.model} supports at most {model.max_roaming_zones} roaming zones; "
                 f"{len(codeplug.roaming_zones)} were generated."
             )
+        if len(codeplug.gps_roaming_zones) > model.max_gps_roaming_zones:
+            warnings.warn(
+                f"{self.config.model} supports at most {model.max_gps_roaming_zones} GPS roaming zones; "
+                f"{len(codeplug.gps_roaming_zones)} were generated (one per OV/Distrikt zone) - select "
+                f"fewer 'ov_zones'/'ov_distrikt_zones'."
+            )
 
         scan_list_rows = build_scan_list_rows(codeplug, model)
         for scan_list in codeplug.built_scan_lists:
@@ -791,6 +856,16 @@ class Anytone:
         # not wired into "Import from File List"'s own automatic file-type recognition, so
         # it needs a manual per-file import in CPS until the real slot number is confirmed.
         files["ReceiveGroupCallList.CSV"] = _receive_groups_to_csv(build_receive_group_rows(codeplug)).encode("utf-8")
+        # Same reasoning/same safe pattern as ReceiveGroupCallList.CSV right above: written
+        # (so the data exists and can be manually imported), but deliberately added AFTER
+        # Anytone.LST was already built above, so it's NOT part of the auto-recognized
+        # "Import from File List" set - this file's own real LST_SLOT_INDEX slot isn't known
+        # (this project has never confirmed a real GPS Roaming export at all - see
+        # GPS_ROAMING_CSV_HEADER's own header comment), and guessing wrong there has
+        # previously caused real cascading import corruption for every file after it (see
+        # LST_SLOT_INDEX's own comment) - not a risk worth taking for an unconfirmed file.
+        if codeplug.gps_roaming_zones:
+            files["GPSRoaming.CSV"] = _gps_roaming_to_csv(build_gps_roaming_rows(codeplug)).encode("utf-8")
 
         codeplug.device_type = model.name
         codeplug.files = files
@@ -1066,6 +1141,10 @@ def _write_csv(fieldnames: list[str], rows: list[dict[str, str]]) -> str:
 
 def _aprs_to_csv(row: dict[str, str]) -> str:
     return _write_csv(APRS_CSV_HEADER, [row])
+
+
+def _gps_roaming_to_csv(rows: list[dict[str, str]]) -> str:
+    return _write_csv(GPS_ROAMING_CSV_HEADER, rows)
 
 
 def _receive_groups_to_csv(rows: list[dict[str, str]]) -> str:

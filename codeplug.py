@@ -334,6 +334,18 @@ class GeneratedRoamingZone:
 
 
 @dataclass
+class GPSRoamingZone:
+    """One AnyTone "GPS Roaming" entry - a GPS-position-triggered zone, unrelated to
+    RoamingChannel.CSV/RoamingZone.CSV (DMR frequency roaming - see RoamingChannel/
+    GeneratedRoamingZone above) - see _build_gps_roaming_zones()."""
+
+    name: str
+    center_lat: float
+    center_lon: float
+    radius_km: float
+
+
+@dataclass
 class HotspotZoneSpec:
     """One explicitly-named hotspot zone definition - see the module docstring."""
 
@@ -523,6 +535,18 @@ class Codeplug:
     # final GeneratedZone.name/.channels (which can be split across several zones, one per
     # country, unlike this - always one entry per original piece).
     geo_zone_channels: dict[str, list[str]] = field(default_factory=dict)
+    # One GPSRoamingZone per generated OV-Voronoi/Distrikt zone - AnyTone-only ("GPS
+    # Roaming" - unrelated to roaming_channels/roaming_zones above, which are DMR
+    # frequency-roaming; GPS Roaming is a separate, GPS-position-triggered feature - see
+    # _build_gps_roaming_zones()/anytone.build_gps_roaming_rows()), the smallest circle
+    # enclosing that zone's own real Voronoi cell (not just its member repeaters - see
+    # _build_gps_roaming_zones()'s own docstring). Computed generically here (every
+    # manufacturer builds the same OV/Distrikt cells already) even though only AnyTone
+    # currently reads it, same "compute once, manufacturer decides whether to use it"
+    # pattern as roaming_channels/roaming_zones. Already sorted ascending by radius_km -
+    # explicitly requested ("sortiere die GPS-Roamingzonen... nach radius aufsteigend").
+    # Populated by generate_zones(), same lifecycle as channels/zones above.
+    gps_roaming_zones: list["GPSRoamingZone"] = field(default_factory=list)
     files: dict[str, bytes] = field(default_factory=dict)
 
     @property
@@ -907,6 +931,7 @@ class Codeplug:
         }
 
         roaming_channels, roaming_zones, roaming_zone_points = _build_roaming(zones, model)
+        gps_roaming_zones = _build_gps_roaming_zones(ov_voronoi_zone_cells, ov_distrikt_zone_cells)
 
         extra_scan_lists = []
         if license_free_scan_list and len(combined_license_free_scan_zones) >= 2:
@@ -925,6 +950,7 @@ class Codeplug:
         self.roaming_channels = roaming_channels
         self.roaming_zones = roaming_zones
         self.roaming_zone_points = roaming_zone_points
+        self.gps_roaming_zones = gps_roaming_zones
         self.ov_voronoi_zone_points = ov_voronoi_zone_points
         self.ov_voronoi_zone_cells = ov_voronoi_zone_cells
         self.ov_voronoi_zone_label_points = ov_voronoi_zone_label_points
@@ -1542,6 +1568,112 @@ def _xy_to_latlon(x: float, y: float, origin_lat: float, origin_lon: float) -> t
     lat = origin_lat + y / _KM_PER_DEGREE_LAT
     lon = origin_lon + x / (_KM_PER_DEGREE_LAT * math.cos(math.radians(origin_lat)))
     return lat, lon
+
+
+def _circle_from_two(p1: tuple[float, float], p2: tuple[float, float]) -> tuple[tuple[float, float], float]:
+    center = ((p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2)
+    radius = math.hypot(p1[0] - center[0], p1[1] - center[1])
+    return center, radius
+
+
+def _circle_from_three(
+    p1: tuple[float, float], p2: tuple[float, float], p3: tuple[float, float]
+) -> tuple[tuple[float, float], float]:
+    """The unique circle through all three points - falls back to the pair with the
+    largest distance apart (_circle_from_two()) if they're (near-)collinear, same as any
+    standard circumcircle construction has to."""
+    ax, ay = p1
+    bx, by = p2
+    cx, cy = p3
+    d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) < 1e-9:
+        pairs = [(p1, p2), (p1, p3), (p2, p3)]
+        farthest = max(pairs, key=lambda pq: math.hypot(pq[0][0] - pq[1][0], pq[0][1] - pq[1][1]))
+        return _circle_from_two(*farthest)
+    ux = (
+        (ax**2 + ay**2) * (by - cy) + (bx**2 + by**2) * (cy - ay) + (cx**2 + cy**2) * (ay - by)
+    ) / d
+    uy = (
+        (ax**2 + ay**2) * (cx - bx) + (bx**2 + by**2) * (ax - cx) + (cx**2 + cy**2) * (bx - ax)
+    ) / d
+    center = (ux, uy)
+    radius = math.hypot(ax - ux, ay - uy)
+    return center, radius
+
+
+def _point_in_circle(center: tuple[float, float], radius: float, point: tuple[float, float]) -> bool:
+    return math.hypot(point[0] - center[0], point[1] - center[1]) <= radius + 1e-7
+
+
+def _min_enclosing_circle(points: list[tuple[float, float]]) -> tuple[tuple[float, float], float]:
+    """The smallest circle (center, radius) containing every one of `points` (plain (x, y),
+    any consistent unit - callers here always pass local-xy km offsets from _local_xy()) -
+    Welzl's incremental algorithm (the standard, textbook-correct approach for this exact
+    problem - not a hand-rolled approximation): repeatedly extends the circle whenever the
+    next point falls outside it, recomputing from the boundary points seen so far
+    (_circle_from_two()/_circle_from_three()). Runs in expected O(n) time for a RANDOMLY
+    ordered input (worst-case O(n) here regardless, since it's never shuffled - this
+    project's own callers only ever pass a few dozen points at most, a Voronoi cell's own
+    vertex count, so the difference is immaterial) - correctness (the true minimal
+    enclosing circle, not merely "a" enclosing one) holds regardless of input order either
+    way, only the running time varies with it.
+
+    `points` must be non-empty. A single point returns (that point, 0.0)."""
+    center, radius = points[0], 0.0
+    for i in range(1, len(points)):
+        if _point_in_circle(center, radius, points[i]):
+            continue
+        center, radius = points[i], 0.0
+        for j in range(i):
+            if _point_in_circle(center, radius, points[j]):
+                continue
+            center, radius = _circle_from_two(points[i], points[j])
+            for k in range(j):
+                if _point_in_circle(center, radius, points[k]):
+                    continue
+                center, radius = _circle_from_three(points[i], points[j], points[k])
+    return center, radius
+
+
+def _build_gps_roaming_zones(
+    ov_voronoi_zone_cells: dict[str, list[list[tuple[float, float]]]],
+    ov_distrikt_zone_cells: dict[str, list[list[tuple[float, float]]]],
+) -> list[GPSRoamingZone]:
+    """One GPSRoamingZone per generated OV-Voronoi AND Distrikt zone (explicitly requested
+    for both: "um den Distrikt oder OV") - AnyTone's own "GPS Roaming" feature, a separate,
+    GPS-position-triggered table wholly unrelated to DMR roaming (RoamingChannel.CSV/
+    RoamingZone.CSV, _build_roaming()) despite the similar name.
+
+    The circle is the smallest one enclosing that zone's own REAL Voronoi cell polygon
+    (every vertex across every disjoint piece, for a Distrikt that merged into more than
+    one - see Codeplug.ov_distrikt_zone_cells' own docstring), not just a circle around
+    wherever its member repeaters happen to sit - explicitly requested ("den minimalen
+    geographischen Umkreis um den Distrikt oder OV", i.e. around the AREA, not around a
+    sparser point set that could leave part of the zone's own territory outside the
+    circle). A zone with no cell at all (couldn't be computed - see that same docstring on
+    when that happens) is skipped, not zero-radius-defaulted.
+
+    Computed in local-xy km-offsets from each zone's own vertex centroid (_local_xy(),
+    same equirectangular projection every other geometry helper in this module already
+    uses - accurate at the regional scale one Voronoi cell spans), converted back to
+    (lat, lon) only for the final returned center.
+
+    Returns every zone sorted ascending by radius_km - explicitly requested ("sortiere die
+    GPS-Roamingzonen... nach radius aufsteigend")."""
+    zones: list[GPSRoamingZone] = []
+    for cells_by_name in (ov_voronoi_zone_cells, ov_distrikt_zone_cells):
+        for name, polygons in cells_by_name.items():
+            vertices = [point for polygon in polygons for point in polygon]
+            if not vertices:
+                continue
+            origin_lat = sum(lat for lat, _lon in vertices) / len(vertices)
+            origin_lon = sum(lon for _lat, lon in vertices) / len(vertices)
+            xy_points = [_local_xy(lat, lon, origin_lat, origin_lon) for lat, lon in vertices]
+            center_xy, radius_km = _min_enclosing_circle(xy_points)
+            center_lat, center_lon = _xy_to_latlon(center_xy[0], center_xy[1], origin_lat, origin_lon)
+            zones.append(GPSRoamingZone(name=name, center_lat=center_lat, center_lon=center_lon, radius_km=radius_km))
+    zones.sort(key=lambda zone: zone.radius_km)
+    return zones
 
 
 def _clip_polygon(
