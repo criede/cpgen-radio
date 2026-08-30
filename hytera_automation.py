@@ -273,7 +273,9 @@ def ensure_main_window(launch_timeout: float = 30.0, progress: Callable[[str], N
     operator needs to open/read a codeplug in the newly-started window themselves before
     re-running the actual clear/fill."""
     try:
-        return find_main_window(timeout=2.0)
+        hwnd = find_main_window(timeout=2.0)
+        _ensure_maximized(hwnd)
+        return hwnd
     except HyteraAutomationError:
         pass
     if not CPS_LAUNCH_PATH.exists():
@@ -287,7 +289,29 @@ def ensure_main_window(launch_timeout: float = 30.0, progress: Callable[[str], N
     hwnd = find_main_window(timeout=launch_timeout)
     if progress:
         progress("Hytera CPS gestartet.")
+    _ensure_maximized(hwnd)
     return hwnd
+
+
+def _ensure_maximized(main_hwnd: int) -> None:
+    """Maximizes the real CPS main window if it isn't already - explicitly requested, on the
+    hypothesis that a non-maximized/oddly-sized window could be part of why some real
+    coordinate-based clicks (the ComboBoxEx32 dropdown row click, every native Export/
+    Import dialog button, the error-dialog dismiss - see this module's own docstring on
+    why those need real clicks at all) sometimes miss. Most of this module's own automation
+    is message-based (SendMessage to a specific control HWND) and genuinely doesn't care
+    about window size/position at all, but every real click still resolves its target from
+    a freshly-read GetWindowRect/GetDroppedControlRect right before clicking, not a
+    hardcoded screen coordinate - so this isn't a CONFIRMED fix for any specific past
+    failure, just a cheap, low-risk consistency improvement: a maximized window is always
+    at a known, on-screen, unclipped size, removing "the content this run needs to click on
+    might be scrolled out of view or straddling a second monitor's edge" as a variable
+    entirely. Called once per ensure_main_window() (both the "already running" and
+    "freshly launched" path), not before every single automation call - cheap enough that
+    doing it more than once per run would just be pointless repetition, not a real cost."""
+    if not win32gui.IsZoomed(main_hwnd):
+        win32gui.ShowWindow(main_hwnd, win32con.SW_MAXIMIZE)
+        time.sleep(0.3)
 
 
 TVM_GETCOUNT = 0x1105  # TV_FIRST (0x1100) + 5
@@ -567,23 +591,34 @@ def _navigate_to_channel_resilient(
     main_hwnd: int, model_name: str, category: str, index: int, parent: str = "Channel",
     attempts: int = 3, settle: float = 0.6,
 ) -> str:
-    """navigate_to_channel() with a retry-and-wait-longer fallback if it fails - CONFIRMED
-    LIVE: the very first navigation _sync_channel_category() does right after
-    sync_contacts_via_import() returns can land on a tree CPS hasn't actually finished
-    rebuilding yet - that function's own docstring already notes CPS "briefly still holds
-    its own file handle open... for a moment" after its own "Import successfully" dialog's
-    OK click already returned control to this process, i.e. the import's own internal
-    reload runs a little asynchronously past that point. A double-click that lands during
-    that window silently opens nothing (confirmed live: the CPS title bar stayed a bare
-    "Customer Programming Software", no "[<channel>]" suffix), and the NEXT call that
-    assumes something's already open (e.g. read_fields()) then fails with a confusing
-    "Record navigation bar not found - is a channel editor open?" instead of the real,
-    transient cause. Retrying with a growing pause (rather than failing outright the first
-    time) fixes this without needing a blind, always-paid settle delay on every run."""
+    """navigate_to_channel() with a retry-and-wait-longer fallback if the double-click
+    didn't actually open anything - CONFIRMED LIVE: the very first navigation
+    _sync_channel_category() does right after sync_contacts_via_import() returns can land
+    on a tree CPS hasn't actually finished rebuilding yet - that function's own docstring
+    already notes CPS "briefly still holds its own file handle open... for a moment" after
+    its own "Import successfully" dialog's OK click already returned control to this
+    process, i.e. the import's own internal reload runs a little asynchronously past that
+    point. A double-click that lands during that window silently opens nothing (confirmed
+    live: the CPS title bar stayed a bare "Customer Programming Software", no
+    "[<channel>]" suffix).
+
+    CRITICAL bug in an earlier version of this function, also confirmed live (the hard
+    way - the exact failure this function exists to prevent still reproduced with it in
+    place): navigate_to_channel() ITSELF never raises in that silent-failure case - it just
+    returns the tree node's own text as if the click had worked, with nothing to catch.
+    Retrying only on navigate_to_channel() raising an exception therefore never actually
+    retried anything; the real, later failure (some other call assuming a channel editor is
+    already open, e.g. read_fields(), raising the confusing "Record navigation bar not
+    found - is a channel editor open?") still went straight through uncaught. Fixed by
+    verifying with _find_nav_bar() itself after every attempt - the same check that error
+    message's own raiser does - and retrying the WHOLE navigate-then-verify cycle, not just
+    the click, whenever that verification fails."""
     last_error: HyteraAutomationError | None = None
     for attempt in range(1, attempts + 1):
+        name = navigate_to_channel(main_hwnd, model_name, category, index, parent)
         try:
-            return navigate_to_channel(main_hwnd, model_name, category, index, parent)
+            _find_nav_bar(main_hwnd)
+            return name
         except HyteraAutomationError as exc:
             last_error = exc
             time.sleep(settle * attempt)

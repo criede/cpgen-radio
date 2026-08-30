@@ -157,18 +157,34 @@ ANYTONE_MODELS = {model.name: model for model in HANDHELD_MODELS + MOBILE_MODELS
 # wrong. Up to 32 members per list - see AnytoneModel.max_contacts_per_tg_list.
 RECEIVE_GROUP_CSV_HEADER = ["G List Name"] + [f"Contact{n}" for n in range(1, 33)]
 
-# GPSRoaming.CSV - NOT independently verified against a real CPS export sample (this
-# project had never built this file before, unlike RoamingChannel.CSV/RoamingZone.CSV -
-# see their own header comments for the real-export-confirmed contrast). The degree/minute
-# columns follow the exact naming APRS.CSV's own "Fixed Location Beacon" fields already use
-# (confirmed from a real export - see build_aprs_row()/_to_degrees_minutes()), a reasoned,
-# informed guess given AnyTone CPS's own internal naming consistency, but the file/column
-# names themselves are not confirmed. Flag for correction if wrong.
+# GPSRoaming.CSV - CONFIRMED from a real user-provided export (unlike this module's own
+# first attempt at this header, which guessed at APRS.CSV's own degree/minute-hundredths
+# convention; the real file uses degree/minute/SECOND instead - see
+# _to_degrees_minutes_seconds()). Real, confirmed details:
+# - "Zone" is NOT a name - it's the referenced regular zone's own DMRZone.CSV "No." (1-based
+#   position in codeplug.zones) - GPS Roaming's real job is "when GPS enters this circle,
+#   switch to zone #N", not carrying its own separate label at all.
+# - "North or South"/"East or West" are both "0" for every real (northern/eastern-hemisphere,
+#   i.e. real German OV/Distrikt) row in the sample - 0 = North / 0 = East (the opposite of
+#   what APRS.CSV's own "East or West Hemisphere" field uses for East, confirmed by this
+#   real GPSRoaming.CSV sample specifically - the two files evidently don't share one
+#   convention, so this one must NOT reuse APRS.CSV's own hemisphere flag verbatim).
+# - The table is a FIXED 32 rows (AnytoneModel.max_gps_roaming_zones) - every unused slot
+#   is still a real row, "OnOff"="0" with placeholder zeros (see build_gps_roaming_rows()).
 GPS_ROAMING_CSV_HEADER = [
-    "No.", "Name", "Latitude", "LatiDegree", "LatiMinInt", "LatiMinMark", "North or South",
-    "Longitude", "LongtiDegree", "LongtiMinInt", "LongtiMinMark", "East or West Hemisphere",
-    "Radius(m)",
+    "OnOff", "Zone", "Latitude Degree", "North or South", "Longtitude Degree", "East or West",
+    "Latitude Minute", "Latitude Minute1", "Longtitude Minute", "Longtitude Minute1", "Radius(Meter)",
 ]
+
+# One real, always-blank GPSRoaming.CSV row - see GPS_ROAMING_CSV_HEADER's own comment on
+# why the table is always exactly 32 rows regardless of how many GPS roaming zones this
+# codeplug actually has.
+_GPS_ROAMING_EMPTY_ROW = {
+    "OnOff": "0", "Zone": "0", "Latitude Degree": "0", "North or South": "0",
+    "Longtitude Degree": "0", "East or West": "0", "Latitude Minute": "00.00",
+    "Latitude Minute1": "00.00", "Longtitude Minute": "00.00", "Longtitude Minute1": "00.00",
+    "Radius(Meter)": "0",
+}
 
 CHANNEL_CSV_HEADER = [
     "No.", "Channel Name", "Receive Frequency", "Transmit Frequency", "Channel Type", "Transmit Power", "Band Width",
@@ -447,44 +463,55 @@ def build_receive_group_rows(codeplug: Codeplug) -> list[dict[str, str]]:
     ]
 
 
-def build_gps_roaming_rows(codeplug: Codeplug) -> list[dict[str, str]]:
+def build_gps_roaming_rows(codeplug: Codeplug, model: AnytoneModel) -> list[dict[str, str]]:
     """Build GPSRoaming.CSV rows from codeplug.gps_roaming_zones (already sorted ascending
     by radius - see codeplug._build_gps_roaming_zones()'s own docstring on why: explicitly
-    requested). One row per generated OV-Voronoi/Distrikt zone - a wholly separate feature
-    from RoamingChannel.CSV/RoamingZone.CSV (DMR frequency roaming) despite the similar
-    name; see GPS_ROAMING_CSV_HEADER's own header comment on why the exact column shape
-    here isn't independently confirmed against a real export. Coordinates are written BOTH
-    as plain decimal (6 places) AND as degree/minute (_to_degrees_minutes(), same real,
-    confirmed-from-an-export convention build_aprs_row() already uses for its own "Fixed
-    Location Beacon" fields) - explicitly requested ("die Koordinaten müssen dezimal und
-    als grad minuten angegeben werden"), not because this module knows which one the real
-    CPS import actually needs. Radius is written in meters (radius_km * 1000, rounded to
-    the nearest whole meter) - explicitly requested ("Radius in Metern")."""
+    requested). A wholly separate feature from RoamingChannel.CSV/RoamingZone.CSV (DMR
+    frequency roaming) despite the similar name - see GPS_ROAMING_CSV_HEADER's own header
+    comment for everything CONFIRMED from a real export, most importantly: "Zone" is the
+    referenced regular zone's own DMRZone.CSV "No." (resolved here by name against
+    codeplug.zones, same 1-based enumeration build_zone_rows() itself uses - a GPS roaming
+    zone with no matching codeplug.zones entry, which shouldn't be possible given how
+    codeplug._build_gps_roaming_zones() builds its own name from the SAME already-deduped
+    OV/Distrikt zone, is skipped defensively rather than emitting a nonsense "Zone" value),
+    not a free-text name of its own. Coordinates are degree/minute/second
+    (_to_degrees_minutes_seconds() - confirmed; NOT APRS.CSV's own degree/minute/hundredths
+    convention). Radius is written in meters, rounded to the nearest whole meter -
+    explicitly requested ("Radius in Metern"). Always exactly model.max_gps_roaming_zones
+    (32) rows total - confirmed from the real export, which pads every unused slot with a
+    real "OnOff"="0" row rather than omitting it; codeplug.gps_roaming_zones is also capped
+    at that same count here as a defensive backstop (cpgen._check_device_limits() is the
+    real enforcement - see AnytoneModel.max_gps_roaming_zones - so this should never
+    actually need to trim anything in practice)."""
+    zone_numbers = {zone.name: index for index, zone in enumerate(codeplug.zones, start=1)}
     rows = []
-    for index, zone in enumerate(codeplug.gps_roaming_zones, start=1):
-        lat_degree, lat_min_int, lat_min_mark, north_south = _to_degrees_minutes(
+    for zone in codeplug.gps_roaming_zones[: model.max_gps_roaming_zones]:
+        zone_number = zone_numbers.get(zone.name)
+        if zone_number is None:
+            continue
+        lat_degree, lat_minute, lat_second, north_south = _to_degrees_minutes_seconds(
             zone.center_lat, positive_hemisphere="0"
         )
-        lon_degree, lon_min_int, lon_min_mark, east_west = _to_degrees_minutes(
-            zone.center_lon, positive_hemisphere="1"
+        lon_degree, lon_minute, lon_second, east_west = _to_degrees_minutes_seconds(
+            zone.center_lon, positive_hemisphere="0"
         )
         rows.append(
             {
-                "No.": str(index),
-                "Name": zone.name,
-                "Latitude": f"{zone.center_lat:.6f}",
-                "LatiDegree": lat_degree,
-                "LatiMinInt": lat_min_int,
-                "LatiMinMark": lat_min_mark,
+                "OnOff": "1",
+                "Zone": str(zone_number),
+                "Latitude Degree": lat_degree,
                 "North or South": north_south,
-                "Longitude": f"{zone.center_lon:.6f}",
-                "LongtiDegree": lon_degree,
-                "LongtiMinInt": lon_min_int,
-                "LongtiMinMark": lon_min_mark,
-                "East or West Hemisphere": east_west,
-                "Radius(m)": str(round(zone.radius_km * 1000)),
+                "Longtitude Degree": lon_degree,
+                "East or West": east_west,
+                "Latitude Minute": lat_minute,
+                "Latitude Minute1": lat_second,
+                "Longtitude Minute": lon_minute,
+                "Longtitude Minute1": lon_second,
+                "Radius(Meter)": str(round(zone.radius_km * 1000)),
             }
         )
+    while len(rows) < model.max_gps_roaming_zones:
+        rows.append(dict(_GPS_ROAMING_EMPTY_ROW))
     return rows
 
 
@@ -859,13 +886,13 @@ class Anytone:
         # Same reasoning/same safe pattern as ReceiveGroupCallList.CSV right above: written
         # (so the data exists and can be manually imported), but deliberately added AFTER
         # Anytone.LST was already built above, so it's NOT part of the auto-recognized
-        # "Import from File List" set - this file's own real LST_SLOT_INDEX slot isn't known
-        # (this project has never confirmed a real GPS Roaming export at all - see
-        # GPS_ROAMING_CSV_HEADER's own header comment), and guessing wrong there has
-        # previously caused real cascading import corruption for every file after it (see
-        # LST_SLOT_INDEX's own comment) - not a risk worth taking for an unconfirmed file.
+        # "Import from File List" set - the CSV shape itself is now confirmed from a real
+        # export (see GPS_ROAMING_CSV_HEADER's own header comment), but this file's own real
+        # LST_SLOT_INDEX slot still isn't, and guessing wrong there has previously caused
+        # real cascading import corruption for every file after it (see LST_SLOT_INDEX's
+        # own comment) - not a risk worth taking until that specific number is confirmed too.
         if codeplug.gps_roaming_zones:
-            files["GPSRoaming.CSV"] = _gps_roaming_to_csv(build_gps_roaming_rows(codeplug)).encode("utf-8")
+            files["GPSRoaming.CSV"] = _gps_roaming_to_csv(build_gps_roaming_rows(codeplug, model)).encode("utf-8")
 
         codeplug.device_type = model.name
         codeplug.files = files
@@ -1095,6 +1122,35 @@ def _to_degrees_minutes(value: float | None, positive_hemisphere: str) -> tuple[
     minutes_int = int(minutes)
     minutes_mark = round((minutes - minutes_int) * 100)
     return str(degrees), str(minutes_int), str(minutes_mark), hemisphere
+
+
+def _to_degrees_minutes_seconds(value: float | None, positive_hemisphere: str) -> tuple[str, str, str, str]:
+    """Degree/minute/SECOND form (not _to_degrees_minutes()' own degree/minute/hundredths-
+    of-a-minute) - confirmed as the real format GPSRoaming.CSV needs from a real user-
+    provided export: its own "Latitude Minute"/"Latitude Minute1" pair is minutes/seconds
+    (0-59 each), not minutes/fractional-minute, unlike APRS.CSV's "LatiMinInt"/"LatiMinMark"
+    (see _to_degrees_minutes()). Minutes/seconds are returned pre-formatted as "NN.00"
+    (exactly matching the real export's own always-two-decimal-places convention, even
+    though the fractional part is always ".00" in practice - this project has no source for
+    genuine sub-second precision anywhere) - degrees stay a plain, unpadded string, also
+    matching the real export (e.g. "8", not "08"). A rounding carry (59.6" -> 60") rolls
+    over into the next minute (and, rarely, the next degree) rather than ever emitting an
+    invalid "60" seconds value."""
+    if value is None:
+        return "0", "00.00", "00.00", "0"
+    hemisphere = positive_hemisphere if value >= 0 else ("1" if positive_hemisphere == "0" else "0")
+    magnitude = abs(value)
+    degrees = int(magnitude)
+    minutes_full = (magnitude - degrees) * 60
+    minutes = int(minutes_full)
+    seconds = round((minutes_full - minutes) * 60)
+    if seconds >= 60:
+        seconds = 0
+        minutes += 1
+        if minutes >= 60:
+            minutes = 0
+            degrees += 1
+    return str(degrees), f"{minutes:02d}.00", f"{seconds:02d}.00", hemisphere
 
 
 # A spreadsheet application (Excel/LibreOffice) treats a CSV cell as a formula whenever its
