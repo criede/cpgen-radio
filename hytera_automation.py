@@ -1,5 +1,5 @@
 """Drives Hytera's real desktop "Customer Programming Software" (CPS.exe) via Win32 GUI
-automation - syncs its Digital Channel AND Analog Channel screens to an already-generated
+automation - syncs Contact, Rx Group List, Digital/Analog Channel, and Zone screens to an already-generated
 Hytera codeplug (see hytera.py/cpsprogrammer.py), the same "click it into the real CPS" step
 CPSProgrammer (DL5MCC) exists to do for OTHER Hytera-adjacent CPS targets, but doesn't cover
 this specific app.
@@ -113,6 +113,7 @@ import win32con
 import win32gui
 import win32process
 from pywinauto import Application
+from pywinauto.controls.common_controls import ListViewWrapper
 from pywinauto.keyboard import send_keys
 
 WM_SETTEXT = 0x000C
@@ -208,6 +209,14 @@ class HyteraRxGroupListValues:
 
     name: str
     members: list[str]  # exact "Available" listbox item text, in the desired final order
+
+
+@dataclass(frozen=True)
+class HyteraZoneValues:
+    """One CPS Zone Alias and its ordered regular Digital/Analog channel members."""
+
+    name: str
+    members: list[str]
 
 
 @dataclass(frozen=True)
@@ -1630,7 +1639,9 @@ def _parse_channels_csv_rows(
     return digital, analog
 
 
-def load_channels_from_csv(codeplug_dir: Path) -> tuple[list[HyteraChannelValues], list[HyteraAnalogChannelValues]]:
+def load_channels_from_csv(
+    codeplug_dir: Path, model_name: str | None = None
+) -> tuple[list[HyteraChannelValues], list[HyteraAnalogChannelValues]]:
     """Reads this codeplug's own Channels.csv (cpsprogrammer.py's rendering - Hytera's ONLY
     generated output format, see hytera.py's own module docstring on why this manufacturer has
     no native cpgen-built format of its own), PLUS the bonus Channels_ListenOnly.csv right next
@@ -1661,7 +1672,215 @@ def load_channels_from_csv(codeplug_dir: Path) -> tuple[list[HyteraChannelValues
         listen_only_digital, listen_only_analog = _parse_channels_csv_rows(listen_only_csv_path, force_rx_only=True)
         digital.extend(listen_only_digital)
         analog.extend(listen_only_analog)
+    if model_name:
+        # Apply the model's verified numeric range again at the last possible boundary. This
+        # also makes automation safe with an older already-generated directory: one stale or
+        # wrongly band-labelled VHF row can otherwise make CPS reject the complete workbook.
+        import hytera
+
+        model = hytera.HYTERA_MODELS.get(hytera.resolve_model_name(model_name))
+        ranges = model.frequency_ranges_mhz if model is not None else ()
+        if ranges:
+            def supported(value) -> bool:
+                return all(
+                    any(low <= float(frequency) <= high for low, high in ranges)
+                    for frequency in (value.rx_frequency_mhz, value.tx_frequency_mhz)
+                )
+
+            digital = [value for value in digital if supported(value)]
+            analog = [value for value in analog if supported(value)]
     return digital, analog
+
+
+def load_zones_from_csv(codeplug_dir: Path, available_channel_names: set[str]) -> list[HyteraZoneValues]:
+    """Loads ZoneList.csv and drops references not present in the channel roster being imported.
+
+    The latter matters for a stale pre-fix UHF directory whose ZoneList still names VHF
+    channels filtered by load_channels_from_csv(model_name=...). Empty zones are omitted;
+    CPS refuses a useful zone with no member and always retains one physical placeholder.
+    """
+    csv_path = codeplug_dir / "ZoneList.csv"
+    if not csv_path.exists():
+        raise HyteraAutomationError(f"{csv_path} nicht gefunden - dieses Codeplug wurde noch nicht generiert.")
+    zones: list[HyteraZoneValues] = []
+    with csv_path.open(encoding="utf-8", newline="") as fh:
+        for row in csv.DictReader(fh, delimiter=";"):
+            name = row.get("ZoneList", "")
+            members = []
+            for key, value in row.items():
+                if key == "ZoneList" or not value:
+                    continue
+                if value in available_channel_names:
+                    members.append(value)
+                    continue
+                # CPSProgrammer's ZoneList member is a display name: the channel alias plus
+                # a trailing " 2TG..." receive-group hint. Hytera's real Zone editor lists
+                # the bare Channel Alias, so translate an unambiguous prefix back here.
+                candidates = [name for name in available_channel_names if value.startswith(name + " ")]
+                if len(candidates) == 1:
+                    members.append(candidates[0])
+            if name and members:
+                zones.append(HyteraZoneValues(name=name, members=members))
+    return zones
+
+
+def _zone_tree_node(win, model_name: str):
+    return win.child_window(class_name="SysTreeView32").get_item([model_name, "Conventional", "Zone"])
+
+
+def zone_names(main_hwnd: int, model_name: str) -> list[str]:
+    app = Application(backend="win32").connect(handle=main_hwnd)
+    node = _zone_tree_node(app.top_window(), model_name)
+    return [child.text() for child in node.children()]
+
+
+def navigate_to_zone(main_hwnd: int, model_name: str, index: int) -> str:
+    app = Application(backend="win32").connect(handle=main_hwnd)
+    win = app.top_window()
+    win.set_focus()
+    children = _zone_tree_node(win, model_name).children()
+    if index >= len(children):
+        raise HyteraAutomationError(f"Keine Zone an Position {index} vorhanden (nur {len(children)} vorhanden).")
+    name = children[index].text()
+    children[index].click_input(double=True)
+    _find_content_dialog(main_hwnd, "Zone")
+    _find_nav_bar(main_hwnd)
+    return name
+
+
+def _add_zone(main_hwnd: int, model_name: str) -> None:
+    """Adds one Zone through the Zone category's real right-click Add command."""
+    app = Application(backend="win32").connect(handle=main_hwnd)
+    win = app.top_window()
+    win.set_focus()
+    node = _zone_tree_node(win, model_name)
+    before = [child.text() for child in node.children()]
+    node.click_input(button="right")
+    time.sleep(0.25)
+    menu = app.top_window().menu()
+    item = next((entry for entry in menu.items() if "Add" in entry.text()), None) if menu else None
+    if item is None:
+        raise HyteraAutomationError('Menüpunkt "Add" im Kontextmenü von "Zone" nicht gefunden.')
+    item.click_input()
+    time.sleep(0.35)
+    after = zone_names(main_hwnd, model_name)
+    if len(after) != len(before) + 1:
+        raise HyteraAutomationError(f'"Add" in "Zone" hat keinen Eintrag angelegt ({len(before)} -> {len(after)}).')
+    if after[1:] == before:
+        index = 0
+    elif after[:-1] == before:
+        index = len(after) - 1
+    else:
+        index = next((i for i, name in enumerate(after) if i >= len(before) or name != before[i]), len(after) - 1)
+    navigate_to_zone(main_hwnd, model_name, index)
+
+
+def _zone_listviews(content_hwnd: int) -> tuple[int, int]:
+    views = sorted(_find_descendants_by_class(content_hwnd, "SysListView32"), key=lambda hwnd: _rect(hwnd)[0])
+    if len(views) != 2:
+        raise HyteraAutomationError(f"Erwarte genau 2 Kanallisten im Zone-Formular, gefunden: {len(views)}.")
+    return views[0], views[1]
+
+
+def set_zone_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
+    """Rebuilds the currently open zone through its Alias and Available/Members controls."""
+    content = _find_content_dialog(main_hwnd, "Zone")
+    _set_edit_text(content, _find_value_control(content, "Zone Alias"), values.name)
+    alias_error = _dismiss_error_dialog_if_any(main_hwnd)
+    if alias_error is not None:
+        raise HyteraAutomationError(f"Hytera CPS hat den Zone Alias {values.name!r} abgelehnt: {alias_error}")
+    available, members = _zone_listviews(content)
+    buttons = {
+        text: _find_button_by_text(content, text)
+        for text in ("&Add >>", "<< &Remove", "&Up", "&Down")
+    }
+    if any(button is None for button in buttons.values()):
+        raise HyteraAutomationError("Add/Remove/Up/Down im Zone-Formular nicht vollständig gefunden.")
+    app = Application(backend="win32").connect(handle=main_hwnd)
+
+    def names(hwnd: int) -> list[str]:
+        wrapper = ListViewWrapper(hwnd)
+        return [wrapper.get_item(index).text() for index in range(wrapper.item_count())]
+
+    def select(hwnd: int, index: int) -> None:
+        # LVM_SETITEMSTATE changes the highlight but does not notify this MFC parent; a real
+        # row click does, and Add/Remove/Up then act on exactly that selection.
+        wrapper = ListViewWrapper(hwnd)
+        wrapper.get_item(index).ensure_visible()
+        rect = wrapper.get_item_rect(index)
+        wrapper.click_input(coords=(rect.left + 10, rect.top + 9))
+
+    # CPS refuses to remove the last member of a Zone. Add missing targets first, then remove
+    # stale ones; a fresh/default zone therefore always keeps at least one member throughout.
+    for member in values.members:
+        if member in names(members):
+            continue
+        available_names = names(available)
+        if member not in available_names:
+            raise HyteraAutomationError(f"Kanal {member!r} ist nicht in der CPS-Liste Available vorhanden.")
+        before = len(names(members))
+        select(available, available_names.index(member))
+        app.window(handle=buttons["&Add >>"]).click_input()
+        time.sleep(0.05)
+        if len(names(members)) != before + 1:
+            raise HyteraAutomationError(f"Kanal {member!r} konnte der Zone {values.name!r} nicht hinzugefügt werden.")
+
+    target_names = set(values.members)
+    while any(member not in target_names for member in names(members)):
+        current = names(members)
+        stale_index = next(index for index, member in enumerate(current) if member not in target_names)
+        select(members, stale_index)
+        app.window(handle=buttons["<< &Remove"]).click_input()
+        time.sleep(0.05)
+        if len(names(members)) != len(current) - 1:
+            raise HyteraAutomationError(f"Altes Zonenmitglied {current[stale_index]!r} konnte nicht entfernt werden.")
+
+    # Add appends. Move every requested member into its exact CSV order using the form's own
+    # Up button, so retained default members cannot perturb the order.
+    for target_index, member in enumerate(values.members):
+        current = names(members)
+        current_index = current.index(member)
+        while current_index > target_index:
+            select(members, current_index)
+            app.window(handle=buttons["&Up"]).click_input()
+            time.sleep(0.03)
+            current_index -= 1
+    if names(members) != values.members:
+        raise HyteraAutomationError(f"Zone {values.name!r} hat nach dem Schreiben nicht die erwarteten Mitglieder.")
+
+
+def sync_zones(main_hwnd: int, model_name: str, values: list[HyteraZoneValues], progress=None) -> tuple[int, int]:
+    """Fully replaces the CPS zone roster after its referenced channels already exist."""
+    names = zone_names(main_hwnd, model_name)
+    original_count = len(names)
+    if not names:
+        _add_zone(main_hwnd, model_name)
+        names = zone_names(main_hwnd, model_name)
+    # Unlike Channel/Rx Group List, the Zone editor leaves its nav-bar count Edit blank.
+    # The tree children are therefore the authoritative count (confirmed live).
+    while len(names) > 1:
+        navigate_to_zone(main_hwnd, model_name, len(names) - 1)
+        delete_current_channel(main_hwnd)
+        time.sleep(0.12)
+        after = zone_names(main_hwnd, model_name)
+        if len(after) != len(names) - 1:
+            raise HyteraAutomationError("Eine alte Zone konnte nicht gelöscht werden.")
+        names = after
+
+    if not values:
+        return 0, max(0, original_count - len(names))
+    navigate_to_zone(main_hwnd, model_name, 0)
+    set_zone_fields(main_hwnd, values[0])
+    if progress:
+        progress(f"Zone 1/{len(values)} programmiert: {values[0].name}")
+    for index, value in enumerate(values[1:], start=2):
+        _add_zone(main_hwnd, model_name)
+        set_zone_fields(main_hwnd, value)
+        if progress:
+            progress(f"Zone {index}/{len(values)} programmiert: {value.name}")
+    # Opening the first zone commits the final edited record, matching channel/RX-list sync.
+    navigate_to_zone(main_hwnd, model_name, 0)
+    return len(values), max(0, original_count - 1)
 
 
 def _listbox_items(hwnd: int) -> list[str]:
@@ -2691,6 +2910,7 @@ def _build_analog_channel_xls_row(no: int, values: HyteraAnalogChannelValues) ->
 
 def sync_channels_via_import(
     main_hwnd: int,
+    model_name: str,
     codeplug_dir: Path,
     scratch_dir: Path,
     progress: Callable[[str], None] | None = None,
@@ -2707,7 +2927,7 @@ def sync_channels_via_import(
     Returns (digital_count, analog_count) written - this whole operation either fully succeeds
     or raises HyteraAutomationError partway through, same all-or-nothing semantics as
     sync_contacts_via_import()."""
-    digital_values, analog_values = load_channels_from_csv(codeplug_dir)
+    digital_values, analog_values = load_channels_from_csv(codeplug_dir, model_name)
     if progress:
         progress("Channel: exportiere aktuellen Bestand (nur als Formatvorlage) ...")
 
@@ -3340,7 +3560,7 @@ def clear_and_fill_from_csv(
     than retry blindly (see the module docstring's own crash-avoidance notes on why this
     project treats this application as fragile).
 
-    Runs Contact, then Rx Group List, THEN Digital Channel, THEN Analog Channel, in that fixed
+    Runs Contact, then Rx Group List, Digital/Analog Channel, and finally Zone, in that fixed
     order - deliberately NOT the order those categories appear in the tree: a Digital Channel's
     own "Rx Group List"/"Tx Contact Name" fields (set_digital_channel_fields()) are ComboBoxes
     that only accept a value that's ALREADY a real, existing item (_set_combo_by_text()'s own
@@ -3348,11 +3568,8 @@ def clear_and_fill_from_csv(
     references to resolve at all, and Rx Group List's own members likewise need their Contacts
     to already exist (see set_rx_group_list_fields()'s own docstring).
 
-    Scan List sync (not implemented yet - see TODO.md) belongs between Digital Channel and
-    Analog Channel in this same sequence, per an explicit, already-agreed ordering decision:
-    Contact, Rx Group List, Digital Channel, Scan List, Analog Channel - the exact mechanism
-    isn't decided yet, but whatever it ends up being should be spliced in at that point, not
-    appended at the end.
+    Zone deliberately comes after the native Channel import because every Zone member is a
+    reference to an already-existing Channel Alias. Scan List sync remains unimplemented.
 
     Rx Group List sync is SKIPPED ENTIRELY (existing Rx Group Lists left completely untouched)
     if RXGroups.csv has no members at all (e.g. no pinned talkgroups configured for this
@@ -3400,7 +3617,7 @@ def clear_and_fill_from_csv(
     if progress:
         progress("Rx Group List fertig - starte Digital Channel ...")
 
-    digital_values, analog_values = load_channels_from_csv(codeplug_dir)
+    digital_values, analog_values = load_channels_from_csv(codeplug_dir, model_name)
     if progress:
         progress(
             f"{len(digital_values)} digitale und {len(analog_values)} analoge Kanäle aus "
@@ -3421,7 +3638,7 @@ def clear_and_fill_from_csv(
     channel_scratch = tempfile.mkdtemp(prefix="cpgen_hytera_channel_")
     try:
         digital_count, analog_count = sync_channels_via_import(
-            main_hwnd, codeplug_dir, Path(channel_scratch), progress
+            main_hwnd, model_name, codeplug_dir, Path(channel_scratch), progress
         )
     finally:
         shutil.rmtree(channel_scratch, ignore_errors=True)
@@ -3440,8 +3657,15 @@ def clear_and_fill_from_csv(
             f" ACHTUNG: {len(digital_failed)} digitale Kanäle konnten ihre Servicefelder nicht "
             f"sicher gesetzt bekommen und sollten manuell geprüft werden: {', '.join(digital_failed)}."
         )
+    available_channel_names = {value.name for value in digital_values} | {value.name for value in analog_values}
+    zone_values = load_zones_from_csv(codeplug_dir, available_channel_names)
+    if progress:
+        progress(f"Channel fertig - programmiere {len(zone_values)} Zonen ...")
+    zones_written, zones_deleted = sync_zones(main_hwnd, line, zone_values, progress)
+    zone_summary = f"Zone: {zones_written} Zonen programmiert, {zones_deleted} alte Zonen gelöscht."
     return (
         contact_summary
         + " " + _format_sync_summary("Rx Group List", rx_group_result)
         + " " + channel_summary
+        + " " + zone_summary
     )

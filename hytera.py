@@ -115,6 +115,10 @@ class HyteraModel:
     channel_name_allowed_chars: str = DEFAULT_NAME_CHARS
     modes: tuple[str, ...] = ("FM", "DMR")
     bands: tuple[str, ...] = ("70cm",)
+    # The real PD755 UHF export identifies its hardware range as 400--470 MHz. This is
+    # stricter than ``bands`` on purpose: source records can carry a wrong band label, and
+    # listen-only Marine/Freenet plans deliberately have no amateur band label at all.
+    frequency_ranges_mhz: tuple[tuple[float, float], ...] = ((400.0, 470.0),)
 
 
 # One VHF (2m, bands=("2m",)) and one UHF (70cm, bands=("70cm",) - the default) variant per
@@ -124,7 +128,9 @@ HYTERA_MODELS = {
     model.name: model
     for line in ("PD755", "PD785", "PD985")
     for model in [
-        HyteraModel(f"{line} VHF", bands=("2m",)),
+        # No VHF range is asserted here: unlike the UHF value above, this project has no
+        # verified CPS export/specification from which to source one.
+        HyteraModel(f"{line} VHF", bands=("2m",), frequency_ranges_mhz=()),
         HyteraModel(f"{line} UHF"),
     ]
 }

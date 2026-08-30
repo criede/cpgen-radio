@@ -2956,3 +2956,18 @@ because Digital row 23 and Analog row 89 contained frequencies outside the PD755
 without reading its Static text, then incorrectly reported “XLS-Import fertig” and attempted
 service-field correction against the unchanged old tree. It now raises the complete CPS
 message whenever it contains `Fail`/`not valid`, stopping at the real cause.
+
+130. **Hytera CPS Zone sync is a full, channel-dependent reconcile performed after Channel
+import and service-field correction.** The real PD755 editor stores mixed Digital/Analog
+members in one ordered Zone record and exposes two report-style ListViews rather than the
+Rx Group List editor's ListBoxes. CPS refuses both deleting its final Zone and removing a
+Zone's final member, so `sync_zones()` keeps one physical record, adds missing target members
+before removing stale ones, then uses Up to restore exact `ZoneList.csv` order. ZoneList's
+digital references are CPSProgrammer display names with a trailing receive-group hint; they
+are translated back to an unambiguous real Channel Alias before clicking. Confirmed live:
+56 digital and 103 analog PD755 UHF channels imported successfully, followed by all eight
+generated Zones with verified membership. The same run established that source band metadata
+alone is insufficient: two 145 MHz DMR rows were incorrectly labelled as supported and a
+zero-frequency row also survived. `HyteraModel.frequency_ranges_mhz` therefore records only
+the verified PD755 UHF export's 400--470 MHz range and is checked numerically during generation
+and again by automation for stale output; no unsourced VHF range is fabricated.

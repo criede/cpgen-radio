@@ -1236,6 +1236,8 @@ def _build_channels(
     for repeater in repeaters:
         if device_bands and repeater.band not in device_bands:
             continue
+        if not _frequencies_supported(model, repeater.rx_frequency, repeater.tx_frequency):
+            continue
         for mode in sorted(repeater.modes):
             if mode not in allowed_modes:
                 continue
@@ -1254,6 +1256,20 @@ def _build_channels(
                 name = name_builder(repeater, mode, None, model)
                 channels.append(GeneratedChannel(name=name, repeater=repeater, mode=mode, wide_band=repeater.wide_band))
     return channels
+
+
+def _frequencies_supported(model, rx_frequency: float, tx_frequency: float) -> bool:
+    """Whether both frequencies fit an explicitly known hardware receive/transmit range.
+
+    Most models do not declare one, so their established band-only behavior is unchanged.
+    Hytera UHF models do because a real CPS export provides the exact 400--470 MHz range;
+    checking the numbers as well as a source's band label prevents one bad/mislabeled row
+    from making Hytera CPS reject the entire native channel import.
+    """
+    ranges = getattr(model, "frequency_ranges_mhz", ())
+    if not ranges:
+        return True
+    return all(any(low <= frequency <= high for low, high in ranges) for frequency in (rx_frequency, tx_frequency))
 
 
 def _build_zones(
@@ -2900,8 +2916,9 @@ def _build_license_free_zones(
     `flags`), from the fixed channel plans in license_free.py - static, non-amateur simplex
     frequencies, not sourced from any repeater API or grouped by country. Deliberately
     bypasses model.bands (a device's receive coverage is normally far wider than its
-    transmit allocation, which is what model.bands represents - see _build_channels())
-    since every channel here is marked listen_only=True; the manufacturer module turns that
+    transmit allocation, which is what model.bands represents - see _build_channels()), but
+    honors an explicit model.frequency_ranges_mhz hardware range when one is known. Every
+    surviving channel here is marked listen_only=True; the manufacturer module turns that
     into a transmit-prohibited channel (AnyTone's "PTT Prohibit"/OpenGD77's "Rx Only").
 
     Each band's own zone is additionally marked scan_list=True when `flags` has that band's
@@ -2919,6 +2936,8 @@ def _build_license_free_zones(
             continue
         channels = []
         for label, frequency in plan:
+            if not _frequencies_supported(model, frequency, frequency):
+                continue
             repeater = Repeater(
                 callsign=f"{channel_prefix}{label}", rx_frequency=frequency, tx_frequency=frequency,
                 band="", modes={"FM"},
@@ -2927,6 +2946,8 @@ def _build_license_free_zones(
                 repeater.callsign, model.channel_name_allowed_chars, model.channel_name_max_length
             )
             channels.append(GeneratedChannel(name=name, repeater=repeater, mode="FM", listen_only=True))
+        if not channels:
+            continue
         zone_name = sanitize_channel_name(
             LICENSE_FREE_ZONE_NAME_MARKER + zone_label, model.channel_name_allowed_chars, model.channel_name_max_length
         )
@@ -2977,6 +2998,8 @@ def _build_call_aprs_channels(plan: list[tuple[str, str, float, bool]], model) -
     for label, band, frequency, wide_band in plan:
         if device_bands and band not in device_bands:
             continue
+        if not _frequencies_supported(model, frequency, frequency):
+            continue
         repeater = Repeater(
             callsign=label, rx_frequency=frequency, tx_frequency=frequency, band=band, modes={"FM"}
         )
@@ -3019,6 +3042,8 @@ def _build_ov_channels(ov_channels: list[ov_frequenzen.OvChannelSpec], model) ->
         if entry.latitude is None or entry.longitude is None:
             continue
         if device_bands and entry.band not in device_bands:
+            continue
+        if not _frequencies_supported(model, entry.frequency, entry.frequency):
             continue
         repeater = Repeater(
             callsign=entry.dok, rx_frequency=entry.frequency, tx_frequency=entry.frequency,

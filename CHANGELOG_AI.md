@@ -10,6 +10,15 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Hytera CPS automation now programs Zones after its channel import.** It fully replaces the
+existing Zone roster from `ZoneList.csv`, resolves CPSProgrammer's digital-channel display
+suffixes back to real Hytera Channel Aliases, writes ordered mixed Digital/Analog membership,
+and verifies every finished member list. The same work closes the remaining PD755 UHF import
+failure: models with the verified 400--470 MHz range now reject out-of-range numeric channel
+frequencies even when source metadata labels them as 70cm, and automation applies that guard
+again to older generated directories. A live run successfully imported 56 digital and 103
+analog UHF channels and programmed all eight generated zones.
+
 **Hytera CPS automation now waits substantially longer for a record editor to become ready
 after a native XLS import rebuilds the navigation tree.** It verifies that the requested
 editor and its record-navigation bar are both present, retrying for about 15 seconds instead

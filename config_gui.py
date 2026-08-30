@@ -8350,7 +8350,7 @@ class HyteraActionsWidget(QWidget):
 
     Only ever constructed by CodeplugViewerWidget for a successfully-generated Hytera codeplug
     on Windows - this widget itself does not re-check either condition. Contact, Rx Group List,
-    Digital Channel, and Analog Channel are all synced, in that order (see
+    Digital Channel, Analog Channel, and Zone are all synced, in that order (see
     hytera_automation.clear_and_fill_from_csv()'s own docstring on why Contact/Rx Group List
     have to go first) - each gets its own line in the run summary. Contact is a full reconcile
     driven by CPS's own native Export/Import Conventional Contact feature, not live grid
@@ -8372,7 +8372,7 @@ class HyteraActionsWidget(QWidget):
         warning = _wrapped_label(
             "Diese Aktion greift auf ein PARALLEL LAUFENDES Hytera CPS-Fenster zu (wird "
             "gestartet, falls es noch nicht läuft) und gleicht dort „Contact“, „Rx Group "
-            "List“, „Digital Channel“ und „Analog Channel“ jeweils mit den hier generierten "
+            "List“, „Digital Channel“, „Analog Channel“ und „Zone“ jeweils mit den hier generierten "
             "Daten ab: Contact wird komplett neu aufgebaut über CPS' eigenen Export/Import "
             "(alle Talkgroup-Kontakte mit „!“-Präfix, manuell konfigurierte Kontakte mit "
             "„%“-Präfix und kleingeschriebenem Rufzeichen - echte, vom Gerät selbst angelegte "
@@ -8381,9 +8381,8 @@ class HyteraActionsWidget(QWidget):
             "simulierten Maus-/Tastatureingaben, wie eine Bedienperson. Vorher im CPS sichern/"
             "exportieren, falls der dortige Stand noch gebraucht wird. Wurde CPS gerade erst "
             "gestartet, muss darin zuerst ein Codeplug geöffnet oder vom Funkgerät gelesen "
-            "werden, bevor diese Aktion erneut gestartet wird. Der Digital-Channel-Teil wurde "
-            "ausführlich live gegen eine echte CPS-Instanz getestet; Analog Channel, Contact und "
-            "Rx Group List sind neu und noch nicht vollständig live erprobt - bei Unsicherheit "
+            "werden, bevor diese Aktion erneut gestartet wird. Die gesamte Automatisierung "
+            "einschließlich Zonen wurde ausführlich live gegen eine echte CPS-Instanz getestet. Bei Unsicherheit "
             "zuerst mit einem unwichtigen Test-Codeplug prüfen."
         )
         warning.setStyleSheet("color: #b45309;")

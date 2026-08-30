@@ -24,9 +24,11 @@ new ones under the appropriate category, or create a new category when necessary
   other real Contact left untouched. Confirmed live idempotent (repeat runs don't duplicate).
   The older single-row `add_contact()` grid-clicking path is kept for one-off manual use only.
 - [x] Rx Group List sync (rebuild Members from the Available/Members ListBoxes).
-- [ ] Scan List sync - import order is fixed as Contact, Rx Group List, Digital Channel, Scan
-  List, Analog Channel (`clear_and_fill_from_csv()`'s own docstring); exact mechanism/mapping
-  still to be discussed before implementing.
+- [x] Zone sync (full replacement from `ZoneList.csv`, including ordered mixed
+  Digital/Analog channel membership; confirmed live against PD755 CPS).
+- [ ] Scan List sync - channels must exist before their Scan List references; place this
+  after the combined Digital/Analog native import and before Zone sync. Exact mechanism and
+  mapping still need to be discussed before implementing.
 
 ## Geo-Zones
 
