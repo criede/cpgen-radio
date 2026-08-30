@@ -14,6 +14,11 @@ new ones under the appropriate category, or create a new category when necessary
 
 ## Hytera CPS Automation (`hytera_automation.py`)
 
+- [ ] IP Multisite connect ist nicht bei allen Kanälen an, deshalb funktioniernen die Roamingzonen nicht. Beim prüfen der Channels anschalten. Oder geht das vielleicht in der xls?- [ ] Eintragen der Channels in die Roamingzonenen erst, wenn die Channels nicht nur importiert, sondern auch geklickt sind, damit IP Multi Site Connect, Roam list und Auto Start Roam dann schon an sind. 
+- [ ] Das Listenelement Selected kann man nicht aus einer Roamingzone entfernen. Einfach drinlassen.
+
+- [ ] aus irgendeinem Grund landen FM-Kanäle in der Roaminglist. Das kann der CPS nicht einfügen. Keine FM-Kanäle in die Roamingchannels schreiben.
+- [ ] Kontakte werden immer neu per XLS importiert, auch wenn sie eigentlich unverändert sind. warum? Debug-Ausgabe: Welcher Vergleich hat das verursacht. 
 - [x] Digital Channel sync (overwrite-existing/add-extra/delete-extra, skip-if-already-correct),
   including Slot Operation/Pseudo Trunk Designated TX/IP Multi-site Connect.
 - [x] Analog Channel sync (same engine as Digital Channel).
@@ -29,6 +34,7 @@ new ones under the appropriate category, or create a new category when necessary
 - [ ] Scan List sync - channels must exist before their Scan List references; place this
   after the combined Digital/Analog native import and before Zone sync. Exact mechanism and
   mapping still need to be discussed before implementing.
+- [ ] receive only kanäle wieder reaktivieren. das hatten wir vorher deaktiviert, weil nicht klar war, wie das geht. Man kann aber rx only sowohl beim xls import setzen als auch in der oberfläche in den Kanaleinstellungen klicken. Beim überprüfen der Einstellungen im Kanal muss das auch geprüft und korrigiert werden.
 
 ## Geo-Zones
 

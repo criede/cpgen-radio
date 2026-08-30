@@ -33,9 +33,9 @@ The API can be used without authentication.
 
 ## Channel generation
 Sources are correlated. Dupes are eliminated, conflicts are determined.
-* Conflict in Frequency: When a single source lists more than one frequency per callsign, for each frequency a channel is generated. Otherwise, if a majority of sources lists one frequency, one channel withthis frequency is generated. Otherwise, cpgen Radio decides by source trust fr which frequency an channel is generated. 
-* Conflict in Color Code: Wf a majority of sources lists one color code, one channel with this color code is generated. Otherwise, cpgen Radio decides by source trust for which colro code an channel is generated. 
-* Only channels for modes are generated that are supported bu the radio. No d-star channels on DMR radios for example
+- Conflict in Frequency: When a single source lists more than one frequency per callsign, for each frequency a channel is generated. Otherwise, if a majority of sources lists one frequency, one channel withthis frequency is generated. Otherwise, cpgen Radio decides by source trust fr which frequency an channel is generated. 
+- Conflict in Color Code: Wf a majority of sources lists one color code, one channel with this color code is generated. Otherwise, cpgen Radio decides by source trust for which colro code an channel is generated. 
+- Only channels for bands and modes are generated that are supported bu the radio. No d-star channels on DMR radios, no 23cm channels on 2m/70cm dualbanders, no 2m channels on UHF Hytera devices.
 
 ## Zone generation
 
