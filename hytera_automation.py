@@ -667,10 +667,28 @@ def _navigate_to_channel_resilient(
     raise last_error
 
 
-def _find_nav_bar(main_hwnd: int) -> int:
+def _find_nav_bar(main_hwnd: int, content_hwnd: int | None = None) -> int:
     """The OTHER "#32770" descendant (empty title, visible) holding Close/Print/Help/record-
     index/First/Previous/Next/Last/Add/Delete - identified by NOT having the content dialog's
-    own title. Searched at any depth, same as _find_content_dialog()."""
+    own title. Searched at any depth, same as _find_content_dialog().
+
+    CONFIRMED LIVE, a real bug: a STALE nav bar from a previously-visited, now-inactive category
+    (e.g. Rx Group List, parked per the module docstring's own "hidden/inactive sibling pages"
+    note) can sit alongside the CURRENT category's own nav bar, both empty-titled and both
+    win32gui.IsWindowVisible() == True - this function's old, only behavior ("the first one
+    EnumChildWindows happens to return") could silently return the WRONG one. Concretely: Roam
+    List Phase 1 (sync_roam_list_aliases(), running right after Rx Group List sync) clicked
+    Delete with no error shown, but the Roam List's own record count never changed - direct
+    live win32gui inspection showed it was actually clicking the stale Rx Group List nav bar's
+    own Delete button instead, several categories away.
+
+    `content_hwnd` (the caller's own just-found content dialog for the category actually being
+    worked on) disambiguates via GetParent(): confirmed live that a genuine content-dialog/
+    nav-bar pair always share the exact same real parent hwnd, while an unrelated stale pair
+    from a different category does not. Falls back to the old "first visible, empty-titled
+    dialog" behavior when `content_hwnd` isn't given (callers that only need to confirm SOME
+    nav bar exists at all, not click/read anything specific on it - e.g.
+    _navigate_to_channel_resilient()'s own post-navigation check)."""
     candidates = [
         hwnd
         for hwnd in _find_descendants_by_class(main_hwnd, "#32770")
@@ -678,7 +696,17 @@ def _find_nav_bar(main_hwnd: int) -> int:
     ]
     if not candidates:
         raise HyteraAutomationError("Record navigation bar not found - is a channel editor open?")
-    return candidates[0]
+    if content_hwnd is None:
+        return candidates[0]
+    parent = win32gui.GetParent(content_hwnd)
+    matching = [hwnd for hwnd in candidates if win32gui.GetParent(hwnd) == parent]
+    if not matching:
+        raise HyteraAutomationError(
+            "Record navigation bar not found for the currently open record editor (only "
+            "stale sibling nav bars from other categories are visible) - is a channel editor "
+            "open?"
+        )
+    return matching[0]
 
 
 def _rect(hwnd: int) -> tuple[int, int, int, int]:
@@ -1164,9 +1192,9 @@ def delete_last_channels(
         if not names:
             return deleted
         _navigate_to_channel_resilient(main_hwnd, model_name, category, len(names) - 1, parent)
-        if record_total(main_hwnd) <= 1:
+        if record_total(main_hwnd, category) <= 1:
             return deleted
-        delete_current_channel(main_hwnd)
+        delete_current_channel(main_hwnd, category)
         deleted += 1
         time.sleep(0.2)
     return deleted
@@ -1198,10 +1226,18 @@ def commit_current_channel(main_hwnd: int, model_name: str, category: str, paren
     children[0].click_input(double=True)
 
 
-def _nav_button(main_hwnd: int, index: int) -> int:
+def _nav_button(main_hwnd: int, index: int, category_title: str | None = None) -> int:
     """The nav bar's own Nth button HWND in left-to-right order - see the module docstring's
-    own verified index map: 0=First, 1=Previous, 2=Next, 3=Last, 4=Add ("+"), 5=Delete ("X")."""
-    nav_hwnd = _find_nav_bar(main_hwnd)
+    own verified index map: 0=First, 1=Previous, 2=Next, 3=Last, 4=Add ("+"), 5=Delete ("X").
+
+    `category_title` (the currently-open content dialog's own exact title, e.g. "Digital
+    Channel"/"Zone"/"Roam List") should be passed whenever the caller knows it - looked up via
+    _find_content_dialog() and threaded into _find_nav_bar() to disambiguate the correct nav
+    bar from a stale, still-visible sibling left over from a previously-visited category (see
+    _find_nav_bar()'s own docstring for the real bug this fixes). None falls back to the old,
+    ambiguous "first visible nav bar" behavior."""
+    content_hwnd = _find_content_dialog(main_hwnd, category_title, timeout=1.0) if category_title else None
+    nav_hwnd = _find_nav_bar(main_hwnd, content_hwnd)
     buttons = sorted(
         (h for h in _child_windows(nav_hwnd) if win32gui.GetClassName(h) == "Button" and win32gui.GetWindowText(h) == ""),
         key=lambda h: _rect(h)[0],
@@ -1211,7 +1247,7 @@ def _nav_button(main_hwnd: int, index: int) -> int:
     return buttons[index]
 
 
-def _click_nav_button(main_hwnd: int, index: int) -> None:
+def _click_nav_button(main_hwnd: int, index: int, category_title: str | None = None) -> None:
     """Clicks the nav bar's own Nth button via a plain BM_CLICK message - confirmed live to
     work reliably where pywinauto's own click_input() on these SAME buttons did NOT: an
     earlier version of this module used click_input() here for the "+" (Add) button, which
@@ -1225,16 +1261,19 @@ def _click_nav_button(main_hwnd: int, index: int) -> None:
     clicked correctly this way: it never committed a value written into the PREVIOUS record's
     own fields (see add_channel()'s own docstring for the real fix - the tree's own
     right-click "Add", confirmed live by the operator's own manual testing), so add_channel()
-    no longer calls this helper at all."""
-    win32gui.SendMessage(_nav_button(main_hwnd, index), BM_CLICK, 0, 0)
+    no longer calls this helper at all.
+
+    `category_title` - see _nav_button()'s own docstring; pass it whenever known to avoid a
+    stale sibling nav bar's button getting clicked instead of the intended one."""
+    win32gui.SendMessage(_nav_button(main_hwnd, index, category_title), BM_CLICK, 0, 0)
 
 
-def delete_current_channel(main_hwnd: int) -> None:
-    _click_nav_button(main_hwnd, 5)
+def delete_current_channel(main_hwnd: int, category_title: str | None = None) -> None:
+    _click_nav_button(main_hwnd, 5, category_title)
 
 
-def go_to_first_channel(main_hwnd: int) -> None:
-    _click_nav_button(main_hwnd, 0)
+def go_to_first_channel(main_hwnd: int, category_title: str | None = None) -> None:
+    _click_nav_button(main_hwnd, 0, category_title)
 
 
 def add_channel(main_hwnd: int, model_name: str, category: str, max_attempts: int = 3, parent: str = "Channel") -> None:
@@ -1323,10 +1362,14 @@ def add_channel(main_hwnd: int, model_name: str, category: str, max_attempts: in
     _navigate_to_channel_resilient(main_hwnd, model_name, category, new_index, parent)
 
 
-def record_count_text(main_hwnd: int) -> str:
+def record_count_text(main_hwnd: int, category_title: str | None = None) -> str:
     """The nav bar's own "N of M" Edit control text, e.g. "1 of 6" - used to detect "nothing
-    left to delete" (M reaches 0) during clear_all_channels()."""
-    nav_hwnd = _find_nav_bar(main_hwnd)
+    left to delete" (M reaches 0) during clear_all_channels().
+
+    `category_title` - see _nav_button()'s own docstring; pass it whenever known to avoid
+    reading a stale sibling nav bar's own count instead of the intended category's."""
+    content_hwnd = _find_content_dialog(main_hwnd, category_title, timeout=1.0) if category_title else None
+    nav_hwnd = _find_nav_bar(main_hwnd, content_hwnd)
     edits = [h for h in _child_windows(nav_hwnd) if win32gui.GetClassName(h) == "Edit"]
     if not edits:
         raise HyteraAutomationError("Record-count field not found on the nav bar.")
@@ -1337,11 +1380,12 @@ def record_count_text(main_hwnd: int) -> str:
     return bytes(buf).decode("utf-16-le", errors="ignore").rstrip("\x00")
 
 
-def record_total(main_hwnd: int) -> int:
+def record_total(main_hwnd: int, category_title: str | None = None) -> int:
     """The "M" in record_count_text()'s own "N of M" - the current category's total record
     count. Raises HyteraAutomationError if that text isn't in the expected shape (should
-    never happen against a real, open record editor)."""
-    text = record_count_text(main_hwnd)
+    never happen against a real, open record editor). `category_title` - see
+    record_count_text()'s own docstring."""
+    text = record_count_text(main_hwnd, category_title)
     try:
         return int(text.rsplit(" of ", 1)[-1].strip())
     except (ValueError, IndexError):
@@ -1371,9 +1415,9 @@ def clear_all_channels(
         name = open_first_channel(main_hwnd, model_name, category, parent)
         if name is None:
             return deleted
-        if record_total(main_hwnd) <= 1:
+        if record_total(main_hwnd, category) <= 1:
             return deleted
-        delete_current_channel(main_hwnd)
+        delete_current_channel(main_hwnd, category)
         deleted += 1
         time.sleep(0.2)
     raise HyteraAutomationError(
@@ -1988,7 +2032,7 @@ def sync_zones(main_hwnd: int, model_name: str, values: list[HyteraZoneValues], 
     # The tree children are therefore the authoritative count (confirmed live).
     while len(names) > 1:
         navigate_to_zone(main_hwnd, model_name, len(names) - 1)
-        delete_current_channel(main_hwnd)
+        delete_current_channel(main_hwnd, "Zone")
         time.sleep(0.12)
         after = zone_names(main_hwnd, model_name)
         if len(after) != len(names) - 1:
@@ -2228,7 +2272,7 @@ def sync_roam_list_aliases(
         names = roam_list_names(main_hwnd, model_name)
     while len(names) > 1:
         navigate_to_roam_list(main_hwnd, model_name, len(names) - 1)
-        delete_current_channel(main_hwnd)
+        delete_current_channel(main_hwnd, "Roam List")
         time.sleep(0.12)
         after = roam_list_names(main_hwnd, model_name)
         if len(after) != len(names) - 1:
@@ -2274,7 +2318,7 @@ def sync_roam_lists(
         names = roam_list_names(main_hwnd, model_name)
     while len(names) > 1:
         navigate_to_roam_list(main_hwnd, model_name, len(names) - 1)
-        delete_current_channel(main_hwnd)
+        delete_current_channel(main_hwnd, "Roam List")
         time.sleep(0.12)
         after = roam_list_names(main_hwnd, model_name)
         if len(after) != len(names) - 1:
@@ -3953,7 +3997,7 @@ def _sync_channel_category(
         for orphan_index in reversed(orphan_indices):
             _navigate_to_channel_resilient(main_hwnd, model_line, category, orphan_index, parent)
             time.sleep(0.2)
-            delete_current_channel(main_hwnd)
+            delete_current_channel(main_hwnd, category)
             time.sleep(0.3)
         existing_names = channel_names(main_hwnd, model_line, category, parent)
 
@@ -4019,7 +4063,7 @@ def _sync_channel_category(
                     if blocker_index > index:
                         _navigate_to_channel_resilient(main_hwnd, model_line, category, blocker_index, parent)
                         time.sleep(0.2)
-                        delete_current_channel(main_hwnd)
+                        delete_current_channel(main_hwnd, category)
                         time.sleep(0.3)
             time.sleep(0.3)
             _navigate_to_channel_resilient(main_hwnd, model_line, category, next_index, parent)

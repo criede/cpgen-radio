@@ -3150,3 +3150,31 @@ Alias" field sits BELOW the Available/Members tables on the real form (Zone's ow
 sits above them) - noted in `_set_roam_list_alias()`'s own docstring, but doesn't need a code
 change, since `_find_value_control()`'s label-to-the-right proximity search only cares about a
 label's own Y band, not its position relative to unrelated ListView controls.
+
+140. **`_find_nav_bar()` could silently return a STALE nav bar left over from a previously-
+visited category instead of the current one's - `sync_roam_list_aliases()`'s Delete click
+(running right after Rx Group List sync) had no visible effect on the Roam List's own record
+count, because it was actually clicking the stale Rx Group List nav bar's own Delete button
+several categories away.** Root cause found by directly poking the live, already-open CPS
+window with plain win32gui scripts rather than guessing (the project owner invited this: "ja
+ist weg" confirmed a manual click on the real "red X" DID delete the record, proving the
+button itself was never the problem). `_find_nav_bar()`'s old, only behavior picked "the first
+visible, empty-titled #32770 dialog" - and TWO such dialogs existed simultaneously (Roam
+List's own real nav bar, plus Rx Group List's stale one, parked per the module docstring's own
+"hidden/inactive sibling pages" note, still `IsWindowVisible() == True`) - direct `GetParent()`
+inspection of both pairs confirmed a genuine content-dialog/nav-bar pair always share the exact
+same real parent hwnd, while the stale pair does not.
+
+`_find_nav_bar()` now takes an optional `content_hwnd` and, when given, only accepts a
+candidate sharing that parent - raising a clear error (rather than silently falling back) if
+none match. Threading that through required a `category_title: str | None = None` parameter on
+every function between a sync loop and `_find_nav_bar()` that didn't already have direct access
+to the content dialog: `_nav_button()`, `_click_nav_button()`, `delete_current_channel()`,
+`go_to_first_channel()`, `record_count_text()`, `record_total()` - each now looks up its own
+`_find_content_dialog(main_hwnd, category_title)` when given a title. Every call site across
+`delete_last_channels()`/`clear_all_channels()`/`sync_zones()`/`sync_roam_list_aliases()`/
+`sync_roam_lists()`/`_sync_channel_category()` now passes the category string it already had in
+scope (`category` where a parameter already existed, `"Zone"`/`"Roam List"` where hardcoded).
+`None` still falls back to the old ambiguous-but-harmless behavior for the few purely
+existence-checking callers (e.g. `_navigate_to_channel_resilient()`'s own post-navigation
+verification, which never reads a value off the nav bar it finds).
