@@ -13,7 +13,15 @@ before the tag is pushed, not after.
 **Hytera CPS automation now waits substantially longer for a record editor to become ready
 after a native XLS import rebuilds the navigation tree.** It verifies that the requested
 editor and its record-navigation bar are both present, retrying for about 15 seconds instead
-of failing after three short attempts with “Record navigation bar not found”.
+of failing after three short attempts with “Record navigation bar not found”. Rx Group List
+cleanup also no longer asks the nonexistent record-navigation bar for a count before opening
+the first editor; it uses the already-read navigation-tree entries instead. The same retry
+also covers a requested channel position not having appeared in the tree yet. Before the XLS
+field correction begins, the automation now reads the Channel import's final CPS message and
+raises its real error instead of treating every `CPS`-titled dialog as success (for example,
+out-of-range VHF frequencies rejected by a 400–470 MHz PD755 UHF). Tail deletion uses the
+same verified editor navigation, avoiding the equivalent silent double-click failure while
+trimming excess records.
 
 **OV zone and round-table channel names now use the original, written-out Ortsverband name
 instead of a vehicle-registration code or another compact city abbreviation.** The name is

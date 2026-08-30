@@ -2928,3 +2928,31 @@ error. `_navigate_to_channel_resilient()` now retries once per second for about 
 and verifies both the requested category's content dialog and the generic record-navigation
 bar. Checking the content dialog too prevents an unrelated editor left open from an earlier
 category from producing a false success merely because its navigation bar still exists.
+
+127. **An Rx Group List orphan cleanup counts the already-read tree entries; it never calls
+`record_total()` before opening an editor.** The first attempted fix in #126 addressed a real
+post-import timing weakness but not this deterministic failure: when generated group names
+changed (in the reproduced run, four old `Brandmeister ...` aliases became `BM ...`), the
+orphan branch ran and immediately asked `_find_nav_bar()` for the record total even though no
+record had been opened yet. No amount of waiting can make a navigation bar appear in that
+state. `_sync_channel_category()` already has the complete `existing_names` tree snapshot,
+so `len(existing_names)` supplies the same safety check without depending on editor state;
+the deletion loop then opens each actual record before using navigation-bar controls.
+
+128. **The post-import navigation retry includes `navigate_to_channel()` itself, not only
+the subsequent editor verification.** A full live 59-digital/160-analog import exposed CPS
+growing the Digital Channel tree incrementally after its “Import successfully” dialog: when
+service-field correction reached index 13, the tree temporarily contained only 13 entries,
+so `navigate_to_channel()` raised “Kein Kanal an Position 13 vorhanden” before the old `try`
+block began. Moving that call inside the existing retry catches this readiness state and
+waits for the requested position just like it already waits for the editor/navigation bar.
+
+129. **A Hytera Channel import is only successful if its final `CPS` dialog says so; the
+window title alone is not evidence.** The apparent “only overwrites existing slots” behavior
+was a misdiagnosis: direct inspection confirmed the workbook held all 59 digital/160 analog
+rows (`A1:N60`/`A1:AC161`), and the final dialog revealed that CPS rejected the entire import
+because Digital row 23 and Analog row 89 contained frequencies outside the PD755 UHF's own
+400–470 MHz range. `import_channel_list()` previously clicked OK on every `CPS`-titled dialog
+without reading its Static text, then incorrectly reported “XLS-Import fertig” and attempted
+service-field correction against the unchanged old tree. It now raises the complete CPS
+message whenever it contains `Fail`/`not valid`, stopping at the real cause.

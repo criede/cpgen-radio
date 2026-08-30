@@ -627,8 +627,8 @@ def _navigate_to_channel_resilient(
     previous category must not count as a successful navigation."""
     last_error: HyteraAutomationError | None = None
     for _attempt in range(1, attempts + 1):
-        name = navigate_to_channel(main_hwnd, model_name, category, index, parent)
         try:
+            name = navigate_to_channel(main_hwnd, model_name, category, index, parent)
             _find_content_dialog(main_hwnd, category, timeout=0.2)
             _find_nav_bar(main_hwnd)
             return name
@@ -1130,9 +1130,10 @@ def delete_last_channels(
     were actually deleted."""
     deleted = 0
     for _ in range(count):
-        name = navigate_to_last_channel(main_hwnd, model_name, category, parent)
-        if name is None:
+        names = channel_names(main_hwnd, model_name, category, parent)
+        if not names:
             return deleted
+        _navigate_to_channel_resilient(main_hwnd, model_name, category, len(names) - 1, parent)
         if record_total(main_hwnd) <= 1:
             return deleted
         delete_current_channel(main_hwnd)
@@ -2433,8 +2434,9 @@ def sync_contacts_via_import(
 #
 # CONFIRMED LIVE, via a real export of this operator's own PD755 UHF codeplug: the "Import"
 # dialog's own "Erasure" checkbox (checked by default) makes this a TRUE full reconcile of
-# whichever "Channel Type" categories are checked ("Digital Channel"/"Analog Channel", both
-# also checked by default) - not a merge, matching Contact's own confirmed-live semantics.
+# whichever "Channel Type" categories are checked. A live run that appeared to retain its
+# old 13/18 counts had actually rejected the whole 59/160-row workbook over out-of-range VHF
+# frequencies; import_channel_list() now reads that final error instead of calling it success.
 #
 # CONFIRMED LIVE, via direct openpyxl inspection of a real export: the "Digital Channel" sheet's
 # own columns cover only No./Channel Alias/Rx Only/Power Level/Receive+Transmit Frequency/
@@ -2480,6 +2482,12 @@ _ANALOG_CHANNEL_XLS_HEADER = [
 # categories together): "Channel Type" group ("Digital Channel"/"Analog Channel") plus a single
 # "Import Type" checkbox ("Erasure" - see this section's own header comment on its semantics).
 _CHANNEL_IMPORT_TYPE_CHECKBOXES = ["Digital Channel", "Analog Channel", "Erasure"]
+
+
+def _check_channel_import_result(message: str) -> None:
+    """Rejects CPS's final Channel-import error text instead of trusting its generic title."""
+    if "fail" in message.casefold() or "not valid" in message.casefold():
+        raise HyteraAutomationError(f"Hytera CPS Channel-Import fehlgeschlagen: {message}")
 
 
 def export_channel_list(main_hwnd: int, dest_path: Path, timeout: float = 20.0) -> None:
@@ -2557,7 +2565,13 @@ def import_channel_list(main_hwnd: int, src_path: Path, timeout: float = 20.0) -
     _click_dialog_button(progress_dlg, "OK")
 
     success_dlg = _wait_for_window(lambda h, t: t == "CPS", timeout)
+    message = "\n".join(
+        win32gui.GetWindowText(hwnd)
+        for hwnd in _child_windows(success_dlg)
+        if win32gui.GetClassName(hwnd) == "Static" and win32gui.GetWindowText(hwnd)
+    )
     _click_dialog_button(success_dlg, "OK")
+    _check_channel_import_result(message)
 
 
 def write_channel_roster(
@@ -3127,7 +3141,10 @@ def _sync_channel_category(
     # unmanaged extra record is gone).
     target_names = {value.name for value in values}
     orphan_indices = [i for i, name in enumerate(existing_names) if name not in target_names]
-    if orphan_indices and record_total(main_hwnd) > len(orphan_indices):
+    # `existing_names` is already the authoritative tree snapshot here. Do not call
+    # record_total(): immediately after a native import no record editor is open yet, so
+    # there is deliberately no navigation bar from which record_total() could read a count.
+    if orphan_indices and len(existing_names) > len(orphan_indices):
         if progress:
             progress(
                 f"{category}: entferne {len(orphan_indices)} bestehende(n) Eintrag/Einträge ohne "
