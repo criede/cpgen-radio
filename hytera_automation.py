@@ -1277,7 +1277,11 @@ def add_channel(main_hwnd: int, model_name: str, category: str, max_attempts: in
             (i for i in range(len(before_names)) if after_names[i] != before_names[i]),
             len(after_names) - 1,
         )
-    navigate_to_channel(main_hwnd, model_name, category, new_index, parent)
+    # Same silent-double-click-opens-nothing risk as everywhere else in this module - see
+    # _navigate_to_channel_resilient()'s own docstring; this function's own contract
+    # ("guaranteeing the new record really is the one open") depends on this actually
+    # succeeding, not just being attempted once.
+    _navigate_to_channel_resilient(main_hwnd, model_name, category, new_index, parent)
 
 
 def record_count_text(main_hwnd: int) -> str:
@@ -2756,7 +2760,7 @@ def correct_digital_channel_service_fields(
             corrected += 1
             if progress:
                 progress(f"Digital Channel {index + 1}/{len(values)} Services bereits korrekt: {target.name}")
-            navigate_to_channel(main_hwnd, model_line, "Digital Channel", next_index)
+            _navigate_to_channel_resilient(main_hwnd, model_line, "Digital Channel", next_index)
             time.sleep(0.2)
             continue
 
@@ -2792,9 +2796,9 @@ def correct_digital_channel_service_fields(
             except HyteraAutomationError as exc:
                 write_error = exc
             time.sleep(0.3)
-            navigate_to_channel(main_hwnd, model_line, "Digital Channel", next_index)
+            _navigate_to_channel_resilient(main_hwnd, model_line, "Digital Channel", next_index)
             time.sleep(0.2)
-            navigate_to_channel(main_hwnd, model_line, "Digital Channel", index)
+            _navigate_to_channel_resilient(main_hwnd, model_line, "Digital Channel", index)
             time.sleep(0.2)
             recheck = read_digital_channel_fields(main_hwnd)
             committed_ok = write_error is None and (
@@ -2818,7 +2822,7 @@ def correct_digital_channel_service_fields(
             else:
                 status = " - FEHLGESCHLAGEN nach mehreren Versuchen"
             progress(f"Digital Channel {index + 1}/{len(values)} Services gesetzt: {target.name}{status}")
-        navigate_to_channel(main_hwnd, model_line, "Digital Channel", next_index)
+        _navigate_to_channel_resilient(main_hwnd, model_line, "Digital Channel", next_index)
         time.sleep(0.2)
     return corrected, failed
 
@@ -3151,7 +3155,7 @@ def _sync_channel_category(
             overwrite_success_count += 1
             if progress:
                 progress(f"{category} {index + 1}/{len(values)} bereits korrekt, übersprungen: {target.name}")
-            navigate_to_channel(main_hwnd, model_line, category, next_index, parent)
+            _navigate_to_channel_resilient(main_hwnd, model_line, category, next_index, parent)
             time.sleep(0.2)
             continue
 
@@ -3188,18 +3192,18 @@ def _sync_channel_category(
                     except ValueError:
                         blocker_index = -1
                     if blocker_index > index:
-                        navigate_to_channel(main_hwnd, model_line, category, blocker_index, parent)
+                        _navigate_to_channel_resilient(main_hwnd, model_line, category, blocker_index, parent)
                         time.sleep(0.2)
                         delete_current_channel(main_hwnd)
                         time.sleep(0.3)
             time.sleep(0.3)
-            navigate_to_channel(main_hwnd, model_line, category, next_index, parent)
+            _navigate_to_channel_resilient(main_hwnd, model_line, category, next_index, parent)
             time.sleep(0.2)
             names_now = channel_names(main_hwnd, model_line, category, parent)
             committed_ok = set_error is None and index < len(names_now) and names_now[index] == target.name
             if committed_ok or attempt == _MAX_COMMIT_ATTEMPTS:
                 break
-            navigate_to_channel(main_hwnd, model_line, category, index, parent)
+            _navigate_to_channel_resilient(main_hwnd, model_line, category, index, parent)
             time.sleep(0.2)
         if committed_ok:
             overwrite_success_count += 1
