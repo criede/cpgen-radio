@@ -2071,15 +2071,25 @@ def _roam_listviews(content_hwnd: int) -> tuple[int, int]:
     return views[0], views[1]
 
 
+def _set_roam_list_alias(main_hwnd: int, name: str) -> None:
+    """Sets ONLY the currently-open Roam List's own "Roam List Alias" field - the Phase 1 half
+    of set_roam_list_fields() (see sync_roam_list_aliases()'s own docstring for why Roam List
+    programming needs two separate passes), deliberately skipping the Available/Members
+    manipulation entirely."""
+    content = _find_content_dialog(main_hwnd, "Roam")
+    _set_edit_text(content, _find_value_control(content, "Roam List Alias"), name)
+    alias_error = _dismiss_error_dialog_if_any(main_hwnd)
+    if alias_error is not None:
+        raise HyteraAutomationError(f"Hytera CPS hat den Roam List Alias {name!r} abgelehnt: {alias_error}")
+
+
 def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
     """Rebuilds the currently open Roam List through its Alias and Available/Members controls -
     see this section's own header comment; mirrors set_zone_fields() exactly, just against the
-    "Roam" content dialog and its own "Roam List Alias" field (confirmed live)."""
+    "Roam" content dialog. This is Phase 2 (full rebuild including membership) - see
+    sync_roam_list_aliases()'s own docstring for Phase 1 (alias only, no membership)."""
+    _set_roam_list_alias(main_hwnd, values.name)
     content = _find_content_dialog(main_hwnd, "Roam")
-    _set_edit_text(content, _find_value_control(content, "Roam List Alias"), values.name)
-    alias_error = _dismiss_error_dialog_if_any(main_hwnd)
-    if alias_error is not None:
-        raise HyteraAutomationError(f"Hytera CPS hat den Roam List Alias {values.name!r} abgelehnt: {alias_error}")
     available, members = _roam_listviews(content)
     buttons = {
         text: _find_button_by_text(content, text)
@@ -2139,21 +2149,73 @@ def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
         raise HyteraAutomationError(f"Roam-Liste {values.name!r} hat nach dem Schreiben nicht die erwarteten Mitglieder.")
 
 
+def sync_roam_list_aliases(
+    main_hwnd: int, model_name: str, values: list[HyteraZoneValues], progress: Callable[[str], None] | None = None
+) -> tuple[int, int]:
+    """Phase 1 of Roam List programming: creates/renames every target Roam List's own Alias
+    (via _set_roam_list_alias()) WITHOUT touching membership at all - run BEFORE the Channel
+    XLS import, in clear_and_fill_from_csv(). Explicitly requested, after a real live run hit
+    exactly this mutual dependency: "es gibt noch eine Race-Condition: in Roam kann man Kanäle
+    erst hinzufügen, wenn sie angelegt sind, in Channels kann man die Roaming-List erst
+    eintragen, wenn sie existiert. Daher Roam in zwei Phasen. Phase 1 vor den Channels: Alle
+    Listen[aliase] anlegen. Dann Channels wie gehabt. Dann nochmal Roam und die Channels in die
+    Listen [tun]."
+
+    Neither ordering alone can satisfy both sides of that dependency in one pass: a Roam
+    List's own Alias must already exist as a real, selectable combo item before
+    correct_digital_channel_service_fields()'s own "Scan List/Roam List" write can reference
+    it, but a Roam List's own MEMBERS are references to already-existing Channel Aliases,
+    which don't exist yet this early in the run (Channel import hasn't happened yet). This
+    function therefore only ever sets each target Roam List's own Alias, deliberately leaving
+    membership at whatever a freshly-Added record already has (empty) - sync_roam_lists()
+    (Phase 2, called again after Channel import) rebuilds real membership once channels
+    actually exist.
+
+    Same add/delete-down-to-target-count mechanics as sync_roam_lists() (see its own
+    docstring), just calling _set_roam_list_alias() instead of the full set_roam_list_fields()
+    per position."""
+    names = roam_list_names(main_hwnd, model_name)
+    original_count = len(names)
+    if not names:
+        _add_roam_list(main_hwnd, model_name)
+        names = roam_list_names(main_hwnd, model_name)
+    while len(names) > 1:
+        navigate_to_roam_list(main_hwnd, model_name, len(names) - 1)
+        delete_current_channel(main_hwnd)
+        time.sleep(0.12)
+        after = roam_list_names(main_hwnd, model_name)
+        if len(after) != len(names) - 1:
+            raise HyteraAutomationError("Eine alte Roam-Liste konnte nicht gelöscht werden.")
+        names = after
+
+    if not values:
+        return 0, max(0, original_count - len(names))
+    navigate_to_roam_list(main_hwnd, model_name, 0)
+    _set_roam_list_alias(main_hwnd, values[0].name)
+    if progress:
+        progress(f"Roam List Alias 1/{len(values)} angelegt: {values[0].name}")
+    for index, value in enumerate(values[1:], start=2):
+        _add_roam_list(main_hwnd, model_name)
+        _set_roam_list_alias(main_hwnd, value.name)
+        if progress:
+            progress(f"Roam List Alias {index}/{len(values)} angelegt: {value.name}")
+    navigate_to_roam_list(main_hwnd, model_name, 0)
+    return len(values), max(0, original_count - 1)
+
+
 def sync_roam_lists(
     main_hwnd: int, model_name: str, values: list[HyteraZoneValues], progress: Callable[[str], None] | None = None
 ) -> tuple[int, int]:
-    """Fully replaces the CPS Roam List roster - mirrors sync_zones() exactly (same
-    add/delete-down-to-one/rebuild mechanism, including CPS's own refusal to delete its last
-    remaining record), just against the "Roam" tree category instead of "Zone". Called BEFORE
-    correct_digital_channel_service_fields() in clear_and_fill_from_csv() - explicitly
-    requested ("bevor die Kanäle bearbeitet werden, damit die Roamingzonen schon da sind, wenn
-    sie im Kanal gesetzt werden sollen"), since a Digital Channel's own "Scan List/Roam List"
-    combo (set_digital_channel_fields()/correct_digital_channel_service_fields()) only accepts
-    a value that ALREADY exists as a real Roam List (_set_combo_by_text()'s own "needs to
-    already exist" check), the same reasoning Contact/Rx Group List already had to run before
-    Digital Channel for their own referenced fields. Still has to run AFTER the Channel XLS
-    import, though (never before it), since a Roam List's own members are themselves
-    references to already-existing Channel Aliases, exactly like a Zone's.
+    """Phase 2 of Roam List programming: fully replaces the CPS Roam List roster, including
+    real membership - mirrors sync_zones() exactly (same add/delete-down-to-one/rebuild
+    mechanism, including CPS's own refusal to delete its last remaining record), just against
+    the "Roam" tree category instead of "Zone". Called AFTER the Channel XLS import (a Roam
+    List's own members are references to already-existing Channel Aliases, exactly like a
+    Zone's) but BEFORE correct_digital_channel_service_fields() in clear_and_fill_from_csv() -
+    see sync_roam_list_aliases()'s own docstring (Phase 1, run before Channel import) for the
+    full two-phase reasoning; a caller MUST run Phase 1 first in the same overall sync, since
+    this function alone can't satisfy the "Alias must already exist before Channel service
+    fields reference it" half of that dependency on its own.
 
     `values` empty (no roaming-flagged zones in this codeplug at all) deletes every existing
     Roam List down to CPS's own one mandatory placeholder record, same as sync_zones() does for
@@ -4040,13 +4102,17 @@ def clear_and_fill_from_csv(
     those references to resolve at all, and Rx Group List's own members likewise need their
     Contacts to already exist (see set_rx_group_list_fields()'s own docstring).
 
-    Roam List sync (sync_roam_lists()) runs right after the Channel import but BEFORE
-    correct_digital_channel_service_fields() - explicitly requested: "roam muss gemacht werden,
-    bevor die channels bearbeitet werden. die zonen danach." A Roam List's own members are
-    themselves references to already-existing Channel Aliases (exactly like a Zone's - see
-    sync_roam_lists()'s own docstring), so it can only run after Channel import, never before
-    it; it must still run before the Digital Channel service-field correction pass so that pass's
-    own Roam List combo write has something real to select.
+    Roam List programming is split into TWO passes around the Channel import, not one -
+    explicitly requested after a real live run hit a genuine mutual dependency: "in Roam kann
+    man Kanäle erst hinzufügen, wenn sie angelegt sind, in Channels kann man die Roaming-List
+    erst eintragen, wenn sie existiert." Phase 1 (sync_roam_list_aliases()) runs right after
+    load_channels_from_csv() but BEFORE the Channel import, creating every target Roam List's
+    own Alias with no membership yet (channels don't exist yet at this point). Phase 2
+    (sync_roam_lists()) runs right after the Channel import but BEFORE
+    correct_digital_channel_service_fields(), rebuilding real membership now that channels
+    exist - a Digital Channel's own "Scan List/Roam List" combo write only accepts a value
+    that's ALREADY a real Roam List, which Phase 1 already guaranteed regardless of what Phase 2
+    still has left to do. See sync_roam_list_aliases()'s own docstring for the full reasoning.
 
     Zone deliberately comes after Roam List/the Digital Channel service-field correction pass
     because every Zone member is likewise a reference to an already-existing Channel Alias, and
@@ -4100,11 +4166,20 @@ def clear_and_fill_from_csv(
         progress("Rx Group List fertig - starte Digital Channel ...")
 
     digital_values, analog_values = load_channels_from_csv(codeplug_dir, model_name)
+    available_channel_names = {value.name for value in digital_values} | {value.name for value in analog_values}
+    roam_values = load_roam_lists_from_csv(codeplug_dir, available_channel_names)
     if progress:
         progress(
             f"{len(digital_values)} digitale und {len(analog_values)} analoge Kanäle aus "
-            "Channels.csv geladen - starte Channel-Import ..."
+            "Channels.csv geladen - starte Roam List Phase 1 (nur Aliase) ..."
         )
+    # Roam List Phase 1: create/rename every target Roam List's own Alias BEFORE the Channel
+    # import - see sync_roam_list_aliases()'s own docstring for why Roam List programming needs
+    # two separate passes (a real live run hit the mutual Alias-before-Channel-fields /
+    # Members-need-existing-Channels dependency between this and Phase 2 below).
+    sync_roam_list_aliases(main_hwnd, line, roam_values, progress)
+    if progress:
+        progress("Roam List Phase 1 fertig - starte Channel-Import ...")
     # Digital/Analog Channel sync via the native Export/Import Conventional Channel XLS
     # round-trip (sync_channels_via_import()) instead of _sync_channel_category()'s own
     # live-clicking overwrite loop - see sync_channels_via_import()'s own docstring for why:
@@ -4124,18 +4199,16 @@ def clear_and_fill_from_csv(
         )
     finally:
         shutil.rmtree(channel_scratch, ignore_errors=True)
-    available_channel_names = {value.name for value in digital_values} | {value.name for value in analog_values}
 
-    # Roam List sync MUST run here - after the Channel import (a Roam List's own members are
-    # references to already-existing Channel Aliases, exactly like a Zone's) but BEFORE
-    # correct_digital_channel_service_fields() (a Digital Channel's own "Scan List/Roam List"
-    # combo only accepts a value that's ALREADY a real Roam List) - see sync_roam_lists()'s own
-    # docstring. Explicitly requested: "rum muss gemacht werden, bevor die channels bearbeitet
-    # werden" / "bevor die Kanäle bearbeitet werden, damit die Roamingzonen schon da sind, wenn
-    # sie im Kanal gesetzt werden sollen."
+    # Roam List Phase 2 MUST run here - after the Channel import (a Roam List's own members are
+    # references to already-existing Channel Aliases, exactly like a Zone's, and don't exist
+    # until now) but BEFORE correct_digital_channel_service_fields() (a Digital Channel's own
+    # "Scan List/Roam List" combo only accepts a value that's ALREADY a real Roam List, which
+    # Phase 1 above already guaranteed). See sync_roam_list_aliases()'s/sync_roam_lists()'s own
+    # docstrings for the full two-phase reasoning. Explicitly requested: "roam muss gemacht
+    # werden, bevor die channels bearbeitet werden. die zonen danach."
     if progress:
-        progress("Channel-Import fertig - starte Roam List ...")
-    roam_values = load_roam_lists_from_csv(codeplug_dir, available_channel_names)
+        progress("Channel-Import fertig - starte Roam List Phase 2 (Mitglieder) ...")
     roam_written, roam_deleted = sync_roam_lists(main_hwnd, line, roam_values, progress)
     roam_summary = f"Roam List: {roam_written} Roam-Listen programmiert, {roam_deleted} alte gelöscht."
 

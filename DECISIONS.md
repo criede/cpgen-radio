@@ -3089,3 +3089,25 @@ Confirmed live via a real screenshot ("Roam List Alias: ROAM-BT-DL") right after
 with the inferred "<tree category name> Alias" guess ("Roam Alias") - this one field broke that
 otherwise-consistent convention (Zone Alias/Rx Group List Alias/...). `set_roam_list_fields()`
 and its own error message now use "Roam List Alias" exactly.
+
+137. **Roam List programming is split into two passes around the Channel XLS import, not one
+- #135's single post-Channel-import pass had a genuine mutual dependency it couldn't satisfy
+alone.** Explicitly requested after a real live run hit it: "es gibt noch eine Race-Condition:
+in Roam kann man Kanäle erst hinzufügen, wenn sie angelegt sind, in Channels kann man die
+Roaming-List erst eintragen, wenn sie existiert. Daher Roam in zwei Phasen. Phase 1 vor den
+Channels: Alle Listen[aliase] anlegen. Dann Channels wie gehabt. Dann nochmal Roam und die
+Channels in die Listen [tun]." Neither ordering alone works: a Roam List's own Alias must
+already exist as a selectable combo item before `correct_digital_channel_service_fields()`'s
+"Scan List/Roam List" write can reference it, but a Roam List's own MEMBERS are references to
+already-existing Channel Aliases that don't exist until the Channel import has run.
+
+New `_set_roam_list_alias()` factors out just the Alias-writing half of `set_roam_list_fields()`
+(#135), used by both: new `sync_roam_list_aliases()` (Phase 1) runs right after
+`load_channels_from_csv()` but BEFORE the Channel XLS import, creating/renaming every target
+Roam List's own Alias with membership deliberately left untouched (empty) - channels don't
+exist yet at this point, so `set_roam_list_fields()`'s own Available/Members manipulation would
+just fail. `sync_roam_lists()` (Phase 2, unchanged from #135 otherwise) still runs after the
+Channel import as before, now purely to rebuild real membership since every target Alias
+already exists from Phase 1. `clear_and_fill_from_csv()`'s `available_channel_names`/
+`load_roam_lists_from_csv()` calls moved up to right after `load_channels_from_csv()` so both
+phases can share the same computed roam-list targets.
