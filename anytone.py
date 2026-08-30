@@ -191,17 +191,26 @@ class AnytoneModel:
         return f"{self.dmr_filename_prefix}DigitalContactList.CSV"
 
     @property
+    def is_d890uv(self) -> bool:
+        """Whether this model is the AT-D890UV specifically - the ONE model this whole
+        module has ever confirmed a real "Export All" from that differs from the rest of the
+        family in more ways than just its own contact_column_name (dmr_filename_prefix,
+        lst_slot_index, template_family, and build_aprs_row()'s own extra "default"-family-
+        only columns all key off THIS one flag, kept as a single source of truth rather than
+        letting each vary independently - no other combination is representable)."""
+        return bool(self.dmr_filename_prefix)
+
+    @property
     def lst_slot_index(self) -> dict[str, int]:
         """See this class's own docstring on `lst_slot_index` (the property's own name
         deliberately matches what it would have been as a plain field, were it not derived
-        from dmr_filename_prefix instead - keeping this whole family-vs-D890UV distinction
-        tied to that ONE field means no other combination of the two is representable)."""
-        return LST_SLOT_INDEX_D890UV if self.dmr_filename_prefix else LST_SLOT_INDEX_DEFAULT
+        from is_d890uv instead)."""
+        return LST_SLOT_INDEX_D890UV if self.is_d890uv else LST_SLOT_INDEX_DEFAULT
 
     @property
     def template_family(self) -> str:
         """See _static_template_files()'s own `family` parameter / _FAMILY_TEMPLATE_FILENAMES."""
-        return "d890uv" if self.dmr_filename_prefix else "default"
+        return "d890uv" if self.is_d890uv else "default"
 
 
 HANDHELD_MODELS = [
@@ -374,19 +383,12 @@ ROAMING_ZONE_CSV_HEADER = ["No.", "Name", "Roaming Channel Member"]
 
 APRS_TOCALL = "APAT81"  # AnyTone's registered APRS destination callsign, verified from a real export
 
-# KNOWN, NOT YET RESOLVED GAP - flagged rather than guessed at: a real AT-D878UV export's own
-# APRS.CSV header has ~250 columns, not this (AT-D890UV-derived) header's ~172 - including a
-# "Fixed Location Beacon" block repeated for MULTIPLE saved presets (LatiDegree1.."4", plus an
-# oddly-numbered LatiDegree_21.."_23" set) this module has no equivalent for at all. Since
-# APRS.CSV's real EXPORTED row is always narrower than its own full header (see below) and
-# this module has only ever confirmed the D890UV's own trimmed shape against a real row, NOT
-# the D878UV-family's wider one, this header/build_aprs_row() are only known-correct for the
-# D890UV - do not treat this as confirmed for the rest of the family until a real, POPULATED
-# (not just a bare header) D878UV/D578UV/D868UV APRS.CSV row is available to compare against.
-#
-# Full 176-column header as literally exported by AnyTone CPS. A real data row
-# never fills all of it - see the module docstring - so APRS_CSV_HEADER below
-# derives the trimmed, self-consistent header this module actually writes.
+# Full 176-column header as literally exported by AnyTone CPS - CONFIRMED against a real,
+# POPULATED AT-D890UV row (every column below either gets a real value or is deliberately
+# dropped - see _APRS_DEAD_COLUMNS/_build_aprs_header() right below - before this module
+# writes it). A real D890UV data row never fills all of it - see the module docstring - so
+# APRS_CSV_HEADER below derives the trimmed, self-consistent header this module actually
+# writes for that model specifically.
 _FULL_APRS_CSV_HEADER = [
     "Manual TX Interval[s]", "APRS Auto TX Interval[s]", "Support For Roaming", "Fixed Location Beacon",
     "LatiDegree", "LatiMinInt", "LatiMinMark", "North or South", "LongtiDegree", "LongtiMinInt", "LongtiMinMark",
@@ -432,6 +434,42 @@ def _build_aprs_header(filter_blocks: int) -> list[str]:
 
 
 APRS_CSV_HEADER = _build_aprs_header(filter_blocks=0)
+
+# CONFIRMED from a real, POPULATED AT-D878UV APRS.CSV row that every model but the AT-D890UV
+# writes a WIDER, UNTRIMMED shape instead - none of _APRS_DEAD_COLUMNS are actually dead there
+# (a real row had "1"/"0"/"0"/"0" in them, fixed/legacy values unrelated to this module's own
+# config, reused verbatim below) and all 32 Receive Filter/Call Sign/SSID blocks are present
+# (mostly defaults: "0"/""/"16", regardless of how few this module ever configures - currently
+# none), PLUS 56 further columns _FULL_APRS_CSV_HEADER doesn't have at all: an extra "Fixed
+# Location Beacon" preset bank, repeated for FOUR MORE saved presets beyond the one this
+# module already builds (LatiDegree1.."4", each with its own Lati/LongtiMinInt/Mark/
+# hemisphere octet - see _APRS_LOCATION_PRESET_FIELDS), plus three more, oddly numbered
+# "_21"/"_22"/"_23" instead of "5"/"6"/"7" (AnyTone's own real field-naming quirk, not a typo
+# introduced here) - all all-zero/default in that real row, matching how this module never
+# configures more than the ONE preset _FULL_APRS_CSV_HEADER already covers either.
+#
+# NOTE on the real export's own header text itself: AnyTone CPS's real "Export All" writes a
+# genuinely MALFORMED CSV header at the Transmission Frequency7/LatiDegree1 boundary specific-
+# ally (a missing comma merges the two field names, and the two real DATA values, into one
+# raw CSV cell containing a stray embedded quote) - confirmed directly against the real file's
+# own bytes, not a copy/paste artifact. That's CPS's own EXPORT bug to have, not this module's
+# to reproduce - _FULL_APRS_CSV_HEADER_DEFAULT_EXTRA below is the clean, well-formed field
+# list a normal CSV writer (this module's own _write_csv()) naturally produces instead, which
+# CPS's IMPORT side has no reason to be as fragile about as its own export apparently is.
+#
+# Not yet independently confirmed for the D868UV/D578UV specifically (only ever captured from
+# one AT-D878UV project) - applied uniformly to every non-D890UV model on the same "one shared
+# CPS/firmware platform" assumption every other family-wide constant in this module already
+# relies on.
+_APRS_LOCATION_PRESET_FIELDS = (
+    "LatiDegree{s}", "LatiMinInt{s}", "LatiMinMark{s}", "North or South{s}",
+    "LongtiDegree{s}", "LongtiMinInt{s}", "LongtiMinMark{s}", "East or West Hemisphere{s}",
+)
+_APRS_LOCATION_PRESET_SUFFIXES = ("1", "2", "3", "4", "_21", "_22", "_23")
+_FULL_APRS_CSV_HEADER_DEFAULT_EXTRA = [
+    field.format(s=suffix) for suffix in _APRS_LOCATION_PRESET_SUFFIXES for field in _APRS_LOCATION_PRESET_FIELDS
+]
+APRS_CSV_HEADER_DEFAULT = _FULL_APRS_CSV_HEADER + _FULL_APRS_CSV_HEADER_DEFAULT_EXTRA
 
 
 @dataclass
@@ -972,7 +1010,7 @@ class Anytone:
             "RoamingZone.CSV": _roaming_zones_to_csv(build_roaming_zone_rows(codeplug, roaming_channel_rows)).encode(
                 "utf-8"
             ),
-            "APRS.CSV": _aprs_to_csv(build_aprs_row(channels, self.config, codeplug)).encode("utf-8"),
+            "APRS.CSV": _aprs_to_csv(build_aprs_row(channels, self.config, codeplug, model), model).encode("utf-8"),
             model.receive_group_csv_name: _receive_groups_to_csv(build_receive_group_rows(codeplug)).encode("utf-8"),
         }
         if codeplug.gps_roaming_zones:
@@ -1281,8 +1319,13 @@ def _aprs_channels(config: AnytoneConfig, codeplug: Codeplug, radio_id_name: str
     return channels
 
 
-def build_aprs_row(channels: list[dict[str, str]], config: AnytoneConfig, codeplug: Codeplug) -> dict[str, str]:
-    """Build the single APRS.CSV row: one of up to 8 digital-APRS destination slots per network channel."""
+def build_aprs_row(
+    channels: list[dict[str, str]], config: AnytoneConfig, codeplug: Codeplug, model: AnytoneModel
+) -> dict[str, str]:
+    """Build the single APRS.CSV row: one of up to 8 digital-APRS destination slots per
+    network channel. `model` only matters for whether the extra "default"-family-only
+    columns at the bottom get added at all - see APRS_CSV_HEADER_DEFAULT's own comment;
+    every value here is otherwise identical across every model."""
     row: dict[str, str] = {
         "Manual TX Interval[s]": "60",
         "APRS Auto TX Interval[s]": "2",
@@ -1340,6 +1383,21 @@ def build_aprs_row(channels: list[dict[str, str]], config: AnytoneConfig, codepl
         row[f"slot{n}"] = channel["Slot"]
         row[f"Aprs Tg{n}"] = channel["Contact/Talk Group TG/DMR ID"]
         row[f"Call Type{n}"] = "0"  # Group Call, matching the channel's own Contact/Talk Group Call Type
+
+    if not model.is_d890uv:
+        # See APRS_CSV_HEADER_DEFAULT's own comment - fixed/legacy values and all-default
+        # filter/location-preset blocks, matching a real AT-D878UV row exactly.
+        row["APRS TG"] = "1"
+        row["Call Type"] = "0"
+        row["Repeater Activation Delay[ms]"] = "0"
+        row["APRS TX Tone"] = "0"
+        for n in range(1, 33):
+            row[f"Receive Filter{n}"] = "0"
+            row[f"Call Sign{n}"] = ""
+            row[f"SSID{n}"] = "16"
+        for suffix in _APRS_LOCATION_PRESET_SUFFIXES:
+            for field in _APRS_LOCATION_PRESET_FIELDS:
+                row[field.format(s=suffix)] = "0"
 
     return row
 
@@ -1427,8 +1485,9 @@ def _write_csv(fieldnames: list[str], rows: list[dict[str, str]]) -> str:
     return output.getvalue()
 
 
-def _aprs_to_csv(row: dict[str, str]) -> str:
-    return _write_csv(APRS_CSV_HEADER, [row])
+def _aprs_to_csv(row: dict[str, str], model: AnytoneModel) -> str:
+    header = APRS_CSV_HEADER if model.is_d890uv else APRS_CSV_HEADER_DEFAULT
+    return _write_csv(header, [row])
 
 
 def _gps_roaming_to_csv(rows: list[dict[str, str]]) -> str:
