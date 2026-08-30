@@ -2898,3 +2898,11 @@ Verified directly: `RX_GROUP_REGIONAL`/`RX_GROUP_PINNED`/`RX_GROUP_PINNED_TS2`/
 `rxgroup2` reference, correctly matching; the same cross-check against a full AnyTone build's
 own `ReceiveGroupCallList.CSV`/`Channel.CSV` confirms the "Receive Group List" column also
 reads `"Brandmeister Pi2"`, not the old, now-broken full-length name.
+
+123. **OV zone names use the original Ortsverband name, while OV round-table channel names
+keep their compact Kfz-based label.** The two previously shared `channel_label()`, so a zone
+for Schwabach could inherit a short vehicle-registration label intended to conserve scarce
+channel-name space. A separate `ov_frequenzen.zone_label()` now returns `OV-<DOK>
+<Ortsverband>` from the source data; the existing device sanitizer remains the only place
+that transliterates and, where unavoidable, truncates it to the model's real limit. Both
+real OV zones and empty map-only OV entries use the same new label.

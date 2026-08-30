@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**OV zone names now use the original, written-out Ortsverband name instead of a vehicle-
+registration code or another compact city abbreviation.** The name is transliterated and
+only shortened as required by the selected radio's actual zone-name length limit; compact
+OV round-table channel names remain unchanged.
+
 **A Hytera codeplug's "Actions" tab can now drive a real, separately-running Hytera CPS
 window directly** (`hytera_automation.py`, via Win32 GUI automation - reverse-engineered live
 against v2.06.01.001.EM5/PD755, no public automation surface exists for this app) - one button

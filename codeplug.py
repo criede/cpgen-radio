@@ -3359,7 +3359,7 @@ def _build_ov_voronoi_zones(
     cells_wrapped = {dok: [cell] for dok, cell in cell_by_dok.items() if cell}
     return _zones_from_groups(
         groups, cells_wrapped, site_by_dok, selected_doks,
-        lambda dok: OV_ZONE_NAME_MARKER + ov_frequenzen.channel_label(dok, ortsverband_by_dok[dok]),
+        lambda dok: OV_ZONE_NAME_MARKER + ov_frequenzen.zone_label(dok, ortsverband_by_dok[dok]),
         model,
         roaming_keys=roaming_doks,
     )
@@ -3397,7 +3397,7 @@ def _add_empty_ov_zone_map_entries(
         if dok not in selected_doks:
             continue
         name = sanitize_channel_name(
-            OV_ZONE_NAME_MARKER + ov_frequenzen.channel_label(dok, ortsverband),
+            OV_ZONE_NAME_MARKER + ov_frequenzen.zone_label(dok, ortsverband),
             model.channel_name_allowed_chars, model.channel_name_max_length,
         )
         if name in zone_points:

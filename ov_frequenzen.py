@@ -113,6 +113,15 @@ def channel_label(dok: str, ortsverband: str) -> str:
     return f"OV-{dok} {ascii_safe_name(label, label)}"
 
 
+def zone_label(dok: str, ortsverband: str) -> str:
+    """An OV zone's full source name, leaving device-specific truncation to its caller.
+
+    Unlike the compact round-table channel label above, a zone name should remain human-
+    readable and must therefore not replace its Ortsverband with a Kfz abbreviation.
+    """
+    return f"OV-{dok} {ascii_safe_name(ortsverband, ortsverband)}"
+
+
 @dataclass
 class OvSite:
     """One DARC Ortsverband's own identity/location - every active entry in DARC-DOK.yaml
