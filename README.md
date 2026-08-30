@@ -12,7 +12,7 @@ location.
 *APRS frequencies 2m and 70cm (Analog, not LORA)
 *Call frequencies 2m and 70cm 25kHz
 
-### Queries to publich databases via API
+### Queries to public databases via API
 To download data from repeaterbook and repeatermap, you need API tokens. All other APIs being used by cpgen work without API keys.
 
 #### Repeatermap
