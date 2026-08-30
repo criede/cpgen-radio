@@ -2912,3 +2912,10 @@ name.** The Kfz lookup and city-normalization table existed only to abbreviate t
 labels, so both were removed rather than retaining a second, hidden shortening policy.
 `channel_label()` now delegates to the same full `zone_label()` source label; the selected
 radio's existing sanitizer remains responsible for unavoidable length truncation.
+
+125. **OV zone and round-table channel names use `-` as their unique one-character prefix,
+then concatenate DOK and Ortsverband without a space (for example
+`-B13SCHWABACH-ROTH`).** This deliberately reuses the established OV zone marker instead of
+spending three characters on `OV-`, and spends no character on a separator whose boundary
+is already clear from the fixed DOK format. `ov_frequenzen.OV_NAME_MARKER` is the shared
+source for both paths so their prefixes cannot drift or accidentally double up.

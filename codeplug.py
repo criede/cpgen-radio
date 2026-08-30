@@ -139,7 +139,7 @@ SCAN_LIST_NAME_MARKER = "$"
 # CALL_APRS_ZONE_NAME_MARKER. Distinct from LICENSE_FREE_ZONE_NAME_MARKER on purpose: an OV
 # channel is a genuine amateur-radio frequency (like CALL/APRS), not a transmit-prohibited
 # non-amateur one, so it doesn't belong under the same marker as marine/pmr/freenet/lpd.
-OV_ZONE_NAME_MARKER = "-"
+OV_ZONE_NAME_MARKER = ov_frequenzen.OV_NAME_MARKER
 # Prefix marking a BrandMeister-cluster-sourced roaming zone (see
 # Codeplug.add_cluster_roaming_zones()) - "~", same unconfirmed-but-consistent reasoning as
 # every marker below GEO_ZONE_NAME_MARKER/HOTSPOT_ZONE_NAME_MARKER; added to
@@ -682,7 +682,7 @@ class Codeplug:
         `ov_channels` is a list of already-geocoded ov_frequenzen.OvChannelSpec (see
         cpgen.py's _load_ov_data(), which reads DARC-DOK.yaml - present whenever that file
         exists, not behind any config flag) - one German DARC "Ortsverband" round-table
-        channel per entry, named "<DOK> <Ortsverband>" and never part of
+        channel per entry, named "-<DOK><Ortsverband>" and never part of
         any country/prefix zone, same as marine/pmr/freenet/lpd above. Unlike those, each
         one has a real latitude/longitude (its Ortsverband's geocoded city), so it
         automatically joins any geo_zones entry its city falls within, exactly like a normal
@@ -3004,7 +3004,7 @@ def _build_ov_channels(ov_channels: list[ov_frequenzen.OvChannelSpec], model) ->
     """Build one GeneratedChannel per already-resolved OV entry (see cpgen.py's
     _load_ov_data(), which reads DARC-DOK.yaml and converts each entry's own Maidenhead
     locator to a latitude/longitude - no geocoding involved - before this ever runs) - an
-    FM simplex channel named "<DOK> <Ortsverband>" (see
+    FM simplex channel named "-<DOK><Ortsverband>" (see
     ov_frequenzen.channel_label()). Subject to the same model.bands hard filter a real
     repeater gets (unlike license-free channels, these are genuine amateur-radio
     frequencies, so a device with no 23cm hardware correctly never gets a 23cm OV channel) -

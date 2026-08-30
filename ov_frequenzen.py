@@ -48,17 +48,21 @@ DEFAULT_PATH = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "DARC-DOK
 # simply skipped, same "can't place it, don't guess" reasoning used elsewhere.
 _KNOWN_BANDS = {"2m", "70cm", "23cm"}
 
+OV_NAME_MARKER = "-"
+
+
 def channel_label(dok: str, ortsverband: str) -> str:
-    """An OV channel's full source name, leaving device truncation to its caller."""
-    return zone_label(dok, ortsverband)
+    """An OV channel's compactly marked source name, leaving truncation to its caller."""
+    return OV_NAME_MARKER + zone_label(dok, ortsverband)
 
 
 def zone_label(dok: str, ortsverband: str) -> str:
     """An OV zone's full source name, leaving device-specific truncation to its caller.
 
-    Zone and round-table channel names deliberately share this readable source label.
+    The OV marker is added by the caller so zone and channel paths can each add it exactly
+    once. DOK and source name deliberately have no separating space to preserve characters.
     """
-    return f"OV-{dok} {ascii_safe_name(ortsverband, ortsverband)}"
+    return f"{dok}{ascii_safe_name(ortsverband, ortsverband)}"
 
 
 @dataclass
