@@ -79,6 +79,8 @@ from PySide6.QtWidgets import (
     QTableWidget,
     QTableWidgetItem,
     QTabWidget,
+    QTreeWidget,
+    QTreeWidgetItem,
     QToolBar,
     QToolButton,
     QVBoxLayout,
@@ -3983,6 +3985,11 @@ class RoamingZonesEditor(QWidget):
         geo_zones_layout = QVBoxLayout(geo_zones_box)
         geo_zones_layout.addWidget(self.geo_zones_list)
 
+        self.device_limits_label = QLabel()
+        self.device_limits_label.setStyleSheet("color: gray;")
+        self.device_limits_label.setWordWrap(True)
+        self.device_limits_label.setVisible(False)
+
         self.cluster_status_label = QLabel("Lade BrandMeister-Cluster ...")
         self.cluster_status_label.setStyleSheet("color: gray;")
         cluster_reload_btn = QPushButton("↻ Neu laden")
@@ -3995,9 +4002,16 @@ class RoamingZonesEditor(QWidget):
         cluster_header.addStretch(1)
         cluster_header.addWidget(cluster_reload_btn)
 
-        self.cluster_list = QListWidget()
-        self.cluster_list.setSelectionMode(QAbstractItemView.NoSelection)
-        self.cluster_list.setMinimumHeight(260)
+        # QTreeWidget, not QListWidget with bold "header" rows (this section's own earlier
+        # shape) - explicitly requested: "die Länder einzeln aufklappbar machen, default
+        # geschlossen". A tree's own top-level items collapse/expand natively (no custom
+        # accordion code needed) - one per country, collapsed by default
+        # (_on_clusters_fetched() never calls setExpanded(True)), holding that country's own
+        # checkable cluster rows as children.
+        self.cluster_tree = QTreeWidget()
+        self.cluster_tree.setHeaderHidden(True)
+        self.cluster_tree.setSelectionMode(QAbstractItemView.NoSelection)
+        self.cluster_tree.setMinimumHeight(260)
 
         cluster_box = QGroupBox(
             "BrandMeister-Cluster nach Land (Katalog - Zuordnung zu konkreten Relais folgt "
@@ -4005,14 +4019,48 @@ class RoamingZonesEditor(QWidget):
         )
         cluster_layout = QVBoxLayout(cluster_box)
         cluster_layout.addLayout(cluster_header)
-        cluster_layout.addWidget(self.cluster_list)
+        cluster_layout.addWidget(self.cluster_tree)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.device_limits_label)
         layout.addWidget(geo_zones_box)
         layout.addWidget(cluster_box)
 
         self._fetch_clusters(force_refresh=False)
+
+    def set_device_limits(
+        self, model_name: str, max_roaming_channels: int | None, max_roaming_channels_per_zone: int | None,
+        max_roaming_zones: int | None,
+    ) -> None:
+        """Shows the CURRENTLY SELECTED device's own real roaming capacity as informational
+        text right above the Geo-Zonen checklist - explicitly requested: state the limits
+        at CONFIGURATION time (here), not just warn about them after a full generation run
+        (cpgen._check_device_limits() already does that, unaffected by this - this is purely
+        an additional, earlier heads-up). Called from CodeplugWidget only (the global "Zonen
+        (global)" tab has no single device to show limits for - see ZonesEditor's own
+        include_roaming_zones_editor docstring on why that instance never gets this call at
+        all, staying hidden). All three arguments None (e.g. a manufacturer the resolved
+        model has none of these fields for at all) hides the label outright rather than
+        showing an empty "Gerätelimits ():" line.
+
+        `max_roaming_channels` (AnyTone only - the device-wide RoamingChannel.CSV total,
+        after deduplication by frequency+color code) is the one true "hard ceiling" of the
+        three that a caller can't reason about from THIS section alone (it depends on every
+        selected geo-zone AND cluster's own combined, deduplicated repeater count - not
+        computable live here without a full generation pass), so it's stated but not
+        counted against; `max_roaming_channels_per_zone`/`max_roaming_zones` are shown for
+        the same "know the ceiling upfront" reason."""
+        parts = []
+        if max_roaming_zones is not None:
+            parts.append(f"max. {max_roaming_zones} Roamingzonen")
+        if max_roaming_channels_per_zone is not None:
+            parts.append(f"max. {max_roaming_channels_per_zone} Relais je Roamingzone")
+        if max_roaming_channels is not None:
+            parts.append(f"max. {max_roaming_channels} Roamingkanäle insgesamt (nach Dedup)")
+        if parts:
+            self.device_limits_label.setText(f"Gerätelimits ({model_name}): " + ", ".join(parts) + ".")
+        self.device_limits_label.setVisible(bool(parts))
 
     def set_geo_zone_names(self, names: list[str]) -> None:
         previously_checked = {
@@ -4061,35 +4109,43 @@ class RoamingZonesEditor(QWidget):
         self._fetch_worker = worker
         worker.start()
 
+    def _cluster_items(self):
+        """Every checkable cluster QTreeWidgetItem (column 0), across every country's own
+        top-level item - the tree's own two-level shape means a flat "all leaf items" walk
+        needs both loops, unlike the old flat QListWidget this replaced."""
+        for i in range(self.cluster_tree.topLevelItemCount()):
+            country_item = self.cluster_tree.topLevelItem(i)
+            for j in range(country_item.childCount()):
+                yield country_item.child(j)
+
     def _on_clusters_fetched(self, clusters: list) -> None:
         self.cluster_status_label.setText(f"{len(clusters)} BrandMeister-Cluster geladen.")
         previously_checked = {
-            self.cluster_list.item(i).data(Qt.UserRole)
-            for i in range(self.cluster_list.count())
-            if (self.cluster_list.item(i).flags() & Qt.ItemIsUserCheckable)
-            and self.cluster_list.item(i).checkState() == Qt.Checked
+            item.data(0, Qt.UserRole) for item in self._cluster_items() if item.checkState(0) == Qt.Checked
         }
         wanted = (
             set(self._pending_cluster_selection) if self._pending_cluster_selection is not None
             else previously_checked
         )
-        self.cluster_list.clear()
+        self.cluster_tree.clear()
         by_country: dict[str, list] = {}
         for cluster in clusters:
             by_country.setdefault(cluster.country, []).append(cluster)
         for country in sorted(by_country, key=lambda c: _COUNTRY_NAME_BY_ISO.get(c, c or "￿")):
-            header = QListWidgetItem(_COUNTRY_NAME_BY_ISO.get(country, country or "(unbekannt)"))
-            header.setFlags(Qt.NoItemFlags)
-            bold_font = header.font()
-            bold_font.setBold(True)
-            header.setFont(bold_font)
-            self.cluster_list.addItem(header)
-            for cluster in sorted(by_country[country], key=lambda c: c.name.lower()):
-                item = QListWidgetItem("    " + cluster.name)
+            country_name = _COUNTRY_NAME_BY_ISO.get(country, country or "(unbekannt)")
+            country_clusters = by_country[country]
+            country_item = QTreeWidgetItem([f"{country_name} ({len(country_clusters)})"])
+            self.cluster_tree.addTopLevelItem(country_item)
+            for cluster in sorted(country_clusters, key=lambda c: c.name.lower()):
+                item = QTreeWidgetItem([cluster.name])
                 item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
-                item.setData(Qt.UserRole, cluster.id)
-                item.setCheckState(Qt.Checked if cluster.id in wanted else Qt.Unchecked)
-                self.cluster_list.addItem(item)
+                item.setData(0, Qt.UserRole, cluster.id)
+                item.setCheckState(0, Qt.Checked if cluster.id in wanted else Qt.Unchecked)
+                country_item.addChild(item)
+            # Collapsed by default - explicitly requested ("default geschlossen"); never
+            # auto-expanded even when this country has a checked selection, so opening this
+            # tab doesn't dump all ~15 countries open at once.
+            country_item.setExpanded(False)
         self._pending_cluster_selection = None
 
     def _on_clusters_failed(self, message: str) -> None:
@@ -4101,28 +4157,22 @@ class RoamingZonesEditor(QWidget):
         # set_values() during a fast save/reload cycle; without this, values() would silently
         # report "nothing selected" even though the operator's own saved choice is still very
         # much intact, just not visually realized as checkboxes yet.
-        checked = [
-            self.cluster_list.item(i).data(Qt.UserRole)
-            for i in range(self.cluster_list.count())
-            if (self.cluster_list.item(i).flags() & Qt.ItemIsUserCheckable)
-            and self.cluster_list.item(i).checkState() == Qt.Checked
-        ]
+        checked = [item.data(0, Qt.UserRole) for item in self._cluster_items() if item.checkState(0) == Qt.Checked]
         return checked + list(self._pending_cluster_selection or ())
 
     def set_roaming_clusters(self, cluster_ids: list[int]) -> None:
-        if self.cluster_list.count() == 0:
+        items = list(self._cluster_items())
+        if not items:
             # Fetch hasn't landed yet (or failed) - remember the selection to apply once
-            # _on_clusters_fetched() actually builds the checkboxes, rather than losing it.
+            # _on_clusters_fetched() actually builds the tree, rather than losing it.
             self._pending_cluster_selection = list(cluster_ids)
             return
         wanted = set(cluster_ids)
         known = set()
-        for i in range(self.cluster_list.count()):
-            item = self.cluster_list.item(i)
-            if item.flags() & Qt.ItemIsUserCheckable:
-                cluster_id = item.data(Qt.UserRole)
-                known.add(cluster_id)
-                item.setCheckState(Qt.Checked if cluster_id in wanted else Qt.Unchecked)
+        for item in items:
+            cluster_id = item.data(0, Qt.UserRole)
+            known.add(cluster_id)
+            item.setCheckState(0, Qt.Checked if cluster_id in wanted else Qt.Unchecked)
         # None (not []) when nothing is left unresolved - see roaming_clusters()' own use and
         # _on_clusters_fetched()'s "is not None" check: a later re-fetch (e.g. "↻ Neu laden")
         # must fall back to re-reading the checkboxes' own current state at that point, not
@@ -5150,6 +5200,15 @@ class CodeplugChannelsWorker(_LowPriorityThread):
             cpgen_module._apply_dmr_id_policy(self.codeplug, self.label)
             brandmeister_client = brandmeister.Brandmeister(self.cpgen_config.brandmeister_config())
             talkgroup_catalog = brandmeister_client.get_talkgroups()
+            # Same call cpgen.main()'s own per-codeplug loop makes (see
+            # cpgen._build_cluster_roaming_zones()'s own docstring) - needed here too so the
+            # live preview (map, status bar, device-limit warnings) already reflects any
+            # selected BrandMeister roaming cluster, not just what a real file-writing run
+            # would add.
+            cluster_roaming_zones = cpgen_module._build_cluster_roaming_zones(
+                self.codeplug, self.model, brandmeister_client, self.label
+            )
+            self.codeplug.add_cluster_roaming_zones(cluster_roaming_zones, self.model)
             static_talkgroups = cpgen_module._collect_geo_zone_static_talkgroups(
                 self.codeplug.zones, brandmeister_client, self.label
             )
@@ -6125,10 +6184,10 @@ class CodeplugWidget(QScrollArea):
         zones_container_layout = QVBoxLayout(self.zones_container)
         zones_container_layout.setContentsMargins(0, 0, 0, 0)
         zones_container_layout.addWidget(self.zones_override)
-        roaming_zones_box = QGroupBox("Roamingzonen")
-        roaming_zones_box_layout = QVBoxLayout(roaming_zones_box)
+        self.roaming_zones_box = QGroupBox("Roamingzonen")
+        roaming_zones_box_layout = QVBoxLayout(self.roaming_zones_box)
         roaming_zones_box_layout.addWidget(self.roaming_zones_editor)
-        zones_container_layout.addWidget(roaming_zones_box)
+        zones_container_layout.addWidget(self.roaming_zones_box)
         self.contacts_override = OverridableSection(
             "Eigene Kontaktliste (statt der globalen)", ContactsEditor(), show_inherited_values=True,
         )
@@ -6296,6 +6355,11 @@ class CodeplugWidget(QScrollArea):
         # ZonesEditor.set_country_zones_supported()'s own docstring.
         self.zones_override.inner.set_country_zones_supported(manufacturer != "Hytera")
         self.set_analog_aprs_supported(manufacturer != "Hytera")
+        # OpenGD77 has no roaming concept at all, native or via cpsprogrammer.py's bonus
+        # export (grep confirms zero "roaming" mentions anywhere in opengd77.py) - explicitly
+        # requested: hide the whole "Roamingzonen" section rather than show a picker that
+        # would silently do nothing for this manufacturer.
+        self.roaming_zones_box.setVisible(manufacturer != "OpenGD77")
         self._refresh_scan_list_capacity(self.model_combo.currentText())
         self._update_device_defaults_tab_label()
 
@@ -6330,6 +6394,20 @@ class CodeplugWidget(QScrollArea):
         self.zones_override.inner.set_scan_list_capacity(
             model.max_scan_list_channels if model is not None else None,
             model.name if model is not None else "",
+        )
+        # Explicitly requested: state the device's own real roaming capacity at
+        # configuration time, not just warn about it after a full generation run (which
+        # cpgen._check_device_limits() already does, unaffected by this - see
+        # RoamingZonesEditor.set_device_limits()'s own docstring). getattr() everywhere
+        # since Hytera only ever has max_roaming_channels_per_zone (via
+        # max_channels_per_roaming_zone) of the three - no separate roaming-channel-dedup
+        # or roaming-zone-count concept the way AnyTone's own RoamingChannel.CSV/
+        # RoamingZone.CSV have (see hytera.py's own module docstring).
+        self.roaming_zones_editor.set_device_limits(
+            model.name if model is not None else "",
+            getattr(model, "max_roaming_channels", None),
+            getattr(model, "max_roaming_channels_per_zone", None) or getattr(model, "max_channels_per_roaming_zone", None),
+            getattr(model, "max_roaming_zones", None),
         )
 
     def set_expert_mode(self, enabled: bool) -> None:

@@ -45,8 +45,13 @@ from codeplug import (
     GEO_ZONE_NAME_MARKER,
     HOTSPOT_ZONE_NAME_MARKER,
     OV_ZONE_NAME_MARKER,
+    ROAMING_CLUSTER_ZONE_NAME_MARKER,
     CodeplugError,
+    GeneratedChannel,
+    GeneratedZone,
     is_swl_callsign,
+    sanitize_channel_name,
+    _channel_name_builder,
     _ov_voronoi_zones_to_map_payload,
     _parse_geo_zone,
     _repeaters_in_geo_zone,
@@ -193,7 +198,8 @@ def _check_device_limits(codeplug, model, label: str) -> None:
         violations.append(
             f"{model.name} supports at most {max_roaming_channels} roaming channels, but "
             f"{len(codeplug.roaming_channels)} were generated. Affects: the whole codeplug. Fix: "
-            f"configure fewer geo_zones with 'roaming_zone: true', or shrink their geographic size."
+            f"configure fewer geo_zones with 'roaming_zone: true'/fewer 'roaming_clusters', or "
+            f"shrink a geo-zone's own geographic size."
         )
     max_roaming_channels_per_zone = getattr(model, "max_roaming_channels_per_zone", None)
     if max_roaming_channels_per_zone is not None:
@@ -203,15 +209,16 @@ def _check_device_limits(codeplug, model, label: str) -> None:
                     f"{model.name} allows at most {max_roaming_channels_per_zone} members per roaming "
                     f"zone, but roaming zone {roaming_zone.name!r} has {len(roaming_zone.channel_indexes)}. "
                     f"Affects: roaming zone {roaming_zone.name!r}. Fix: shrink the underlying geo-zone "
-                    f"geographically, or split it into several smaller geo_zones, each with its own "
-                    f"'roaming_zone: true'."
+                    f"geographically (or split it into several smaller geo_zones, each with its own "
+                    f"'roaming_zone: true'), or - if this is a BrandMeister-cluster-sourced roaming "
+                    f"zone (name starts with '~') - deselect it, it currently has too many live members."
                 )
     max_roaming_zones = getattr(model, "max_roaming_zones", None)
     if max_roaming_zones is not None and len(codeplug.roaming_zones) > max_roaming_zones:
         violations.append(
             f"{model.name} supports at most {max_roaming_zones} roaming zones, but "
             f"{len(codeplug.roaming_zones)} were generated. Affects: the whole codeplug. Fix: "
-            f"configure fewer geo_zones with 'roaming_zone: true'."
+            f"configure fewer geo_zones with 'roaming_zone: true' and/or fewer 'roaming_clusters'."
         )
 
     # Hytera only (via getattr - AnyTone/OpenGD77 don't define this attribute at all): its own
@@ -685,6 +692,70 @@ def _collect_geo_zone_static_talkgroups(
     return talkgroup_ids
 
 
+def _build_cluster_roaming_zones(
+    codeplug: Codeplug, model, brandmeister_client: "brandmeister.Brandmeister", label: str
+) -> list:
+    """Builds one GeneratedZone (roaming_zone=True, real DMR channels) per selected
+    BrandMeister roaming cluster - codeplug.zone_filters["roaming_clusters"], a list of
+    cluster IDs from config_gui.py's own RoamingZonesEditor - from that cluster's own live
+    member list (Brandmeister.get_cluster_members(), ONE call per cluster). Must run AFTER
+    generate_zones() (needs `model` for channel naming/sanitizing) and its result passed to
+    Codeplug.add_cluster_roaming_zones() BEFORE the manufacturer-specific build_codeplug()
+    step that actually renders output files - see that method's own docstring for what
+    happens to the result.
+
+    A selected cluster ID that's no longer in the live catalog, whose own members can't be
+    fetched, or that currently has no members at all, is skipped with a warning rather than
+    failing the whole run - same "one broken lookup shouldn't take down everything else"
+    policy as _collect_geo_zone_static_talkgroups(). A repeater device with no usable
+    frequency (repeaters._from_cluster_member_device() returns None) is silently dropped
+    from its own cluster's membership the same way _from_hotspot_device() already does."""
+    cluster_ids = codeplug.zone_filters.get("roaming_clusters") or []
+    if not cluster_ids:
+        return []
+    name_builder = _channel_name_builder(codeplug.manufacturer)
+    if name_builder is None:
+        return []
+    clusters_by_id = {cluster.id: cluster for cluster in brandmeister_client.get_roaming_clusters()}
+    zones = []
+    for cluster_id in cluster_ids:
+        cluster = clusters_by_id.get(int(cluster_id))
+        if cluster is None:
+            print(f"[{label}] BrandMeister-Cluster {cluster_id} nicht mehr im Katalog gefunden, übersprungen.", file=sys.stderr)
+            continue
+        try:
+            members = brandmeister_client.get_cluster_members(cluster.id)
+        except brandmeister.BrandmeisterError as exc:
+            print(
+                f"[{label}] Mitglieder von BrandMeister-Cluster {cluster.name!r} konnten nicht geladen werden: "
+                f"{exc}",
+                file=sys.stderr,
+            )
+            continue
+        member_repeaters = [
+            repeater for repeater in (
+                repeaters._from_cluster_member_device(member.get("device") or {}, cluster.country)
+                for member in members
+            )
+            if repeater is not None
+        ]
+        if not member_repeaters:
+            print(f"[{label}] BrandMeister-Cluster {cluster.name!r} hat aktuell keine Mitglieder, übersprungen.", file=sys.stderr)
+            continue
+        channels = [
+            GeneratedChannel(
+                name=name_builder(repeater, "DMR", "BrandMeister", model),
+                repeater=repeater, mode="DMR", network="BrandMeister",
+            )
+            for repeater in member_repeaters
+        ]
+        zone_name = sanitize_channel_name(
+            ROAMING_CLUSTER_ZONE_NAME_MARKER + cluster.name, model.channel_name_allowed_chars, model.channel_name_max_length
+        )
+        zones.append(GeneratedZone(name=zone_name, channels=channels, roaming_zone=True))
+    return zones
+
+
 def _resolve_geo_zones(geo_zones: list, geoapi_world_client: "geoapi_world.GeoApiWorld", label: str) -> list:
     """Resolve any plain place-name string in a "geo_zones" entry's "points" list into a
     [latitude, longitude] pair via geoapi.world's place-search API (cached - see
@@ -1081,6 +1152,9 @@ def main(
             # actual static talkgroups (read live from BrandMeister - see
             # _collect_geo_zone_static_talkgroups()). Only possible now, after generate_zones()
             # has populated codeplug.zones with the final geo-zone membership.
+            cluster_roaming_zones = _build_cluster_roaming_zones(codeplug, model, brandmeister_client, label)
+            codeplug.add_cluster_roaming_zones(cluster_roaming_zones, model)
+
             static_talkgroups = _collect_geo_zone_static_talkgroups(codeplug.zones, brandmeister_client, label)
             pinned_talkgroups = list(codeplug.talkgroups) + [8, 9] + sorted(static_talkgroups)
             max_contacts = getattr(model, "max_contacts", None)

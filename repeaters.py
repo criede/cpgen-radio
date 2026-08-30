@@ -997,6 +997,44 @@ def _from_hotspot_device(device: dict[str, Any]) -> Repeater | None:
     )
 
 
+def _from_cluster_member_device(device: dict[str, Any], country: str) -> Repeater | None:
+    """Build a Repeater from one raw BrandMeister cluster-member device (see
+    Brandmeister.get_cluster_members() - {"repeaterid", "slot", "device": {...}}, this takes
+    just the inner "device" dict). Same "tx"/"rx" field convention as _from_hotspot_device()
+    (see its own docstring/COMPARABLE_FIELDS) - this is a regular repeater, not a personal
+    hotspot, so is_hotspot stays False (the default) and, unlike _from_hotspot_device(),
+    `country` is set: the BrandMeister device record itself carries no country field at
+    all, so cpgen.py's own caller passes the cluster's own country (via its master - see
+    RoamingCluster) instead. A cluster spanning more than one country (rare, but possible)
+    would mislabel a member repeater actually in a different country this way - accepted,
+    since there's no live per-coordinate country lookup available cheaply here and a
+    BrandMeister cluster is a regional grouping by convention anyway."""
+    rx = _to_float(device.get("tx"))
+    if rx is None:
+        return None
+    tx = _to_float(device.get("rx"))
+    if tx is None:
+        tx = rx
+
+    lat, lon = _plausible_coordinates(_to_float(device.get("lat")), _to_float(device.get("lng")))
+
+    return Repeater(
+        callsign=_clean_callsign(device.get("callsign")),
+        rx_frequency=rx,
+        tx_frequency=tx,
+        band=_band_for(rx),
+        modes={"DMR"},
+        networks={"BrandMeister"},
+        city=device.get("city") or "",
+        country=country,
+        latitude=lat,
+        longitude=lon,
+        grid_square=_maidenhead(lat, lon) if lat is not None and lon is not None else "",
+        color_code=_to_int(device.get("colorcode")),
+        sources={"brandmeister": device.get("id")},
+    )
+
+
 def _from_repeaterbook(record: dict[str, Any]) -> Repeater | None:
     rx = _to_float(record.get(RB_FREQUENCY))
     if rx is None:

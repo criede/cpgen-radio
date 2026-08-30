@@ -114,7 +114,7 @@ from repeaters import NETWORK_MODES, NETWORK_REQUIRES_MODE, Repeater, country_pr
 # marker prefixes on special zone names (e.g. "+APRS", "*DL-Bad Bergzabe"); "#" has no
 # such confirmation but is included on the same basis to mark auto-generated country
 # zones (see _zone_name).
-DEFAULT_NAME_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -/_.+#*$"
+DEFAULT_NAME_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -/_.+#*$~"
 
 GEO_ZONE_NAME_MARKER = "+"  # prefix marking a geo-zone (see _build_geo_zones)
 HOTSPOT_ZONE_NAME_MARKER = "*"  # prefix marking a hotspot zone (see _build_hotspot_zones)
@@ -140,6 +140,11 @@ SCAN_LIST_NAME_MARKER = "$"
 # channel is a genuine amateur-radio frequency (like CALL/APRS), not a transmit-prohibited
 # non-amateur one, so it doesn't belong under the same marker as marine/pmr/freenet/lpd.
 OV_ZONE_NAME_MARKER = "-"
+# Prefix marking a BrandMeister-cluster-sourced roaming zone (see
+# Codeplug.add_cluster_roaming_zones()) - "~", same unconfirmed-but-consistent reasoning as
+# every marker below GEO_ZONE_NAME_MARKER/HOTSPOT_ZONE_NAME_MARKER; added to
+# DEFAULT_NAME_CHARS above since it wasn't already there.
+ROAMING_CLUSTER_ZONE_NAME_MARKER = "~"
 
 _CALLSIGN_PREFIX_RE = re.compile(r"^[A-Z]+[0-9]+[A-Z]?")
 _BAND_UNIT_RE = re.compile(r"(cm|m)$")
@@ -930,6 +935,48 @@ class Codeplug:
         self.geo_zone_scan_lists = geo_zone_scan_lists
         self.geo_zone_channels = geo_zone_channels
         return self
+
+    def add_cluster_roaming_zones(self, cluster_zones: list[GeneratedZone], model) -> None:
+        """Merges `cluster_zones` (one GeneratedZone per selected BrandMeister roaming
+        cluster, each already built with roaming_zone=True and real DMR channels from that
+        cluster's own live member list - see cpgen.py's own _build_cluster_roaming_zones())
+        into this ALREADY-built codeplug (generate_zones() must have already run) as if
+        they'd been present from the start. Needs live BrandMeister access (one call per
+        cluster to resolve members), which generate_zones() itself deliberately never does -
+        every other live-network step (geo-zone read_static_talkgroups, contact/talkgroup
+        resolution, ...) also runs in cpgen.py after generate_zones() returns, for the same
+        reason - so this is a separate call, not part of generate_zones() itself.
+
+        A cluster's own repeaters become real, regular channels/zones here (added to
+        self.channels/self.zones), exactly like a geo-zone - not just deduped-by-frequency
+        roaming_channels entries. This is REQUIRED for Hytera's own roaming convention (see
+        hytera.py's own module docstring: RoamList.csv references a real zone's own regular
+        member channels directly - there's no separate roaming-channel concept there the
+        way AnyTone's RoamingChannel.CSV has); for AnyTone it's a legitimate side benefit
+        (the cluster's own zone is also a real, selectable DMRZone.CSV entry, not just a
+        background auto-roam source), and is deliberately kept the same for every
+        manufacturer rather than special-casing this one way for one and another way for
+        another.
+
+        Name collisions with anything ALREADY in self.channels/self.zones get a
+        disambiguating suffix (_dedupe_channel_names()/_dedupe_zone_names(), same as every
+        other zone-building path already uses) - self.channels/self.zones come FIRST in
+        each combined list passed to them, so an existing entry's own name is never itself
+        renamed by this, only a colliding new cluster one is.
+
+        self.roaming_channels/self.roaming_zones/self.roaming_zone_points are recomputed
+        from scratch (_build_roaming() over the now-larger self.zones) rather than merged
+        incrementally - simpler than re-deriving _build_roaming()'s own dedup-by-
+        (frequency, frequency, color code) key logic a second time here, and cheap regardless
+        (this only ever runs once per real generation)."""
+        if not cluster_zones:
+            return
+        _dedupe_zone_names(self.zones + cluster_zones, model)
+        for zone in cluster_zones:
+            _dedupe_channel_names(self.channels + zone.channels, model)
+            self.channels.extend(zone.channels)
+        self.zones.extend(cluster_zones)
+        self.roaming_channels, self.roaming_zones, self.roaming_zone_points = _build_roaming(self.zones, model)
 
     def to_zip_bytes(self) -> bytes:
         buffer = io.BytesIO()
