@@ -392,13 +392,13 @@ class Codeplug:
     # (cpgen.py's _collect_geo_zone_static_talkgroups()) - i.e. exactly the IDs that make up
     # resolved_talkgroups' own pinned-first prefix, without the BrandMeister-catalog auto-fill
     # tail mixed in. Populated by cpgen.py, same lifecycle as resolved_talkgroups above. Used
-    # by build_receive_group_lists() below for the "Brandmeister Pinned"/"Brandmeister Pinned
-    # TS2" receive-group lists.
+    # by build_receive_group_lists() below for the "BM Pinned"/"BM Pinned TS2" receive-group
+    # lists.
     pinned_talkgroup_ids: set[int] = field(default_factory=set)
     # The subset of pinned_talkgroup_ids that came from this codeplug's own "talkgroups:"
     # config entries specifically - excludes the always-pinned 8/9 and any geo-zone static
     # read. Populated by cpgen.py, same lifecycle as pinned_talkgroup_ids above. Used by
-    # build_receive_group_lists() below for the "Brandmeister manual" receive-group list.
+    # build_receive_group_lists() below for the "BM manual" receive-group list.
     manual_talkgroup_ids: set[int] = field(default_factory=set)
     # Raw "default_talkgroup" config value - the talkgroup (by ID or by name) every digital
     # channel's Channel.CSV "Contact/Talk Group" ends up set to, in place of the
@@ -974,13 +974,14 @@ def _truncate_unique(names: list[str], max_length: int) -> list[str]:
 # TG_Lists.csv) so a channel referencing one of these by name means the same thing
 # everywhere. Order matches the fixed, non-config-dependent priority a radio operator would
 # actually want them listed in - narrowest/most-specific reflex groups first, broadest last.
-# Truncated (see _truncate_unique()) from their own full, readable labels below - "Brandmeister
-# Pinned" and "Brandmeister Pinned TS2" collide once both are cut to 16 characters
-# ("Brandmeister Pin"), so the second one actually emitted, RX_GROUP_PINNED_TS2, gets the "2"
-# disambiguating suffix ("Brandmeister Pi2") rather than either being silently indistinguishable
-# on-device from the other.
+# "BrandMeister" abbreviated to "BM" (explicitly requested) - also has the side effect of
+# making every one of these fit MAX_RECEIVE_GROUP_LIST_NAME_LENGTH (16) without truncation at
+# all now ("BM Pinned TS2" is 13 chars), so the "Brandmeister Pinned"/"Brandmeister Pinned
+# TS2" collision _truncate_unique() used to have to disambiguate with a "2" suffix
+# ("Brandmeister Pi2") can no longer happen - _truncate_unique() is still run over these
+# regardless, defensively, in case MAX_RECEIVE_GROUP_LIST_NAME_LENGTH ever shrinks again.
 (RX_GROUP_REGIONAL, RX_GROUP_DMRPLUS, RX_GROUP_PINNED, RX_GROUP_PINNED_TS2, RX_GROUP_MANUAL) = _truncate_unique(
-    ["Brandmeister Regional", "DMR+", "Brandmeister Pinned", "Brandmeister Pinned TS2", "Brandmeister manual"],
+    ["BM Regional", "DMR+", "BM Pinned", "BM Pinned TS2", "BM manual"],
     MAX_RECEIVE_GROUP_LIST_NAME_LENGTH,
 )
 
@@ -1016,16 +1017,16 @@ def build_receive_group_lists(
     with a different real per-list capacity (Hytera's own 64, via cpsprogrammer.py) passes its
     own value instead:
 
-    - "Brandmeister Regional": just talkgroup 8 (BrandMeister's own Regional/Cluster TG).
+    - "BM Regional": just talkgroup 8 (BrandMeister's own Regional/Cluster TG).
     - "DMR+": talkgroups 8 and 9 - a fixed pair, not derived from this codeplug's own
       "talkgroups:" config at all, since DMR+ reflectors conventionally use both regardless
       of what a BrandMeister-oriented config happens to pin.
-    - "Brandmeister Pinned": every one of Codeplug.pinned_talkgroup_ids (this codeplug's own
+    - "BM Pinned": every one of Codeplug.pinned_talkgroup_ids (this codeplug's own
       "talkgroups:" config entries + the always-pinned 8/9 + every geo-zone's own live
       static-talkgroup reads) - the direct successor to the old "Angepinnt" list, but now
       exact (pinned_talkgroup_ids has no BrandMeister-catalog auto-fill tail mixed in the way
       slicing resolved_talkgroups[:32] used to risk when there were fewer than 32 pins).
-    - "Brandmeister Pinned TS2": pinned_talkgroup_ids narrowed to whichever normally run on
+    - "BM Pinned TS2": pinned_talkgroup_ids narrowed to whichever normally run on
       TS2 (_assign_timeslot() == "2" - 4+ digit regional/local/repeater-own IDs), unioned
       with EVERY manual_talkgroup_ids entry regardless of its own TS convention - a talkgroup
       the operator explicitly pinned by hand is assumed to want it reachable on TS2 (this
@@ -1033,11 +1034,11 @@ def build_receive_group_lists(
       opengd77._digital_channel(), both always TS2) even if it would normally read as TS1.
       This is the list every digital channel's own receive-group reference actually points
       at (anytone.py's "Receive Group List"/opengd77.py's "TG List" columns).
-    - "Brandmeister manual": exactly Codeplug.manual_talkgroup_ids - this codeplug's own
+    - "BM manual": exactly Codeplug.manual_talkgroup_ids - this codeplug's own
       "talkgroups:" config entries alone, excluding the always-pinned 8/9 and any geo-zone
       static read.
 
-    A list with no members at all is omitted entirely (e.g. "Brandmeister manual" for a
+    A list with no members at all is omitted entirely (e.g. "BM manual" for a
     codeplug with no "talkgroups:" config of its own) rather than emitted empty."""
     by_id = dict(codeplug.resolved_talkgroups)
 

@@ -196,6 +196,7 @@ class HyteraAnalogChannelValues:
     tx_frequency_mhz: str
     power_level: str  # "High" or "Low" - must match the ComboBox's own real item text exactly
     ctcss_tone: str | None  # e.g. "88.5" (matches the CTCSS ComboBox's own real item text exactly); None = leave "None" (no CTCSS)
+    rx_only: bool = False  # SWL/no-DMR-ID/license-free/marine - see load_channels_from_csv()'s own docstring
 
 
 @dataclass(frozen=True)
@@ -945,6 +946,7 @@ ANALOG_CHANNEL_LABELS = {
     "rx_frequency": "Receive Frequency [MHz]",
     "tx_frequency": "Transmit Frequency [MHz]",
     "power_level": "Power Level",
+    "rx_only": "Rx Only",
     "rx_ctcss_type": "Rx CTCSS/CDCSS Type",
     "rx_ctcss_tone": "CTCSS",
     "tx_ctcss_type": "Tx CTCSS/CDCSS Type",
@@ -1360,6 +1362,7 @@ def set_analog_channel_fields(main_hwnd: int, values: HyteraAnalogChannelValues)
     _set_edit_text(content_hwnd, _find_value_control(content_hwnd, labels["rx_frequency"]), values.rx_frequency_mhz)
     _set_edit_text(content_hwnd, _find_value_control(content_hwnd, labels["tx_frequency"]), values.tx_frequency_mhz)
     _set_combo_by_text(content_hwnd, _find_value_control(content_hwnd, labels["power_level"]), values.power_level)
+    _set_checkbox(content_hwnd, _find_value_control(content_hwnd, labels["rx_only"]), values.rx_only)
 
     rx_type_ctrl = _find_value_control(content_hwnd, labels["rx_ctcss_type"])
     tx_type_ctrl = _find_value_control(content_hwnd, labels["tx_ctcss_type"])
@@ -1459,6 +1462,7 @@ def read_analog_channel_fields(main_hwnd: int) -> HyteraAnalogChannelValues:
         tx_frequency_mhz=_get_control_text(_find_value_control(content_hwnd, labels["tx_frequency"])),
         power_level=_get_control_text(_find_value_control(content_hwnd, labels["power_level"])),
         ctcss_tone=ctcss_tone,
+        rx_only=_get_checkbox_checked(_find_value_control(content_hwnd, labels["rx_only"])),
     )
 
 
@@ -1466,7 +1470,7 @@ def analog_channel_matches(current: HyteraAnalogChannelValues, target: HyteraAna
     """Whether `current` (read_analog_channel_fields()'s own result) already matches `target`
     closely enough that rewriting it would be a no-op - same reasoning as
     digital_channel_matches()."""
-    if current.name != target.name or current.power_level != target.power_level:
+    if current.name != target.name or current.power_level != target.power_level or current.rx_only != target.rx_only:
         return False
     if not _floats_close(current.rx_frequency_mhz, target.rx_frequency_mhz):
         return False
@@ -1479,28 +1483,24 @@ def analog_channel_matches(current: HyteraAnalogChannelValues, target: HyteraAna
     return True
 
 
-def load_channels_from_csv(codeplug_dir: Path) -> tuple[list[HyteraChannelValues], list[HyteraAnalogChannelValues]]:
-    """Reads this codeplug's own Channels.csv (cpsprogrammer.py's rendering - Hytera's ONLY
-    generated output format, see hytera.py's own module docstring on why this manufacturer has
-    no native cpgen-built format of its own) and returns (digital-channel values ready for
-    set_digital_channel_fields(), analog-channel values ready for set_analog_channel_fields()),
-    each in the CSV's own row order. Reads the already-generated file rather than recomputing
-    from codeplug.channels directly, so this reuses cpsprogrammer.py's own contact/rx-group/
-    color-code/name/CTCSS logic verbatim instead of re-deriving it a second time here.
-
-    cpsprogrammer.py's own build_channel_rows() already excludes every listen_only channel
-    from Channels.csv entirely (not merely left transmit-configured - see its own docstring),
-    so every row this function sees is real, on-the-air channel data; HyteraChannelValues.rx_only
-    is always False here for that same reason - there is nothing to signal listen-only for.
+def _parse_channels_csv_rows(
+    csv_path: Path, force_rx_only: bool
+) -> tuple[list[HyteraChannelValues], list[HyteraAnalogChannelValues]]:
+    """Parses one Channels.csv-shaped file (cpsprogrammer.py's CHANNELS_CSV_HEADER schema) into
+    (digital, analog) HyteraChannelValues/HyteraAnalogChannelValues - the shared row-reading
+    logic behind load_channels_from_csv(), which calls this once for the main Channels.csv
+    (`force_rx_only=False`) and once more for the bonus Channels_ListenOnly.csv if present
+    (`force_rx_only=True`) - see that function's own docstring for why there are two files at
+    all. `force_rx_only` overrides both HyteraChannelValues.rx_only and
+    HyteraAnalogChannelValues.rx_only for every row this call reads, rather than being read
+    from the row itself - the row's own SOURCE FILE is what conveys listen-only status here
+    (see build_channel_rows()'s own `listen_only_only` parameter), not a column value.
 
     An analog row's own "ctcss" column is "0" (cpsprogrammer.py's own convention for "no
     CTCSS configured" - see build_channel_rows()) or a real tone like "94.8" - mapped to
     HyteraAnalogChannelValues.ctcss_tone as None or that same string respectively, matching
     the CTCSS ComboBox's own real item text exactly (confirmed live: plain "94.8", no unit
     suffix)."""
-    csv_path = codeplug_dir / "Channels.csv"
-    if not csv_path.exists():
-        raise HyteraAutomationError(f"{csv_path} nicht gefunden - dieses Codeplug wurde noch nicht generiert.")
     digital: list[HyteraChannelValues] = []
     analog: list[HyteraAnalogChannelValues] = []
     with csv_path.open(encoding="utf-8", newline="") as fh:
@@ -1525,7 +1525,7 @@ def load_channels_from_csv(codeplug_dir: Path) -> tuple[list[HyteraChannelValues
                         rx_frequency_mhz=f"{rx:.5f}",
                         tx_frequency_mhz=f"{tx:.5f}",
                         power_level=power_level,
-                        rx_only=False,
+                        rx_only=force_rx_only,
                         rx_group_list=row.get("rxgroup2") or None,
                         tx_contact_name=tx_contact_name,
                         slot_operation=DIGITAL_CHANNEL_SLOT_OPERATION,
@@ -1543,8 +1543,43 @@ def load_channels_from_csv(codeplug_dir: Path) -> tuple[list[HyteraChannelValues
                         tx_frequency_mhz=f"{tx:.5f}",
                         power_level=power_level,
                         ctcss_tone=ctcss_tone,
+                        rx_only=force_rx_only,
                     )
                 )
+    return digital, analog
+
+
+def load_channels_from_csv(codeplug_dir: Path) -> tuple[list[HyteraChannelValues], list[HyteraAnalogChannelValues]]:
+    """Reads this codeplug's own Channels.csv (cpsprogrammer.py's rendering - Hytera's ONLY
+    generated output format, see hytera.py's own module docstring on why this manufacturer has
+    no native cpgen-built format of its own), PLUS the bonus Channels_ListenOnly.csv right next
+    to it if present, and returns (digital-channel values ready for
+    set_digital_channel_fields(), analog-channel values ready for set_analog_channel_fields()) -
+    Channels.csv's own rows first, in their own row order, then Channels_ListenOnly.csv's own
+    (rx_only=True) rows appended after. Reads the already-generated files rather than
+    recomputing from codeplug.channels directly, so this reuses cpsprogrammer.py's own contact/
+    rx-group/color-code/name/CTCSS logic verbatim instead of re-deriving it a second time here.
+
+    Channels_ListenOnly.csv exists specifically because cpsprogrammer.py's own main
+    Channels.csv EXCLUDES every listen_only channel (SWL/no-DMR-ID/license-free/marine - see
+    build_channel_rows()'s own docstring) to stay safe for real CPSProgrammer.exe, which has no
+    way to mark a channel receive-only at all. Hytera CPS's own native Import Conventional
+    Channel XLS mechanism (see sync_channels_via_import()) DOES have a real "Rx Only" column,
+    so this module can safely re-enable these channels through THAT path instead - the bonus
+    file is what tells it which channels those are and what their own real frequency/etc. data
+    is, since the main Channels.csv never has it at all. Missing entirely (an older codeplug
+    generated before this file existed) is treated the same as an empty one - nothing extra to
+    add, not an error, unlike a missing main Channels.csv."""
+    csv_path = codeplug_dir / "Channels.csv"
+    if not csv_path.exists():
+        raise HyteraAutomationError(f"{csv_path} nicht gefunden - dieses Codeplug wurde noch nicht generiert.")
+    digital, analog = _parse_channels_csv_rows(csv_path, force_rx_only=False)
+
+    listen_only_csv_path = codeplug_dir / "Channels_ListenOnly.csv"
+    if listen_only_csv_path.exists():
+        listen_only_digital, listen_only_analog = _parse_channels_csv_rows(listen_only_csv_path, force_rx_only=True)
+        digital.extend(listen_only_digital)
+        analog.extend(listen_only_analog)
     return digital, analog
 
 
@@ -2530,7 +2565,7 @@ def _build_analog_channel_xls_row(no: int, values: HyteraAnalogChannelValues) ->
     return [
         str(no),
         values.name,
-        "Disable",
+        "Enable" if values.rx_only else "Disable",
         values.power_level,
         "12.5",
         f"{float(values.rx_frequency_mhz):.6f}",

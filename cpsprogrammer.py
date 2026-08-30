@@ -149,7 +149,7 @@ def _channel_display_name(generated: GeneratedChannel, callext: str) -> str:
 
 
 def build_channel_rows(
-    codeplug: Codeplug, rx_group_ts2_name: str, exclude_aprs_channels: bool = False
+    codeplug: Codeplug, rx_group_ts2_name: str, exclude_aprs_channels: bool = False, listen_only_only: bool = False
 ) -> tuple[list[dict[str, str]], dict[int, str]]:
     """Build Channels.csv rows from codeplug.channels, plus a lookup from id(GeneratedChannel)
     to that channel's own resulting display name (see _channel_display_name()) - every other
@@ -162,19 +162,27 @@ def build_channel_rows(
     docstring), else "" - every digital channel's own "rxgroup2" references it, or stays
     blank rather than pointing at an RXGroups.csv row that doesn't exist.
 
-    A generated.listen_only channel (license-free/SWL - see codeplug.GeneratedChannel's own
-    docstring) is skipped entirely, not merely left transmit-configured - unlike AnyTone's
-    explicit "PTT Prohibit"/OpenGD77's "Rx Only", CPSProgrammer's own Channels.csv has no
-    TX-inhibit column of any kind (see the module docstring's own verified header), so leaving
-    such a channel in place would make it fully transmit-capable once imported. Omitting it
-    from Channels.csv also removes it from every Zone/ScanList/RoamList.csv reference below
-    (display_names simply has no entry for it) - a real, cpsprogrammer.py/hytera.py-specific
-    behavioral gap from AnyTone/OpenGD77's own native output worth knowing about.
+    A generated.listen_only channel (license-free/SWL/no registered DMR-ID - see
+    codeplug.GeneratedChannel's own docstring) is skipped by DEFAULT (listen_only_only=False) -
+    unlike AnyTone's explicit "PTT Prohibit"/OpenGD77's "Rx Only", CPSProgrammer's own real,
+    external Channels.csv format (see the module docstring on what CPSProgrammer actually is)
+    has no TX-inhibit column of any kind, so leaving such a channel in the file real
+    CPSProgrammer.exe itself would read would make it fully transmit-capable once that tool
+    drives it into the real CPS - omission is the only way THIS file can guarantee that.
+
+    `listen_only_only=True` flips the filter to return ONLY listen_only channels instead -
+    used by build_files() to render a SEPARATE, cpgen-only bonus file (Channels_ListenOnly.csv,
+    same schema, never fed to real CPSProgrammer.exe) that hytera_automation.py's own
+    load_channels_from_csv() reads to re-enable these channels specifically through Hytera
+    CPS's own native Import Conventional Channel XLS mechanism, which DOES have a real "Rx
+    Only" column (confirmed live) - see that function's own docstring for the full picture.
+    The returned `display_names` dict only ever covers whichever half was actually built by a
+    given call (a caller wanting BOTH needs two separate calls, like build_files() does).
 
     `exclude_aprs_channels` (default False): also skip every synthetic APRS calling channel
     (Codeplug.generate_zones()'s own always-on APRS_FREQUENCIES entries, real callsign "APRS
-    2M"/"APRS 70CM" - see codeplug.py's own module docstring) the same way a listen_only
-    channel is skipped above. Explicitly requested for Hytera specifically (hytera.py passes
+    2M"/"APRS 70CM" - see codeplug.py's own module docstring) the same way listen_only
+    filtering does above. Explicitly requested for Hytera specifically (hytera.py passes
     True) - "auf Hytera keine APRS-Frequenzen als Kanal anlegen" - so AnyTone/OpenGD77's own
     equivalent bonus cpsprogrammer.py export (which always passes False) keeps its existing
     output unchanged."""
@@ -185,7 +193,8 @@ def build_channel_rows(
     channels = (
         c
         for c in codeplug.channels
-        if not c.listen_only and not (exclude_aprs_channels and c.repeater.callsign in ("APRS 2M", "APRS 70CM"))
+        if c.listen_only == listen_only_only
+        and not (exclude_aprs_channels and c.repeater.callsign in ("APRS 2M", "APRS 70CM"))
     )
     for num, generated in enumerate(channels, start=1):
         repeater = generated.repeater
@@ -468,8 +477,17 @@ def build_files(
         else ""
     )
     channel_rows, display_names = build_channel_rows(codeplug, rx_group_ts2_name, exclude_aprs_channels)
+    # Bonus, cpgen-only file (like Contacts.csv below - NOT part of CPSProgrammer's own real
+    # format, never fed to real CPSProgrammer.exe) listing every listen_only channel
+    # (SWL/no-DMR-ID/license-free/marine - see build_channel_rows()'s own docstring) in the
+    # exact same Channels.csv schema, read only by hytera_automation.py's own
+    # load_channels_from_csv() to re-enable them through Hytera CPS's own native "Rx Only"
+    # column - always written, even empty, same "missing file means not generated yet"
+    # convention as Contacts.csv/RXGroups.csv.
+    listen_only_rows, _ = build_channel_rows(codeplug, rx_group_ts2_name, exclude_aprs_channels, listen_only_only=True)
     files = {
         f"{prefix}Channels.csv": _write_channels_csv(channel_rows).encode("utf-8"),
+        f"{prefix}Channels_ListenOnly.csv": _write_channels_csv(listen_only_rows).encode("utf-8"),
         f"{prefix}ZoneList.csv": _write_list_csv(
             "ZoneList", "Ch", build_zone_rows(codeplug, display_names, max_zone_channels), max_zone_channels
         ).encode("utf-8"),

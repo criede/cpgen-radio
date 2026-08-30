@@ -2069,6 +2069,34 @@ class RepeaterFetchWorker(_LowPriorityThread):
             self.failed.emit(str(exc))
 
 
+class DmrIdLookupWorker(_LowPriorityThread):
+    """Looks up every DMR ID radioid.net's user database has registered to `callsign`
+    (radioid.Radioid.get_dmr_ids() - already sorted ascending, empty if none registered) on a
+    background thread, since it's a live HTTP call that would otherwise freeze the GUI - used
+    by CodeplugWidget's own DMR-ID dropdown (see its own _refresh_dmr_id_options()) instead of
+    the free-text field this replaced, so an operator no longer has to know or type their own
+    ID by hand."""
+
+    fetched = Signal(str, list)
+    failed = Signal(str, str)
+
+    def __init__(self, callsign: str, parent=None):
+        super().__init__(parent)
+        self.callsign = callsign
+
+    def run(self) -> None:
+        try:
+            import config as config_module
+            import radioid as radioid_module
+
+            cpgen_config = config_module.CpgenConfig.load()
+            client = radioid_module.Radioid(cpgen_config.radioid_config())
+            ids = client.get_dmr_ids(self.callsign)
+            self.fetched.emit(self.callsign, ids)
+        except Exception as exc:  # noqa: BLE001 - surfaced to the user, not swallowed
+            self.failed.emit(self.callsign, str(exc))
+
+
 # Every live data source GeneralTab's own "Zugänge prüfen" feature checks, in display
 # order - keys match ConnectivityCheckWorker.run()'s own results dict, values are
 # (module name, CpgenConfig builder method name) for that source's check_connectivity().
@@ -5695,8 +5723,18 @@ class CodeplugWidget(QScrollArea):
         # lambda only actually looks it up once "+ Hinzufügen" is clicked, by which time
         # __init__ has long since finished.
         self.aprs_talkgroups_override.inner.configure(lambda: self.channels_map_panel.ensure_built())
-        self.dmr_id_edit = QLineEdit()
-        self.dmr_id_edit.setPlaceholderText("leer = bei RadioID registrierte ID des Rufzeichens automatisch abfragen")
+        # Dropdown, not a free-text field: an operator's own DMR-ID is registered at
+        # radioid.net, not invented - typing it by hand invites transposition typos with no
+        # way to catch them. Populated live by _refresh_dmr_id_options() (radioid.net's user
+        # database can register more than one ID per callsign) whenever callsign_edit changes
+        # or an existing config entry is loaded - see that method's own docstring. Defaults to
+        # the numerically smallest registered ID; shows a single "not found" placeholder
+        # (internally ID 0 - values() then omits the "dmr_id" override entirely, letting
+        # cpgen._apply_dmr_id_policy()'s own existing "no DMR-ID" fallback handle it exactly
+        # as it already does for a bare, un-overridden callsign) with a tooltip on how to
+        # register if radioid.net has nothing for this callsign at all.
+        self.dmr_id_combo = NoWheelComboBox()
+        self._dmr_id_worker: DmrIdLookupWorker | None = None
 
         # Generic (manufacturer-independent, always shown) backend settings, behind its own
         # checkbox, same "unchecked -> inherit the shared default" pattern as
@@ -5724,7 +5762,8 @@ class CodeplugWidget(QScrollArea):
         identity_form.addRow("Geräte-ID:", self.device_id_edit)
         identity_form.addRow("Hersteller:", self.manufacturer_combo)
         identity_form.addRow("Modell:", self.model_combo)
-        identity_form.addRow("DMR-ID (optional):", self.dmr_id_edit)
+        identity_form.addRow("DMR-ID:", self.dmr_id_combo)
+        self.callsign_edit.editingFinished.connect(lambda: self._refresh_dmr_id_options())
         self.aprs_ssid_edit.setToolTip(
             "Gilt nur für analoges APRS (2m, 144.800 MHz). Die SSID für digitales APRS "
             "über DMR/BrandMeister kommt nicht von hier, sondern aus der DMR-ID selbst."
@@ -5964,6 +6003,72 @@ class CodeplugWidget(QScrollArea):
         pixmap = aprs_symbol_pixmap(table, code, size=32) if table and code else None
         self.aprs_symbol_pick_btn.setIcon(QIcon(pixmap) if pixmap is not None else QIcon())
 
+    def _refresh_dmr_id_options(self, preferred: int | None = None) -> None:
+        """(Re-)populates self.dmr_id_combo for the current callsign_edit text - called on
+        every "callsign editing finished" event (fresh lookup, `preferred=None` - a changed
+        callsign makes whatever was selected for the OLD one irrelevant) and once from
+        set_values() when a saved config entry loads (`preferred=`its own stored "dmr_id",
+        so a value the operator explicitly chose before stays selected across a reload rather
+        than silently reverting to "smallest ID" every time).
+
+        A blank callsign leaves the combo empty outright - nothing to look up yet, and
+        radioid.net's own API would just 400 on it. Otherwise shows a single disabled "wird
+        bei radioid.net nachgeschlagen ..." placeholder immediately (so the UI never looks
+        idle/broken during the live HTTP round-trip) and starts a DmrIdLookupWorker; any
+        previous still-running worker for this same widget is left to finish and discarded
+        (its own signals are only connected once, per-instance, from here, so a stale
+        response just repopulates the combo again with the newest data - harmless, and
+        simpler than cancelling an in-flight QThread)."""
+        callsign = self.callsign_edit.text().strip()
+        self.dmr_id_combo.clear()
+        self.dmr_id_combo.setToolTip("")
+        if not callsign:
+            self.dmr_id_combo.setEnabled(False)
+            return
+        self.dmr_id_combo.setEnabled(False)
+        self.dmr_id_combo.addItem("wird bei radioid.net nachgeschlagen ...", None)
+        worker = DmrIdLookupWorker(callsign, self)
+        worker.fetched.connect(lambda cs, ids: self._apply_dmr_id_options(cs, ids, preferred))
+        worker.failed.connect(self._dmr_id_lookup_failed)
+        self._dmr_id_worker = worker
+        worker.start()
+
+    def _apply_dmr_id_options(self, callsign: str, ids: list[int], preferred: int | None) -> None:
+        # The operator may have kept typing after the lookup that's arriving now was started -
+        # a response for a callsign that's no longer current would silently show the wrong
+        # person's own DMR-ID options, so it's simply discarded.
+        if callsign != self.callsign_edit.text().strip():
+            return
+        self.dmr_id_combo.clear()
+        self.dmr_id_combo.setToolTip("")
+        self.dmr_id_combo.setEnabled(True)
+        if preferred and preferred not in ids:
+            # A previously-saved explicit choice radioid.net doesn't (or no longer) confirm -
+            # e.g. a stale local lookup, or a private/unlisted ID - kept selectable rather
+            # than silently dropped, merged into the same ascending order as the confirmed
+            # IDs so "smallest first" still holds for the combo as a whole.
+            ids = sorted(set(ids) | {preferred})
+        if not ids:
+            self.dmr_id_combo.addItem(f"keine DMR-ID zum callsign {callsign} bei radioid gefunden", 0)
+            self.dmr_id_combo.setToolTip(
+                "radioid.net hat für dieses Rufzeichen keine DMR-ID registriert. Eine eigene "
+                "DMR-ID kann kostenlos unter https://radioid.net/register beantragt werden "
+                "(Registrierung, danach i.d.R. innerhalb weniger Tage freigeschaltet)."
+            )
+            return
+        for dmr_id in ids:
+            self.dmr_id_combo.addItem(str(dmr_id), dmr_id)
+        select = preferred if preferred in ids else ids[0]
+        self.dmr_id_combo.setCurrentIndex(ids.index(select))
+
+    def _dmr_id_lookup_failed(self, callsign: str, message: str) -> None:
+        if callsign != self.callsign_edit.text().strip():
+            return
+        self.dmr_id_combo.clear()
+        self.dmr_id_combo.addItem("DMR-ID-Abfrage bei radioid.net fehlgeschlagen", 0)
+        self.dmr_id_combo.setToolTip(message)
+        self.dmr_id_combo.setEnabled(True)
+
     def values(self) -> dict[str, Any]:
         result: dict[str, Any] = {
             "callsign": self.callsign_edit.text().strip(),
@@ -5971,11 +6076,9 @@ class CodeplugWidget(QScrollArea):
             "manufacturer": self.manufacturer_combo.currentText(),
             "model": self.model_combo.currentText(),
         }
-        if self.dmr_id_edit.text().strip():
-            try:
-                result["dmr_id"] = int(self.dmr_id_edit.text().strip())
-            except ValueError:
-                pass
+        dmr_id = self.dmr_id_combo.currentData()
+        if dmr_id:  # 0 = "not found at radioid.net" placeholder - no override, see the combo's own setup comment
+            result["dmr_id"] = dmr_id
         ssid = _leading_digits(self.aprs_ssid_edit.currentText())
         if ssid:
             result["aprs_ssid"] = ssid
@@ -6040,7 +6143,8 @@ class CodeplugWidget(QScrollArea):
             model = hytera.resolve_model_name(model)
         if model:
             self.model_combo.setCurrentText(model)
-        self.dmr_id_edit.setText(str(entry.get("dmr_id", "")) if entry.get("dmr_id") is not None else "")
+        stored_dmr_id = entry.get("dmr_id")
+        self._refresh_dmr_id_options(preferred=int(stored_dmr_id) if stored_dmr_id else None)
         ssid = str(entry.get("aprs_ssid", ""))
         ssid_index = self.aprs_ssid_edit.findData(ssid)
         if ssid_index >= 0:

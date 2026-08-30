@@ -56,11 +56,17 @@ against zone.channels directly in cpgen._check_device_limits() (via getattr(), t
 mechanism AnyTone's own max_roaming_channels_per_zone uses - see that function's own
 docstring) rather than against roaming_zone.channel_indexes.
 
-A generated.listen_only channel (license-free/SWL) is dropped entirely from every Hytera
-output file, not merely left transmit-configured - see cpsprogrammer.build_channel_rows()'s
-own docstring for why: CPSProgrammer's own Channels.csv has no TX-inhibit column at all,
-unlike AnyTone's explicit "PTT Prohibit"/OpenGD77's "Rx Only", so omission is the only way
-this format can guarantee such a channel stays non-transmitting once imported.
+A generated.listen_only channel (SWL/no-DMR-ID/license-free/marine) is dropped entirely from
+the main Channels.csv (and so from every Zone/ScanList/RoamList.csv reference too) - see
+cpsprogrammer.build_channel_rows()'s own docstring for why: CPSProgrammer's own real,
+external Channels.csv format has no TX-inhibit column at all, unlike AnyTone's explicit "PTT
+Prohibit"/OpenGD77's "Rx Only", so omission is the only way THAT file can guarantee such a
+channel stays non-transmitting once real CPSProgrammer.exe drives it into the CPS. It's NOT
+dropped from the codeplug's output entirely, though: build_files() also writes a separate,
+cpgen-only Channels_ListenOnly.csv bonus file (same schema) listing exactly these channels,
+which hytera_automation.py's own load_channels_from_csv() reads to re-enable them through
+Hytera CPS's own native Import Conventional Channel XLS mechanism instead, which DOES have a
+real "Rx Only" column.
 """
 
 from __future__ import annotations
