@@ -2069,6 +2069,29 @@ class RepeaterFetchWorker(_LowPriorityThread):
             self.failed.emit(str(exc))
 
 
+class BrandmeisterClusterFetchWorker(_LowPriorityThread):
+    """Fetches every BrandMeister roaming cluster (brandmeister.Brandmeister.
+    get_roaming_clusters() - already joined against the master list for country) on a
+    background thread, since it's a live HTTP call (cached locally afterward, like every
+    other brandmeister.py fetch) that would otherwise freeze the GUI on first use - shared
+    by every RoamingZonesEditor instance (see its own docstring), each of which fetches
+    independently but hits the SAME on-disk cache after the first one populates it."""
+
+    fetched = Signal(list)  # list[brandmeister.RoamingCluster]
+    failed = Signal(str)
+
+    def run(self) -> None:
+        try:
+            import brandmeister
+            import config as config_module
+
+            cpgen_config = config_module.CpgenConfig.load()
+            client = brandmeister.Brandmeister(cpgen_config.brandmeister_config())
+            self.fetched.emit(client.get_roaming_clusters())
+        except Exception as exc:  # noqa: BLE001 - surfaced to the user, not swallowed
+            self.failed.emit(str(exc))
+
+
 class DmrIdLookupWorker(_LowPriorityThread):
     """Looks up every DMR ID radioid.net's user database has registered to `callsign`
     (radioid.Radioid.get_dmr_ids() - already sorted ascending, empty if none registered) on a
@@ -2477,7 +2500,10 @@ class GeoZoneDialog(QDialog):
         self.radius_spin.setValue(50)
         self.radius_spin.setSuffix(" km")
         self.points_editor = StringListEditor(add_label='Ort ("Stadt, Land") oder "lat, lon"')
-        self.roaming_zone_check = QCheckBox("Roaming-Zone erzeugen (AnyTone RoamingZone.CSV / Hytera RoamList.csv)")
+        # Whether this zone becomes a roaming zone is no longer set here - moved to the
+        # "Roamingzonen" section at the bottom of the enclosing ZonesEditor (explicitly
+        # requested: "die Konfigurationseigenschaft einer GEO-Zone, eine Roamingzone zu
+        # erstellen, hierher verlagern") - see RoamingZonesEditor's own docstring.
         self.read_static_talkgroups_check = QCheckBox(
             "TGs aus den BrandMeister-Repeatern in der Zone auslesen und als angepinnte TGs hinzufügen"
         )
@@ -2534,7 +2560,6 @@ class GeoZoneDialog(QDialog):
         form.addRow("Name:", self.name_edit)
         form.addRow("Modus:", self.mode_combo)
         form.addRow("Radius:", self.radius_spin)
-        form.addRow(self.roaming_zone_check)
         form.addRow(self.read_static_talkgroups_check)
         form.addRow(self.sort_by_distance_check)
         form.addRow(self.split_by_country_check)
@@ -2757,7 +2782,6 @@ class GeoZoneDialog(QDialog):
             "mode": self.mode_combo.currentText(),
             "radius_km": self.radius_spin.value(),
             "points": points,
-            "roaming_zone": self.roaming_zone_check.isChecked(),
             "read_static_talkgroups": self.read_static_talkgroups_check.isChecked(),
             "sort_by_distance": self.sort_by_distance_check.isChecked(),
             "split_by_country": self.split_by_country_check.isChecked(),
@@ -2772,7 +2796,6 @@ class GeoZoneDialog(QDialog):
         if mode in ("area", "waypoints"):
             self.mode_combo.setCurrentText(mode)
         self.radius_spin.setValue(float(entry.get("radius_km", 50) or 0))
-        self.roaming_zone_check.setChecked(bool(entry.get("roaming_zone", False)))
         self.read_static_talkgroups_check.setChecked(bool(entry.get("read_static_talkgroups", False)))
         self.bands_editor.set_values(list(entry.get("bands") or []))
         self.modes_editor.set_values(list(entry.get("modes") or []))
@@ -2815,7 +2838,14 @@ class GeoZonesEditor(QWidget):
     column - CodeplugWidget wires its "Kanäle" column instead to the SAME live computation
     already powering that tab's own map/stats (CodeplugChannelsMapPanel.geo_zone_counts()),
     which is real, device-filtered ("nur die für das Gerät selektierten") - see
-    configure_channel_counts()/refresh_channel_counts()."""
+    configure_channel_counts()/refresh_channel_counts().
+
+    Emits `changed` (its own zone-name LIST changed - add/clone/remove/edit-a-rename/reorder,
+    or a fresh set_values()) so RoamingZonesEditor's own "Geo-Zonen als Roamingzone
+    aktivieren" checklist (see ZonesEditor, which wires this) can stay in sync without
+    polling."""
+
+    changed = Signal()
 
     def __init__(self, countries_provider=None, show_map: bool = True, parent=None):
         super().__init__(parent)
@@ -3035,6 +3065,7 @@ class GeoZonesEditor(QWidget):
             self.table.insertRow(row)
             self._refresh_row(row)
             self._refresh_inline_map()
+            self.changed.emit()
 
     def _clone(self) -> None:
         """Duplicates the selected geo-zone (deep copy - "points" is itself a list, and a
@@ -3054,6 +3085,7 @@ class GeoZonesEditor(QWidget):
         self._refresh_row(insert_at)
         self.table.setCurrentCell(insert_at, 0)
         self._refresh_inline_map()
+        self.changed.emit()
 
     def _unique_clone_name(self, base_name: str) -> str:
         existing = {str(entry.get("name", "")) for entry in self._entries}
@@ -3074,6 +3106,7 @@ class GeoZonesEditor(QWidget):
             self._entries[row] = dialog.to_dict()
             self._refresh_row(row)
             self._refresh_inline_map()
+            self.changed.emit()
 
     def show_map_window(self) -> None:
         if self._map_window is None:
@@ -3091,6 +3124,7 @@ class GeoZonesEditor(QWidget):
             self.table.removeRow(row)
             del self._entries[row]
             self._refresh_inline_map()
+            self.changed.emit()
 
     def _move(self, delta: int) -> None:
         """Swaps the selected geo-zone with its neighbor - same up/down reordering as the
@@ -3129,6 +3163,7 @@ class GeoZonesEditor(QWidget):
             self._refresh_row(row)
         self._refresh_inline_map()
         self.refresh_channel_counts()
+        self.changed.emit()
 
 
 class GeoZonesMapWindow(QDialog):
@@ -3884,6 +3919,225 @@ class OvZonesEditor(QWidget):
             self.buffer_km_spin.setValue(int(value))
 
 
+_COUNTRY_NAME_BY_ISO = {iso: name for name, (iso, _prefix) in repeaters.COUNTRY_INFO.items()}
+
+
+class RoamingZonesEditor(QWidget):
+    """The "Roamingzonen" section at the very bottom of every "Zonen" block (the global
+    "Zonen (global)" tab AND each codeplug's own per-operator zones override - see
+    ZonesEditor, which owns one of these) - two independent pickers:
+
+    - "Geo-Zonen als Roamingzone aktivieren": one checkbox per CURRENTLY CONFIGURED geo-zone
+      name (see set_geo_zone_names(), called by ZonesEditor whenever its own geo_zones_editor
+      changes). Checking one is exactly the "roaming_zone: true" flag a geo-zone used to
+      carry inline, edited from its own GeoZoneDialog popup - explicitly requested to
+      consolidate that here instead ("hierher verlagern"), so every zone's own roaming
+      status is visible/editable at a glance in one place instead of needing to open each
+      zone's own dialog separately (codeplug._parse_geo_zone() still also honors the old
+      inline flag, for an already-saved config - see its own docstring).
+
+      CRITICAL, explicitly requested distinction from the plain "does this whole widget's
+      values() get written at all" question every other OverridableSection-wrapped section
+      already answers uniformly: a per-codeplug zones override can leave geo_zones itself
+      fully INHERITED from the global config while STILL locally choosing which of those
+      globally-defined zones this one operator wants to roam - "wenn die geozonen im
+      codeplug global und die roamingzonen lokal sind, dann kommt die liste der
+      roamingzonen von global und die aktivierung als Roamingzone ist lokal". This widget
+      itself has no opinion on global vs. local at all - it just always shows/edits whatever
+      geo-zone name list it was last given via set_geo_zone_names() (which ZonesEditor keeps
+      current regardless of whether ITS OWN geo_zones_editor is showing local or
+      global-inherited data) and reports back which of those are checked.
+      CodeplugWidget.values()/set_values() is what actually implements the global/local
+      split, by writing/reading "zones: roaming_zone_names" independently of whether the
+      rest of "zones:" is locally overridden.
+
+    - "BrandMeister-Cluster nach Land": every BrandMeister regional cluster
+      (brandmeister.py's own get_roaming_clusters(), fetched live once per widget instance
+      via BrandmeisterClusterFetchWorker and cached on disk afterward - every OTHER
+      RoamingZonesEditor instance open at the same time, e.g. one per codeplug tab, fetches
+      independently but hits that same fresh cache after the first one populates it),
+      grouped by country, checkable. Persisted (see values()/set_values()) but NOT YET
+      translated into an actual generated roaming zone by anything in codeplug.py -
+      explicitly agreed ("nur den Cluster-Katalog anzeigen, Zuordnung später"), since
+      resolving which repeaters actually belong to a given cluster has no cheap,
+      always-correct answer from BrandMeister's public API (see brandmeister.RoamingCluster's
+      own docstring) and needs its own, separate design pass."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._pending_cluster_selection: list[int] | None = None
+        self._fetch_worker: BrandmeisterClusterFetchWorker | None = None
+        # A name set_roaming_zone_names() was asked to check that wasn't (yet) one of
+        # geo_zones_list's own items - e.g. set_values() arriving before set_geo_zone_names()
+        # has ever run for this widget (a real possible ordering in CodeplugWidget.set_values(),
+        # not just this class's own construction order) - remembered here and re-applied by
+        # set_geo_zone_names() once a matching item actually exists, same "don't lose a
+        # selection just because its own catalog wasn't ready yet" pattern as
+        # _pending_cluster_selection below.
+        self._pending_zone_name_selection: set[str] = set()
+
+        self.geo_zones_list = QListWidget()
+        self.geo_zones_list.setSelectionMode(QAbstractItemView.NoSelection)
+        self.geo_zones_list.setMinimumHeight(100)
+        geo_zones_box = QGroupBox("Geo-Zonen als Roamingzone aktivieren")
+        geo_zones_layout = QVBoxLayout(geo_zones_box)
+        geo_zones_layout.addWidget(self.geo_zones_list)
+
+        self.cluster_status_label = QLabel("Lade BrandMeister-Cluster ...")
+        self.cluster_status_label.setStyleSheet("color: gray;")
+        cluster_reload_btn = QPushButton("↻ Neu laden")
+        cluster_reload_btn.setToolTip(
+            "Lädt die Cluster-Liste erneut live von BrandMeister (umgeht den lokalen Cache)."
+        )
+        cluster_reload_btn.clicked.connect(lambda: self._fetch_clusters(force_refresh=True))
+        cluster_header = QHBoxLayout()
+        cluster_header.addWidget(self.cluster_status_label)
+        cluster_header.addStretch(1)
+        cluster_header.addWidget(cluster_reload_btn)
+
+        self.cluster_list = QListWidget()
+        self.cluster_list.setSelectionMode(QAbstractItemView.NoSelection)
+        self.cluster_list.setMinimumHeight(260)
+
+        cluster_box = QGroupBox(
+            "BrandMeister-Cluster nach Land (Katalog - Zuordnung zu konkreten Relais folgt "
+            "als separater Schritt)"
+        )
+        cluster_layout = QVBoxLayout(cluster_box)
+        cluster_layout.addLayout(cluster_header)
+        cluster_layout.addWidget(self.cluster_list)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(geo_zones_box)
+        layout.addWidget(cluster_box)
+
+        self._fetch_clusters(force_refresh=False)
+
+    def set_geo_zone_names(self, names: list[str]) -> None:
+        previously_checked = {
+            self.geo_zones_list.item(i).data(Qt.UserRole)
+            for i in range(self.geo_zones_list.count())
+            if self.geo_zones_list.item(i).checkState() == Qt.Checked
+        }
+        wanted = previously_checked | self._pending_zone_name_selection
+        self.geo_zones_list.clear()
+        for name in names:
+            item = QListWidgetItem(name)
+            item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+            item.setData(Qt.UserRole, name)
+            item.setCheckState(Qt.Checked if name in wanted else Qt.Unchecked)
+            self.geo_zones_list.addItem(item)
+        self._pending_zone_name_selection -= set(names)
+
+    def roaming_zone_names(self) -> list[str]:
+        return [
+            self.geo_zones_list.item(i).data(Qt.UserRole)
+            for i in range(self.geo_zones_list.count())
+            if self.geo_zones_list.item(i).checkState() == Qt.Checked
+        ] + [name for name in self._pending_zone_name_selection]
+
+    def set_roaming_zone_names(self, names: list[str]) -> None:
+        wanted = set(names)
+        known = set()
+        for i in range(self.geo_zones_list.count()):
+            item = self.geo_zones_list.item(i)
+            name = item.data(Qt.UserRole)
+            known.add(name)
+            item.setCheckState(Qt.Checked if name in wanted else Qt.Unchecked)
+        # Not yet an item at all (see set_geo_zone_names()) - keep it pending instead of
+        # silently dropping it; also drop any stale pending name set_geo_zone_names() already
+        # resolved (or that's no longer wanted) so a later set_geo_zone_names() call doesn't
+        # spuriously re-check something this call meant to uncheck.
+        self._pending_zone_name_selection = wanted - known
+
+    def _fetch_clusters(self, force_refresh: bool) -> None:
+        self.cluster_status_label.setText(
+            "Lade BrandMeister-Cluster erneut (live) ..." if force_refresh else "Lade BrandMeister-Cluster ..."
+        )
+        worker = BrandmeisterClusterFetchWorker(self)
+        worker.fetched.connect(self._on_clusters_fetched)
+        worker.failed.connect(self._on_clusters_failed)
+        self._fetch_worker = worker
+        worker.start()
+
+    def _on_clusters_fetched(self, clusters: list) -> None:
+        self.cluster_status_label.setText(f"{len(clusters)} BrandMeister-Cluster geladen.")
+        previously_checked = {
+            self.cluster_list.item(i).data(Qt.UserRole)
+            for i in range(self.cluster_list.count())
+            if (self.cluster_list.item(i).flags() & Qt.ItemIsUserCheckable)
+            and self.cluster_list.item(i).checkState() == Qt.Checked
+        }
+        wanted = (
+            set(self._pending_cluster_selection) if self._pending_cluster_selection is not None
+            else previously_checked
+        )
+        self.cluster_list.clear()
+        by_country: dict[str, list] = {}
+        for cluster in clusters:
+            by_country.setdefault(cluster.country, []).append(cluster)
+        for country in sorted(by_country, key=lambda c: _COUNTRY_NAME_BY_ISO.get(c, c or "￿")):
+            header = QListWidgetItem(_COUNTRY_NAME_BY_ISO.get(country, country or "(unbekannt)"))
+            header.setFlags(Qt.NoItemFlags)
+            bold_font = header.font()
+            bold_font.setBold(True)
+            header.setFont(bold_font)
+            self.cluster_list.addItem(header)
+            for cluster in sorted(by_country[country], key=lambda c: c.name.lower()):
+                item = QListWidgetItem("    " + cluster.name)
+                item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+                item.setData(Qt.UserRole, cluster.id)
+                item.setCheckState(Qt.Checked if cluster.id in wanted else Qt.Unchecked)
+                self.cluster_list.addItem(item)
+        self._pending_cluster_selection = None
+
+    def _on_clusters_failed(self, message: str) -> None:
+        self.cluster_status_label.setText(f"BrandMeister-Cluster konnten nicht geladen werden: {message}")
+
+    def roaming_clusters(self) -> list[int]:
+        # Includes a still-pending selection (see set_roaming_clusters()) - the fetch may not
+        # have landed yet (or may have failed) at the moment this is called, e.g. right after
+        # set_values() during a fast save/reload cycle; without this, values() would silently
+        # report "nothing selected" even though the operator's own saved choice is still very
+        # much intact, just not visually realized as checkboxes yet.
+        checked = [
+            self.cluster_list.item(i).data(Qt.UserRole)
+            for i in range(self.cluster_list.count())
+            if (self.cluster_list.item(i).flags() & Qt.ItemIsUserCheckable)
+            and self.cluster_list.item(i).checkState() == Qt.Checked
+        ]
+        return checked + list(self._pending_cluster_selection or ())
+
+    def set_roaming_clusters(self, cluster_ids: list[int]) -> None:
+        if self.cluster_list.count() == 0:
+            # Fetch hasn't landed yet (or failed) - remember the selection to apply once
+            # _on_clusters_fetched() actually builds the checkboxes, rather than losing it.
+            self._pending_cluster_selection = list(cluster_ids)
+            return
+        wanted = set(cluster_ids)
+        known = set()
+        for i in range(self.cluster_list.count()):
+            item = self.cluster_list.item(i)
+            if item.flags() & Qt.ItemIsUserCheckable:
+                cluster_id = item.data(Qt.UserRole)
+                known.add(cluster_id)
+                item.setCheckState(Qt.Checked if cluster_id in wanted else Qt.Unchecked)
+        # None (not []) when nothing is left unresolved - see roaming_clusters()' own use and
+        # _on_clusters_fetched()'s "is not None" check: a later re-fetch (e.g. "↻ Neu laden")
+        # must fall back to re-reading the checkboxes' own current state at that point, not
+        # be forced to an empty selection just because THIS call had nothing pending.
+        still_pending = wanted - known
+        self._pending_cluster_selection = list(still_pending) if still_pending else None
+
+    def values(self) -> dict[str, Any]:
+        return {"roaming_zone_names": self.roaming_zone_names(), "roaming_clusters": self.roaming_clusters()}
+
+    def set_values(self, data: dict[str, Any]) -> None:
+        self.set_roaming_zone_names(list(data.get("roaming_zone_names") or []))
+        self.set_roaming_clusters(list(data.get("roaming_clusters") or []))
+
+
 # --------------------------------------------------------------------------------------
 # Zones block (used both for the global "zones:" and each codeplug's own override)
 # --------------------------------------------------------------------------------------
@@ -3893,10 +4147,23 @@ class ZonesEditor(QWidget):
     """One "zones:" block - see Codeplug.generate_zones()/the module docstring in
     codeplug.py for what each field does. `show_geo_zones_map` (default True) is passed
     through to GeoZonesEditor - see its own docstring for why the per-codeplug zones
-    override sets this False."""
+    override sets this False.
 
-    def __init__(self, show_geo_zones_map: bool = True, parent=None):
+    `include_roaming_zones_editor` (default True): whether THIS instance owns its own
+    "Roamingzonen" section (see RoamingZonesEditor) at all. The global "Zonen (global)" tab
+    keeps it (True, the default) - there's no override complexity there, everything really
+    is "local" to that one instance. CodeplugWidget's own per-codeplug zones override passes
+    False instead: that inner ZonesEditor gets fully disabled (QWidget.setEnabled(False),
+    cascading to every child) whenever the override checkbox is unchecked - which would make
+    a nested RoamingZonesEditor's own checkboxes uninteractive right when they're needed most
+    (roaming stays independently locally choosable even while geo_zones itself is inherited -
+    see RoamingZonesEditor's own docstring). CodeplugWidget instead owns a separate,
+    always-enabled RoamingZonesEditor of its own, placed right after the whole zones-override
+    section rather than nested inside it - see its own __init__ for the wiring."""
+
+    def __init__(self, show_geo_zones_map: bool = True, include_roaming_zones_editor: bool = True, parent=None):
         super().__init__(parent)
+        self._include_roaming_zones_editor = include_roaming_zones_editor
         self.countries_editor = MultiColumnStringListEditor(COUNTRY_SUGGESTIONS, "Land")
         self.bands_editor = StringListEditor(BAND_SUGGESTIONS, "Band", sort_alphabetically=True)
         self.modes_editor = StringListEditor(MODE_SUGGESTIONS, "Modus", sort_alphabetically=True)
@@ -4045,6 +4312,13 @@ class ZonesEditor(QWidget):
             countries_provider=lambda: self.countries_editor.values(), show_map=show_geo_zones_map
         )
         self.hotspot_zones_editor = HotspotZonesEditor()
+        self.roaming_zones_editor = RoamingZonesEditor() if include_roaming_zones_editor else None
+        if self.roaming_zones_editor is not None:
+            self.geo_zones_editor.changed.connect(
+                lambda: self.roaming_zones_editor.set_geo_zone_names(
+                    [str(entry.get("name", "")) for entry in self.geo_zones_editor.values()]
+                )
+            )
 
         countries_box = QGroupBox(
             "Länder (Positivliste - nur diese werden überhaupt berücksichtigt; darf nicht leer sein, "
@@ -4133,6 +4407,11 @@ class ZonesEditor(QWidget):
         layout.addWidget(ov_box)
         layout.addWidget(geo_zones_box)
         layout.addWidget(hotspot_zones_box)
+        if self.roaming_zones_editor is not None:
+            roaming_zones_box = QGroupBox("Roamingzonen")
+            roaming_zones_layout = QVBoxLayout(roaming_zones_box)
+            roaming_zones_layout.addWidget(self.roaming_zones_editor)
+            layout.addWidget(roaming_zones_box)
 
     def set_scan_lists_supported(self, supported: bool) -> None:
         """Every scan-list checkbox in this block - marine/pmr/freenet/lpd/license-free -
@@ -4250,6 +4529,19 @@ class ZonesEditor(QWidget):
             result["geo_zones"] = self.geo_zones_editor.values()
         if self.hotspot_zones_editor.values() or include_empty_lists:
             result["hotspot_zones"] = self.hotspot_zones_editor.values()
+        # Only present when this instance actually owns a RoamingZonesEditor (see
+        # include_roaming_zones_editor's own docstring) - CodeplugWidget's own per-codeplug
+        # zones override passes False and merges ITS OWN separate, always-enabled
+        # RoamingZonesEditor's values in independently instead (see its own __init__/
+        # values()/set_values() for why: roaming stays locally choosable even while this
+        # whole inner widget is disabled/inherited-from-global).
+        if self.roaming_zones_editor is not None:
+            roaming_zone_names = self.roaming_zones_editor.roaming_zone_names()
+            if roaming_zone_names or include_empty_lists:
+                result["roaming_zone_names"] = roaming_zone_names
+            roaming_clusters = self.roaming_zones_editor.roaming_clusters()
+            if roaming_clusters or include_empty_lists:
+                result["roaming_clusters"] = roaming_clusters
         return result
 
     def set_values(self, data: dict[str, Any]) -> None:
@@ -4276,6 +4568,25 @@ class ZonesEditor(QWidget):
         self.ov_zones_editor.set_buffer_km(data.get("ov_zone_buffer_km", 50))
         self.geo_zones_editor.set_values(data.get("geo_zones") or [])
         self.hotspot_zones_editor.set_values(data.get("hotspot_zones") or [])
+        if self.roaming_zones_editor is not None:
+            # geo_zones_editor.changed (emitted by its own set_values() above) already
+            # refreshed roaming_zones_editor's own geo-zone name checklist - now apply this
+            # "zones:" mapping's own saved roaming selection on top, unioned with any zone
+            # that still carries the OLDER inline "roaming_zone": true (auto-migrated into
+            # the new mechanism the moment an old config is loaded here - see
+            # GeoZoneDialog's own docstring on why it no longer writes that field itself
+            # going forward).
+            legacy_inline_roaming = [
+                str(entry.get("name", "")) for entry in (data.get("geo_zones") or []) if entry.get("roaming_zone")
+            ]
+            self.roaming_zones_editor.set_values(
+                {
+                    "roaming_zone_names": list(
+                        set(data.get("roaming_zone_names") or []) | set(legacy_inline_roaming)
+                    ),
+                    "roaming_clusters": data.get("roaming_clusters") or [],
+                }
+            )
 
 
 class OverridableSection(QWidget):
@@ -5786,9 +6097,32 @@ class CodeplugWidget(QScrollArea):
         identity_form.addRow(symbol_row)
 
         self.zones_override = OverridableSection(
-            "Eigene Zonen-Einstellung (statt der globalen)", ZonesEditor(show_geo_zones_map=False),
+            "Eigene Zonen-Einstellung (statt der globalen)",
+            ZonesEditor(show_geo_zones_map=False, include_roaming_zones_editor=False),
             show_inherited_values=True,
         )
+        # A separate, always-enabled RoamingZonesEditor of its own - NOT nested inside
+        # zones_override (see ZonesEditor's own include_roaming_zones_editor docstring for
+        # why: roaming stays independently, locally choosable even while geo_zones itself is
+        # inherited from global, which would be impossible if it lived inside a widget
+        # QWidget.setEnabled(False) can disable wholesale). Kept in sync with whichever
+        # geo-zone name list zones_override's own inner editor is CURRENTLY showing
+        # (inherited-global or locally-overridden, whichever applies) via its `changed`
+        # signal - same wiring ZonesEditor itself uses for its own nested instance.
+        self.roaming_zones_editor = RoamingZonesEditor()
+        self.zones_override.inner.geo_zones_editor.changed.connect(
+            lambda: self.roaming_zones_editor.set_geo_zone_names(
+                [str(entry.get("name", "")) for entry in self.zones_override.inner.geo_zones_editor.values()]
+            )
+        )
+        self.zones_container = QWidget()
+        zones_container_layout = QVBoxLayout(self.zones_container)
+        zones_container_layout.setContentsMargins(0, 0, 0, 0)
+        zones_container_layout.addWidget(self.zones_override)
+        roaming_zones_box = QGroupBox("Roamingzonen")
+        roaming_zones_box_layout = QVBoxLayout(roaming_zones_box)
+        roaming_zones_box_layout.addWidget(self.roaming_zones_editor)
+        zones_container_layout.addWidget(roaming_zones_box)
         self.contacts_override = OverridableSection(
             "Eigene Kontaktliste (statt der globalen)", ContactsEditor(), show_inherited_values=True,
         )
@@ -5823,7 +6157,7 @@ class CodeplugWidget(QScrollArea):
         self.section_tabs = QTabWidget()
         _disable_tab_wheel_scroll(self.section_tabs)
         self.section_tabs.addTab(self.device_defaults_page, "Geräte-Standardwerte")
-        self.section_tabs.addTab(self.zones_override, "Zonen")
+        self.section_tabs.addTab(self.zones_container, "Zonen")
         self.section_tabs.addTab(self.contacts_container, "Kontakte")
         self.section_tabs.addTab(self.talkgroups_override, "Talkgroups")
         self.section_tabs.addTab(self.aprs_talkgroups_override, "APRS-Talkgroups")
@@ -5841,7 +6175,10 @@ class CodeplugWidget(QScrollArea):
         # wrapped inside contacts_container (see above) alongside receive_group_list_combo;
         # this maps the exception, defaulting (via .get(section, section)) to the section
         # itself for every other, unwrapped one.
-        self._section_tab_widgets: dict[QWidget, QWidget] = {self.contacts_override: self.contacts_container}
+        self._section_tab_widgets: dict[QWidget, QWidget] = {
+            self.contacts_override: self.contacts_container,
+            self.zones_override: self.zones_container,
+        }
         for section, base_label in self._section_tab_base_labels.items():
             section.checkbox.toggled.connect(
                 lambda _checked, s=section, b=base_label: self._update_section_tab_label(s, b)
@@ -6106,6 +6443,7 @@ class CodeplugWidget(QScrollArea):
             except ValueError:
                 result["default_talkgroup"] = text
 
+        zones_result: dict[str, Any] = {}
         if self.zones_override.enabled():
             # ``zones:`` deep-merges with global zones, so every local checkbox/list must
             # serialize its state rather than inheriting an omitted global value - including
@@ -6113,9 +6451,27 @@ class CodeplugWidget(QScrollArea):
             # ov_distrikt_zones list, which must override the global list to nothing rather
             # than silently falling back to it (config._deep_merge() only replaces a key the
             # override dict actually contains).
-            result["zones"] = self.zones_override.inner.values(
-                include_false_booleans=True, include_empty_lists=True
+            zones_result.update(
+                self.zones_override.inner.values(include_false_booleans=True, include_empty_lists=True)
             )
+        # roaming_zone_names/roaming_clusters (self.roaming_zones_editor, NOT nested inside
+        # zones_override - see its own __init__ comment) are independently overridable per
+        # codeplug EVEN WHILE geo_zones itself stays fully inherited from global - explicitly
+        # requested (see RoamingZonesEditor's own docstring): "wenn die geozonen im codeplug
+        # global und die roamingzonen lokal sind, dann kommt die liste der roamingzonen von
+        # global und die aktivierung als Roamingzone ist lokal". Merged in unconditionally
+        # (whether or not zones_override itself is enabled) so a "zones:" mapping containing
+        # ONLY these two keys still deep-merges cleanly onto the global one when the rest of
+        # zones_override is off, replacing just the roaming selection and leaving geo_zones
+        # (and everything else) to keep coming from global. Only actually written into
+        # `result` at all if the operator made a real roaming selection - otherwise an
+        # untouched codeplug keeps inheriting the global default (usually none) instead of
+        # silently locking in "no roaming zones at all" forever.
+        roaming_values = self.roaming_zones_editor.values()
+        if roaming_values["roaming_zone_names"] or roaming_values["roaming_clusters"]:
+            zones_result.update(roaming_values)
+        if zones_result:
+            result["zones"] = zones_result
         if self.contacts_override.enabled():
             result["contacts"] = self.contacts_override.inner.values()
         receive_group_list_override = self.receive_group_list_combo.currentData()
@@ -6181,9 +6537,37 @@ class CodeplugWidget(QScrollArea):
         default_talkgroup = entry.get("default_talkgroup")
         self.default_talkgroup_edit.setText(str(default_talkgroup) if default_talkgroup is not None else "")
 
-        if "zones" in entry:
+        # "zones:" may contain a real override (geo_zones/countries/... - re-check the
+        # override box) and/or just a local roaming_zone_names/roaming_clusters selection on
+        # top of an otherwise still-inherited geo_zones list (see RoamingZonesEditor's own
+        # docstring) - only the former should visibly re-check "Eigene Zonen-Einstellung".
+        zones_entry = entry.get("zones") or {}
+        has_real_zones_override = bool(set(zones_entry) - {"roaming_zone_names", "roaming_clusters"})
+        if has_real_zones_override:
             self.zones_override.set_enabled(True)
-            self.zones_override.inner.set_values(entry.get("zones") or {})
+            self.zones_override.inner.set_values(zones_entry)
+        else:
+            self.zones_override.set_enabled(False)
+        # self.roaming_zones_editor is CodeplugWidget's own separate instance (not the inner
+        # ZonesEditor's, which has none - see zones_override's own construction comment), so
+        # its own roaming selection is always applied here regardless of which branch above
+        # ran - by this point self.zones_override.inner.geo_zones_editor's own `changed`
+        # signal has already refreshed its geo-zone name checklist to match (real local list,
+        # or inherited-global, whichever applies now). Legacy inline "roaming_zone": true
+        # entries (only possible in the real-override branch, since only a genuinely local
+        # geo_zones list can carry them) are folded in the same way ZonesEditor.set_values()
+        # does for the global tab - see its own comment.
+        legacy_inline_roaming = [
+            str(z.get("name", "")) for z in (zones_entry.get("geo_zones") or []) if z.get("roaming_zone")
+        ]
+        self.roaming_zones_editor.set_values(
+            {
+                "roaming_zone_names": list(
+                    set(zones_entry.get("roaming_zone_names") or []) | set(legacy_inline_roaming)
+                ),
+                "roaming_clusters": zones_entry.get("roaming_clusters") or [],
+            }
+        )
         top_level_countries = entry.get("countries") or []
         if top_level_countries and not self.zones_override.inner.countries_editor.values():
             # Older-format entry: "countries" used to live directly on the codeplug, now

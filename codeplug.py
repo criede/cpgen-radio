@@ -553,6 +553,8 @@ class Codeplug:
         ov_zone_buffer_km: float = 50.0,
         generate_country_zones: bool = True,
         restrict_country_zones_to_other_zones: bool = False,
+        roaming_zone_names: list[str] | None = None,
+        roaming_clusters: list[Any] | None = None,
     ) -> "Codeplug":
         """Filter `repeaters`, build one channel per (repeater, mode) pair named per this
         codeplug's manufacturer, group them into zones, and store the result on
@@ -566,7 +568,9 @@ class Codeplug:
         `geo_zones` is a list of {"name", "mode", "radius_km", "points", "roaming_zone"}
         dicts (see GeoZoneSpec and the module docstring) building additional geography-based
         zones alongside the country/prefix ones, from the same filtered repeater set. An
-        entry flagged "roaming_zone" also populates self.roaming_channels/self.roaming_zones.
+        entry flagged "roaming_zone" (its own inline key, kept only for backward compatibility
+        with an already-saved config - config_gui.py's own editor no longer writes it, see
+        `roaming_zone_names` below) also populates self.roaming_channels/self.roaming_zones.
         An entry may also carry its own "bands"/"modes"/"networks" lists (same meaning as
         the `bands`/`modes`/`networks` parameters above, just scoped to this one zone) - see
         GeoZoneSpec's own docstring on those fields. These narrow the zone further; they can
@@ -574,6 +578,25 @@ class Codeplug:
         Whether a geo-zone becomes a device scan list is never configured directly - see
         _determine_geo_zone_scan_lists()/_build_geo_zones() for how it's decided
         automatically instead.
+
+        `roaming_zone_names` (default None/none): geo_zones entries whose own "name" appears
+        here ALSO become a roaming zone, in addition to (not instead of) any entry with its
+        own inline "roaming_zone": true - see _parse_geo_zone(). Lets a per-codeplug "zones:"
+        override activate roaming for a GLOBALLY-defined geo-zone without needing to fork the
+        whole geo_zones list locally just for that one flag - explicitly requested: geo_zones
+        can live at the global config level while which of them roam stays a per-codeplug
+        choice (config_gui.py's own RoamingZonesEditor is the only place this gets set from).
+
+        `roaming_clusters` (default None/none): BrandMeister cluster IDs (brandmeister.py's
+        own get_clusters()) selected in config_gui.py's own RoamingZonesEditor - accepted
+        here (so a "zones:" mapping containing it doesn't raise a TypeError from
+        generate_zones(**codeplug.zone_filters)'s own **kwargs unpacking - see config.py's
+        own zone_filters docstring) but NOT YET translated into an actual roaming zone by
+        anything in this module - deliberately out of scope for now (explicitly agreed:
+        "nur den Cluster-Katalog anzeigen, Zuordnung später" - resolving which repeaters
+        belong to a cluster needs a live per-repeater BrandMeister API call each, a separate,
+        not-yet-designed piece of work). The selection is still captured/persisted so it's
+        ready whenever that follow-up lands.
 
         `max_channels_per_zone` caps how large an auto-generated country/prefix zone is
         allowed to get - it can only make that cap smaller than model.max_channels_per_zone,
@@ -733,7 +756,7 @@ class Codeplug:
         _dedupe_channel_names(channels, model)
 
         geo_zone_list, geo_zone_adjustments, geo_zone_scan_lists, geo_zone_channels = _build_geo_zones(
-            channels, geo_zones or [], model, call_channels
+            channels, geo_zones or [], model, call_channels, roaming_zone_names=roaming_zone_names
         )
         geo_zone_list.sort(key=lambda z: z.name)
         hotspot_zone_list = _build_hotspot_zones(channels, hotspot_zones or [], model)
@@ -1397,13 +1420,20 @@ _KM_PER_DEGREE_LAT = 111.32  # equirectangular approximation - fine at the regio
 _CIRCLE_SAMPLES = 24  # boundary points approximating each circle, for the convex-hull computation
 
 
-def _parse_geo_zone(entry: dict[str, Any]) -> GeoZoneSpec:
+def _parse_geo_zone(entry: dict[str, Any], roaming_zone_names: frozenset[str] = frozenset()) -> GeoZoneSpec:
+    """`roaming_zone_names` (default empty - every existing caller before this parameter
+    existed effectively passed this) is the resolved, deep-merged "zones: roaming_zone_names"
+    list (see Codeplug.generate_zones()'s own docstring) - a zone becomes roaming_zone=True
+    either because ITS OWN name is in there, OR because its raw entry still carries the
+    older inline "roaming_zone": true (kept for backward compatibility with an
+    already-saved config; config_gui.py's own editor no longer writes it - see
+    RoamingZonesEditor)."""
     try:
         name = str(entry["name"])
         mode = str(entry["mode"])
         radius_km = float(entry["radius_km"])
         points = [(float(point[0]), float(point[1])) for point in entry["points"]]
-        roaming_zone = bool(entry.get("roaming_zone", False))
+        roaming_zone = bool(entry.get("roaming_zone", False)) or name in roaming_zone_names
         read_static_talkgroups = bool(entry.get("read_static_talkgroups", False))
         sort_by_distance = bool(entry.get("sort_by_distance", False))
         split_by_country = bool(entry.get("split_by_country", False))
@@ -2264,9 +2294,11 @@ def _build_geo_zones(
     geo_zone_entries: list[dict[str, Any]],
     model,
     call_channels: list[GeneratedChannel],
+    roaming_zone_names: list[str] | None = None,
 ) -> tuple[list[GeneratedZone], list[GeoZoneAdjustment], dict[str, bool], dict[str, list[str]]]:
     if not geo_zone_entries:
         return [], [], {}, {}
+    roaming_zone_name_set = frozenset(roaming_zone_names or ())
 
     unique_repeaters = list({id(channel.repeater): channel.repeater for channel in channels}.values())
     adjustments: list[GeoZoneAdjustment] = []
@@ -2284,7 +2316,7 @@ def _build_geo_zones(
     # before any size-split suffix - see Phase 3's own comment on this.
     pieces: list[tuple[GeoZoneSpec, list[GeneratedChannel], str]] = []
     for entry in geo_zone_entries:
-        spec = _parse_geo_zone(entry)
+        spec = _parse_geo_zone(entry, roaming_zone_name_set)
 
         # split_by_country reorders things entirely (country first, size-based splitting
         # only within a country afterward, if still needed) - handled by its own function,

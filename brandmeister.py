@@ -17,6 +17,8 @@ from radioid import Radioid, RadioidConfig
 
 DEVICE_API_URL = "https://api.brandmeister.network/v2/device"
 TALKGROUP_API_URL = "https://api.brandmeister.network/v2/talkgroup"
+MASTER_API_URL = "https://api.brandmeister.network/v2/master"
+CLUSTER_API_URL = "https://api.brandmeister.network/v2/cluster"
 
 
 def ascii_safe_name(text: str, fallback: str) -> str:
@@ -100,6 +102,26 @@ class BrandmeisterConfig:
         )
 
 
+@dataclass(frozen=True)
+class RoamingCluster:
+    """One BrandMeister regional cluster (api.brandmeister.network/v2/cluster), enriched with
+    its own master server's country (api.brandmeister.network/v2/master, joined by masterId) -
+    see Brandmeister.get_roaming_clusters()'s own docstring. `external_talkgroup` is 0 when
+    this specific cluster has none configured - CONFIRMED LIVE against the real, current
+    catalog: without a unique external talkgroup, there is no public API field identifying
+    which repeaters actually belong to this cluster (its own `talkgroup` is near-universally
+    8, shared by dozens of same-country clusters, so it can't disambiguate on its own) - a
+    caller that ever needs real repeater membership should treat external_talkgroup == 0
+    accordingly (this module has no such membership-resolving code yet - see
+    config_gui.RoamingZonesEditor's own docstring)."""
+
+    id: int
+    name: str
+    country: str
+    talkgroup: int
+    external_talkgroup: int
+
+
 class Brandmeister:
     """Combines radioid.net's DMR repeater list with the live BrandMeister device registry, cached as JSON per country."""
 
@@ -153,6 +175,52 @@ class Brandmeister:
         return {
             int(talkgroup_id): ascii_safe_name(name, talkgroup_id) for talkgroup_id, name in raw.items()
         }
+
+    def get_masters(self, force_refresh: bool = False) -> list[dict[str, Any]]:
+        """Every BrandMeister master server (api.brandmeister.network/v2/master) -
+        {"id", "country" (ISO 3166-1 alpha-2), "address"}, one per real master - several
+        countries (Germany, USA, Russia, France, ...) have more than one. CONFIRMED LIVE: no
+        authentication needed at all, a plain GET. Cached like get_talkgroups() (one shared
+        file, not per-country - there are only a few dozen masters worldwide total)."""
+        cache_path = self.config.cache_dir / "masters.json"
+        if not force_refresh and self._is_cache_fresh(cache_path):
+            return self._read_cache(cache_path)
+        data = self._download_masters()
+        self._write_cache(cache_path, data)
+        return data
+
+    def get_clusters(self, force_refresh: bool = False) -> list[dict[str, Any]]:
+        """Every BrandMeister regional cluster (api.brandmeister.network/v2/cluster) -
+        {"id", "clusterName", "masterId", "talkgroup", "clusterExternalTalkgroup"} - e.g.
+        Germany's own "Region Franken" (masterId 2621, talkgroup 8,
+        clusterExternalTalkgroup 26284). CONFIRMED LIVE: no authentication needed. Cached
+        like get_masters(). Most callers want get_roaming_clusters() instead (already joined
+        against get_masters() for country)."""
+        cache_path = self.config.cache_dir / "clusters.json"
+        if not force_refresh and self._is_cache_fresh(cache_path):
+            return self._read_cache(cache_path)
+        data = self._download_clusters()
+        self._write_cache(cache_path, data)
+        return data
+
+    def get_roaming_clusters(self, force_refresh: bool = False) -> list[RoamingCluster]:
+        """get_clusters() joined against get_masters() by masterId -> country -
+        config_gui.py's own RoamingZonesEditor uses this directly to group its cluster
+        picker by country. A cluster whose own masterId has no matching master (shouldn't
+        happen against the real live catalog, but the API gives no hard guarantee) gets
+        country "" rather than being dropped outright, so it's still visible/selectable,
+        just grouped under an "(unbekannt)" heading by the UI."""
+        masters_by_id = {int(m["id"]): str(m.get("country") or "") for m in self.get_masters(force_refresh)}
+        return [
+            RoamingCluster(
+                id=int(c["id"]),
+                name=str(c["clusterName"]).strip(),
+                country=masters_by_id.get(int(c["masterId"]), ""),
+                talkgroup=int(c.get("talkgroup") or 0),
+                external_talkgroup=int(c.get("clusterExternalTalkgroup") or 0),
+            )
+            for c in self.get_clusters(force_refresh)
+        ]
 
     def get_static_talkgroups(self, device_id: int, force_refresh: bool = False) -> list[tuple[int, int]]:
         """Return [(talkgroup_id, slot), ...] for `device_id`'s own statically-subscribed
@@ -238,6 +306,36 @@ class Brandmeister:
         except json.JSONDecodeError as exc:
             raise BrandmeisterError(
                 f"Invalid JSON from BrandMeister talkgroup list: {exc} (gesendete Header: {headers})"
+            ) from exc
+
+    def _download_masters(self) -> list[dict[str, Any]]:
+        headers = {"User-Agent": self.config.user_agent()}
+        request = urllib.request.Request(MASTER_API_URL, headers=headers)
+        try:
+            with urllib.request.urlopen(request, timeout=self.config.request_timeout) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except (urllib.error.URLError, urllib.error.HTTPError) as exc:
+            raise BrandmeisterError(
+                f"Failed to fetch BrandMeister master list: {exc} (gesendete Header: {headers})"
+            ) from exc
+        except json.JSONDecodeError as exc:
+            raise BrandmeisterError(
+                f"Invalid JSON from BrandMeister master list: {exc} (gesendete Header: {headers})"
+            ) from exc
+
+    def _download_clusters(self) -> list[dict[str, Any]]:
+        headers = {"User-Agent": self.config.user_agent()}
+        request = urllib.request.Request(CLUSTER_API_URL, headers=headers)
+        try:
+            with urllib.request.urlopen(request, timeout=self.config.request_timeout) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except (urllib.error.URLError, urllib.error.HTTPError) as exc:
+            raise BrandmeisterError(
+                f"Failed to fetch BrandMeister cluster list: {exc} (gesendete Header: {headers})"
+            ) from exc
+        except json.JSONDecodeError as exc:
+            raise BrandmeisterError(
+                f"Invalid JSON from BrandMeister cluster list: {exc} (gesendete Header: {headers})"
             ) from exc
 
     def _build(self, country: str, force_refresh: bool) -> list[dict[str, Any]]:

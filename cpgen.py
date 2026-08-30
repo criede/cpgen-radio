@@ -873,7 +873,10 @@ def build_codeplug_channels(
         codeplug.zone_filters["geo_zones"] = _resolve_geo_zones(
             codeplug.zone_filters["geo_zones"], geoapi_world_client, label
         )
-    geo_zone_specs = [_parse_geo_zone(entry) for entry in (codeplug.zone_filters.get("geo_zones") or [])]
+    _roaming_zone_names = frozenset(codeplug.zone_filters.get("roaming_zone_names") or ())
+    geo_zone_specs = [
+        _parse_geo_zone(entry, _roaming_zone_names) for entry in (codeplug.zone_filters.get("geo_zones") or [])
+    ]
 
     # A country dropped for capacity (see the retry loop below) whose own geo-zone-matched
     # repeaters are kept anyway - separate from country_repeaters since it must never be
