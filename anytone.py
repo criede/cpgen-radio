@@ -1,6 +1,13 @@
 """Builds an AnyTone codeplug (Channel.CSV + DMRZone.CSV + ScanList.CSV + RoamingChannel.CSV +
-RoamingZone.CSV + RadioIDList.CSV + DMRTalkGroups.CSV + APRS.CSV) from a Repeater list, packaged
-as a ZIP with an Import-From-File-List manifest.
+RoamingZone.CSV + RadioIDList.CSV + DMRTalkGroups.CSV + APRS.CSV + DMRReceiveGroupCallList.CSV
++, when any GPS-roaming-flagged zone exists, GPSRoaming.CSV) from a Repeater list, packaged as
+a ZIP with an Import-From-File-List manifest (Anytone.LST) that also always references the
+same 28 further CPS-recognized slots (AM/NXDN/signaling/hotkey/... - unrelated to repeaters
+entirely) a real CPS "Export All" project's own LST does, bundling a real, static copy of
+each from anytone_templates/ - see LST_SLOT_INDEX/ANYTONE_TEMPLATE_FILENAMES's own comments
+for why: a real "Import from File List" run confirmed live to error out and hang the whole
+CPS application when handed a PARTIAL LST (only the slots this module had real per-codeplug
+content for), rather than the full, real 38-slot shape it evidently always expects.
 
 Channel.CSV/APRS.CSV column layouts and default values are taken verbatim from a real
 AnyTone CPS "Export All" (AT-D890UV) so the output re-imports cleanly via Tools -> Import
@@ -31,11 +38,14 @@ for what's confirmed vs. inferred.
 from __future__ import annotations
 
 import csv
+import functools
 import io
 import math
 import re
+import sys
 import warnings
 from dataclasses import dataclass
+from pathlib import Path
 
 from codeplug import (
     RX_GROUP_PINNED_TS2,
@@ -156,18 +166,21 @@ MOBILE_MODELS = [
 ]
 ANYTONE_MODELS = {model.name: model for model in HANDHELD_MODELS + MOBILE_MODELS}
 
-# ReceiveGroupCallList.CSV - CONFIRMED from a real user-provided export (a bare header,
-# but from an AT-D890UV CPS project, so the column set/order/names themselves are real):
-# "No.","Group Name","Contact","Contact TG/DMR ID" - a LONG/normalized layout, one row per
-# (group, member) pair, NOT the wide "one row per group, up to 32 Contact<N> columns" shape
-# this module originally guessed at (that guess is what real CPS rejected with
-# "ImportFromFileError" - see build_receive_group_rows()). "No." is a single index counting
-# every row in the whole file (matching every other Anytone CSV's own "No." convention -
-# RadioIDList.CSV/DMRTalkGroups.CSV/ScanList.CSV/... - not restarting per group), "Contact"
-# is the member's own Name (matching how every other file here - e.g. Channel.CSV's digital
-# contact column - references a contact, by name, not by ID) and "Contact TG/DMR ID" is that
-# same contact's numeric ID as plain text. Up to 32 members per list - see
-# AnytoneModel.max_contacts_per_tg_list.
+# DMRReceiveGroupCallList.CSV - CONFIRMED from a real, populated AT-D890UV CPS export
+# (unlike this module's first two guesses, this one included an actual DATA row, not just a
+# bare header): "No.","Group Name","Contact","Contact TG/DMR ID" - the REAL row shape is one
+# row per GROUP (matching this module's very first guess on THAT point), but "Contact"/
+# "Contact TG/DMR ID" each hold a PIPE-separated list of every member's own Name/numeric ID,
+# in the same "|"-joined-list convention every other multi-value AnyTone column already uses
+# here (ScanList.CSV's "Scan Channel Member" etc.) - NOT one column per member up to 32
+# (Contact1.."Contact32", this module's actual first guess) and NOT one row per member
+# (its second guess, based only on the bare header with no data row to reveal this) - both
+# of those are what real CPS was rejecting with "ImportFromFileError". "No." is a single
+# index counting every GROUP row (matching every other Anytone CSV's own "No." convention).
+# Up to 32 members per list - see AnytoneModel.max_contacts_per_tg_list. The real CPS
+# filename itself is "DMRReceiveGroupCallList.CSV", not "ReceiveGroupCallList.CSV" (this
+# module's own earlier guess) - see LST_SLOT_INDEX's own comment, confirmed from the same
+# real export's own containing project's LST.
 RECEIVE_GROUP_CSV_HEADER = ["No.", "Group Name", "Contact", "Contact TG/DMR ID"]
 
 # GPSRoaming.CSV - CONFIRMED from a real user-provided export (unlike this module's own
@@ -460,23 +473,24 @@ def build_talkgroup_rows(codeplug: Codeplug) -> list[dict[str, str]]:
 
 
 def build_receive_group_rows(codeplug: Codeplug) -> list[dict[str, str]]:
-    """Build ReceiveGroupCallList.CSV rows: one row per (group, member) pair across every
-    codeplug.build_receive_group_lists() entry (see its own docstring for what each of the
-    five named lists holds, and codeplug.RX_GROUP_PINNED_TS2/etc. for why their own names
-    are shorter than the conceptual "Brandmeister Pinned TS2" etc. labels the rest of this
-    project's own comments still use for readability) - see RECEIVE_GROUP_CSV_HEADER's own
-    comment for why this is a LONG layout (one row per member, "Group Name" repeated across
-    consecutive rows for the same list), not one row per group with up to 32 Contact<N>
-    columns. Every digital channel's own "Receive Group List" column references
-    RX_GROUP_PINNED_TS2 specifically, if it has any members (see _digital_channel()). Each
-    group already capped at 32 members (codeplug.MAX_RECEIVE_GROUP_LIST_MEMBERS, matching
-    AnytoneModel.max_contacts_per_tg_list) and well under AnytoneModel.max_tg_lists (250) at
-    only five groups, so the flattened row TOTAL here (well under 5*32=160) stays nowhere
-    near any real row-count limit either."""
+    """Build DMRReceiveGroupCallList.CSV rows: one row per codeplug.build_receive_group_lists()
+    entry (see its own docstring for what each of the five named lists holds, and
+    codeplug.RX_GROUP_PINNED_TS2/etc. for why their own names are shorter than the
+    conceptual "Brandmeister Pinned TS2" etc. labels the rest of this project's own comments
+    still use for readability) - see RECEIVE_GROUP_CSV_HEADER's own comment for why "Contact"/
+    "Contact TG/DMR ID" are each a single PIPE-joined list of every member's own Name/ID, not
+    one row per member or one column per member. Every digital channel's own "Receive Group
+    List" column references RX_GROUP_PINNED_TS2 specifically, if it has any members (see
+    _digital_channel()). Already capped at 32 members each
+    (codeplug.MAX_RECEIVE_GROUP_LIST_MEMBERS, matching AnytoneModel.max_contacts_per_tg_list)
+    and well under AnytoneModel.max_tg_lists (250) at only five rows."""
     rows = [
-        {"Group Name": group.name, "Contact": name, "Contact TG/DMR ID": str(tg_id)}
+        {
+            "Group Name": group.name,
+            "Contact": "|".join(name for _tg_id, name in group.members),
+            "Contact TG/DMR ID": "|".join(str(tg_id) for tg_id, _name in group.members),
+        }
         for group in build_receive_group_lists(codeplug)
-        for tg_id, name in group.members
     ]
     for index, row in enumerate(rows, start=1):
         row["No."] = str(index)
@@ -892,51 +906,124 @@ class Anytone:
                 "utf-8"
             ),
             "APRS.CSV": _aprs_to_csv(build_aprs_row(channels, self.config, codeplug)).encode("utf-8"),
+            "DMRReceiveGroupCallList.CSV": _receive_groups_to_csv(build_receive_group_rows(codeplug)).encode("utf-8"),
         }
-        files["Anytone.LST"] = _build_lst(list(files.keys())).encode("utf-8")
-        # Deliberately added AFTER Anytone.LST is built, not into the dict _build_lst() reads
-        # above - LST_SLOT_INDEX's own real slot numbers were captured from an actual CPS
-        # reference LST, and this file's own slot within it isn't known (flag for correction
-        # if you can confirm it from your own CPS's "File -> New" blank-project LST); guessing
-        # wrong here previously caused real import corruption for every file after it (see
-        # LST_SLOT_INDEX's own comment). Still written into the zip/output directory - just
-        # not wired into "Import from File List"'s own automatic file-type recognition, so
-        # it needs a manual per-file import in CPS until the real slot number is confirmed.
-        files["ReceiveGroupCallList.CSV"] = _receive_groups_to_csv(build_receive_group_rows(codeplug)).encode("utf-8")
-        # Same reasoning/same safe pattern as ReceiveGroupCallList.CSV right above: written
-        # (so the data exists and can be manually imported), but deliberately added AFTER
-        # Anytone.LST was already built above, so it's NOT part of the auto-recognized
-        # "Import from File List" set - the CSV shape itself is now confirmed from a real
-        # export (see GPS_ROAMING_CSV_HEADER's own header comment), but this file's own real
-        # LST_SLOT_INDEX slot still isn't, and guessing wrong there has previously caused
-        # real cascading import corruption for every file after it (see LST_SLOT_INDEX's
-        # own comment) - not a risk worth taking until that specific number is confirmed too.
         if codeplug.gps_roaming_zones:
             files["GPSRoaming.CSV"] = _gps_roaming_to_csv(build_gps_roaming_rows(codeplug, model)).encode("utf-8")
+        # Every other real CPS-recognized slot this module has no per-codeplug content of its
+        # own for - bundled as-is (see ANYTONE_TEMPLATE_FILENAMES's own comment) so the LST
+        # built right below can list the SAME full, real slot shape a genuine CPS "Export All"
+        # project's own LST does. A real, working reference project's LST ALWAYS lists every
+        # one of its 38 recognized slots, whether or not each file actually holds meaningful
+        # data (confirmed live: e.g. a 21-byte, effectively-empty AESEncryptionCode.CSV is
+        # still listed there) - CONFIRMED LIVE, the hard way, that this module's own PARTIAL
+        # list (only the handful of slots it had real content for) is NOT an accepted
+        # alternative shape: it made a real AT-D890UV "Import from File List" run error out
+        # and then hang the whole CPS application.
+        files.update(_static_template_files())
+        files["Anytone.LST"] = _build_lst(list(files.keys())).encode("utf-8")
 
         codeplug.device_type = model.name
         codeplug.files = files
         return codeplug
 
 
-# Fixed slot index each AnyTone CPS-recognized filename occupies in Anytone.LST - captured
-# from a real CPS "File -> New" blank project's own reference LST (38 total slots; this
-# module only ever populates a subset of them, listed here). CPS evidently uses this index,
-# not just the filename, to tell which internal data type a line is - this module previously
-# just re-numbered its own subset sequentially from 0, silently pointing CPS at the wrong
-# data type for every file after RadioIDList.CSV. Very likely the real cause of a persistent
-# cascading import failure across DMRTalkGroups.CSV/DMRZone.CSV/ScanList.CSV/
-# RoamingZone.CSV/APRS.CSV that survived both the filename and non-ASCII-name fixes.
+# Fixed slot index each AnyTone CPS-recognized filename occupies in Anytone.LST - CONFIRMED
+# COMPLETE from a real, populated AT-D890UV project's own "Export All" LST (all 38 slots;
+# every earlier version of this dict only had the 8 slots this module itself used to
+# generate content for, guessed/confirmed piecemeal over time - GPSRoaming.CSV's real slot
+# (20) and DMRReceiveGroupCallList.CSV's real slot AND real filename (8 - this module had
+# guessed "ReceiveGroupCallList.CSV", without the "DMR" prefix, and never actually confirmed
+# a slot for it at all) both come from this same real reference). CPS evidently uses this
+# index, not just the filename, to tell which internal data type a line is - this module
+# previously just re-numbered its own subset sequentially from 0, silently pointing CPS at
+# the wrong data type for every file after RadioIDList.CSV; that's very likely the real
+# cause of a persistent cascading import failure across DMRTalkGroups.CSV/DMRZone.CSV/
+# ScanList.CSV/RoamingZone.CSV/APRS.CSV that survived both the filename and non-ASCII-name
+# fixes, and later, once the LST only ever referenced a handful of real slots, of a real
+# "Import from File List" hang/crash on the AT-D890UV specifically the FIRST time this
+# module's own LST tried to list only 8 of the real 38 recognized slots at once, rather than
+# every one of them the way a real CPS "Export All" project's own LST always does (see
+# ANYTONE_TEMPLATE_FILENAMES/build_codeplug() below - every one of the 28 slots this module
+# has no real per-codeplug content for is now filled in with a static template file instead,
+# specifically so the LST this module writes can always list the SAME full, real 38-slot
+# shape a real CPS project's own LST does, rather than an unprecedented partial one).
 LST_SLOT_INDEX = {
     "Channel.CSV": 0,
     "RadioIDList.CSV": 1,
     "DMRZone.CSV": 2,
     "ScanList.CSV": 3,
+    "AnalogAddressBook.CSV": 4,
     "DMRTalkGroups.CSV": 5,
+    "PrefabricatedSMS.CSV": 6,
+    "FM.CSV": 7,
+    "DMRReceiveGroupCallList.CSV": 8,
+    "5ToneEncode.CSV": 9,
+    "2ToneEncode.CSV": 10,
+    "DTMFEncode.CSV": 11,
+    "HotKey_QuickCall.CSV": 12,
+    "HotKey_State.CSV": 13,
+    "HotKey_HotKey.CSV": 14,
+    "DMRDigitalContactList.CSV": 15,
+    "AutoRepeaterOffsetFrequencys.CSV": 16,
     "RoamingChannel.CSV": 17,
     "RoamingZone.CSV": 18,
     "APRS.CSV": 19,
+    "GPSRoaming.CSV": 20,
+    "OptionalSetting.CSV": 21,
+    "AlertTone.CSV": 22,
+    "NXEncryptionCode.CSV": 23,
+    "NXStateMSG.CSV": 24,
+    "NXReceiveGroupCallList.CSV": 25,
+    "NXTalkGroup.CSV": 26,
+    "AMAir.CSV": 27,
+    "AESEncryptionCode.CSV": 28,
+    "ARC4EncryptionCode.CSV": 29,
+    "AMZone.CSV": 30,
+    "NXDigitalContactList.CSV": 31,
+    "TalkGroupWhitelist(Repeater).CSV": 32,
+    "DigitalContactWhitelist(Repeater).CSV": 33,
+    "NXSetting.CSV": 34,
+    "MDC1200AddressBook.CSV": 35,
+    "MDC1200Encode.CSV": 36,
+    "EncryptionCode.CSV": 37,
 }
+
+# Every LST_SLOT_INDEX filename this module has no real per-codeplug content of its own for
+# (unrelated to repeaters/zones/channels entirely - AM air-band monitoring presets, 2-Tone/
+# 5-Tone/DTMF/MDC1200 signaling tables, encryption code slots, hotkey/quick-call button
+# assignments, NXDN-family lists this whole DMR/FM-only hardware family never uses, device-
+# wide UI/behavior settings, ...) - bundled byte-for-byte from a real, working AT-D890UV
+# "Export All" instead (anytone_templates/, see _static_template_files() below) so this
+# module's own Anytone.LST can always list the SAME full 38-slot shape a real CPS project's
+# own LST does (see LST_SLOT_INDEX's own comment on why a PARTIAL list previously caused a
+# real "Import from File List" hang/crash), rather than trying to guess plausible content for
+# each of them individually. OptionalSetting.CSV in particular reflects that one real
+# project's own device-wide preferences (beep/backlight/VOX/squelch/... - not this module's
+# to customize per-operator at all) verbatim, not a small/empty default - flag for a better
+# reference if a real project with different preferences shows this matters. Not yet
+# independently confirmed for the D868UV/D578UV families (only ever captured from one
+# AT-D890UV project) - applied uniformly here on the same "one shared CPS/firmware platform"
+# assumption every other family-wide constant in this module already relies on.
+ANYTONE_TEMPLATE_FILENAMES = tuple(
+    name for name in LST_SLOT_INDEX
+    if name not in {
+        "Channel.CSV", "RadioIDList.CSV", "DMRZone.CSV", "ScanList.CSV", "DMRTalkGroups.CSV",
+        "DMRReceiveGroupCallList.CSV", "RoamingChannel.CSV", "RoamingZone.CSV", "APRS.CSV", "GPSRoaming.CSV",
+    }
+)
+
+# --add-data-bundled in a frozen build (see build_portable.py) as "anytone_templates" right
+# next to this module - Path(__file__).parent is the right fallback for a normal (non-frozen)
+# checkout, same convention ov_frequenzen.py's own DEFAULT_PATH already uses for DARC-DOK.yaml.
+_ANYTONE_TEMPLATES_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "anytone_templates"
+
+
+@functools.lru_cache(maxsize=1)
+def _static_template_files() -> dict[str, bytes]:
+    """Every ANYTONE_TEMPLATE_FILENAMES entry's own real, static file content, read once and
+    cached (they never change at runtime - there's nothing per-codeplug about any of them)."""
+    return {name: (_ANYTONE_TEMPLATES_DIR / name).read_bytes() for name in ANYTONE_TEMPLATE_FILENAMES}
 
 
 def _build_lst(filenames: list[str]) -> str:

@@ -2,7 +2,8 @@
 """Build a portable distribution of cpgen for the current platform: a dist/cpgen/ folder
 containing cpgen(.exe on Windows) - launches config_gui.py's GUI directly, no console
 window - plus every DLL/shared-library/Qt resource PyInstaller finds it needs, the example
-config, DARC-DOK.yaml, and the bundled APRS symbol sprite sheets. Runs on Windows,
+config, DARC-DOK.yaml, the bundled APRS symbol sprite sheets, and anytone_templates/ (static
+AnyTone CPS CSVs bundled verbatim - see anytone.py's own comment on why). Runs on Windows,
 Linux and macOS alike (see .github/workflows/release.yml, which runs this on all three) -
 on macOS, PyInstaller's own --windowed/--onedir combination still produces a single
 dist/cpgen/ folder (not a .app bundle; packaging/macos/build_dmg.sh wraps it into one for
@@ -120,6 +121,8 @@ def build_exe() -> Path:
         "--add-data", f"{ROOT / 'DARC-DOK.yaml'}{';' if sys.platform == 'win32' else ':'}.",
         "--add-data", f"{ROOT / 'aprs-symbols-primary.png'}{';' if sys.platform == 'win32' else ':'}.",
         "--add-data", f"{ROOT / 'aprs-symbols-alternate.png'}{';' if sys.platform == 'win32' else ':'}.",
+        "--add-data",
+        f"{ROOT / 'anytone_templates'}{';' if sys.platform == 'win32' else ':'}anytone_templates",
         # PySide6-Addons' QtWebEngine ships its own subprocess executable, locales and
         # .pak resource files alongside the usual DLLs/plugins - --collect-all is the
         # blunt but reliable way to make sure all of that actually ends up in dist/, not

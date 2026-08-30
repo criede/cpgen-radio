@@ -2,3 +2,10 @@
 # core.autocrlf setting - a CRLF shebang line ("#!/usr/bin/env bash\r") makes Linux/macOS
 # CI runners fail with "bad interpreter" before the script ever runs.
 *.sh text eol=lf
+
+# Static AnyTone CPS template CSVs (anytone_templates/) - bundled byte-for-byte from a real
+# CPS "Export All" (see anytone.py's own comment on why) and shipped back out to the CPS
+# unmodified; a real Anytone CSV's own CRLF line endings must survive completely untouched
+# regardless of any contributor's core.autocrlf setting, so these are marked binary here
+# rather than left to Git's own (encoding-unaware) text/eol handling.
+anytone_templates/*.CSV -text
