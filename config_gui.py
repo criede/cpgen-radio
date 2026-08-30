@@ -41,10 +41,13 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from PySide6.QtCore import QEvent, QEventLoop, QObject, QSettings, QSize, Qt, QThread, QTimer, QUrl, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QFont, QFontMetrics, QIcon, QKeySequence, QPixmap
+from PySide6.QtCore import QEvent, QEventLoop, QObject, QPoint, QPointF, QSettings, QSize, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QFontMetrics, QIcon, QKeySequence, QPixmap, QWheelEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QAbstractScrollArea,
+    QAbstractSlider,
+    QAbstractSpinBox,
     QApplication,
     QCheckBox,
     QComboBox,
@@ -4139,10 +4142,13 @@ class RoamingZonesEditor(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.device_limits_label)
+        # BrandMeister-Cluster first - explicitly requested ordering ("als erstes im Block
+        # für Roamingzonen"); everything else (Geo-/OV-/Distrikt-Zonen) unaffected by this,
+        # just pushed below it.
+        layout.addWidget(cluster_box)
         layout.addWidget(geo_zones_box)
         layout.addWidget(ov_zones_box)
         layout.addWidget(distrikt_zones_box)
-        layout.addWidget(cluster_box)
 
         self._set_cluster_column_count(1)
         self._fetch_clusters(force_refresh=False)
@@ -9132,6 +9138,175 @@ class CacheManagerDialog(QDialog):
         QMessageBox.warning(self, "Fehler beim Aktualisieren", message)
 
 
+#: Widget types that consume a wheel scroll for their OWN purpose (adjusting a value/
+#: selection) rather than merely sitting inertly inside whatever scroll area encloses them -
+#: a hit on one of these (or on one of their own internal child widgets, e.g. a QSpinBox's
+#: own private QLineEdit - see _wheel_redirect_target(), which is what actually checks this,
+#: not a plain isinstance() on the hit widget alone) must never be redirected, so
+#: QAbstractScrollArea-nested instances of them (which is virtually all of them, in this
+#: app) keep responding to the wheel exactly as before. QAbstractSlider covers
+#: QSlider/QDial/QScrollBar alike.
+_WHEEL_CONSUMING_WIDGET_TYPES = (QAbstractSpinBox, QComboBox, QAbstractSlider)
+
+
+def _wheel_redirect_target(hit: QWidget) -> QAbstractScrollArea | None:
+    """Walks from `hit` (whatever QApplication.widgetAt() found under the cursor) up
+    through its ancestors, stopping at whichever comes first: a wheel-consuming widget
+    (_WHEEL_CONSUMING_WIDGET_TYPES) - meaning `hit` sits inside (or is) one of those, e.g.
+    widgetAt() resolving to a QSpinBox's own internal "qt_spinbox_lineedit" child rather
+    than the spin box itself - in which case nothing should ever be redirected here at all
+    (returns None, deliberately even if that consuming widget itself happens to also sit
+    inside a scroll area further out - it must keep the wheel for itself); or the nearest
+    enclosing QAbstractScrollArea, which is what should exclusively receive this tick
+    instead (returns that, without needing to look any further outward - see
+    _NestedScrollFilter's own docstring on why only the INNERMOST one is ever wanted)."""
+    w = hit
+    while w is not None:
+        if isinstance(w, _WHEEL_CONSUMING_WIDGET_TYPES):
+            return None
+        if isinstance(w, QAbstractScrollArea):
+            return w
+        w = w.parentWidget()
+    return None
+
+
+def _is_descendant(widget: QObject, ancestor: QWidget) -> bool:
+    """Whether `widget` is `ancestor` itself or sits somewhere inside its widget subtree -
+    walks parentWidget() (not just parent()), since `widget` here is a plain QObject event
+    receiver (e.g. a QScrollBar or QAbstractButton) that may not itself be a QWidget."""
+    w = widget
+    while w is not None:
+        if w is ancestor:
+            return True
+        w = w.parentWidget() if isinstance(w, QWidget) else None
+    return False
+
+
+def _widget_alive(widget: QWidget) -> bool:
+    try:
+        widget.isVisible()
+        return True
+    except RuntimeError:  # underlying C++ object already destroyed
+        return False
+
+
+class _NestedScrollFilter(QObject):
+    """App-wide QEvent.Wheel filter fixing two related, explicitly reported nested-scroll
+    annoyances wherever one scrollable widget (QListWidget/QTreeWidget/a nested QScrollArea)
+    sits inside another one (e.g. RoamingZonesEditor's checklists/cluster trees, themselves
+    inside a per-codeplug zones override's own scroll area, itself inside CodeplugWidget's
+    outer QScrollArea):
+
+    Rather than relying on Qt's own default wheelEvent chaining (an ignored event bubbles to
+    the parent widget - real, and already relied on by NoWheelComboBox above for the plain
+    single-scroll-area case, but not something a synthetic/programmatic redelivery can lean
+    on for the deeper "which of several nested scroll areas should this tick belong to"
+    decision below), every relevant tick is routed explicitly, by directly resending a
+    repositioned copy of the event straight to the intended target's own viewport:
+
+    1. Containment ("dann stehenbleiben und nicht die nächsthöhere Ebene scrollen"): when
+       the widget actually under the cursor (QApplication.widgetAt()) sits inside more than
+       one QAbstractScrollArea, only the INNERMOST one (`_wheel_redirect_target()`'s own
+       ancestor walk stops at the first one it finds) is ever handed the event - never
+       whatever enclosing one(s) sit further out. So scrolling a short checklist to its own
+       end never silently starts scrolling the whole page underneath it. See
+       `_delivering_root` below for how a *further* escalation (the target itself also being
+       at ITS limit) is kept from leaking past it.
+
+    2. Stickiness ("wenn man beim Scrollen der übergeordneten Ebene mit der Maus in einen
+       untergeordneten Scrollbereich reinfällt, dann trotzdem die übergeordnete Ebene
+       weiterscrollen. Erst wenn man die Maus bewegt, die untergeordnete Scrollbar
+       aktivieren"): while the OUTER level is being scrolled, its own content moves under a
+       STATIONARY cursor and can slide a nested scrollable underneath it - naive per-event
+       hit-testing (recomputing the target fresh on every tick) would then silently start
+       scrolling that inner widget instead of the outer level the operator is actually still
+       turning the wheel over. Tracked simply by comparing each wheel event's own global
+       position against the previous one's (`_session_pos`) - wheel events always carry the
+       OS's real current cursor position regardless of any widget's mouse-tracking setting,
+       so this needs no separate QEvent.MouseMove bookkeeping at all: unchanged position =
+       same session, keep routing to the same remembered target (even if a different widget
+       geometrically sits there now); a genuinely different position on the very next wheel
+       tick = the operator moved the mouse since the last one, re-evaluate from scratch
+       (letting a now-deliberately-hovered inner scrollable take over, or the outer one if
+       the mouse left the inner one's bounds).
+
+    Deliberately narrow-scoped to where this can actually matter: a direct hit on a spin
+    box/combo box/slider (`_WHEEL_CONSUMING_WIDGET_TYPES`) - or on nothing at all - always
+    bails out immediately (`return False`, no bookkeeping, no redirect whatsoever, any prior
+    session dropped), so those keep consuming the wheel for their own purpose exactly as
+    before, including across repeated ticks without the mouse moving in between (which would
+    otherwise look identical, position-wise, to a legitimate sticky session and wrongly
+    hijack it to page-scrolling instead). Likewise bails out entirely while any popup (an
+    open QComboBox dropdown, a QMenu, ...) is active, since those are separate top-level
+    windows Qt already handles correctly on its own and that this filter has no business
+    touching."""
+
+    def __init__(self, app: QApplication):
+        super().__init__(app)
+        self._session_target: QAbstractScrollArea | None = None
+        self._session_pos: QPoint | None = None
+        # Re-entrancy guard: sendEvent() below is a synchronous, nested call - if `target`
+        # itself ends up ignoring the very event we just handed it (already at ITS OWN limit
+        # too), Qt's automatic ignore-bubbles-to-parent mechanism fires again for that
+        # continuation, re-entering this same filter before our own sendEvent() call has even
+        # returned. Anything delivered WITHIN `target`'s own widget subtree while this is set
+        # is let through untouched (`return False`) - that covers Qt's OWN legitimate internal
+        # wheel handling, which (for a real QAbstractScrollArea) forwards the viewport's wheel
+        # event on to its own vertical/horizontal QScrollBar child via exactly this same
+        # nested-sendEvent mechanism, not something to block. Only a delivery OUTSIDE that
+        # subtree - i.e. to `target`'s own parent chain - can only be Qt's ignore-bubble
+        # escalating past `target` altogether, which gets blocked (`return True`): that's the
+        # containment behavior itself, stopping the bubble dead at `target` instead of letting
+        # Qt carry it any further outward.
+        self._delivering_root: QAbstractScrollArea | None = None
+
+    def eventFilter(self, obj: QObject, event: QEvent) -> bool:
+        if event.type() != QEvent.Wheel:
+            return False
+        return self._route_wheel(obj, event)
+
+    def _route_wheel(self, obj: QObject, event: QWheelEvent) -> bool:
+        if self._delivering_root is not None:
+            return not _is_descendant(obj, self._delivering_root)
+        if QApplication.activePopupWidget() is not None:
+            return False
+
+        pos = event.globalPosition().toPoint()
+        if (
+            self._session_target is not None
+            and pos == self._session_pos
+            and _widget_alive(self._session_target)
+        ):
+            target = self._session_target
+        else:
+            hit = QApplication.widgetAt(pos)
+            target = _wheel_redirect_target(hit) if hit is not None else None
+            if target is None:
+                # Nothing under the cursor, a wheel-consuming widget, or no scroll area
+                # anywhere in its ancestry at all - always left alone, and any prior session
+                # dropped, so a wheel-consuming widget keeps consuming the wheel for its own
+                # purpose exactly as before, including across repeated ticks without the
+                # mouse moving (which would otherwise look identical, position-wise, to a
+                # legitimate sticky session).
+                self._session_target = None
+                self._session_pos = None
+                return False
+            self._session_target = target
+            self._session_pos = pos
+
+        viewport = target.viewport()
+        mapped = QWheelEvent(
+            QPointF(viewport.mapFromGlobal(pos)), QPointF(pos), event.pixelDelta(), event.angleDelta(),
+            event.buttons(), event.modifiers(), event.phase(), event.inverted(),
+        )
+        self._delivering_root = target
+        try:
+            QApplication.sendEvent(viewport, mapped)
+        finally:
+            self._delivering_root = None
+        return True
+
+
 class _TabBarWheelBlocker(QObject):
     """Swallows wheel events aimed at a QTabBar - Qt's default QTabBar.wheelEvent() changes
     the current tab, too easy to trigger by accident while scrolling nearby content close to
@@ -10459,6 +10634,11 @@ class MainWindow(QMainWindow):
 
 def main() -> int:
     app = QApplication(sys.argv)
+    # Kept as an explicit attribute (not just installEventFilter()'s own internal
+    # registration) so the Python wrapper is guaranteed to outlive `app` for its own
+    # lifetime - see _NestedScrollFilter's own docstring for what this fixes.
+    app._nested_scroll_filter = _NestedScrollFilter(app)
+    app.installEventFilter(app._nested_scroll_filter)
     window = MainWindow()
     window.show()
     return app.exec()
