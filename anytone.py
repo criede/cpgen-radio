@@ -173,6 +173,9 @@ class AnytoneModel:
     # docstring above for what this actually changes (four filenames, in build_codeplug()'s
     # own `files` dict, via the properties right below).
     dmr_filename_prefix: str = ""
+    # False only for the AT-D890UV, TEMPORARILY - see build_scan_list_rows()'s own
+    # "model.scan_lists_supported" docstring for the confirmed-live crash this works around.
+    scan_lists_supported: bool = True
 
     @property
     def zone_csv_name(self) -> str:
@@ -221,7 +224,7 @@ HANDHELD_MODELS = [
     AnytoneModel("AT-D878UV II Plus", "handheld", 4000),
     AnytoneModel(
         "AT-D890UV", "handheld", 4000, contact_column_name="Contact/Talk Group", max_scan_list_channels=100,
-        dmr_filename_prefix="DMR",
+        dmr_filename_prefix="DMR", scan_lists_supported=False,
     ),
 ]
 MOBILE_MODELS = [
@@ -683,7 +686,23 @@ def build_scan_list_rows(codeplug: Codeplug, model: AnytoneModel) -> list[dict[s
     "Scan Channel Member" list. A zone left with no FM members at all this way (e.g. a
     geo-zone or OV Voronoi zone covering only DMR repeaters) produces no ScanList.CSV row
     for itself either, same as any other zone with zero members (see the "no channels,
-    skipping" warning below) - nothing FM to scan there."""
+    skipping" warning below) - nothing FM to scan there.
+
+    model.scan_lists_supported (currently only ever False for the AT-D890UV): CONFIRMED
+    LIVE, the hard way, that importing a real, POPULATED AT-D890UV ScanList.CSV - even one
+    already capped at the right max_scan_list_channels (100) - crashes CPS with "Run-time
+    error 9: subscript out of range" REGARDLESS of member count, both standalone and via
+    Anytone.LST; a header-only (zero data rows) ScanList.CSV imports fine either way. Root
+    cause not understood (this module's own column layout is otherwise confirmed correct -
+    see SCANLIST_CSV_HEADER's own comment), so rather than keep guessing at a real cause,
+    scan list generation is disabled outright for this one model until it's actually
+    diagnosed - `codeplug.built_scan_lists` stays empty (no channel ever gets a "Scan List"
+    value either) and this function returns no rows, but ScanList.CSV/its own Anytone.LST
+    slot are still written/listed (header-only), matching the one shape confirmed to
+    actually import - see build_codeplug()'s own warning right where this is called."""
+    if not model.scan_lists_supported:
+        codeplug.built_scan_lists = []
+        return []
     scan_zones = [
         split_zone
         for zone in codeplug.zones + codeplug.extra_scan_lists
@@ -988,6 +1007,15 @@ class Anytone:
                 f"fewer 'ov_zones'/'ov_distrikt_zones'."
             )
 
+        if not model.scan_lists_supported:
+            warnings.warn(
+                f"{self.config.model}: Scan-List-Erzeugung ist vorläufig DEAKTIVIERT - ein Import einer "
+                f"echten, befüllten ScanList.CSV lässt CPS mit 'Run-time error 9: subscript out of range' "
+                f"abstürzen (bestätigt live, unabhängig von der Mitgliederzahl je Liste - eine ausschließlich "
+                f"aus der Kopfzeile bestehende Datei importiert dagegen fehlerfrei). Kein Channel bekommt "
+                f"dadurch einen 'Scan List'-Eintrag; ScanList.CSV wird weiterhin (leer) erzeugt und in der "
+                f"Anytone.LST referenziert, damit der Rest des Imports unverändert funktioniert."
+            )
         scan_list_rows = build_scan_list_rows(codeplug, model)
         for scan_list in codeplug.built_scan_lists:
             if len(scan_list.channels) > model.max_scan_list_channels:
