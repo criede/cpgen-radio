@@ -1844,18 +1844,36 @@ def zone_names(main_hwnd: int, model_name: str) -> list[str]:
     return [child.text() for child in node.children()]
 
 
-def navigate_to_zone(main_hwnd: int, model_name: str, index: int) -> str:
-    app = Application(backend="win32").connect(handle=main_hwnd)
-    win = app.top_window()
-    win.set_focus()
-    children = _zone_tree_node(win, model_name).children()
-    if index >= len(children):
-        raise HyteraAutomationError(f"Keine Zone an Position {index} vorhanden (nur {len(children)} vorhanden).")
-    name = children[index].text()
-    children[index].click_input(double=True)
-    _find_content_dialog(main_hwnd, "Zone")
-    _find_nav_bar(main_hwnd)
-    return name
+def navigate_to_zone(main_hwnd: int, model_name: str, index: int, attempts: int = 15, settle: float = 1.0) -> str:
+    """Double-clicks the Zone tree's own child at `index` and waits for its record editor to
+    open - retries the WHOLE click-then-verify cycle if a given attempt's double-click landed
+    during CPS's own asynchronous post-import tree rebuild and silently opened nothing. Same
+    race, same fix as _navigate_to_channel_resilient() already applies for Channel/Contact/Rx
+    Group List navigation (see its own docstring) - Zone/Roam List navigation can likewise run
+    right after an XLS import (Channel, in Zone's/Roam List Phase 2's own case) whose tree
+    rebuild hasn't settled yet, and a real live run hit exactly this as "No open ... record
+    editor found" for Roam."""
+    last_error: HyteraAutomationError | None = None
+    for _attempt in range(1, attempts + 1):
+        try:
+            app = Application(backend="win32").connect(handle=main_hwnd)
+            win = app.top_window()
+            win.set_focus()
+            children = _zone_tree_node(win, model_name).children()
+            if index >= len(children):
+                raise HyteraAutomationError(
+                    f"Keine Zone an Position {index} vorhanden (nur {len(children)} vorhanden)."
+                )
+            name = children[index].text()
+            children[index].click_input(double=True)
+            _find_content_dialog(main_hwnd, "Zone", timeout=0.2)
+            _find_nav_bar(main_hwnd)
+            return name
+        except HyteraAutomationError as exc:
+            last_error = exc
+            time.sleep(settle)
+    assert last_error is not None
+    raise last_error
 
 
 def _add_zone(main_hwnd: int, model_name: str) -> None:
@@ -2022,18 +2040,34 @@ def roam_list_names(main_hwnd: int, model_name: str) -> list[str]:
     return [child.text() for child in node.children()]
 
 
-def navigate_to_roam_list(main_hwnd: int, model_name: str, index: int) -> str:
-    app = Application(backend="win32").connect(handle=main_hwnd)
-    win = app.top_window()
-    win.set_focus()
-    children = _roam_tree_node(win, model_name).children()
-    if index >= len(children):
-        raise HyteraAutomationError(f"Keine Roam-Liste an Position {index} vorhanden (nur {len(children)} vorhanden).")
-    name = children[index].text()
-    children[index].click_input(double=True)
-    _find_content_dialog(main_hwnd, "Roam")
-    _find_nav_bar(main_hwnd)
-    return name
+def navigate_to_roam_list(main_hwnd: int, model_name: str, index: int, attempts: int = 15, settle: float = 1.0) -> str:
+    """Double-clicks the Roam tree's own child at `index` and waits for its record editor to
+    open - same resilient retry-the-whole-cycle mechanism as navigate_to_zone() (see its own
+    docstring); needed here for the exact same reason - Roam List Phase 2 (sync_roam_lists())
+    runs immediately after the Channel XLS import, right in CPS's own asynchronous
+    post-import tree-rebuild window, and a real live run hit exactly this as "No open 'Roam'
+    record editor found - double-click a channel in the tree first"."""
+    last_error: HyteraAutomationError | None = None
+    for _attempt in range(1, attempts + 1):
+        try:
+            app = Application(backend="win32").connect(handle=main_hwnd)
+            win = app.top_window()
+            win.set_focus()
+            children = _roam_tree_node(win, model_name).children()
+            if index >= len(children):
+                raise HyteraAutomationError(
+                    f"Keine Roam-Liste an Position {index} vorhanden (nur {len(children)} vorhanden)."
+                )
+            name = children[index].text()
+            children[index].click_input(double=True)
+            _find_content_dialog(main_hwnd, "Roam", timeout=0.2)
+            _find_nav_bar(main_hwnd)
+            return name
+        except HyteraAutomationError as exc:
+            last_error = exc
+            time.sleep(settle)
+    assert last_error is not None
+    raise last_error
 
 
 def _add_roam_list(main_hwnd: int, model_name: str) -> None:

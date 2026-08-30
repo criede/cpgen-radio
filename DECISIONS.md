@@ -3111,3 +3111,22 @@ Channel import as before, now purely to rebuild real membership since every targ
 already exists from Phase 1. `clear_and_fill_from_csv()`'s `available_channel_names`/
 `load_roam_lists_from_csv()` calls moved up to right after `load_channels_from_csv()` so both
 phases can share the same computed roam-list targets.
+
+138. **`navigate_to_zone()`/`navigate_to_roam_list()` needed the same resilient retry
+`_navigate_to_channel_resilient()` already has for Channel/Contact/Rx Group List navigation -
+a real live run hit "No open 'Roam' record editor found - double-click a channel in the tree
+first" because Roam List Phase 2 (#137) navigates immediately after the Channel XLS import.**
+Root cause identical to `_navigate_to_channel_resilient()`'s own documented one: CPS rebuilds
+its tree asynchronously for a moment after an XLS import's own success dialog already closed,
+and a double-click landing in that window silently opens nothing - the old
+`navigate_to_zone()`/`navigate_to_roam_list()` each did exactly ONE click-then-verify attempt
+with a 5-second `_find_content_dialog()` poll, which just waits out that one dialog check
+rather than re-clicking, so it always failed once the click itself had landed on nothing. Both
+functions now retry the WHOLE click-then-verify cycle up to 15 times (1-second settle between
+attempts, 0.2-second `_find_content_dialog()` probe per attempt) - the identical shape
+`_navigate_to_channel_resilient()` already uses, just inlined directly into each function
+instead of one more layer of wrapping, since Zone/Roam navigate via their own tree-node
+getters (`_zone_tree_node()`/`_roam_tree_node()`) rather than `navigate_to_channel()`'s shared
+one. Zone sync (`sync_zones()`) had this exact same latent bug even before Roam List existed -
+it also runs right after an XLS-import-heavy step (the Digital Channel service-field
+correction pass) - so this fix covers both, not just the one actually reported live.
