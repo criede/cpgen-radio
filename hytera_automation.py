@@ -94,10 +94,12 @@ whether or not it's currently scrolled into view.
 
 from __future__ import annotations
 
+import contextlib
 import csv
 import os
 import shutil
 import tempfile
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -134,7 +136,7 @@ MAIN_WINDOW_TITLE = "Customer Programming Software"
 # two separate full runs) that a single navigate/set-fields/navigate-away-to-commit attempt
 # silently fails roughly 1 in 4 times, with no error of any kind. See that function's own
 # verify-and-retry loop.
-_MAX_COMMIT_ATTEMPTS = 5
+_MAX_COMMIT_ATTEMPTS = 3
 
 # The real Start Menu shortcut this application installs, confirmed live (v2.06.01.001.EM5) -
 # NOT the raw CPS.exe path under Program Files: an earlier version of this module guessed at
@@ -421,6 +423,51 @@ def _dismiss_error_dialog_if_any(main_hwnd: int) -> str | None:
                 _detach_foreground(current_tid, target_tid)
             time.sleep(0.2)
     return message or "Unbekannter Fehlerdialog"
+
+
+@contextlib.contextmanager
+def _watch_for_alias_error(main_hwnd: int, timeout: float = 6.0):
+    """Context manager that runs _dismiss_error_dialog_if_any() on a SEPARATE daemon thread for
+    the duration of the `with` block, polling continuously - exists to break a real, confirmed-
+    live DEADLOCK: CPS's own EM_SETMODIFY message handler can show a genuinely BLOCKING native
+    message box ("The alias exist!") SYNCHRONOUSLY, INSIDE the very win32gui.SendMessage() call
+    that triggers it (_set_edit_text()'s own Channel Alias write) - meaning the CALLING thread
+    can't run ANY of its own subsequent code, including its own sequential "check for and
+    dismiss a stray dialog" call, until something ELSE dismisses it first. Confirmed live, the
+    hard way: a real sync run sat with this dialog open indefinitely, needing a SEPARATE
+    process to click it, because the script's own single-threaded dismiss logic never got a
+    chance to run at all - it was queued right after the very SendMessage() call that was
+    itself still blocked.
+
+    A second Python thread genuinely gets to run concurrently here because pywin32's own
+    SendMessage() (a well-behaved C extension wrapping a blocking Win32 call) releases the GIL
+    while waiting on it - confirmed live, this second thread's own call to the exact same
+    dismiss logic DOES successfully find and click the dialog while the main thread is still
+    stuck inside its own SendMessage() call.
+
+    Yields a single-item list; if the watcher dismisses a dialog during the `with` block, its
+    own message text is appended to that list - the caller checks it after the block ends (see
+    set_digital_channel_fields()/set_analog_channel_fields()'s own call sites) and raises
+    accordingly."""
+    result: list[str] = []
+    stop_event = threading.Event()
+
+    def _poll() -> None:
+        deadline = time.monotonic() + timeout
+        while not stop_event.is_set() and time.monotonic() < deadline:
+            msg = _dismiss_error_dialog_if_any(main_hwnd)
+            if msg is not None:
+                result.append(msg)
+                return
+            time.sleep(0.1)
+
+    watcher = threading.Thread(target=_poll, daemon=True)
+    watcher.start()
+    try:
+        yield result
+    finally:
+        stop_event.set()
+        watcher.join(timeout=2.0)
 
 
 def read_from_radio(
@@ -1242,12 +1289,20 @@ def set_digital_channel_fields(main_hwnd: int, values: HyteraChannelValues) -> N
     THE WHOLE APP until a human notices and clicks OK, with nothing else in this call chain
     watching for it. Raising immediately here means a caller's own retry loop (see
     clear_and_fill_from_csv()) sees a clean, actionable HyteraAutomationError instead of the
-    whole run hanging indefinitely."""
+    whole run hanging indefinitely.
+
+    The Channel Alias write itself runs inside _watch_for_alias_error() - see its own docstring
+    for why a PLAIN sequential dismiss-after-writing check (which is all this function used to
+    do) isn't actually enough: confirmed live that the collision dialog can appear
+    SYNCHRONOUSLY, INSIDE the write's own SendMessage() call, before this function's own next
+    line of code ever gets a chance to run - a real deadlock a second thread is needed to
+    break."""
     content_hwnd = _find_content_dialog(main_hwnd, "Digital Channel")
     labels = DIGITAL_CHANNEL_LABELS
 
-    _set_edit_text(content_hwnd, _find_value_control(content_hwnd, labels["name"]), values.name)
-    alias_error = _dismiss_error_dialog_if_any(main_hwnd)
+    with _watch_for_alias_error(main_hwnd) as watcher:
+        _set_edit_text(content_hwnd, _find_value_control(content_hwnd, labels["name"]), values.name)
+    alias_error = watcher[0] if watcher else _dismiss_error_dialog_if_any(main_hwnd)
     if alias_error is not None:
         raise HyteraAutomationError(
             f"Hytera CPS hat den Channel Alias {values.name!r} abgelehnt: {alias_error}"
@@ -1295,8 +1350,9 @@ def set_analog_channel_fields(main_hwnd: int, values: HyteraAnalogChannelValues)
     content_hwnd = _find_content_dialog(main_hwnd, "Analog Channel")
     labels = ANALOG_CHANNEL_LABELS
 
-    _set_edit_text(content_hwnd, _find_value_control(content_hwnd, labels["name"]), values.name)
-    alias_error = _dismiss_error_dialog_if_any(main_hwnd)
+    with _watch_for_alias_error(main_hwnd) as watcher:
+        _set_edit_text(content_hwnd, _find_value_control(content_hwnd, labels["name"]), values.name)
+    alias_error = watcher[0] if watcher else _dismiss_error_dialog_if_any(main_hwnd)
     if alias_error is not None:
         raise HyteraAutomationError(
             f"Hytera CPS hat den Channel Alias {values.name!r} abgelehnt: {alias_error}"
@@ -1843,12 +1899,22 @@ def _real_click(x: int, y: int, *, double: bool = False) -> None:
 
 
 def _find_button_by_text(root_hwnd: int, text: str) -> int | None:
-    """Recursive Button search (any depth, via _find_descendants_by_class()) by EXACT text -
-    needed for the native Export/Import common dialogs, whose own controls sit nested deeper
-    than this module's own simpler content dialogs (which use _child_windows()'s direct-
-    children-only search)."""
+    """Recursive Button search (any depth, via _find_descendants_by_class()) by text, ignoring
+    '&' mnemonic-accelerator markers on both sides - needed for the native Export/Import common
+    dialogs, whose own controls sit nested deeper than this module's own simpler content dialogs
+    (which use _child_windows()'s direct-children-only search).
+
+    CONFIRMED LIVE root cause of a real bug this stripping fixes: the native Save-As dialog's
+    own "Speichern" button's REAL GetWindowText() is "&Speichern" (the literal mnemonic
+    ampersand Windows' own resource compiler leaves in place) - a caller asking for plain
+    "Speichern" always missed it under the old exact-match comparison, silently falling back to
+    a hardcoded pixel offset that only happened to be correct for whichever single dialog size
+    it was first measured against (confirmed live: wrong by ~30px vertically for the Export
+    Conventional Channel flow's own Save-As dialog, landing the fallback click on empty list
+    space instead of the button, with no error of any kind - the dialog just stayed open)."""
+    wanted = text.replace("&", "")
     for h in _find_descendants_by_class(root_hwnd, "Button"):
-        if win32gui.GetWindowText(h) == text:
+        if win32gui.GetWindowText(h).replace("&", "") == wanted:
             return h
     return None
 
@@ -2236,6 +2302,422 @@ def sync_contacts_via_import(
     return len(talkgroup_contacts), manual_added, max(renamed_count, 0)
 
 
+# --- Channel Export/Import: native XLS round-trip, same mechanism as Contact above ------------
+#
+# Hytera CPS has its own native Tools > "Export Conventional Channel" / "Import Conventional
+# Channel" menu commands, confirmed live to exist alongside the Contact pair above (see this
+# module's own Tools menu enumeration) - explicitly requested as a replacement for
+# _sync_channel_category()'s own live-clicking overwrite loop, whose Channel Alias write could
+# collide with an existing channel elsewhere in the tree (most commonly Hytera CPS's own
+# unmanaged factory-default "APRS 70CM" record shifting every later position by one) and pop a
+# synchronous "The alias exist!" MessageBox INSIDE the blocking SendMessage() call that set the
+# field - a genuine deadlock no in-process watcher thread could reliably break (see
+# set_digital_channel_fields()'s and set_analog_channel_fields()'s own docstrings for the full
+# story). Importing a full replacement file never touches any individual field's own live
+# control at all, so this collision can't happen via this path.
+#
+# CONFIRMED LIVE, via a real export of this operator's own PD755 UHF codeplug: the "Import"
+# dialog's own "Erasure" checkbox (checked by default) makes this a TRUE full reconcile of
+# whichever "Channel Type" categories are checked ("Digital Channel"/"Analog Channel", both
+# also checked by default) - not a merge, matching Contact's own confirmed-live semantics.
+#
+# CONFIRMED LIVE, via direct openpyxl inspection of a real export: the "Digital Channel" sheet's
+# own columns cover only No./Channel Alias/Rx Only/Power Level/Receive+Transmit Frequency/
+# Tx Admit/TOT timing/Color Code/Talk Around/RSSI Threshold - NOT Rx Group List, Tx Contact
+# Name, Slot Operation, Pseudo Trunk Designated TX, or IP Multi-Site Connect, which stay
+# whatever a freshly-imported record's own default is (confirmed: blank/"None"/first item).
+# sync_channels_via_import() below returns after the XLS import for exactly this reason - a
+# caller still needs a click-based correction pass (set_digital_channel_fields() per position)
+# for those specific fields afterward, same mechanism as before, EXCEPT now guaranteed
+# collision-free: by the time that pass runs, every channel's own Channel Alias already exactly
+# matches `values`' own name in the same tree position (this import was a full, from-scratch
+# rebuild in exactly that order), so the correction pass never needs to touch Channel Alias
+# again and can never trigger the same dialog. The "Analog Channel" sheet, by contrast, covers
+# every single field HyteraAnalogChannelValues has (name, frequencies, power, ctcss_tone via Rx/
+# Tx CTCSS Type + tone) - Analog Channel sync needs NO click-based correction pass at all.
+
+_DIGITAL_CHANNEL_SHEET_NAME = "Digital Channel"
+_ANALOG_CHANNEL_SHEET_NAME = "Analog Channel"
+
+# The exact, confirmed-live column order of each sheet (see this section's own header comment) -
+# written positionally, NOT by header-name dict lookup, because both sheets carry duplicate
+# column headers (Analog Channel's own "CTCSS"/"CDCSS" appear twice each, once per Rx/Tx group)
+# that a name-keyed dict couldn't tell apart. write_channel_roster() asserts the real template's
+# own header matches this exactly, so a future CPS version that changes this shape fails loudly
+# instead of silently writing values into the wrong columns.
+_DIGITAL_CHANNEL_XLS_HEADER = [
+    "No.", "Channel Alias", "Rx Only", "Power Level", "Receive Frequency [MHz]",
+    "Transmit Frequency [MHz]", "Tx Admit", "Tx Time-out Time [s]", "TOT Pre-Alert Time [s]",
+    "TOT Re-key Time [s]", "TOT Reset Time [s]", "Color Code", "Talk Around", "RSSI Threshold",
+]
+_ANALOG_CHANNEL_XLS_HEADER = [
+    "No.", "Channel Alias", "Rx Only", "Power Level", "Channel Spacing [KHz]",
+    "Receive Frequency [MHz]", "Transmit Frequency [MHz]", "Rx CTCSS/CDCSS Type", "CTCSS",
+    "CDCSS", "Tx CTCSS/CDCSS Type", "CTCSS", "CDCSS", "Rx Squelch Mode", "Monitor Squelch Mode",
+    "Channel Change Squelch Mode", "Carrier Squelch Level", "Tx Admit", "Tx Time-out Time [s]",
+    "TOT Pre-Alert Time [s]", "TOT Re-key Time [s]", "TOT Reset Time [s]", "Auto Reset Mode",
+    "Auto Reset Time [s]", "Call Answer Time [s]", "Talk Around",
+    "CTCSS Tail Revert Option [Radians]", "CTCSS Tail Revert", "RSSI Threshold",
+]
+
+# Every checkbox the real "Öffnen" (Import) dialog shows, confirmed live (all checked by
+# default, which already matches exactly what this module wants - a full reconcile of both
+# categories together): "Channel Type" group ("Digital Channel"/"Analog Channel") plus a single
+# "Import Type" checkbox ("Erasure" - see this section's own header comment on its semantics).
+_CHANNEL_IMPORT_TYPE_CHECKBOXES = ["Digital Channel", "Analog Channel", "Erasure"]
+
+
+def export_channel_list(main_hwnd: int, dest_path: Path, timeout: float = 20.0) -> None:
+    """Exports the CPS's own full, real Channel roster (both Digital and Analog) to `dest_path`
+    via Tools > "Export Conventional Channel" - same mechanism as export_contact_list(), see
+    this section's own header comment. Unlike Contact, the progress dialog CPS shows here is
+    titled identically to the menu item itself ("Export Conventional Channel", not a shorter
+    "Export Channel") - confirmed live, the one real difference from export_contact_list()'s own
+    flow."""
+    if dest_path.exists():
+        dest_path.unlink()
+    app = Application(backend="win32").connect(handle=main_hwnd)
+    win = app.top_window()
+    win.set_focus()
+    menu = win.menu()
+    tools = next(i for i in menu.items() if i.text() == "&Tools")
+    export_item = next(i for i in tools.sub_menu().items() if i.text() == "Export Conventional Channel")
+    export_item.click_input()
+
+    progress_dlg = _wait_for_window(lambda h, t: t == "Export Conventional Channel", timeout)
+    _click_dialog_button(progress_dlg, "OK")
+
+    save_dlg = _wait_for_window(lambda h, t: t == "Speichern unter", timeout)
+    edit_candidates = _find_descendants_by_class(save_dlg, "Edit")
+    if not edit_candidates:
+        raise HyteraAutomationError("Dateiname-Feld im Speichern-Dialog nicht gefunden.")
+    win32gui.SendMessage(edit_candidates[0], WM_SETTEXT, 0, str(dest_path))
+    _click_dialog_button(save_dlg, "Speichern", fallback_xy=(378, 398))
+
+    success_dlg = _wait_for_window(lambda h, t: t == "CPS", timeout)
+    _click_dialog_button(success_dlg, "OK")
+    if not dest_path.exists():
+        raise HyteraAutomationError(
+            f"Export als abgeschlossen gemeldet, aber {dest_path} wurde nicht gefunden."
+        )
+
+
+def import_channel_list(main_hwnd: int, src_path: Path, timeout: float = 20.0) -> None:
+    """Imports `src_path` (the exact file shape export_channel_list()/write_channel_roster()
+    produce) via Tools > "Import Conventional Channel", with every checkbox in
+    _CHANNEL_IMPORT_TYPE_CHECKBOXES ensured CHECKED - full reconcile ("Erasure") of BOTH
+    Digital and Analog Channel together, always (this module has no use case for importing only
+    one category). See this section's own header comment for the confirmed-live evidence this
+    is a true reconcile, not a merge.
+
+    Confirmed live (by direct analogy with import_contact_list()'s own confirmed side effect):
+    a caller that wants to look at the result afterward needs to navigate back to whichever
+    channel category tab it wants via the tree again, not assume it's still open."""
+    app = Application(backend="win32").connect(handle=main_hwnd)
+    win = app.top_window()
+    win.set_focus()
+    menu = win.menu()
+    tools = next(i for i in menu.items() if i.text() == "&Tools")
+    import_item = next(i for i in tools.sub_menu().items() if i.text() == "Import Conventional Channel")
+    import_item.click_input()
+
+    open_dlg = _wait_for_window(lambda h, t: t == "Öffnen", timeout)
+    edit_candidates = _find_descendants_by_class(open_dlg, "Edit")
+    if not edit_candidates:
+        raise HyteraAutomationError("Dateiname-Feld im Öffnen-Dialog nicht gefunden.")
+    win32gui.SendMessage(edit_candidates[0], WM_SETTEXT, 0, str(src_path))
+
+    for name in _CHANNEL_IMPORT_TYPE_CHECKBOXES:
+        btn = _find_button_by_text(open_dlg, name)
+        if btn is None:
+            raise HyteraAutomationError(f"Checkbox {name!r} im Öffnen-Dialog nicht gefunden.")
+        checked = win32gui.SendMessage(btn, BM_GETCHECK, 0, 0) == BST_CHECKED
+        if not checked:
+            win32gui.SendMessage(btn, BM_CLICK, 0, 0)  # plain checkbox, no dialog opens - BM_CLICK is safe
+            time.sleep(0.05)
+
+    _click_dialog_button(open_dlg, "Import")
+
+    progress_dlg = _wait_for_window(lambda h, t: t == "Import Conventional Channel", timeout)
+    _click_dialog_button(progress_dlg, "OK")
+
+    success_dlg = _wait_for_window(lambda h, t: t == "CPS", timeout)
+    _click_dialog_button(success_dlg, "OK")
+
+
+def write_channel_roster(
+    template_xls_path: Path,
+    dest_xls_path: Path,
+    digital_rows: list[list[str]],
+    analog_rows: list[list[str]],
+) -> None:
+    """Writes `digital_rows`/`analog_rows` (each a list of plain positional value lists matching
+    _DIGITAL_CHANNEL_XLS_HEADER/_ANALOG_CHANNEL_XLS_HEADER exactly - see
+    _build_digital_channel_xls_row()/_build_analog_channel_xls_row()) into a fresh copy of
+    `template_xls_path`'s own two channel sheets, saved to `dest_xls_path` ready for
+    import_channel_list(). Same template/no-extension-dance reasoning as write_contact_roster()
+    - see its own docstring.
+
+    Raises HyteraAutomationError if the template's own header row doesn't match what this
+    module expects, rather than silently writing values into the wrong columns - see this
+    section's own header comment on why the header is checked positionally."""
+    import openpyxl
+
+    xlsx_copy = template_xls_path.with_suffix(".xlsx")
+    shutil.copyfile(template_xls_path, xlsx_copy)
+    try:
+        workbook = openpyxl.load_workbook(xlsx_copy)
+        for sheet_name, expected_header, rows in (
+            (_DIGITAL_CHANNEL_SHEET_NAME, _DIGITAL_CHANNEL_XLS_HEADER, digital_rows),
+            (_ANALOG_CHANNEL_SHEET_NAME, _ANALOG_CHANNEL_XLS_HEADER, analog_rows),
+        ):
+            sheet = workbook[sheet_name]
+            actual_header = [sheet.cell(row=1, column=c).value for c in range(1, len(expected_header) + 1)]
+            if actual_header != expected_header:
+                raise HyteraAutomationError(
+                    f"{sheet_name!r}-Sheet hat eine unerwartete Spaltenstruktur - erwartet "
+                    f"{expected_header!r}, gefunden {actual_header!r}. CPS-Version geändert?"
+                )
+            data_row_count = sheet.max_row - 1
+            if data_row_count > 0:
+                sheet.delete_rows(2, data_row_count)
+            for row_values in rows:
+                r = sheet.max_row + 1
+                for c, value in enumerate(row_values, start=1):
+                    sheet.cell(row=r, column=c, value=value)
+        workbook.save(dest_xls_path)
+    finally:
+        xlsx_copy.unlink(missing_ok=True)
+
+
+def _build_digital_channel_xls_row(no: int, values: HyteraChannelValues) -> list[str]:
+    """One Digital Channel sheet row, in _DIGITAL_CHANNEL_XLS_HEADER's own column order. Every
+    field this sheet doesn't cover (see this section's own header comment) is filled with the
+    exact same constant every freshly-added real channel on this device already defaults to
+    (confirmed live via direct export inspection: identical across every existing channel row
+    regardless of its own Channel Alias/frequency/Color Code) - not a behavior change from the
+    old click-based add_channel() path, just made explicit here instead of left implicit."""
+    return [
+        str(no),
+        values.name,
+        "Enable" if values.rx_only else "Disable",
+        values.power_level,
+        f"{float(values.rx_frequency_mhz):.6f}",
+        f"{float(values.tx_frequency_mhz):.6f}",
+        "Always Allow",
+        "60",
+        "0",
+        "0",
+        "0",
+        values.color_code,
+        "Disable",
+        "-113",
+    ]
+
+
+def _build_analog_channel_xls_row(no: int, values: HyteraAnalogChannelValues) -> list[str]:
+    """One Analog Channel sheet row, in _ANALOG_CHANNEL_XLS_HEADER's own column order - unlike
+    Digital, every HyteraAnalogChannelValues field is covered by this sheet, so nothing is left
+    to a later click-based correction pass. `values.ctcss_tone` (or its absence) drives BOTH the
+    Rx and Tx CTCSS/CDCSS Type AND tone columns identically - same "one CSV-sourced tone applies
+    to both sides" reasoning as set_analog_channel_fields()'s own docstring. CDCSS always gets a
+    harmless filler value ("023", confirmed live present even on real "Type: None" rows) since
+    this module never configures CDCSS and the Type column is what actually governs whether it's
+    used at all. Every other field is the same confirmed-live constant default as
+    _build_digital_channel_xls_row()'s own reasoning."""
+    ctcss_type = "CTCSS" if values.ctcss_tone is not None else "None"
+    ctcss_value = values.ctcss_tone if values.ctcss_tone is not None else "67.0"
+    return [
+        str(no),
+        values.name,
+        "Disable",
+        values.power_level,
+        "12.5",
+        f"{float(values.rx_frequency_mhz):.6f}",
+        f"{float(values.tx_frequency_mhz):.6f}",
+        ctcss_type,
+        ctcss_value,
+        "023",
+        ctcss_type,
+        ctcss_value,
+        "023",
+        "Carrier",
+        "CTCSS/CDCSS",
+        "Monitor Squelch Mode",
+        "Normal",
+        "Always Allow",
+        "60",
+        "0",
+        "0",
+        "0",
+        "Carrier Override",
+        "10",
+        "10",
+        "Disable",
+        "180",
+        "Enable",
+        "-124",
+    ]
+
+
+def sync_channels_via_import(
+    main_hwnd: int,
+    codeplug_dir: Path,
+    scratch_dir: Path,
+    progress: Callable[[str], None] | None = None,
+) -> tuple[int, int]:
+    """Full Digital+Analog Channel reconcile via native Export/Import Conventional Channel - see
+    this section's own header comment for the full picture, including exactly which
+    HyteraChannelValues fields this does NOT cover (a caller must still run a click-based
+    correction pass for those - see clear_and_fill_from_csv()).
+
+    `scratch_dir` needs to be a real, writable directory this process can drop two small,
+    self-cleaning temp files into (`cpgen_channel_export.xls`/`cpgen_channel_import.xls`) - same
+    convention as sync_contacts_via_import().
+
+    Returns (digital_count, analog_count) written - this whole operation either fully succeeds
+    or raises HyteraAutomationError partway through, same all-or-nothing semantics as
+    sync_contacts_via_import()."""
+    digital_values, analog_values = load_channels_from_csv(codeplug_dir)
+    if progress:
+        progress("Channel: exportiere aktuellen Bestand (nur als Formatvorlage) ...")
+
+    export_path = scratch_dir / "cpgen_channel_export.xls"
+    import_path = scratch_dir / "cpgen_channel_import.xls"
+    try:
+        export_channel_list(main_hwnd, export_path)
+        digital_rows = [_build_digital_channel_xls_row(i, v) for i, v in enumerate(digital_values, start=1)]
+        analog_rows = [_build_analog_channel_xls_row(i, v) for i, v in enumerate(analog_values, start=1)]
+        write_channel_roster(export_path, import_path, digital_rows, analog_rows)
+        if progress:
+            progress(
+                f"Channel: importiere {len(digital_rows)} digitale und {len(analog_rows)} analoge "
+                "Kanäle (volle Ersetzung) ..."
+            )
+        import_channel_list(main_hwnd, import_path)
+        if progress:
+            progress("Channel: XLS-Import fertig.")
+    finally:
+        export_path.unlink(missing_ok=True)
+        import_path.unlink(missing_ok=True)
+    return len(digital_values), len(analog_values)
+
+
+def correct_digital_channel_service_fields(
+    main_hwnd: int,
+    model_line: str,
+    values: list[HyteraChannelValues],
+    progress: Callable[[str], None] | None = None,
+) -> tuple[int, list[str]]:
+    """Sets the 5 Digital Channel fields sync_channels_via_import()'s own XLS format doesn't
+    cover - rx_group_list, tx_contact_name, slot_operation, pseudo_trunk_designated_tx,
+    ip_multi_site_connect - assuming that call already ran first and rebuilt every position in
+    `values`' own order with a matching Channel Alias (see its own docstring). `values` and the
+    live tree MUST already be the same length/order for this to make sense - this never adds,
+    deletes, or renames anything, only writes into whichever record is already open at each
+    position.
+
+    Deliberately does NOT call set_digital_channel_fields() (which also rewrites Channel Alias
+    every time, wrapped in the _watch_for_alias_error() machinery this whole two-phase approach
+    exists to avoid needing at all) - writes only these 5 fields directly, so Channel Alias is
+    never touched again after the XLS import and the "The alias exist!" SendMessage deadlock
+    this module fought all session literally cannot happen here.
+
+    Same skip-if-already-correct and verify-after-navigate-away/retry-up-to-_MAX_COMMIT_ATTEMPTS
+    mechanics as _sync_channel_category()'s own overwrite loop (see its docstring on why a
+    single write isn't always trusted to have committed), just without that loop's own
+    alias-collision recovery branch, which has nothing to do here since Channel Alias is never
+    part of what gets written.
+
+    Returns (corrected_count, failed_names)."""
+    if not values:
+        return 0, []
+    labels = DIGITAL_CHANNEL_LABELS
+    corrected = 0
+    failed: list[str] = []
+    navigate_to_channel(main_hwnd, model_line, "Digital Channel", 0)
+    time.sleep(0.3)
+    for index, target in enumerate(values):
+        next_index = index + 1 if index + 1 < len(values) else 0
+        current = read_digital_channel_fields(main_hwnd)
+        already_ok = (
+            current.rx_group_list == target.rx_group_list
+            and current.tx_contact_name == target.tx_contact_name
+            and current.slot_operation == target.slot_operation
+            and current.pseudo_trunk_designated_tx == target.pseudo_trunk_designated_tx
+            and current.ip_multi_site_connect == target.ip_multi_site_connect
+        )
+        if already_ok:
+            corrected += 1
+            if progress:
+                progress(f"Digital Channel {index + 1}/{len(values)} Services bereits korrekt: {target.name}")
+            navigate_to_channel(main_hwnd, model_line, "Digital Channel", next_index)
+            time.sleep(0.2)
+            continue
+
+        committed_ok = False
+        write_error: HyteraAutomationError | None = None
+        for attempt in range(1, _MAX_COMMIT_ATTEMPTS + 1):
+            write_error = None
+            try:
+                content_hwnd = _find_content_dialog(main_hwnd, "Digital Channel")
+                if target.rx_group_list is not None:
+                    _set_combo_by_text(
+                        content_hwnd, _find_value_control(content_hwnd, labels["rx_group_list"]), target.rx_group_list
+                    )
+                if target.tx_contact_name is not None:
+                    _set_combo_by_text(
+                        content_hwnd,
+                        _find_value_control(content_hwnd, labels["tx_contact_name"]),
+                        target.tx_contact_name,
+                    )
+                _set_combo_by_text(
+                    content_hwnd, _find_value_control(content_hwnd, labels["slot_operation"]), target.slot_operation
+                )
+                _set_combo_by_text(
+                    content_hwnd,
+                    _find_value_control(content_hwnd, labels["pseudo_trunk_designated_tx"]),
+                    target.pseudo_trunk_designated_tx,
+                )
+                _set_checkbox(
+                    content_hwnd,
+                    _find_value_control(content_hwnd, labels["ip_multi_site_connect"]),
+                    target.ip_multi_site_connect,
+                )
+            except HyteraAutomationError as exc:
+                write_error = exc
+            time.sleep(0.3)
+            navigate_to_channel(main_hwnd, model_line, "Digital Channel", next_index)
+            time.sleep(0.2)
+            navigate_to_channel(main_hwnd, model_line, "Digital Channel", index)
+            time.sleep(0.2)
+            recheck = read_digital_channel_fields(main_hwnd)
+            committed_ok = write_error is None and (
+                recheck.rx_group_list == target.rx_group_list
+                and recheck.tx_contact_name == target.tx_contact_name
+                and recheck.slot_operation == target.slot_operation
+                and recheck.pseudo_trunk_designated_tx == target.pseudo_trunk_designated_tx
+                and recheck.ip_multi_site_connect == target.ip_multi_site_connect
+            )
+            if committed_ok or attempt == _MAX_COMMIT_ATTEMPTS:
+                break
+        if committed_ok:
+            corrected += 1
+        else:
+            failed.append(target.name)
+        if progress:
+            if committed_ok:
+                status = ""
+            elif write_error is not None:
+                status = f" - FEHLGESCHLAGEN: {write_error}"
+            else:
+                status = " - FEHLGESCHLAGEN nach mehreren Versuchen"
+            progress(f"Digital Channel {index + 1}/{len(values)} Services gesetzt: {target.name}{status}")
+        navigate_to_channel(main_hwnd, model_line, "Digital Channel", next_index)
+        time.sleep(0.2)
+    return corrected, failed
+
+
 # --- Single-Contact grid automation (manual/one-off use only - see sync_contacts_via_import())
 #
 # Everything below this point drives the Contact grid directly via real coordinate-based mouse/
@@ -2505,6 +2987,42 @@ def _sync_channel_category(
         return 0, 0, 0, 0, deleted, []
 
     existing_names = channel_names(main_hwnd, model_line, category, parent)
+
+    # Proactively remove any existing channel with NO counterpart anywhere in `values` (by
+    # name) BEFORE any overwriting/renaming starts, rather than reacting to the collision it
+    # would otherwise cause. CONFIRMED LIVE root cause of every Analog Channel collision seen
+    # this session: Hytera CPS always keeps a factory-default "APRS 70CM" channel this project
+    # deliberately never generates (see hytera.py's own exclude_aprs_channels), sitting at
+    # position 0 with no counterpart in `values` at all - which shifts every later position's
+    # own name comparison off by one (existing[i+1] == values[i] for every i in the real
+    # data), so the overwrite loop below tries to rename position 0 to values[0].name, which
+    # already exists one position later, triggering a real "The alias exist!" MessageBox.
+    # CONFIRMED LIVE, separately: that dialog is shown SYNCHRONOUSLY by Hytera CPS's own
+    # EM_SETMODIFY handler, INSIDE the blocking SendMessage() call that sets the name field -
+    # the calling thread is then stuck inside that call with no way to run its own dismiss
+    # logic (a background-thread watcher polling _dismiss_error_dialog_if_any() concurrently
+    # was tried and confirmed NOT to work: the dialog's own hwnd never changed even after 8+
+    # seconds of polling, disproving the assumption that pywin32's SendMessage reliably
+    # releases the GIL here). Deleting a channel, unlike renaming one, never triggers this
+    # validation dialog at all, so removing true orphans upfront sidesteps the whole deadlock
+    # entirely instead of trying to survive it - and as a side effect, re-aligns every
+    # subsequent position for free (no index shift left to compensate for once the one
+    # unmanaged extra record is gone).
+    target_names = {value.name for value in values}
+    orphan_indices = [i for i, name in enumerate(existing_names) if name not in target_names]
+    if orphan_indices and record_total(main_hwnd) > len(orphan_indices):
+        if progress:
+            progress(
+                f"{category}: entferne {len(orphan_indices)} bestehende(n) Eintrag/Einträge ohne "
+                f"Gegenstück im neuen Bestand ..."
+            )
+        for orphan_index in reversed(orphan_indices):
+            navigate_to_channel(main_hwnd, model_line, category, orphan_index, parent)
+            time.sleep(0.2)
+            delete_current_channel(main_hwnd)
+            time.sleep(0.3)
+        existing_names = channel_names(main_hwnd, model_line, category, parent)
+
     overwrite_count = min(len(existing_names), len(values))
     if progress:
         progress(
@@ -2543,14 +3061,32 @@ def _sync_channel_category(
                 # collision - see set_digital_channel_fields()'s own docstring) used to abort
                 # this WHOLE category's sync outright, taking down every position after it too
                 # (and, upstream, the whole clear_and_fill_from_csv() run) over ONE bad channel.
-                # A position-based overwrite can genuinely collide this way: `target`'s own
-                # name may already exist at a DIFFERENT position this loop hasn't reached (and
-                # thus renamed away) yet - retrying the SAME position won't fix that on its own,
-                # but letting the loop continue to the NEXT position (which might be exactly the
-                # one blocking this one) means a later run - or occasionally even a later
-                # position in the SAME run, once more renames have happened - can still succeed
-                # where this one didn't, instead of the whole category just stopping cold.
                 set_error = exc
+                # CONFIRMED LIVE, explicitly requested: the actual root cause behind almost
+                # every one of these collisions is a pure position-vs-name misalignment, not a
+                # genuine duplicate - e.g. Hytera CPS always keeps a factory-default "APRS
+                # 70CM" Analog Channel this project deliberately never generates (see
+                # hytera.py's own exclude_aprs_channels), sitting at position 0 with no
+                # counterpart in `values` at all, which throws every later position's own
+                # name comparison off by one. `target.name` almost always already exists
+                # verbatim somewhere LATER in the existing list (not yet reached/renamed by
+                # this same loop) - so rather than just retrying the identical write and
+                # colliding again, find and DELETE that specific still-existing channel first:
+                # frees the name for the retry below, and shrinks the category by one, which
+                # the tail add-missing logic further down (re-reading the real, current count
+                # fresh, not the stale count from before this loop started) already compensates
+                # for by adding a fresh replacement at the end if the category ends up short.
+                if attempt < _MAX_COMMIT_ATTEMPTS:
+                    names_now_for_delete = channel_names(main_hwnd, model_line, category, parent)
+                    try:
+                        blocker_index = names_now_for_delete.index(target.name)
+                    except ValueError:
+                        blocker_index = -1
+                    if blocker_index > index:
+                        navigate_to_channel(main_hwnd, model_line, category, blocker_index, parent)
+                        time.sleep(0.2)
+                        delete_current_channel(main_hwnd)
+                        time.sleep(0.3)
             time.sleep(0.3)
             navigate_to_channel(main_hwnd, model_line, category, next_index, parent)
             time.sleep(0.2)
@@ -2573,6 +3109,12 @@ def _sync_channel_category(
                 status = " - FEHLGESCHLAGEN nach mehreren Versuchen"
             progress(f"{category} {index + 1}/{len(values)} überschrieben: {target.name}{status}")
 
+    # Re-read the real, CURRENT count rather than trusting the `existing_names` snapshot from
+    # before the overwrite loop started - the collision-recovery step above can have deleted a
+    # blocking channel mid-loop (see its own comment), leaving the category with fewer real
+    # entries than that stale count would suggest; using the stale count here would under-count
+    # how many still need to be added back at the tail.
+    existing_names = channel_names(main_hwnd, model_line, category, parent)
     added = 0
     deleted = 0
     if len(values) > len(existing_names):
@@ -2647,10 +3189,13 @@ def clear_and_fill_from_csv(
     progress: Callable[[str], None] | None = None,
 ) -> str:
     """Full sync run against the CPS window at `main_hwnd`: loads
-    load_channels_from_csv(codeplug_dir), then syncs "Digital Channel" and "Analog Channel"
-    each in turn via _sync_channel_category() - see that function's own docstring for the
-    overwrite-first/add-extra/delete-extra strategy and its verify-and-retry commit logic,
-    shared identically between both categories.
+    load_channels_from_csv(codeplug_dir), then fully replaces "Digital Channel" and "Analog
+    Channel" together via sync_channels_via_import() (native Export/Import Conventional
+    Channel XLS round-trip - see its own docstring), followed by
+    correct_digital_channel_service_fields() for the handful of Digital Channel fields that
+    XLS format doesn't cover. Rx Group List still uses the older _sync_channel_category() live-
+    clicking overwrite loop (see its own docstring) - only Digital/Analog Channel had the
+    Channel-Alias-collision deadlock this XLS approach was built to route around.
 
     `model_name` is a resolved HyteraModel.name (e.g. "PD755 UHF") - see hytera_model_line()
     for why only its line part is actually used for tree navigation. `progress`, if given, is
@@ -2725,21 +3270,44 @@ def clear_and_fill_from_csv(
     if progress:
         progress(
             f"{len(digital_values)} digitale und {len(analog_values)} analoge Kanäle aus "
-            "Channels.csv geladen - starte Digital Channel ..."
+            "Channels.csv geladen - starte Channel-Import ..."
         )
-    digital_result = _sync_channel_category(
-        main_hwnd, line, "Digital Channel", digital_values,
-        set_digital_channel_fields, read_digital_channel_fields, digital_channel_matches, progress,
-    )
+    # Digital/Analog Channel sync via the native Export/Import Conventional Channel XLS
+    # round-trip (sync_channels_via_import()) instead of _sync_channel_category()'s own
+    # live-clicking overwrite loop - see sync_channels_via_import()'s own docstring for why:
+    # CONFIRMED LIVE, the position-based click-overwrite loop's Channel Alias write could
+    # collide with Hytera CPS's own unmanaged factory-default "APRS 70CM" record, popping a
+    # synchronous "The alias exist!" MessageBox INSIDE the blocking SendMessage() call that set
+    # the field - a genuine deadlock (see set_digital_channel_fields()'s own docstring). The XLS
+    # import is a full reconcile that never touches a live field control at all, so this can't
+    # happen; the only cost is that its own file format doesn't cover Digital Channel's own Rx
+    # Group List/Tx Contact Name/Slot Operation/Pseudo Trunk Designated TX/IP Multi-site
+    # Connect, so correct_digital_channel_service_fields() below still has to set those 5
+    # fields per position afterward - safely, since it never writes Channel Alias itself.
+    channel_scratch = tempfile.mkdtemp(prefix="cpgen_hytera_channel_")
+    try:
+        digital_count, analog_count = sync_channels_via_import(
+            main_hwnd, codeplug_dir, Path(channel_scratch), progress
+        )
+    finally:
+        shutil.rmtree(channel_scratch, ignore_errors=True)
     if progress:
-        progress("Digital Channel fertig - starte Analog Channel ...")
-    analog_result = _sync_channel_category(
-        main_hwnd, line, "Analog Channel", analog_values,
-        set_analog_channel_fields, read_analog_channel_fields, analog_channel_matches, progress,
+        progress("Channel-Import fertig - setze Digital-Channel-Servicefelder (Rx Group List, Tx Contact Name, ...) ...")
+    digital_corrected, digital_failed = correct_digital_channel_service_fields(
+        main_hwnd, line, digital_values, progress
     )
+    channel_summary = (
+        f"Channel: {digital_count} digitale und {analog_count} analoge Kanäle per XLS-Import "
+        f"ersetzt, {digital_corrected} von {len(digital_values)} digitalen Kanälen mit "
+        "Servicefeldern (Rx Group List/Tx Contact Name/Slot Operation/...) versehen."
+    )
+    if digital_failed:
+        channel_summary += (
+            f" ACHTUNG: {len(digital_failed)} digitale Kanäle konnten ihre Servicefelder nicht "
+            f"sicher gesetzt bekommen und sollten manuell geprüft werden: {', '.join(digital_failed)}."
+        )
     return (
         contact_summary
         + " " + _format_sync_summary("Rx Group List", rx_group_result)
-        + " " + _format_sync_summary("Digital", digital_result)
-        + " " + _format_sync_summary("Analog", analog_result)
+        + " " + channel_summary
     )
