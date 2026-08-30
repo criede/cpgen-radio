@@ -72,16 +72,23 @@ DIGITAL_CHANNEL_SLOT_OPERATION's own module-level docstring for why those specif
 worth setting anyway: standard BrandMeister/IPSC2-style multi-site DMR repeater-link
 configuration, confirmed live to NOT already be a freshly-Added record's own factory default).
 Digital Channel: Channel Alias, Color Code, Receive/Transmit Frequency, Power Level, Rx Only,
-Rx Group List, Tx Contact Name, Slot Operation, Pseudo Trunk Designated TX, IP Multi-site
-Connect. Analog Channel: Channel Alias, Receive/Transmit Frequency, Power Level, Rx+Tx CTCSS
-Type/Tone (see HyteraAnalogChannelValues' own docstring on why a single CSV-sourced tone
-applies to both). Every other field visible on either real form (Digital: Scan List/Roam List,
-VOX, Option Board, Emergency System, Phone System, Tx Admit, Tx Time-out Time, encryption,
-Mix Receive's own analog-style squelch sub-fields, ...; Analog: CDCSS, Signaling Type, Scan
-List, Squelch modes, Auto Reset, encryption, ...) is deliberately left untouched at whatever
-default a freshly-Added record gets - cpgen has no config concept mapping to any of them,
-matching this project's own established convention elsewhere (see e.g. hytera.py's own module
-docstring on cpsprogrammer.py leaving fields it has no data for at the manufacturer default).
+Rx Group List, Tx Contact Name, Scan List/Roam List, Auto Start Roam, Slot Operation, Pseudo
+Trunk Designated TX, IP Multi-site Connect. Analog Channel: Channel Alias, Receive/Transmit
+Frequency, Power Level, Rx+Tx CTCSS Type/Tone (see HyteraAnalogChannelValues' own docstring on
+why a single CSV-sourced tone applies to both). The combined "Scan List/Roam List" combo is
+only ever driven with a ROAM list name (a channel's own membership in a
+codeplug.zones/roaming_zone=True-flagged Hytera zone - see hytera.py's own module docstring and
+load_channels_from_csv()'s "_load_roam_list_membership()" helper for how that's derived from
+RoamList.csv) - cpgen has no separate Hytera Scan List concept, so this combo is left at its
+"None" default for a channel that isn't any roaming zone's member; "Auto Start Roam" likewise
+only ever gets set (confirmed live: greyed out/un-settable otherwise) when a Roam List is also
+being set. Every other field visible on either real form (Digital: VOX, Option Board, Emergency
+System, Phone System, Tx Admit, Tx Time-out Time, encryption, Mix Receive's own analog-style
+squelch sub-fields, ...; Analog: CDCSS, Signaling Type, Scan List, Squelch modes, Auto Reset,
+encryption, ...) is deliberately left untouched at whatever default a freshly-Added record gets
+- cpgen has no config concept mapping to any of them, matching this project's own established
+convention elsewhere (see e.g. hytera.py's own module docstring on cpsprogrammer.py leaving
+fields it has no data for at the manufacturer default).
 
 Digital Channel's own record-editor form is a TALL, SCROLLABLE page (confirmed live - "Channel
 Alias"/"Color Code" sit far above the visible viewport once scrolled down to, e.g., the "Mix
@@ -101,7 +108,7 @@ import shutil
 import tempfile
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Callable
 
@@ -173,6 +180,18 @@ class HyteraChannelValues:
     rx_only: bool
     rx_group_list: str | None  # None = leave unset; must already exist as a real RX Group List
     tx_contact_name: str | None  # None = leave unset; must already exist as a real Contact
+    roam_list: str | None  # None = leave unset (channel isn't a roaming-zone member); must
+    # already exist as a real Roam List. Real form field is the COMBINED "Scan List/Roam List"
+    # ComboBox (confirmed live, real screenshot) - a single dropdown shared by both list kinds,
+    # not two separate fields as the module docstring's older "Scan List/Roam List" phrasing
+    # (written before this was confirmed) could be misread to suggest. Derived from
+    # RoamList.csv - see load_channels_from_csv()'s own docstring.
+    auto_start_roam: bool  # "Auto Start Roam" checkbox (confirmed live, real screenshot,
+    # separate from the Scan List/Roam List combo above) - activates roaming for this channel;
+    # set True whenever roam_list is not None, False otherwise (see load_channels_from_csv()).
+    # Confirmed live: greyed out/un-settable until a real Roam List is already chosen in the
+    # combo above - set_digital_channel_fields()/correct_digital_channel_service_fields() only
+    # ever touch this checkbox when roam_list is not None, and always write the combo first.
     # Fixed for every digital channel this module generates - see DIGITAL_CHANNEL_SLOT_OPERATION
     # et al.'s own module-level docstring for why. Real ComboBox item text, confirmed live:
     # slot_operation is one of "Slot 1"/"Slot 2"/"Pseudo Trunk";
@@ -1004,6 +1023,8 @@ DIGITAL_CHANNEL_LABELS = {
     "rx_only": "Rx Only",
     "rx_group_list": "Rx Group List",
     "tx_contact_name": "Tx Contact Name",
+    "roam_list": "Scan List/Roam List",  # confirmed live - see HyteraChannelValues.roam_list
+    "auto_start_roam": "Auto Start Roam",  # confirmed live - see HyteraChannelValues.auto_start_roam
     "slot_operation": "Slot Operation",
     "pseudo_trunk_designated_tx": "Pseudo Trunk Designated TX",
     "ip_multi_site_connect": "IP Multi-site Connect",
@@ -1412,6 +1433,16 @@ def set_digital_channel_fields(main_hwnd: int, values: HyteraChannelValues) -> N
         _set_combo_by_text(
             content_hwnd, _find_value_control(content_hwnd, labels["tx_contact_name"]), values.tx_contact_name
         )
+    if values.roam_list is not None:
+        # "Auto Start Roam" is greyed out/un-settable until a real Roam List is already chosen
+        # (confirmed live) - the combo write above MUST land first, and the checkbox is only
+        # ever touched at all when there's a Roam List to enable it for.
+        _set_combo_by_text(
+            content_hwnd, _find_value_control(content_hwnd, labels["roam_list"]), values.roam_list
+        )
+        _set_checkbox(
+            content_hwnd, _find_value_control(content_hwnd, labels["auto_start_roam"]), values.auto_start_roam
+        )
     _set_combo_by_text(
         content_hwnd, _find_value_control(content_hwnd, labels["slot_operation"]), values.slot_operation
     )
@@ -1490,6 +1521,12 @@ def read_digital_channel_fields(main_hwnd: int) -> HyteraChannelValues:
     labels = DIGITAL_CHANNEL_LABELS
     rx_group_list = _get_control_text(_find_value_control(content_hwnd, labels["rx_group_list"]))
     tx_contact_name = _get_combo_text(_find_value_control(content_hwnd, labels["tx_contact_name"]))
+    # "None" is this combo's own real, literal placeholder item text when unset (confirmed
+    # live, real screenshot - shown with a red icon), NOT an empty string the way
+    # rx_group_list/tx_contact_name read back when unset - so it needs its own explicit check
+    # rather than the same bare "or None" those two use.
+    roam_list_text = _get_control_text(_find_value_control(content_hwnd, labels["roam_list"]))
+    roam_list = None if roam_list_text in ("", "None") else roam_list_text
     return HyteraChannelValues(
         name=_get_control_text(_find_value_control(content_hwnd, labels["name"])),
         color_code=_get_control_text(_find_value_control(content_hwnd, labels["color_code"])),
@@ -1499,6 +1536,8 @@ def read_digital_channel_fields(main_hwnd: int) -> HyteraChannelValues:
         rx_only=_get_checkbox_checked(_find_value_control(content_hwnd, labels["rx_only"])),
         rx_group_list=rx_group_list or None,
         tx_contact_name=tx_contact_name or None,
+        roam_list=roam_list,
+        auto_start_roam=_get_checkbox_checked(_find_value_control(content_hwnd, labels["auto_start_roam"])),
         slot_operation=_get_control_text(_find_value_control(content_hwnd, labels["slot_operation"])),
         pseudo_trunk_designated_tx=_get_control_text(
             _find_value_control(content_hwnd, labels["pseudo_trunk_designated_tx"])
@@ -1618,6 +1657,8 @@ def _parse_channels_csv_rows(
                         rx_only=force_rx_only,
                         rx_group_list=row.get("rxgroup2") or None,
                         tx_contact_name=tx_contact_name,
+                        roam_list=None,  # filled in by load_channels_from_csv() from RoamList.csv
+                        auto_start_roam=False,  # ditto
                         slot_operation=DIGITAL_CHANNEL_SLOT_OPERATION,
                         pseudo_trunk_designated_tx=DIGITAL_CHANNEL_PSEUDO_TRUNK_DESIGNATED_TX,
                         ip_multi_site_connect=DIGITAL_CHANNEL_IP_MULTI_SITE_CONNECT,
@@ -1672,6 +1713,15 @@ def load_channels_from_csv(
         listen_only_digital, listen_only_analog = _parse_channels_csv_rows(listen_only_csv_path, force_rx_only=True)
         digital.extend(listen_only_digital)
         analog.extend(listen_only_analog)
+
+    roam_list_by_channel = _load_roam_list_membership(codeplug_dir, {value.name for value in digital})
+    if roam_list_by_channel:
+        digital = [
+            replace(value, roam_list=roam_list, auto_start_roam=True)
+            if (roam_list := roam_list_by_channel.get(value.name)) is not None
+            else value
+            for value in digital
+        ]
     if model_name:
         # Apply the model's verified numeric range again at the last possible boundary. This
         # also makes automation safe with an older already-generated directory: one stale or
@@ -1690,6 +1740,39 @@ def load_channels_from_csv(
             digital = [value for value in digital if supported(value)]
             analog = [value for value in analog if supported(value)]
     return digital, analog
+
+
+def _load_roam_list_membership(codeplug_dir: Path, available_channel_names: set[str]) -> dict[str, str]:
+    """Maps each digital channel's own bare Channel Alias to the RoamList.csv list name it's a
+    member of (only ever ONE per channel in practice - a channel realistically belongs to at
+    most one roaming-flagged zone), or omits it entirely if it isn't in any. Missing
+    RoamList.csv (a Hytera codeplug with no roaming-flagged zones at all - see
+    cpsprogrammer.build_roam_rows_from_zones()'s own docstring) is treated the same as an empty
+    one, not an error.
+
+    RoamList.csv's own member columns hold each channel's on-radio DISPLAY name, not its bare
+    Channel Alias (see cpsprogrammer.py's own module docstring) - same "<alias> 2TG<id>"
+    convention translated back to a bare alias here as load_zones_from_csv() already does for
+    ZoneList.csv, reusing the identical unambiguous-prefix matching."""
+    csv_path = codeplug_dir / "RoamList.csv"
+    if not csv_path.exists():
+        return {}
+    membership: dict[str, str] = {}
+    with csv_path.open(encoding="utf-8", newline="") as fh:
+        for row in csv.DictReader(fh, delimiter=";"):
+            list_name = row.get("RoamList", "")
+            if not list_name:
+                continue
+            for key, value in row.items():
+                if key == "RoamList" or not value:
+                    continue
+                if value in available_channel_names:
+                    membership[value] = list_name
+                    continue
+                candidates = [name for name in available_channel_names if value.startswith(name + " ")]
+                if len(candidates) == 1:
+                    membership[candidates[0]] = list_name
+    return membership
 
 
 def load_zones_from_csv(codeplug_dir: Path, available_channel_names: set[str]) -> list[HyteraZoneValues]:
@@ -2958,17 +3041,18 @@ def correct_digital_channel_service_fields(
     values: list[HyteraChannelValues],
     progress: Callable[[str], None] | None = None,
 ) -> tuple[int, list[str]]:
-    """Sets the 5 Digital Channel fields sync_channels_via_import()'s own XLS format doesn't
-    cover - rx_group_list, tx_contact_name, slot_operation, pseudo_trunk_designated_tx,
-    ip_multi_site_connect - assuming that call already ran first and rebuilt every position in
-    `values`' own order with a matching Channel Alias (see its own docstring). `values` and the
+    """Sets the 7 Digital Channel fields sync_channels_via_import()'s own XLS format doesn't
+    cover - rx_group_list, tx_contact_name, roam_list, auto_start_roam, slot_operation,
+    pseudo_trunk_designated_tx, ip_multi_site_connect - assuming that call already ran first and
+    rebuilt every position in `values`' own order with a matching Channel Alias (see its own
+    docstring). `values` and the
     live tree MUST already be the same length/order for this to make sense - this never adds,
     deletes, or renames anything, only writes into whichever record is already open at each
     position.
 
     Deliberately does NOT call set_digital_channel_fields() (which also rewrites Channel Alias
     every time, wrapped in the _watch_for_alias_error() machinery this whole two-phase approach
-    exists to avoid needing at all) - writes only these 5 fields directly, so Channel Alias is
+    exists to avoid needing at all) - writes only these 7 fields directly, so Channel Alias is
     never touched again after the XLS import and the "The alias exist!" SendMessage deadlock
     this module fought all session literally cannot happen here.
 
@@ -2994,6 +3078,8 @@ def correct_digital_channel_service_fields(
         already_ok = (
             current.rx_group_list == target.rx_group_list
             and current.tx_contact_name == target.tx_contact_name
+            and current.roam_list == target.roam_list
+            and current.auto_start_roam == target.auto_start_roam
             and current.slot_operation == target.slot_operation
             and current.pseudo_trunk_designated_tx == target.pseudo_trunk_designated_tx
             and current.ip_multi_site_connect == target.ip_multi_site_connect
@@ -3022,6 +3108,18 @@ def correct_digital_channel_service_fields(
                         _find_value_control(content_hwnd, labels["tx_contact_name"]),
                         target.tx_contact_name,
                     )
+                if target.roam_list is not None:
+                    # Roam List combo write MUST land before Auto Start Roam - that checkbox
+                    # is greyed out/un-settable until a real Roam List is already chosen
+                    # (confirmed live) - see HyteraChannelValues.auto_start_roam.
+                    _set_combo_by_text(
+                        content_hwnd, _find_value_control(content_hwnd, labels["roam_list"]), target.roam_list
+                    )
+                    _set_checkbox(
+                        content_hwnd,
+                        _find_value_control(content_hwnd, labels["auto_start_roam"]),
+                        target.auto_start_roam,
+                    )
                 _set_combo_by_text(
                     content_hwnd, _find_value_control(content_hwnd, labels["slot_operation"]), target.slot_operation
                 )
@@ -3046,6 +3144,8 @@ def correct_digital_channel_service_fields(
             committed_ok = write_error is None and (
                 recheck.rx_group_list == target.rx_group_list
                 and recheck.tx_contact_name == target.tx_contact_name
+                and recheck.roam_list == target.roam_list
+                and recheck.auto_start_roam == target.auto_start_roam
                 and recheck.slot_operation == target.slot_operation
                 and recheck.pseudo_trunk_designated_tx == target.pseudo_trunk_designated_tx
                 and recheck.ip_multi_site_connect == target.ip_multi_site_connect

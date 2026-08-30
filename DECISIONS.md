@@ -2971,3 +2971,26 @@ alone is insufficient: two 145 MHz DMR rows were incorrectly labelled as support
 zero-frequency row also survived. `HyteraModel.frequency_ranges_mhz` therefore records only
 the verified PD755 UHF export's 400--470 MHz range and is checked numerically during generation
 and again by automation for stale output; no unsourced VHF range is fabricated.
+
+131. **A Hytera digital channel that's a member of a roaming-flagged zone now gets its own
+"Scan List/Roam List" combo and "Auto Start Roam" checkbox set during
+`correct_digital_channel_service_fields()`, alongside the pre-existing Rx Group List/Tx
+Contact Name fields.** Explicitly requested: "wenn auf hytera ein kanal mitglied einer
+roamingzone ist, dann setze diese roamingzone und aktiviere Roaming im Kanal." Confirmed live
+via two real screenshots from the project owner: the Digital Channel form's Scan List and Roam
+List are actually ONE combined ComboBox (not two separate fields, despite this module's own
+older "Scan List/Roam List" docstring phrasing), and "Auto Start Roam" is a separate checkbox
+that's greyed out/un-settable until a real Roam List is already chosen in that combo - so
+`set_digital_channel_fields()`/`correct_digital_channel_service_fields()` only ever touch the
+checkbox when a Roam List is also being written, and always write the combo first.
+`HyteraChannelValues` gained `roam_list: str | None` and `auto_start_roam: bool`.
+`load_channels_from_csv()`'s new `_load_roam_list_membership()` helper reads the already-
+generated `RoamList.csv` (built by `cpsprogrammer.build_roam_rows_from_zones()` - see #115) and
+maps each member's own on-radio display name back to its bare Channel Alias, the same
+unambiguous-prefix translation `load_zones_from_csv()` already does for `ZoneList.csv`; a
+channel absent from every Roam List keeps `roam_list=None`/`auto_start_roam=False` and is left
+untouched, matching this module's own "None = leave unset" convention elsewhere. This module's
+own Channels.csv-driven native XLS import still can't cover either field (confirmed by the
+project owner: "das musst du per klick im cps einstellen, das geht nicht per xls"), so both are
+set through the same live-clicking service-field correction pass as Rx Group List/Tx Contact
+Name, not the XLS round-trip.
