@@ -8,4 +8,4 @@
 # unmodified; a real Anytone CSV's own CRLF line endings must survive completely untouched
 # regardless of any contributor's core.autocrlf setting, so these are marked binary here
 # rather than left to Git's own (encoding-unaware) text/eol handling.
-anytone_templates/*.CSV -text
+anytone_templates/**/*.CSV -text
