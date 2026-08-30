@@ -309,7 +309,12 @@ def _ensure_maximized(main_hwnd: int) -> None:
     entirely. Called once per ensure_main_window() (both the "already running" and
     "freshly launched" path), not before every single automation call - cheap enough that
     doing it more than once per run would just be pointless repetition, not a real cost."""
-    if not win32gui.IsZoomed(main_hwnd):
+    # win32gui has no IsZoomed() (confirmed live: AttributeError, breaking every single
+    # automation call since this runs at the very start of ensure_main_window() - pywin32's
+    # own win32gui binding just doesn't expose it) - GetWindowPlacement()'s own showCmd
+    # (index 1 of its 5-tuple) is the standard alternative, SW_SHOWMAXIMIZED (3) meaning
+    # "already maximized".
+    if win32gui.GetWindowPlacement(main_hwnd)[1] != win32con.SW_SHOWMAXIMIZED:
         win32gui.ShowWindow(main_hwnd, win32con.SW_MAXIMIZE)
         time.sleep(0.3)
 
