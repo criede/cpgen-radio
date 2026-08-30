@@ -584,6 +584,8 @@ class Codeplug:
         restrict_country_zones_to_other_zones: bool = False,
         roaming_zone_names: list[str] | None = None,
         roaming_clusters: list[Any] | None = None,
+        roaming_ov_zones: list[str] | None = None,
+        roaming_distrikt_zones: list[str] | None = None,
     ) -> "Codeplug":
         """Filter `repeaters`, build one channel per (repeater, mode) pair named per this
         codeplug's manufacturer, group them into zones, and store the result on
@@ -626,6 +628,17 @@ class Codeplug:
         belong to a cluster needs a live per-repeater BrandMeister API call each, a separate,
         not-yet-designed piece of work). The selection is still captured/persisted so it's
         ready whenever that follow-up lands.
+
+        `roaming_ov_zones`/`roaming_distrikt_zones` (default None/none): same
+        "activate roaming individually, on top of an otherwise-independent selection"
+        mechanism as `roaming_zone_names`, for OV-Voronoi/Distrikt zones instead of
+        geo-zones - see _build_ov_voronoi_zones()/_build_ov_distrikt_zones()'s own
+        "roaming_doks"/"roaming_distrikte" docstrings. Explicitly requested: previously
+        every selected Distrikt became a roaming zone unconditionally and no OV ever
+        could - now both are individually, per-zone choosable, same as a geo-zone already
+        was. Only an OV/Distrikt that's ALSO in `ov_zones`/`ov_distrikt_zones` (its own
+        regular selection) can actually end up a roaming zone - this can't activate roaming
+        for one that isn't otherwise being generated at all.
 
         `max_channels_per_zone` caps how large an auto-generated country/prefix zone is
         allowed to get - it can only make that cap smaller than model.max_channels_per_zone,
@@ -823,11 +836,13 @@ class Codeplug:
         ov_voronoi_zone_list, ov_voronoi_zone_cells_by_id, ov_voronoi_zone_label_anchors_by_id = _build_ov_voronoi_zones(
             ov_groups, ov_cell_by_dok, ov_ortsverband_by_dok, ov_site_by_dok, set(ov_zones or []), model,
             all_channels=german_channels, buffer_km=ov_zone_buffer_km,
+            roaming_doks=frozenset(roaming_ov_zones or ()),
         )
         ov_voronoi_zone_list.sort(key=lambda z: z.name)
         ov_distrikt_zone_list, ov_distrikt_zone_cells_by_id, ov_distrikt_zone_label_anchors_by_id = _build_ov_distrikt_zones(
             ov_groups, ov_cell_by_dok, ov_dok_to_distrikt, ov_site_by_dok,
             set(ov_distrikt_zones or []), model,
+            roaming_distrikte=frozenset(roaming_distrikt_zones or ()),
         )
         ov_distrikt_zone_list.sort(key=lambda z: z.name)
         other_zone_list = (
@@ -3026,7 +3041,7 @@ def _zones_from_groups(
     name_for_key,
     model,
     *,
-    roaming_zone: bool = False,
+    roaming_keys: frozenset[str] = frozenset(),
     allow_split: bool = True,
 ) -> tuple[list[GeneratedZone], dict[int, list[list[tuple[float, float]]]], dict[int, tuple[float, float]]]:
     """Turns `groups` (site key -> member channels, from _assign_nearest_site(), already
@@ -3040,11 +3055,16 @@ def _zones_from_groups(
     actually becomes a real zone does. `name_for_key(key)` builds each zone's own base name
     (marker + label); a chunked key's own zones get a "<base> <first>-<last>" DOK/prefix
     range suffix, same convention as a country/prefix zone's own callsign-prefix range.
-    `roaming_zone` (default False) is stamped onto every emitted GeneratedZone unchanged -
-    _build_ov_distrikt_zones() passes True so _build_roaming() automatically also builds a
-    RoamingZone.CSV entry for each selected Distrikt, same generic mechanism a geo-zone's own
-    "roaming_zone" flag already uses; _build_ov_voronoi_zones() leaves it False, this is a
-    Distrikt-only feature.
+    `roaming_keys` (default empty): a zone built from `key` gets roaming_zone=True (see
+    GeneratedZone.roaming_zone) whenever `key in roaming_keys` - explicitly requested,
+    individually per OV/Distrikt ("mach ... auch die OV- und Distrikt Zonen als
+    Roamingzonen einzeln aktivierbar"), replacing an earlier, coarser design where every
+    selected Distrikt became a roaming zone unconditionally and no OV ever could. Both
+    callers pass whichever of their own selected_keys should ALSO roam - see
+    _build_ov_voronoi_zones()/_build_ov_distrikt_zones() for how each resolves its own
+    config-level selection (roaming_ov_zones/roaming_distrikt_zones) into this same `key`
+    space (a Distrikt's own synthetic oversized-split sub-keys included, so splitting a
+    roaming Distrikt for capacity never silently drops the flag from some of its pieces).
 
     Returns (zones, cells, label_anchors):
     - `cells` is {id(zone) -> cell_by_key[key]} (a LIST of polygons - a single-entry list
@@ -3092,6 +3112,7 @@ def _zones_from_groups(
     for key, member_channels in groups.items():
         if key not in selected_keys or not member_channels:
             continue
+        key_roams = key in roaming_keys
         base_name = name_for_key(key)
         cell = cell_by_key.get(key)
         anchor = label_anchor_by_key.get(key)
@@ -3099,7 +3120,7 @@ def _zones_from_groups(
             name = sanitize_channel_name(base_name, model.channel_name_allowed_chars, model.channel_name_max_length)
             zone = GeneratedZone(
                 name=name, channels=list(member_channels), scan_list=_fits_scan_list(len(member_channels), model),
-                roaming_zone=roaming_zone,
+                roaming_zone=key_roams,
             )
             zones.append(zone)
             if cell:
@@ -3124,7 +3145,7 @@ def _zones_from_groups(
                 f"{base_name} {prefix_range}", model.channel_name_allowed_chars, model.channel_name_max_length
             )
             zone = GeneratedZone(
-                name=name, channels=chunk, scan_list=_fits_scan_list(len(chunk), model), roaming_zone=roaming_zone,
+                name=name, channels=chunk, scan_list=_fits_scan_list(len(chunk), model), roaming_zone=key_roams,
             )
             zones.append(zone)
             if cell:
@@ -3271,6 +3292,7 @@ def _build_ov_voronoi_zones(
     groups: dict[str, list[GeneratedChannel]], cell_by_dok: dict[str, list[tuple[float, float]] | None],
     ortsverband_by_dok: dict[str, str], site_by_dok: dict[str, tuple[float, float]], selected_doks: set[str], model,
     *, all_channels: list[GeneratedChannel] | None = None, buffer_km: float = 0.0,
+    roaming_doks: frozenset[str] = frozenset(),
 ) -> tuple[list[GeneratedZone], dict[int, list[list[tuple[float, float]]]], dict[int, tuple[float, float]]]:
     """One zone per Ortsverband in `selected_doks`, from the shared `groups`/`cell_by_dok`
     (see _ov_group_data()) - this is what makes a selected OV's own round-table channel
@@ -3279,7 +3301,13 @@ def _build_ov_voronoi_zones(
     is independent of - and can freely overlap with - country/prefix zones, geo_zones, and
     Distrikt zones, same multi-zone-membership pattern already used throughout this module.
     Also becomes an AnyTone scan list (see _fits_scan_list()) unless too big for the
-    device's own max_scan_list_channels.
+    device's own max_scan_list_channels. `roaming_doks` (default empty - see
+    _zones_from_groups()'s own "roaming_keys" docstring): any OV in here ALSO becomes a
+    roaming zone (config's own "roaming_ov_zones") - same "can only activate roaming for a
+    zone that's already otherwise being generated" rule geo_zones' own roaming_zone_names
+    already follows: an OV not also in `selected_doks` never gets a zone here at all
+    (regular or roaming), same "key not in selected_keys" skip _zones_from_groups() already
+    applies before it ever looks at roaming_keys.
 
     `all_channels`/`buffer_km`: if `buffer_km > 0` and `all_channels` is given, each
     selected Ortsverband's own group is first widened via
@@ -3305,6 +3333,7 @@ def _build_ov_voronoi_zones(
         groups, cells_wrapped, site_by_dok, selected_doks,
         lambda dok: OV_ZONE_NAME_MARKER + ov_frequenzen.channel_label(dok, ortsverband_by_dok[dok]),
         model,
+        roaming_keys=roaming_doks,
     )
 
 
@@ -3441,6 +3470,7 @@ def _build_ov_distrikt_zones(
     groups: dict[str, list[GeneratedChannel]], cell_by_dok: dict[str, list[tuple[float, float]] | None],
     dok_to_distrikt: dict[str, str], site_by_dok: dict[str, tuple[float, float]],
     selected_distrikte: set[str], model,
+    *, roaming_distrikte: frozenset[str] = frozenset(),
 ) -> tuple[list[GeneratedZone], dict[int, list[list[tuple[float, float]]]], dict[int, tuple[float, float]]]:
     """One zone per DARC-Distrikt in `selected_distrikte` (e.g. "Baden") - the UNION of
     every one of that Distrikt's own Ortsverbände's `groups`/`cell_by_dok` entries (see
@@ -3476,15 +3506,19 @@ def _build_ov_distrikt_zones(
       _zones_from_groups()'s own docstring for why this, not an average of member channels,
       is used at all.
 
-    Every emitted zone is also flagged `roaming_zone=True` (see GeneratedZone.roaming_zone) -
-    explicitly requested: "generiere eine Roamingzone pro Distrikt, sobald der Distrikt
-    aktiviert ist". No extra logic needed here beyond that one flag - `_build_roaming()`
-    already handles any roaming_zone-flagged GeneratedZone generically regardless of its
-    origin, filtering down to that zone's own BrandMeister-networked member repeaters (a
-    Distrikt zone's own folded-in OV round-table channels aren't BrandMeister repeaters, so
-    they're silently excluded from the derived roaming zone, same as e.g. a CALL/APRS
-    channel would be in a geo-zone) and splitting by country if needed. Per-OV zones
-    (`_build_ov_voronoi_zones()`) do NOT get this - only Distrikt zones, as requested.
+    A Distrikt in `roaming_distrikte` (default empty - config's own "roaming_distrikt_zones")
+    ALSO gets every one of its own emitted zones flagged `roaming_zone=True` (see
+    GeneratedZone.roaming_zone) - individually, per Distrikt (superseding an earlier design
+    where every selected Distrikt roamed unconditionally; now, like a geo-zone or OV, a
+    Distrikt can only roam if it's ALSO selected here, but selection alone no longer implies
+    it). `_build_roaming()` already handles any roaming_zone-flagged GeneratedZone
+    generically regardless of its origin, filtering down to that zone's own
+    BrandMeister-networked member repeaters (a Distrikt zone's own folded-in OV round-table
+    channels aren't BrandMeister repeaters, so they're silently excluded from the derived
+    roaming zone, same as e.g. a CALL/APRS channel would be in a geo-zone) and splitting by
+    country if needed. Resolved from the RAW Distrikt name, not per expanded_keys sub-key
+    below - see the expansion loop's own comment on why an oversized Distrikt's own split
+    pieces all inherit the same roaming flag together, never just some of them.
 
     An oversized Distrikt (more real member channels than `model.max_channels_per_zone`
     allows) is first offered to `_split_oversized_distrikt_group()` - split by mode, or by
@@ -3550,11 +3584,17 @@ def _build_ov_distrikt_zones(
             expanded_keys.add(key)
             key_to_name[key] = OV_ZONE_NAME_MARKER + f"DISTRIKT-{distrikt}" + (f" {suffix}" if suffix else "")
 
+    # Resolve roaming_distrikte (raw Distrikt names) against expanded_keys' own synthetic
+    # "<distrikt>\x00<suffix>" sub-key space - a roaming Distrikt's every own split piece
+    # inherits the flag together (splitting is only ever about device channel capacity,
+    # never geography - see this function's own docstring), never just the unsuffixed one.
+    expanded_roaming_keys = {key for key in expanded_keys if key.split("\x00", 1)[0] in roaming_distrikte}
+
     return _zones_from_groups(
         expanded_groups, expanded_cells, expanded_label_anchors, expanded_keys,
         lambda key: key_to_name[key],
         model,
-        roaming_zone=True,
+        roaming_keys=frozenset(expanded_roaming_keys),
         allow_split=False,
     )
 

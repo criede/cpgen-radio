@@ -3788,6 +3788,8 @@ class OvZonesEditor(QWidget):
     no geocoding/network access needed just to list names - and simply shows a placeholder
     if DARC-DOK.yaml isn't present at all (no Distrikt to show a checkbox for)."""
 
+    changed = Signal()
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self._doks_by_distrikt: dict[str, list[str]] = {}
@@ -3872,6 +3874,13 @@ class OvZonesEditor(QWidget):
                     all_ov_check.setChecked(False)
 
             zone_check.toggled.connect(_on_zone_toggled)
+            # changed (see the class's own docstring on why RoamingZonesEditor needs it) -
+            # zone_check's own toggle already runs _on_zone_toggled() above, which can ALSO
+            # force-uncheck all_ov_check programmatically; connecting changed to both
+            # checkboxes' own toggled signal (not just wrapping _on_zone_toggled) catches
+            # every real state change regardless of which one triggered it.
+            zone_check.toggled.connect(lambda _checked: self.changed.emit())
+            all_ov_check.toggled.connect(lambda _checked: self.changed.emit())
             grid.addWidget(zone_check, row, 1)
             grid.addWidget(all_ov_check, row, 2)
             self._zone_checks[distrikt] = zone_check
@@ -3908,6 +3917,13 @@ class OvZonesEditor(QWidget):
             check.setChecked(
                 distrikt in distrikte_set and bool(distrikt_doks) and distrikt_doks.issubset(doks_set)
             )
+        # Unconditional, not just relying on the individual setChecked() calls above's own
+        # toggled signal - a fresh load setting every checkbox to a state it already had
+        # (e.g. reloading the same config) fires no toggled signal at all, but
+        # RoamingZonesEditor's own OV-/Distrikt-Zonen checklists still need refreshing from
+        # this NEW selected_doks()/selected_distrikte() (same reasoning as
+        # GeoZonesEditor.set_values()'s own unconditional emit).
+        self.changed.emit()
 
     def buffer_km(self) -> int:
         """codeplug.generate_zones()'s own "ov_zone_buffer_km" - see that field's own
@@ -3924,10 +3940,95 @@ class OvZonesEditor(QWidget):
 _COUNTRY_NAME_BY_ISO = {iso: name for name, (iso, _prefix) in repeaters.COUNTRY_INFO.items()}
 
 
+def _refresh_roaming_ov_distrikt_names(ov_zones_editor: "OvZonesEditor", roaming_zones_editor: "RoamingZonesEditor") -> None:
+    """Feeds `roaming_zones_editor`'s own OV-/Distrikt-Zonen checklists from
+    `ov_zones_editor`'s CURRENT selection (selected_doks()/selected_distrikte(), raw DOK
+    codes/Distrikt names - see RoamingZonesEditor.set_ov_zone_names()'s own docstring on why
+    no sanitized-name prediction is needed here) - shared by ZonesEditor's own wiring (the
+    global "Zonen (global)" tab, where both editors are ITS OWN) and CodeplugWidget's own
+    (a per-operator codeplug's separate, always-enabled RoamingZonesEditor tracking
+    whichever OvZonesEditor - inherited-global or locally-overridden - is CURRENTLY
+    effective; see CodeplugWidget's own wiring comment for why that one isn't nested inside
+    zones_override at all)."""
+    ortsverband_by_dok = {site.dok: site.ortsverband for site in _cached_ov_sites()}
+    selected_doks = ov_zones_editor.selected_doks()
+    roaming_zones_editor.set_ov_zone_names(
+        [(dok, f"{dok} {ortsverband_by_dok.get(dok, '')}".strip()) for dok in selected_doks]
+    )
+    roaming_zones_editor.set_distrikt_zone_names(ov_zones_editor.selected_distrikte())
+
+
+class _RoamingNameChecklist(QListWidget):
+    """One checkable list of (key, label) pairs, keyed separately from its own displayed
+    text - shared by every checklist inside RoamingZonesEditor (Geo-/OV-/Distrikt-Zonen),
+    since all three need the exact same "replace the catalog, but keep whatever was already
+    checked (by key, not by list position) - and remember a selection that arrived before a
+    matching item even existed yet" behavior. `key` is whatever value the corresponding
+    codeplug.generate_zones() roaming parameter actually compares against (a geo-zone's own
+    raw config name, or an OV's raw DOK code / a Distrikt's raw name - see
+    RoamingZonesEditor's own docstring on why none of these need to predict a final,
+    sanitized zone name at all); `label` is only ever what's shown on screen."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setSelectionMode(QAbstractItemView.NoSelection)
+        self._pending_selection: set[str] = set()
+
+    def set_items(self, items: list[tuple[str, str]]) -> None:
+        previously_checked = {
+            self.item(i).data(Qt.UserRole) for i in range(self.count()) if self.item(i).checkState() == Qt.Checked
+        }
+        wanted = previously_checked | self._pending_selection
+        self.clear()
+        for key, label in items:
+            item = QListWidgetItem(label)
+            item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+            item.setData(Qt.UserRole, key)
+            item.setCheckState(Qt.Checked if key in wanted else Qt.Unchecked)
+            self.addItem(item)
+        self._pending_selection -= {key for key, _label in items}
+
+    def selected_keys(self) -> list[str]:
+        # Includes a still-pending selection - set_items() may not have been called yet
+        # with a matching key at the moment this is read (e.g. right after set_selected_keys()
+        # during a fast save/reload cycle) - without this, a real saved choice would
+        # silently look like "nothing selected" just because its own catalog wasn't ready.
+        checked = [self.item(i).data(Qt.UserRole) for i in range(self.count()) if self.item(i).checkState() == Qt.Checked]
+        return checked + list(self._pending_selection)
+
+    def set_selected_keys(self, keys: list[str]) -> None:
+        wanted = set(keys)
+        known = set()
+        for i in range(self.count()):
+            item = self.item(i)
+            key = item.data(Qt.UserRole)
+            known.add(key)
+            item.setCheckState(Qt.Checked if key in wanted else Qt.Unchecked)
+        # Not yet an item at all - keep it pending instead of silently dropping it; also
+        # drop any stale pending key set_items() already resolved (or that's no longer
+        # wanted) so a later set_items() call doesn't spuriously re-check something this
+        # call meant to uncheck.
+        self._pending_selection = wanted - known
+
+
 class RoamingZonesEditor(QWidget):
     """The "Roamingzonen" section at the very bottom of every "Zonen" block (the global
     "Zonen (global)" tab AND each codeplug's own per-operator zones override - see
-    ZonesEditor, which owns one of these) - two independent pickers:
+    ZonesEditor, which owns one of these) - four independent pickers:
+
+    - "OV-Zonen als Roamingzone aktivieren"/"Distrikt-Zonen als Roamingzone aktivieren":
+      same idea as the Geo-Zonen checklist right below, for OV-Voronoi/Distrikt zones
+      instead (codeplug._build_ov_voronoi_zones()/_build_ov_distrikt_zones()'s own
+      "roaming_doks"/"roaming_distrikte" - explicitly requested, superseding an earlier
+      design where every selected Distrikt roamed unconditionally and no OV ever could).
+      Fed by _refresh_roaming_ov_distrikt_names() (see its own docstring) whenever the
+      relevant OvZonesEditor's own selection changes - keyed by RAW DOK code/Distrikt name
+      (OvZonesEditor.selected_doks()/selected_distrikte()' own values), NOT a predicted
+      final sanitized zone name - codeplug.py's own roaming_doks/roaming_distrikte checks
+      compare against that exact same raw key space, so no name-prediction is needed here
+      at all, unlike a naive port of the Geo-Zonen mechanism below would have required. Only
+      an OV/Distrikt that's ALSO selected as a regular zone can be checked here at all - see
+      set_ov_zone_names()/set_distrikt_zone_names().
 
     - "Geo-Zonen als Roamingzone aktivieren": one checkbox per CURRENTLY CONFIGURED geo-zone
       name (see set_geo_zone_names(), called by ZonesEditor whenever its own geo_zones_editor
@@ -3969,21 +4070,31 @@ class RoamingZonesEditor(QWidget):
         super().__init__(parent)
         self._pending_cluster_selection: list[int] | None = None
         self._fetch_worker: BrandmeisterClusterFetchWorker | None = None
-        # A name set_roaming_zone_names() was asked to check that wasn't (yet) one of
-        # geo_zones_list's own items - e.g. set_values() arriving before set_geo_zone_names()
-        # has ever run for this widget (a real possible ordering in CodeplugWidget.set_values(),
-        # not just this class's own construction order) - remembered here and re-applied by
-        # set_geo_zone_names() once a matching item actually exists, same "don't lose a
-        # selection just because its own catalog wasn't ready yet" pattern as
-        # _pending_cluster_selection below.
-        self._pending_zone_name_selection: set[str] = set()
 
-        self.geo_zones_list = QListWidget()
-        self.geo_zones_list.setSelectionMode(QAbstractItemView.NoSelection)
+        self.geo_zones_list = _RoamingNameChecklist()
         self.geo_zones_list.setMinimumHeight(100)
         geo_zones_box = QGroupBox("Geo-Zonen als Roamingzone aktivieren")
         geo_zones_layout = QVBoxLayout(geo_zones_box)
         geo_zones_layout.addWidget(self.geo_zones_list)
+
+        # Keyed by raw DOK code / raw Distrikt name (OvZonesEditor.selected_doks()/
+        # selected_distrikte()'s own values), NOT the final sanitized zone name codeplug.py
+        # itself ends up using - codeplug._build_ov_voronoi_zones()/_build_ov_distrikt_zones()
+        # compare roaming_doks/roaming_distrikte against that SAME raw key space (see their
+        # own "roaming_keys" docstring on _zones_from_groups()), so this widget never needs
+        # to predict/replicate any sanitization logic at all, unlike a naive port of the
+        # geo-zone checklist's own "final name" approach would have needed.
+        self.ov_zones_list = _RoamingNameChecklist()
+        self.ov_zones_list.setMinimumHeight(100)
+        ov_zones_box = QGroupBox("OV-Zonen als Roamingzone aktivieren")
+        ov_zones_layout = QVBoxLayout(ov_zones_box)
+        ov_zones_layout.addWidget(self.ov_zones_list)
+
+        self.distrikt_zones_list = _RoamingNameChecklist()
+        self.distrikt_zones_list.setMinimumHeight(100)
+        distrikt_zones_box = QGroupBox("Distrikt-Zonen als Roamingzone aktivieren")
+        distrikt_zones_layout = QVBoxLayout(distrikt_zones_box)
+        distrikt_zones_layout.addWidget(self.distrikt_zones_list)
 
         self.device_limits_label = QLabel()
         self.device_limits_label.setStyleSheet("color: gray;")
@@ -4002,16 +4113,20 @@ class RoamingZonesEditor(QWidget):
         cluster_header.addStretch(1)
         cluster_header.addWidget(cluster_reload_btn)
 
-        # QTreeWidget, not QListWidget with bold "header" rows (this section's own earlier
-        # shape) - explicitly requested: "die Länder einzeln aufklappbar machen, default
-        # geschlossen". A tree's own top-level items collapse/expand natively (no custom
-        # accordion code needed) - one per country, collapsed by default
-        # (_on_clusters_fetched() never calls setExpanded(True)), holding that country's own
-        # checkable cluster rows as children.
-        self.cluster_tree = QTreeWidget()
-        self.cluster_tree.setHeaderHidden(True)
-        self.cluster_tree.setSelectionMode(QAbstractItemView.NoSelection)
-        self.cluster_tree.setMinimumHeight(260)
+        # Several QTreeWidgets side by side (not one - explicitly requested: "mehrspaltig,
+        # um den Platz besser auszunutzen. Anzahl Spalten dynamisch nach Fenstergröße"),
+        # column count recomputed on resize (see resizeEvent()) - each still a genuine
+        # QTreeWidget of its own, so every country keeps its own native collapse/expand
+        # (explicitly requested last time: "die Länder einzeln aufklappbar machen, default
+        # geschlossen") without needing a hand-rolled flow layout/collapsible-widget-per-
+        # country to get both requirements at once - just more, narrower trees instead of
+        # one wide one, each holding its own subset of countries.
+        self._clusters: list = []  # last fetch's own result - kept so a column-count change (resize) can redistribute it without a fresh network round-trip
+        self._cluster_trees: list[QTreeWidget] = []
+        self.cluster_columns_container = QWidget()
+        self.cluster_columns_layout = QHBoxLayout(self.cluster_columns_container)
+        self.cluster_columns_layout.setContentsMargins(0, 0, 0, 0)
+        self.cluster_columns_container.setMinimumHeight(260)
 
         cluster_box = QGroupBox(
             "BrandMeister-Cluster nach Land (Katalog - Zuordnung zu konkreten Relais folgt "
@@ -4019,15 +4134,51 @@ class RoamingZonesEditor(QWidget):
         )
         cluster_layout = QVBoxLayout(cluster_box)
         cluster_layout.addLayout(cluster_header)
-        cluster_layout.addWidget(self.cluster_tree)
+        cluster_layout.addWidget(self.cluster_columns_container)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.device_limits_label)
         layout.addWidget(geo_zones_box)
+        layout.addWidget(ov_zones_box)
+        layout.addWidget(distrikt_zones_box)
         layout.addWidget(cluster_box)
 
+        self._set_cluster_column_count(1)
         self._fetch_clusters(force_refresh=False)
+
+    # Below this width, a column has no realistic room left for a country name plus a
+    # checkbox and an indented cluster name under it - purely a practical guess (this
+    # feature has no "real export" to confirm a number against, unlike this module's own
+    # CSV-format constants elsewhere), not measured against real font metrics.
+    _CLUSTER_COLUMN_MIN_WIDTH = 220
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().resizeEvent(event)
+        desired = max(1, self.width() // self._CLUSTER_COLUMN_MIN_WIDTH)
+        if desired != len(self._cluster_trees):
+            self._set_cluster_column_count(desired)
+
+    def _set_cluster_column_count(self, column_count: int) -> None:
+        """(Re)builds self._cluster_trees to exactly `column_count` side-by-side
+        QTreeWidgets and redistributes self._clusters (the last live fetch) across them,
+        preserving whatever's currently checked - called from resizeEvent() whenever the
+        available width crosses a column-count boundary, and once from __init__ (before the
+        first real fetch even lands, so there's always at least one empty tree in place)."""
+        previously_checked = {item.data(0, Qt.UserRole) for item in self._cluster_items() if item.checkState(0) == Qt.Checked}
+        while self.cluster_columns_layout.count():
+            taken = self.cluster_columns_layout.takeAt(0)
+            if taken.widget():
+                taken.widget().deleteLater()
+        self._cluster_trees = []
+        for _ in range(column_count):
+            tree = QTreeWidget()
+            tree.setHeaderHidden(True)
+            tree.setSelectionMode(QAbstractItemView.NoSelection)
+            self.cluster_columns_layout.addWidget(tree)
+            self._cluster_trees.append(tree)
+        wanted = previously_checked | set(self._pending_cluster_selection or ())
+        self._populate_cluster_trees(wanted)
 
     def set_device_limits(
         self, model_name: str, max_roaming_channels: int | None, max_roaming_channels_per_zone: int | None,
@@ -4063,41 +4214,35 @@ class RoamingZonesEditor(QWidget):
         self.device_limits_label.setVisible(bool(parts))
 
     def set_geo_zone_names(self, names: list[str]) -> None:
-        previously_checked = {
-            self.geo_zones_list.item(i).data(Qt.UserRole)
-            for i in range(self.geo_zones_list.count())
-            if self.geo_zones_list.item(i).checkState() == Qt.Checked
-        }
-        wanted = previously_checked | self._pending_zone_name_selection
-        self.geo_zones_list.clear()
-        for name in names:
-            item = QListWidgetItem(name)
-            item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
-            item.setData(Qt.UserRole, name)
-            item.setCheckState(Qt.Checked if name in wanted else Qt.Unchecked)
-            self.geo_zones_list.addItem(item)
-        self._pending_zone_name_selection -= set(names)
+        self.geo_zones_list.set_items([(name, name) for name in names])
 
     def roaming_zone_names(self) -> list[str]:
-        return [
-            self.geo_zones_list.item(i).data(Qt.UserRole)
-            for i in range(self.geo_zones_list.count())
-            if self.geo_zones_list.item(i).checkState() == Qt.Checked
-        ] + [name for name in self._pending_zone_name_selection]
+        return self.geo_zones_list.selected_keys()
 
     def set_roaming_zone_names(self, names: list[str]) -> None:
-        wanted = set(names)
-        known = set()
-        for i in range(self.geo_zones_list.count()):
-            item = self.geo_zones_list.item(i)
-            name = item.data(Qt.UserRole)
-            known.add(name)
-            item.setCheckState(Qt.Checked if name in wanted else Qt.Unchecked)
-        # Not yet an item at all (see set_geo_zone_names()) - keep it pending instead of
-        # silently dropping it; also drop any stale pending name set_geo_zone_names() already
-        # resolved (or that's no longer wanted) so a later set_geo_zone_names() call doesn't
-        # spuriously re-check something this call meant to uncheck.
-        self._pending_zone_name_selection = wanted - known
+        self.geo_zones_list.set_selected_keys(names)
+
+    def set_ov_zone_names(self, doks: list[tuple[str, str]]) -> None:
+        """`doks`: (dok_code, display_label) pairs - see ZonesEditor's own wiring for where
+        the label comes from (OvSite.ortsverband, not codeplug._build_ov_channels()' own
+        Kfz-Kennzeichen-aware channel_label() - this is just a human-readable list entry,
+        it never has to match any real generated name)."""
+        self.ov_zones_list.set_items(doks)
+
+    def roaming_ov_zones(self) -> list[str]:
+        return self.ov_zones_list.selected_keys()
+
+    def set_roaming_ov_zones(self, doks: list[str]) -> None:
+        self.ov_zones_list.set_selected_keys(doks)
+
+    def set_distrikt_zone_names(self, distrikte: list[str]) -> None:
+        self.distrikt_zones_list.set_items([(name, name) for name in distrikte])
+
+    def roaming_distrikt_zones(self) -> list[str]:
+        return self.distrikt_zones_list.selected_keys()
+
+    def set_roaming_distrikt_zones(self, distrikte: list[str]) -> None:
+        self.distrikt_zones_list.set_selected_keys(distrikte)
 
     def _fetch_clusters(self, force_refresh: bool) -> None:
         self.cluster_status_label.setText(
@@ -4111,31 +4256,47 @@ class RoamingZonesEditor(QWidget):
 
     def _cluster_items(self):
         """Every checkable cluster QTreeWidgetItem (column 0), across every country's own
-        top-level item - the tree's own two-level shape means a flat "all leaf items" walk
-        needs both loops, unlike the old flat QListWidget this replaced."""
-        for i in range(self.cluster_tree.topLevelItemCount()):
-            country_item = self.cluster_tree.topLevelItem(i)
-            for j in range(country_item.childCount()):
-                yield country_item.child(j)
+        top-level item, across every column's own tree - three nested loops now (one more
+        than the original single-tree version), since countries are split across
+        self._cluster_trees (see _set_cluster_column_count())."""
+        for tree in self._cluster_trees:
+            for i in range(tree.topLevelItemCount()):
+                country_item = tree.topLevelItem(i)
+                for j in range(country_item.childCount()):
+                    yield country_item.child(j)
 
     def _on_clusters_fetched(self, clusters: list) -> None:
         self.cluster_status_label.setText(f"{len(clusters)} BrandMeister-Cluster geladen.")
-        previously_checked = {
-            item.data(0, Qt.UserRole) for item in self._cluster_items() if item.checkState(0) == Qt.Checked
-        }
+        self._clusters = clusters
         wanted = (
             set(self._pending_cluster_selection) if self._pending_cluster_selection is not None
-            else previously_checked
+            else {item.data(0, Qt.UserRole) for item in self._cluster_items() if item.checkState(0) == Qt.Checked}
         )
-        self.cluster_tree.clear()
+        self._populate_cluster_trees(wanted)
+        self._pending_cluster_selection = None
+
+    def _populate_cluster_trees(self, wanted: set[int]) -> None:
+        """(Re)fills self._cluster_trees (already built to the CURRENT column count - see
+        _set_cluster_column_count()) from self._clusters, checking whichever cluster IDs
+        are in `wanted`. Countries are distributed round-robin across the trees in
+        alphabetical order (country i goes to tree i % column_count) - keeps each column's
+        own contents in roughly the same alphabetical neighborhood while still balancing
+        country COUNT (not cluster count, which can vary more per country) reasonably
+        evenly across columns without needing real column-height measurement."""
+        for tree in self._cluster_trees:
+            tree.clear()
+        if not self._cluster_trees:
+            return
         by_country: dict[str, list] = {}
-        for cluster in clusters:
+        for cluster in self._clusters:
             by_country.setdefault(cluster.country, []).append(cluster)
-        for country in sorted(by_country, key=lambda c: _COUNTRY_NAME_BY_ISO.get(c, c or "￿")):
+        sorted_countries = sorted(by_country, key=lambda c: _COUNTRY_NAME_BY_ISO.get(c, c or "￿"))
+        for index, country in enumerate(sorted_countries):
+            tree = self._cluster_trees[index % len(self._cluster_trees)]
             country_name = _COUNTRY_NAME_BY_ISO.get(country, country or "(unbekannt)")
             country_clusters = by_country[country]
             country_item = QTreeWidgetItem([f"{country_name} ({len(country_clusters)})"])
-            self.cluster_tree.addTopLevelItem(country_item)
+            tree.addTopLevelItem(country_item)
             for cluster in sorted(country_clusters, key=lambda c: c.name.lower()):
                 item = QTreeWidgetItem([cluster.name])
                 item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
@@ -4144,9 +4305,8 @@ class RoamingZonesEditor(QWidget):
                 country_item.addChild(item)
             # Collapsed by default - explicitly requested ("default geschlossen"); never
             # auto-expanded even when this country has a checked selection, so opening this
-            # tab doesn't dump all ~15 countries open at once.
+            # tab doesn't dump every country open at once.
             country_item.setExpanded(False)
-        self._pending_cluster_selection = None
 
     def _on_clusters_failed(self, message: str) -> None:
         self.cluster_status_label.setText(f"BrandMeister-Cluster konnten nicht geladen werden: {message}")
@@ -4181,10 +4341,17 @@ class RoamingZonesEditor(QWidget):
         self._pending_cluster_selection = list(still_pending) if still_pending else None
 
     def values(self) -> dict[str, Any]:
-        return {"roaming_zone_names": self.roaming_zone_names(), "roaming_clusters": self.roaming_clusters()}
+        return {
+            "roaming_zone_names": self.roaming_zone_names(),
+            "roaming_ov_zones": self.roaming_ov_zones(),
+            "roaming_distrikt_zones": self.roaming_distrikt_zones(),
+            "roaming_clusters": self.roaming_clusters(),
+        }
 
     def set_values(self, data: dict[str, Any]) -> None:
         self.set_roaming_zone_names(list(data.get("roaming_zone_names") or []))
+        self.set_roaming_ov_zones(list(data.get("roaming_ov_zones") or []))
+        self.set_roaming_distrikt_zones(list(data.get("roaming_distrikt_zones") or []))
         self.set_roaming_clusters(list(data.get("roaming_clusters") or []))
 
 
@@ -4368,6 +4535,9 @@ class ZonesEditor(QWidget):
                 lambda: self.roaming_zones_editor.set_geo_zone_names(
                     [str(entry.get("name", "")) for entry in self.geo_zones_editor.values()]
                 )
+            )
+            self.ov_zones_editor.changed.connect(
+                lambda: _refresh_roaming_ov_distrikt_names(self.ov_zones_editor, self.roaming_zones_editor)
             )
 
         countries_box = QGroupBox(
@@ -4589,6 +4759,12 @@ class ZonesEditor(QWidget):
             roaming_zone_names = self.roaming_zones_editor.roaming_zone_names()
             if roaming_zone_names or include_empty_lists:
                 result["roaming_zone_names"] = roaming_zone_names
+            roaming_ov_zones = self.roaming_zones_editor.roaming_ov_zones()
+            if roaming_ov_zones or include_empty_lists:
+                result["roaming_ov_zones"] = roaming_ov_zones
+            roaming_distrikt_zones = self.roaming_zones_editor.roaming_distrikt_zones()
+            if roaming_distrikt_zones or include_empty_lists:
+                result["roaming_distrikt_zones"] = roaming_distrikt_zones
             roaming_clusters = self.roaming_zones_editor.roaming_clusters()
             if roaming_clusters or include_empty_lists:
                 result["roaming_clusters"] = roaming_clusters
@@ -4634,6 +4810,8 @@ class ZonesEditor(QWidget):
                     "roaming_zone_names": list(
                         set(data.get("roaming_zone_names") or []) | set(legacy_inline_roaming)
                     ),
+                    "roaming_ov_zones": data.get("roaming_ov_zones") or [],
+                    "roaming_distrikt_zones": data.get("roaming_distrikt_zones") or [],
                     "roaming_clusters": data.get("roaming_clusters") or [],
                 }
             )
@@ -6180,6 +6358,11 @@ class CodeplugWidget(QScrollArea):
                 [str(entry.get("name", "")) for entry in self.zones_override.inner.geo_zones_editor.values()]
             )
         )
+        self.zones_override.inner.ov_zones_editor.changed.connect(
+            lambda: _refresh_roaming_ov_distrikt_names(
+                self.zones_override.inner.ov_zones_editor, self.roaming_zones_editor
+            )
+        )
         self.zones_container = QWidget()
         zones_container_layout = QVBoxLayout(self.zones_container)
         zones_container_layout.setContentsMargins(0, 0, 0, 0)
@@ -6569,7 +6752,7 @@ class CodeplugWidget(QScrollArea):
         # untouched codeplug keeps inheriting the global default (usually none) instead of
         # silently locking in "no roaming zones at all" forever.
         roaming_values = self.roaming_zones_editor.values()
-        if roaming_values["roaming_zone_names"] or roaming_values["roaming_clusters"]:
+        if any(roaming_values.values()):
             zones_result.update(roaming_values)
         if zones_result:
             result["zones"] = zones_result
@@ -6639,11 +6822,14 @@ class CodeplugWidget(QScrollArea):
         self.default_talkgroup_edit.setText(str(default_talkgroup) if default_talkgroup is not None else "")
 
         # "zones:" may contain a real override (geo_zones/countries/... - re-check the
-        # override box) and/or just a local roaming_zone_names/roaming_clusters selection on
-        # top of an otherwise still-inherited geo_zones list (see RoamingZonesEditor's own
-        # docstring) - only the former should visibly re-check "Eigene Zonen-Einstellung".
+        # override box) and/or just a local roaming-only selection on top of an otherwise
+        # still-inherited geo_zones/ov_zones/ov_distrikt_zones list (see RoamingZonesEditor's
+        # own docstring) - only the former should visibly re-check "Eigene Zonen-Einstellung".
         zones_entry = entry.get("zones") or {}
-        has_real_zones_override = bool(set(zones_entry) - {"roaming_zone_names", "roaming_clusters"})
+        _roaming_only_zone_keys = {
+            "roaming_zone_names", "roaming_ov_zones", "roaming_distrikt_zones", "roaming_clusters",
+        }
+        has_real_zones_override = bool(set(zones_entry) - _roaming_only_zone_keys)
         if has_real_zones_override:
             self.zones_override.set_enabled(True)
             self.zones_override.inner.set_values(zones_entry)
@@ -6666,6 +6852,8 @@ class CodeplugWidget(QScrollArea):
                 "roaming_zone_names": list(
                     set(zones_entry.get("roaming_zone_names") or []) | set(legacy_inline_roaming)
                 ),
+                "roaming_ov_zones": zones_entry.get("roaming_ov_zones") or [],
+                "roaming_distrikt_zones": zones_entry.get("roaming_distrikt_zones") or [],
                 "roaming_clusters": zones_entry.get("roaming_clusters") or [],
             }
         )
