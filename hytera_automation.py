@@ -2000,10 +2000,11 @@ def sync_zones(main_hwnd: int, model_name: str, values: list[HyteraZoneValues], 
 # kind of Alias + Available/Members two-SysListView32 form as a Zone (see set_zone_fields()'s
 # own docstring), just under a different tree category. Tree path CONFIRMED LIVE by the project
 # owner: "<model> > Conventional > Roam" (a sibling of "Conventional > Zone", not
-# "DMR Services", despite Rx Group List/Contact living there instead). The exact "Roam Alias"
-# field label is NOT independently confirmed the same way "Zone Alias"/"Rx Group List Alias"
-# were - it's inferred from this module's own "<tree category name> Alias" convention every
-# other category here follows - flag for correction if the real form uses different text.
+# "DMR Services", despite Rx Group List/Contact living there instead). The Alias field's own
+# real label is "Roam List Alias" (confirmed live via a real screenshot, "ROAM-BT-DL") - NOT
+# "Roam Alias", which would have matched this module's own "<tree category name> Alias"
+# convention every other category here follows (Zone Alias/Rx Group List Alias/...) but turned
+# out wrong for this one.
 #
 # Every function below is a direct structural mirror of its Zone counterpart (_zone_tree_node/
 # zone_names/navigate_to_zone/_add_zone/_zone_listviews/set_zone_fields/sync_zones) - see each
@@ -2073,12 +2074,12 @@ def _roam_listviews(content_hwnd: int) -> tuple[int, int]:
 def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
     """Rebuilds the currently open Roam List through its Alias and Available/Members controls -
     see this section's own header comment; mirrors set_zone_fields() exactly, just against the
-    "Roam" content dialog and its own "Roam Alias" field."""
+    "Roam" content dialog and its own "Roam List Alias" field (confirmed live)."""
     content = _find_content_dialog(main_hwnd, "Roam")
-    _set_edit_text(content, _find_value_control(content, "Roam Alias"), values.name)
+    _set_edit_text(content, _find_value_control(content, "Roam List Alias"), values.name)
     alias_error = _dismiss_error_dialog_if_any(main_hwnd)
     if alias_error is not None:
-        raise HyteraAutomationError(f"Hytera CPS hat den Roam Alias {values.name!r} abgelehnt: {alias_error}")
+        raise HyteraAutomationError(f"Hytera CPS hat den Roam List Alias {values.name!r} abgelehnt: {alias_error}")
     available, members = _roam_listviews(content)
     buttons = {
         text: _find_button_by_text(content, text)

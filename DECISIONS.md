@@ -3083,3 +3083,9 @@ import, but the Digital Channel service-field pass's own "Scan List/Roam List" c
 (`_set_combo_by_text()`'s own "needs to already exist" check) - the same reasoning
 Contact/Rx Group List already had to run before Digital Channel for their own referenced
 fields. Zone itself is unaffected, staying after the service-field correction pass as before.
+
+136. **The Roam List editor's own Alias field is "Roam List Alias", not "Roam Alias".**
+Confirmed live via a real screenshot ("Roam List Alias: ROAM-BT-DL") right after #135 shipped
+with the inferred "<tree category name> Alias" guess ("Roam Alias") - this one field broke that
+otherwise-consistent convention (Zone Alias/Rx Group List Alias/...). `set_roam_list_fields()`
+and its own error message now use "Roam List Alias" exactly.
