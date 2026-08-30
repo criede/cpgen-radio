@@ -222,6 +222,34 @@ class Brandmeister:
             for c in self.get_clusters(force_refresh)
         ]
 
+    def get_cluster_members(self, cluster_id: int, force_refresh: bool = False) -> list[dict[str, Any]]:
+        """Every repeater currently assigned to BrandMeister cluster `cluster_id`
+        (api.brandmeister.network/v2/cluster/<id>/members - not documented anywhere public,
+        found by grepping the real BrandMeister dashboard's own JS bundle for how its
+        "Cluster Repeaters" table gets its data, then CONFIRMED LIVE against real cluster
+        200001/"Region Franken"). Crucially, this is only ONE call per CLUSTER, not one per
+        repeater like get_static_talkgroups() - the earlier assumption that resolving
+        cluster membership needed a live BrandMeister call for every repeater in the
+        country (see RoamingCluster's own docstring) turned out to be wrong once this
+        endpoint was found; a caller wiring an actual roaming zone per cluster can use this
+        directly instead.
+
+        Each entry is {"repeaterid", "slot", "device": {...a raw device dict, same shape as
+        get_country()'s own un-enriched repeater fields: "callsign"/"tx"/"rx"/"colorcode"/
+        "lat"/"lng"/"city"/...}}. The real API always wraps its answer in a one-element list
+        ([{"clusterid":..., "members": [...]}]) for reasons undocumented - this method
+        unwraps that and returns just the inner `members` list directly; empty if
+        `cluster_id` doesn't exist or genuinely has no members right now. Cached per
+        cluster_id, same on-disk convention as get_static_talkgroups()'s own per-device
+        cache."""
+        cache_path = self.config.cache_dir / f"cluster_members_{cluster_id}.json"
+        if not force_refresh and self._is_cache_fresh(cache_path):
+            raw = self._read_cache(cache_path)
+        else:
+            raw = self._download_cluster_members(cluster_id)
+            self._write_cache(cache_path, raw)
+        return raw[0].get("members", []) if raw else []
+
     def get_static_talkgroups(self, device_id: int, force_refresh: bool = False) -> list[tuple[int, int]]:
         """Return [(talkgroup_id, slot), ...] for `device_id`'s own statically-subscribed
         talkgroups (https://api.brandmeister.network/v2/device/<id>/talkgroup) - cached per
@@ -336,6 +364,22 @@ class Brandmeister:
         except json.JSONDecodeError as exc:
             raise BrandmeisterError(
                 f"Invalid JSON from BrandMeister cluster list: {exc} (gesendete Header: {headers})"
+            ) from exc
+
+    def _download_cluster_members(self, cluster_id: int) -> list[dict[str, Any]]:
+        headers = {"User-Agent": self.config.user_agent()}
+        request = urllib.request.Request(f"{CLUSTER_API_URL}/{cluster_id}/members", headers=headers)
+        try:
+            with urllib.request.urlopen(request, timeout=self.config.request_timeout) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except (urllib.error.URLError, urllib.error.HTTPError) as exc:
+            raise BrandmeisterError(
+                f"Failed to fetch members for BrandMeister cluster {cluster_id}: {exc} "
+                f"(gesendete Header: {headers})"
+            ) from exc
+        except json.JSONDecodeError as exc:
+            raise BrandmeisterError(
+                f"Invalid JSON for BrandMeister cluster {cluster_id}'s members: {exc} (gesendete Header: {headers})"
             ) from exc
 
     def _build(self, country: str, force_refresh: bool) -> list[dict[str, Any]]:

@@ -563,6 +563,34 @@ def _find_content_dialog(main_hwnd: int, title: str, timeout: float = 5.0) -> in
         time.sleep(0.2)
 
 
+def _navigate_to_channel_resilient(
+    main_hwnd: int, model_name: str, category: str, index: int, parent: str = "Channel",
+    attempts: int = 3, settle: float = 0.6,
+) -> str:
+    """navigate_to_channel() with a retry-and-wait-longer fallback if it fails - CONFIRMED
+    LIVE: the very first navigation _sync_channel_category() does right after
+    sync_contacts_via_import() returns can land on a tree CPS hasn't actually finished
+    rebuilding yet - that function's own docstring already notes CPS "briefly still holds
+    its own file handle open... for a moment" after its own "Import successfully" dialog's
+    OK click already returned control to this process, i.e. the import's own internal
+    reload runs a little asynchronously past that point. A double-click that lands during
+    that window silently opens nothing (confirmed live: the CPS title bar stayed a bare
+    "Customer Programming Software", no "[<channel>]" suffix), and the NEXT call that
+    assumes something's already open (e.g. read_fields()) then fails with a confusing
+    "Record navigation bar not found - is a channel editor open?" instead of the real,
+    transient cause. Retrying with a growing pause (rather than failing outright the first
+    time) fixes this without needing a blind, always-paid settle delay on every run."""
+    last_error: HyteraAutomationError | None = None
+    for attempt in range(1, attempts + 1):
+        try:
+            return navigate_to_channel(main_hwnd, model_name, category, index, parent)
+        except HyteraAutomationError as exc:
+            last_error = exc
+            time.sleep(settle * attempt)
+    assert last_error is not None
+    raise last_error
+
+
 def _find_nav_bar(main_hwnd: int) -> int:
     """The OTHER "#32770" descendant (empty title, visible) holding Close/Print/Help/record-
     index/First/Previous/Next/Last/Add/Delete - identified by NOT having the content dialog's
@@ -2670,7 +2698,9 @@ def correct_digital_channel_service_fields(
     labels = DIGITAL_CHANNEL_LABELS
     corrected = 0
     failed: list[str] = []
-    navigate_to_channel(main_hwnd, model_line, "Digital Channel", 0)
+    # Same "right after an Import returns" navigation risk as _sync_channel_category()'s own
+    # first call - see _navigate_to_channel_resilient()'s own docstring.
+    _navigate_to_channel_resilient(main_hwnd, model_line, "Digital Channel", 0)
     time.sleep(0.3)
     for index, target in enumerate(values):
         next_index = index + 1 if index + 1 < len(values) else 0
@@ -3052,7 +3082,7 @@ def _sync_channel_category(
                 f"Gegenstück im neuen Bestand ..."
             )
         for orphan_index in reversed(orphan_indices):
-            navigate_to_channel(main_hwnd, model_line, category, orphan_index, parent)
+            _navigate_to_channel_resilient(main_hwnd, model_line, category, orphan_index, parent)
             time.sleep(0.2)
             delete_current_channel(main_hwnd)
             time.sleep(0.3)
@@ -3069,7 +3099,7 @@ def _sync_channel_category(
     overwrite_success_count = 0
     unchanged_count = 0
     if overwrite_count > 0:
-        navigate_to_channel(main_hwnd, model_line, category, 0, parent)
+        _navigate_to_channel_resilient(main_hwnd, model_line, category, 0, parent)
         time.sleep(0.3)
     for index in range(overwrite_count):
         target = values[index]

@@ -6080,12 +6080,16 @@ class CodeplugWidget(QScrollArea):
             "über DMR/BrandMeister kommt nicht von hier, sondern aus der DMR-ID selbst."
         )
         identity_form.addRow("Analog-APRS-SSID:", self.aprs_ssid_edit)
+        self._aprs_ssid_label = identity_form.labelForField(self.aprs_ssid_edit)
 
         # Symboltabelle/-code fields on the left, the pick button (icon = live preview) on
         # the right, spanning both fields' combined height - inserted as one full-width
         # QFormLayout row (addRow(QLayout) - no separate row label of its own) rather than
         # two ordinary label/field rows, since QFormLayout has no native way to make a
-        # widget span more than one of its own rows.
+        # widget span more than one of its own rows. Wrapped in its own QWidget container
+        # (not added as a bare QLayout) purely so set_analog_aprs_supported() can hide the
+        # whole row as one unit for Hytera (no analog APRS output at all - see that
+        # method's own docstring) - a bare QHBoxLayout has no single setVisible() of its own.
         symbol_fields = QFormLayout()
         symbol_fields.addRow("APRS-Symboltabelle:", self.aprs_symbol_table_edit)
         symbol_fields.addRow("APRS-Symbolcode:", self.aprs_symbol_code_edit)
@@ -6094,7 +6098,9 @@ class CodeplugWidget(QScrollArea):
         self.aprs_symbol_pick_btn.setMinimumHeight(48)
         symbol_row.addWidget(self.aprs_symbol_pick_btn)
         symbol_row.addStretch(1)
-        identity_form.addRow(symbol_row)
+        self._aprs_symbol_row_widget = QWidget()
+        self._aprs_symbol_row_widget.setLayout(symbol_row)
+        identity_form.addRow(self._aprs_symbol_row_widget)
 
         self.zones_override = OverridableSection(
             "Eigene Zonen-Einstellung (statt der globalen)",
@@ -6289,8 +6295,25 @@ class CodeplugWidget(QScrollArea):
         # Hytera never gets alphabetical country/prefix zones - see
         # ZonesEditor.set_country_zones_supported()'s own docstring.
         self.zones_override.inner.set_country_zones_supported(manufacturer != "Hytera")
+        self.set_analog_aprs_supported(manufacturer != "Hytera")
         self._refresh_scan_list_capacity(self.model_combo.currentText())
         self._update_device_defaults_tab_label()
+
+    def set_analog_aprs_supported(self, supported: bool) -> None:
+        """Hides the analog-APRS identity_form rows (SSID + symbol table/code/picker)
+        entirely for Hytera - explicitly requested: "Hytera kann kein analoges APRS".
+        Confirmed by this project's own generation pipeline, not just the request itself:
+        hytera.py passes exclude_aprs_channels=True to cpsprogrammer.build_channel_rows(),
+        deliberately dropping the "APRS 2M"/"APRS 70CM" calling channels every other
+        manufacturer's own codeplug keeps (see hytera.py's own module docstring) - these
+        fields configure exactly those channels' own SSID/symbol and would silently do
+        nothing on a Hytera codeplug. Hidden rather than cleared, same reasoning as
+        aprs_talkgroups_override right above: switching back to AnyTone/OpenGD77 brings a
+        previously-entered value straight back instead of losing it."""
+        if self._aprs_ssid_label is not None:
+            self._aprs_ssid_label.setVisible(supported)
+        self.aprs_ssid_edit.setVisible(supported)
+        self._aprs_symbol_row_widget.setVisible(supported)
 
     def _refresh_scan_list_capacity(self, model_name: str) -> None:
         manufacturer = self.manufacturer_combo.currentText()
