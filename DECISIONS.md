@@ -3026,3 +3026,30 @@ ip_multi_site_connect) is now compared against a running `known` state (the init
 each retry attempt's own post-navigate recheck) and only written when it actually differs,
 instead of unconditionally reissuing all 7 combo/checkbox writes whenever even one of them was
 wrong.
+
+133. **`_read_exported_channel_rows()` (see #132) must copy its ".xls"-named export to a
+".xlsx"-named temp file before handing it to openpyxl, exactly like `read_contact_roster()`
+already does - a real live run hit "openpyxl does not support the old .xls file format" because
+the first version skipped that dance and opened `export_path` directly.** Root cause: Hytera
+CPS's own "Export Conventional Channel" writes a real XLSX (ZIP/`PK\x03\x04`) file under a
+".xls" extension (the same confirmed-live quirk `read_contact_roster()`'s own docstring already
+documented for the Contact export) - openpyxl refuses to open a path based on its own ".xls"
+extension regardless of the real content, so `_read_exported_channel_rows()` now does the same
+`shutil.copyfile(export_path, export_path.with_suffix(".xlsx"))` / load-from-the-copy /
+`finally: unlink` dance `read_contact_roster()`/`write_contact_roster()`/`write_channel_roster()`
+already use, rather than duplicating a second, subtly-different assumption about the same file
+format.
+
+134. **`sync_contacts_via_import()` now skips write_contact_roster()/import_contact_list()
+entirely when the reconciled Contact roster it just computed is already identical to what
+export_contact_list() just read back.** Explicitly requested (alongside #132's Channel-side
+equivalent): "Prüf auch bei den Contacts, ob alles ok ist, bevor du neu importierst." Simpler
+than the Channel case: `read_contact_roster()` already returns a plain list of the frozen
+`HyteraContactRosterEntry` dataclass, and `build_reconciled_contact_rows()`'s own output
+(`new_rows`) is the exact same type/shape - so `new_rows == existing` is already a real,
+exact field-by-field list comparison with no format-normalization step needed at all. Skipping
+the import here isn't just a speed optimization: import_contact_list() unconditionally wipes
+every existing Rx Group List's own Members as a side effect (see this function's own docstring),
+so avoiding a no-op Contact import also avoids an unnecessary full Rx Group List rebuild
+immediately after. Returns `(talkgroup_count, 0, 0)` when skipped, matching "nothing was added
+or renamed this run" for a roster that needed no changes at all.

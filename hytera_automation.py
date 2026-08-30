@@ -2671,7 +2671,11 @@ def sync_contacts_via_import(
     breakdown here, since this whole operation either fully succeeds or raises
     HyteraAutomationError partway through (no partial-per-contact retry logic - the whole
     point of the file-based approach is that a single Import call is atomic from this module's
-    own point of view).
+    own point of view). Still exports and computes the reconciled roster every time (needed
+    anyway to know whether anything actually changed), but skips write_contact_roster()/
+    import_contact_list() entirely when the reconciled roster is already field-for-field
+    identical to what was just exported - explicitly requested: "Prüf auch bei den Contacts,
+    ob alles ok ist, bevor du neu importierst." Returns (talkgroup_count, 0, 0) in that case.
 
     CRITICAL, confirmed-live side effect: every EXISTING Rx Group List's own Members get
     silently emptied by this function, even ones that already correctly referenced a Contact
@@ -2703,6 +2707,18 @@ def sync_contacts_via_import(
                 "berechne neuen Bestand ..."
             )
         new_rows = build_reconciled_contact_rows(existing, talkgroup_contacts, manual_contacts)
+        if new_rows == existing:
+            # Explicitly requested: "Prüf auch bei den Contacts, ob alles ok ist, bevor du neu
+            # importierst." `existing` (read_contact_roster()'s own structured result) and
+            # `new_rows` are both plain lists of the same frozen HyteraContactRosterEntry
+            # dataclass, so this is a real field-by-field comparison, not just a length/name
+            # check - identical means the reconcile above found nothing at all to add, rename,
+            # or drop, so write_contact_roster()/import_contact_list() (and the Rx Group List
+            # Members wipe import_contact_list() always causes - see this function's own
+            # docstring) can be skipped entirely.
+            if progress:
+                progress("Contact: Bestand entspricht bereits dem Ziel - überspringe Import.")
+            return len(talkgroup_contacts), 0, 0
         renamed_count = sum(
             1 for row in new_rows if row.alias.startswith(CONTACT_MANUAL_PREFIX)
         ) - sum(1 for c in manual_contacts if c.call_id not in {e.call_id for e in existing})
@@ -2816,33 +2832,44 @@ def _read_exported_channel_rows(export_path: Path) -> tuple[list[list[str]], lis
     everything else via plain str(). A normalization mismatch here only ever means an
     unnecessary (but harmless) full reimport still happens - equality is the only condition
     that skips anything, so a false "different" is safe and a false "same" is not possible from
-    a formatting quirk alone."""
+    a formatting quirk alone.
+
+    `export_path` carries a ".xls" extension (as CPS itself always writes) despite actually
+    being a real XLSX file - same confirmed-live quirk as read_contact_roster()'s own docstring
+    describes. openpyxl refuses to open a file based on its own ".xls"-named path regardless of
+    its real content, so this copies it to a same-directory ".xlsx"-named temp file first and
+    reads THAT - deleted again before returning, same dance as read_contact_roster()."""
     import openpyxl
 
-    workbook = openpyxl.load_workbook(export_path, data_only=True)
-    rows_by_sheet: list[list[list[str]]] = []
-    for sheet_name, expected_header in (
-        (_DIGITAL_CHANNEL_SHEET_NAME, _DIGITAL_CHANNEL_XLS_HEADER),
-        (_ANALOG_CHANNEL_SHEET_NAME, _ANALOG_CHANNEL_XLS_HEADER),
-    ):
-        sheet = workbook[sheet_name]
-        actual_header = [sheet.cell(row=1, column=c).value for c in range(1, len(expected_header) + 1)]
-        if actual_header != expected_header:
-            return None
-        frequency_columns = {i for i, name in enumerate(expected_header) if "Frequency" in name}
-        rows: list[list[str]] = []
-        for r in range(2, sheet.max_row + 1):
-            values = [sheet.cell(row=r, column=c).value for c in range(1, len(expected_header) + 1)]
-            if all(value is None for value in values):
-                continue
-            rows.append(
-                [
-                    f"{float(value):.6f}" if i in frequency_columns else ("" if value is None else str(value))
-                    for i, value in enumerate(values)
-                ]
-            )
-        rows_by_sheet.append(rows)
-    return rows_by_sheet[0], rows_by_sheet[1]
+    xlsx_copy = export_path.with_suffix(".xlsx")
+    shutil.copyfile(export_path, xlsx_copy)
+    try:
+        workbook = openpyxl.load_workbook(xlsx_copy, data_only=True)
+        rows_by_sheet: list[list[list[str]]] = []
+        for sheet_name, expected_header in (
+            (_DIGITAL_CHANNEL_SHEET_NAME, _DIGITAL_CHANNEL_XLS_HEADER),
+            (_ANALOG_CHANNEL_SHEET_NAME, _ANALOG_CHANNEL_XLS_HEADER),
+        ):
+            sheet = workbook[sheet_name]
+            actual_header = [sheet.cell(row=1, column=c).value for c in range(1, len(expected_header) + 1)]
+            if actual_header != expected_header:
+                return None
+            frequency_columns = {i for i, name in enumerate(expected_header) if "Frequency" in name}
+            rows: list[list[str]] = []
+            for r in range(2, sheet.max_row + 1):
+                values = [sheet.cell(row=r, column=c).value for c in range(1, len(expected_header) + 1)]
+                if all(value is None for value in values):
+                    continue
+                rows.append(
+                    [
+                        f"{float(value):.6f}" if i in frequency_columns else ("" if value is None else str(value))
+                        for i, value in enumerate(values)
+                    ]
+                )
+            rows_by_sheet.append(rows)
+        return rows_by_sheet[0], rows_by_sheet[1]
+    finally:
+        xlsx_copy.unlink(missing_ok=True)
 
 
 def export_channel_list(main_hwnd: int, dest_path: Path, timeout: float = 20.0) -> None:
