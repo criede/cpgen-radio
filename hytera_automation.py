@@ -1775,36 +1775,63 @@ def _load_roam_list_membership(codeplug_dir: Path, available_channel_names: set[
     return membership
 
 
-def load_zones_from_csv(codeplug_dir: Path, available_channel_names: set[str]) -> list[HyteraZoneValues]:
-    """Loads ZoneList.csv and drops references not present in the channel roster being imported.
-
-    The latter matters for a stale pre-fix UHF directory whose ZoneList still names VHF
-    channels filtered by load_channels_from_csv(model_name=...). Empty zones are omitted;
-    CPS refuses a useful zone with no member and always retains one physical placeholder.
-    """
-    csv_path = codeplug_dir / "ZoneList.csv"
-    if not csv_path.exists():
-        raise HyteraAutomationError(f"{csv_path} nicht gefunden - dieses Codeplug wurde noch nicht generiert.")
-    zones: list[HyteraZoneValues] = []
+def _load_named_channel_list_csv(
+    csv_path: Path, list_column: str, available_channel_names: set[str]
+) -> list[HyteraZoneValues]:
+    """Shared reader for ZoneList.csv/RoamList.csv - both cpsprogrammer.py's own identical
+    generic "<ZoneList|RoamList>;Ch1;Ch2;..." shape (see its own module docstring), one row per
+    list, `list_column` naming which column holds that row's own list name ("ZoneList" or
+    "RoamList" respectively). Drops member references not present in `available_channel_names`
+    (matters for a stale pre-fix UHF directory whose CSV still names VHF channels filtered by
+    load_channels_from_csv(model_name=...)); a member is CPSProgrammer's own on-radio DISPLAY
+    name (the channel alias plus a trailing " 2TG..." receive-group hint - see
+    cpsprogrammer.py's own module docstring), translated back to a bare Channel Alias here via
+    an unambiguous prefix match, since Hytera's real Zone/Roam editor forms list the bare
+    Channel Alias instead. A row left with no surviving member is omitted entirely - CPS
+    refuses a useful list with no member and always retains one physical placeholder."""
+    entries: list[HyteraZoneValues] = []
     with csv_path.open(encoding="utf-8", newline="") as fh:
         for row in csv.DictReader(fh, delimiter=";"):
-            name = row.get("ZoneList", "")
+            name = row.get(list_column, "")
             members = []
             for key, value in row.items():
-                if key == "ZoneList" or not value:
+                if key == list_column or not value:
                     continue
                 if value in available_channel_names:
                     members.append(value)
                     continue
-                # CPSProgrammer's ZoneList member is a display name: the channel alias plus
-                # a trailing " 2TG..." receive-group hint. Hytera's real Zone editor lists
-                # the bare Channel Alias, so translate an unambiguous prefix back here.
                 candidates = [name for name in available_channel_names if value.startswith(name + " ")]
                 if len(candidates) == 1:
                     members.append(candidates[0])
             if name and members:
-                zones.append(HyteraZoneValues(name=name, members=members))
-    return zones
+                entries.append(HyteraZoneValues(name=name, members=members))
+    return entries
+
+
+def load_zones_from_csv(codeplug_dir: Path, available_channel_names: set[str]) -> list[HyteraZoneValues]:
+    """Loads ZoneList.csv via _load_named_channel_list_csv() - always expected to exist (see
+    cpsprogrammer.build_files()'s own docstring: ZoneList.csv is written unconditionally,
+    unlike RoamList.csv)."""
+    csv_path = codeplug_dir / "ZoneList.csv"
+    if not csv_path.exists():
+        raise HyteraAutomationError(f"{csv_path} nicht gefunden - dieses Codeplug wurde noch nicht generiert.")
+    return _load_named_channel_list_csv(csv_path, "ZoneList", available_channel_names)
+
+
+def load_roam_lists_from_csv(codeplug_dir: Path, available_channel_names: set[str]) -> list[HyteraZoneValues]:
+    """Loads RoamList.csv via _load_named_channel_list_csv() - the Roam List counterpart to
+    load_zones_from_csv(), same CSV shape and member-name translation
+    (cpsprogrammer.build_roam_rows_from_zones() writes it identically to
+    cpsprogrammer.build_zone_rows()'s own ZoneList.csv, just filtered to
+    zone.roaming_zone-flagged zones). Missing entirely (a codeplug with no roaming-flagged
+    zones at all) is treated as "no Roam Lists to program" - unlike ZoneList.csv, RoamList.csv
+    is only ever written when the codeplug actually has roaming zones (see
+    cpsprogrammer.build_files()'s own docstring), so this is the expected common case, not an
+    error."""
+    csv_path = codeplug_dir / "RoamList.csv"
+    if not csv_path.exists():
+        return []
+    return _load_named_channel_list_csv(csv_path, "RoamList", available_channel_names)
 
 
 def _zone_tree_node(win, model_name: str):
@@ -1963,6 +1990,201 @@ def sync_zones(main_hwnd: int, model_name: str, values: list[HyteraZoneValues], 
             progress(f"Zone {index}/{len(values)} programmiert: {value.name}")
     # Opening the first zone commits the final edited record, matching channel/RX-list sync.
     navigate_to_zone(main_hwnd, model_name, 0)
+    return len(values), max(0, original_count - 1)
+
+
+# --- Roam List automation: identical mechanism to Zone above, different tree category ---------
+#
+# Explicitly requested: "die roamingzonen (im menü unter Roam) wie die normalen zonen
+# eintragen" - confirmed live by the project owner that a Roam List is entered through the same
+# kind of Alias + Available/Members two-SysListView32 form as a Zone (see set_zone_fields()'s
+# own docstring), just under a different tree category. Tree path CONFIRMED LIVE by the project
+# owner: "<model> > Conventional > Roam" (a sibling of "Conventional > Zone", not
+# "DMR Services", despite Rx Group List/Contact living there instead). The exact "Roam Alias"
+# field label is NOT independently confirmed the same way "Zone Alias"/"Rx Group List Alias"
+# were - it's inferred from this module's own "<tree category name> Alias" convention every
+# other category here follows - flag for correction if the real form uses different text.
+#
+# Every function below is a direct structural mirror of its Zone counterpart (_zone_tree_node/
+# zone_names/navigate_to_zone/_add_zone/_zone_listviews/set_zone_fields/sync_zones) - see each
+# one's own docstring for the parts that differ (only the tree category name and the Alias
+# field's own label text).
+
+
+def _roam_tree_node(win, model_name: str):
+    return win.child_window(class_name="SysTreeView32").get_item([model_name, "Conventional", "Roam"])
+
+
+def roam_list_names(main_hwnd: int, model_name: str) -> list[str]:
+    app = Application(backend="win32").connect(handle=main_hwnd)
+    node = _roam_tree_node(app.top_window(), model_name)
+    return [child.text() for child in node.children()]
+
+
+def navigate_to_roam_list(main_hwnd: int, model_name: str, index: int) -> str:
+    app = Application(backend="win32").connect(handle=main_hwnd)
+    win = app.top_window()
+    win.set_focus()
+    children = _roam_tree_node(win, model_name).children()
+    if index >= len(children):
+        raise HyteraAutomationError(f"Keine Roam-Liste an Position {index} vorhanden (nur {len(children)} vorhanden).")
+    name = children[index].text()
+    children[index].click_input(double=True)
+    _find_content_dialog(main_hwnd, "Roam")
+    _find_nav_bar(main_hwnd)
+    return name
+
+
+def _add_roam_list(main_hwnd: int, model_name: str) -> None:
+    """Adds one Roam List through the "Roam" category's real right-click Add command - see
+    this section's own header comment; mirrors _add_zone() exactly."""
+    app = Application(backend="win32").connect(handle=main_hwnd)
+    win = app.top_window()
+    win.set_focus()
+    node = _roam_tree_node(win, model_name)
+    before = [child.text() for child in node.children()]
+    node.click_input(button="right")
+    time.sleep(0.25)
+    menu = app.top_window().menu()
+    item = next((entry for entry in menu.items() if "Add" in entry.text()), None) if menu else None
+    if item is None:
+        raise HyteraAutomationError('Menüpunkt "Add" im Kontextmenü von "Roam" nicht gefunden.')
+    item.click_input()
+    time.sleep(0.35)
+    after = roam_list_names(main_hwnd, model_name)
+    if len(after) != len(before) + 1:
+        raise HyteraAutomationError(f'"Add" in "Roam" hat keinen Eintrag angelegt ({len(before)} -> {len(after)}).')
+    if after[1:] == before:
+        index = 0
+    elif after[:-1] == before:
+        index = len(after) - 1
+    else:
+        index = next((i for i, name in enumerate(after) if i >= len(before) or name != before[i]), len(after) - 1)
+    navigate_to_roam_list(main_hwnd, model_name, index)
+
+
+def _roam_listviews(content_hwnd: int) -> tuple[int, int]:
+    views = sorted(_find_descendants_by_class(content_hwnd, "SysListView32"), key=lambda hwnd: _rect(hwnd)[0])
+    if len(views) != 2:
+        raise HyteraAutomationError(f"Erwarte genau 2 Kanallisten im Roam-Formular, gefunden: {len(views)}.")
+    return views[0], views[1]
+
+
+def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
+    """Rebuilds the currently open Roam List through its Alias and Available/Members controls -
+    see this section's own header comment; mirrors set_zone_fields() exactly, just against the
+    "Roam" content dialog and its own "Roam Alias" field."""
+    content = _find_content_dialog(main_hwnd, "Roam")
+    _set_edit_text(content, _find_value_control(content, "Roam Alias"), values.name)
+    alias_error = _dismiss_error_dialog_if_any(main_hwnd)
+    if alias_error is not None:
+        raise HyteraAutomationError(f"Hytera CPS hat den Roam Alias {values.name!r} abgelehnt: {alias_error}")
+    available, members = _roam_listviews(content)
+    buttons = {
+        text: _find_button_by_text(content, text)
+        for text in ("&Add >>", "<< &Remove", "&Up", "&Down")
+    }
+    if any(button is None for button in buttons.values()):
+        raise HyteraAutomationError("Add/Remove/Up/Down im Roam-Formular nicht vollständig gefunden.")
+    app = Application(backend="win32").connect(handle=main_hwnd)
+
+    def names(hwnd: int) -> list[str]:
+        wrapper = ListViewWrapper(hwnd)
+        return [wrapper.get_item(index).text() for index in range(wrapper.item_count())]
+
+    def select(hwnd: int, index: int) -> None:
+        wrapper = ListViewWrapper(hwnd)
+        wrapper.get_item(index).ensure_visible()
+        rect = wrapper.get_item_rect(index)
+        wrapper.click_input(coords=(rect.left + 10, rect.top + 9))
+
+    # CPS refuses to remove the last member of a Roam List. Add missing targets first, then
+    # remove stale ones; a fresh/default Roam List therefore always keeps at least one member
+    # throughout - same reasoning as set_zone_fields()'s own identical comment.
+    for member in values.members:
+        if member in names(members):
+            continue
+        available_names = names(available)
+        if member not in available_names:
+            raise HyteraAutomationError(f"Kanal {member!r} ist nicht in der CPS-Liste Available vorhanden.")
+        before = len(names(members))
+        select(available, available_names.index(member))
+        app.window(handle=buttons["&Add >>"]).click_input()
+        time.sleep(0.05)
+        if len(names(members)) != before + 1:
+            raise HyteraAutomationError(f"Kanal {member!r} konnte der Roam-Liste {values.name!r} nicht hinzugefügt werden.")
+
+    target_names = set(values.members)
+    while any(member not in target_names for member in names(members)):
+        current = names(members)
+        stale_index = next(index for index, member in enumerate(current) if member not in target_names)
+        select(members, stale_index)
+        app.window(handle=buttons["<< &Remove"]).click_input()
+        time.sleep(0.05)
+        if len(names(members)) != len(current) - 1:
+            raise HyteraAutomationError(f"Altes Roam-Listenmitglied {current[stale_index]!r} konnte nicht entfernt werden.")
+
+    # Add appends. Move every requested member into its exact CSV order using the form's own
+    # Up button, so retained default members cannot perturb the order.
+    for target_index, member in enumerate(values.members):
+        current = names(members)
+        current_index = current.index(member)
+        while current_index > target_index:
+            select(members, current_index)
+            app.window(handle=buttons["&Up"]).click_input()
+            time.sleep(0.03)
+            current_index -= 1
+    if names(members) != values.members:
+        raise HyteraAutomationError(f"Roam-Liste {values.name!r} hat nach dem Schreiben nicht die erwarteten Mitglieder.")
+
+
+def sync_roam_lists(
+    main_hwnd: int, model_name: str, values: list[HyteraZoneValues], progress: Callable[[str], None] | None = None
+) -> tuple[int, int]:
+    """Fully replaces the CPS Roam List roster - mirrors sync_zones() exactly (same
+    add/delete-down-to-one/rebuild mechanism, including CPS's own refusal to delete its last
+    remaining record), just against the "Roam" tree category instead of "Zone". Called BEFORE
+    correct_digital_channel_service_fields() in clear_and_fill_from_csv() - explicitly
+    requested ("bevor die Kanäle bearbeitet werden, damit die Roamingzonen schon da sind, wenn
+    sie im Kanal gesetzt werden sollen"), since a Digital Channel's own "Scan List/Roam List"
+    combo (set_digital_channel_fields()/correct_digital_channel_service_fields()) only accepts
+    a value that ALREADY exists as a real Roam List (_set_combo_by_text()'s own "needs to
+    already exist" check), the same reasoning Contact/Rx Group List already had to run before
+    Digital Channel for their own referenced fields. Still has to run AFTER the Channel XLS
+    import, though (never before it), since a Roam List's own members are themselves
+    references to already-existing Channel Aliases, exactly like a Zone's.
+
+    `values` empty (no roaming-flagged zones in this codeplug at all) deletes every existing
+    Roam List down to CPS's own one mandatory placeholder record, same as sync_zones() does for
+    an empty Zone list, rather than leaving stale roaming zones behind from a previous run."""
+    names = roam_list_names(main_hwnd, model_name)
+    original_count = len(names)
+    if not names:
+        _add_roam_list(main_hwnd, model_name)
+        names = roam_list_names(main_hwnd, model_name)
+    while len(names) > 1:
+        navigate_to_roam_list(main_hwnd, model_name, len(names) - 1)
+        delete_current_channel(main_hwnd)
+        time.sleep(0.12)
+        after = roam_list_names(main_hwnd, model_name)
+        if len(after) != len(names) - 1:
+            raise HyteraAutomationError("Eine alte Roam-Liste konnte nicht gelöscht werden.")
+        names = after
+
+    if not values:
+        return 0, max(0, original_count - len(names))
+    navigate_to_roam_list(main_hwnd, model_name, 0)
+    set_roam_list_fields(main_hwnd, values[0])
+    if progress:
+        progress(f"Roam-Liste 1/{len(values)} programmiert: {values[0].name}")
+    for index, value in enumerate(values[1:], start=2):
+        _add_roam_list(main_hwnd, model_name)
+        set_roam_list_fields(main_hwnd, value)
+        if progress:
+            progress(f"Roam-Liste {index}/{len(values)} programmiert: {value.name}")
+    # Opening the first Roam List commits the final edited record, matching Zone/channel/RX-list
+    # sync.
+    navigate_to_roam_list(main_hwnd, model_name, 0)
     return len(values), max(0, original_count - 1)
 
 
@@ -3808,16 +4030,27 @@ def clear_and_fill_from_csv(
     than retry blindly (see the module docstring's own crash-avoidance notes on why this
     project treats this application as fragile).
 
-    Runs Contact, then Rx Group List, Digital/Analog Channel, and finally Zone, in that fixed
-    order - deliberately NOT the order those categories appear in the tree: a Digital Channel's
-    own "Rx Group List"/"Tx Contact Name" fields (set_digital_channel_fields()) are ComboBoxes
-    that only accept a value that's ALREADY a real, existing item (_set_combo_by_text()'s own
-    "needs to already exist" check) - Contact and Rx Group List have to exist first for those
-    references to resolve at all, and Rx Group List's own members likewise need their Contacts
-    to already exist (see set_rx_group_list_fields()'s own docstring).
+    Runs Contact, then Rx Group List, Digital/Analog Channel import, Roam List, Digital Channel
+    service-field correction, and finally Zone, in that fixed order - deliberately NOT the order
+    those categories appear in the tree: a Digital Channel's own "Rx Group List"/"Tx Contact
+    Name"/"Scan List/Roam List" fields (set_digital_channel_fields()) are ComboBoxes that only
+    accept a value that's ALREADY a real, existing item (_set_combo_by_text()'s own "needs to
+    already exist" check) - Contact, Rx Group List, and now Roam List have to exist first for
+    those references to resolve at all, and Rx Group List's own members likewise need their
+    Contacts to already exist (see set_rx_group_list_fields()'s own docstring).
 
-    Zone deliberately comes after the native Channel import because every Zone member is a
-    reference to an already-existing Channel Alias. Scan List sync remains unimplemented.
+    Roam List sync (sync_roam_lists()) runs right after the Channel import but BEFORE
+    correct_digital_channel_service_fields() - explicitly requested: "roam muss gemacht werden,
+    bevor die channels bearbeitet werden. die zonen danach." A Roam List's own members are
+    themselves references to already-existing Channel Aliases (exactly like a Zone's - see
+    sync_roam_lists()'s own docstring), so it can only run after Channel import, never before
+    it; it must still run before the Digital Channel service-field correction pass so that pass's
+    own Roam List combo write has something real to select.
+
+    Zone deliberately comes after Roam List/the Digital Channel service-field correction pass
+    because every Zone member is likewise a reference to an already-existing Channel Alias, and
+    nothing else downstream depends on Zone existing first. Scan List sync remains
+    unimplemented.
 
     Rx Group List sync is SKIPPED ENTIRELY (existing Rx Group Lists left completely untouched)
     if RXGroups.csv has no members at all (e.g. no pinned talkgroups configured for this
@@ -3890,22 +4123,36 @@ def clear_and_fill_from_csv(
         )
     finally:
         shutil.rmtree(channel_scratch, ignore_errors=True)
+    available_channel_names = {value.name for value in digital_values} | {value.name for value in analog_values}
+
+    # Roam List sync MUST run here - after the Channel import (a Roam List's own members are
+    # references to already-existing Channel Aliases, exactly like a Zone's) but BEFORE
+    # correct_digital_channel_service_fields() (a Digital Channel's own "Scan List/Roam List"
+    # combo only accepts a value that's ALREADY a real Roam List) - see sync_roam_lists()'s own
+    # docstring. Explicitly requested: "rum muss gemacht werden, bevor die channels bearbeitet
+    # werden" / "bevor die Kanäle bearbeitet werden, damit die Roamingzonen schon da sind, wenn
+    # sie im Kanal gesetzt werden sollen."
     if progress:
-        progress("Channel-Import fertig - setze Digital-Channel-Servicefelder (Rx Group List, Tx Contact Name, ...) ...")
+        progress("Channel-Import fertig - starte Roam List ...")
+    roam_values = load_roam_lists_from_csv(codeplug_dir, available_channel_names)
+    roam_written, roam_deleted = sync_roam_lists(main_hwnd, line, roam_values, progress)
+    roam_summary = f"Roam List: {roam_written} Roam-Listen programmiert, {roam_deleted} alte gelöscht."
+
+    if progress:
+        progress("Roam List fertig - setze Digital-Channel-Servicefelder (Rx Group List, Tx Contact Name, ...) ...")
     digital_corrected, digital_failed = correct_digital_channel_service_fields(
         main_hwnd, line, digital_values, progress
     )
     channel_summary = (
         f"Channel: {digital_count} digitale und {analog_count} analoge Kanäle per XLS-Import "
         f"ersetzt, {digital_corrected} von {len(digital_values)} digitalen Kanälen mit "
-        "Servicefeldern (Rx Group List/Tx Contact Name/Slot Operation/...) versehen."
+        "Servicefeldern (Rx Group List/Tx Contact Name/Roam List/Slot Operation/...) versehen."
     )
     if digital_failed:
         channel_summary += (
             f" ACHTUNG: {len(digital_failed)} digitale Kanäle konnten ihre Servicefelder nicht "
             f"sicher gesetzt bekommen und sollten manuell geprüft werden: {', '.join(digital_failed)}."
         )
-    available_channel_names = {value.name for value in digital_values} | {value.name for value in analog_values}
     zone_values = load_zones_from_csv(codeplug_dir, available_channel_names)
     if progress:
         progress(f"Channel fertig - programmiere {len(zone_values)} Zonen ...")
@@ -3914,6 +4161,7 @@ def clear_and_fill_from_csv(
     return (
         contact_summary
         + " " + _format_sync_summary("Rx Group List", rx_group_result)
+        + " " + roam_summary
         + " " + channel_summary
         + " " + zone_summary
     )

@@ -3053,3 +3053,33 @@ every existing Rx Group List's own Members as a side effect (see this function's
 so avoiding a no-op Contact import also avoids an unnecessary full Rx Group List rebuild
 immediately after. Returns `(talkgroup_count, 0, 0)` when skipped, matching "nothing was added
 or renamed this run" for a roster that needed no changes at all.
+
+135. **Hytera Roam Lists are now programmed through their own real CPS category ("Conventional
+> Roam"), the same Alias + Available/Members two-list mechanism as Zone, run right after the
+Channel import but before the Digital Channel service-field correction pass.** Explicitly
+requested: "die roamingzonen (im menü unter Roam) wie die normalen zonen eintragen"; "und zwar
+bevor die Kanäle bearbeitet werden, damit die Roamingzonen schon da sind, wenn sie im Kanal
+gesetzt werden sollen"; "roam muss gemacht werden, bevor die channels bearbeitet werden. die
+zonen danach." Tree path CONFIRMED LIVE by the project owner: "<model> > Conventional > Roam" -
+a sibling of "Conventional > Zone", NOT under "DMR Services" alongside Rx Group List/Contact.
+New `_roam_tree_node()`/`roam_list_names()`/`navigate_to_roam_list()`/`_add_roam_list()`/
+`_roam_listviews()`/`set_roam_list_fields()`/`sync_roam_lists()` are direct structural mirrors
+of their Zone counterparts (`_zone_tree_node()` et al. - see #130) - only the tree category
+name changes and, per this module's own established "<tree category name> Alias" convention
+(Zone Alias/Rx Group List Alias/Channel Alias), the inferred (not yet independently
+live-confirmed) "Roam Alias" field label - flag for correction if the real form differs.
+`load_zones_from_csv()`/new `load_roam_lists_from_csv()` now share one `_load_named_channel_
+list_csv()` helper, since ZoneList.csv/RoamList.csv are cpsprogrammer.py's own identical
+generic "<ZoneList|RoamList>;Ch1;Ch2;..." shape (see cpsprogrammer.build_zone_rows()/
+build_roam_rows_from_zones()) - only the CSV filename and its own list-name column differ, and
+unlike ZoneList.csv (always written), a missing RoamList.csv (no roaming-flagged zones in this
+codeplug at all) means "no Roam Lists to program", not an error.
+
+`clear_and_fill_from_csv()`'s fixed step order gained Roam List between the Channel XLS import
+and `correct_digital_channel_service_fields()`: a Roam List's own members are references to
+already-existing Channel Aliases (exactly like a Zone's), so it can only run after Channel
+import, but the Digital Channel service-field pass's own "Scan List/Roam List" combo write
+(added in #131) needs a real, already-existing Roam List to select
+(`_set_combo_by_text()`'s own "needs to already exist" check) - the same reasoning
+Contact/Rx Group List already had to run before Digital Channel for their own referenced
+fields. Zone itself is unaffected, staying after the service-field correction pass as before.
