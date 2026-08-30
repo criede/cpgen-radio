@@ -2919,3 +2919,12 @@ then concatenate DOK and Ortsverband without a space (for example
 spending three characters on `OV-`, and spends no character on a separator whose boundary
 is already clear from the fixed DOK format. `ov_frequenzen.OV_NAME_MARKER` is the shared
 source for both paths so their prefixes cannot drift or accidentally double up.
+
+126. **Navigation immediately after a native Hytera CPS import is treated as an asynchronous
+readiness wait, not a three-click retry.** A real 58-contact import returned from its success
+dialog while CPS was still rebuilding the tree; all three old attempts landed before the Rx
+Group List editor could open, ending in the misleading “Record navigation bar not found”
+error. `_navigate_to_channel_resilient()` now retries once per second for about 15 seconds
+and verifies both the requested category's content dialog and the generic record-navigation
+bar. Checking the content dialog too prevents an unrelated editor left open from an earlier
+category from producing a false success merely because its navigation bar still exists.

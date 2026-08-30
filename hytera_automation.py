@@ -594,7 +594,7 @@ def _find_content_dialog(main_hwnd: int, title: str, timeout: float = 5.0) -> in
 
 def _navigate_to_channel_resilient(
     main_hwnd: int, model_name: str, category: str, index: int, parent: str = "Channel",
-    attempts: int = 3, settle: float = 0.6,
+    attempts: int = 15, settle: float = 1.0,
 ) -> str:
     """navigate_to_channel() with a retry-and-wait-longer fallback if the double-click
     didn't actually open anything - CONFIRMED LIVE: the very first navigation
@@ -617,16 +617,24 @@ def _navigate_to_channel_resilient(
     found - is a channel editor open?") still went straight through uncaught. Fixed by
     verifying with _find_nav_bar() itself after every attempt - the same check that error
     message's own raiser does - and retrying the WHOLE navigate-then-verify cycle, not just
-    the click, whenever that verification fails."""
+    the click, whenever that verification fails.
+
+    Contact/Channel XLS imports rebuild the tree asynchronously after their success dialog
+    has already closed. Three increasingly delayed attempts (the old default) were still too
+    short in a real 58-contact import and escaped as "Record navigation bar not found".
+    Poll for up to roughly 15 seconds instead, at a fixed cadence, and verify BOTH the
+    requested content dialog and its navigation bar: an unrelated editor left open from a
+    previous category must not count as a successful navigation."""
     last_error: HyteraAutomationError | None = None
-    for attempt in range(1, attempts + 1):
+    for _attempt in range(1, attempts + 1):
         name = navigate_to_channel(main_hwnd, model_name, category, index, parent)
         try:
+            _find_content_dialog(main_hwnd, category, timeout=0.2)
             _find_nav_bar(main_hwnd)
             return name
         except HyteraAutomationError as exc:
             last_error = exc
-            time.sleep(settle * attempt)
+            time.sleep(settle)
     assert last_error is not None
     raise last_error
 

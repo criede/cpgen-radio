@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Hytera CPS automation now waits substantially longer for a record editor to become ready
+after a native XLS import rebuilds the navigation tree.** It verifies that the requested
+editor and its record-navigation bar are both present, retrying for about 15 seconds instead
+of failing after three short attempts with “Record navigation bar not found”.
+
 **OV zone and round-table channel names now use the original, written-out Ortsverband name
 instead of a vehicle-registration code or another compact city abbreviation.** The name is
 transliterated and only shortened as required by the selected radio's actual name-length
