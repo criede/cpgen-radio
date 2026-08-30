@@ -2906,3 +2906,9 @@ channel-name space. A separate `ov_frequenzen.zone_label()` now returns `OV-<DOK
 <Ortsverband>` from the source data; the existing device sanitizer remains the only place
 that transliterates and, where unavoidable, truncates it to the model's real limit. Both
 real OV zones and empty map-only OV entries use the same new label.
+
+124. **OV round-table channel names now follow #123 and also use the original Ortsverband
+name.** The Kfz lookup and city-normalization table existed only to abbreviate these channel
+labels, so both were removed rather than retaining a second, hidden shortening policy.
+`channel_label()` now delegates to the same full `zone_label()` source label; the selected
+radio's existing sanitizer remains responsible for unavoidable length truncation.

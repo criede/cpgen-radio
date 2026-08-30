@@ -31,7 +31,6 @@ codeplug._build_ov_distrikt_zones()) and to group config_gui.py's per-OV zone ch
 from __future__ import annotations
 
 import sys
-import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -49,75 +48,15 @@ DEFAULT_PATH = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "DARC-DOK
 # simply skipped, same "can't place it, don't guess" reasoning used elsewhere.
 _KNOWN_BANDS = {"2m", "70cm", "23cm"}
 
-# Kfz-Kennzeichen for an Ortsverband's city, used in the channel name in place of the city
-# name (see channel_label()) - "wenn existent" (only if one exists): a city listed here has
-# its own official district license-plate code; one absent (e.g. Marktredwitz, Vaterstetten,
-# Griesheim, Idar-Oberstein, Detmold, Backnang, Schwieberdingen - all part of a larger
-# Landkreis with no plate of their own, and not confirmed otherwise) falls back to the
-# Ortsverband name itself rather than guessing. Keyed by the base city name after
-# _normalize_ov_city() strips a "-Süd"/"-Nord"/"-Ost"/"-West"/"-Land"/trailing-number
-# suffix; Berlin's districts and "Saxonia Dresden" (a club nickname, not a suffix) are
-# listed by their exact, unnormalized Ortsverband name instead.
-KFZ_KENNZEICHEN: dict[str, str] = {
-    "Charlottenburg": "B", "Kreuzberg": "B", "Neukölln": "B", "Reinickendorf": "B", "Zehlendorf": "B",
-    "Saxonia Dresden": "DD",
-    "Konstanz": "KN", "Bruchsal": "BR", "Baden-Baden": "BAD", "Heidelberg": "HD", "Karlsruhe": "KA",
-    "Mannheim": "MA", "Pforzheim": "PF", "Fürth": "FÜ", "Ansbach": "AN", "Aschaffenburg": "AB",
-    "Bamberg": "BA", "Bayreuth": "BT", "Kulmbach": "KU", "Erlangen": "ER", "Hof": "HO",
-    "Schweinfurt": "SW", "Würzburg": "WÜ", "München": "M", "Rosenheim": "RO", "Nürnberg": "N",
-    "Hamburg": "HH", "Lübeck": "HL", "Lüneburg": "LG", "Darmstadt": "DA", "Frankfurt": "F",
-    "Kassel": "KS", "Aachen": "AC", "Bonn": "BN", "Köln": "K", "Braunschweig": "BS",
-    "Hannover": "H", "Wolfsburg": "WOB", "Bremen": "HB", "Oldenburg": "OL", "Mainz": "MZ",
-    "Neuwied": "NR", "Trier": "TR", "Duisburg": "DU", "Essen": "E", "Flensburg": "FL",
-    "Kiel": "KI", "Bielefeld": "BI", "Münster": "MS", "Dortmund": "DO", "Hamm": "HAM",
-    "Esslingen": "ES", "Stuttgart": "S", "Saarbrücken": "SB", "Düsseldorf": "D", "Krefeld": "KR",
-    "Dresden": "DD", "Leipzig": "L", "Augsburg": "A", "Regensburg": "R", "Halle": "HAL",
-    "Erfurt": "EF", "Potsdam": "P",
-}
-
-_CITY_SUFFIX_RE = re.compile(r"[- ](Süd|Nord|Ost|West|Land|\d+)$")
-
-# An Ortsverband name generic suffix-stripping (_normalize_ov_city()) can't reduce to its
-# real city on its own - a club-nickname prefix rather than a district suffix.
-_CITY_NAME_OVERRIDES = {"Saxonia Dresden": "Dresden"}
-
-
-def _normalize_ov_city(name: str) -> str:
-    return _CITY_SUFFIX_RE.sub("", name).strip()
-
-
-def resolve_city_name(ortsverband: str) -> str:
-    """The real place name for an Ortsverband - _CITY_NAME_OVERRIDES first (for a
-    club-nickname prefix generic suffix-stripping can't handle, e.g. "Saxonia Dresden" ->
-    "Dresden"), else _normalize_ov_city() (strips a "-Süd"/"-Nord"/"-Ost"/"-West"/"-Land"/
-    trailing-number district suffix, e.g. "Nürnberg-Süd" -> "Nürnberg", "Erfurt 1" ->
-    "Erfurt"), else the name as given. Used only by channel_label()'s own KFZ_KENNZEICHEN
-    lookup below (coordinates come from each entry's own "locator" field - see load()/
-    maidenhead_to_latlon() - not from this name at all) - falls back to the *original*
-    Ortsverband name (not this resolved one) when no plate is found, since the two only need
-    to agree on which Kennzeichen to use, not on the displayed label."""
-    return _CITY_NAME_OVERRIDES.get(ortsverband) or _normalize_ov_city(ortsverband)
-
-
 def channel_label(dok: str, ortsverband: str) -> str:
-    """"OV-<DOK> <Kennzeichen>" if the OV's city has its own Kfz-Kennzeichen
-    (KFZ_KENNZEICHEN), else "OV-<DOK> <Ortsverband>" - transliterated to ASCII
-    (ascii_safe_name()), since German city names routinely carry umlauts
-    codeplug.sanitize_channel_name() would otherwise just drop. The "OV-" prefix marks
-    these as DARC Ortsverband round-table channels, distinguishing them at a glance from a
-    real repeater or the CALL/APRS calling channels. The caller
-    (codeplug._build_ov_channels()) sanitizes/truncates this further to fit the device's
-    own channel-name limits."""
-    kennzeichen = KFZ_KENNZEICHEN.get(ortsverband) or KFZ_KENNZEICHEN.get(resolve_city_name(ortsverband))
-    label = kennzeichen or ortsverband
-    return f"OV-{dok} {ascii_safe_name(label, label)}"
+    """An OV channel's full source name, leaving device truncation to its caller."""
+    return zone_label(dok, ortsverband)
 
 
 def zone_label(dok: str, ortsverband: str) -> str:
     """An OV zone's full source name, leaving device-specific truncation to its caller.
 
-    Unlike the compact round-table channel label above, a zone name should remain human-
-    readable and must therefore not replace its Ortsverband with a Kfz abbreviation.
+    Zone and round-table channel names deliberately share this readable source label.
     """
     return f"OV-{dok} {ascii_safe_name(ortsverband, ortsverband)}"
 

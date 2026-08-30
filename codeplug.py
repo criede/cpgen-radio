@@ -682,7 +682,7 @@ class Codeplug:
         `ov_channels` is a list of already-geocoded ov_frequenzen.OvChannelSpec (see
         cpgen.py's _load_ov_data(), which reads DARC-DOK.yaml - present whenever that file
         exists, not behind any config flag) - one German DARC "Ortsverband" round-table
-        channel per entry, named "<DOK> <Kfz-Kennzeichen-or-Ortsverband>" and never part of
+        channel per entry, named "<DOK> <Ortsverband>" and never part of
         any country/prefix zone, same as marine/pmr/freenet/lpd above. Unlike those, each
         one has a real latitude/longitude (its Ortsverband's geocoded city), so it
         automatically joins any geo_zones entry its city falls within, exactly like a normal
@@ -3004,7 +3004,7 @@ def _build_ov_channels(ov_channels: list[ov_frequenzen.OvChannelSpec], model) ->
     """Build one GeneratedChannel per already-resolved OV entry (see cpgen.py's
     _load_ov_data(), which reads DARC-DOK.yaml and converts each entry's own Maidenhead
     locator to a latitude/longitude - no geocoding involved - before this ever runs) - an
-    FM simplex channel named "<DOK> <Kennzeichen-or-Ortsverband>" (see
+    FM simplex channel named "<DOK> <Ortsverband>" (see
     ov_frequenzen.channel_label()). Subject to the same model.bands hard filter a real
     repeater gets (unlike license-free channels, these are genuine amateur-radio
     frequencies, so a device with no 23cm hardware correctly never gets a 23cm OV channel) -
