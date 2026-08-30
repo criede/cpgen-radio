@@ -2939,13 +2939,13 @@ state. `_sync_channel_category()` already has the complete `existing_names` tree
 so `len(existing_names)` supplies the same safety check without depending on editor state;
 the deletion loop then opens each actual record before using navigation-bar controls.
 
-128. **The post-import navigation retry includes `navigate_to_channel()` itself, not only
-the subsequent editor verification.** A full live 59-digital/160-analog import exposed CPS
-growing the Digital Channel tree incrementally after its “Import successfully” dialog: when
-service-field correction reached index 13, the tree temporarily contained only 13 entries,
-so `navigate_to_channel()` raised “Kein Kanal an Position 13 vorhanden” before the old `try`
-block began. Moving that call inside the existing retry catches this readiness state and
-waits for the requested position just like it already waits for the editor/navigation bar.
+128. **The resilient navigation retry includes `navigate_to_channel()` itself, not only the
+subsequent editor verification.** During the failed-import investigation, service correction
+requested index 13 while the unchanged old tree still contained only 13 entries;
+`navigate_to_channel()` raised before the old `try` block began, bypassing the retry entirely.
+The final root cause was the rejected import (#129), not a slowly growing tree, but keeping
+the call inside the retry closes the same real control-flow hole for a genuinely transient
+tree rebuild and makes the function match its existing retry contract.
 
 129. **A Hytera Channel import is only successful if its final `CPS` dialog says so; the
 window title alone is not evidence.** The apparent “only overwrites existing slots” behavior
