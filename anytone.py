@@ -365,13 +365,15 @@ SCAN_LIST_ROW_DEFAULTS = {
     "Dwell Time[s]": "5.0",
 }
 
-# Confirmed from a real user-provided RoamingChannel.CSV export - unlike every other file
-# in this module, that real export used a comma decimal separator ("439,55000"), matched
-# here verbatim. The filename itself is inferred (no independent community-tool export
-# support exists to cross-check against, unlike DMRZone.CSV/ScanList.CSV) from AnyTone CPS's
-# own "RoamingChannel"/"RoamingZone" terminology - flag for correction if wrong. "Slot" was
-# "Slot2" on every row of the real sample; kept as a fixed default here, since there's no
-# per-repeater timeslot data to compute it from - see build_roaming_channel_rows().
+# Confirmed from a real user-provided RoamingChannel.CSV export. "Receive Frequency"/
+# "Transmit Frequency" use the normal decimal point ("439.30000"), same as every other file
+# in this module - only the computed "Name" field embeds its numbers with a decimal comma
+# ("R439,300-7,6-1"), matched here verbatim. The filename itself is inferred (no independent
+# community-tool export support exists to cross-check against, unlike
+# DMRZone.CSV/ScanList.CSV) from AnyTone CPS's own "RoamingChannel"/"RoamingZone"
+# terminology - flag for correction if wrong. "Slot" was "Slot2" on every row of the real
+# sample; kept as a fixed default here, since there's no per-repeater timeslot data to
+# compute it from - see build_roaming_channel_rows().
 ROAMING_CHANNEL_CSV_HEADER = ["No.", "Receive Frequency", "Transmit Frequency", "Color Code", "Slot", "Name"]
 ROAMING_CHANNEL_SLOT_DEFAULT = "Slot2"
 
@@ -883,8 +885,8 @@ def build_roaming_channel_rows(codeplug: Codeplug) -> list[dict[str, str]]:
         rows.append(
             {
                 "No.": str(index),
-                "Receive Frequency": _roaming_frequency(channel.rx_frequency, decimals=5),
-                "Transmit Frequency": _roaming_frequency(channel.tx_frequency, decimals=5),
+                "Receive Frequency": f"{channel.rx_frequency:.5f}",
+                "Transmit Frequency": f"{channel.tx_frequency:.5f}",
                 "Color Code": str(channel.color_code),
                 "Slot": ROAMING_CHANNEL_SLOT_DEFAULT,
                 "Name": name,
