@@ -2792,6 +2792,59 @@ def _check_channel_import_result(message: str) -> None:
         raise HyteraAutomationError(f"Hytera CPS Channel-Import fehlgeschlagen: {message}")
 
 
+def _read_exported_channel_rows(export_path: Path) -> tuple[list[list[str]], list[list[str]]] | None:
+    """Reads export_channel_list()'s own just-exported file back into (digital_rows,
+    analog_rows) - the same plain positional string-list shape _build_digital_channel_xls_row()/
+    _build_analog_channel_xls_row() produce - so sync_channels_via_import() can compare the
+    CURRENT live roster against the target roster it's about to write and skip the whole
+    write_channel_roster()/import_channel_list() round trip entirely when they already match.
+    Explicitly requested: "wenn die liste der kanalnamen schon korrekt ist, dann überspringe den
+    import per xls" - extended to every field the XLS import itself actually covers (not just
+    Channel Alias), per that same request's own follow-up ("Dabei auch die Felder prüfen, die
+    vom XLS-Import gefüllt werden"), so a stale frequency/Color Code/Power Level/etc. can never
+    get silently skipped over just because the names still match.
+
+    Returns None if either sheet's own header doesn't match the expected shape (same check
+    write_channel_roster() does) - treated as "cannot safely compare", not an error, since a
+    mismatched header only matters once something actually tries to WRITE into it, which
+    write_channel_roster() already guards with its own clear error; here it just means the
+    comparison is skipped and the full write/import proceeds exactly as before.
+
+    Numeric cells (openpyxl gives back int/float for a numeric-looking column, not the exact
+    string _build_..._xls_row() writes) are normalized back to that same string shape before
+    comparing - every "Frequency [MHz]" column to 6 decimals (matching f"{float(...):.6f}"),
+    everything else via plain str(). A normalization mismatch here only ever means an
+    unnecessary (but harmless) full reimport still happens - equality is the only condition
+    that skips anything, so a false "different" is safe and a false "same" is not possible from
+    a formatting quirk alone."""
+    import openpyxl
+
+    workbook = openpyxl.load_workbook(export_path, data_only=True)
+    rows_by_sheet: list[list[list[str]]] = []
+    for sheet_name, expected_header in (
+        (_DIGITAL_CHANNEL_SHEET_NAME, _DIGITAL_CHANNEL_XLS_HEADER),
+        (_ANALOG_CHANNEL_SHEET_NAME, _ANALOG_CHANNEL_XLS_HEADER),
+    ):
+        sheet = workbook[sheet_name]
+        actual_header = [sheet.cell(row=1, column=c).value for c in range(1, len(expected_header) + 1)]
+        if actual_header != expected_header:
+            return None
+        frequency_columns = {i for i, name in enumerate(expected_header) if "Frequency" in name}
+        rows: list[list[str]] = []
+        for r in range(2, sheet.max_row + 1):
+            values = [sheet.cell(row=r, column=c).value for c in range(1, len(expected_header) + 1)]
+            if all(value is None for value in values):
+                continue
+            rows.append(
+                [
+                    f"{float(value):.6f}" if i in frequency_columns else ("" if value is None else str(value))
+                    for i, value in enumerate(values)
+                ]
+            )
+        rows_by_sheet.append(rows)
+    return rows_by_sheet[0], rows_by_sheet[1]
+
+
 def export_channel_list(main_hwnd: int, dest_path: Path, timeout: float = 20.0) -> None:
     """Exports the CPS's own full, real Channel roster (both Digital and Analog) to `dest_path`
     via Tools > "Export Conventional Channel" - same mechanism as export_contact_list(), see
@@ -3003,6 +3056,13 @@ def sync_channels_via_import(
     HyteraChannelValues fields this does NOT cover (a caller must still run a click-based
     correction pass for those - see clear_and_fill_from_csv()).
 
+    Still exports first (needed as write_channel_roster()'s own template regardless), but then
+    compares that export against the target roster via _read_exported_channel_rows() - if every
+    field the XLS format itself covers (Channel Alias, Rx Only, Power Level, both frequencies,
+    Color Code, and for Analog also CTCSS/CDCSS) already matches, skips write_channel_roster()/
+    import_channel_list() entirely and returns immediately. Explicitly requested: "wenn die
+    liste der kanalnamen schon korrekt ist, dann überspringe den import per xls."
+
     `scratch_dir` needs to be a real, writable directory this process can drop two small,
     self-cleaning temp files into (`cpgen_channel_export.xls`/`cpgen_channel_import.xls`) - same
     convention as sync_contacts_via_import().
@@ -3020,6 +3080,11 @@ def sync_channels_via_import(
         export_channel_list(main_hwnd, export_path)
         digital_rows = [_build_digital_channel_xls_row(i, v) for i, v in enumerate(digital_values, start=1)]
         analog_rows = [_build_analog_channel_xls_row(i, v) for i, v in enumerate(analog_values, start=1)]
+        current_rows = _read_exported_channel_rows(export_path)
+        if current_rows == (digital_rows, analog_rows):
+            if progress:
+                progress("Channel: Bestand entspricht bereits dem Ziel - überspringe XLS-Import.")
+            return len(digital_values), len(analog_values)
         write_channel_roster(export_path, import_path, digital_rows, analog_rows)
         if progress:
             progress(
@@ -3033,6 +3098,25 @@ def sync_channels_via_import(
         export_path.unlink(missing_ok=True)
         import_path.unlink(missing_ok=True)
     return len(digital_values), len(analog_values)
+
+
+def _xls_channel_fields_match(current: HyteraChannelValues, target: HyteraChannelValues) -> bool:
+    """Whether every field sync_channels_via_import()'s own XLS format is responsible for
+    (Channel Alias, Color Code, both frequencies, Power Level, Rx Only) already matches between
+    a live-read record and its target - used by correct_digital_channel_service_fields() as a
+    safety-net check on fields it never writes itself (see that function's own docstring on why
+    Channel Alias/frequency/etc. are deliberately never touched there). Frequencies compare as
+    floats with a small tolerance rather than exact strings, since the live ComboBox/Edit text
+    Hytera CPS itself renders back isn't guaranteed to use the exact same decimal formatting
+    _parse_channels_csv_rows() wrote it with in the first place."""
+    return (
+        current.name == target.name
+        and current.color_code == target.color_code
+        and abs(float(current.rx_frequency_mhz) - float(target.rx_frequency_mhz)) < 1e-5
+        and abs(float(current.tx_frequency_mhz) - float(target.tx_frequency_mhz)) < 1e-5
+        and current.power_level == target.power_level
+        and current.rx_only == target.rx_only
+    )
 
 
 def correct_digital_channel_service_fields(
@@ -3062,6 +3146,23 @@ def correct_digital_channel_service_fields(
     alias-collision recovery branch, which has nothing to do here since Channel Alias is never
     part of what gets written.
 
+    Two further, explicitly requested refinements over a plain "rewrite all 7 fields every
+    time a channel isn't already fully correct" pass: (1) each retry attempt only writes the
+    SPECIFIC fields still wrong against the latest known state (starting from the initial read,
+    then each attempt's own post-navigate recheck) - "Beim manuellen durchklicken nur das
+    klicken, was falsch ist" - rather than reissuing all 7 combo/checkbox writes whenever even
+    one of them differs; (2) _xls_channel_fields_match() additionally verifies the 5 fields
+    sync_channels_via_import()'s own XLS format is responsible for (Channel Alias, Color Code,
+    both frequencies, Power Level, Rx Only) against `target` for every channel - "Dabei auch
+    die Felder prüfen, die vom XLS-Import gefüllt werden." This function never attempts to FIX
+    those 5 (doing so here would need to touch Channel Alias, reintroducing exactly the
+    collision-deadlock risk the whole two-phase XLS-then-click design exists to avoid - see the
+    module's own "Single-Contact grid automation" section header comment for the analogous
+    Contact-side reasoning); a mismatch there instead fails the channel immediately, without
+    attempting any of the 7 writes, since a stale XLS-covered field means
+    sync_channels_via_import() itself didn't actually run/succeed for this position and needs
+    to be re-run rather than papered over here.
+
     Returns (corrected_count, failed_names)."""
     if not values:
         return 0, []
@@ -3075,6 +3176,17 @@ def correct_digital_channel_service_fields(
     for index, target in enumerate(values):
         next_index = index + 1 if index + 1 < len(values) else 0
         current = read_digital_channel_fields(main_hwnd)
+        if not _xls_channel_fields_match(current, target):
+            failed.append(target.name)
+            if progress:
+                progress(
+                    f"Digital Channel {index + 1}/{len(values)} Services: FEHLGESCHLAGEN - "
+                    f"Name/Color Code/Frequenz/Power/Rx Only stimmen nicht mit dem XLS-Ziel "
+                    f"überein (Channel-Import erneut ausführen): {target.name}"
+                )
+            _navigate_to_channel_resilient(main_hwnd, model_line, "Digital Channel", next_index)
+            time.sleep(0.2)
+            continue
         already_ok = (
             current.rx_group_list == target.rx_group_list
             and current.tx_contact_name == target.tx_contact_name
@@ -3094,24 +3206,29 @@ def correct_digital_channel_service_fields(
 
         committed_ok = False
         write_error: HyteraAutomationError | None = None
+        known = current
         for attempt in range(1, _MAX_COMMIT_ATTEMPTS + 1):
             write_error = None
             try:
                 content_hwnd = _find_content_dialog(main_hwnd, "Digital Channel")
-                if target.rx_group_list is not None:
+                if target.rx_group_list is not None and known.rx_group_list != target.rx_group_list:
                     _set_combo_by_text(
                         content_hwnd, _find_value_control(content_hwnd, labels["rx_group_list"]), target.rx_group_list
                     )
-                if target.tx_contact_name is not None:
+                if target.tx_contact_name is not None and known.tx_contact_name != target.tx_contact_name:
                     _set_combo_by_text(
                         content_hwnd,
                         _find_value_control(content_hwnd, labels["tx_contact_name"]),
                         target.tx_contact_name,
                     )
-                if target.roam_list is not None:
+                if target.roam_list is not None and (
+                    known.roam_list != target.roam_list or known.auto_start_roam != target.auto_start_roam
+                ):
                     # Roam List combo write MUST land before Auto Start Roam - that checkbox
                     # is greyed out/un-settable until a real Roam List is already chosen
-                    # (confirmed live) - see HyteraChannelValues.auto_start_roam.
+                    # (confirmed live) - see HyteraChannelValues.auto_start_roam. Written
+                    # together as one unit whenever EITHER differs, not independently: changing
+                    # the combo can itself reset the checkbox's own current state.
                     _set_combo_by_text(
                         content_hwnd, _find_value_control(content_hwnd, labels["roam_list"]), target.roam_list
                     )
@@ -3120,19 +3237,22 @@ def correct_digital_channel_service_fields(
                         _find_value_control(content_hwnd, labels["auto_start_roam"]),
                         target.auto_start_roam,
                     )
-                _set_combo_by_text(
-                    content_hwnd, _find_value_control(content_hwnd, labels["slot_operation"]), target.slot_operation
-                )
-                _set_combo_by_text(
-                    content_hwnd,
-                    _find_value_control(content_hwnd, labels["pseudo_trunk_designated_tx"]),
-                    target.pseudo_trunk_designated_tx,
-                )
-                _set_checkbox(
-                    content_hwnd,
-                    _find_value_control(content_hwnd, labels["ip_multi_site_connect"]),
-                    target.ip_multi_site_connect,
-                )
+                if known.slot_operation != target.slot_operation:
+                    _set_combo_by_text(
+                        content_hwnd, _find_value_control(content_hwnd, labels["slot_operation"]), target.slot_operation
+                    )
+                if known.pseudo_trunk_designated_tx != target.pseudo_trunk_designated_tx:
+                    _set_combo_by_text(
+                        content_hwnd,
+                        _find_value_control(content_hwnd, labels["pseudo_trunk_designated_tx"]),
+                        target.pseudo_trunk_designated_tx,
+                    )
+                if known.ip_multi_site_connect != target.ip_multi_site_connect:
+                    _set_checkbox(
+                        content_hwnd,
+                        _find_value_control(content_hwnd, labels["ip_multi_site_connect"]),
+                        target.ip_multi_site_connect,
+                    )
             except HyteraAutomationError as exc:
                 write_error = exc
             time.sleep(0.3)
@@ -3141,6 +3261,7 @@ def correct_digital_channel_service_fields(
             _navigate_to_channel_resilient(main_hwnd, model_line, "Digital Channel", index)
             time.sleep(0.2)
             recheck = read_digital_channel_fields(main_hwnd)
+            known = recheck
             committed_ok = write_error is None and (
                 recheck.rx_group_list == target.rx_group_list
                 and recheck.tx_contact_name == target.tx_contact_name

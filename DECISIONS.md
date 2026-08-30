@@ -2994,3 +2994,35 @@ own Channels.csv-driven native XLS import still can't cover either field (confir
 project owner: "das musst du per klick im cps einstellen, das geht nicht per xls"), so both are
 set through the same live-clicking service-field correction pass as Rx Group List/Tx Contact
 Name, not the XLS round-trip.
+
+132. **`sync_channels_via_import()` now skips the whole write_channel_roster()/
+import_channel_list() round trip when the just-exported current roster already matches the
+target roster on every XLS-covered field, and `correct_digital_channel_service_fields()` now
+writes only the specific service fields that are actually wrong per channel, plus verifies (but
+never tries to fix) the XLS-covered fields as a safety net.** Explicitly requested: "wenn die
+liste der kanalnamen schon korrekt ist, dann überspringe den import per xls. Beim manuellen
+durchklicken nur das klicken, was falsch ist. Dabei auch die Felder prüfen, die vom XLS-Import
+gefüllt werden." New `_read_exported_channel_rows()` reads export_channel_list()'s own
+just-produced file back into the same plain positional string-list shape
+`_build_digital_channel_xls_row()`/`_build_analog_channel_xls_row()` build for the target roster
+(normalizing numeric "Frequency [MHz]" cells to the same 6-decimal string, since openpyxl hands
+back int/float there rather than the exact string the builder writes) - equal to the target on
+both sheets means the live roster is already correct, so the function returns immediately
+without ever calling write_channel_roster()/import_channel_list(); any difference (including a
+formatting-normalization miss, which only costs an unnecessary but harmless reimport) falls
+through to the full write/import exactly as before. New `_xls_channel_fields_match()` checks
+Channel Alias/Color Code/both frequencies/Power Level/Rx Only (float-tolerant on frequency,
+since the live Edit control's own text isn't guaranteed to keep `_parse_channels_csv_rows()`'s
+exact decimal formatting) between a live-read record and its target; `correct_digital_channel_
+service_fields()` now fails a channel immediately on a mismatch there WITHOUT attempting any of
+its own 7 writes, since fixing an XLS-covered field here would mean touching Channel Alias -
+exactly the collision-deadlock risk the whole two-phase XLS-then-click design exists to avoid
+(see #129-ish "Single-Contact grid automation" section reasoning) - a mismatch means
+`sync_channels_via_import()` itself needs to be re-run for this position, not something this
+pass can paper over. For channels that pass that check but aren't `already_ok`, each of the
+7 fields (rx_group_list, tx_contact_name, the roam_list/auto_start_roam pair kept as one unit
+since changing the combo can reset the checkbox, slot_operation, pseudo_trunk_designated_tx,
+ip_multi_site_connect) is now compared against a running `known` state (the initial read, then
+each retry attempt's own post-navigate recheck) and only written when it actually differs,
+instead of unconditionally reissuing all 7 combo/checkbox writes whenever even one of them was
+wrong.
