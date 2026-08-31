@@ -3284,3 +3284,11 @@ blocks Add/Remove and misleadingly looks like a member-selection failure. Phase 
 guarantees the target Alias roster; Phase 2 now compares the visible Alias first and writes
 only a genuine difference. Add and Remove additionally inspect and report any CPS dialog
 immediately instead of reducing it to a generic unchanged-row-count error.
+
+154. **Transient ListView row publication is a shared Hytera Zone/Roam behavior, not a
+Roam-only exception.** A real Zone run exposed `item_index = 4` immediately after CPS reported
+five rows, identical to the earlier Roam race. Both membership editors therefore use the same
+bounded retry reader. Its three-second window accounts for the large Available list being
+rebuilt after Channel XLS import even when the retained Zone itself was correct before that
+import; persistent unreadability still fails explicitly rather than silently accepting an
+incomplete member list.

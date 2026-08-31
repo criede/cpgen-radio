@@ -2065,8 +2065,9 @@ def set_zone_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
     app = Application(backend="win32").connect(handle=main_hwnd)
 
     def names(hwnd: int) -> list[str]:
-        wrapper = ListViewWrapper(hwnd)
-        return [wrapper.get_item(index).text() for index in range(wrapper.item_count())]
+        # CPS publishes a changed ListView row count before every new row is readable. Zone
+        # membership is affected by the same race already observed in Roam List membership.
+        return _listview_names_resilient(hwnd)
 
     def select(hwnd: int, index: int) -> None:
         # LVM_SETITEMSTATE changes the highlight but does not notify this MFC parent; a real
@@ -2310,8 +2311,14 @@ def _roam_members_match(actual: list[str], target: list[str]) -> bool:
     } == {name.casefold() for name in target}
 
 
-def _listview_names_resilient(hwnd: int, attempts: int = 8) -> list[str]:
-    """Retries while CPS exposes a new row count before the corresponding row is readable."""
+def _listview_names_resilient(hwnd: int, attempts: int = 30) -> list[str]:
+    """Retries while a Zone/Roam List exposes a new row count before its row is readable.
+
+    The large Available list can be rebuilt lazily for several seconds after Channel XLS
+    import, including for a retained zone that was fully correct before those Channel records
+    were replaced. Thirty short attempts cover that bounded rebuild without hiding a stable
+    failure indefinitely.
+    """
     last_error: RuntimeError | None = None
     for _attempt in range(attempts):
         wrapper = ListViewWrapper(hwnd)
@@ -2320,7 +2327,7 @@ def _listview_names_resilient(hwnd: int, attempts: int = 8) -> list[str]:
         except RuntimeError as exc:
             last_error = exc
             time.sleep(0.1)
-    raise HyteraAutomationError(f"Roam-Listenansicht blieb während der Aktualisierung unlesbar: {last_error}")
+    raise HyteraAutomationError(f"CPS-Listenansicht blieb während der Aktualisierung unlesbar: {last_error}")
 
 
 def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:

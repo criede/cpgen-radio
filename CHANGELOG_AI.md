@@ -19,6 +19,10 @@ are committed through page navigation and verified by reading them back.
 avoids CPS raising its delayed `The alias exist!` validation dialog during a subsequent
 member removal; Add/Remove actions now also surface any CPS dialog text directly.
 
+**Zone membership now tolerates CPS's asynchronous ListView row publication.** Available and
+Members reads retry when CPS reports a new row count before the corresponding row is readable,
+matching the protection already used by Roam Lists.
+
 ## v0.0.15 (2026-08-31)
 
 **BrandMeister cluster zones and Roam Lists now use `~BMCL <name>` aliases, with the catalog
