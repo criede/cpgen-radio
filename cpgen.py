@@ -795,6 +795,19 @@ def _collect_geo_zone_heard_contacts(
     if not device_callsigns:
         return []
 
+    # A source checkout can be started without reinstalling requirements after this
+    # optional feature was added. Detect that once before fan-out, otherwise every
+    # repeater and static TG would repeat the same unactionable ImportError warning.
+    try:
+        import socketio  # noqa: F401 - availability probe; Brandmeister imports it lazily
+    except ImportError:
+        print(
+            f"[{label}] Last Heard contact collection skipped: install "
+            f"'python-socketio[client]' (or reinstall requirements.txt).",
+            file=sys.stderr,
+        )
+        return []
+
     static_talkgroups: set[int] = set()
     source_ids: set[int] = set()
     cutoff = (time.time() if now is None else now) - 90 * 86400

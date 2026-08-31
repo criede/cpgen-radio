@@ -13,7 +13,9 @@ before the tag is pushed, not after.
 **Geo-zones can collect recent BrandMeister contacts.** The new optional
 `collect_heard_contacts` setting reads the available Last Heard history both for the zone's
 repeaters and for their static talkgroups, retains records from at most the last 90 days,
-and adds radioid.net-known users as `CALLSIGN Firstname` contacts.
+and adds radioid.net-known users as `CALLSIGN Firstname` contacts. A source installation
+missing the new Socket.IO dependency reports one actionable warning rather than one warning
+per repeater and static talkgroup.
 
 **BrandMeister static talkgroups are no longer discarded when the separate global catalog
 has no name for them.** Their numeric ID becomes the fallback name, and one warning names
