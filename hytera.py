@@ -47,12 +47,14 @@ across all three model lines a reasonable stand-in - flag for correction if wron
 Roaming works differently here than AnyTone's own RoamingChannel.CSV/RoamingZone.CSV -
 explicitly requested: "zum Roaming werden die normalen Channels verwendet, keine speziellen
 Roamingchannels." A roaming-flagged zone's own RoamList.csv row references that SAME zone's
-own regular member channels directly (cpsprogrammer.build_roam_rows_from_zones()), not
+own regular BrandMeister DMR member channels directly
+(cpsprogrammer.build_roam_rows_from_zones()), not
 AnyTone's own deduplicated-by-frequency RoamingChannel mechanism - see build_codeplug()'s own
 comment on why codeplug.roaming_channels/roaming_zones (still populated by the
 manufacturer-agnostic Codeplug.generate_zones() core, since that runs before any manufacturer
-is even known) are simply never read here, and why max_channels_per_roaming_zone is checked
-against zone.channels directly in cpgen._check_device_limits() (via getattr(), the same
+is even known) are simply never read here. DMR+, other network channels, and FM members stay
+in the normal zone but are excluded from roaming; max_channels_per_roaming_zone is checked
+against that filtered subset in cpgen._check_device_limits() (via getattr(), the same
 mechanism AnyTone's own max_roaming_channels_per_zone uses - see that function's own
 docstring) rather than against roaming_zone.channel_indexes.
 

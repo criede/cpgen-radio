@@ -29,6 +29,9 @@ only when the list names or their order actually differ.
 Hytera listen-only channels are enabled again through the native XLS `Rx Only` column. The
 post-import UI pass now reads, repairs, and verifies that checkbox for every Digital and
 Analog Channel without rewriting aliases or other collision-prone XLS fields.
+Hytera Roam Lists now contain only regular BrandMeister DMR channels from each roaming-flagged
+zone. DMR+, other digital networks, and FM members remain in the normal Zone but are excluded
+from `RoamList.csv`; capacity checks use the same filtered membership.
 
 **Hytera CPS automation now programs Zones after its channel import.** It fully replaces the
 existing Zone roster from `ZoneList.csv`, resolves CPSProgrammer's digital-channel display

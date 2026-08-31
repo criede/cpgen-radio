@@ -146,11 +146,9 @@ def _check_device_limits(codeplug, model, label: str) -> None:
       total roaming channels > model.max_roaming_channels, total roaming zones >
       model.max_roaming_zones, or any one roaming zone's own member count >
       model.max_roaming_channels_per_zone.
-    - (Hytera only, via getattr) any one roaming-flagged zone's own REGULAR channel count >
-      model.max_channels_per_roaming_zone - Hytera's own roaming uses a zone's normal member
-      channels directly rather than AnyTone's own deduplicated RoamingChannel mechanism, so
-      this checks codeplug.zones directly instead of codeplug.roaming_zones (see hytera.py's
-      own module docstring).
+    - (Hytera only, via getattr) any one roaming-flagged zone's own BrandMeister DMR channel
+      count > model.max_channels_per_roaming_zone - Hytera uses those normal member channels
+      directly rather than AnyTone's deduplicated RoamingChannel mechanism.
     - (AnyTone/Hytera only, via getattr - OpenGD77 has no scan-list concept at all) any one
       scan list's own member count > model.max_scan_list_channels, or the total number of
       scan lists > model.max_scan_lists (both read from codeplug.built_scan_lists, set by
@@ -233,17 +231,22 @@ def _check_device_limits(codeplug, model, label: str) -> None:
         )
 
     # Hytera only (via getattr - AnyTone/OpenGD77 don't define this attribute at all): its own
-    # roaming uses a roaming-flagged zone's own REGULAR member channels directly (see
+    # roaming uses a roaming-flagged zone's own BrandMeister DMR member channels directly (see
     # hytera.py's own module docstring on why - "normale Channels", not AnyTone's own
     # deduplicated-by-frequency RoamingChannel/roaming_zone.channel_indexes mechanism), so this
-    # checks zone.channels directly rather than codeplug.roaming_zones.
+    # checks the filtered zone.channels directly rather than codeplug.roaming_zones.
     max_channels_per_roaming_zone = getattr(model, "max_channels_per_roaming_zone", None)
     if max_channels_per_roaming_zone is not None:
         for zone in codeplug.zones:
-            if zone.roaming_zone and len(zone.channels) > max_channels_per_roaming_zone:
+            roaming_members = [
+                channel for channel in zone.channels
+                if channel.mode == "DMR" and channel.network == "BrandMeister"
+            ]
+            if zone.roaming_zone and len(roaming_members) > max_channels_per_roaming_zone:
                 violations.append(
                     f"{model.name} allows at most {max_channels_per_roaming_zone} channels per roaming "
-                    f"zone, but zone {zone.name!r} has {len(zone.channels)}. Affects: zone {zone.name!r}. "
+                    f"zone, but zone {zone.name!r} has {len(roaming_members)} BrandMeister DMR members. "
+                    f"Affects: zone {zone.name!r}. "
                     f"Fix: {_oversized_zone_advice(zone.name)}"
                 )
 

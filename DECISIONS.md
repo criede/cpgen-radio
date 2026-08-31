@@ -3190,3 +3190,13 @@ pass validates all other XLS fields and writes only that checkbox. Both navigate
 read back the record with the existing retry policy before accepting the result; Alias,
 frequency, power, Color Code, and CTCSS remain read-only safety checks to avoid reviving the
 live Alias-collision deadlock described in #132.
+
+142. **Hytera Roam Lists contain only normal BrandMeister DMR channels, even when their source
+zone also contains DMR+, another digital network, or FM.** The manufacturer-agnostic roaming
+builder already filters repeaters to BrandMeister, but Hytera deliberately bypasses its
+deduplicated roaming-channel output and references normal zone channels directly. That
+shortcut previously copied every zone member into `RoamList.csv`, producing references such
+as a DMR+ channel that Hytera CPS did not offer in the Roam editor's Available list.
+`build_roam_rows_from_zones()` now requires `mode == "DMR"` and
+`network == "BrandMeister"`; the Hytera capacity check counts the identical filtered subset
+so it neither rejects harmless normal-zone members nor permits an oversized real Roam List.

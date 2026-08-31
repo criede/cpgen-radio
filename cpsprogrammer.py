@@ -344,16 +344,22 @@ def build_roam_rows_from_zones(
     codeplug: Codeplug, display_names: dict[int, str], max_width: int
 ) -> list[dict[str, str]]:
     """Build RoamList.csv rows Hytera's own way: a roaming-flagged zone's RoamList.csv entry
-    references that SAME zone's own regular member channels directly (identical to
-    build_zone_rows() above, just filtered to zone.roaming_zone), not AnyTone's own
+    references that SAME zone's own regular BrandMeister DMR member channels directly, not AnyTone's own
     deduplicated-by-frequency RoamingChannel/GeneratedRoamingZone mechanism - explicitly
     requested: "zum Roaming werden die normalen Channels verwendet, keine speziellen
     Roamingchannels." codeplug.roaming_channels/roaming_zones (still populated by
     Codeplug.generate_zones()'s own manufacturer-agnostic core, which runs before any
     manufacturer is even chosen) are deliberately never read here. `max_width` is the target
-    device's own real max_channels_per_roaming_zone (see _zone_member_rows())."""
+    device's own real max_channels_per_roaming_zone (see _zone_member_rows()). DMR+, other
+    digital networks, and FM can remain in the normal zone but cannot roam through BrandMeister."""
     entries = [
-        (zone.name, [display_names[id(c)] for c in zone.channels if id(c) in display_names])
+        (
+            zone.name,
+            [
+                display_names[id(c)] for c in zone.channels
+                if id(c) in display_names and c.mode == "DMR" and c.network == "BrandMeister"
+            ],
+        )
         for zone in codeplug.zones
         if zone.roaming_zone
     ]

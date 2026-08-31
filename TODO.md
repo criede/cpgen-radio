@@ -18,6 +18,8 @@ new ones under the appropriate category, or create a new category when necessary
   Roam List members only after Roam List/Auto Start Roam/IP Multi-site Connect are committed.
 - [x] Preserve the CPS-owned `Selected` row when rebuilding Roam List membership.
 - [x] Exclude analog/FM channels from Roam List membership.
+- [x] Restrict Hytera Roam List membership to BrandMeister DMR channels; exclude DMR+ and
+  every other network even when they share the same normal zone.
 - [x] Keep existing Roam List records when their Alias roster already matches; update only
   membership instead of deleting and recreating every list.
 - [x] Report every differing Contact row and field that triggers a Contact XLS re-import.
