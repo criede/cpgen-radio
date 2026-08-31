@@ -3261,3 +3261,11 @@ the normalized Alias; a genuine failure now reports that snapshot.
 workbook, so reading and repairing its checkbox adds negligible work and provides a useful
 second guard. Analog has no other post-import work; traversing every Analog record solely for
 this checkbox is still intentionally avoided. XLS remains the primary writer for both types.
+
+151. **BrandMeister cluster zones and their derived roaming groups share the alias
+`~BMCL <cluster name without the word Region>`, and a complete existing Hytera zone Alias set
+is retained independent of order.** Both CSV records already originate from the same
+`GeneratedZone.name`, so naming is applied once before sanitizing/truncating for the target
+model. For CPS automation, Alias identity rather than tree position determines whether the
+roster is complete; when every target name exists exactly once, membership is reconciled in
+place. Full replacement remains necessary when names are missing, stale, or duplicated.

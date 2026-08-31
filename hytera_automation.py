@@ -2055,9 +2055,26 @@ def set_zone_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
 
 
 def sync_zones(main_hwnd: int, model_name: str, values: list[HyteraZoneValues], progress=None) -> tuple[int, int]:
-    """Fully replaces the CPS zone roster after its referenced channels already exist."""
+    """Synchronizes zones after their referenced channels already exist.
+
+    If every target Alias already exists exactly once, retain all records regardless of tree
+    order and reconcile their members in place. This avoids deleting otherwise-correct zones
+    merely because CPS displays them in a different order. A differing Alias roster still
+    uses the full replacement path below.
+    """
     names = zone_names(main_hwnd, model_name)
     original_count = len(names)
+    target_names = [value.name for value in values]
+    if len(names) == len(target_names) and len(set(names)) == len(names) and set(names) == set(target_names):
+        values_by_name = {value.name: value for value in values}
+        for index, name in enumerate(names):
+            navigate_to_zone(main_hwnd, model_name, index)
+            set_zone_fields(main_hwnd, values_by_name[name])
+            if progress:
+                progress(f"Zone {index + 1}/{len(values)} beibehalten, Mitglieder abgeglichen: {name}")
+        if values:
+            navigate_to_zone(main_hwnd, model_name, 0)
+        return len(values), 0
     if not names:
         _add_zone(main_hwnd, model_name)
         names = zone_names(main_hwnd, model_name)

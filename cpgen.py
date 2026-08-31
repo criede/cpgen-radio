@@ -763,11 +763,22 @@ def _build_cluster_roaming_zones(
             )
             for repeater in member_repeaters
         ]
-        zone_name = sanitize_channel_name(
-            ROAMING_CLUSTER_ZONE_NAME_MARKER + cluster.name, model.channel_name_allowed_chars, model.channel_name_max_length
-        )
+        zone_name = _cluster_roaming_zone_name(cluster.name, model)
         zones.append(GeneratedZone(name=zone_name, channels=channels, roaming_zone=True))
     return zones
+
+
+def _cluster_roaming_zone_name(cluster_name: str, model) -> str:
+    """Keep the normal zone and derived roaming group on one Alias source so their names
+    cannot diverge; BrandMeister's catalog word "Region" carries no identifying information."""
+    name_without_region = " ".join(
+        part for part in cluster_name.split() if part.casefold() != "region"
+    )
+    return sanitize_channel_name(
+        f"{ROAMING_CLUSTER_ZONE_NAME_MARKER}BMCL {name_without_region}",
+        model.channel_name_allowed_chars,
+        model.channel_name_max_length,
+    )
 
 
 def _resolve_geo_zones(geo_zones: list, geoapi_world_client: "geoapi_world.GeoApiWorld", label: str) -> list:

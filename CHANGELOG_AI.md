@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**BrandMeister cluster zones and Roam Lists now use `~BMCL <name>` aliases, with the catalog
+word `Region` removed.** Hytera zone synchronization retains all existing zone records when
+the complete target Alias set is already present, even if CPS orders it differently, and only
+reconciles membership in place.
+
 **Hytera roaming synchronization now completes and verifies every digital channel before
 filling Roam List membership.** This ensures Roam List, Auto Start Roam, and IP Multi-site
 Connect are committed first. Analog/FM channels are excluded from roaming, and the CPS-owned
