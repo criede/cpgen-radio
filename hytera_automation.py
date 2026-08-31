@@ -2104,7 +2104,9 @@ def set_zone_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
         app.window(handle=buttons["&Add >>"]).click_input()
         time.sleep(0.05)
         action_error = _dismiss_error_dialog_if_any(main_hwnd)
-        add_succeeded = member in names(members)
+        add_succeeded, _actual = _wait_for_listview_state(
+            members, lambda current, wanted=member: wanted in current
+        )
         if action_error is not None and not (
             add_succeeded and action_error.strip().casefold() == "the alias exist!"
         ):
@@ -2122,7 +2124,9 @@ def set_zone_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
         app.window(handle=buttons["<< &Remove"]).click_input()
         time.sleep(0.05)
         action_error = _dismiss_error_dialog_if_any(main_hwnd)
-        remove_succeeded = current[stale_index] not in names(members)
+        remove_succeeded, _actual = _wait_for_listview_state(
+            members, lambda actual, stale=current[stale_index]: stale not in actual
+        )
         if action_error is not None and not (
             remove_succeeded and action_error.strip().casefold() == "the alias exist!"
         ):
@@ -2142,7 +2146,11 @@ def set_zone_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
             app.window(handle=buttons["&Up"]).click_input()
             time.sleep(0.03)
             action_error = _dismiss_error_dialog_if_any(main_hwnd)
-            moved = names(members).index(member) == current_index - 1
+            moved, _actual = _wait_for_listview_state(
+                members,
+                lambda actual, wanted=member, wanted_index=current_index - 1:
+                    wanted in actual and actual.index(wanted) == wanted_index,
+            )
             if action_error is not None and not (
                 moved and action_error.strip().casefold() == "the alias exist!"
             ):
@@ -2371,6 +2379,19 @@ def _listview_names_resilient(hwnd: int, attempts: int = 30) -> list[str]:
     raise HyteraAutomationError(f"CPS-Listenansicht blieb während der Aktualisierung unlesbar: {last_error}")
 
 
+def _wait_for_listview_state(
+    hwnd: int, predicate: Callable[[list[str]], bool], attempts: int = 30
+) -> tuple[bool, list[str]]:
+    """Wait for CPS to publish the requested semantic member state, not merely readable rows."""
+    latest: list[str] = []
+    for _attempt in range(attempts):
+        latest = _listview_names_resilient(hwnd)
+        if predicate(latest):
+            return True, latest
+        time.sleep(0.1)
+    return False, latest
+
+
 def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
     """Reconciles the current Roam List through its Alias and Available/Members controls.
     Unlike set_zone_fields(), it deliberately leaves retained members in CPS's existing order
@@ -2418,7 +2439,11 @@ def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
         app.window(handle=buttons["&Add >>"]).click_input()
         time.sleep(0.05)
         action_error = _dismiss_error_dialog_if_any(main_hwnd)
-        add_succeeded = member_key in [_roam_member_key(name) for name in names(members)]
+        add_succeeded, _actual = _wait_for_listview_state(
+            members,
+            lambda current, wanted=member_key:
+                wanted in [_roam_member_key(name) for name in current],
+        )
         if action_error is not None and not (
             add_succeeded and action_error.strip().casefold() == "the alias exist!"
         ):
@@ -2448,7 +2473,11 @@ def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
         time.sleep(0.05)
         action_error = _dismiss_error_dialog_if_any(main_hwnd)
         removed_key = _roam_member_key(current[stale_index])
-        remove_succeeded = removed_key not in [_roam_member_key(name) for name in names(members)]
+        remove_succeeded, _actual = _wait_for_listview_state(
+            members,
+            lambda actual, stale=removed_key:
+                stale not in [_roam_member_key(name) for name in actual],
+        )
         if action_error is not None and not (
             remove_succeeded and action_error.strip().casefold() == "the alias exist!"
         ):

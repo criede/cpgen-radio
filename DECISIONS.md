@@ -3327,3 +3327,10 @@ Members before the nominal Add's `before` count stabilized: the final roster was
 did not equal `before + 1`. Add now succeeds when the target Alias is present afterward;
 Remove succeeds when it is absent. This is the actual requested invariant and is independent
 of when CPS publishes intermediate counts.
+
+160. **A readable Hytera Members ListView is not necessarily semantically current.** The
+presence-based fix in #159 passed an isolated live Add/Remove test but still failed in the
+full post-import run: immediately after dismissing `The alias exist!`, the ListView was
+readable yet had not published the successfully-added Alias. Zone/Roam Add, Remove, and Zone
+Move now poll their requested semantic state for up to three seconds. This complements the
+row-read retry (#154): one handles invalid rows, the other valid-but-stale rosters.

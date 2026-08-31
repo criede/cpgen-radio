@@ -30,7 +30,9 @@ CPS can nevertheless show that duplicate warning after successfully performing a
 action. Zone and Roam synchronization now dismiss it and continue only when the requested
 Add/Remove/Move is confirmed in the resulting Members list; a failed action remains fatal.
 Add/Remove success is based on the target Alias being present/absent, not a row-count delta,
-because CPS can complete the move between the automation's asynchronous snapshots.
+because CPS can complete the move between the automation's asynchronous snapshots. The
+semantic Alias state is polled for up to three seconds because a readable Members list may
+still expose its old roster immediately after the action during a full post-import run.
 
 ## v0.0.15 (2026-08-31)
 
