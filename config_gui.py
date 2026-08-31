@@ -5422,16 +5422,20 @@ class CodeplugChannelsWorker(_LowPriorityThread):
                 self.codeplug, self.model, brandmeister_client, self.label
             )
             self.codeplug.add_cluster_roaming_zones(cluster_roaming_zones, self.model)
-            static_talkgroups = cpgen_module._collect_geo_zone_static_talkgroups(
+            static_talkgroup_sources = cpgen_module._collect_geo_zone_static_talkgroups(
                 self.codeplug.zones, brandmeister_client, self.label
             )
-            pinned_talkgroups = list(self.codeplug.talkgroups) + [8, 9] + sorted(static_talkgroups)
+            pinned_talkgroups = list(self.codeplug.talkgroups) + [8, 9] + sorted(static_talkgroup_sources)
             max_contacts = getattr(self.model, "max_contacts", None)
             max_talkgroups = (
                 None if max_contacts is None else max(0, max_contacts - len(self.codeplug.resolved_contacts))
             )
             self.codeplug.resolved_talkgroups = cpgen_module._resolve_talkgroups(
-                pinned_talkgroups, talkgroup_catalog, self.label, max_talkgroups
+                pinned_talkgroups,
+                talkgroup_catalog,
+                self.label,
+                max_talkgroups,
+                numeric_fallback_sources=static_talkgroup_sources,
             )
             stats = _codeplug_stats(self.codeplug, self.model)
 

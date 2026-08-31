@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**BrandMeister static talkgroups are no longer discarded when the separate global catalog
+has no name for them.** Their numeric ID becomes the fallback name, and one warning names
+every affected repeater for each unresolved static ID. Talkgroup names are resolved once and
+reused for receive-group/default-talkgroup bookkeeping, eliminating the former triplicated
+warnings.
+
 ## v0.0.16 (2026-08-31)
 
 **Opening and immediately closing the configuration editor stays clean after DMR-ID

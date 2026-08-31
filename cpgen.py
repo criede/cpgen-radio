@@ -562,7 +562,14 @@ def _apply_dmr_id_policy(codeplug, label: str) -> None:
                 channel.listen_only = True
 
 
-def _talkgroup_names(pinned: list, catalog: dict[int, str], label: str) -> dict[int, str]:
+def _talkgroup_names(
+    pinned: list,
+    catalog: dict[int, str],
+    label: str,
+    *,
+    numeric_fallback_sources: dict[int, set[str]] | None = None,
+    warn: bool = True,
+) -> dict[int, str]:
     """Resolve raw "talkgroups:" pin entries into id -> name overrides on top of `catalog`
     (every talkgroup ID -> name BrandMeister's live global registry has - see
     brandmeister.Brandmeister.get_talkgroups()).
@@ -570,8 +577,11 @@ def _talkgroup_names(pinned: list, catalog: dict[int, str], label: str) -> dict[
     Each pinned entry is either a plain talkgroup ID (its name looked up in `catalog`,
     skipped with a warning if not found there) or a {"id": ..., "name": ...} dict for an
     explicit name - needed for an ID `catalog` doesn't have, e.g. 7 for the XLX-reflector
-    local module, which isn't a BrandMeister-network talkgroup at all."""
+    local module, which isn't a BrandMeister-network talkgroup at all. IDs present in
+    `numeric_fallback_sources` came from BrandMeister's separate per-device static-TG API;
+    those remain valid with their number as the name and the affected repeaters reported."""
     names: dict[int, str] = {}
+    numeric_fallback_sources = numeric_fallback_sources or {}
     for entry in pinned:
         if isinstance(entry, dict):
             raw_id, name = entry.get("id"), entry.get("name")
@@ -588,8 +598,22 @@ def _talkgroup_names(pinned: list, catalog: dict[int, str], label: str) -> dict[
         if name is None:
             name = catalog.get(talkgroup_id)
             if name is None:
-                print(f"[{label}] unknown talkgroup ID {talkgroup_id} in 'talkgroups', skipping.", file=sys.stderr)
-                continue
+                if talkgroup_id in numeric_fallback_sources:
+                    name = str(talkgroup_id)
+                    if warn:
+                        repeaters = ", ".join(sorted(numeric_fallback_sources[talkgroup_id]))
+                        print(
+                            f"[{label}] static BrandMeister talkgroup ID {talkgroup_id} has no name in "
+                            f"the global catalog (repeaters: {repeaters}); using its numeric ID as the name.",
+                            file=sys.stderr,
+                        )
+                else:
+                    if warn:
+                        print(
+                            f"[{label}] unknown talkgroup ID {talkgroup_id} in 'talkgroups', skipping.",
+                            file=sys.stderr,
+                        )
+                    continue
             names[talkgroup_id] = str(name)
         else:
             names[talkgroup_id] = ascii_safe_name(str(name), str(talkgroup_id))
@@ -597,7 +621,13 @@ def _talkgroup_names(pinned: list, catalog: dict[int, str], label: str) -> dict[
 
 
 def _resolve_talkgroups(
-    pinned: list, catalog: dict[int, str], label: str, max_total: int | None = None
+    pinned: list,
+    catalog: dict[int, str],
+    label: str,
+    max_total: int | None = None,
+    *,
+    resolved_names: dict[int, str] | None = None,
+    numeric_fallback_sources: dict[int, set[str]] | None = None,
 ) -> list[tuple[int, str]]:
     """Resolve raw "talkgroups:" config entries into (talkgroup_id, "<id>/<name>") pairs: the
     pinned entries first (ascending by ID, duplicates collapsed - see _talkgroup_names()),
@@ -611,7 +641,9 @@ def _resolve_talkgroups(
     happens; if even the pinned entries alone still exceed `max_total`, they're kept anyway
     (nothing left to drop automatically here) - cpgen.py's own _check_device_limits() then
     refuses generation over that."""
-    names = _talkgroup_names(pinned, catalog, label)
+    names = resolved_names if resolved_names is not None else _talkgroup_names(
+        pinned, catalog, label, numeric_fallback_sources=numeric_fallback_sources
+    )
     remaining_ids = sorted(set(catalog) - set(names))
     pinned_ordered = [(talkgroup_id, names[talkgroup_id]) for talkgroup_id in sorted(names)]
     if max_total is not None and len(pinned_ordered) + len(remaining_ids) > max_total:
@@ -635,7 +667,12 @@ def _resolve_talkgroups(
 
 
 def _resolve_default_talkgroup(
-    value: object, pinned: list, catalog: dict[int, str], label: str
+    value: object,
+    pinned: list,
+    catalog: dict[int, str],
+    label: str,
+    *,
+    resolved_names: dict[int, str] | None = None,
 ) -> tuple[int, str] | None:
     """Resolve a raw "default_talkgroup" config value into a (talkgroup_id, "<id>/<name>")
     pair - every digital channel's Channel.CSV "Contact/Talk Group"/"Contact/Talk Group
@@ -652,7 +689,7 @@ def _resolve_default_talkgroup(
     appear in DMRTalkGroups.CSV."""
     if value is None or value == "":
         return None
-    names = _talkgroup_names(pinned, catalog, label)
+    names = resolved_names if resolved_names is not None else _talkgroup_names(pinned, catalog, label)
     try:
         talkgroup_id = int(value)
     except (TypeError, ValueError):
@@ -672,7 +709,7 @@ def _resolve_default_talkgroup(
 
 def _collect_geo_zone_static_talkgroups(
     zones: list, brandmeister_client: "brandmeister.Brandmeister", label: str
-) -> set[int]:
+) -> dict[int, set[str]]:
     """Every geo-zone repeater's own statically-subscribed talkgroups (Brandmeister.
     get_static_talkgroups(), reading https://api.brandmeister.network/v2/device/<id>/
     talkgroup) - only geo-zones flagged "read_static_talkgroups" (GeoZoneSpec.
@@ -682,28 +719,28 @@ def _collect_geo_zone_static_talkgroups(
     A repeater with no live BrandMeister device (Repeater.sources["brandmeister"] is None -
     not every repeater in a geo-zone is BrandMeister-networked) is silently skipped; a
     device the API lookup fails for is skipped with a warning, not fatal - one broken
-    lookup shouldn't drop every other geo-zone's static talkgroups."""
-    device_ids: set[int] = set()
+    lookup shouldn't drop every other geo-zone's static talkgroups. The returned mapping
+    retains every supplying repeater callsign so a missing global-catalog name is actionable."""
+    device_repeaters: dict[int, set[str]] = {}
     for zone in zones:
         if not zone.name.startswith(GEO_ZONE_NAME_MARKER) or not zone.read_static_talkgroups:
             continue
         for channel in zone.channels:
             device_id = channel.repeater.sources.get("brandmeister")
             if device_id is not None:
-                device_ids.add(int(device_id))
+                device_repeaters.setdefault(int(device_id), set()).add(channel.repeater.callsign)
 
-    talkgroup_ids: set[int] = set()
-    for device_id in sorted(device_ids):
+    talkgroup_sources: dict[int, set[str]] = {}
+    for device_id in sorted(device_repeaters):
         try:
-            talkgroup_ids.update(
-                talkgroup_id for talkgroup_id, _slot in brandmeister_client.get_static_talkgroups(device_id)
-            )
+            for talkgroup_id, _slot in brandmeister_client.get_static_talkgroups(device_id):
+                talkgroup_sources.setdefault(talkgroup_id, set()).update(device_repeaters[device_id])
         except brandmeister.BrandmeisterError as exc:
             print(
                 f"[{label}] could not read static talkgroups for BrandMeister device {device_id}: {exc}",
                 file=sys.stderr,
             )
-    return talkgroup_ids
+    return talkgroup_sources
 
 
 def _build_cluster_roaming_zones(
@@ -1193,23 +1230,40 @@ def main(
             cluster_roaming_zones = _build_cluster_roaming_zones(codeplug, model, brandmeister_client, label)
             codeplug.add_cluster_roaming_zones(cluster_roaming_zones, model)
 
-            static_talkgroups = _collect_geo_zone_static_talkgroups(codeplug.zones, brandmeister_client, label)
-            pinned_talkgroups = list(codeplug.talkgroups) + [8, 9] + sorted(static_talkgroups)
+            static_talkgroup_sources = _collect_geo_zone_static_talkgroups(
+                codeplug.zones, brandmeister_client, label
+            )
+            pinned_talkgroups = list(codeplug.talkgroups) + [8, 9] + sorted(static_talkgroup_sources)
+            pinned_talkgroup_names = _talkgroup_names(
+                pinned_talkgroups,
+                talkgroup_catalog,
+                label,
+                numeric_fallback_sources=static_talkgroup_sources,
+            )
             max_contacts = getattr(model, "max_contacts", None)
             max_talkgroups = None if max_contacts is None else max(0, max_contacts - len(codeplug.resolved_contacts))
             codeplug.resolved_talkgroups = _resolve_talkgroups(
-                pinned_talkgroups, talkgroup_catalog, label, max_talkgroups
+                pinned_talkgroups,
+                talkgroup_catalog,
+                label,
+                max_talkgroups,
+                resolved_names=pinned_talkgroup_names,
             )
             # See Codeplug.pinned_talkgroup_ids/manual_talkgroup_ids' own docstrings - used by
             # codeplug.build_receive_group_lists() (the "Brandmeister Pinned"/"Brandmeister
-            # Pinned TS2"/"Brandmeister manual" receive-group lists). A second, separate
-            # _talkgroup_names() call each rather than reusing _resolve_talkgroups()'s own
-            # internal one, since that boundary between the pinned prefix and its
-            # BrandMeister-catalog auto-fill tail isn't otherwise exposed to this caller.
-            codeplug.pinned_talkgroup_ids = set(_talkgroup_names(pinned_talkgroups, talkgroup_catalog, label))
-            codeplug.manual_talkgroup_ids = set(_talkgroup_names(codeplug.talkgroups, talkgroup_catalog, label))
+            # Pinned TS2"/"Brandmeister manual" receive-group lists). Reuse the already-
+            # resolved pinned map so missing-name warnings cannot repeat; the manual subset
+            # is classified silently because its diagnostics were already emitted above.
+            codeplug.pinned_talkgroup_ids = set(pinned_talkgroup_names)
+            codeplug.manual_talkgroup_ids = set(
+                _talkgroup_names(codeplug.talkgroups, talkgroup_catalog, label, warn=False)
+            )
             codeplug.resolved_default_talkgroup = _resolve_default_talkgroup(
-                codeplug.default_talkgroup, pinned_talkgroups, talkgroup_catalog, label
+                codeplug.default_talkgroup,
+                pinned_talkgroups,
+                talkgroup_catalog,
+                label,
+                resolved_names=pinned_talkgroup_names,
             )
 
             codeplug = builder_cls(backend_config).build_codeplug(codeplug)

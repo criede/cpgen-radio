@@ -11,6 +11,8 @@ new ones under the appropriate category, or create a new category when necessary
 - [x] Visualize roaming zones on the map.
 - [x] Split large roaming zones like geo-zones (waypoint type only), after country splitting.
 - [x] Option to split large waypoint geo-zones by country before further splitting them for size limits.
+- [x] Keep automatically discovered BrandMeister static talkgroups even when the global
+  catalog has no name; use the numeric ID and report the fallback once with affected repeaters.
 
 ## Configuration GUI
 

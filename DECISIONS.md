@@ -3354,3 +3354,11 @@ generation uses that same fallback, but an asynchronous display update must not 
 untouched configuration. `dmr_id` is therefore collected only if it was loaded explicitly or
 the user activated a combo choice; a loaded value remains collectable from retained state
 while the combo temporarily contains its lookup placeholder.
+
+164. **A static talkgroup returned by BrandMeister's per-device endpoint remains pinned even
+when BrandMeister's separate global talkgroup catalog has no name for it.** Device owners can
+configure IDs that are routable but absent from the naming registry, including a Radio ID used
+as a talkgroup. cpgen uses the decimal ID itself as the fallback name and warns once, listing
+every geo-zone repeater whose per-device response supplied that ID. The
+resolved pinned-name map is then reused by contact generation, receive-group classification,
+and default-talkgroup resolution instead of rerunning the same warning-producing lookup.
