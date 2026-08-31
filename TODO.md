@@ -34,8 +34,7 @@ new ones under the appropriate category, or create a new category when necessary
 - [x] Fall back to visible control text for editable Digital ComboBoxes that expose no selected
   index, and resolve Roam members case-insensitively across asynchronous Available/Members moves.
 - [x] Repair Digital Color Code, receive/transmit frequencies, and Power Level through the UI
-  when the Alias at that position matches, avoiding a full XLS re-import; keep Alias and Rx
-  Only XLS-owned.
+  when the Alias at that position matches, avoiding a full XLS re-import; keep Alias XLS-owned.
 - [x] Analog Channel sync (same engine as Digital Channel).
 - [x] Contact sync - full reconcile via CPS's own native Export/Import Conventional Contact
   (`sync_contacts_via_import()`), not live grid clicking: every pinned talkgroup rebuilt fresh
@@ -51,10 +50,11 @@ new ones under the appropriate category, or create a new category when necessary
 - [ ] Scan List sync - channels must exist before their Scan List references; place this
   after the combined Digital/Analog native import and before Zone sync. Exact mechanism and
   mapping still need to be discussed before implementing.
-- [x] Re-enable receive-only channels for Hytera exclusively through the XLS `Rx Only` column;
-  do not read or click that checkbox during Digital or Analog UI correction passes.
+- [x] Re-enable receive-only channels through XLS for both channel types. Also verify and
+  correct Digital `Rx Only` during the already-required service pass; do not add an Analog
+  pass whose sole purpose would be checking that checkbox.
 - [x] Audit click-managed Digital Channel fields against the native Hytera XLS export. `Rx Only`
-  is handled exclusively by XLS; Rx Group List, Tx Contact
+  is imported by XLS and additionally safeguarded during Digital clicking; Rx Group List, Tx Contact
   Name, Scan List/Roam List, Auto Start Roam, Slot Operation, Pseudo Trunk Designated TX, and
   IP Multi-site Connect have no columns in the verified PD755 export and remain click-only.
 

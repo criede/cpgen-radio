@@ -50,6 +50,9 @@ Alias mismatch still requires a full XLS re-import; Rx Only remains exclusively 
 Editable Digital ComboBoxes now fall back to their visible control text when CPS exposes no
 selected-list index, preventing false empty Color Code/Power read-backs. Roam membership lookup
 is case-insensitive and rechecks Members before rejecting an entry absent from Available.
+Digital `Rx Only` is again read, repaired, and verified during the service pass that already
+visits every Digital Channel. Analog `Rx Only` remains XLS-only, avoiding an otherwise
+unnecessary full Analog UI traversal.
 
 **Hytera CPS automation now programs Zones after its channel import.** It fully replaces the
 existing Zone roster from `ZoneList.csv`, resolves CPSProgrammer's digital-channel display

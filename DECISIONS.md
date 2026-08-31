@@ -3255,3 +3255,9 @@ created false mismatches; `_get_combo_or_control_text()` retains the reliable se
 path but falls back to `WM_GETTEXT`. CPS can also publish Available and Members at different
 times, so a missing Available entry is accepted if a fresh Members snapshot already contains
 the normalized Alias; a genuine failure now reports that snapshot.
+
+150. **Digital `Rx Only` gets a UI safety check; Analog `Rx Only` remains XLS-only, refining
+#145.** Every Digital record must already be opened for service fields absent from the native
+workbook, so reading and repairing its checkbox adds negligible work and provides a useful
+second guard. Analog has no other post-import work; traversing every Analog record solely for
+this checkbox is still intentionally avoided. XLS remains the primary writer for both types.

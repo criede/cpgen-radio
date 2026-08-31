@@ -3673,6 +3673,7 @@ def _digital_service_field_differences(
     """Keeps retry failures diagnosable instead of collapsing eight comparisons into one."""
     differences: list[str] = []
     for field in (
+        "rx_only",
         "rx_group_list",
         "tx_contact_name",
         "roam_list",
@@ -3694,8 +3695,8 @@ def correct_digital_channel_service_fields(
     values: list[HyteraChannelValues],
     progress: Callable[[str], None] | None = None,
 ) -> tuple[int, list[str]]:
-    """Sets four safely repairable XLS fields (Color Code, frequencies, Power) plus the 7
-    Digital Channel fields the XLS format doesn't cover - rx_group_list, tx_contact_name,
+    """Sets five safely repairable XLS fields (Rx Only, Color Code, frequencies, Power) plus
+    the 7 Digital Channel fields the XLS format doesn't cover - rx_group_list, tx_contact_name,
     roam_list, auto_start_roam, slot_operation, pseudo_trunk_designated_tx,
     ip_multi_site_connect - assuming that call already ran first and
     rebuilt every position in `values`' own order with a matching Channel Alias (see its own
@@ -3724,8 +3725,9 @@ def correct_digital_channel_service_fields(
     one of them differs; (2) Channel Alias remains the positional safety check and a mismatch
     still requires the XLS import, because renaming live can collide with another Alias and
     deadlock CPS. With the Alias confirmed, Color Code, both frequencies, and Power are safe to
-    repair individually through their controls, avoiding a full re-import. Rx Only remains
-    entirely XLS-owned and is neither read nor clicked during this UI pass.
+    repair individually through their controls, avoiding a full re-import. Rx Only is also
+    verified/repaired here because every Digital record is already visited for service fields;
+    Analog remains XLS-only to avoid a pass whose sole purpose would be that checkbox.
 
     Returns (corrected_count, failed_names)."""
     if not values:
@@ -3753,6 +3755,7 @@ def correct_digital_channel_service_fields(
             continue
         already_ok = (
             _xls_channel_fields_match(current, target)
+            and current.rx_only == target.rx_only
             and current.rx_group_list == target.rx_group_list
             and current.tx_contact_name == target.tx_contact_name
             and current.roam_list == target.roam_list
@@ -3776,6 +3779,10 @@ def correct_digital_channel_service_fields(
             write_error = None
             try:
                 content_hwnd = _find_content_dialog(main_hwnd, "Digital Channel")
+                if known.rx_only != target.rx_only:
+                    _set_checkbox(
+                        content_hwnd, _find_value_control(content_hwnd, labels["rx_only"]), target.rx_only
+                    )
                 if known.color_code != target.color_code:
                     _set_combo_by_text(
                         content_hwnd, _find_value_control(content_hwnd, labels["color_code"]), target.color_code
@@ -3855,6 +3862,7 @@ def correct_digital_channel_service_fields(
             known = recheck
             committed_ok = write_error is None and (
                 _xls_channel_fields_match(recheck, target)
+                and recheck.rx_only == target.rx_only
                 and recheck.rx_group_list == target.rx_group_list
                 and recheck.tx_contact_name == target.tx_contact_name
                 and recheck.roam_list == target.roam_list
