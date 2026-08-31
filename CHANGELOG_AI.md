@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**The unsaved-changes close prompt now includes a configuration diff.** Its expandable
+details compare the exact saved and current snapshots used by dirty tracking, while API
+tokens and keys are redacted.
+
 **Hytera CPS automation now writes the codeplug identity settings.** The selected DMR ID is
 entered under `Conventional > Digital Common > Basic > Radio ID [Digital]`, and the generated
 `<callsign>-<device_id>` codeplug name becomes `Common > Setting > Radio Alias`; both values

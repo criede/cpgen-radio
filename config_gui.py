@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import copy
 import csv
+import difflib
 import functools
 import html
 import io
@@ -1119,6 +1120,34 @@ def save_yaml(path: Path, data: dict[str, Any]) -> None:
     backup_existing(path)
     with path.open("w", encoding="utf-8") as handle:
         yaml.safe_dump(encrypt_secret_fields(data), handle, allow_unicode=True, sort_keys=False)
+
+
+def config_snapshot_diff(saved: dict[str, Any] | None, current: dict[str, Any]) -> str:
+    """Render the same snapshots used by dirty tracking without exposing API credentials."""
+    def display_copy(data: dict[str, Any] | None) -> dict[str, Any]:
+        result = copy.deepcopy(data or {})
+        for section in ("repeaterbook", "repeatermap", "radioid", "geoapi_world"):
+            values = result.get(section)
+            if not isinstance(values, dict):
+                continue
+            for key in ("api_token", "api_key"):
+                if key in values:
+                    values[key] = "<hidden>"
+        return result
+
+    def yaml_lines(data: dict[str, Any] | None) -> list[str]:
+        return yaml.safe_dump(
+            display_copy(data), allow_unicode=True, sort_keys=False
+        ).splitlines(keepends=True)
+
+    return "".join(
+        difflib.unified_diff(
+            yaml_lines(saved),
+            yaml_lines(current),
+            fromfile="gespeichert",
+            tofile="aktuell",
+        )
+    )
 
 
 # Every top-level key this editor understands - see MainWindow._check_structure(), which
@@ -10404,7 +10433,12 @@ class MainWindow(QMainWindow):
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Warning)
         box.setWindowTitle("Ungespeicherte Änderungen")
-        box.setText("Es gibt ungespeicherte Änderungen. Vor dem Beenden speichern?")
+        box.setText(
+            "Es gibt ungespeicherte Änderungen. Vor dem Beenden speichern?\n\n"
+            "Der Unterschied zwischen gespeicherter und aktueller Konfiguration steht "
+            "unter „Details anzeigen“."
+        )
+        box.setDetailedText(config_snapshot_diff(self._saved_snapshot, self.collect()))
         save_btn = box.addButton("Speichern", QMessageBox.AcceptRole)
         discard_btn = box.addButton("Verwerfen", QMessageBox.DestructiveRole)
         box.addButton("Abbrechen", QMessageBox.RejectRole)

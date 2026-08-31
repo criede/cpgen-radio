@@ -12,6 +12,11 @@ new ones under the appropriate category, or create a new category when necessary
 - [x] Split large roaming zones like geo-zones (waypoint type only), after country splitting.
 - [x] Option to split large waypoint geo-zones by country before further splitting them for size limits.
 
+## Configuration GUI
+
+- [x] Show the saved-versus-current configuration diff in the unsaved-changes close prompt,
+  with API credentials redacted.
+
 ## Hytera CPS Automation (`hytera_automation.py`)
 
 - [x] Write the codeplug DMR ID to `Conventional > Digital Common > Basic > Radio ID [Digital]`

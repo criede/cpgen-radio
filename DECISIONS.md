@@ -3341,3 +3341,9 @@ alone is sufficient: after three seconds the open Members ListView still omitted
 immediately reopening the Zone showed the Add had been saved and the complete target roster
 was correct. The retry is limited to the name-preserving path and this exact CPS message;
 every other error remains immediate, and a second failure after reopening remains fatal.
+
+162. **The close warning explains dirty state using a unified YAML diff of the same two
+snapshots that `is_dirty()` compares.** This makes otherwise invisible normalization or form
+changes diagnosable without inventing a second definition of modified state. API tokens and
+keys are replaced with `<hidden>` in both sides before rendering, so the diagnostic cannot
+expose credentials on screen.
