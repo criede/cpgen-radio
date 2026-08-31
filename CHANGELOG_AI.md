@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Hytera roaming synchronization now completes and verifies every digital channel before
+filling Roam List membership.** This ensures Roam List, Auto Start Roam, and IP Multi-site
+Connect are committed first. Analog/FM channels are excluded from roaming, and the CPS-owned
+`Selected` sentinel is preserved instead of being removed or treated as a verification error.
+Contact reconciliation now logs each differing row and field that causes an XLS re-import.
+
 **Hytera CPS automation now programs Zones after its channel import.** It fully replaces the
 existing Zone roster from `ZoneList.csv`, resolves CPSProgrammer's digital-channel display
 suffixes back to real Hytera Channel Aliases, writes ordered mixed Digital/Analog membership,

@@ -2216,10 +2216,16 @@ def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
         if len(names(members)) != before + 1:
             raise HyteraAutomationError(f"Kanal {member!r} konnte der Roam-Liste {values.name!r} nicht hinzugefügt werden.")
 
+    # "Selected" is a CPS-owned sentinel row, not a real channel. The form refuses to remove
+    # it, so preserve it wherever CPS placed it and compare only actual channel rows.
     target_names = set(values.members)
-    while any(member not in target_names for member in names(members)):
+    preserved_names = {"Selected"}
+    while any(member not in target_names and member not in preserved_names for member in names(members)):
         current = names(members)
-        stale_index = next(index for index, member in enumerate(current) if member not in target_names)
+        stale_index = next(
+            index for index, member in enumerate(current)
+            if member not in target_names and member not in preserved_names
+        )
         select(members, stale_index)
         app.window(handle=buttons["<< &Remove"]).click_input()
         time.sleep(0.05)
@@ -2236,7 +2242,7 @@ def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
             app.window(handle=buttons["&Up"]).click_input()
             time.sleep(0.03)
             current_index -= 1
-    if names(members) != values.members:
+    if [member for member in names(members) if member not in preserved_names] != values.members:
         raise HyteraAutomationError(f"Roam-Liste {values.name!r} hat nach dem Schreiben nicht die erwarteten Mitglieder.")
 
 
@@ -2302,7 +2308,7 @@ def sync_roam_lists(
     mechanism, including CPS's own refusal to delete its last remaining record), just against
     the "Roam" tree category instead of "Zone". Called AFTER the Channel XLS import (a Roam
     List's own members are references to already-existing Channel Aliases, exactly like a
-    Zone's) but BEFORE correct_digital_channel_service_fields() in clear_and_fill_from_csv() -
+    Zone's) and AFTER correct_digital_channel_service_fields() in clear_and_fill_from_csv() -
     see sync_roam_list_aliases()'s own docstring (Phase 1, run before Channel import) for the
     full two-phase reasoning; a caller MUST run Phase 1 first in the same overall sync, since
     this function alone can't satisfy the "Alias must already exist before Channel service
@@ -3095,6 +3101,20 @@ def sync_contacts_via_import(
             if progress:
                 progress("Contact: Bestand entspricht bereits dem Ziel - überspringe Import.")
             return len(talkgroup_contacts), 0, 0
+        if progress:
+            for index in range(max(len(existing), len(new_rows))):
+                current = existing[index] if index < len(existing) else None
+                target = new_rows[index] if index < len(new_rows) else None
+                if current == target:
+                    continue
+                differing_fields = [
+                    field for field in ("no", "alias", "call_type", "call_id")
+                    if current is None or target is None or getattr(current, field) != getattr(target, field)
+                ]
+                progress(
+                    f"Contact: Vergleich abweichend in Zeile {index + 1} "
+                    f"({', '.join(differing_fields)}): Bestand={current!r}, Ziel={target!r}"
+                )
         renamed_count = sum(
             1 for row in new_rows if row.alias.startswith(CONTACT_MANUAL_PREFIX)
         ) - sum(1 for c in manual_contacts if c.call_id not in {e.call_id for e in existing})
@@ -4184,8 +4204,8 @@ def clear_and_fill_from_csv(
     than retry blindly (see the module docstring's own crash-avoidance notes on why this
     project treats this application as fragile).
 
-    Runs Contact, then Rx Group List, Digital/Analog Channel import, Roam List, Digital Channel
-    service-field correction, and finally Zone, in that fixed order - deliberately NOT the order
+    Runs Contact, then Rx Group List, Digital/Analog Channel import, Digital Channel
+    service-field correction, Roam List membership, and finally Zone, in that fixed order - deliberately NOT the order
     those categories appear in the tree: a Digital Channel's own "Rx Group List"/"Tx Contact
     Name"/"Scan List/Roam List" fields (set_digital_channel_fields()) are ComboBoxes that only
     accept a value that's ALREADY a real, existing item (_set_combo_by_text()'s own "needs to
@@ -4199,11 +4219,10 @@ def clear_and_fill_from_csv(
     erst eintragen, wenn sie existiert." Phase 1 (sync_roam_list_aliases()) runs right after
     load_channels_from_csv() but BEFORE the Channel import, creating every target Roam List's
     own Alias with no membership yet (channels don't exist yet at this point). Phase 2
-    (sync_roam_lists()) runs right after the Channel import but BEFORE
-    correct_digital_channel_service_fields(), rebuilding real membership now that channels
-    exist - a Digital Channel's own "Scan List/Roam List" combo write only accepts a value
-    that's ALREADY a real Roam List, which Phase 1 already guaranteed regardless of what Phase 2
-    still has left to do. See sync_roam_list_aliases()'s own docstring for the full reasoning.
+    (sync_roam_lists()) runs after correct_digital_channel_service_fields(), rebuilding real
+    membership only after channels exist and their roaming/IP-multisite settings are verified.
+    The channel's "Scan List/Roam List" combo can resolve because Phase 1 already created each
+    real Roam List Alias before the import.
 
     Zone deliberately comes after Roam List/the Digital Channel service-field correction pass
     because every Zone member is likewise a reference to an already-existing Channel Alias, and
@@ -4258,7 +4277,9 @@ def clear_and_fill_from_csv(
 
     digital_values, analog_values = load_channels_from_csv(codeplug_dir, model_name)
     available_channel_names = {value.name for value in digital_values} | {value.name for value in analog_values}
-    roam_values = load_roam_lists_from_csv(codeplug_dir, available_channel_names)
+    # Hytera Roam Lists accept Digital Channels only. Resolving against the digital roster
+    # discards analog/FM members from older or malformed RoamList.csv files.
+    roam_values = load_roam_lists_from_csv(codeplug_dir, {value.name for value in digital_values})
     if progress:
         progress(
             f"{len(digital_values)} digitale und {len(analog_values)} analoge Kanäle aus "
@@ -4291,23 +4312,17 @@ def clear_and_fill_from_csv(
     finally:
         shutil.rmtree(channel_scratch, ignore_errors=True)
 
-    # Roam List Phase 2 MUST run here - after the Channel import (a Roam List's own members are
-    # references to already-existing Channel Aliases, exactly like a Zone's, and don't exist
-    # until now) but BEFORE correct_digital_channel_service_fields() (a Digital Channel's own
-    # "Scan List/Roam List" combo only accepts a value that's ALREADY a real Roam List, which
-    # Phase 1 above already guaranteed). See sync_roam_list_aliases()'s/sync_roam_lists()'s own
-    # docstrings for the full two-phase reasoning. Explicitly requested: "roam muss gemacht
-    # werden, bevor die channels bearbeitet werden. die zonen danach."
     if progress:
-        progress("Channel-Import fertig - starte Roam List Phase 2 (Mitglieder) ...")
-    roam_written, roam_deleted = sync_roam_lists(main_hwnd, line, roam_values, progress)
-    roam_summary = f"Roam List: {roam_written} Roam-Listen programmiert, {roam_deleted} alte gelöscht."
-
-    if progress:
-        progress("Roam List fertig - setze Digital-Channel-Servicefelder (Rx Group List, Tx Contact Name, ...) ...")
+        progress("Channel-Import fertig - setze Digital-Channel-Servicefelder (Rx Group List, Roam List, IP Multi-site Connect, ...) ...")
     digital_corrected, digital_failed = correct_digital_channel_service_fields(
         main_hwnd, line, digital_values, progress
     )
+    # Fill membership only after every channel's Roam List, Auto Start Roam, and IP Multi-site
+    # Connect fields have been clicked and verified. Phase 1 already made aliases selectable.
+    if progress:
+        progress("Channel-Servicefelder fertig - starte Roam List Phase 2 (Mitglieder) ...")
+    roam_written, roam_deleted = sync_roam_lists(main_hwnd, line, roam_values, progress)
+    roam_summary = f"Roam List: {roam_written} Roam-Listen programmiert, {roam_deleted} alte gelöscht."
     channel_summary = (
         f"Channel: {digital_count} digitale und {analog_count} analoge Kanäle per XLS-Import "
         f"ersetzt, {digital_corrected} von {len(digital_values)} digitalen Kanälen mit "
