@@ -3299,3 +3299,9 @@ first Members snapshot omitted `DBA0U-70BRANDMEI`, then Available also omitted i
 had already moved it into Members, visibly confirmed in the open form. Zone reconciliation
 now uses the same second Members check already established for Roam Lists; absence from both
 fresh views remains a hard, roster-reporting error.
+
+156. **An unchanged Hytera Zone Alias is never written during retained-zone membership
+reconciliation.** The name-based preservation path deliberately opens an existing record with
+that exact Alias; assigning the same string again makes CPS raise `The alias exist!`, just as
+with Roam Lists in #153. New or genuinely renamed records retain the normal write-and-dialog-
+check path.

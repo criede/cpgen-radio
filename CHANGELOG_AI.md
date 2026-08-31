@@ -24,6 +24,9 @@ Members reads retry when CPS reports a new row count before the corresponding ro
 matching the protection already used by Roam Lists. A channel missing from Available is also
 accepted after a fresh Members read confirms CPS has already moved it there.
 
+**Retained Hytera zones no longer rewrite an already-correct Zone Alias.** Membership is
+reconciled directly, avoiding CPS's false `The alias exist!` rejection of a self-assignment.
+
 ## v0.0.15 (2026-08-31)
 
 **BrandMeister cluster zones and Roam Lists now use `~BMCL <name>` aliases, with the catalog

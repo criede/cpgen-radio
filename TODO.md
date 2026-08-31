@@ -34,6 +34,8 @@ new ones under the appropriate category, or create a new category when necessary
   corresponding Available/Members row can be read, as already done for Roam Lists.
 - [x] Recheck Zone Members before rejecting a channel missing from Available, because CPS
   can move it asynchronously between the two lists after the first Members snapshot.
+- [x] Do not rewrite an unchanged Zone Alias while reconciling a retained zone; CPS rejects
+  the self-assignment with `The alias exist!`.
 - [x] Name BrandMeister cluster zones and Roam Lists `~BMCL <name>` without the catalog word
   `Region`, and retain an existing complete CPS zone roster by Alias while reconciling members.
 - [x] Report every differing Contact row and field that triggers a Contact XLS re-import.

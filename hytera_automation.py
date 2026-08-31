@@ -2051,10 +2051,15 @@ def _zone_listviews(content_hwnd: int) -> tuple[int, int]:
 def set_zone_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
     """Rebuilds the currently open zone through its Alias and Available/Members controls."""
     content = _find_content_dialog(main_hwnd, "Zone")
-    _set_edit_text(content, _find_value_control(content, "Zone Alias"), values.name)
-    alias_error = _dismiss_error_dialog_if_any(main_hwnd)
-    if alias_error is not None:
-        raise HyteraAutomationError(f"Hytera CPS hat den Zone Alias {values.name!r} abgelehnt: {alias_error}")
+    alias_ctrl = _find_value_control(content, "Zone Alias")
+    # When sync_zones() retains the roster by name, writing that identical name again makes
+    # CPS reject the record with "The alias exist!". Only newly-created/renamed records need
+    # an Alias write; existing matching records proceed directly to membership reconciliation.
+    if _get_control_text(alias_ctrl) != values.name:
+        _set_edit_text(content, alias_ctrl, values.name)
+        alias_error = _dismiss_error_dialog_if_any(main_hwnd)
+        if alias_error is not None:
+            raise HyteraAutomationError(f"Hytera CPS hat den Zone Alias {values.name!r} abgelehnt: {alias_error}")
     available, members = _zone_listviews(content)
     buttons = {
         text: _find_button_by_text(content, text)
