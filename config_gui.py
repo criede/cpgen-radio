@@ -2539,12 +2539,13 @@ class GeoZoneDialog(QDialog):
         # requested: "die Konfigurationseigenschaft einer GEO-Zone, eine Roamingzone zu
         # erstellen, hierher verlagern") - see RoamingZonesEditor's own docstring.
         self.read_static_talkgroups_check = QCheckBox(
-            "TGs aus den BrandMeister-Repeatern in der Zone auslesen und als angepinnte TGs hinzufügen"
+            "Statische und kürzlich aktive TGs der BrandMeister-Relais anpinnen"
         )
         self.read_static_talkgroups_check.setToolTip(
             "Liest live von BrandMeister die statisch geschalteten Talkgroups jedes "
-            "BrandMeister-Relais dieser Zone aus und pinnt sie zusätzlich in "
-            "DMRTalkGroups.CSV. Kostet einen API-Aufruf pro BrandMeister-Relais der Zone."
+            "BrandMeister-Relais dieser Zone aus und ergänzt alle DestinationIDs, die dort "
+            "innerhalb der letzten 90 Tage in der verfügbaren Last-Heard-Historie aktiv "
+            "waren. Alle werden zusätzlich in DMRTalkGroups.CSV angepinnt."
         )
         self.collect_heard_contacts_check = QCheckBox(
             "Kontakte aus den letzten 90 Tagen der Relais und ihrer statischen TGs sammeln"

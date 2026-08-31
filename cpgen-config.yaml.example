@@ -214,11 +214,11 @@ opengd77: {}
 #                this geo-zone was a real multi-point "waypoints" route; an "area"- or
 #                single-point-derived one that's still oversized refuses to generate instead
 #                (same as any other real device-capacity violation).
-#     read_static_talkgroups: optional, default false - also read this zone's own
-#                BrandMeister repeaters' statically-subscribed talkgroups live from
-#                BrandMeister and pin them at the top of DMRTalkGroups.CSV, alongside
-#                whatever "talkgroups:" itself configures. Costs one live BrandMeister API
-#                call per BrandMeister repeater the zone actually matches, hence opt-in.
+#     read_static_talkgroups: optional, default false - read this zone's own BrandMeister
+#                repeaters' statically-subscribed talkgroups plus every DestinationID active
+#                through those repeaters during the last 90 days of available Last Heard
+#                history, and pin them at the top of DMRTalkGroups.CSV alongside whatever
+#                "talkgroups:" itself configures.
 #     collect_heard_contacts: optional, default false - add radioid.net-known users heard
 #                during the last 90 days (or as far back as BrandMeister's last 200 matching
 #                records reach), either directly on this zone's BrandMeister repeaters or

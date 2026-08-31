@@ -719,19 +719,23 @@ def _resolve_default_talkgroup(
 
 
 def _collect_geo_zone_static_talkgroups(
-    zones: list, brandmeister_client: "brandmeister.Brandmeister", label: str
+    zones: list,
+    brandmeister_client: "brandmeister.Brandmeister",
+    label: str,
+    *,
+    now: float | None = None,
 ) -> dict[int, set[str]]:
-    """Every geo-zone repeater's own statically-subscribed talkgroups (Brandmeister.
-    get_static_talkgroups(), reading https://api.brandmeister.network/v2/device/<id>/
-    talkgroup) - only geo-zones flagged "read_static_talkgroups" (GeoZoneSpec.
-    read_static_talkgroups, opt-in - this costs one live API call per BrandMeister repeater
-    the zone matches), never the auto-generated country/prefix zones, which cover a whole
-    country's worth of repeaters rather than the specific ones a geo-zone was set up around.
+    """Every selected geo-zone repeater's static and recently-active talkgroups.
+
+    Static assignments come from Brandmeister.get_static_talkgroups(); DestinationIDs heard
+    directly through that repeater during the available Last Heard window are added when
+    their Start timestamp is no older than 90 days. Only geo-zones flagged
+    ``read_static_talkgroups`` participate. Auto-generated country/prefix zones do not.
     A repeater with no live BrandMeister device (Repeater.sources["brandmeister"] is None -
     not every repeater in a geo-zone is BrandMeister-networked) is silently skipped; a
     device the API lookup fails for is skipped with a warning, not fatal - one broken
-    lookup shouldn't drop every other geo-zone's static talkgroups. The returned mapping
-    retains every supplying repeater callsign so a missing global-catalog name is actionable."""
+    lookup shouldn't drop every other geo-zone's talkgroups. The returned mapping retains
+    every supplying repeater callsign so a missing global-catalog name is actionable."""
     device_repeaters: dict[int, set[str]] = {}
     for zone in zones:
         if not zone.name.lstrip("$").startswith(GEO_ZONE_NAME_MARKER) or not zone.read_static_talkgroups:
@@ -742,6 +746,7 @@ def _collect_geo_zone_static_talkgroups(
                 device_repeaters.setdefault(int(device_id), set()).add(channel.repeater.callsign)
 
     talkgroup_sources: dict[int, set[str]] = {}
+    cutoff = (time.time() if now is None else now) - 90 * 86400
     for device_id in sorted(device_repeaters):
         try:
             for talkgroup_id, _slot in brandmeister_client.get_static_talkgroups(device_id):
@@ -749,6 +754,21 @@ def _collect_geo_zone_static_talkgroups(
         except brandmeister.BrandmeisterError as exc:
             print(
                 f"[{label}] could not read static talkgroups for BrandMeister device {device_id}: {exc}",
+                file=sys.stderr,
+            )
+        try:
+            for row in brandmeister_client.get_last_heard("ContextID", device_id):
+                try:
+                    started = float(row.get("Start") or 0)
+                    talkgroup_id = int(row.get("DestinationID") or 0)
+                except (TypeError, ValueError):
+                    continue
+                if started >= cutoff and talkgroup_id > 0:
+                    talkgroup_sources.setdefault(talkgroup_id, set()).update(device_repeaters[device_id])
+        except brandmeister.BrandmeisterError as exc:
+            print(
+                f"[{label}] could not read recently active talkgroups for BrandMeister device "
+                f"{device_id}: {exc}",
                 file=sys.stderr,
             )
     return talkgroup_sources

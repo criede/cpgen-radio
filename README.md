@@ -41,6 +41,10 @@ All available sources are used. API keys might be nessary, see above. Accessible
 
 ## Contacts and talkgroups
 
+A geo-zone's `read_static_talkgroups` option pins both the talkgroups currently configured
+statically on its BrandMeister repeaters and every destination active through those repeaters
+during the last 90 days of available Last Heard history.
+
 A geo-zone can enable `collect_heard_contacts` to add radioid.net-known users from
 BrandMeister's available Last Heard history. It includes users heard directly through the
 zone's repeaters and users heard on talkgroups statically configured on those repeaters,

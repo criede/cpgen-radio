@@ -3381,3 +3381,10 @@ serially. Eight workers substantially reduce that wall time without turning an o
 generation into an unbounded request burst; each ID writes a distinct cache file. Once merged
 with manually configured contacts, the complete personal-contact list is sorted case-
 insensitively by display name and then DMR ID for deterministic output.
+
+168. **`read_static_talkgroups` pins the union of configured-static and recently-active
+destinations.** A repeater can carry useful dynamic TG traffic that is absent from its current
+static configuration. For every opted-in geo-zone repeater, cpgen therefore adds each
+`DestinationID` present in its finite Last Heard window and no older than 90 days to the same
+pinned-name pipeline. The existing BrandMeister-catalog, RadioID-callsign, then numeric
+fallback policy applies unchanged, and the per-repeater source map keeps warnings actionable.

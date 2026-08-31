@@ -18,6 +18,10 @@ missing the new Socket.IO dependency reports one actionable warning rather than 
 per repeater and static talkgroup. radioid.net lookups now run through a bounded eight-worker
 pool, and the final generated personal-contact list is sorted alphabetically by display name.
 
+**Pinned geo-zone talkgroups include recent activity.** In addition to current static
+assignments, `read_static_talkgroups` now pins every DestinationID heard through the selected
+BrandMeister repeaters during the last 90 days of their available Last Heard history.
+
 **BrandMeister static talkgroups are no longer discarded when the separate global catalog
 has no name for them.** Their numeric ID becomes the fallback name, and one warning names
 every affected repeater for each unresolved static ID. Talkgroup names are resolved once and
