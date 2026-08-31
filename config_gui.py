@@ -8297,10 +8297,12 @@ class _HyteraRunWorker(_LowPriorityThread):
     failed = Signal(str)
     request_codeplug_choice = Signal()
 
-    def __init__(self, codeplug_dir: Path, model_name: str, parent=None):
+    def __init__(self, codeplug_dir: Path, model_name: str, radio_id: str, radio_alias: str, parent=None):
         super().__init__(parent)
         self._codeplug_dir = codeplug_dir
         self._model_name = model_name
+        self._radio_id = radio_id
+        self._radio_alias = radio_alias
         self.codeplug_choice_result = "cancel"
 
     def _ask_codeplug_choice(self) -> str:
@@ -8330,7 +8332,8 @@ class _HyteraRunWorker(_LowPriorityThread):
                 if not hytera_automation.has_codeplug_loaded(main_hwnd):
                     self.progress.emit("Noch immer kein Codeplug im CPS erkannt.")
             summary = hytera_automation.clear_and_fill_from_csv(
-                main_hwnd, self._model_name, self._codeplug_dir, progress=self.progress.emit,
+                main_hwnd, self._model_name, self._codeplug_dir,
+                self._radio_id, self._radio_alias, progress=self.progress.emit,
             )
         except Exception as exc:
             self.failed.emit(str(exc))
@@ -8363,10 +8366,14 @@ class HyteraActionsWidget(QWidget):
     else's real, currently-open CPS window is deliberately never hidden behind a single
     "done"/"failed" popup."""
 
-    def __init__(self, codeplug_dir: Path, model_name: str, parent=None):
+    def __init__(
+        self, codeplug_dir: Path, model_name: str, radio_id: str, radio_alias: str, parent=None
+    ):
         super().__init__(parent)
         self._codeplug_dir = codeplug_dir
         self._model_name = model_name
+        self._radio_id = radio_id
+        self._radio_alias = radio_alias
         self._worker: _HyteraRunWorker | None = None
 
         warning = _wrapped_label(
@@ -8422,7 +8429,9 @@ class HyteraActionsWidget(QWidget):
         self.log_view.clear()
         self.run_btn.setEnabled(False)
         self.run_btn.setText("Läuft …")
-        worker = _HyteraRunWorker(self._codeplug_dir, self._model_name, self)
+        worker = _HyteraRunWorker(
+            self._codeplug_dir, self._model_name, self._radio_id, self._radio_alias, self
+        )
         worker.progress.connect(self._append_log)
         worker.finished_run.connect(self._on_finished)
         worker.failed.connect(self._on_failed)
@@ -8566,7 +8575,10 @@ class CodeplugViewerWidget(QWidget):
                         resolved_codeplug = None
                     if resolved_codeplug is not None and resolved_codeplug.manufacturer == "Hytera":
                         file_tabs.addTab(
-                            HyteraActionsWidget(codeplug_dir, hytera_model.name), "Actions"
+                            HyteraActionsWidget(
+                                codeplug_dir, hytera_model.name,
+                                str(resolved_codeplug.dmr_id), resolved_codeplug.name,
+                            ), "Actions"
                         )
                 map_panel = CodeplugChannelsMapPanel(show_open_window_button=False)
                 map_panel.configure(

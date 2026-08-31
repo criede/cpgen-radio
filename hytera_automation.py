@@ -1,5 +1,5 @@
 """Drives Hytera's real desktop "Customer Programming Software" (CPS.exe) via Win32 GUI
-automation - syncs Contact, Rx Group List, Digital/Analog Channel, and Zone screens to an already-generated
+automation - syncs radio identity, Contact, Rx Group List, Digital/Analog Channel, and Zone screens to an already-generated
 Hytera codeplug (see hytera.py/cpsprogrammer.py), the same "click it into the real CPS" step
 CPSProgrammer (DL5MCC) exists to do for OTHER Hytera-adjacent CPS targets, but doesn't cover
 this specific app.
@@ -796,6 +796,62 @@ def _find_value_control(content_hwnd: int, label_text: str, *, min_x: int | None
     if best_hwnd is None:
         raise HyteraAutomationError(f"No value control found to the right of field {label_text!r}.")
     return best_hwnd
+
+
+def _navigate_to_settings_page(
+    main_hwnd: int, model_name: str, tree_path: list[str], page_title: str,
+    attempts: int = 10, settle: float = 0.5,
+) -> int:
+    """Open a non-record settings page whose edits commit when another tree page opens."""
+    last_error: Exception | None = None
+    for _attempt in range(attempts):
+        try:
+            app = Application(backend="win32").connect(handle=main_hwnd)
+            win = app.top_window()
+            win.set_focus()
+            win.child_window(class_name="SysTreeView32").get_item(
+                [model_name, *tree_path]
+            ).click_input(double=True)
+            return _find_content_dialog(main_hwnd, page_title, timeout=0.2)
+        except Exception as exc:
+            last_error = exc
+            time.sleep(settle)
+    raise HyteraAutomationError(
+        f"CPS-Seite {' > '.join(tree_path)!r} konnte nicht geöffnet werden: {last_error}"
+    )
+
+
+def set_radio_identity(main_hwnd: int, model_name: str, radio_id: str, radio_alias: str) -> None:
+    """Set both identity pages and force each edit to commit by navigating to the other page."""
+    basic_path = ["Conventional", "Digital Common", "Basic"]
+    setting_path = ["Common", "Setting"]
+
+    basic = _navigate_to_settings_page(main_hwnd, model_name, basic_path, "Basic")
+    radio_id_ctrl = _find_value_control(basic, "Radio ID")
+    if _get_control_text(radio_id_ctrl).strip() != str(radio_id):
+        _set_edit_text(basic, radio_id_ctrl, str(radio_id))
+        error = _dismiss_error_dialog_if_any(main_hwnd)
+        if error is not None:
+            raise HyteraAutomationError(f"Hytera CPS hat Radio ID {radio_id!r} abgelehnt: {error}")
+
+    setting = _navigate_to_settings_page(main_hwnd, model_name, setting_path, "Setting")
+    radio_alias_ctrl = _find_value_control(setting, "Radio Alias")
+    if _get_control_text(radio_alias_ctrl) != radio_alias:
+        _set_edit_text(setting, radio_alias_ctrl, radio_alias)
+        error = _dismiss_error_dialog_if_any(main_hwnd)
+        if error is not None:
+            raise HyteraAutomationError(f"Hytera CPS hat Radio Alias {radio_alias!r} abgelehnt: {error}")
+
+    basic = _navigate_to_settings_page(main_hwnd, model_name, basic_path, "Basic")
+    actual_id = _get_control_text(_find_value_control(basic, "Radio ID")).strip()
+    setting = _navigate_to_settings_page(main_hwnd, model_name, setting_path, "Setting")
+    actual_alias = _get_control_text(_find_value_control(setting, "Radio Alias"))
+    if actual_id != str(radio_id) or actual_alias != radio_alias:
+        raise HyteraAutomationError(
+            "Radio-Identität wurde nach dem Schreiben nicht korrekt gelesen: "
+            f"Radio ID Ist={actual_id!r}, Soll={str(radio_id)!r}; "
+            f"Radio Alias Ist={actual_alias!r}, Soll={radio_alias!r}."
+        )
 
 
 EM_SETMODIFY = 0x00B8
@@ -4383,6 +4439,8 @@ def clear_and_fill_from_csv(
     main_hwnd: int,
     model_name: str,
     codeplug_dir: Path,
+    radio_id: str,
+    radio_alias: str,
     progress: Callable[[str], None] | None = None,
 ) -> str:
     """Full sync run against the CPS window at `main_hwnd`: loads
@@ -4403,7 +4461,7 @@ def clear_and_fill_from_csv(
     than retry blindly (see the module docstring's own crash-avoidance notes on why this
     project treats this application as fragile).
 
-    Runs Contact, then Rx Group List, Digital/Analog Channel import, Digital Channel
+    Writes Radio ID/Radio Alias, then runs Contact, Rx Group List, Digital/Analog Channel import, Digital Channel
     service-field correction, Roam List membership, and finally Zone, in that fixed order - deliberately NOT the order
     those categories appear in the tree: a Digital Channel's own "Rx Group List"/"Tx Contact
     Name"/"Scan List/Roam List" fields (set_digital_channel_fields()) are ComboBoxes that only
@@ -4438,6 +4496,11 @@ def clear_and_fill_from_csv(
     bigger, easier-to-trigger blast radius than this project's own "position-based overwrite"
     decision for a NON-empty target list was ever meant to cover."""
     line = hytera_model_line(model_name)
+
+    set_radio_identity(main_hwnd, line, radio_id, radio_alias)
+    identity_summary = f"Radio: ID {radio_id}, Alias {radio_alias}."
+    if progress:
+        progress(f"Radio ID und Radio Alias gesetzt: {radio_id} / {radio_alias}")
 
     # A plain manually-cleaned mkdtemp(), not tempfile.TemporaryDirectory()'s own context
     # manager - confirmed live that CPS itself briefly still holds its own file handle open on
@@ -4538,7 +4601,8 @@ def clear_and_fill_from_csv(
     zones_written, zones_deleted = sync_zones(main_hwnd, line, zone_values, progress)
     zone_summary = f"Zone: {zones_written} Zonen programmiert, {zones_deleted} alte Zonen gelöscht."
     return (
-        contact_summary
+        identity_summary
+        + " " + contact_summary
         + " " + _format_sync_summary("Rx Group List", rx_group_result)
         + " " + roam_summary
         + " " + channel_summary
