@@ -2084,7 +2084,16 @@ def set_zone_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
             continue
         available_names = names(available)
         if member not in available_names:
-            raise HyteraAutomationError(f"Kanal {member!r} ist nicht in der CPS-Liste Available vorhanden.")
+            # Available and Members move independently while CPS rebuilds Zone references
+            # after Channel import. The channel may have reached Members after the first
+            # snapshot and therefore correctly disappeared from Available meanwhile.
+            current_members = names(members)
+            if member in current_members:
+                continue
+            raise HyteraAutomationError(
+                f"Kanal {member!r} ist weder in CPS Available noch bereits in Members vorhanden; "
+                f"Members={current_members!r}."
+            )
         before = len(names(members))
         select(available, available_names.index(member))
         app.window(handle=buttons["&Add >>"]).click_input()

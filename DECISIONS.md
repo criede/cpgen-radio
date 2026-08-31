@@ -3292,3 +3292,10 @@ bounded retry reader. Its three-second window accounts for the large Available l
 rebuilt after Channel XLS import even when the retained Zone itself was correct before that
 import; persistent unreadability still fails explicitly rather than silently accepting an
 incomplete member list.
+
+155. **A Zone channel absent from Available is not an error if a fresh Members snapshot now
+contains it.** CPS rebuilds both ListViews independently after Channel import: a real run's
+first Members snapshot omitted `DBA0U-70BRANDMEI`, then Available also omitted it because CPS
+had already moved it into Members, visibly confirmed in the open form. Zone reconciliation
+now uses the same second Members check already established for Roam Lists; absence from both
+fresh views remains a hard, roster-reporting error.

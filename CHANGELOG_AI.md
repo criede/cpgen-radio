@@ -21,7 +21,8 @@ member removal; Add/Remove actions now also surface any CPS dialog text directly
 
 **Zone membership now tolerates CPS's asynchronous ListView row publication.** Available and
 Members reads retry when CPS reports a new row count before the corresponding row is readable,
-matching the protection already used by Roam Lists.
+matching the protection already used by Roam Lists. A channel missing from Available is also
+accepted after a fresh Members read confirms CPS has already moved it there.
 
 ## v0.0.15 (2026-08-31)
 
