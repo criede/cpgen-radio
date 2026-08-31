@@ -3240,3 +3240,10 @@ import. `read_digital_channel_fields()` now consistently uses `_get_combo_text()
 fields plus Slot Operation and Pseudo Trunk Designated TX. If Alias/frequency/XLS-owned combo
 state still genuinely differs, progress output includes `Ist`/`Soll` per field rather than the
 old four-field umbrella message.
+
+148. **A matching Digital Channel Alias permits click-repair of Color Code, both frequencies,
+and Power Level instead of another full XLS import.** Those controls can be safely updated
+without touching Alias; the existing navigate-away/read-back retry verifies the commit and
+only writes fields that differ. Alias itself remains a hard positional guard because live
+renaming can collide with another record and deadlock CPS (#132). `Rx Only` also remains
+exclusively XLS-owned per #145.

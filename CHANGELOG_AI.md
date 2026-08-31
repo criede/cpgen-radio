@@ -44,6 +44,9 @@ verification uses that category-specific match, so a stale visible sibling bar c
 Digital Channel verification now reads Color Code, Power Level, Slot Operation, and Pseudo
 Trunk Designated TX from each ComboBox's selected item instead of unreliable `WM_GETTEXT`.
 Any remaining positional XLS safety failure reports exact current and target values per field.
+When the Digital Channel Alias at a position matches, UI correction now repairs Color Code,
+receive/transmit frequencies, and Power Level individually alongside service fields. Only an
+Alias mismatch still requires a full XLS re-import; Rx Only remains exclusively XLS-owned.
 
 **Hytera CPS automation now programs Zones after its channel import.** It fully replaces the
 existing Zone roster from `ZoneList.csv`, resolves CPSProgrammer's digital-channel display

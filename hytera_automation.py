@@ -3674,9 +3674,10 @@ def correct_digital_channel_service_fields(
     values: list[HyteraChannelValues],
     progress: Callable[[str], None] | None = None,
 ) -> tuple[int, list[str]]:
-    """Sets the 7 Digital Channel fields the XLS format doesn't cover - rx_group_list,
-    tx_contact_name, roam_list, auto_start_roam, slot_operation,
-    pseudo_trunk_designated_tx, ip_multi_site_connect - assuming that call already ran first and
+    """Sets four safely repairable XLS fields (Color Code, frequencies, Power) plus the 7
+    Digital Channel fields the XLS format doesn't cover - rx_group_list, tx_contact_name,
+    roam_list, auto_start_roam, slot_operation, pseudo_trunk_designated_tx,
+    ip_multi_site_connect - assuming that call already ran first and
     rebuilt every position in `values`' own order with a matching Channel Alias (see its own
     docstring). `values` and the
     live tree MUST already be the same length/order for this to make sense - this never adds,
@@ -3685,8 +3686,8 @@ def correct_digital_channel_service_fields(
 
     Deliberately does NOT call set_digital_channel_fields() (which also rewrites Channel Alias
     every time, wrapped in the _watch_for_alias_error() machinery this whole two-phase approach
-    exists to avoid needing at all) - writes only these 7 fields directly, so Channel Alias is
-    never touched again after the XLS import and the "The alias exist!" SendMessage deadlock
+    exists to avoid needing at all) - never writes Channel Alias, so it is never touched again
+    after the XLS import and the "The alias exist!" SendMessage deadlock
     this module fought all session literally cannot happen here.
 
     Same skip-if-already-correct and verify-after-navigate-away/retry-up-to-_MAX_COMMIT_ATTEMPTS
@@ -3700,17 +3701,11 @@ def correct_digital_channel_service_fields(
     SPECIFIC fields still wrong against the latest known state (starting from the initial read,
     then each attempt's own post-navigate recheck) - "Beim manuellen durchklicken nur das
     klicken, was falsch ist" - rather than reissuing all 7 combo/checkbox writes whenever even
-    one of them differs; (2) _xls_channel_fields_match() additionally verifies Channel Alias,
-    Color Code, frequencies, and Power against `target` for every channel. Those fields remain
-    read-only safety checks. Rx Only deliberately remains entirely owned by the XLS path and is
-    neither read nor clicked during this UI pass. Writing the other XLS fields
-    here would reintroduce exactly the
-    collision-deadlock risk the whole two-phase XLS-then-click design exists to avoid - see the
-    module's own "Single-Contact grid automation" section header comment for the analogous
-    Contact-side reasoning); a mismatch there instead fails the channel immediately, without
-    attempting any writes, since a stale XLS-covered field means
-    sync_channels_via_import() itself didn't actually run/succeed for this position and needs
-    to be re-run rather than papered over here.
+    one of them differs; (2) Channel Alias remains the positional safety check and a mismatch
+    still requires the XLS import, because renaming live can collide with another Alias and
+    deadlock CPS. With the Alias confirmed, Color Code, both frequencies, and Power are safe to
+    repair individually through their controls, avoiding a full re-import. Rx Only remains
+    entirely XLS-owned and is neither read nor clicked during this UI pass.
 
     Returns (corrected_count, failed_names)."""
     if not values:
@@ -3725,20 +3720,20 @@ def correct_digital_channel_service_fields(
     for index, target in enumerate(values):
         next_index = index + 1 if index + 1 < len(values) else 0
         current = read_digital_channel_fields(main_hwnd)
-        if not _xls_channel_fields_match(current, target):
+        if current.name != target.name:
             failed.append(target.name)
             if progress:
-                detail = "; ".join(_xls_channel_field_differences(current, target))
                 progress(
                     f"Digital Channel {index + 1}/{len(values)} Services: FEHLGESCHLAGEN - "
-                    f"XLS-Felder stimmen nicht überein ({detail}; Channel-Import erneut ausführen): "
-                    f"{target.name}"
+                    f"Channel Alias: Ist={current.name!r}, Soll={target.name!r}; "
+                    f"Channel-Import erneut ausführen: {target.name}"
                 )
             _navigate_to_channel_resilient(main_hwnd, model_line, "Digital Channel", next_index)
             time.sleep(0.2)
             continue
         already_ok = (
-            current.rx_group_list == target.rx_group_list
+            _xls_channel_fields_match(current, target)
+            and current.rx_group_list == target.rx_group_list
             and current.tx_contact_name == target.tx_contact_name
             and current.roam_list == target.roam_list
             and current.auto_start_roam == target.auto_start_roam
@@ -3761,6 +3756,22 @@ def correct_digital_channel_service_fields(
             write_error = None
             try:
                 content_hwnd = _find_content_dialog(main_hwnd, "Digital Channel")
+                if known.color_code != target.color_code:
+                    _set_combo_by_text(
+                        content_hwnd, _find_value_control(content_hwnd, labels["color_code"]), target.color_code
+                    )
+                if not _floats_close(known.rx_frequency_mhz, target.rx_frequency_mhz, tol=1e-5):
+                    _set_edit_text(
+                        content_hwnd, _find_value_control(content_hwnd, labels["rx_frequency"]), target.rx_frequency_mhz
+                    )
+                if not _floats_close(known.tx_frequency_mhz, target.tx_frequency_mhz, tol=1e-5):
+                    _set_edit_text(
+                        content_hwnd, _find_value_control(content_hwnd, labels["tx_frequency"]), target.tx_frequency_mhz
+                    )
+                if known.power_level != target.power_level:
+                    _set_combo_by_text(
+                        content_hwnd, _find_value_control(content_hwnd, labels["power_level"]), target.power_level
+                    )
                 if target.rx_group_list is not None and known.rx_group_list != target.rx_group_list:
                     _set_combo_by_text(
                         content_hwnd, _find_value_control(content_hwnd, labels["rx_group_list"]), target.rx_group_list
@@ -3823,7 +3834,8 @@ def correct_digital_channel_service_fields(
             recheck = read_digital_channel_fields(main_hwnd)
             known = recheck
             committed_ok = write_error is None and (
-                recheck.rx_group_list == target.rx_group_list
+                _xls_channel_fields_match(recheck, target)
+                and recheck.rx_group_list == target.rx_group_list
                 and recheck.tx_contact_name == target.tx_contact_name
                 and recheck.roam_list == target.roam_list
                 and recheck.auto_start_roam == target.auto_start_roam
@@ -3843,7 +3855,10 @@ def correct_digital_channel_service_fields(
             elif write_error is not None:
                 status = f" - FEHLGESCHLAGEN: {write_error}"
             else:
-                differences = _digital_service_field_differences(known, target)
+                differences = (
+                    _xls_channel_field_differences(known, target)
+                    + _digital_service_field_differences(known, target)
+                )
                 detail = "; ".join(differences) if differences else "erneutes Lesen ergab keine Feldabweichung"
                 status = f" - FEHLGESCHLAGEN nach mehreren Versuchen ({detail})"
             progress(f"Digital Channel {index + 1}/{len(values)} Services gesetzt: {target.name}{status}")
