@@ -15,6 +15,9 @@ filling Roam List membership.** This ensures Roam List, Auto Start Roam, and IP 
 Connect are committed first. Analog/FM channels are excluded from roaming, and the CPS-owned
 `Selected` sentinel is preserved instead of being removed or treated as a verification error.
 Contact reconciliation now logs each differing row and field that causes an XLS re-import.
+Digital-channel retry failures likewise report the exact mismatching service fields with
+current and target values. Roam List verification recognizes CPS's `Selected` sentinel after
+trimming/case normalization and includes actual/target rosters in genuine mismatch errors.
 
 **Hytera CPS automation now programs Zones after its channel import.** It fully replaces the
 existing Zone roster from `ZoneList.csv`, resolves CPSProgrammer's digital-channel display

@@ -2200,6 +2200,10 @@ def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
         rect = wrapper.get_item_rect(index)
         wrapper.click_input(coords=(rect.left + 10, rect.top + 9))
 
+    def is_cps_sentinel(name: str) -> bool:
+        # ListView text can carry padding even though CPS renders only "Selected" visibly.
+        return name.strip().casefold() == "selected"
+
     # CPS refuses to remove the last member of a Roam List. Add missing targets first, then
     # remove stale ones; a fresh/default Roam List therefore always keeps at least one member
     # throughout - same reasoning as set_zone_fields()'s own identical comment.
@@ -2219,12 +2223,11 @@ def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
     # "Selected" is a CPS-owned sentinel row, not a real channel. The form refuses to remove
     # it, so preserve it wherever CPS placed it and compare only actual channel rows.
     target_names = set(values.members)
-    preserved_names = {"Selected"}
-    while any(member not in target_names and member not in preserved_names for member in names(members)):
+    while any(member not in target_names and not is_cps_sentinel(member) for member in names(members)):
         current = names(members)
         stale_index = next(
             index for index, member in enumerate(current)
-            if member not in target_names and member not in preserved_names
+            if member not in target_names and not is_cps_sentinel(member)
         )
         select(members, stale_index)
         app.window(handle=buttons["<< &Remove"]).click_input()
@@ -2242,8 +2245,13 @@ def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
             app.window(handle=buttons["&Up"]).click_input()
             time.sleep(0.03)
             current_index -= 1
-    if [member for member in names(members) if member not in preserved_names] != values.members:
-        raise HyteraAutomationError(f"Roam-Liste {values.name!r} hat nach dem Schreiben nicht die erwarteten Mitglieder.")
+    actual_members = names(members)
+    actual_channels = [member for member in actual_members if not is_cps_sentinel(member)]
+    if actual_channels != values.members:
+        raise HyteraAutomationError(
+            f"Roam-Liste {values.name!r} hat nach dem Schreiben nicht die erwarteten Mitglieder: "
+            f"Ist={actual_members!r}, Soll={values.members!r}; CPS-'Selected' wird ignoriert."
+        )
 
 
 def sync_roam_list_aliases(
@@ -3542,6 +3550,27 @@ def _xls_channel_fields_match(current: HyteraChannelValues, target: HyteraChanne
     )
 
 
+def _digital_service_field_differences(
+    current: HyteraChannelValues, target: HyteraChannelValues
+) -> list[str]:
+    """Keeps retry failures diagnosable instead of collapsing seven comparisons into one."""
+    differences: list[str] = []
+    for field in (
+        "rx_group_list",
+        "tx_contact_name",
+        "roam_list",
+        "auto_start_roam",
+        "slot_operation",
+        "pseudo_trunk_designated_tx",
+        "ip_multi_site_connect",
+    ):
+        current_value = getattr(current, field)
+        target_value = getattr(target, field)
+        if current_value != target_value:
+            differences.append(f"{DIGITAL_CHANNEL_LABELS[field]}: Ist={current_value!r}, Soll={target_value!r}")
+    return differences
+
+
 def correct_digital_channel_service_fields(
     main_hwnd: int,
     model_line: str,
@@ -3706,7 +3735,9 @@ def correct_digital_channel_service_fields(
             elif write_error is not None:
                 status = f" - FEHLGESCHLAGEN: {write_error}"
             else:
-                status = " - FEHLGESCHLAGEN nach mehreren Versuchen"
+                differences = _digital_service_field_differences(known, target)
+                detail = "; ".join(differences) if differences else "erneutes Lesen ergab keine Feldabweichung"
+                status = f" - FEHLGESCHLAGEN nach mehreren Versuchen ({detail})"
             progress(f"Digital Channel {index + 1}/{len(values)} Services gesetzt: {target.name}{status}")
         _navigate_to_channel_resilient(main_hwnd, model_line, "Digital Channel", next_index)
         time.sleep(0.2)
