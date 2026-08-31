@@ -657,8 +657,8 @@ def _navigate_to_channel_resilient(
     for _attempt in range(1, attempts + 1):
         try:
             name = navigate_to_channel(main_hwnd, model_name, category, index, parent)
-            _find_content_dialog(main_hwnd, category, timeout=0.2)
-            _find_nav_bar(main_hwnd)
+            content_hwnd = _find_content_dialog(main_hwnd, category, timeout=0.2)
+            _find_nav_bar(main_hwnd, content_hwnd)
             return name
         except HyteraAutomationError as exc:
             last_error = exc
@@ -683,12 +683,10 @@ def _find_nav_bar(main_hwnd: int, content_hwnd: int | None = None) -> int:
     own Delete button instead, several categories away.
 
     `content_hwnd` (the caller's own just-found content dialog for the category actually being
-    worked on) disambiguates via GetParent(): confirmed live that a genuine content-dialog/
-    nav-bar pair always share the exact same real parent hwnd, while an unrelated stale pair
-    from a different category does not. Falls back to the old "first visible, empty-titled
-    dialog" behavior when `content_hwnd` isn't given (callers that only need to confirm SOME
-    nav bar exists at all, not click/read anything specific on it - e.g.
-    _navigate_to_channel_resilient()'s own post-navigation check)."""
+    worked on) first disambiguates via exact GetParent(), then by the nearest non-main common
+    ancestor for Zone's deeper sibling-container layout. An unrelated stale pair from another
+    category is more distant or meets only at the main window. Falls back to the old "first
+    visible, empty-titled dialog" behavior only when `content_hwnd` isn't given."""
     candidates = [
         hwnd
         for hwnd in _find_descendants_by_class(main_hwnd, "#32770")
@@ -700,13 +698,44 @@ def _find_nav_bar(main_hwnd: int, content_hwnd: int | None = None) -> int:
         return candidates[0]
     parent = win32gui.GetParent(content_hwnd)
     matching = [hwnd for hwnd in candidates if win32gui.GetParent(hwnd) == parent]
-    if not matching:
+    if matching:
+        return matching[0]
+
+    # Zone can nest its content and nav dialogs below separate sibling containers of the same
+    # active page. Pick the candidate with the nearest non-main common ancestor; stale category
+    # pages meet only at the main window (or at a more distant container).
+    def ancestor_distances(hwnd: int) -> dict[int, int]:
+        result: dict[int, int] = {}
+        distance = 0
+        current = hwnd
+        while current and current != main_hwnd:
+            current = win32gui.GetParent(current)
+            distance += 1
+            if current and current != main_hwnd:
+                result[current] = distance
+        return result
+
+    content_ancestors = ancestor_distances(content_hwnd)
+    scored: list[tuple[int, int]] = []
+    for candidate in candidates:
+        candidate_ancestors = ancestor_distances(candidate)
+        common = set(content_ancestors) & set(candidate_ancestors)
+        if common:
+            score = min(content_ancestors[ancestor] + candidate_ancestors[ancestor] for ancestor in common)
+            scored.append((score, candidate))
+    if not scored:
         raise HyteraAutomationError(
             "Record navigation bar not found for the currently open record editor (only "
             "stale sibling nav bars from other categories are visible) - is a channel editor "
             "open?"
         )
-    return matching[0]
+    scored.sort()
+    if len(scored) > 1 and scored[0][0] == scored[1][0]:
+        raise HyteraAutomationError(
+            "Record navigation bar is ambiguous for the currently open record editor "
+            "(multiple equally close visible bars)."
+        )
+    return scored[0][1]
 
 
 def _rect(hwnd: int) -> tuple[int, int, int, int]:
@@ -1909,8 +1938,8 @@ def navigate_to_zone(main_hwnd: int, model_name: str, index: int, attempts: int 
                 )
             name = children[index].text()
             children[index].click_input(double=True)
-            _find_content_dialog(main_hwnd, "Zone", timeout=0.2)
-            _find_nav_bar(main_hwnd)
+            content_hwnd = _find_content_dialog(main_hwnd, "Zone", timeout=0.2)
+            _find_nav_bar(main_hwnd, content_hwnd)
             return name
         except HyteraAutomationError as exc:
             last_error = exc
@@ -2108,8 +2137,8 @@ def navigate_to_roam_list(main_hwnd: int, model_name: str, index: int, attempts:
                 )
             name = children[index].text()
             children[index].click_input(double=True)
-            _find_content_dialog(main_hwnd, "Roam List", timeout=0.2)
-            _find_nav_bar(main_hwnd)
+            content_hwnd = _find_content_dialog(main_hwnd, "Roam List", timeout=0.2)
+            _find_nav_bar(main_hwnd, content_hwnd)
             return name
         except HyteraAutomationError as exc:
             last_error = exc

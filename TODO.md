@@ -39,6 +39,8 @@ new ones under the appropriate category, or create a new category when necessary
 - [x] Rx Group List sync (rebuild Members from the Available/Members ListBoxes).
 - [x] Zone sync (full replacement from `ZoneList.csv`, including ordered mixed
   Digital/Analog channel membership; confirmed live against PD755 CPS).
+- [x] Resolve a Zone editor's navigation bar through its nearest shared page ancestor when
+  CPS nests content and navigation under different sibling containers; reject stale/tied bars.
 - [ ] Scan List sync - channels must exist before their Scan List references; place this
   after the combined Digital/Analog native import and before Zone sync. Exact mechanism and
   mapping still need to be discussed before implementing.

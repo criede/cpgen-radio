@@ -3224,3 +3224,11 @@ work without correcting a real failure. Digital records are still visited for fi
 from XLS, but `Rx Only` is neither compared nor clicked there. The pre-import exported-workbook
 comparison continues to include the `Rx Only` column, ensuring a no-op import is skipped only
 when the workbook-owned state already matches.
+
+146. **Navigation-bar ownership uses the nearest non-main common ancestor, with exact-parent
+matching still preferred.** #140's immediate-parent rule correctly rejected stale category
+bars but proved too strict for the Zone editor, where CPS can nest the visible content and its
+visible navigation bar beneath separate sibling containers of the same active page. The new
+fallback scores candidates by combined ancestor distance, refuses ties, and never accepts a
+candidate sharing only the main window. Channel, Zone, and Roam navigation now verify against
+their just-found content dialog rather than accepting any visible nav bar.

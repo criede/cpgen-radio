@@ -38,6 +38,9 @@ order, `Selected` sentinel, and display-only `+` markers alone.
 Non-BrandMeister channels now have stale Roam List assignments and Auto Start Roam explicitly
 cleared instead of merely failing verification. Roam membership editing also retries transient
 ListView reads when CPS reports a new row count before that row can actually be retrieved.
+Zone navigation now associates a record editor with the nearest navigation bar under their
+shared active-page ancestor when CPS places them in separate immediate containers. Navigation
+verification uses that category-specific match, so a stale visible sibling bar cannot count.
 
 **Hytera CPS automation now programs Zones after its channel import.** It fully replaces the
 existing Zone roster from `ZoneList.csv`, resolves CPSProgrammer's digital-channel display
