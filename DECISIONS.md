@@ -3305,3 +3305,10 @@ reconciliation.** The name-based preservation path deliberately opens an existin
 that exact Alias; assigning the same string again makes CPS raise `The alias exist!`, just as
 with Roam Lists in #153. New or genuinely renamed records retain the normal write-and-dialog-
 check path.
+
+157. **A retained Zone/Roam Alias clears its Edit modified flag with Win32 message `0xB9`
+before membership actions.** Avoiding a fresh Alias write (#153/#156) is insufficient after a
+previous failed run already left the Edit dirty: the next Add triggers delayed duplicate
+validation anyway. The prior constant incorrectly assigned both `EM_GETMODIFY` and
+`EM_SETMODIFY` to `0xB8`; Win32 defines SET as `0xB9`. Correcting it makes both existing
+write-intent signaling and the new `SETMODIFY(FALSE)` recovery perform their documented jobs.

@@ -859,8 +859,8 @@ def set_radio_identity(main_hwnd: int, model_name: str, radio_id: str, radio_ali
         )
 
 
-EM_SETMODIFY = 0x00B8
-EM_GETMODIFY = 0x00B8  # same value as EM_SETMODIFY - direction is which param is read
+EM_GETMODIFY = 0x00B8
+EM_SETMODIFY = 0x00B9
 CBN_SELCHANGE = 1
 
 
@@ -2056,10 +2056,16 @@ def set_zone_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
     # CPS reject the record with "The alias exist!". Only newly-created/renamed records need
     # an Alias write; existing matching records proceed directly to membership reconciliation.
     if _get_control_text(alias_ctrl) != values.name:
-        _set_edit_text(content, alias_ctrl, values.name)
-        alias_error = _dismiss_error_dialog_if_any(main_hwnd)
+        with _watch_for_alias_error(main_hwnd) as alias_errors:
+            _set_edit_text(content, alias_ctrl, values.name)
+        alias_error = alias_errors[0] if alias_errors else _dismiss_error_dialog_if_any(main_hwnd)
         if alias_error is not None:
             raise HyteraAutomationError(f"Hytera CPS hat den Zone Alias {values.name!r} abgelehnt: {alias_error}")
+    else:
+        # A previous failed run can leave this Edit dirty even though its text already equals
+        # the saved Alias. Clear only that flag; otherwise the next Add click revalidates the
+        # unchanged text and raises "The alias exist!".
+        win32gui.SendMessage(alias_ctrl, EM_SETMODIFY, 0, 0)
     available, members = _zone_listviews(content)
     buttons = {
         text: _find_button_by_text(content, text)
@@ -2298,9 +2304,11 @@ def _set_roam_list_alias(main_hwnd: int, name: str) -> None:
     # while the following Members action is already running. Never generate that duplicate
     # validation event when Phase 2 has opened the already-correct record by name.
     if _get_control_text(alias_ctrl) == name:
+        win32gui.SendMessage(alias_ctrl, EM_SETMODIFY, 0, 0)
         return
-    _set_edit_text(content, alias_ctrl, name)
-    alias_error = _dismiss_error_dialog_if_any(main_hwnd)
+    with _watch_for_alias_error(main_hwnd) as alias_errors:
+        _set_edit_text(content, alias_ctrl, name)
+    alias_error = alias_errors[0] if alias_errors else _dismiss_error_dialog_if_any(main_hwnd)
     if alias_error is not None:
         raise HyteraAutomationError(f"Hytera CPS hat den Roam List Alias {name!r} abgelehnt: {alias_error}")
 
