@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+## v0.0.16 (2026-08-31)
+
 **Opening and immediately closing the configuration editor stays clean after DMR-ID
 lookups finish.** A radioid.net result may still select the smallest registered ID for the
 display and generation default, but it is serialized only when the config already contained
