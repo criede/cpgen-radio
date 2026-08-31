@@ -15,6 +15,10 @@ entered under `Conventional > Digital Common > Basic > Radio ID [Digital]`, and 
 `<callsign>-<device_id>` codeplug name becomes `Common > Setting > Radio Alias`; both values
 are committed through page navigation and verified by reading them back.
 
+**Roam List membership reconciliation no longer rewrites an already-correct Alias.** This
+avoids CPS raising its delayed `The alias exist!` validation dialog during a subsequent
+member removal; Add/Remove actions now also surface any CPS dialog text directly.
+
 ## v0.0.15 (2026-08-31)
 
 **BrandMeister cluster zones and Roam Lists now use `~BMCL <name>` aliases, with the catalog

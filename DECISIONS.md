@@ -3277,3 +3277,10 @@ rather than attempting to infer identity from channel/contact CSV content. Stati
 pages use the same label-to-control lookup as record forms, but commit by navigating between
 `Conventional > Digital Common > Basic` and `Common > Setting`; both values are then reopened
 and verified before destructive list synchronization begins.
+
+153. **An unchanged Hytera Roam List Alias must not be written again during Phase 2.** CPS
+can defer duplicate-Alias validation until the next Members action, where `The alias exist!`
+blocks Add/Remove and misleadingly looks like a member-selection failure. Phase 1 already
+guarantees the target Alias roster; Phase 2 now compares the visible Alias first and writes
+only a genuine difference. Add and Remove additionally inspect and report any CPS dialog
+immediately instead of reducing it to a generic unchanged-row-count error.

@@ -2278,7 +2278,13 @@ def _set_roam_list_alias(main_hwnd: int, name: str) -> None:
     _find_value_control()'s own label-to-the-right proximity search, which only cares about the
     label's immediate Y band, not its position relative to the tables."""
     content = _find_content_dialog(main_hwnd, "Roam List")
-    _set_edit_text(content, _find_value_control(content, "Roam List Alias"), name)
+    alias_ctrl = _find_value_control(content, "Roam List Alias")
+    # CPS can validate an unchanged Alias asynchronously and later raise "The alias exist!"
+    # while the following Members action is already running. Never generate that duplicate
+    # validation event when Phase 2 has opened the already-correct record by name.
+    if _get_control_text(alias_ctrl) == name:
+        return
+    _set_edit_text(content, alias_ctrl, name)
     alias_error = _dismiss_error_dialog_if_any(main_hwnd)
     if alias_error is not None:
         raise HyteraAutomationError(f"Hytera CPS hat den Roam List Alias {name!r} abgelehnt: {alias_error}")
@@ -2364,6 +2370,11 @@ def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
         select(available, available_aliases.index(member_key))
         app.window(handle=buttons["&Add >>"]).click_input()
         time.sleep(0.05)
+        action_error = _dismiss_error_dialog_if_any(main_hwnd)
+        if action_error is not None:
+            raise HyteraAutomationError(
+                f"Kanal {member!r} konnte der Roam-Liste {values.name!r} nicht hinzugefügt werden: {action_error}"
+            )
         if len(names(members)) != before + 1:
             raise HyteraAutomationError(f"Kanal {member!r} konnte der Roam-Liste {values.name!r} nicht hinzugefügt werden.")
 
@@ -2385,6 +2396,11 @@ def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
         select(members, stale_index)
         app.window(handle=buttons["<< &Remove"]).click_input()
         time.sleep(0.05)
+        action_error = _dismiss_error_dialog_if_any(main_hwnd)
+        if action_error is not None:
+            raise HyteraAutomationError(
+                f"Altes Roam-Listenmitglied {current[stale_index]!r} konnte nicht entfernt werden: {action_error}"
+            )
         if len(names(members)) != len(current) - 1:
             raise HyteraAutomationError(f"Altes Roam-Listenmitglied {current[stale_index]!r} konnte nicht entfernt werden.")
 

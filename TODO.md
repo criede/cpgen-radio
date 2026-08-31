@@ -28,6 +28,8 @@ new ones under the appropriate category, or create a new category when necessary
   transient Roam ListView reads while CPS is still publishing newly-added member rows.
 - [x] Keep existing Roam List records when their Alias roster already matches; update only
   membership instead of deleting and recreating every list.
+- [x] Do not rewrite an unchanged Roam List Alias during membership reconciliation; avoid
+  CPS's delayed `The alias exist!` dialog blocking a later Add/Remove action.
 - [x] Name BrandMeister cluster zones and Roam Lists `~BMCL <name>` without the catalog word
   `Region`, and retain an existing complete CPS zone roster by Alias while reconciling members.
 - [x] Report every differing Contact row and field that triggers a Contact XLS re-import.
