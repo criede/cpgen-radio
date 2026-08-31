@@ -2289,11 +2289,18 @@ def sync_roam_list_aliases(
     (Phase 2, called again after Channel import) rebuilds real membership once channels
     actually exist.
 
-    Same add/delete-down-to-target-count mechanics as sync_roam_lists() (see its own
-    docstring), just calling _set_roam_list_alias() instead of the full set_roam_list_fields()
-    per position."""
+    If the existing Alias roster already exactly matches the target, it is left untouched;
+    deleting and recreating identical records would only invalidate references and waste time.
+    Otherwise this uses the same add/delete-down-to-target-count mechanics as
+    sync_roam_lists(), just calling _set_roam_list_alias() instead of the full
+    set_roam_list_fields() per position."""
     names = roam_list_names(main_hwnd, model_name)
     original_count = len(names)
+    target_names = [value.name for value in values]
+    if names == target_names:
+        if progress:
+            progress(f"Roam List Phase 1: {len(names)} Aliase bereits korrekt - Listen bleiben erhalten.")
+        return len(values), 0
     if not names:
         _add_roam_list(main_hwnd, model_name)
         names = roam_list_names(main_hwnd, model_name)
@@ -2324,10 +2331,11 @@ def sync_roam_list_aliases(
 def sync_roam_lists(
     main_hwnd: int, model_name: str, values: list[HyteraZoneValues], progress: Callable[[str], None] | None = None
 ) -> tuple[int, int]:
-    """Phase 2 of Roam List programming: fully replaces the CPS Roam List roster, including
-    real membership - mirrors sync_zones() exactly (same add/delete-down-to-one/rebuild
-    mechanism, including CPS's own refusal to delete its last remaining record), just against
-    the "Roam" tree category instead of "Zone". Called AFTER the Channel XLS import (a Roam
+    """Phase 2 of Roam List programming: updates membership in place when the Alias roster
+    already matches, otherwise fully replaces the CPS Roam List roster. The fallback mirrors
+    sync_zones() exactly (same add/delete-down-to-one/rebuild mechanism, including CPS's own
+    refusal to delete its last remaining record), just against the "Roam" tree category
+    instead of "Zone". Called AFTER the Channel XLS import (a Roam
     List's own members are references to already-existing Channel Aliases, exactly like a
     Zone's) and AFTER correct_digital_channel_service_fields() in clear_and_fill_from_csv() -
     see sync_roam_list_aliases()'s own docstring (Phase 1, run before Channel import) for the
@@ -2340,6 +2348,18 @@ def sync_roam_lists(
     an empty Zone list, rather than leaving stale roaming zones behind from a previous run."""
     names = roam_list_names(main_hwnd, model_name)
     original_count = len(names)
+    target_names = [value.name for value in values]
+    if names == target_names:
+        for index, value in enumerate(values):
+            navigate_to_roam_list(main_hwnd, model_name, index)
+            set_roam_list_fields(main_hwnd, value)
+            if progress:
+                progress(
+                    f"Roam-Liste {index + 1}/{len(values)} beibehalten, Mitglieder abgeglichen: {value.name}"
+                )
+        if values:
+            navigate_to_roam_list(main_hwnd, model_name, 0)
+        return len(values), 0
     if not names:
         _add_roam_list(main_hwnd, model_name)
         names = roam_list_names(main_hwnd, model_name)

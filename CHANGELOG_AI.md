@@ -23,6 +23,9 @@ result, and CPS's display-only trailing `+` member marker is ignored. Contact re
 compares Alias/Call Type/Call ID independently of the device's own display sorting and `No.`
 renumbering—the alias prefixes determine that display order—while still counting duplicates,
 so unchanged contacts no longer re-import.
+Existing Roam List records are now retained when their ordered Alias roster already matches
+the generated target; only membership is reconciled in place. A full delete/rebuild occurs
+only when the list names or their order actually differ.
 
 **Hytera CPS automation now programs Zones after its channel import.** It fully replaces the
 existing Zone roster from `ZoneList.csv`, resolves CPSProgrammer's digital-channel display

@@ -18,6 +18,8 @@ new ones under the appropriate category, or create a new category when necessary
   Roam List members only after Roam List/Auto Start Roam/IP Multi-site Connect are committed.
 - [x] Preserve the CPS-owned `Selected` row when rebuilding Roam List membership.
 - [x] Exclude analog/FM channels from Roam List membership.
+- [x] Keep existing Roam List records when their Alias roster already matches; update only
+  membership instead of deleting and recreating every list.
 - [x] Report every differing Contact row and field that triggers a Contact XLS re-import.
 - [x] Digital Channel sync (overwrite-existing/add-extra/delete-extra, skip-if-already-correct),
   including Slot Operation/Pseudo Trunk Designated TX/IP Multi-site Connect.
