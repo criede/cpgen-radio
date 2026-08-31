@@ -822,12 +822,17 @@ def _navigate_to_settings_page(
 
 
 def set_radio_identity(main_hwnd: int, model_name: str, radio_id: str, radio_alias: str) -> None:
-    """Set both identity pages and force each edit to commit by navigating to the other page."""
+    """Set both identity pages and force each edit to commit by navigating to the other page.
+
+    Both tree paths and field labels are confirmed from real PD755 CPS screenshots; notably,
+    the ID label includes the otherwise easy-to-miss literal ``[Digital]`` suffix.
+    """
     basic_path = ["Conventional", "Digital Common", "Basic"]
     setting_path = ["Common", "Setting"]
+    radio_id_label = "Radio ID [Digital]"
 
     basic = _navigate_to_settings_page(main_hwnd, model_name, basic_path, "Basic")
-    radio_id_ctrl = _find_value_control(basic, "Radio ID")
+    radio_id_ctrl = _find_value_control(basic, radio_id_label)
     if _get_control_text(radio_id_ctrl).strip() != str(radio_id):
         _set_edit_text(basic, radio_id_ctrl, str(radio_id))
         error = _dismiss_error_dialog_if_any(main_hwnd)
@@ -843,7 +848,7 @@ def set_radio_identity(main_hwnd: int, model_name: str, radio_id: str, radio_ali
             raise HyteraAutomationError(f"Hytera CPS hat Radio Alias {radio_alias!r} abgelehnt: {error}")
 
     basic = _navigate_to_settings_page(main_hwnd, model_name, basic_path, "Basic")
-    actual_id = _get_control_text(_find_value_control(basic, "Radio ID")).strip()
+    actual_id = _get_control_text(_find_value_control(basic, radio_id_label)).strip()
     setting = _navigate_to_settings_page(main_hwnd, model_name, setting_path, "Setting")
     actual_alias = _get_control_text(_find_value_control(setting, "Radio Alias"))
     if actual_id != str(radio_id) or actual_alias != radio_alias:

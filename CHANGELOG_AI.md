@@ -11,7 +11,7 @@ before the tag is pushed, not after.
 ## Unreleased
 
 **Hytera CPS automation now writes the codeplug identity settings.** The selected DMR ID is
-entered under `Conventional > Digital Common > Basic > Radio ID`, and the generated
+entered under `Conventional > Digital Common > Basic > Radio ID [Digital]`, and the generated
 `<callsign>-<device_id>` codeplug name becomes `Common > Setting > Radio Alias`; both values
 are committed through page navigation and verified by reading them back.
 

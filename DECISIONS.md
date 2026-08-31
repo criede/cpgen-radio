@@ -3270,7 +3270,7 @@ model. For CPS automation, Alias identity rather than tree position determines w
 roster is complete; when every target name exists exactly once, membership is reconciled in
 place. Full replacement remains necessary when names are missing, stale, or duplicated.
 
-152. **Hytera Radio ID and Radio Alias are written directly from the resolved Codeplug at
+152. **Hytera Radio ID [Digital] and Radio Alias are written directly from the resolved Codeplug at
 the start of CPS synchronization.** The Actions widget already owns that exact generated
 Codeplug, so it passes `dmr_id` and the canonical `<callsign>-<device_id>` name explicitly
 rather than attempting to infer identity from channel/contact CSV content. Static settings
