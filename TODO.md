@@ -40,6 +40,10 @@ new ones under the appropriate category, or create a new category when necessary
   mapping still need to be discussed before implementing.
 - [x] Re-enable receive-only channels for Hytera through the XLS `Rx Only` column, then verify
   and correct the checkbox while clicking through both Digital and Analog Channels.
+- [x] Audit click-managed Digital Channel fields against the native Hytera XLS export. `Rx Only`
+  is imported by XLS and retained as a click/read-back safety check; Rx Group List, Tx Contact
+  Name, Scan List/Roam List, Auto Start Roam, Slot Operation, Pseudo Trunk Designated TX, and
+  IP Multi-site Connect have no columns in the verified PD755 export and remain click-only.
 
 ## Geo-Zones
 
