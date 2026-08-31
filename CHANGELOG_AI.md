@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+## v0.0.15 (2026-08-31)
+
 **BrandMeister cluster zones and Roam Lists now use `~BMCL <name>` aliases, with the catalog
 word `Region` removed.** Hytera zone synchronization retains all existing zone records when
 the complete target Alias set is already present, even if CPS orders it differently, and only
