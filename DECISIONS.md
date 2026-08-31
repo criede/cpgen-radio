@@ -3216,3 +3216,11 @@ on non-BrandMeister channels. Clearing must uncheck Auto Start Roam before selec
 combo's `None` item because that selection disables the checkbox. Separately, CPS can report
 an incremented ListView item count immediately after Add while `get_item(last_index)` still
 fails; bounded 100-ms retries read a coherent snapshot without hiding a persistent failure.
+
+145. **`Rx Only` is exclusively XLS-owned for Hytera; #141's post-import Digital/Analog UI
+repair is removed.** The native Conventional Channel workbook reliably imports the checkbox
+for both channel types, so reading every Analog record solely to verify it adds substantial
+work without correcting a real failure. Digital records are still visited for fields absent
+from XLS, but `Rx Only` is neither compared nor clicked there. The pre-import exported-workbook
+comparison continues to include the `Rx Only` column, ensuring a no-op import is skipped only
+when the workbook-owned state already matches.

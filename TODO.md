@@ -42,10 +42,10 @@ new ones under the appropriate category, or create a new category when necessary
 - [ ] Scan List sync - channels must exist before their Scan List references; place this
   after the combined Digital/Analog native import and before Zone sync. Exact mechanism and
   mapping still need to be discussed before implementing.
-- [x] Re-enable receive-only channels for Hytera through the XLS `Rx Only` column, then verify
-  and correct the checkbox while clicking through both Digital and Analog Channels.
+- [x] Re-enable receive-only channels for Hytera exclusively through the XLS `Rx Only` column;
+  do not read or click that checkbox during Digital or Analog UI correction passes.
 - [x] Audit click-managed Digital Channel fields against the native Hytera XLS export. `Rx Only`
-  is imported by XLS and retained as a click/read-back safety check; Rx Group List, Tx Contact
+  is handled exclusively by XLS; Rx Group List, Tx Contact
   Name, Scan List/Roam List, Auto Start Roam, Slot Operation, Pseudo Trunk Designated TX, and
   IP Multi-site Connect have no columns in the verified PD755 export and remain click-only.
 

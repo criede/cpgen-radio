@@ -3579,11 +3579,8 @@ def sync_channels_via_import(
     return len(digital_values), len(analog_values)
 
 
-def _xls_channel_fields_match(
-    current: HyteraChannelValues, target: HyteraChannelValues, *, include_rx_only: bool = True
-) -> bool:
-    """Whether every field sync_channels_via_import()'s own XLS format is responsible for
-    (Channel Alias, Color Code, both frequencies, Power Level, Rx Only) already matches between
+def _xls_channel_fields_match(current: HyteraChannelValues, target: HyteraChannelValues) -> bool:
+    """Whether the non-Rx-Only fields needed to trust the channel position already match between
     a live-read record and its target - used by correct_digital_channel_service_fields() as a
     safety-net check on fields it never writes itself (see that function's own docstring on why
     Channel Alias/frequency/etc. are deliberately never touched there). Frequencies compare as
@@ -3596,7 +3593,6 @@ def _xls_channel_fields_match(
         and abs(float(current.rx_frequency_mhz) - float(target.rx_frequency_mhz)) < 1e-5
         and abs(float(current.tx_frequency_mhz) - float(target.tx_frequency_mhz)) < 1e-5
         and current.power_level == target.power_level
-        and (not include_rx_only or current.rx_only == target.rx_only)
     )
 
 
@@ -3606,7 +3602,6 @@ def _digital_service_field_differences(
     """Keeps retry failures diagnosable instead of collapsing eight comparisons into one."""
     differences: list[str] = []
     for field in (
-        "rx_only",
         "rx_group_list",
         "tx_contact_name",
         "roam_list",
@@ -3628,8 +3623,8 @@ def correct_digital_channel_service_fields(
     values: list[HyteraChannelValues],
     progress: Callable[[str], None] | None = None,
 ) -> tuple[int, list[str]]:
-    """Sets Rx Only plus the 7 Digital Channel fields the XLS format doesn't cover -
-    rx_group_list, tx_contact_name, roam_list, auto_start_roam, slot_operation,
+    """Sets the 7 Digital Channel fields the XLS format doesn't cover - rx_group_list,
+    tx_contact_name, roam_list, auto_start_roam, slot_operation,
     pseudo_trunk_designated_tx, ip_multi_site_connect - assuming that call already ran first and
     rebuilt every position in `values`' own order with a matching Channel Alias (see its own
     docstring). `values` and the
@@ -3639,7 +3634,7 @@ def correct_digital_channel_service_fields(
 
     Deliberately does NOT call set_digital_channel_fields() (which also rewrites Channel Alias
     every time, wrapped in the _watch_for_alias_error() machinery this whole two-phase approach
-    exists to avoid needing at all) - writes only these 8 fields directly, so Channel Alias is
+    exists to avoid needing at all) - writes only these 7 fields directly, so Channel Alias is
     never touched again after the XLS import and the "The alias exist!" SendMessage deadlock
     this module fought all session literally cannot happen here.
 
@@ -3653,15 +3648,12 @@ def correct_digital_channel_service_fields(
     time a channel isn't already fully correct" pass: (1) each retry attempt only writes the
     SPECIFIC fields still wrong against the latest known state (starting from the initial read,
     then each attempt's own post-navigate recheck) - "Beim manuellen durchklicken nur das
-    klicken, was falsch ist" - rather than reissuing all 8 combo/checkbox writes whenever even
-    one of them differs; (2) _xls_channel_fields_match() additionally verifies the 5 fields
-    sync_channels_via_import()'s own XLS format is responsible for (Channel Alias, Color Code,
-    both frequencies, Power Level, Rx Only) against `target` for every channel - "Dabei auch
-    die Felder prüfen, die vom XLS-Import gefüllt werden." Channel Alias, Color Code,
-    frequencies, and Power remain read-only safety checks. Rx Only
-    is the deliberate exception: unlike those fields it is a checkbox that can be corrected
-    without touching Channel Alias, and is therefore checked, written, and verified here too.
-    Writing the other XLS fields here would reintroduce exactly the
+    klicken, was falsch ist" - rather than reissuing all 7 combo/checkbox writes whenever even
+    one of them differs; (2) _xls_channel_fields_match() additionally verifies Channel Alias,
+    Color Code, frequencies, and Power against `target` for every channel. Those fields remain
+    read-only safety checks. Rx Only deliberately remains entirely owned by the XLS path and is
+    neither read nor clicked during this UI pass. Writing the other XLS fields
+    here would reintroduce exactly the
     collision-deadlock risk the whole two-phase XLS-then-click design exists to avoid - see the
     module's own "Single-Contact grid automation" section header comment for the analogous
     Contact-side reasoning); a mismatch there instead fails the channel immediately, without
@@ -3682,7 +3674,7 @@ def correct_digital_channel_service_fields(
     for index, target in enumerate(values):
         next_index = index + 1 if index + 1 < len(values) else 0
         current = read_digital_channel_fields(main_hwnd)
-        if not _xls_channel_fields_match(current, target, include_rx_only=False):
+        if not _xls_channel_fields_match(current, target):
             failed.append(target.name)
             if progress:
                 progress(
@@ -3694,8 +3686,7 @@ def correct_digital_channel_service_fields(
             time.sleep(0.2)
             continue
         already_ok = (
-            current.rx_only == target.rx_only
-            and current.rx_group_list == target.rx_group_list
+            current.rx_group_list == target.rx_group_list
             and current.tx_contact_name == target.tx_contact_name
             and current.roam_list == target.roam_list
             and current.auto_start_roam == target.auto_start_roam
@@ -3718,10 +3709,6 @@ def correct_digital_channel_service_fields(
             write_error = None
             try:
                 content_hwnd = _find_content_dialog(main_hwnd, "Digital Channel")
-                if known.rx_only != target.rx_only:
-                    _set_checkbox(
-                        content_hwnd, _find_value_control(content_hwnd, labels["rx_only"]), target.rx_only
-                    )
                 if target.rx_group_list is not None and known.rx_group_list != target.rx_group_list:
                     _set_combo_by_text(
                         content_hwnd, _find_value_control(content_hwnd, labels["rx_group_list"]), target.rx_group_list
@@ -3784,8 +3771,7 @@ def correct_digital_channel_service_fields(
             recheck = read_digital_channel_fields(main_hwnd)
             known = recheck
             committed_ok = write_error is None and (
-                recheck.rx_only == target.rx_only
-                and recheck.rx_group_list == target.rx_group_list
+                recheck.rx_group_list == target.rx_group_list
                 and recheck.tx_contact_name == target.tx_contact_name
                 and recheck.roam_list == target.roam_list
                 and recheck.auto_start_roam == target.auto_start_roam
@@ -3810,79 +3796,6 @@ def correct_digital_channel_service_fields(
                 status = f" - FEHLGESCHLAGEN nach mehreren Versuchen ({detail})"
             progress(f"Digital Channel {index + 1}/{len(values)} Services gesetzt: {target.name}{status}")
         _navigate_to_channel_resilient(main_hwnd, model_line, "Digital Channel", next_index)
-        time.sleep(0.2)
-    return corrected, failed
-
-
-def _analog_fields_except_rx_only_match(
-    current: HyteraAnalogChannelValues, target: HyteraAnalogChannelValues
-) -> bool:
-    """Prevents an Rx-only checkbox repair from hiding a stale XLS import elsewhere."""
-    return analog_channel_matches(replace(current, rx_only=target.rx_only), target)
-
-
-def correct_analog_channel_rx_only(
-    main_hwnd: int,
-    model_line: str,
-    values: list[HyteraAnalogChannelValues],
-    progress: Callable[[str], None] | None = None,
-) -> tuple[int, list[str]]:
-    """Repairs the one safe checkbox after XLS import without rewriting Analog aliases."""
-    if not values:
-        return 0, []
-    corrected = 0
-    failed: list[str] = []
-    _navigate_to_channel_resilient(main_hwnd, model_line, "Analog Channel", 0)
-    time.sleep(0.3)
-    for index, target in enumerate(values):
-        next_index = index + 1 if index + 1 < len(values) else 0
-        current = read_analog_channel_fields(main_hwnd)
-        if not _analog_fields_except_rx_only_match(current, target):
-            failed.append(target.name)
-            if progress:
-                progress(
-                    f"Analog Channel {index + 1}/{len(values)} Rx Only: FEHLGESCHLAGEN - "
-                    f"Name/Frequenz/Power/CTCSS stimmen nicht mit dem XLS-Ziel überein: {target.name}"
-                )
-            _navigate_to_channel_resilient(main_hwnd, model_line, "Analog Channel", next_index)
-            time.sleep(0.2)
-            continue
-        if current.rx_only == target.rx_only:
-            corrected += 1
-            if progress:
-                progress(f"Analog Channel {index + 1}/{len(values)} Rx Only bereits korrekt: {target.name}")
-            _navigate_to_channel_resilient(main_hwnd, model_line, "Analog Channel", next_index)
-            time.sleep(0.2)
-            continue
-
-        committed_ok = False
-        for _attempt in range(_MAX_COMMIT_ATTEMPTS):
-            content_hwnd = _find_content_dialog(main_hwnd, "Analog Channel")
-            _set_checkbox(
-                content_hwnd,
-                _find_value_control(content_hwnd, ANALOG_CHANNEL_LABELS["rx_only"]),
-                target.rx_only,
-            )
-            time.sleep(0.3)
-            _navigate_to_channel_resilient(main_hwnd, model_line, "Analog Channel", next_index)
-            time.sleep(0.2)
-            _navigate_to_channel_resilient(main_hwnd, model_line, "Analog Channel", index)
-            time.sleep(0.2)
-            recheck = read_analog_channel_fields(main_hwnd)
-            committed_ok = (
-                _analog_fields_except_rx_only_match(recheck, target)
-                and recheck.rx_only == target.rx_only
-            )
-            if committed_ok:
-                break
-        if committed_ok:
-            corrected += 1
-        else:
-            failed.append(target.name)
-        if progress:
-            status = "" if committed_ok else " - FEHLGESCHLAGEN nach mehreren Versuchen"
-            progress(f"Analog Channel {index + 1}/{len(values)} Rx Only gesetzt: {target.name}{status}")
-        _navigate_to_channel_resilient(main_hwnd, model_line, "Analog Channel", next_index)
         time.sleep(0.2)
     return corrected, failed
 
@@ -4491,11 +4404,6 @@ def clear_and_fill_from_csv(
     digital_corrected, digital_failed = correct_digital_channel_service_fields(
         main_hwnd, line, digital_values, progress
     )
-    if progress:
-        progress("Digital Channel fertig - prüfe Analog Channel Rx Only ...")
-    analog_corrected, analog_failed = correct_analog_channel_rx_only(
-        main_hwnd, line, analog_values, progress
-    )
     # Fill membership only after every channel's Roam List, Auto Start Roam, and IP Multi-site
     # Connect fields have been clicked and verified. Phase 1 already made aliases selectable.
     if progress:
@@ -4505,18 +4413,12 @@ def clear_and_fill_from_csv(
     channel_summary = (
         f"Channel: {digital_count} digitale und {analog_count} analoge Kanäle per XLS-Import "
         f"ersetzt, {digital_corrected} von {len(digital_values)} digitalen Kanälen mit "
-        "Servicefeldern (einschließlich Rx Only) versehen und "
-        f"Rx Only bei {analog_corrected} von {len(analog_values)} analogen Kanälen geprüft."
+        "Servicefeldern (Rx Group List/Tx Contact Name/Roam List/Slot Operation/...) versehen."
     )
     if digital_failed:
         channel_summary += (
             f" ACHTUNG: {len(digital_failed)} digitale Kanäle konnten ihre Servicefelder nicht "
             f"sicher gesetzt bekommen und sollten manuell geprüft werden: {', '.join(digital_failed)}."
-        )
-    if analog_failed:
-        channel_summary += (
-            f" ACHTUNG: Bei {len(analog_failed)} analogen Kanälen konnte Rx Only nicht sicher "
-            f"gesetzt werden und sollte manuell geprüft werden: {', '.join(analog_failed)}."
         )
     zone_values = load_zones_from_csv(codeplug_dir, available_channel_names)
     if progress:
