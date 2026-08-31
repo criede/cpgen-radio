@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+## v0.0.17 (2026-08-31)
+
 **Geo-zones can collect recent BrandMeister contacts.** The new optional
 `collect_heard_contacts` setting reads the available Last Heard history both for the zone's
 repeaters and for their static talkgroups, retains records from at most the last 90 days,
