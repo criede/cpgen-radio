@@ -3312,3 +3312,11 @@ previous failed run already left the Edit dirty: the next Add triggers delayed d
 validation anyway. The prior constant incorrectly assigned both `EM_GETMODIFY` and
 `EM_SETMODIFY` to `0xB8`; Win32 defines SET as `0xB9`. Correcting it makes both existing
 write-intent signaling and the new `SETMODIFY(FALSE)` recovery perform their documented jobs.
+
+158. **#157's dirty-Alias explanation was disproved live: CPS can show `The alias exist!`
+after a Zone member Add even with an exact saved Alias and `EM_GETMODIFY == 0`, while the Add
+itself succeeds.** Direct inspection confirmed the target member present and the complete
+roster correct after the reported failure. Zone/Roam member actions therefore dismiss this
+specific delayed dialog, then judge success from the resulting Members state; only a matching
+successful state makes the warning harmless. The speculative `SETMODIFY(FALSE)` calls from
+#157 are removed, while the independently-correct Win32 `EM_SETMODIFY = 0xB9` constant remains.

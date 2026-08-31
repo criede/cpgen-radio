@@ -36,8 +36,8 @@ new ones under the appropriate category, or create a new category when necessary
   can move it asynchronously between the two lists after the first Members snapshot.
 - [x] Do not rewrite an unchanged Zone Alias while reconciling a retained zone; CPS rejects
   the self-assignment with `The alias exist!`.
-- [x] Clear a retained Zone/Roam Alias Edit's stale Win32 modified flag, using the correct
-  `EM_SETMODIFY` message, so a previous failed run cannot trigger duplicate validation on Add.
+- [x] Treat CPS's false post-action `The alias exist!` dialog as harmless only after verifying
+  that the requested Zone/Roam member Add/Remove/Move actually succeeded.
 - [x] Name BrandMeister cluster zones and Roam Lists `~BMCL <name>` without the catalog word
   `Region`, and retain an existing complete CPS zone roster by Alias while reconciling members.
 - [x] Report every differing Contact row and field that triggers a Contact XLS re-import.

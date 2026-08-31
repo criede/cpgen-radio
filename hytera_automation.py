@@ -2061,11 +2061,6 @@ def set_zone_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
         alias_error = alias_errors[0] if alias_errors else _dismiss_error_dialog_if_any(main_hwnd)
         if alias_error is not None:
             raise HyteraAutomationError(f"Hytera CPS hat den Zone Alias {values.name!r} abgelehnt: {alias_error}")
-    else:
-        # A previous failed run can leave this Edit dirty even though its text already equals
-        # the saved Alias. Clear only that flag; otherwise the next Add click revalidates the
-        # unchanged text and raises "The alias exist!".
-        win32gui.SendMessage(alias_ctrl, EM_SETMODIFY, 0, 0)
     available, members = _zone_listviews(content)
     buttons = {
         text: _find_button_by_text(content, text)
@@ -2109,7 +2104,15 @@ def set_zone_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
         select(available, available_names.index(member))
         app.window(handle=buttons["&Add >>"]).click_input()
         time.sleep(0.05)
-        if len(names(members)) != before + 1:
+        action_error = _dismiss_error_dialog_if_any(main_hwnd)
+        add_succeeded = len(names(members)) == before + 1
+        if action_error is not None and not (
+            add_succeeded and action_error.strip().casefold() == "the alias exist!"
+        ):
+            raise HyteraAutomationError(
+                f"Kanal {member!r} konnte der Zone {values.name!r} nicht hinzugefügt werden: {action_error}"
+            )
+        if not add_succeeded:
             raise HyteraAutomationError(f"Kanal {member!r} konnte der Zone {values.name!r} nicht hinzugefügt werden.")
 
     target_names = set(values.members)
@@ -2119,7 +2122,15 @@ def set_zone_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
         select(members, stale_index)
         app.window(handle=buttons["<< &Remove"]).click_input()
         time.sleep(0.05)
-        if len(names(members)) != len(current) - 1:
+        action_error = _dismiss_error_dialog_if_any(main_hwnd)
+        remove_succeeded = len(names(members)) == len(current) - 1
+        if action_error is not None and not (
+            remove_succeeded and action_error.strip().casefold() == "the alias exist!"
+        ):
+            raise HyteraAutomationError(
+                f"Altes Zonenmitglied {current[stale_index]!r} konnte nicht entfernt werden: {action_error}"
+            )
+        if not remove_succeeded:
             raise HyteraAutomationError(f"Altes Zonenmitglied {current[stale_index]!r} konnte nicht entfernt werden.")
 
     # Add appends. Move every requested member into its exact CSV order using the form's own
@@ -2131,6 +2142,16 @@ def set_zone_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
             select(members, current_index)
             app.window(handle=buttons["&Up"]).click_input()
             time.sleep(0.03)
+            action_error = _dismiss_error_dialog_if_any(main_hwnd)
+            moved = names(members).index(member) == current_index - 1
+            if action_error is not None and not (
+                moved and action_error.strip().casefold() == "the alias exist!"
+            ):
+                raise HyteraAutomationError(
+                    f"Zonenmitglied {member!r} konnte nicht nach oben verschoben werden: {action_error}"
+                )
+            if not moved:
+                raise HyteraAutomationError(f"Zonenmitglied {member!r} konnte nicht nach oben verschoben werden.")
             current_index -= 1
     if names(members) != values.members:
         raise HyteraAutomationError(f"Zone {values.name!r} hat nach dem Schreiben nicht die erwarteten Mitglieder.")
@@ -2304,7 +2325,6 @@ def _set_roam_list_alias(main_hwnd: int, name: str) -> None:
     # while the following Members action is already running. Never generate that duplicate
     # validation event when Phase 2 has opened the already-correct record by name.
     if _get_control_text(alias_ctrl) == name:
-        win32gui.SendMessage(alias_ctrl, EM_SETMODIFY, 0, 0)
         return
     with _watch_for_alias_error(main_hwnd) as alias_errors:
         _set_edit_text(content, alias_ctrl, name)
@@ -2400,11 +2420,14 @@ def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
         app.window(handle=buttons["&Add >>"]).click_input()
         time.sleep(0.05)
         action_error = _dismiss_error_dialog_if_any(main_hwnd)
-        if action_error is not None:
+        add_succeeded = len(names(members)) == before + 1
+        if action_error is not None and not (
+            add_succeeded and action_error.strip().casefold() == "the alias exist!"
+        ):
             raise HyteraAutomationError(
                 f"Kanal {member!r} konnte der Roam-Liste {values.name!r} nicht hinzugefügt werden: {action_error}"
             )
-        if len(names(members)) != before + 1:
+        if not add_succeeded:
             raise HyteraAutomationError(f"Kanal {member!r} konnte der Roam-Liste {values.name!r} nicht hinzugefügt werden.")
 
     # "Selected" is a CPS-owned sentinel row, not a real channel. The form refuses to remove
@@ -2426,11 +2449,14 @@ def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
         app.window(handle=buttons["<< &Remove"]).click_input()
         time.sleep(0.05)
         action_error = _dismiss_error_dialog_if_any(main_hwnd)
-        if action_error is not None:
+        remove_succeeded = len(names(members)) == len(current) - 1
+        if action_error is not None and not (
+            remove_succeeded and action_error.strip().casefold() == "the alias exist!"
+        ):
             raise HyteraAutomationError(
                 f"Altes Roam-Listenmitglied {current[stale_index]!r} konnte nicht entfernt werden: {action_error}"
             )
-        if len(names(members)) != len(current) - 1:
+        if not remove_succeeded:
             raise HyteraAutomationError(f"Altes Roam-Listenmitglied {current[stale_index]!r} konnte nicht entfernt werden.")
 
     actual_members = names(members)

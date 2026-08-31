@@ -26,9 +26,9 @@ accepted after a fresh Members read confirms CPS has already moved it there.
 
 **Retained Hytera zones no longer rewrite an already-correct Zone Alias.** Membership is
 reconciled directly, avoiding CPS's false `The alias exist!` rejection of a self-assignment.
-Their Alias Edit modified flag (and the Roam List equivalent) is also cleared with the correct
-Win32 `EM_SETMODIFY` message before member actions, recovering from a prior failed run that
-left an unchanged Alias dirty.
+CPS can nevertheless show that duplicate warning after successfully performing a member
+action. Zone and Roam synchronization now dismiss it and continue only when the requested
+Add/Remove/Move is confirmed in the resulting Members list; a failed action remains fatal.
 
 ## v0.0.15 (2026-08-31)
 
