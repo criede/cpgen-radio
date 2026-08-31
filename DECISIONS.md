@@ -3178,3 +3178,15 @@ scope (`category` where a parameter already existed, `"Zone"`/`"Roam List"` wher
 `None` still falls back to the old ambiguous-but-harmless behavior for the few purely
 existence-checking callers (e.g. `_navigate_to_channel_resilient()`'s own post-navigation
 verification, which never reads a value off the nav bar it finds).
+
+141. **Hytera receive-only channels use both the native Channel XLS column and a post-import
+UI checkbox repair.** `Channels_ListenOnly.csv` already preserves channels that the generic
+CPSProgrammer CSV must omit because that format cannot prohibit transmission, and Hytera's
+native workbook maps those rows to `Rx Only = Enable`. The live verification pass previously
+treated a mismatching Digital `Rx Only` value as an unrepairable XLS failure and did not
+recheck Analog Channels at all. `Rx Only` is safe to repair without rewriting Channel Alias,
+so Digital verification now includes it among the click-managed fields, while the new Analog
+pass validates all other XLS fields and writes only that checkbox. Both navigate away and
+read back the record with the existing retry policy before accepting the result; Alias,
+frequency, power, Color Code, and CTCSS remain read-only safety checks to avoid reviving the
+live Alias-collision deadlock described in #132.

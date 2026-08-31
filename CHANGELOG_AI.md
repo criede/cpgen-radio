@@ -26,6 +26,9 @@ so unchanged contacts no longer re-import.
 Existing Roam List records are now retained when their ordered Alias roster already matches
 the generated target; only membership is reconciled in place. A full delete/rebuild occurs
 only when the list names or their order actually differ.
+Hytera listen-only channels are enabled again through the native XLS `Rx Only` column. The
+post-import UI pass now reads, repairs, and verifies that checkbox for every Digital and
+Analog Channel without rewriting aliases or other collision-prone XLS fields.
 
 **Hytera CPS automation now programs Zones after its channel import.** It fully replaces the
 existing Zone roster from `ZoneList.csv`, resolves CPSProgrammer's digital-channel display
