@@ -568,6 +568,7 @@ def _talkgroup_names(
     label: str,
     *,
     numeric_fallback_sources: dict[int, set[str]] | None = None,
+    fallback_names: dict[int, str] | None = None,
     warn: bool = True,
 ) -> dict[int, str]:
     """Resolve raw "talkgroups:" pin entries into id -> name overrides on top of `catalog`
@@ -582,6 +583,7 @@ def _talkgroup_names(
     those remain valid with their number as the name and the affected repeaters reported."""
     names: dict[int, str] = {}
     numeric_fallback_sources = numeric_fallback_sources or {}
+    fallback_names = fallback_names or {}
     for entry in pinned:
         if isinstance(entry, dict):
             raw_id, name = entry.get("id"), entry.get("name")
@@ -598,7 +600,9 @@ def _talkgroup_names(
         if name is None:
             name = catalog.get(talkgroup_id)
             if name is None:
-                if talkgroup_id in numeric_fallback_sources:
+                if talkgroup_id in fallback_names:
+                    name = fallback_names[talkgroup_id]
+                elif talkgroup_id in numeric_fallback_sources:
                     name = str(talkgroup_id)
                     if warn:
                         repeaters = ", ".join(sorted(numeric_fallback_sources[talkgroup_id]))
@@ -628,6 +632,7 @@ def _resolve_talkgroups(
     *,
     resolved_names: dict[int, str] | None = None,
     numeric_fallback_sources: dict[int, set[str]] | None = None,
+    fallback_names: dict[int, str] | None = None,
 ) -> list[tuple[int, str]]:
     """Resolve raw "talkgroups:" config entries into (talkgroup_id, "<id>/<name>") pairs: the
     pinned entries first (ascending by ID, duplicates collapsed - see _talkgroup_names()),
@@ -642,7 +647,11 @@ def _resolve_talkgroups(
     (nothing left to drop automatically here) - cpgen.py's own _check_device_limits() then
     refuses generation over that."""
     names = resolved_names if resolved_names is not None else _talkgroup_names(
-        pinned, catalog, label, numeric_fallback_sources=numeric_fallback_sources
+        pinned,
+        catalog,
+        label,
+        numeric_fallback_sources=numeric_fallback_sources,
+        fallback_names=fallback_names,
     )
     remaining_ids = sorted(set(catalog) - set(names))
     pinned_ordered = [(talkgroup_id, names[talkgroup_id]) for talkgroup_id in sorted(names)]
@@ -741,6 +750,22 @@ def _collect_geo_zone_static_talkgroups(
                 file=sys.stderr,
             )
     return talkgroup_sources
+
+
+def _radioid_talkgroup_names(
+    talkgroup_ids: set[int], catalog: dict[int, str], radioid_client: "radioid.Radioid"
+) -> dict[int, str]:
+    """Resolve catalog-less BrandMeister TG numbers that are registered DMR user IDs."""
+    names: dict[int, str] = {}
+    for talkgroup_id in sorted(talkgroup_ids - set(catalog)):
+        try:
+            record = radioid_client.get_user_by_id(talkgroup_id)
+        except radioid.RadioidError:
+            continue
+        callsign = str((record or {}).get("callsign") or "").strip().upper()
+        if callsign:
+            names[talkgroup_id] = callsign
+    return names
 
 
 def _build_cluster_roaming_zones(
@@ -1233,12 +1258,16 @@ def main(
             static_talkgroup_sources = _collect_geo_zone_static_talkgroups(
                 codeplug.zones, brandmeister_client, label
             )
+            radioid_talkgroup_names = _radioid_talkgroup_names(
+                set(static_talkgroup_sources), talkgroup_catalog, radioid_client
+            )
             pinned_talkgroups = list(codeplug.talkgroups) + [8, 9] + sorted(static_talkgroup_sources)
             pinned_talkgroup_names = _talkgroup_names(
                 pinned_talkgroups,
                 talkgroup_catalog,
                 label,
                 numeric_fallback_sources=static_talkgroup_sources,
+                fallback_names=radioid_talkgroup_names,
             )
             max_contacts = getattr(model, "max_contacts", None)
             max_talkgroups = None if max_contacts is None else max(0, max_contacts - len(codeplug.resolved_contacts))

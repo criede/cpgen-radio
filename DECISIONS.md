@@ -3362,3 +3362,8 @@ as a talkgroup. cpgen uses the decimal ID itself as the fallback name and warns 
 every geo-zone repeater whose per-device response supplied that ID. The
 resolved pinned-name map is then reused by contact generation, receive-group classification,
 and default-talkgroup resolution instead of rerunning the same warning-producing lookup.
+
+165. **A static BrandMeister TG absent from the global naming catalog is checked against
+radioid.net before falling back to its number.** BrandMeister explicitly permits a registered
+seven-digit Radio ID to be used as a talkgroup. Such an ID receives its registered callsign as
+the contact name; only an ID absent from both registries uses the numeric fallback and warning.

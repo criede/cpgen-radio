@@ -13,6 +13,11 @@ new ones under the appropriate category, or create a new category when necessary
 - [x] Option to split large waypoint geo-zones by country before further splitting them for size limits.
 - [x] Keep automatically discovered BrandMeister static talkgroups even when the global
   catalog has no name; use the numeric ID and report the fallback once with affected repeaters.
+- [x] Name a catalog-less static BrandMeister TG after its radioid.net callsign when its
+  number is a registered user DMR ID.
+- [ ] Optional per geo-zone: collect contacts heard through its BrandMeister repeaters during
+  the last 90 days. The dashboard exposes only a live Socket.IO stream, not historical data;
+  implementation needs a decision about a continuously-running local collector/data source.
 
 ## Configuration GUI
 

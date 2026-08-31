@@ -14,7 +14,8 @@ before the tag is pushed, not after.
 has no name for them.** Their numeric ID becomes the fallback name, and one warning names
 every affected repeater for each unresolved static ID. Talkgroup names are resolved once and
 reused for receive-group/default-talkgroup bookkeeping, eliminating the former triplicated
-warnings.
+warnings. Before using the numeric fallback, cpgen now checks whether that TG number is a
+registered radioid.net DMR user ID and uses its callsign as the TG name.
 
 ## v0.0.16 (2026-08-31)
 

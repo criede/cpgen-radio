@@ -5425,6 +5425,9 @@ class CodeplugChannelsWorker(_LowPriorityThread):
             static_talkgroup_sources = cpgen_module._collect_geo_zone_static_talkgroups(
                 self.codeplug.zones, brandmeister_client, self.label
             )
+            radioid_talkgroup_names = cpgen_module._radioid_talkgroup_names(
+                set(static_talkgroup_sources), talkgroup_catalog, radioid_client
+            )
             pinned_talkgroups = list(self.codeplug.talkgroups) + [8, 9] + sorted(static_talkgroup_sources)
             max_contacts = getattr(self.model, "max_contacts", None)
             max_talkgroups = (
@@ -5436,6 +5439,7 @@ class CodeplugChannelsWorker(_LowPriorityThread):
                 self.label,
                 max_talkgroups,
                 numeric_fallback_sources=static_talkgroup_sources,
+                fallback_names=radioid_talkgroup_names,
             )
             stats = _codeplug_stats(self.codeplug, self.model)
 

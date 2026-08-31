@@ -72,6 +72,13 @@ class Radioid:
         )
         return sorted({int(record["id"]) for record in records if record.get("id") is not None})
 
+    def get_user_by_id(self, dmr_id: int, force_refresh: bool = False) -> dict[str, Any] | None:
+        """Return the exact radioid.net user record for one DMR ID, if registered."""
+        records = self._get(
+            self._cache_path(f"user_id_{dmr_id}"), {"id": str(dmr_id)}, force_refresh, USER_API_URL
+        )
+        return next((record for record in records if int(record.get("id", -1)) == int(dmr_id)), None)
+
     def invalidate_country(self, country: str) -> bool:
         """Deletes this country's own cache file, if any - used by
         Brandmeister.invalidate_country() to make sure both cache layers (the outer
