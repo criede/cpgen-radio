@@ -33,6 +33,9 @@ Add/Remove success is based on the target Alias being present/absent, not a row-
 because CPS can complete the move between the automation's asynchronous snapshots. The
 semantic Alias state is polled for up to three seconds because a readable Members list may
 still expose its old roster immediately after the action during a full post-import run.
+If a retained Zone still reports the proven false duplicate-Alias error, automation reopens
+that same record once and verifies it again; CPS sometimes publishes the successful Add only
+on this navigation/commit boundary.
 
 ## v0.0.15 (2026-08-31)
 

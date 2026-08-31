@@ -42,6 +42,8 @@ new ones under the appropriate category, or create a new category when necessary
   CPS may move the member asynchronously before the action's `before` snapshot is stable.
 - [x] Poll for the requested Zone/Roam member state after Add/Remove/Move; readable ListView
   rows can still contain the old semantic roster for several seconds after Channel import.
+- [x] Reopen and retry a retained Zone once after CPS's false duplicate-Alias dialog; some
+  successful Adds become visible only after navigating away and reopening the record.
 - [x] Name BrandMeister cluster zones and Roam Lists `~BMCL <name>` without the catalog word
   `Region`, and retain an existing complete CPS zone roster by Alias while reconciling members.
 - [x] Report every differing Contact row and field that triggers a Contact XLS re-import.

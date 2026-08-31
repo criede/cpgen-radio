@@ -2179,7 +2179,18 @@ def sync_zones(main_hwnd: int, model_name: str, values: list[HyteraZoneValues], 
         values_by_name = {value.name: value for value in values}
         for index, name in enumerate(names):
             navigate_to_zone(main_hwnd, model_name, index)
-            set_zone_fields(main_hwnd, values_by_name[name])
+            try:
+                set_zone_fields(main_hwnd, values_by_name[name])
+            except HyteraAutomationError as exc:
+                # In the full post-import run CPS can apply Add successfully but keep the
+                # open Members ListView stale beyond the semantic wait. Reopening this same
+                # retained record commits/refreshes it; one retry then sees the saved member
+                # and performs no duplicate Add. Keep this narrowly scoped to CPS's proven
+                # false duplicate-Alias dialog and never retry a different failure blindly.
+                if "the alias exist!" not in str(exc).casefold():
+                    raise
+                navigate_to_zone(main_hwnd, model_name, index)
+                set_zone_fields(main_hwnd, values_by_name[name])
             if progress:
                 progress(f"Zone {index + 1}/{len(values)} beibehalten, Mitglieder abgeglichen: {name}")
         if values:

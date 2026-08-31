@@ -3334,3 +3334,10 @@ full post-import run: immediately after dismissing `The alias exist!`, the ListV
 readable yet had not published the successfully-added Alias. Zone/Roam Add, Remove, and Zone
 Move now poll their requested semantic state for up to three seconds. This complements the
 row-read retry (#154): one handles invalid rows, the other valid-but-stale rosters.
+
+161. **A retained Zone gets one reopen-and-reconcile retry after the specific false
+`The alias exist!` member-action failure.** Full live synchronization disproved that time
+alone is sufficient: after three seconds the open Members ListView still omitted `DB0AU`, but
+immediately reopening the Zone showed the Add had been saved and the complete target roster
+was correct. The retry is limited to the name-preserving path and this exact CPS message;
+every other error remains immediate, and a second failure after reopening remains fatal.
