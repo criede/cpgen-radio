@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Geo-zones can collect recent BrandMeister contacts.** The new optional
+`collect_heard_contacts` setting reads the available Last Heard history both for the zone's
+repeaters and for their static talkgroups, retains records from at most the last 90 days,
+and adds radioid.net-known users as `CALLSIGN Firstname` contacts.
+
 **BrandMeister static talkgroups are no longer discarded when the separate global catalog
 has no name for them.** Their numeric ID becomes the fallback name, and one warning names
 every affected repeater for each unresolved static ID. Talkgroup names are resolved once and

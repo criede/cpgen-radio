@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 import time
 import unicodedata
 import urllib.error
@@ -19,6 +20,8 @@ DEVICE_API_URL = "https://api.brandmeister.network/v2/device"
 TALKGROUP_API_URL = "https://api.brandmeister.network/v2/talkgroup"
 MASTER_API_URL = "https://api.brandmeister.network/v2/master"
 CLUSTER_API_URL = "https://api.brandmeister.network/v2/cluster"
+LAST_HEARD_URL = "https://api.brandmeister.network"
+LAST_HEARD_PATH = "lh"
 
 
 def ascii_safe_name(text: str, fallback: str) -> str:
@@ -273,6 +276,90 @@ class Brandmeister:
             for entry in raw
             if "talkgroup" in entry and "slot" in entry
         ]
+
+    def get_last_heard(
+        self, field: str, value: int, amount: int = 200, force_refresh: bool = False
+    ) -> list[dict[str, Any]]:
+        """Return BrandMeister's most recent matching Last Heard records.
+
+        Dashboard 2.0 uses Socket.IO event ``searchHouse`` on path ``/lh``. Historical
+        rows arrive as ``mqtt`` messages with topic ``LH-Startup`` and end with
+        ``searchHouseComplete``. Only the two numeric filters cpgen needs are accepted.
+        Results are cached for one day: collecting contacts is opt-in but can otherwise
+        issue one history search per repeater and static TG on every preview/generation.
+        """
+        if field not in {"ContextID", "DestinationID"}:
+            raise ValueError(f"Unsupported Last Heard field: {field}")
+        cache_path = self.config.cache_dir / f"last_heard_{field.lower()}_{int(value)}_{amount}.json"
+        if not force_refresh and cache_path.exists() and time.time() - cache_path.stat().st_mtime < 86400:
+            return self._read_cache(cache_path)
+        rows = self._download_last_heard(field, int(value), amount)
+        self._write_cache(cache_path, rows)
+        return rows
+
+    def _download_last_heard(self, field: str, value: int, amount: int) -> list[dict[str, Any]]:
+        try:
+            import socketio
+        except ImportError as exc:
+            raise BrandmeisterError(
+                "Last Heard contact collection needs the 'python-socketio[client]' dependency"
+            ) from exc
+
+        client = socketio.Client(reconnection=False, logger=False, engineio_logger=False)
+        rows: list[dict[str, Any]] = []
+        completed = threading.Event()
+
+        @client.event
+        def connect():
+            client.emit(
+                "searchHouse",
+                {
+                    "query": {
+                        "condition": "AND",
+                        "rules": [{"id": field, "operator": "equal", "value": value}],
+                    },
+                    "amount": amount,
+                },
+            )
+
+        @client.on("mqtt")
+        def on_mqtt(message):
+            if not isinstance(message, dict) or message.get("topic") != "LH-Startup":
+                return
+            payload = message.get("payload")
+            try:
+                row = json.loads(payload) if isinstance(payload, str) else payload
+            except json.JSONDecodeError:
+                return
+            if isinstance(row, dict):
+                rows.append(row)
+
+        @client.on("searchHouseComplete")
+        def on_complete(*_args):
+            completed.set()
+
+        try:
+            client.connect(
+                LAST_HEARD_URL,
+                headers={"Origin": "https://brandmeister.network"},
+                socketio_path=LAST_HEARD_PATH,
+                transports=["websocket"],
+                wait_timeout=self.config.request_timeout,
+            )
+            if not completed.wait(self.config.request_timeout):
+                raise BrandmeisterError(
+                    f"Timed out reading BrandMeister Last Heard {field}={value}"
+                )
+        except BrandmeisterError:
+            raise
+        except Exception as exc:
+            raise BrandmeisterError(
+                f"Failed to read BrandMeister Last Heard {field}={value}: {exc}"
+            ) from exc
+        finally:
+            if client.connected:
+                client.disconnect()
+        return rows
 
     def _download_static_talkgroups(self, device_id: int) -> list[dict[str, Any]]:
         headers = {"User-Agent": self.config.user_agent()}

@@ -2546,6 +2546,14 @@ class GeoZoneDialog(QDialog):
             "BrandMeister-Relais dieser Zone aus und pinnt sie zusätzlich in "
             "DMRTalkGroups.CSV. Kostet einen API-Aufruf pro BrandMeister-Relais der Zone."
         )
+        self.collect_heard_contacts_check = QCheckBox(
+            "Kontakte aus den letzten 90 Tagen der Relais und ihrer statischen TGs sammeln"
+        )
+        self.collect_heard_contacts_check.setToolTip(
+            "Lädt je BrandMeister-Relais und je dort statisch geschalteter Talkgroup die "
+            "letzten 200 verfügbaren Durchgänge. Nur bei radioid.net bekannte Nutzer "
+            "werden als 'RUFZEICHEN Vorname' in den Codeplug aufgenommen."
+        )
         # Only meaningful (and only ever enabled) for a zone with exactly one point - see
         # _update_sort_by_distance_availability(), wired to points_editor.changed below -
         # "distance to which point" has no one obvious answer for a multi-point route.
@@ -2595,6 +2603,7 @@ class GeoZoneDialog(QDialog):
         form.addRow("Modus:", self.mode_combo)
         form.addRow("Radius:", self.radius_spin)
         form.addRow(self.read_static_talkgroups_check)
+        form.addRow(self.collect_heard_contacts_check)
         form.addRow(self.sort_by_distance_check)
         form.addRow(self.split_by_country_check)
 
@@ -2817,6 +2826,7 @@ class GeoZoneDialog(QDialog):
             "radius_km": self.radius_spin.value(),
             "points": points,
             "read_static_talkgroups": self.read_static_talkgroups_check.isChecked(),
+            "collect_heard_contacts": self.collect_heard_contacts_check.isChecked(),
             "sort_by_distance": self.sort_by_distance_check.isChecked(),
             "split_by_country": self.split_by_country_check.isChecked(),
             "bands": self.bands_editor.values(),
@@ -2831,6 +2841,7 @@ class GeoZoneDialog(QDialog):
             self.mode_combo.setCurrentText(mode)
         self.radius_spin.setValue(float(entry.get("radius_km", 50) or 0))
         self.read_static_talkgroups_check.setChecked(bool(entry.get("read_static_talkgroups", False)))
+        self.collect_heard_contacts_check.setChecked(bool(entry.get("collect_heard_contacts", False)))
         self.bands_editor.set_values(list(entry.get("bands") or []))
         self.modes_editor.set_values(list(entry.get("modes") or []))
         self.networks_editor.set_values(list(entry.get("networks") or []))
@@ -5424,6 +5435,13 @@ class CodeplugChannelsWorker(_LowPriorityThread):
             self.codeplug.add_cluster_roaming_zones(cluster_roaming_zones, self.model)
             static_talkgroup_sources = cpgen_module._collect_geo_zone_static_talkgroups(
                 self.codeplug.zones, brandmeister_client, self.label
+            )
+            heard_contacts = cpgen_module._collect_geo_zone_heard_contacts(
+                self.codeplug.zones, brandmeister_client, radioid_client, self.label
+            )
+            existing_contact_ids = {dmr_id for _name, dmr_id in self.codeplug.resolved_contacts}
+            self.codeplug.resolved_contacts.extend(
+                contact for contact in heard_contacts if contact[1] not in existing_contact_ids
             )
             radioid_talkgroup_names = cpgen_module._radioid_talkgroup_names(
                 set(static_talkgroup_sources), talkgroup_catalog, radioid_client

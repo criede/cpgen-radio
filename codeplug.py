@@ -230,6 +230,7 @@ class GeneratedZone:
     # set for geo-zones (via GeoZoneSpec.read_static_talkgroups below); opt-in, since it
     # costs one live API call per BrandMeister repeater in the zone.
     read_static_talkgroups: bool = False
+    collect_heard_contacts: bool = False
     # The originating geo-zone's own "waypoints" route points (GeoZoneSpec.points), ONLY
     # set when that spec was mode="waypoints" with >= 2 points - None for every other zone
     # kind (country/prefix, hotspot, "area" geo-zone, single-point geo-zone). Lets
@@ -259,6 +260,7 @@ class GeoZoneSpec:
     # _collect_geo_zone_static_talkgroups(). Opt-in (default false): costs one live API
     # call per BrandMeister repeater the zone actually matches.
     read_static_talkgroups: bool = False
+    collect_heard_contacts: bool = False
     # Order this zone's own channels by distance to its own single point (nearest first)
     # instead of the usual callsign/mode/network sort - see _build_geo_zones(). Only
     # meaningful (and only ever offered in config_gui.py's GeoZoneDialog) for a zone with
@@ -1546,6 +1548,7 @@ def _parse_geo_zone(entry: dict[str, Any], roaming_zone_names: frozenset[str] = 
         points = [(float(point[0]), float(point[1])) for point in entry["points"]]
         roaming_zone = bool(entry.get("roaming_zone", False)) or name in roaming_zone_names
         read_static_talkgroups = bool(entry.get("read_static_talkgroups", False))
+        collect_heard_contacts = bool(entry.get("collect_heard_contacts", False))
         sort_by_distance = bool(entry.get("sort_by_distance", False))
         split_by_country = bool(entry.get("split_by_country", False))
         bands = [str(band) for band in entry.get("bands") or []]
@@ -1567,6 +1570,7 @@ def _parse_geo_zone(entry: dict[str, Any], roaming_zone_names: frozenset[str] = 
         points=points,
         roaming_zone=roaming_zone,
         read_static_talkgroups=read_static_talkgroups,
+        collect_heard_contacts=collect_heard_contacts,
         sort_by_distance=sort_by_distance,
         split_by_country=split_by_country,
         bands=bands,
@@ -2084,7 +2088,8 @@ def _split_waypoints_into(spec: GeoZoneSpec, pieces: int) -> list[GeoZoneSpec]:
             GeoZoneSpec(
                 name=f"{spec.name} {i + 1}", mode=spec.mode, radius_km=spec.radius_km, points=segment_points,
                 roaming_zone=spec.roaming_zone,
-                read_static_talkgroups=spec.read_static_talkgroups, sort_by_distance=spec.sort_by_distance,
+                read_static_talkgroups=spec.read_static_talkgroups,
+                collect_heard_contacts=spec.collect_heard_contacts, sort_by_distance=spec.sort_by_distance,
                 bands=spec.bands, modes=spec.modes, networks=spec.networks,
             )
         )
@@ -2242,7 +2247,8 @@ def _resolve_oversized_geo_zone(
         shrunk = GeoZoneSpec(
             name=spec.name, mode=spec.mode, radius_km=radius, points=spec.points,
             roaming_zone=spec.roaming_zone,
-            read_static_talkgroups=spec.read_static_talkgroups, sort_by_distance=spec.sort_by_distance,
+            read_static_talkgroups=spec.read_static_talkgroups,
+            collect_heard_contacts=spec.collect_heard_contacts, sort_by_distance=spec.sort_by_distance,
             bands=spec.bands, modes=spec.modes, networks=spec.networks,
         )
         geographic_count, total = _count_matched_channels(shrunk, repeaters, channels, call_channel_count)
@@ -2330,7 +2336,8 @@ def _resolve_oversized_roaming_zone(
         shrunk = GeoZoneSpec(
             name=spec.name, mode=spec.mode, radius_km=radius, points=spec.points,
             roaming_zone=spec.roaming_zone,
-            read_static_talkgroups=spec.read_static_talkgroups, sort_by_distance=spec.sort_by_distance,
+            read_static_talkgroups=spec.read_static_talkgroups,
+            collect_heard_contacts=spec.collect_heard_contacts, sort_by_distance=spec.sort_by_distance,
             bands=spec.bands, modes=spec.modes, networks=spec.networks,
         )
         count = _count_roaming_repeaters(shrunk, repeaters)
@@ -2395,6 +2402,7 @@ def _resolve_geo_zone_by_country(
         return GeoZoneSpec(
             name=name, mode=spec.mode, radius_km=spec.radius_km, points=spec.points,
             roaming_zone=spec.roaming_zone, read_static_talkgroups=spec.read_static_talkgroups,
+            collect_heard_contacts=spec.collect_heard_contacts,
             sort_by_distance=spec.sort_by_distance,
             bands=spec.bands, modes=spec.modes, networks=spec.networks,
         )
@@ -2418,6 +2426,7 @@ def _resolve_geo_zone_by_country(
                 shrunk = GeoZoneSpec(
                     name=spec.name, mode=spec.mode, radius_km=radius, points=spec.points,
                     roaming_zone=spec.roaming_zone, read_static_talkgroups=spec.read_static_talkgroups,
+                    collect_heard_contacts=spec.collect_heard_contacts,
                     sort_by_distance=spec.sort_by_distance,
                     bands=spec.bands, modes=spec.modes, networks=spec.networks,
                 )
@@ -2709,6 +2718,7 @@ def _build_geo_zones(
                     scan_list=is_scan_list,
                     roaming_zone=sub_spec.roaming_zone,
                     read_static_talkgroups=sub_spec.read_static_talkgroups,
+                    collect_heard_contacts=sub_spec.collect_heard_contacts,
                     # Only a real, >= 2-point "waypoints" route can be further split along
                     # itself later - see GeneratedZone.route_points and _build_roaming()'s
                     # own oversized-roaming-zone split.

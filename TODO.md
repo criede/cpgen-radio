@@ -15,9 +15,9 @@ new ones under the appropriate category, or create a new category when necessary
   catalog has no name; use the numeric ID and report the fallback once with affected repeaters.
 - [x] Name a catalog-less static BrandMeister TG after its radioid.net callsign when its
   number is a registered user DMR ID.
-- [ ] Optional per geo-zone: collect contacts heard through its BrandMeister repeaters during
-  the last 90 days. The dashboard exposes only a live Socket.IO stream, not historical data;
-  implementation needs a decision about a continuously-running local collector/data source.
+- [x] Optional per geo-zone: collect radioid.net-known contacts heard during the last 90 days
+  (or as far back as the available 200-entry history reaches), either on its BrandMeister
+  repeaters or on talkgroups statically configured on those repeaters.
 
 ## Configuration GUI
 

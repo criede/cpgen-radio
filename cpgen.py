@@ -24,6 +24,7 @@ import io
 import json
 import shutil
 import sys
+import time
 import zipfile
 from pathlib import Path
 
@@ -732,7 +733,7 @@ def _collect_geo_zone_static_talkgroups(
     retains every supplying repeater callsign so a missing global-catalog name is actionable."""
     device_repeaters: dict[int, set[str]] = {}
     for zone in zones:
-        if not zone.name.startswith(GEO_ZONE_NAME_MARKER) or not zone.read_static_talkgroups:
+        if not zone.name.lstrip("$").startswith(GEO_ZONE_NAME_MARKER) or not zone.read_static_talkgroups:
             continue
         for channel in zone.channels:
             device_id = channel.repeater.sources.get("brandmeister")
@@ -766,6 +767,86 @@ def _radioid_talkgroup_names(
         if callsign:
             names[talkgroup_id] = callsign
     return names
+
+
+def _collect_geo_zone_heard_contacts(
+    zones: list,
+    brandmeister_client: "brandmeister.Brandmeister",
+    radioid_client: "radioid.Radioid",
+    label: str,
+    *,
+    now: float | None = None,
+) -> list[tuple[str, int]]:
+    """Collect known operators heard via selected geo-zones or their static TGs.
+
+    Each distinct repeater and static TG gets its own 200-row query. This matters for busy
+    wide-area TGs: one combined query would let their newest traffic crowd every repeater
+    result out of the finite history window. The union is capped to the last 90 days and
+    then resolved through radioid.net; unregistered SourceIDs are deliberately omitted.
+    """
+    device_callsigns: dict[int, set[str]] = {}
+    for zone in zones:
+        if not zone.name.lstrip("$").startswith(GEO_ZONE_NAME_MARKER) or not zone.collect_heard_contacts:
+            continue
+        for channel in zone.channels:
+            device_id = channel.repeater.sources.get("brandmeister")
+            if device_id is not None:
+                device_callsigns.setdefault(int(device_id), set()).add(channel.repeater.callsign)
+    if not device_callsigns:
+        return []
+
+    static_talkgroups: set[int] = set()
+    source_ids: set[int] = set()
+    cutoff = (time.time() if now is None else now) - 90 * 86400
+
+    def collect(field: str, value: int, description: str) -> None:
+        try:
+            rows = brandmeister_client.get_last_heard(field, value)
+        except brandmeister.BrandmeisterError as exc:
+            print(f"[{label}] could not read Last Heard for {description}: {exc}", file=sys.stderr)
+            return
+        for row in rows:
+            try:
+                started = float(row.get("Start") or 0)
+                source_id = int(row.get("SourceID") or 0)
+            except (TypeError, ValueError):
+                continue
+            if started >= cutoff and source_id > 0:
+                source_ids.add(source_id)
+
+    for device_id in sorted(device_callsigns):
+        collect("ContextID", device_id, f"repeater {device_id}")
+        try:
+            static_talkgroups.update(
+                talkgroup_id for talkgroup_id, _slot in brandmeister_client.get_static_talkgroups(device_id)
+            )
+        except brandmeister.BrandmeisterError as exc:
+            callsigns = ", ".join(sorted(device_callsigns[device_id]))
+            print(
+                f"[{label}] could not read static talkgroups for {callsigns} ({device_id}): {exc}",
+                file=sys.stderr,
+            )
+    for talkgroup_id in sorted(static_talkgroups):
+        collect("DestinationID", talkgroup_id, f"static TG {talkgroup_id}")
+
+    contacts: list[tuple[str, int]] = []
+    for source_id in sorted(source_ids):
+        try:
+            record = radioid_client.get_user_by_id(source_id)
+        except radioid.RadioidError as exc:
+            print(f"[{label}] could not resolve heard DMR ID {source_id}: {exc}", file=sys.stderr)
+            continue
+        callsign = str((record or {}).get("callsign") or "").strip().upper()
+        first_name = str(
+            (record or {}).get("fname") or (record or {}).get("first_name") or ""
+        ).strip()
+        if callsign:
+            contacts.append((f"{callsign} {first_name}".strip(), source_id))
+    print(
+        f"[{label}] Last Heard contacts: {len(contacts)} radioid.net users from "
+        f"{len(device_callsigns)} repeaters and {len(static_talkgroups)} static TGs."
+    )
+    return contacts
 
 
 def _build_cluster_roaming_zones(
@@ -1257,6 +1338,13 @@ def main(
 
             static_talkgroup_sources = _collect_geo_zone_static_talkgroups(
                 codeplug.zones, brandmeister_client, label
+            )
+            heard_contacts = _collect_geo_zone_heard_contacts(
+                codeplug.zones, brandmeister_client, radioid_client, label
+            )
+            existing_contact_ids = {dmr_id for _name, dmr_id in codeplug.resolved_contacts}
+            codeplug.resolved_contacts.extend(
+                contact for contact in heard_contacts if contact[1] not in existing_contact_ids
             )
             radioid_talkgroup_names = _radioid_talkgroup_names(
                 set(static_talkgroup_sources), talkgroup_catalog, radioid_client

@@ -47,7 +47,7 @@ APP_NAME = "cpgen"
 HIDDEN_IMPORTS = [
     "anytone", "brandmeister", "cache_admin", "codeplug", "config", "copernicus_dem", "cpgen",
     "geoapi_world", "germany_border", "license_free", "manual_channels", "opengd77",
-    "ov_frequenzen", "radioid", "repeaterbook", "repeatermapde", "repeaters",
+    "ov_frequenzen", "radioid", "repeaterbook", "repeatermapde", "repeaters", "socketio",
 ]
 
 

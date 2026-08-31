@@ -1,4 +1,5 @@
 PyYAML
+python-socketio[client]
 PySide6
 cryptography
 numpy

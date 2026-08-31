@@ -219,6 +219,11 @@ opengd77: {}
 #                BrandMeister and pin them at the top of DMRTalkGroups.CSV, alongside
 #                whatever "talkgroups:" itself configures. Costs one live BrandMeister API
 #                call per BrandMeister repeater the zone actually matches, hence opt-in.
+#     collect_heard_contacts: optional, default false - add radioid.net-known users heard
+#                during the last 90 days (or as far back as BrandMeister's last 200 matching
+#                records reach), either directly on this zone's BrandMeister repeaters or
+#                on any talkgroup statically configured on those repeaters. Contact names
+#                are written as "CALLSIGN Firstname".
 #   A repeater's channel can end up in a geo-zone AND its normal country/prefix zone -
 #   that's expected, zones just reference channels, they don't own them exclusively.
 #   hotspot_zones: named zones by personal BrandMeister hotspot rather than geography or

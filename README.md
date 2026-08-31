@@ -41,6 +41,11 @@ All available sources are used. API keys might be nessary, see above. Accessible
 
 ## Contacts and talkgroups
 
+A geo-zone can enable `collect_heard_contacts` to add radioid.net-known users from
+BrandMeister's available Last Heard history. It includes users heard directly through the
+zone's repeaters and users heard on talkgroups statically configured on those repeaters,
+keeps at most 90 days, and names contacts `CALLSIGN Firstname`.
+
 ## APRS
 
 ## Map

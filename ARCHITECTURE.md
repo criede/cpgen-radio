@@ -281,6 +281,17 @@ as every other real capacity limit in `cpgen._check_device_limits()` (see "End-t
 pipeline" above) against `Codeplug.built_scan_lists` - the actual, final,
 post-country-split scan-list shape `anytone.build_scan_list_rows()` produces.
 
+## Recent BrandMeister contacts
+
+After final geo-zone membership is known, `cpgen._collect_geo_zone_heard_contacts()` handles
+each geo-zone with `collect_heard_contacts: true`. It asks BrandMeister's Socket.IO `/lh`
+service for the latest 200 `searchHouse` matches separately for every zone repeater
+(`ContextID`) and every distinct talkgroup statically configured on those repeaters
+(`DestinationID`). The separate finite windows are unioned, filtered to at most 90 days,
+deduplicated by `SourceID`, and resolved through radioid.net. Only registered users become
+contacts, named `CALLSIGN Firstname`; the normal device contact-capacity check still applies.
+Last Heard query results are cached for one day.
+
 ## Roaming zones
 
 `codeplug._build_roaming()` splits every `roaming_zone: true` geo-zone's own repeaters by
