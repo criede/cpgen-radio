@@ -2172,21 +2172,34 @@ def _set_roam_list_alias(main_hwnd: int, name: str) -> None:
         raise HyteraAutomationError(f"Hytera CPS hat den Roam List Alias {name!r} abgelehnt: {alias_error}")
 
 
+def _canonical_roam_member_name(name: str) -> str | None:
+    """Removes CPS-only decorations before membership comparisons."""
+    stripped = name.strip()
+    if stripped.casefold() == "selected":
+        return None
+    return stripped.removesuffix("+")
+
+
+def _roam_members_match(actual: list[str], target: list[str]) -> bool:
+    """Uses presence rather than form order because roaming member order has no effect."""
+    return {
+        canonical for name in actual
+        if (canonical := _canonical_roam_member_name(name)) is not None
+    } == set(target)
+
+
 def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
-    """Rebuilds the currently open Roam List through its Alias and Available/Members controls -
-    see this section's own header comment; mirrors set_zone_fields() exactly, just against the
-    "Roam List" content dialog (see _set_roam_list_alias()'s own docstring on why that's not
-    "Roam"). This is Phase 2 (full rebuild including membership) - see
+    """Reconciles the current Roam List through its Alias and Available/Members controls.
+    Unlike set_zone_fields(), it deliberately leaves retained members in CPS's existing order
+    because only presence matters for roaming. The content dialog is "Roam List" (see
+    _set_roam_list_alias()'s own docstring on why that's not "Roam"). This is Phase 2 - see
     sync_roam_list_aliases()'s own docstring for Phase 1 (alias only, no membership)."""
     _set_roam_list_alias(main_hwnd, values.name)
     content = _find_content_dialog(main_hwnd, "Roam List")
     available, members = _roam_listviews(content)
-    buttons = {
-        text: _find_button_by_text(content, text)
-        for text in ("&Add >>", "<< &Remove", "&Up", "&Down")
-    }
+    buttons = {text: _find_button_by_text(content, text) for text in ("&Add >>", "<< &Remove")}
     if any(button is None for button in buttons.values()):
-        raise HyteraAutomationError("Add/Remove/Up/Down im Roam-Formular nicht vollständig gefunden.")
+        raise HyteraAutomationError("Add/Remove im Roam-Formular nicht vollständig gefunden.")
     app = Application(backend="win32").connect(handle=main_hwnd)
 
     def names(hwnd: int) -> list[str]:
@@ -2199,22 +2212,14 @@ def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
         rect = wrapper.get_item_rect(index)
         wrapper.click_input(coords=(rect.left + 10, rect.top + 9))
 
-    def canonical_member_name(name: str) -> str | None:
-        # CPS renders its sentinel with possible padding and appends "+" to some real members
-        # after their channel-side roaming association is active. Neither is part of the Alias.
-        stripped = name.strip()
-        if stripped.casefold() == "selected":
-            return None
-        return stripped.removesuffix("+")
-
     # CPS refuses to remove the last member of a Roam List. Add missing targets first, then
     # remove stale ones; a fresh/default Roam List therefore always keeps at least one member
     # throughout - same reasoning as set_zone_fields()'s own identical comment.
     for member in values.members:
-        if member in [canonical_member_name(name) for name in names(members)]:
+        if member in [_canonical_roam_member_name(name) for name in names(members)]:
             continue
         available_names = names(available)
-        available_aliases = [canonical_member_name(name) for name in available_names]
+        available_aliases = [_canonical_roam_member_name(name) for name in available_names]
         if member not in available_aliases:
             raise HyteraAutomationError(f"Kanal {member!r} ist nicht in der CPS-Liste Available vorhanden.")
         before = len(names(members))
@@ -2228,15 +2233,15 @@ def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
     # it, so preserve it wherever CPS placed it and compare only actual channel rows.
     target_names = set(values.members)
     while any(
-        canonical_member_name(member) is not None
-        and canonical_member_name(member) not in target_names
+        _canonical_roam_member_name(member) is not None
+        and _canonical_roam_member_name(member) not in target_names
         for member in names(members)
     ):
         current = names(members)
         stale_index = next(
             index for index, member in enumerate(current)
-            if canonical_member_name(member) is not None
-            and canonical_member_name(member) not in target_names
+            if _canonical_roam_member_name(member) is not None
+            and _canonical_roam_member_name(member) not in target_names
         )
         select(members, stale_index)
         app.window(handle=buttons["<< &Remove"]).click_input()
@@ -2244,26 +2249,11 @@ def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
         if len(names(members)) != len(current) - 1:
             raise HyteraAutomationError(f"Altes Roam-Listenmitglied {current[stale_index]!r} konnte nicht entfernt werden.")
 
-    # Add appends. Move every requested member into its exact CSV order using the form's own
-    # Up button, so retained default members cannot perturb the order.
-    for target_index, member in enumerate(values.members):
-        current = names(members)
-        canonical_current = [canonical_member_name(name) for name in current]
-        current_index = canonical_current.index(member)
-        while current_index > target_index:
-            select(members, current_index)
-            app.window(handle=buttons["&Up"]).click_input()
-            time.sleep(0.03)
-            current_index -= 1
     actual_members = names(members)
-    actual_channels = [
-        canonical for member in actual_members
-        if (canonical := canonical_member_name(member)) is not None
-    ]
-    if actual_channels != values.members:
+    if not _roam_members_match(actual_members, values.members):
         raise HyteraAutomationError(
             f"Roam-Liste {values.name!r} hat nach dem Schreiben nicht die erwarteten Mitglieder: "
-            f"Ist={actual_members!r}, Soll={values.members!r}; CPS-'Selected' wird ignoriert."
+            f"Ist={actual_members!r}, Soll={values.members!r}; Reihenfolge und CPS-'Selected' werden ignoriert."
         )
 
 

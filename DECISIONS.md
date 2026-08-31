@@ -3200,3 +3200,11 @@ as a DMR+ channel that Hytera CPS did not offer in the Roam editor's Available l
 `build_roam_rows_from_zones()` now requires `mode == "DMR"` and
 `network == "BrandMeister"`; the Hytera capacity check counts the identical filtered subset
 so it neither rejects harmless normal-zone members nor permits an oversized real Roam List.
+
+143. **Hytera Roam List membership is unordered.** Unlike a normal Zone or Rx Group List, only
+the presence of each roaming channel matters; forcing `RoamList.csv` order through the form's
+Up/Down buttons added work and produced false failures when CPS retained the same members in a
+different order. `set_roam_list_fields()` now only adds missing members, removes stale ones,
+and verifies set equality after normalizing CPS's `Selected` sentinel and display-only `+`
+suffix. Roam List Alias roster order remains significant for position-based record navigation
+and is unaffected by this decision.

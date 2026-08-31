@@ -17,6 +17,8 @@ new ones under the appropriate category, or create a new category when necessary
 - [x] Verify and enable IP Multi-site Connect while clicking every digital channel, and add
   Roam List members only after Roam List/Auto Start Roam/IP Multi-site Connect are committed.
 - [x] Preserve the CPS-owned `Selected` row when rebuilding Roam List membership.
+- [x] Treat Roam List membership as unordered: add missing and remove stale channels without
+  using Up/Down or rejecting an otherwise-correct list for a different member order.
 - [x] Exclude analog/FM channels from Roam List membership.
 - [x] Restrict Hytera Roam List membership to BrandMeister DMR channels; exclude DMR+ and
   every other network even when they share the same normal zone.
