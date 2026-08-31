@@ -16,6 +16,8 @@ new ones under the appropriate category, or create a new category when necessary
 
 - [x] Show the saved-versus-current configuration diff in the unsaved-changes close prompt,
   with API credentials redacted.
+- [x] Do not mark an untouched configuration dirty when asynchronous DMR-ID lookups select
+  their display defaults; preserve real explicit DMR-ID overrides while lookup is pending.
 
 ## Hytera CPS Automation (`hytera_automation.py`)
 

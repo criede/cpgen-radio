@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Opening and immediately closing the configuration editor stays clean after DMR-ID
+lookups finish.** A radioid.net result may still select the smallest registered ID for the
+display and generation default, but it is serialized only when the config already contained
+an explicit per-codeplug `dmr_id` or the user selects one. An explicitly stored ID also
+remains stable in snapshots while its asynchronous lookup is pending.
+
 **The unsaved-changes close prompt now includes a configuration diff.** Its expandable
 details compare the exact saved and current snapshots used by dirty tracking, while API
 tokens and keys are redacted.

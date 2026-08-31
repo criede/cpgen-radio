@@ -3347,3 +3347,10 @@ snapshots that `is_dirty()` compares.** This makes otherwise invisible normaliza
 changes diagnosable without inventing a second definition of modified state. API tokens and
 keys are replaced with `<hidden>` in both sides before rendering, so the diagnostic cannot
 expose credentials on screen.
+
+163. **A Codeplug DMR-ID combo's displayed selection and its explicit YAML override are
+separate state.** radioid.net lookup automatically selects the smallest registered ID because
+generation uses that same fallback, but an asynchronous display update must not mutate an
+untouched configuration. `dmr_id` is therefore collected only if it was loaded explicitly or
+the user activated a combo choice; a loaded value remains collectable from retained state
+while the combo temporarily contains its lookup placeholder.

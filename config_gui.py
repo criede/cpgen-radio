@@ -6317,6 +6317,13 @@ class CodeplugWidget(QScrollArea):
         # as it already does for a bare, un-overridden callsign) with a tooltip on how to
         # register if radioid.net has nothing for this callsign at all.
         self.dmr_id_combo = NoWheelComboBox()
+        # The combo always shows a useful default after its asynchronous lookup, but that
+        # display choice is not necessarily an explicit per-codeplug override. Keeping the
+        # two states separate prevents a lookup that finishes after load_file() captured its
+        # clean snapshot from making an untouched configuration look modified.
+        self._explicit_dmr_id: int | None = None
+        self._dmr_id_callsign = ""
+        self.dmr_id_combo.activated.connect(self._dmr_id_activated)
         self._dmr_id_worker: DmrIdLookupWorker | None = None
 
         # Generic (manufacturer-independent, always shown) backend settings, behind its own
@@ -6346,7 +6353,7 @@ class CodeplugWidget(QScrollArea):
         identity_form.addRow("Hersteller:", self.manufacturer_combo)
         identity_form.addRow("Modell:", self.model_combo)
         identity_form.addRow("DMR-ID:", self.dmr_id_combo)
-        self.callsign_edit.editingFinished.connect(lambda: self._refresh_dmr_id_options())
+        self.callsign_edit.editingFinished.connect(self._refresh_dmr_id_for_edited_callsign)
         self.aprs_ssid_edit.setToolTip(
             "Gilt nur für analoges APRS (2m, 144.800 MHz). Die SSID für digitales APRS "
             "über DMR/BrandMeister kommt nicht von hier, sondern aus der DMR-ID selbst."
@@ -6689,6 +6696,17 @@ class CodeplugWidget(QScrollArea):
         self._dmr_id_worker = worker
         worker.start()
 
+    def _refresh_dmr_id_for_edited_callsign(self) -> None:
+        callsign = self.callsign_edit.text().strip()
+        if callsign != self._dmr_id_callsign:
+            self._explicit_dmr_id = None
+            self._dmr_id_callsign = callsign
+        self._refresh_dmr_id_options()
+
+    def _dmr_id_activated(self, _index: int) -> None:
+        selected = self.dmr_id_combo.currentData()
+        self._explicit_dmr_id = int(selected) if selected else None
+
     def _apply_dmr_id_options(self, callsign: str, ids: list[int], preferred: int | None) -> None:
         # The operator may have kept typing after the lookup that's arriving now was started -
         # a response for a callsign that's no longer current would silently show the wrong
@@ -6732,9 +6750,11 @@ class CodeplugWidget(QScrollArea):
             "manufacturer": self.manufacturer_combo.currentText(),
             "model": self.model_combo.currentText(),
         }
-        dmr_id = self.dmr_id_combo.currentData()
-        if dmr_id:  # 0 = "not found at radioid.net" placeholder - no override, see the combo's own setup comment
-            result["dmr_id"] = dmr_id
+        if self._explicit_dmr_id is not None:
+            # During the asynchronous lookup currentData() is the placeholder None. Retain
+            # a loaded explicit value in that interval so the saved snapshot is stable.
+            selected = self.dmr_id_combo.currentData()
+            result["dmr_id"] = int(selected) if selected else self._explicit_dmr_id
         ssid = _leading_digits(self.aprs_ssid_edit.currentText())
         if ssid:
             result["aprs_ssid"] = ssid
@@ -6819,7 +6839,9 @@ class CodeplugWidget(QScrollArea):
         if model:
             self.model_combo.setCurrentText(model)
         stored_dmr_id = entry.get("dmr_id")
-        self._refresh_dmr_id_options(preferred=int(stored_dmr_id) if stored_dmr_id else None)
+        self._explicit_dmr_id = int(stored_dmr_id) if stored_dmr_id else None
+        self._dmr_id_callsign = self.callsign_edit.text().strip()
+        self._refresh_dmr_id_options(preferred=self._explicit_dmr_id)
         ssid = str(entry.get("aprs_ssid", ""))
         ssid_index = self.aprs_ssid_edit.findData(ssid)
         if ssid_index >= 0:
