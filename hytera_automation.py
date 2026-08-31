@@ -1601,17 +1601,17 @@ def read_digital_channel_fields(main_hwnd: int) -> HyteraChannelValues:
     roam_list = None if roam_list_text in ("", "None") else roam_list_text
     return HyteraChannelValues(
         name=_get_control_text(_find_value_control(content_hwnd, labels["name"])),
-        color_code=_get_control_text(_find_value_control(content_hwnd, labels["color_code"])),
+        color_code=_get_combo_text(_find_value_control(content_hwnd, labels["color_code"])),
         rx_frequency_mhz=_get_control_text(_find_value_control(content_hwnd, labels["rx_frequency"])),
         tx_frequency_mhz=_get_control_text(_find_value_control(content_hwnd, labels["tx_frequency"])),
-        power_level=_get_control_text(_find_value_control(content_hwnd, labels["power_level"])),
+        power_level=_get_combo_text(_find_value_control(content_hwnd, labels["power_level"])),
         rx_only=_get_checkbox_checked(_find_value_control(content_hwnd, labels["rx_only"])),
         rx_group_list=rx_group_list or None,
         tx_contact_name=tx_contact_name or None,
         roam_list=roam_list,
         auto_start_roam=_get_checkbox_checked(_find_value_control(content_hwnd, labels["auto_start_roam"])),
-        slot_operation=_get_control_text(_find_value_control(content_hwnd, labels["slot_operation"])),
-        pseudo_trunk_designated_tx=_get_control_text(
+        slot_operation=_get_combo_text(_find_value_control(content_hwnd, labels["slot_operation"])),
+        pseudo_trunk_designated_tx=_get_combo_text(
             _find_value_control(content_hwnd, labels["pseudo_trunk_designated_tx"])
         ),
         ip_multi_site_connect=_get_checkbox_checked(
@@ -3625,6 +3625,28 @@ def _xls_channel_fields_match(current: HyteraChannelValues, target: HyteraChanne
     )
 
 
+def _xls_channel_field_differences(
+    current: HyteraChannelValues, target: HyteraChannelValues
+) -> list[str]:
+    """Makes a positional XLS safety failure actionable instead of naming four possibilities."""
+    differences: list[str] = []
+    for field, label in (("name", "Channel Alias"), ("color_code", "Color Code"), ("power_level", "Power Level")):
+        current_value = getattr(current, field)
+        target_value = getattr(target, field)
+        if current_value != target_value:
+            differences.append(f"{label}: Ist={current_value!r}, Soll={target_value!r}")
+    for field, label in (("rx_frequency_mhz", "Receive Frequency"), ("tx_frequency_mhz", "Transmit Frequency")):
+        current_value = getattr(current, field)
+        target_value = getattr(target, field)
+        try:
+            matches = abs(float(current_value) - float(target_value)) < 1e-5
+        except (TypeError, ValueError):
+            matches = False
+        if not matches:
+            differences.append(f"{label}: Ist={current_value!r}, Soll={target_value!r}")
+    return differences
+
+
 def _digital_service_field_differences(
     current: HyteraChannelValues, target: HyteraChannelValues
 ) -> list[str]:
@@ -3706,10 +3728,11 @@ def correct_digital_channel_service_fields(
         if not _xls_channel_fields_match(current, target):
             failed.append(target.name)
             if progress:
+                detail = "; ".join(_xls_channel_field_differences(current, target))
                 progress(
                     f"Digital Channel {index + 1}/{len(values)} Services: FEHLGESCHLAGEN - "
-                    f"Name/Color Code/Frequenz/Power stimmen nicht mit dem XLS-Ziel "
-                    f"überein (Channel-Import erneut ausführen): {target.name}"
+                    f"XLS-Felder stimmen nicht überein ({detail}; Channel-Import erneut ausführen): "
+                    f"{target.name}"
                 )
             _navigate_to_channel_resilient(main_hwnd, model_line, "Digital Channel", next_index)
             time.sleep(0.2)

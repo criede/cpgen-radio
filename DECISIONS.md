@@ -3232,3 +3232,11 @@ visible navigation bar beneath separate sibling containers of the same active pa
 fallback scores candidates by combined ancestor distance, refuses ties, and never accepts a
 candidate sharing only the main window. Channel, Zone, and Roam navigation now verify against
 their just-found content dialog rather than accepting any visible nav bar.
+
+147. **Digital ComboBox read-back uses selected-item messages, and XLS safety mismatches name
+the exact field and values.** `WM_GETTEXT` had already proved unreliable for the Roam List
+ComboBox and could similarly make Color Code or Power look different after a successful XLS
+import. `read_digital_channel_fields()` now consistently uses `_get_combo_text()` for those
+fields plus Slot Operation and Pseudo Trunk Designated TX. If Alias/frequency/XLS-owned combo
+state still genuinely differs, progress output includes `Ist`/`Soll` per field rather than the
+old four-field umbrella message.

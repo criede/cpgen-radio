@@ -41,6 +41,9 @@ ListView reads when CPS reports a new row count before that row can actually be 
 Zone navigation now associates a record editor with the nearest navigation bar under their
 shared active-page ancestor when CPS places them in separate immediate containers. Navigation
 verification uses that category-specific match, so a stale visible sibling bar cannot count.
+Digital Channel verification now reads Color Code, Power Level, Slot Operation, and Pseudo
+Trunk Designated TX from each ComboBox's selected item instead of unreliable `WM_GETTEXT`.
+Any remaining positional XLS safety failure reports exact current and target values per field.
 
 **Hytera CPS automation now programs Zones after its channel import.** It fully replaces the
 existing Zone roster from `ZoneList.csv`, resolves CPSProgrammer's digital-channel display

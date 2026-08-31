@@ -29,6 +29,8 @@ new ones under the appropriate category, or create a new category when necessary
 - [x] Report every differing Contact row and field that triggers a Contact XLS re-import.
 - [x] Digital Channel sync (overwrite-existing/add-extra/delete-extra, skip-if-already-correct),
   including Slot Operation/Pseudo Trunk Designated TX/IP Multi-site Connect.
+- [x] Read Digital ComboBox safety fields from their selected item rather than `WM_GETTEXT`,
+  and report exact current/target values for any remaining XLS field mismatch.
 - [x] Analog Channel sync (same engine as Digital Channel).
 - [x] Contact sync - full reconcile via CPS's own native Export/Import Conventional Contact
   (`sync_contacts_via_import()`), not live grid clicking: every pinned talkgroup rebuilt fresh
