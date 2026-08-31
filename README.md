@@ -8,9 +8,9 @@ location.
 
 ## Information Sources
 ### Hardcoded
-*List of all DARC DOKs and districts with OV Frequencies and locators
-*APRS frequencies 2m and 70cm (Analog, not LORA)
-*Call frequencies 2m and 70cm 25kHz
+* List of all DARC DOKs and districts with OV Frequencies and locators
+* APRS frequencies 2m and 70cm (Analog, not LORA)
+* Call frequencies 2m and 70cm 25kHz
 
 ### Queries to public databases via API
 To download data from repeaterbook and repeatermap, you need API tokens. All other APIs being used by cpgen work without API keys.
