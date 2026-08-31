@@ -3247,3 +3247,11 @@ without touching Alias; the existing navigate-away/read-back retry verifies the 
 only writes fields that differ. Alias itself remains a hard positional guard because live
 renaming can collide with another record and deadlock CPS (#132). `Rx Only` also remains
 exclusively XLS-owned per #145.
+
+149. **Editable Digital ComboBoxes use selected-item text with a visible-text fallback, and
+Roam member identity is case-insensitive across both moving ListViews.** Color Code returned
+an empty selected index for many visibly populated controls, so #147's selected-item-only read
+created false mismatches; `_get_combo_or_control_text()` retains the reliable selected-item
+path but falls back to `WM_GETTEXT`. CPS can also publish Available and Members at different
+times, so a missing Available entry is accepted if a fresh Members snapshot already contains
+the normalized Alias; a genuine failure now reports that snapshot.

@@ -47,6 +47,9 @@ Any remaining positional XLS safety failure reports exact current and target val
 When the Digital Channel Alias at a position matches, UI correction now repairs Color Code,
 receive/transmit frequencies, and Power Level individually alongside service fields. Only an
 Alias mismatch still requires a full XLS re-import; Rx Only remains exclusively XLS-owned.
+Editable Digital ComboBoxes now fall back to their visible control text when CPS exposes no
+selected-list index, preventing false empty Color Code/Power read-backs. Roam membership lookup
+is case-insensitive and rechecks Members before rejecting an entry absent from Available.
 
 **Hytera CPS automation now programs Zones after its channel import.** It fully replaces the
 existing Zone roster from `ZoneList.csv`, resolves CPSProgrammer's digital-channel display

@@ -31,6 +31,8 @@ new ones under the appropriate category, or create a new category when necessary
   including Slot Operation/Pseudo Trunk Designated TX/IP Multi-site Connect.
 - [x] Read Digital ComboBox safety fields from their selected item rather than `WM_GETTEXT`,
   and report exact current/target values for any remaining XLS field mismatch.
+- [x] Fall back to visible control text for editable Digital ComboBoxes that expose no selected
+  index, and resolve Roam members case-insensitively across asynchronous Available/Members moves.
 - [x] Repair Digital Color Code, receive/transmit frequencies, and Power Level through the UI
   when the Alias at that position matches, avoiding a full XLS re-import; keep Alias and Rx
   Only XLS-owned.

@@ -839,6 +839,11 @@ def _get_combo_text(hwnd: int) -> str:
     return bytes(buf).decode("utf-16-le", errors="ignore").rstrip("\x00")
 
 
+def _get_combo_or_control_text(hwnd: int) -> str:
+    """Falls back for editable Hytera combos that expose text but no selected-list index."""
+    return _get_combo_text(hwnd) or _get_control_text(hwnd)
+
+
 def _floats_close(a: str, b: str, tol: float = 1e-4) -> bool:
     """Whether two frequency/CTCSS-tone strings represent the same number within `tol` -
     confirmed live that this app always reformats a written frequency to 6 decimal places on
@@ -1601,17 +1606,17 @@ def read_digital_channel_fields(main_hwnd: int) -> HyteraChannelValues:
     roam_list = None if roam_list_text in ("", "None") else roam_list_text
     return HyteraChannelValues(
         name=_get_control_text(_find_value_control(content_hwnd, labels["name"])),
-        color_code=_get_combo_text(_find_value_control(content_hwnd, labels["color_code"])),
+        color_code=_get_combo_or_control_text(_find_value_control(content_hwnd, labels["color_code"])),
         rx_frequency_mhz=_get_control_text(_find_value_control(content_hwnd, labels["rx_frequency"])),
         tx_frequency_mhz=_get_control_text(_find_value_control(content_hwnd, labels["tx_frequency"])),
-        power_level=_get_combo_text(_find_value_control(content_hwnd, labels["power_level"])),
+        power_level=_get_combo_or_control_text(_find_value_control(content_hwnd, labels["power_level"])),
         rx_only=_get_checkbox_checked(_find_value_control(content_hwnd, labels["rx_only"])),
         rx_group_list=rx_group_list or None,
         tx_contact_name=tx_contact_name or None,
         roam_list=roam_list,
         auto_start_roam=_get_checkbox_checked(_find_value_control(content_hwnd, labels["auto_start_roam"])),
-        slot_operation=_get_combo_text(_find_value_control(content_hwnd, labels["slot_operation"])),
-        pseudo_trunk_designated_tx=_get_combo_text(
+        slot_operation=_get_combo_or_control_text(_find_value_control(content_hwnd, labels["slot_operation"])),
+        pseudo_trunk_designated_tx=_get_combo_or_control_text(
             _find_value_control(content_hwnd, labels["pseudo_trunk_designated_tx"])
         ),
         ip_multi_site_connect=_get_checkbox_checked(
@@ -2209,12 +2214,16 @@ def _canonical_roam_member_name(name: str) -> str | None:
     return stripped.removesuffix("+")
 
 
+def _roam_member_key(name: str) -> str | None:
+    canonical = _canonical_roam_member_name(name)
+    return canonical.casefold() if canonical is not None else None
+
+
 def _roam_members_match(actual: list[str], target: list[str]) -> bool:
     """Uses presence rather than form order because roaming member order has no effect."""
     return {
-        canonical for name in actual
-        if (canonical := _canonical_roam_member_name(name)) is not None
-    } == set(target)
+        key for name in actual if (key := _roam_member_key(name)) is not None
+    } == {name.casefold() for name in target}
 
 
 def _listview_names_resilient(hwnd: int, attempts: int = 8) -> list[str]:
@@ -2257,14 +2266,24 @@ def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
     # remove stale ones; a fresh/default Roam List therefore always keeps at least one member
     # throughout - same reasoning as set_zone_fields()'s own identical comment.
     for member in values.members:
-        if member in [_canonical_roam_member_name(name) for name in names(members)]:
+        member_key = member.casefold()
+        current_members = names(members)
+        if member_key in [_roam_member_key(name) for name in current_members]:
             continue
         available_names = names(available)
-        available_aliases = [_canonical_roam_member_name(name) for name in available_names]
-        if member not in available_aliases:
-            raise HyteraAutomationError(f"Kanal {member!r} ist nicht in der CPS-Liste Available vorhanden.")
+        available_aliases = [_roam_member_key(name) for name in available_names]
+        if member_key not in available_aliases:
+            # CPS updates these two ListViews independently. Re-read Members once more before
+            # rejecting a channel that may already have moved out of Available.
+            current_members = names(members)
+            if member_key in [_roam_member_key(name) for name in current_members]:
+                continue
+            raise HyteraAutomationError(
+                f"Kanal {member!r} ist weder in CPS Available noch bereits in Members vorhanden; "
+                f"Members={current_members!r}."
+            )
         before = len(names(members))
-        select(available, available_aliases.index(member))
+        select(available, available_aliases.index(member_key))
         app.window(handle=buttons["&Add >>"]).click_input()
         time.sleep(0.05)
         if len(names(members)) != before + 1:
@@ -2273,16 +2292,17 @@ def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
     # "Selected" is a CPS-owned sentinel row, not a real channel. The form refuses to remove
     # it, so preserve it wherever CPS placed it and compare only actual channel rows.
     target_names = set(values.members)
+    target_keys = {name.casefold() for name in target_names}
     while any(
-        _canonical_roam_member_name(member) is not None
-        and _canonical_roam_member_name(member) not in target_names
+        _roam_member_key(member) is not None
+        and _roam_member_key(member) not in target_keys
         for member in names(members)
     ):
         current = names(members)
         stale_index = next(
             index for index, member in enumerate(current)
-            if _canonical_roam_member_name(member) is not None
-            and _canonical_roam_member_name(member) not in target_names
+            if _roam_member_key(member) is not None
+            and _roam_member_key(member) not in target_keys
         )
         select(members, stale_index)
         app.window(handle=buttons["<< &Remove"]).click_input()
