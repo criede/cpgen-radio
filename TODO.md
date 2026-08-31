@@ -22,6 +22,8 @@ new ones under the appropriate category, or create a new category when necessary
 - [x] Exclude analog/FM channels from Roam List membership.
 - [x] Restrict Hytera Roam List membership to BrandMeister DMR channels; exclude DMR+ and
   every other network even when they share the same normal zone.
+- [x] Clear stale Roam List/Auto Start Roam settings from non-BrandMeister channels, and retry
+  transient Roam ListView reads while CPS is still publishing newly-added member rows.
 - [x] Keep existing Roam List records when their Alias roster already matches; update only
   membership instead of deleting and recreating every list.
 - [x] Report every differing Contact row and field that triggers a Contact XLS re-import.

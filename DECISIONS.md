@@ -3208,3 +3208,11 @@ different order. `set_roam_list_fields()` now only adds missing members, removes
 and verifies set equality after normalizing CPS's `Selected` sentinel and display-only `+`
 suffix. Roam List Alias roster order remains significant for position-based record navigation
 and is unaffected by this decision.
+
+144. **Channel roaming state is actively cleared when a channel is not a BrandMeister roaming
+member, and Roam ListView reads tolerate CPS's asynchronous row publication.** A `None` target
+previously skipped the write block entirely, leaving stale Roam List/Auto Start Roam settings
+on non-BrandMeister channels. Clearing must uncheck Auto Start Roam before selecting the
+combo's `None` item because that selection disables the checkbox. Separately, CPS can report
+an incremented ListView item count immediately after Add while `get_item(last_index)` still
+fails; bounded 100-ms retries read a coherent snapshot without hiding a persistent failure.

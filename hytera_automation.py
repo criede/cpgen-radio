@@ -2188,6 +2188,19 @@ def _roam_members_match(actual: list[str], target: list[str]) -> bool:
     } == set(target)
 
 
+def _listview_names_resilient(hwnd: int, attempts: int = 8) -> list[str]:
+    """Retries while CPS exposes a new row count before the corresponding row is readable."""
+    last_error: RuntimeError | None = None
+    for _attempt in range(attempts):
+        wrapper = ListViewWrapper(hwnd)
+        try:
+            return [wrapper.get_item(index).text() for index in range(wrapper.item_count())]
+        except RuntimeError as exc:
+            last_error = exc
+            time.sleep(0.1)
+    raise HyteraAutomationError(f"Roam-Listenansicht blieb während der Aktualisierung unlesbar: {last_error}")
+
+
 def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
     """Reconciles the current Roam List through its Alias and Available/Members controls.
     Unlike set_zone_fields(), it deliberately leaves retained members in CPS's existing order
@@ -2203,8 +2216,7 @@ def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
     app = Application(backend="win32").connect(handle=main_hwnd)
 
     def names(hwnd: int) -> list[str]:
-        wrapper = ListViewWrapper(hwnd)
-        return [wrapper.get_item(index).text() for index in range(wrapper.item_count())]
+        return _listview_names_resilient(hwnd)
 
     def select(hwnd: int, index: int) -> None:
         wrapper = ListViewWrapper(hwnd)
@@ -3720,22 +3732,32 @@ def correct_digital_channel_service_fields(
                         _find_value_control(content_hwnd, labels["tx_contact_name"]),
                         target.tx_contact_name,
                     )
-                if target.roam_list is not None and (
-                    known.roam_list != target.roam_list or known.auto_start_roam != target.auto_start_roam
-                ):
-                    # Roam List combo write MUST land before Auto Start Roam - that checkbox
-                    # is greyed out/un-settable until a real Roam List is already chosen
-                    # (confirmed live) - see HyteraChannelValues.auto_start_roam. Written
-                    # together as one unit whenever EITHER differs, not independently: changing
-                    # the combo can itself reset the checkbox's own current state.
-                    _set_combo_by_text(
-                        content_hwnd, _find_value_control(content_hwnd, labels["roam_list"]), target.roam_list
-                    )
-                    _set_checkbox(
-                        content_hwnd,
-                        _find_value_control(content_hwnd, labels["auto_start_roam"]),
-                        target.auto_start_roam,
-                    )
+                if known.roam_list != target.roam_list or known.auto_start_roam != target.auto_start_roam:
+                    # Enabling writes the real list before Auto Start Roam because the checkbox
+                    # is disabled while the combo is None. Clearing must use the reverse order
+                    # for exactly the same reason. Treat both fields as one state transition.
+                    if target.roam_list is None:
+                        # Auto Start Roam becomes disabled as soon as the combo is set to None,
+                        # so clear the checkbox first while the old real list is still selected.
+                        if known.auto_start_roam:
+                            _set_checkbox(
+                                content_hwnd,
+                                _find_value_control(content_hwnd, labels["auto_start_roam"]),
+                                False,
+                            )
+                        if known.roam_list is not None:
+                            _set_combo_by_text(
+                                content_hwnd, _find_value_control(content_hwnd, labels["roam_list"]), "None"
+                            )
+                    else:
+                        _set_combo_by_text(
+                            content_hwnd, _find_value_control(content_hwnd, labels["roam_list"]), target.roam_list
+                        )
+                        _set_checkbox(
+                            content_hwnd,
+                            _find_value_control(content_hwnd, labels["auto_start_roam"]),
+                            target.auto_start_roam,
+                        )
                 if known.slot_operation != target.slot_operation:
                     _set_combo_by_text(
                         content_hwnd, _find_value_control(content_hwnd, labels["slot_operation"]), target.slot_operation

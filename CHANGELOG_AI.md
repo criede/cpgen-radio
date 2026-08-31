@@ -35,6 +35,9 @@ from `RoamList.csv`; capacity checks use the same filtered membership.
 Roam List member order is no longer rewritten or verified. Automation now checks unordered
 membership only, adding missing channels and removing stale ones while leaving CPS's existing
 order, `Selected` sentinel, and display-only `+` markers alone.
+Non-BrandMeister channels now have stale Roam List assignments and Auto Start Roam explicitly
+cleared instead of merely failing verification. Roam membership editing also retries transient
+ListView reads when CPS reports a new row count before that row can actually be retrieved.
 
 **Hytera CPS automation now programs Zones after its channel import.** It fully replaces the
 existing Zone roster from `ZoneList.csv`, resolves CPSProgrammer's digital-channel display
