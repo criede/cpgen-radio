@@ -18,6 +18,11 @@ Contact reconciliation now logs each differing row and field that causes an XLS 
 Digital-channel retry failures likewise report the exact mismatching service fields with
 current and target values. Roam List verification recognizes CPS's `Selected` sentinel after
 trimming/case normalization and includes actual/target rosters in genuine mismatch errors.
+The Roam List ComboBox is now verified from its selected item instead of an empty WM_GETTEXT
+result, and CPS's display-only trailing `+` member marker is ignored. Contact reconciliation
+compares Alias/Call Type/Call ID independently of the device's own display sorting and `No.`
+renumbering—the alias prefixes determine that display order—while still counting duplicates,
+so unchanged contacts no longer re-import.
 
 **Hytera CPS automation now programs Zones after its channel import.** It fully replaces the
 existing Zone roster from `ZoneList.csv`, resolves CPSProgrammer's digital-channel display

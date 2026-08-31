@@ -1565,11 +1565,10 @@ def read_digital_channel_fields(main_hwnd: int) -> HyteraChannelValues:
     labels = DIGITAL_CHANNEL_LABELS
     rx_group_list = _get_control_text(_find_value_control(content_hwnd, labels["rx_group_list"]))
     tx_contact_name = _get_combo_text(_find_value_control(content_hwnd, labels["tx_contact_name"]))
-    # "None" is this combo's own real, literal placeholder item text when unset (confirmed
-    # live, real screenshot - shown with a red icon), NOT an empty string the way
-    # rx_group_list/tx_contact_name read back when unset - so it needs its own explicit check
-    # rather than the same bare "or None" those two use.
-    roam_list_text = _get_control_text(_find_value_control(content_hwnd, labels["roam_list"]))
+    # This plain ComboBox has the same read-side behavior now observed live for ComboBoxEx32:
+    # WM_GETTEXT returns empty although the UI visibly has the correct selected Roam List.
+    # Read the selected item itself, otherwise every successful write is retried and rejected.
+    roam_list_text = _get_combo_text(_find_value_control(content_hwnd, labels["roam_list"]))
     roam_list = None if roam_list_text in ("", "None") else roam_list_text
     return HyteraChannelValues(
         name=_get_control_text(_find_value_control(content_hwnd, labels["name"])),
@@ -2200,21 +2199,26 @@ def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
         rect = wrapper.get_item_rect(index)
         wrapper.click_input(coords=(rect.left + 10, rect.top + 9))
 
-    def is_cps_sentinel(name: str) -> bool:
-        # ListView text can carry padding even though CPS renders only "Selected" visibly.
-        return name.strip().casefold() == "selected"
+    def canonical_member_name(name: str) -> str | None:
+        # CPS renders its sentinel with possible padding and appends "+" to some real members
+        # after their channel-side roaming association is active. Neither is part of the Alias.
+        stripped = name.strip()
+        if stripped.casefold() == "selected":
+            return None
+        return stripped.removesuffix("+")
 
     # CPS refuses to remove the last member of a Roam List. Add missing targets first, then
     # remove stale ones; a fresh/default Roam List therefore always keeps at least one member
     # throughout - same reasoning as set_zone_fields()'s own identical comment.
     for member in values.members:
-        if member in names(members):
+        if member in [canonical_member_name(name) for name in names(members)]:
             continue
         available_names = names(available)
-        if member not in available_names:
+        available_aliases = [canonical_member_name(name) for name in available_names]
+        if member not in available_aliases:
             raise HyteraAutomationError(f"Kanal {member!r} ist nicht in der CPS-Liste Available vorhanden.")
         before = len(names(members))
-        select(available, available_names.index(member))
+        select(available, available_aliases.index(member))
         app.window(handle=buttons["&Add >>"]).click_input()
         time.sleep(0.05)
         if len(names(members)) != before + 1:
@@ -2223,11 +2227,16 @@ def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
     # "Selected" is a CPS-owned sentinel row, not a real channel. The form refuses to remove
     # it, so preserve it wherever CPS placed it and compare only actual channel rows.
     target_names = set(values.members)
-    while any(member not in target_names and not is_cps_sentinel(member) for member in names(members)):
+    while any(
+        canonical_member_name(member) is not None
+        and canonical_member_name(member) not in target_names
+        for member in names(members)
+    ):
         current = names(members)
         stale_index = next(
             index for index, member in enumerate(current)
-            if member not in target_names and not is_cps_sentinel(member)
+            if canonical_member_name(member) is not None
+            and canonical_member_name(member) not in target_names
         )
         select(members, stale_index)
         app.window(handle=buttons["<< &Remove"]).click_input()
@@ -2239,14 +2248,18 @@ def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
     # Up button, so retained default members cannot perturb the order.
     for target_index, member in enumerate(values.members):
         current = names(members)
-        current_index = current.index(member)
+        canonical_current = [canonical_member_name(name) for name in current]
+        current_index = canonical_current.index(member)
         while current_index > target_index:
             select(members, current_index)
             app.window(handle=buttons["&Up"]).click_input()
             time.sleep(0.03)
             current_index -= 1
     actual_members = names(members)
-    actual_channels = [member for member in actual_members if not is_cps_sentinel(member)]
+    actual_channels = [
+        canonical for member in actual_members
+        if (canonical := canonical_member_name(member)) is not None
+    ]
     if actual_channels != values.members:
         raise HyteraAutomationError(
             f"Roam-Liste {values.name!r} hat nach dem Schreiben nicht die erwarteten Mitglieder: "
@@ -3037,6 +3050,18 @@ def build_reconciled_contact_rows(
     return result
 
 
+def _contact_rosters_match(
+    current: list[HyteraContactRosterEntry], target: list[HyteraContactRosterEntry]
+) -> bool:
+    """Ignores row order because alias prefixes, not XLS numbering, drive display sorting."""
+    from collections import Counter
+
+    def semantic_rows(rows: list[HyteraContactRosterEntry]) -> Counter[tuple[str, str, str]]:
+        return Counter((row.alias, row.call_type, row.call_id) for row in rows)
+
+    return semantic_rows(current) == semantic_rows(target)
+
+
 def sync_contacts_via_import(
     main_hwnd: int,
     model_name: str,
@@ -3097,13 +3122,14 @@ def sync_contacts_via_import(
                 "berechne neuen Bestand ..."
             )
         new_rows = build_reconciled_contact_rows(existing, talkgroup_contacts, manual_contacts)
-        if new_rows == existing:
+        if _contact_rosters_match(existing, new_rows):
             # Explicitly requested: "Prüf auch bei den Contacts, ob alles ok ist, bevor du neu
             # importierst." `existing` (read_contact_roster()'s own structured result) and
-            # `new_rows` are both plain lists of the same frozen HyteraContactRosterEntry
-            # dataclass, so this is a real field-by-field comparison, not just a length/name
-            # check - identical means the reconcile above found nothing at all to add, rename,
-            # or drop, so write_contact_roster()/import_contact_list() (and the Rx Group List
+            # Order and "No." are intentionally ignored because the alias prefixes ("!"/"%")
+            # drive the desired CPS/device display sorting. Alias, Call Type, and Call ID
+            # (including duplicate counts) still have to match, so identical means there is
+            # nothing to add, rename, or drop and
+            # write_contact_roster()/import_contact_list() (and the Rx Group List
             # Members wipe import_contact_list() always causes - see this function's own
             # docstring) can be skipped entirely.
             if progress:
