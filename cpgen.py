@@ -26,6 +26,7 @@ import shutil
 import sys
 import time
 import zipfile
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 import anytone
@@ -842,19 +843,31 @@ def _collect_geo_zone_heard_contacts(
     for talkgroup_id in sorted(static_talkgroups):
         collect("DestinationID", talkgroup_id, f"static TG {talkgroup_id}")
 
-    contacts: list[tuple[str, int]] = []
-    for source_id in sorted(source_ids):
+    def resolve_source(source_id: int) -> tuple[str, int] | None:
         try:
             record = radioid_client.get_user_by_id(source_id)
         except radioid.RadioidError as exc:
             print(f"[{label}] could not resolve heard DMR ID {source_id}: {exc}", file=sys.stderr)
-            continue
+            return None
         callsign = str((record or {}).get("callsign") or "").strip().upper()
         first_name = str(
             (record or {}).get("fname") or (record or {}).get("first_name") or ""
         ).strip()
-        if callsign:
-            contacts.append((f"{callsign} {first_name}".strip(), source_id))
+        return (f"{callsign} {first_name}".strip(), source_id) if callsign else None
+
+    # radioid.net exposes one lookup per ID. A small bounded pool removes the several-minute
+    # serial wait for a few hundred heard users without opening an abusive number of
+    # simultaneous connections. Each ID has its own cache file, so concurrent writes never
+    # target the same path.
+    contacts: list[tuple[str, int]] = []
+    if source_ids:
+        with ThreadPoolExecutor(max_workers=min(8, len(source_ids))) as executor:
+            futures = {executor.submit(resolve_source, source_id): source_id for source_id in source_ids}
+            for future in as_completed(futures):
+                contact = future.result()
+                if contact is not None:
+                    contacts.append(contact)
+    contacts.sort(key=lambda contact: (contact[0].casefold(), contact[1]))
     print(
         f"[{label}] Last Heard contacts: {len(contacts)} radioid.net users from "
         f"{len(device_callsigns)} repeaters and {len(static_talkgroups)} static TGs."
@@ -1359,6 +1372,7 @@ def main(
             codeplug.resolved_contacts.extend(
                 contact for contact in heard_contacts if contact[1] not in existing_contact_ids
             )
+            codeplug.resolved_contacts.sort(key=lambda contact: (contact[0].casefold(), contact[1]))
             radioid_talkgroup_names = _radioid_talkgroup_names(
                 set(static_talkgroup_sources), talkgroup_catalog, radioid_client
             )

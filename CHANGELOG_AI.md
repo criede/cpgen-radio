@@ -15,7 +15,8 @@ before the tag is pushed, not after.
 repeaters and for their static talkgroups, retains records from at most the last 90 days,
 and adds radioid.net-known users as `CALLSIGN Firstname` contacts. A source installation
 missing the new Socket.IO dependency reports one actionable warning rather than one warning
-per repeater and static talkgroup.
+per repeater and static talkgroup. radioid.net lookups now run through a bounded eight-worker
+pool, and the final generated personal-contact list is sorted alphabetically by display name.
 
 **BrandMeister static talkgroups are no longer discarded when the separate global catalog
 has no name for them.** Their numeric ID becomes the fallback name, and one warning names

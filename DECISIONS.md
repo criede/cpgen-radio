@@ -3374,3 +3374,10 @@ TG separately, then unions the results.** BrandMeister Dashboard 2.0 exposes onl
 wide-area TGs and quiet repeaters into one OR query would let the busiest source crowd the
 others out. Separate queries preserve each source's available history; cpgen then applies
 the requested 90-day cutoff, deduplicates SourceIDs, and admits only radioid.net-known users.
+
+167. **Last-Heard RadioID resolution uses at most eight concurrent requests.** radioid.net's
+user endpoint resolves one DMR ID per request, so several hundred IDs took minutes when run
+serially. Eight workers substantially reduce that wall time without turning an opt-in codeplug
+generation into an unbounded request burst; each ID writes a distinct cache file. Once merged
+with manually configured contacts, the complete personal-contact list is sorted case-
+insensitively by display name and then DMR ID for deterministic output.

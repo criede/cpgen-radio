@@ -5443,6 +5443,7 @@ class CodeplugChannelsWorker(_LowPriorityThread):
             self.codeplug.resolved_contacts.extend(
                 contact for contact in heard_contacts if contact[1] not in existing_contact_ids
             )
+            self.codeplug.resolved_contacts.sort(key=lambda contact: (contact[0].casefold(), contact[1]))
             radioid_talkgroup_names = cpgen_module._radioid_talkgroup_names(
                 set(static_talkgroup_sources), talkgroup_catalog, radioid_client
             )
