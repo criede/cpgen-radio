@@ -3320,3 +3320,10 @@ roster correct after the reported failure. Zone/Roam member actions therefore di
 specific delayed dialog, then judge success from the resulting Members state; only a matching
 successful state makes the warning harmless. The speculative `SETMODIFY(FALSE)` calls from
 #157 are removed, while the independently-correct Win32 `EM_SETMODIFY = 0xB9` constant remains.
+
+159. **Zone/Roam member action success is Alias-presence based, never row-count-delta based.**
+The first #158 implementation still failed live when CPS asynchronously moved `DB0AU` into
+Members before the nominal Add's `before` count stabilized: the final roster was correct but
+did not equal `before + 1`. Add now succeeds when the target Alias is present afterward;
+Remove succeeds when it is absent. This is the actual requested invariant and is independent
+of when CPS publishes intermediate counts.

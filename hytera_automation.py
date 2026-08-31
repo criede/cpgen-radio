@@ -2100,12 +2100,11 @@ def set_zone_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
                 f"Kanal {member!r} ist weder in CPS Available noch bereits in Members vorhanden; "
                 f"Members={current_members!r}."
             )
-        before = len(names(members))
         select(available, available_names.index(member))
         app.window(handle=buttons["&Add >>"]).click_input()
         time.sleep(0.05)
         action_error = _dismiss_error_dialog_if_any(main_hwnd)
-        add_succeeded = len(names(members)) == before + 1
+        add_succeeded = member in names(members)
         if action_error is not None and not (
             add_succeeded and action_error.strip().casefold() == "the alias exist!"
         ):
@@ -2123,7 +2122,7 @@ def set_zone_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
         app.window(handle=buttons["<< &Remove"]).click_input()
         time.sleep(0.05)
         action_error = _dismiss_error_dialog_if_any(main_hwnd)
-        remove_succeeded = len(names(members)) == len(current) - 1
+        remove_succeeded = current[stale_index] not in names(members)
         if action_error is not None and not (
             remove_succeeded and action_error.strip().casefold() == "the alias exist!"
         ):
@@ -2415,12 +2414,11 @@ def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
                 f"Kanal {member!r} ist weder in CPS Available noch bereits in Members vorhanden; "
                 f"Members={current_members!r}."
             )
-        before = len(names(members))
         select(available, available_aliases.index(member_key))
         app.window(handle=buttons["&Add >>"]).click_input()
         time.sleep(0.05)
         action_error = _dismiss_error_dialog_if_any(main_hwnd)
-        add_succeeded = len(names(members)) == before + 1
+        add_succeeded = member_key in [_roam_member_key(name) for name in names(members)]
         if action_error is not None and not (
             add_succeeded and action_error.strip().casefold() == "the alias exist!"
         ):
@@ -2449,7 +2447,8 @@ def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
         app.window(handle=buttons["<< &Remove"]).click_input()
         time.sleep(0.05)
         action_error = _dismiss_error_dialog_if_any(main_hwnd)
-        remove_succeeded = len(names(members)) == len(current) - 1
+        removed_key = _roam_member_key(current[stale_index])
+        remove_succeeded = removed_key not in [_roam_member_key(name) for name in names(members)]
         if action_error is not None and not (
             remove_succeeded and action_error.strip().casefold() == "the alias exist!"
         ):

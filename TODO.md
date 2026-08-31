@@ -38,6 +38,8 @@ new ones under the appropriate category, or create a new category when necessary
   the self-assignment with `The alias exist!`.
 - [x] Treat CPS's false post-action `The alias exist!` dialog as harmless only after verifying
   that the requested Zone/Roam member Add/Remove/Move actually succeeded.
+- [x] Verify Zone/Roam Add and Remove by target-member presence instead of row-count deltas;
+  CPS may move the member asynchronously before the action's `before` snapshot is stable.
 - [x] Name BrandMeister cluster zones and Roam Lists `~BMCL <name>` without the catalog word
   `Region`, and retain an existing complete CPS zone roster by Alias while reconciling members.
 - [x] Report every differing Contact row and field that triggers a Contact XLS re-import.

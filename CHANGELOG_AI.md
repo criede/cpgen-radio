@@ -29,6 +29,8 @@ reconciled directly, avoiding CPS's false `The alias exist!` rejection of a self
 CPS can nevertheless show that duplicate warning after successfully performing a member
 action. Zone and Roam synchronization now dismiss it and continue only when the requested
 Add/Remove/Move is confirmed in the resulting Members list; a failed action remains fatal.
+Add/Remove success is based on the target Alias being present/absent, not a row-count delta,
+because CPS can complete the move between the automation's asynchronous snapshots.
 
 ## v0.0.15 (2026-08-31)
 
