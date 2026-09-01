@@ -462,7 +462,9 @@ def select_repeaters_for_zone(
             if point_index % 25 == 0:
                 report(
                     f"Zone {zone_name}: {repeater.callsign}, Stützstelle "
-                    f"{point_index}/{len(ordered_points)}, Treffer {successes}/{required}."
+                    f"{point_index}/{len(ordered_points)}, Treffer {successes}/{required}; "
+                    f"bisher {cached_link_count} Dämpfungen aus Cache, "
+                    f"{calculated_link_count} neu berechnet."
                 )
     report_horizon_rejections()
 
