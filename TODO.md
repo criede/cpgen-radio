@@ -26,6 +26,8 @@ new ones under the appropriate category, or create a new category when necessary
   repeaters or on talkgroups statically configured on those repeaters.
 
 ## Configuration GUI
+- [x] Prevent the Radio Horizon map from being squeezed to zero height by the terrain and
+  zone-result controls.
 - [x] Transfer the completed Radio Horizon zone repeater result into the "Known repeater"
   selector, retaining the current repeater when it remains part of the zone.
 - [x] Make Radio Horizon two-stage: reject a path beyond the height/distance-only geometric

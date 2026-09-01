@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**The Radio Horizon map can no longer collapse to zero height.** Its growing set of link,
+terrain, and zone-result controls exhausted the dialog's vertical layout at the former
+initial size, leaving a valid QWebEngineView at 0 px. The map now has a guaranteed minimum
+height and the dialog opens taller while remaining freely resizable/maximizable.
+
 **Calculated zone repeaters now populate the Radio Horizon repeater selector.** After
 “Relais der Zone ermitteln” completes, “Bekanntes Relais” contains exactly that zone's
 geometric and reachable-external results. The current repeater is retained when present;

@@ -7729,7 +7729,7 @@ class RadioHorizonDialog(QDialog):
 
         self.setWindowTitle("Radiohorizont")
         self.setWindowFlag(Qt.WindowMaximizeButtonHint, True)
-        self.resize(1000, 760)
+        self.resize(1100, 960)
         self._worker: RadioHorizonWorker | None = None
         self._zone_worker: RadioHorizonZoneWorker | None = None
         self._zone_catalog_worker: RadioHorizonZoneCatalogWorker | None = None
@@ -7831,6 +7831,7 @@ class RadioHorizonDialog(QDialog):
         layout.addWidget(self.digital_threshold_label)
         if QWebEngineView is not None:
             self.map_view = QWebEngineView()
+            self.map_view.setMinimumHeight(280)
             self.map_view.titleChanged.connect(self._map_title_changed)
             self.map_view.loadFinished.connect(self._map_loaded)
             self.map_view.setHtml(_radiohorizon_map_html(), baseUrl=QUrl("https://cpgen.local/"))
