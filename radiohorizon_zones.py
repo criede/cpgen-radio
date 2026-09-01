@@ -22,7 +22,7 @@ ALGORITHM_VERSION = 4
 GRID_SPACING_M = 1_000.0
 DEFAULT_MIN_DIRECTION_QUALITY_PERCENT = 50.0
 DEFAULT_MIN_COVERED_SUPPORT_PERCENT = 10.0
-DEFAULT_MAX_OUTSIDE_DISTANCE_KM = 100.0
+MAX_CANDIDATE_DISTANCE_KM = 350.0
 
 ProgressCallback = Callable[[str], None]
 
@@ -247,7 +247,6 @@ def geo_zone_polygons(spec: object) -> list[list[tuple[float, float]]]:
 
 def zone_map_data(
     polygons: Sequence[Sequence[tuple[float, float]]], repeaters: Iterable[object],
-    maximum_outside_distance_km: float,
 ) -> tuple[list[list[tuple[float, float]]], list[list[tuple[float, float]]], list[object]]:
     """Return exact boundary, buffered search boundary, and displayed candidate repeaters."""
     from shapely.geometry import Point, Polygon
@@ -261,7 +260,7 @@ def zone_map_data(
         Polygon([_project(lat, lon, origin_lat, origin_lon) for lat, lon in polygon])
         for polygon in polygons
     ])
-    buffered = area.buffer(maximum_outside_distance_km * 1000.0)
+    buffered = area.buffer(MAX_CANDIDATE_DISTANCE_KM * 1000.0)
     geometries = list(buffered.geoms) if hasattr(buffered, "geoms") else [buffered]
     buffer_polygons = [
         [_unproject(x, y, origin_lat, origin_lon) for x, y in geometry.exterior.coords]
@@ -290,7 +289,6 @@ def select_repeaters_for_zone(
     *,
     minimum_quality_percent: float = DEFAULT_MIN_DIRECTION_QUALITY_PERCENT,
     minimum_covered_support_percent: float = DEFAULT_MIN_COVERED_SUPPORT_PERCENT,
-    maximum_outside_distance_km: float = DEFAULT_MAX_OUTSIDE_DISTANCE_KM,
     progress: ProgressCallback | None = None,
 ) -> ZoneRepeaterResult:
     """Return geometric members plus sufficiently reachable external repeaters.
@@ -311,8 +309,6 @@ def select_repeaters_for_zone(
         raise ValueError("Minimum quality must be between 1 and 100 percent")
     if not 1.0 <= minimum_covered_support_percent <= 100.0:
         raise ValueError("Minimum covered area must be between 1 and 100 percent")
-    if not 1.0 <= maximum_outside_distance_km <= 1000.0:
-        raise ValueError("Maximum candidate distance must be between 1 and 1000 km")
     report = progress or (lambda _message: None)
     polygons = _normalized_polygons(polygons)
     repeaters = [
@@ -356,12 +352,12 @@ def select_repeaters_for_zone(
             inside.append(repeater)
         else:
             distance = area.distance(point)
-            if distance <= maximum_outside_distance_km * 1000.0:
+            if distance <= MAX_CANDIDATE_DISTANCE_KM * 1000.0:
                 outside.append((distance, repeater))
     outside.sort(key=lambda item: item[0])
     report(
         f"Zone {zone_name}: {len(inside)} Relais innerhalb; {len(outside)} externe Kandidaten "
-        f"bis {maximum_outside_distance_km:g} km werden nach Entfernung geprüft."
+        f"bis {MAX_CANDIDATE_DISTANCE_KM:g} km werden nach Entfernung geprüft."
     )
 
     accepted = []
