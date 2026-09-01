@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Radio Horizon now selects a known repeater and visualizes its terrain path.** The repeater
+picker uses cpgen's normal merged lists and shows callsign, location, output frequency,
+band, and modes. Coordinates, calculation frequency, and band come from that selection;
+only the radio position is clicked or entered manually. A profile graph renders effective
+terrain including Earth curvature, line of sight, and first-Fresnel boundaries.
+
 **A new Radio Horizon tool estimates mutual repeater coverage between two map points.**
 The radiohorizon module builds a Copernicus DEM terrain profile and combines free-space
 loss, effective-Earth curvature, Fresnel clearance, dominant knife-edge diffraction, and

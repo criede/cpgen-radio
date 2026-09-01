@@ -63,9 +63,11 @@ When first viewing the map and after every change, for a full display in the map
 
 ### Radio Horizon
 
-Tools -> Radiohorizont berechnen estimates reciprocal reachability between a repeater
-and a radio location selected with two map clicks (coordinates can also be entered
-manually). It builds a Copernicus DEM terrain profile and combines free-space loss,
+Tools -> Radiohorizont berechnen estimates reciprocal reachability between a known
+repeater selected from cpgen's merged repeater lists and a radio location selected on the
+map (coordinates can also be entered manually). The selected repeater supplies its
+coordinates, output frequency, and band automatically. The tool draws the effective
+terrain profile, line of sight, and first Fresnel zone, and combines free-space loss,
 4/3-Earth curvature, first-Fresnel-zone clearance, and dominant knife-edge diffraction.
 The displayed percentage is 0 below receiver sensitivity and reaches 100 at 20 dB link
 margin. This is an FM voice-quality approximation, not a measured SINAD value and not a
@@ -80,8 +82,9 @@ marked not usable, while power at or above it is marked theoretically usable. Th
 the digital cliff, but a link directly at the threshold has no fade margin and can still
 drop out.
 
-Frequency, antenna heights, receiver sensitivity, and transmitter assumptions are stored
-under General -> Radio Horizon. Power can be specified as ERP, EIRP, or transmitter power
+Power assumptions, antenna heights, and receiver sensitivity are stored under General ->
+Radio Horizon; frequency always comes from the selected repeater. Power can be specified
+as ERP, EIRP, or transmitter power
 plus cable loss and antenna gain. Presets cover a 15 W EIRP repeater (default), 5 W
 handheld, 20 W mobile, and 50 W fixed station; cable-loss preset values are editable
 430 MHz approximations.

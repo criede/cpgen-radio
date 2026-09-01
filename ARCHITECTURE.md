@@ -777,11 +777,15 @@ to free-space path loss, and evaluates the link budget in both directions. The r
 quality is the worse direction, mapped from 0% at receiver sensitivity to 100% at 20 dB
 margin as an FM voice-quality estimate. For DMR/C4FM/D-Star, each direction is instead
 classified by the digital cliff at that receiving endpoint's configured sensitivity:
-negative margin is not usable, non-negative margin theoretically usable. RadioHorizonDialog
-accepts two Leaflet map clicks (or numeric coordinates), while
+negative margin is not usable, non-negative margin theoretically usable.
+RadioHorizonRepeaterWorker loads the configured countries through the normal merged-
+repeater pipeline; RadioHorizonDialog selects one known repeater and takes only the radio
+endpoint from a Leaflet map click (or numeric coordinates). The repeater supplies
+coordinates, output frequency, and band. TerrainProfileWidget draws effective terrain
+(including Earth curvature), line of sight, and first-Fresnel boundaries, while
 RadioHorizonWorker performs DEM downloads/profile work off the GUI thread. General-tab
-radiohorizon settings hold both endpoint power models, antenna heights, frequency, and
-receiver sensitivities.
+radiohorizon settings hold both endpoint power models, antenna heights, and receiver
+sensitivities.
 
 ## Packaging and releases
 

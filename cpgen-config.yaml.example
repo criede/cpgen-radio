@@ -35,7 +35,6 @@ expert_mode: false
 
 # Terrain-aware reciprocal link estimate defaults used by the GUI's Radio Horizon tool.
 radiohorizon:
-  frequency_mhz: 430.0
   repeater_antenna_height_m: 20.0
   radio_antenna_height_m: 1.5
   repeater:

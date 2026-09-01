@@ -76,6 +76,7 @@ class TerrainSample:
     lat: float
     lon: float
     elevation_m: float
+    effective_terrain_m: float
     line_of_sight_m: float
     fresnel_radius_m: float
     clearance_m: float
@@ -197,7 +198,11 @@ def calculate(
             if fresnel > 0:
                 minimum_fresnel_ratio = min(minimum_fresnel_ratio, clearance / fresnel)
                 dominant_v = max(dominant_v, -math.sqrt(2.0) * clearance / fresnel)
-        profile.append(TerrainSample(d1, lat, lon, ground, los_height, fresnel, clearance))
+        profile.append(
+            TerrainSample(
+                d1, lat, lon, ground, obstruction_height, los_height, fresnel, clearance
+            )
+        )
 
     diffraction_loss = _knife_edge_loss_db(dominant_v)
     distance_km = total_distance / 1000.0

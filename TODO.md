@@ -21,8 +21,9 @@ new ones under the appropriate category, or create a new category when necessary
 
 ## Configuration GUI
 
-- [x] Add a two-point Radio Horizon map tool using Copernicus DEM terrain profiles,
-  reciprocal link budgets, configurable ERP/EIRP/component station assumptions, and
+- [x] Add a Radio Horizon map tool using a known merged-list repeater, its actual band and
+  output frequency, a map-selected radio endpoint, a visual Copernicus DEM terrain/Fresnel
+  profile, reciprocal link budgets, configurable ERP/EIRP/component assumptions, and
   repeater/handheld/mobile/fixed presets.
 
 - [x] Show the saved-versus-current configuration diff in the unsaved-changes close prompt,

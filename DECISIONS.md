@@ -3416,3 +3416,12 @@ the percentage as measured field strength. Presets remain editable assumptions, 
 losses explicitly described as 430 MHz approximations. DMR/C4FM/D-Star use the configured
 receiver sensitivity itself as their per-direction digital-cliff threshold; the UI warns
 that zero positive margin still leaves such a nominally usable link vulnerable to fading.
+
+172. **Radio Horizon chooses a known merged repeater rather than accepting an arbitrary
+repeater coordinate.** A manually entered endpoint and frequency can silently disagree
+with the actual repeater being evaluated. The tool therefore loads the same merged country
+lists as generation, admits only repeaters with coordinates and a valid output frequency,
+and derives coordinates, frequency, and band from that selection. Only the radio endpoint
+remains a map click/manual coordinate. The rendered profile shows effective terrain,
+line-of-sight, and first-Fresnel boundaries so the reported diffraction/clearance result is
+visually inspectable.
