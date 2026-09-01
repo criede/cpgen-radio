@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Radio Horizon map symbols now keep a constant screen size.** Repeater dots and the legend
+use explicit pixel dimensions, while Leaflet's marker-scaling zoom animation is disabled;
+zooming changes geography and zone outlines without enlarging or shrinking those symbols.
+
 **Zone coverage rejects impossible repeaters after one nearest-point horizon check.** If
 the closest 1 km support point is already beyond the height-only geometric radio horizon,
 all farther points are treated as 0%/200 dB and the repeater is rejected immediately. The

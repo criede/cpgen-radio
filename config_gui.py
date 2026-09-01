@@ -7669,16 +7669,20 @@ def _radiohorizon_map_html() -> str:
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>html,body,#map{height:100%;margin:0}.hint,.legend{position:fixed;z-index:1000;
 background:#ffffffe8;padding:6px;border:1px solid #777;border-radius:4px}.hint{left:8px;top:8px}
-.legend{right:8px;bottom:24px;line-height:1.45}.dot{display:inline-block;width:11px;height:11px;
-border-radius:50%;margin-right:5px;border:1px solid #333}</style></head>
+.legend{right:8px;bottom:24px;line-height:19px;font-size:13px;transform:none}.dot{display:inline-block;
+width:11px;height:11px;min-width:11px;min-height:11px;border-radius:50%;margin-right:5px;
+border:1px solid #333;vertical-align:-1px}.legend-line{display:inline-block;width:22px;height:0;
+margin-right:5px;border-top-width:2px;border-top-style:solid;vertical-align:4px}</style></head>
 <body><div id="map"></div><div class="hint">Klick: Position des Funkgeräts</div>
 <div class="legend"><b>Zonenrelais</b><br><span class="dot" style="background:#9e9e9e"></span>unbearbeitet<br>
 <span class="dot" style="background:#1565c0"></span>innerhalb der Zone<br>
 <span class="dot" style="background:#2e7d32"></span>außerhalb, erreichbar<br>
 <span class="dot" style="background:#c62828"></span>außerhalb, nicht erreichbar<br>
-<span style="color:#7b1fa2">━━</span> Zonengrenze &nbsp; <span style="color:#ef6c00">┄┄</span> Maximalabstand</div>
+<span class="legend-line" style="border-color:#7b1fa2"></span>Zonengrenze &nbsp;
+<span class="legend-line" style="border-color:#ef6c00;border-top-style:dashed"></span>Maximalabstand</div>
 <script>
-var map=L.map('map',{scrollWheelZoom:false}).setView([51.1657,10.4515],6);
+var map=L.map('map',{scrollWheelZoom:false,zoomAnimation:false,fadeAnimation:false,
+ markerZoomAnimation:false}).setView([51.1657,10.4515],6);
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
  {maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
 map.on('click',function(){map.scrollWheelZoom.enable()});
@@ -7689,6 +7693,7 @@ function draw(){
  markers.forEach(function(m){map.removeLayer(m)}); markers=[];
  if(line){map.removeLayer(line);line=null}
  if(repeaterPoint){markers.push(L.circleMarker(repeaterPoint,{radius:9,color:'#c62828',
+ weight:2,
  fillOpacity:1}).addTo(map).bindTooltip('Relais',{permanent:true}))}
  if(radioPoint){markers.push(L.circleMarker(radioPoint,{radius:9,color:'#1565c0',
  fillOpacity:1}).addTo(map).bindTooltip('Funkgerät',{permanent:true}))}
