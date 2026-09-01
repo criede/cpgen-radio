@@ -4,8 +4,8 @@ The model intentionally returns an engineering estimate, not a coverage guarante
 Copernicus DEM describes bare-earth terrain, not buildings, vegetation, local electrical
 noise, feedline faults, antenna patterns, polarization mismatch, or weather. It combines
 free-space path loss, effective-Earth curvature (4/3 Earth radius), first-Fresnel-zone
-clearance, and the ITU-R P.526 single knife-edge approximation for the dominant terrain
-obstruction. Both directions are evaluated because transmitter powers may differ.
+clearance, and recursive Deygout multiple-knife-edge diffraction. Both directions are
+evaluated because transmitter powers may differ.
 """
 
 from __future__ import annotations
@@ -281,7 +281,7 @@ def calculate(
     diffraction_loss = _deygout_diffraction_loss_db(
         [sample.distance_m for sample in profile],
         [antenna_a]
-        + [sample.obstruction_height_m for sample in profile[1:-1]]
+        + [sample.effective_terrain_m for sample in profile[1:-1]]
         + [antenna_b],
         wavelength,
     )

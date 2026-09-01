@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**The multiple-edge Radio Horizon calculation no longer fails while building its terrain
+height input.** It now reads the actual `TerrainSample.effective_terrain_m` field; a full
+public `calculate()` regression test covers the path that the GUI invokes.
+
 **Radio Horizon now remembers the last radio location across dialog and application
 restarts.** A map click or completed manual coordinate edit updates local GUI state; the
 next opening restores both coordinate fields and the blue map marker.
