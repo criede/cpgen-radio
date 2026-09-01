@@ -8043,6 +8043,45 @@ class RadioHorizonDialog(QDialog):
         self.repeater_combo.addItem("Relaislisten konnten nicht geladen werden", None)
         self.result.setPlainText(f"Relaislisten konnten nicht geladen werden: {message}")
 
+    def _show_repeaters_in_selector(self, repeaters_to_show: list) -> None:
+        """Replace the visible selector without changing the full zone-candidate inventory."""
+        selected_key = (
+            self._repeater_state_key(self._selected_repeater)
+            if self._selected_repeater is not None else ""
+        )
+        unique = {}
+        for repeater in repeaters_to_show:
+            unique[self._repeater_state_key(repeater)] = repeater
+        ordered = sorted(
+            unique.values(),
+            key=lambda repeater: (
+                repeater.callsign.casefold(), repeater.rx_frequency,
+                (repeater.city or "").casefold(),
+            ),
+        )
+        self.repeater_combo.blockSignals(True)
+        self.repeater_combo.clear()
+        selected_index = -1
+        for repeater in ordered:
+            modes = "/".join(sorted(repeater.modes)) or "?"
+            location = f" · {repeater.city}" if repeater.city else ""
+            self.repeater_combo.addItem(
+                f"{repeater.callsign}{location} · {repeater.rx_frequency:.5f} MHz "
+                f"({repeater.band}, {modes})",
+                repeater,
+            )
+            if self._repeater_state_key(repeater) == selected_key:
+                selected_index = self.repeater_combo.count() - 1
+        if ordered:
+            selected_index = selected_index if selected_index >= 0 else 0
+            self.repeater_combo.setCurrentIndex(selected_index)
+            self.repeater_combo.setEnabled(True)
+        else:
+            self.repeater_combo.addItem("Keine Relais für diese Zone ermittelt", None)
+            self.repeater_combo.setEnabled(False)
+        self.repeater_combo.blockSignals(False)
+        self._repeater_selected(selected_index if ordered else -1)
+
     def _repeater_selected(self, _index: int) -> None:
         repeater = self.repeater_combo.currentData()
         self._selected_repeater = repeater
@@ -8170,6 +8209,8 @@ class RadioHorizonDialog(QDialog):
         self.zone_repeaters_btn.setEnabled(True)
         self.zone_combo.setEnabled(True)
         self.device_combo.setEnabled(True)
+        self._show_repeaters_in_selector(list(result.repeaters))
+        self._zone_selected(self.zone_combo.currentIndex())
         for repeater in result.repeaters:
             modes = "/".join(sorted(repeater.modes)) or "?"
             self.zone_repeater_list.addItem(

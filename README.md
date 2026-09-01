@@ -115,6 +115,9 @@ Selecting one of these zones in Radio Horizon draws the exact zone boundary and 
 maximum-distance search outline. All repeaters in that area start gray; after the zone
 calculation, blue marks geometric members, green reachable external repeaters, and red
 unreachable external repeaters. The map includes a permanent legend.
+After the zone calculation completes, the known-repeater selector is narrowed to the
+resulting zone members, so any of them can immediately be selected for a detailed
+point-to-point terrain profile.
 
 ## Roadmap
 

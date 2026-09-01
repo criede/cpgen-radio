@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Calculated zone repeaters now populate the Radio Horizon repeater selector.** After
+“Relais der Zone ermitteln” completes, “Bekanntes Relais” contains exactly that zone's
+geometric and reachable-external results. The current repeater is retained when present;
+otherwise the first result is selected automatically.
+
 **Radio Horizon now uses a two-stage reachability calculation.** It first checks whether
 distance fits the unobstructed geometric horizon derived from both antenna heights and the
 4/3-effective Earth radius. A path beyond that limit returns 0% and 200 dB immediately,
