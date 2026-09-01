@@ -789,7 +789,8 @@ sensitivities. Repeater height is a numeric 20 m default; radio height stores bo
 handheld/mobile/fixed/custom UI preset and resolved numeric value, so calculation never
 depends on interpreting the label. The last radio endpoint is machine-local presentation
 state in `window-state.ini`, not portable codeplug configuration, and is restored into both
-the numeric fields and Leaflet marker.
+the numeric fields and Leaflet marker. The selected repeater's callsign/frequency/coordinate
+identity is kept in the same local state and matched after the asynchronous lists load.
 
 ## Packaging and releases
 

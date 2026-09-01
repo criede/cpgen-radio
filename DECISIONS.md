@@ -3447,3 +3447,9 @@ It is a workstation convenience unrelated to generated radio contents, so latitu
 longitude are stored in `window-state.ini`. Map clicks save immediately; completed manual
 edits and calculations do likewise. Reopening the tool restores both numeric fields and the
 map marker without making a portable YAML configuration machine-location-specific.
+
+176. **Radio Horizon identifies its remembered repeater by callsign, output frequency, and
+coordinates.** Callsign alone is not unique across source records or installations, while a
+combo-box index changes whenever caches or sort order change. The composite identity is
+stored beside the remembered radio endpoint in `window-state.ini` and matched only after the
+asynchronous repeater list has loaded; if it disappeared, the normal first entry is used.

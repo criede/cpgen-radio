@@ -7664,6 +7664,24 @@ class RadioHorizonDialog(QDialog):
                 f"setRadio({self.radio_coordinates[0].value()}, {self.radio_coordinates[1].value()});"
             )
 
+    @staticmethod
+    def _repeater_state_key(repeater) -> str:
+        return "|".join((
+            repeater.callsign.casefold(),
+            f"{repeater.rx_frequency:.5f}",
+            f"{float(repeater.latitude):.5f}",
+            f"{float(repeater.longitude):.5f}",
+        ))
+
+    def _saved_repeater_state_key(self) -> str:
+        settings = QSettings(str(WINDOW_STATE_PATH), QSettings.IniFormat)
+        return str(settings.value("radiohorizon/last_repeater", ""))
+
+    def _save_selected_repeater(self, repeater) -> None:
+        settings = QSettings(str(WINDOW_STATE_PATH), QSettings.IniFormat)
+        settings.setValue("radiohorizon/last_repeater", self._repeater_state_key(repeater))
+        settings.sync()
+
     def _repeaters_fetched(self, known_repeaters: list) -> None:
         selectable = [
             repeater for repeater in known_repeaters
@@ -7675,6 +7693,9 @@ class RadioHorizonDialog(QDialog):
                 repeater.callsign.casefold(), repeater.rx_frequency, repeater.city.casefold()
             )
         )
+        saved_key = self._saved_repeater_state_key()
+        restored_index = -1
+        self.repeater_combo.blockSignals(True)
         self.repeater_combo.clear()
         seen = set()
         for repeater in selectable:
@@ -7692,14 +7713,20 @@ class RadioHorizonDialog(QDialog):
                 f"({repeater.band}, {modes})",
                 repeater,
             )
+            if self._repeater_state_key(repeater) == saved_key:
+                restored_index = self.repeater_combo.count() - 1
         self.repeater_combo.setEnabled(bool(seen))
         if seen:
-            self.repeater_combo.setCurrentIndex(0)
+            selected_index = restored_index if restored_index >= 0 else 0
+            self.repeater_combo.setCurrentIndex(selected_index)
+            self.repeater_combo.blockSignals(False)
+            self._repeater_selected(selected_index)
             self.result.setPlainText(
                 f"{len(seen)} bekannte Relais mit Koordinaten geladen. "
                 "Relais wählen und die Funkgerätposition auf der Karte anklicken."
             )
         else:
+            self.repeater_combo.blockSignals(False)
             self.result.setPlainText("Keine bekannten Relais mit Frequenz und Koordinaten gefunden.")
 
     def _repeaters_failed(self, message: str) -> None:
@@ -7713,6 +7740,7 @@ class RadioHorizonDialog(QDialog):
         self._calculate_btn.setEnabled(repeater is not None)
         if repeater is None:
             return
+        self._save_selected_repeater(repeater)
         self._frequency = repeater.rx_frequency
         modes = "/".join(sorted(repeater.modes)) or "unbekannter Modus"
         self.link_parameters_label.setText(

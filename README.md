@@ -66,7 +66,8 @@ When first viewing the map and after every change, for a full display in the map
 Tools -> Radiohorizont berechnen estimates reciprocal reachability between a known
 repeater selected from cpgen's merged repeater lists and a radio location selected on the
 map (coordinates can also be entered manually). The last radio location is retained as
-local GUI state and restored in both the coordinate fields and map on the next opening.
+local GUI state and restored in both the coordinate fields and map on the next opening;
+the last selected repeater is restored as well when it remains in the loaded repeater lists.
 The selected repeater supplies its
 coordinates, output frequency, and band automatically. The tool draws the effective
 terrain profile, line of sight, and first Fresnel zone, and combines free-space loss,

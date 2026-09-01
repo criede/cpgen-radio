@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Radio Horizon now restores the last selected repeater.** It persists a stable composite
+identity from callsign, output frequency, and coordinates and selects the matching entry
+after the asynchronously loaded repeater lists become available.
+
 **The multiple-edge Radio Horizon calculation no longer fails while building its terrain
 height input.** It now reads the actual `TerrainSample.effective_terrain_m` field; a full
 public `calculate()` regression test covers the path that the GUI invokes.
