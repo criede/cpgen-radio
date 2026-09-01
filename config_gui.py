@@ -8345,9 +8345,7 @@ class RadioHorizonDialog(QDialog):
         self._calculate_btn.setEnabled(True)
         self.profile_widget.set_result(result)
         if result.beyond_geometric_horizon:
-            horizon_km = radiohorizon.geometric_radio_horizon_distance_m(
-                self._repeater_height, self._radio_height
-            ) / 1000.0
+            horizon_km = result.geometric_horizon_km or 0.0
             self.result.setPlainText(
                 f"Gegenseitige Erreichbarkeit: 0 % – keine Verbindung\n"
                 f"Entfernung: {result.distance_km:.2f} km · geometrischer Funkhorizont: "

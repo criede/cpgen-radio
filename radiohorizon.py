@@ -114,6 +114,7 @@ class RadioHorizonResult:
     quality_percent: float
     profile: tuple[TerrainSample, ...]
     beyond_geometric_horizon: bool = False
+    geometric_horizon_km: float | None = None
 
 
 def distance_m(a: GeoPoint, b: GeoPoint) -> float:
@@ -255,9 +256,14 @@ def calculate(
         raise ValueError("The two points must be at least one meter apart")
     distance_km = total_distance / 1000.0
     free_space_loss = 32.44 + 20.0 * math.log10(distance_km) + 20.0 * math.log10(frequency_mhz)
-    if total_distance > geometric_radio_horizon_distance_m(
-        point_a.antenna_height_m, point_b.antenna_height_m
-    ):
+    ground_a = elevations.elevation(point_a.lat, point_a.lon)
+    ground_b = elevations.elevation(point_b.lat, point_b.lon)
+    if ground_a is None or ground_b is None:
+        raise ValueError("No terrain elevation is available for one or both endpoints")
+    geometric_horizon_m = geometric_radio_horizon_distance_m(
+        ground_a + point_a.antenna_height_m, ground_b + point_b.antenna_height_m
+    )
+    if total_distance > geometric_horizon_m:
         total_path_loss = 200.0
 
         def unreachable_direction(tx: RadioStation, rx: RadioStation) -> DirectionResult:
@@ -276,12 +282,9 @@ def calculate(
             quality_percent=0.0,
             profile=(),
             beyond_geometric_horizon=True,
+            geometric_horizon_km=geometric_horizon_m / 1000.0,
         )
     sample_count = min(2001, max(3, math.ceil(total_distance / sample_spacing_m) + 1))
-    ground_a = elevations.elevation(point_a.lat, point_a.lon)
-    ground_b = elevations.elevation(point_b.lat, point_b.lon)
-    if ground_a is None or ground_b is None:
-        raise ValueError("No terrain elevation is available for one or both endpoints")
     antenna_a = ground_a + point_a.antenna_height_m
     antenna_b = ground_b + point_b.antenna_height_m
     wavelength = LIGHT_SPEED_M_S / (frequency_mhz * 1_000_000.0)
@@ -340,4 +343,5 @@ def calculate(
         endpoint_b_to_a=b_to_a,
         quality_percent=min(a_to_b.quality_percent, b_to_a.quality_percent),
         profile=tuple(profile),
+        geometric_horizon_km=geometric_horizon_m / 1000.0,
     )

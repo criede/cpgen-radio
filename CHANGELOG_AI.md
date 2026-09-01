@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Geometric-horizon decisions now include DEM endpoint elevations.** For a zone repeater,
+the test still uses the nearest grid point's distance but deliberately pairs it with the
+lowest grid elevation in the whole zone; repeater terrain elevation and both antenna
+heights complete the absolute-height horizon calculation. Point-to-point checks likewise
+use both actual endpoint elevations before deciding whether a full profile is necessary.
+
 **Radio Horizon batches consecutive geometric-horizon rejections in the log.** Repeaters that
 fail immediately at their nearest support point are collected into one callsign line until
 the next relay needs detailed terrain work (or the list ends), avoiding two repetitive log
@@ -34,7 +40,7 @@ use explicit pixel dimensions, while Leaflet's marker-scaling zoom animation is 
 zooming changes geography and zone outlines without enlarging or shrinking those symbols.
 
 **Zone coverage rejects impossible repeaters after one nearest-point horizon check.** If
-the closest 1 km support point is already beyond the height-only geometric radio horizon,
+the closest 1 km support point is already beyond the geometric radio horizon,
 all farther points are treated as 0%/200 dB and the repeater is rejected immediately. The
 progress/result text reports how many terrain calculations were avoided.
 
@@ -50,8 +56,8 @@ otherwise the first result is selected automatically.
 
 **Radio Horizon now uses a two-stage reachability calculation.** It first checks whether
 distance fits the unobstructed geometric horizon derived from both antenna heights and the
-4/3-effective Earth radius. A path beyond that limit returns 0% and 200 dB immediately,
-without loading DEM tiles; only plausible paths run the detailed terrain calculation.
+4/3-effective Earth radius. A path beyond that limit returns 0% and 200 dB after reading
+only its endpoint elevations; only plausible paths run the detailed terrain calculation.
 
 **Radio Horizon visualizes zone candidate processing on its map.** Selecting a GEO, OV,
 or Distrikt zone draws its exact boundary, the configured maximum-distance search outline,

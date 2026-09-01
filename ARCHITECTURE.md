@@ -769,10 +769,11 @@ support-point area, and maximum boundary distance are zone settings (defaults 50
 repeater/support-point pair is content-addressed under `<cache_dir>/radiohorizon-path-loss/`;
 the membership decision is recomputed every run, so changed thresholds and radio link-budget
 assumptions apply immediately without repeating expensive terrain calculations.
-Per external repeater, support points are ordered by distance. The nearest point gets a
-geometric-horizon precheck before the normal loop; if it fails, monotonic distance proves
-all remaining points fail the same height-only gate, so they are counted as assumed
-0%/200 dB without DEM access or redundant per-point cache files.
+Per external repeater, support points are ordered by distance. The precheck combines the
+nearest point's distance with the lowest DEM elevation anywhere on the zone grid; the
+repeater endpoint uses its own DEM elevation. Both configured antenna heights are added.
+If this deliberately conservative zone-wide test fails, all remaining points are counted
+as assumed 0%/200 dB without full profiles or redundant per-point cache files.
 `cpgen.build_codeplug_channels()` invokes this before every real/preview zone generation and
 passes the selected objects into `Codeplug.generate_zones()` as explicit per-zone mappings.
 These mappings alter membership only, never the stored or displayed zone polygons.
@@ -786,9 +787,10 @@ repeater height differences of 500/1000/1500/2000 m; the circles are explanatory
 obstacle-free guides and do not alter candidate selection or propagation results.
 
 radiohorizon.py consumes CopernicusDem.elevation() along an interpolated path between two
-map points. Before any DEM access it compares distance with the geometric horizon implied
-by both antenna heights over the same 4/3-effective Earth. A path beyond that theoretical
-unobstructed limit returns 0%/200 dB immediately. Otherwise it adds 4/3-effective-Earth curvature to each terrain sample, measures line of
+map points. It first reads only both endpoint elevations and compares distance with the
+geometric horizon implied by their absolute antenna heights over the same 4/3-effective
+Earth. A path beyond that theoretical unobstructed limit returns 0%/200 dB immediately.
+Otherwise it adds 4/3-effective-Earth curvature to each terrain sample, measures line of
 sight and first-Fresnel clearance, applies recursive Deygout multiple-knife-edge diffraction
 to free-space path loss, and evaluates the link budget in both directions. The reciprocal
 quality is the worse direction, mapped from 0% at receiver sensitivity to 100% at 20 dB

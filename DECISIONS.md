@@ -3525,3 +3525,11 @@ geometric horizon depends only on the two configured heights, so when the neares
 beyond it every remaining point is necessarily beyond it as well. Only the nearest 200 dB
 path is stored in the attenuation cache; writing identical assumed failures for every
 farther point would create cache files without performing or saving useful terrain work.
+
+186. **Absolute DEM endpoint heights supersede the above-ground-only horizon gate in #184
+and refine #185's zone prefilter.** Mast/device heights alone make a mountain repeater look
+no higher than a valley installation. The shared point model therefore reads both endpoint
+elevations before its cheap gate. For a zone, the requested conservative combination uses
+the nearest support point's distance but the lowest support-point DEM elevation; the relay
+uses its own DEM elevation. Full intermediate profiles are still avoided after a failed
+gate, and path-cache algorithm version 4 prevents reuse of version 3's old 200 dB decisions.

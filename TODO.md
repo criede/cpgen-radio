@@ -42,8 +42,10 @@ new ones under the appropriate category, or create a new category when necessary
   zone-result controls.
 - [x] Transfer the completed Radio Horizon zone repeater result into the "Known repeater"
   selector, retaining the current repeater when it remains part of the zone.
-- [x] Make Radio Horizon two-stage: reject a path beyond the height/distance-only geometric
-  horizon immediately as 0%/200 dB, then run terrain modeling only for plausible paths.
+- [x] Make Radio Horizon two-stage: reject a path beyond the endpoint-height/distance
+  geometric horizon as 0%/200 dB, then run full terrain modeling only for plausible paths.
+- [x] For the zone-wide horizon prefilter, combine the repeater-nearest grid distance with
+  the lowest grid-point elevation in the zone.
 - [x] Visualize a selected Radio Horizon zone, its maximum-distance candidate area, and all
   candidate repeaters; color them as unprocessed, geometric members, reachable external,
   or unreachable external repeaters and show a legend.

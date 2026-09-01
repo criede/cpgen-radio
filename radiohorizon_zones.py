@@ -18,7 +18,7 @@ from typing import Callable, Iterable, Sequence
 
 import radiohorizon
 
-ALGORITHM_VERSION = 3
+ALGORITHM_VERSION = 4
 GRID_SPACING_M = 1_000.0
 DEFAULT_MIN_DIRECTION_QUALITY_PERCENT = 50.0
 DEFAULT_MIN_COVERED_SUPPORT_PERCENT = 10.0
@@ -335,7 +335,15 @@ def select_repeaters_for_zone(
 
     report(f"Zone {zone_name}: erzeuge 1-km-Raster. Diese Berechnung kann lange dauern …")
     support_points = _support_points(area, origin_lat, origin_lon)
-    report(f"Zone {zone_name}: {len(support_points)} Stützstellen innerhalb der Grenzen.")
+    support_elevations = [elevations.elevation(lat, lon) for lat, lon in support_points]
+    available_support_elevations = [value for value in support_elevations if value is not None]
+    if not available_support_elevations:
+        raise ValueError("No terrain elevation is available for any zone support point")
+    lowest_support_elevation_m = min(available_support_elevations)
+    report(
+        f"Zone {zone_name}: {len(support_points)} Stützstellen innerhalb der Grenzen; "
+        f"niedrigste Geländehöhe {lowest_support_elevation_m:.0f} m."
+    )
 
     inside = []
     outside = []
@@ -389,8 +397,18 @@ def select_repeaters_for_zone(
             radiohorizon.GeoPoint(float(repeater.latitude), float(repeater.longitude)),
             radiohorizon.GeoPoint(nearest_lat, nearest_lon),
         )
+        repeater_ground_elevation_m = elevations.elevation(
+            float(repeater.latitude), float(repeater.longitude)
+        )
+        if repeater_ground_elevation_m is None:
+            report(
+                f"Zone {zone_name}: {repeater.callsign} übersprungen; keine Geländehöhe "
+                "am Relaisstandort verfügbar."
+            )
+            continue
         geometric_horizon_m = radiohorizon.geometric_radio_horizon_distance_m(
-            repeater_height_m, radio_height_m
+            repeater_ground_elevation_m + repeater_height_m,
+            lowest_support_elevation_m + radio_height_m,
         )
         if nearest_distance_m > geometric_horizon_m:
             # Persist the nearest pair's 200 dB result through the normal path cache. Every
