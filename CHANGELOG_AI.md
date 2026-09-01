@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Radio Horizon's map height is now user-adjustable.** A vertical splitter separates the
+map from the controls, terrain profile, logs, and zone result list. The lower pane scrolls
+when it needs more room, while the close button remains permanently accessible outside it.
+
 **Radio Horizon map symbols now keep a constant screen size.** Repeater dots and the legend
 use explicit pixel dimensions, while Leaflet's marker-scaling zoom animation is disabled;
 zooming changes geography and zone outlines without enlarging or shrinking those symbols.

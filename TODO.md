@@ -26,6 +26,8 @@ new ones under the appropriate category, or create a new category when necessary
   repeaters or on talkgroups statically configured on those repeaters.
 
 ## Configuration GUI
+- [x] Make the Radio Horizon map vertically resizable with a splitter and put the lower
+  controls/results in a scrollable pane.
 - [x] Keep Radio Horizon repeater dots and its legend at a constant screen size independent
   of map zoom.
 - [x] Before evaluating every zone support point, reject an external repeater when even its

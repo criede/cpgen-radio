@@ -121,6 +121,9 @@ unreachable external repeaters. The map includes a permanent legend.
 After the zone calculation completes, the known-repeater selector is narrowed to the
 resulting zone members, so any of them can immediately be selected for a detailed
 point-to-point terrain profile.
+The horizontal divider below the map can be dragged to change its height. Controls,
+terrain profile, calculation log, and zone results share a scrollable lower pane, while
+the dialog's close button remains fixed outside that pane.
 
 ## Roadmap
 
