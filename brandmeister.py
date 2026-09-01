@@ -321,11 +321,52 @@ class Brandmeister:
         return sorted({match.group(3) for path in self.config.cache_dir.glob("last_heard_*.json")
                        if (match := _LAST_HEARD_SNAPSHOT_RE.match(path.name))}, reverse=True)
 
-    def last_heard_repeater_ids(self) -> list[int]:
-        """Repeater IDs with retained ContextID snapshots, for Cache Management."""
+    def last_heard_repeaters(self) -> list[tuple[int, str]]:
+        """Repeater IDs and locally cached callsigns for Cache Management.
+
+        This must never trigger a live device download merely to render a cache dialog.
+        Prefer the shared BrandMeister device cache, then fill gaps from radioid.net's
+        per-country caches; an ID remains usable with an empty callsign if neither cache
+        currently knows it.
+        """
         self._prune_last_heard_snapshots(datetime.now().astimezone().date())
-        return sorted({int(match.group(2)) for path in self.config.cache_dir.glob("last_heard_contextid_*.json")
-                       if (match := _LAST_HEARD_SNAPSHOT_RE.match(path.name))})
+        repeater_ids = {
+            int(match.group(2))
+            for path in self.config.cache_dir.glob("last_heard_contextid_*.json")
+            if (match := _LAST_HEARD_SNAPSHOT_RE.match(path.name))
+        }
+        callsigns: dict[int, str] = {}
+        device_path = self.config.cache_dir / "devices.json"
+        if device_path.exists():
+            try:
+                for device in self._read_cache(device_path):
+                    device_id = int(device.get("id") or 0)
+                    callsign = str(device.get("callsign") or "").strip().upper()
+                    if device_id in repeater_ids and callsign:
+                        callsigns[device_id] = callsign
+            except (OSError, ValueError, TypeError, json.JSONDecodeError):
+                pass
+        unresolved = repeater_ids - callsigns.keys()
+        if unresolved:
+            for path in (self.config.cache_dir / "radioid").glob("*.json"):
+                try:
+                    records = self._read_cache(path)
+                except (OSError, json.JSONDecodeError):
+                    continue
+                if not isinstance(records, list):
+                    continue
+                for record in records:
+                    try:
+                        device_id = int(record.get("locator") or 0)
+                    except (AttributeError, TypeError, ValueError):
+                        continue
+                    callsign = str(record.get("callsign") or "").strip().upper()
+                    if device_id in unresolved and callsign:
+                        callsigns[device_id] = callsign
+                unresolved = repeater_ids - callsigns.keys()
+                if not unresolved:
+                    break
+        return [(device_id, callsigns.get(device_id, "")) for device_id in sorted(repeater_ids)]
 
     def invalidate_last_heard_day(self, snapshot_day: str) -> int:
         """Delete every Last Heard query snapshot made on one ISO calendar day."""

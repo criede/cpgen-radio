@@ -235,7 +235,7 @@ def last_heard_cache_entries(
 ) -> dict[str, list]:
     """Retained daily Last Heard snapshot dates and repeater IDs for the dedicated UI."""
     client = brandmeister.Brandmeister(config)
-    return {"days": client.last_heard_snapshot_days(), "repeaters": client.last_heard_repeater_ids()}
+    return {"days": client.last_heard_snapshot_days(), "repeaters": client.last_heard_repeaters()}
 
 
 def invalidate_last_heard_day(

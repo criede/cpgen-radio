@@ -9225,8 +9225,9 @@ class CacheManagerDialog(QDialog):
         for day in entries["days"]:
             self._last_heard_day_combo.addItem(day, day)
         self._last_heard_repeater_combo.clear()
-        for repeater_id in entries["repeaters"]:
-            self._last_heard_repeater_combo.addItem(str(repeater_id), repeater_id)
+        for repeater_id, callsign in entries["repeaters"]:
+            label = f"{callsign} ({repeater_id})" if callsign else str(repeater_id)
+            self._last_heard_repeater_combo.addItem(label, repeater_id)
         day_index = self._last_heard_day_combo.findData(selected_day)
         repeater_index = self._last_heard_repeater_combo.findData(selected_repeater)
         if day_index >= 0:
