@@ -816,12 +816,13 @@ def _collect_geo_zone_heard_contacts(
     *,
     now: float | None = None,
 ) -> list[tuple[str, int]]:
-    """Collect known operators heard via selected geo-zones or their static TGs.
+    """Collect known operators heard via selected geo-zones or TGs active there.
 
-    Each distinct repeater and static TG gets its own 200-row query. This matters for busy
-    wide-area TGs: one combined query would let their newest traffic crowd every repeater
-    result out of the finite history window. The union is capped to the last 90 days and
-    then resolved through radioid.net; unregistered SourceIDs are deliberately omitted.
+    Each distinct repeater, static TG, and dynamically active TG gets its own query. This
+    matters for busy wide-area TGs: the repeater query discovers which dynamic TGs were
+    used locally, while each TG query also finds its users heard through other repeaters.
+    The union is capped to the last 90 days and then resolved through radioid.net;
+    unregistered SourceIDs are deliberately omitted.
     """
     device_callsigns: dict[int, set[str]] = {}
     for zone in zones:
@@ -848,33 +849,42 @@ def _collect_geo_zone_heard_contacts(
         return []
 
     static_talkgroups: set[int] = set()
+    active_talkgroups: set[int] = set()
     source_ids: set[int] = set()
     cutoff = (time.time() if now is None else now) - 90 * 86400
 
-    def collect(field: str, value: int, description: str) -> tuple[int, int]:
+    def collect(field: str, value: int, description: str) -> tuple[int, int, set[int]]:
         try:
             rows = brandmeister_client.get_last_heard(field, value)
         except brandmeister.BrandmeisterError as exc:
             print(f"[{label}] could not read Last Heard for {description}: {exc}", file=sys.stderr)
-            return 0, 0
+            return 0, 0, set()
         query_source_ids: set[int] = set()
+        query_talkgroups: set[int] = set()
         for row in rows:
             try:
                 started = float(row.get("Start") or 0)
                 source_id = int(row.get("SourceID") or 0)
+                destination_id = int(row.get("DestinationID") or 0)
             except (TypeError, ValueError):
                 continue
-            if started >= cutoff and source_id > 0:
-                query_source_ids.add(source_id)
+            if started >= cutoff:
+                if source_id > 0:
+                    query_source_ids.add(source_id)
+                if destination_id > 0:
+                    query_talkgroups.add(destination_id)
         source_ids.update(query_source_ids)
-        return len(rows), len(query_source_ids)
+        return len(rows), len(query_source_ids), query_talkgroups
 
     print(
         f"[{label}] Last Heard Kontaktsammlung startet für {len(device_callsigns)} Relais; "
         f"Historie und RadioID-Auflösung können beim ersten Lauf mehrere Minuten dauern."
     )
     for device_index, device_id in enumerate(sorted(device_callsigns), start=1):
-        row_count, user_count = collect("ContextID", device_id, f"repeater {device_id}")
+        row_count, user_count, repeater_talkgroups = collect(
+            "ContextID", device_id, f"repeater {device_id}"
+        )
+        active_talkgroups.update(repeater_talkgroups)
         print(
             f"[{label}] Last Heard Relais {device_index}/{len(device_callsigns)}: {device_id} - "
             f"{row_count} Einträge, {user_count} Nutzer innerhalb 90 Tagen."
@@ -889,12 +899,22 @@ def _collect_geo_zone_heard_contacts(
                 f"[{label}] could not read static talkgroups for {callsigns} ({device_id}): {exc}",
                 file=sys.stderr,
             )
-    if static_talkgroups:
-        print(f"[{label}] Last Heard: starte {len(static_talkgroups)} statische TG-Abfragen.")
-    for tg_index, talkgroup_id in enumerate(sorted(static_talkgroups), start=1):
-        row_count, user_count = collect("DestinationID", talkgroup_id, f"static TG {talkgroup_id}")
+    queried_talkgroups = static_talkgroups | active_talkgroups
+    dynamic_talkgroups = active_talkgroups - static_talkgroups
+    if queried_talkgroups:
         print(
-            f"[{label}] Last Heard TG {tg_index}/{len(static_talkgroups)}: {talkgroup_id} - "
+            f"[{label}] Last Heard: starte {len(queried_talkgroups)} TG-Abfragen "
+            f"({len(static_talkgroups)} statisch, {len(dynamic_talkgroups)} zusätzlich "
+            f"dynamisch aktiv)."
+        )
+    for tg_index, talkgroup_id in enumerate(sorted(queried_talkgroups), start=1):
+        source_kind = "dynamic TG" if talkgroup_id in dynamic_talkgroups else "static TG"
+        row_count, user_count, _destinations = collect(
+            "DestinationID", talkgroup_id, f"{source_kind} {talkgroup_id}"
+        )
+        print(
+            f"[{label}] Last Heard TG {tg_index}/{len(queried_talkgroups)}: {talkgroup_id} "
+            f"({source_kind}) - "
             f"{row_count} Einträge, {user_count} Nutzer innerhalb 90 Tagen."
         )
 
@@ -935,7 +955,8 @@ def _collect_geo_zone_heard_contacts(
     contacts.sort(key=lambda contact: (contact[0].casefold(), contact[1]))
     print(
         f"[{label}] Last Heard contacts: {len(contacts)} radioid.net users from "
-        f"{len(device_callsigns)} repeaters and {len(static_talkgroups)} static TGs."
+        f"{len(device_callsigns)} repeaters and {len(queried_talkgroups)} TGs "
+        f"({len(dynamic_talkgroups)} dynamically active)."
     )
     return contacts
 

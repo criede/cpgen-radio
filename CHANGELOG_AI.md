@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Recent-contact collection now follows dynamically active talkgroups.** In addition to
+static TGs and users heard directly on selected repeaters, cpgen discovers every TG used on
+those repeaters during the retained 90-day history and queries that TG globally. Registered
+users heard on the same dynamic TG through other repeaters are therefore included too.
+
 **Last Heard history now accumulates daily snapshots.** Each repeater/TG query runs live at
 most once per local calendar day, each day's finite result is cached separately, snapshots
 older than 90 days are removed, and generation uses their deduplicated 90-day union. Cache

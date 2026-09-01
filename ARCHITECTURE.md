@@ -291,8 +291,10 @@ no older than 90 days. The existing catalog/RadioID/numeric fallback then names 
 After final geo-zone membership is known, `cpgen._collect_geo_zone_heard_contacts()` handles
 each geo-zone with `collect_heard_contacts: true`. It asks BrandMeister's Socket.IO `/lh`
 service for the latest 200 `searchHouse` matches separately for every zone repeater
-(`ContextID`) and every distinct talkgroup statically configured on those repeaters
-(`DestinationID`). The separate finite windows are unioned, filtered to at most 90 days,
+(`ContextID`). Those results discover every talkgroup dynamically active there during the
+90-day period. It then queries every discovered TG and every distinct statically configured
+TG separately (`DestinationID`), which also includes users of those TGs heard through
+other repeaters. The separate finite windows are unioned, filtered to at most 90 days,
 deduplicated by `SourceID`, and resolved through radioid.net. Only registered users become
 contacts, named `CALLSIGN Firstname`; the normal device contact-capacity check still applies.
 Last Heard results are stored as one immutable snapshot per local calendar day and query

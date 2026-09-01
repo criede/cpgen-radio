@@ -48,7 +48,9 @@ during the last 90 days of available Last Heard history.
 A geo-zone can enable `collect_heard_contacts` to add radioid.net-known users from
 BrandMeister's available Last Heard history. It includes users heard directly through the
 zone's repeaters and users heard on talkgroups statically configured on those repeaters,
-keeps at most 90 days, and names contacts `CALLSIGN Firstname`.
+plus users who spoke through any other repeater on a TG that was dynamically active on a
+zone repeater during that period. It keeps at most 90 days and names contacts
+`CALLSIGN Firstname`.
 Last Heard is fetched at most once per day for each repeater/TG query. Separate daily cache
 snapshots are retained for 90 days and combined during generation, so older contacts do not
 disappear merely because a busy source's newest 200 events displaced them. Cache Management

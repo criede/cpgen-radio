@@ -3397,3 +3397,10 @@ outside the inclusive 90-day window, and deduplicates their union for generation
 `force_refresh` cannot silently violate the daily limit; deleting today's run in Cache
 Management is the explicit retry mechanism. Cache Management also supports deleting every
 run for a selected repeater and deleting all Last Heard runs.
+
+170. **Recent-contact collection expands locally active dynamic TGs globally.** A repeater's
+`ContextID` history identifies every `DestinationID` used there within the 90-day window,
+including dynamically activated TGs absent from its current static configuration. cpgen
+queries each such TG separately, exactly like a static TG, so registered users heard on that
+TG through other repeaters are also eligible contacts. Static and discovered-active TG sets
+are unioned first, preventing duplicate queries when a TG belongs to both.
