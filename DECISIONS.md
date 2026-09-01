@@ -3479,3 +3479,12 @@ deterministic 1 km support points. Because this can require many terrain profile
 calculation reports incremental progress and stores only completed, content-addressed
 results whose key includes geometry, repeater inventory, radio assumptions, and algorithm
 constants; changing any of them causes a fresh calculation rather than a stale cache hit.
+
+180. **A radioid.net HTTP 429 applies a process-wide two-hour circuit breaker without
+negative caching.** Parallel contact resolution creates many short-lived `Radioid`
+instances, so a per-instance flag would continue hammering the service. The shared client
+layer records one monotonic deadline checked before every uncached request. Positive cache
+records may still be read, including stale ones while blocked, but an uncached lookup
+returns no records and never writes that temporary result. Consequently IDs appear
+unresolvable for the remainder of the cooldown and become eligible for a real lookup again
+as soon as it expires.

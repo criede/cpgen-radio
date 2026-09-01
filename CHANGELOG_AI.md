@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**radioid.net HTTP 429 responses now start a two-hour request cooldown.** All RadioID
+clients in the running process stop initiating new requests during that period. Existing
+positive cache entries remain usable; an uncached callsign or ID is treated as temporarily
+unresolvable without writing a negative cache entry, so it is queried again automatically
+after the cooldown expires.
+
 **Radio Horizon can now calculate the repeaters usable across a GEO or OV zone.** Every
 repeater inside the exact zone polygon is included directly. External codeplug candidates
 are checked nearest-boundary-first up to 100 km against a 1 km grid and are added only when

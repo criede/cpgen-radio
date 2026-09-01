@@ -1,12 +1,20 @@
-"""Client for radioid.net's DMR repeater database: fetches and caches repeater lists."""
+"""Cached client for radioid.net's DMR repeater and user-ID databases.
+
+An HTTP 429 opens one process-wide, two-hour circuit breaker. Positive cache records remain
+readable, while uncached IDs temporarily resolve to no record without being negatively
+cached; the first lookup after expiry therefore contacts the service again.
+"""
 
 from __future__ import annotations
 
 import json
+import math
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import warnings
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -15,10 +23,39 @@ from config import DEFAULT_CACHE_DIR
 
 REPEATER_API_URL = "https://radioid.net/api/dmr/repeater/"
 USER_API_URL = "https://radioid.net/api/dmr/user/"  # radioid.net's per-operator DMR ID database
+RATE_LIMIT_COOLDOWN_SECONDS = 2 * 60 * 60
+
+_rate_limit_lock = threading.Lock()
+_rate_limited_until_monotonic = 0.0
 
 
 class RadioidError(RuntimeError):
     """Raised when repeater data cannot be fetched from or parsed from radioid.net."""
+
+
+class RadioidRateLimited(RadioidError):
+    """Internal signal that a 429 started the shared two-hour request cooldown."""
+
+
+def _rate_limit_remaining_seconds() -> float:
+    with _rate_limit_lock:
+        return max(0.0, _rate_limited_until_monotonic - time.monotonic())
+
+
+def rate_limit_remaining_seconds() -> float:
+    """Seconds until new requests are allowed, or zero when the circuit is closed."""
+    return _rate_limit_remaining_seconds()
+
+
+def _start_rate_limit_cooldown() -> bool:
+    global _rate_limited_until_monotonic
+    with _rate_limit_lock:
+        newly_limited = _rate_limited_until_monotonic <= time.monotonic()
+        _rate_limited_until_monotonic = max(
+            _rate_limited_until_monotonic,
+            time.monotonic() + RATE_LIMIT_COOLDOWN_SECONDS,
+        )
+        return newly_limited
 
 
 @dataclass
@@ -105,7 +142,16 @@ class Radioid:
     ) -> list[dict[str, Any]]:
         if not force_refresh and self._is_cache_fresh(cache_path):
             return self._read_cache(cache_path)
-        data = self._download(params, base_url)
+        if _rate_limit_remaining_seconds() > 0:
+            return self._read_cache(cache_path) if cache_path.exists() else []
+        try:
+            data = self._download(params, base_url)
+        except RadioidRateLimited:
+            # A stale positive cache is still better than pretending a previously known ID
+            # vanished. With no cache, [] makes callsign/ID resolution temporarily
+            # unresolvable. Crucially, that empty fallback is never written, so the first
+            # lookup after the cooldown asks radioid.net again automatically.
+            return self._read_cache(cache_path) if cache_path.exists() else []
         self._write_cache(cache_path, data)
         return data
 
@@ -136,7 +182,20 @@ class Radioid:
             try:
                 with urllib.request.urlopen(request, timeout=self.config.request_timeout) as response:
                     payload = json.loads(response.read().decode("utf-8"))
-            except (urllib.error.URLError, urllib.error.HTTPError) as exc:
+            except urllib.error.HTTPError as exc:
+                if exc.code == 429:
+                    if _start_rate_limit_cooldown():
+                        warnings.warn(
+                            "radioid.net returned HTTP 429; pausing all new RadioID requests "
+                            "for two hours. Uncached IDs remain temporarily unresolved."
+                        )
+                    raise RadioidRateLimited(
+                        "radioid.net returned HTTP 429; no further requests will be made for two hours"
+                    ) from exc
+                raise RadioidError(
+                    f"Failed to fetch radioid.net data (page {page}): {exc} (gesendete Header: {headers})"
+                ) from exc
+            except urllib.error.URLError as exc:
                 raise RadioidError(
                     f"Failed to fetch radioid.net data (page {page}): {exc} (gesendete Header: {headers})"
                 ) from exc
@@ -168,6 +227,9 @@ def check_connectivity(config: RadioidConfig | None = None) -> tuple[str, str]:
     resolved_config = config or _default_config()
     if not resolved_config.callsign:
         return "skipped", "kein Rufzeichen konfiguriert"
+    remaining = rate_limit_remaining_seconds()
+    if remaining > 0:
+        return "skipped", f"HTTP-429-Sperre noch {math.ceil(remaining / 60)} Minuten aktiv"
     client = Radioid(resolved_config)
     try:
         dmr_ids = client.get_dmr_ids(resolved_config.callsign, force_refresh=True)
