@@ -68,8 +68,17 @@ and a radio location selected with two map clicks (coordinates can also be enter
 manually). It builds a Copernicus DEM terrain profile and combines free-space loss,
 4/3-Earth curvature, first-Fresnel-zone clearance, and dominant knife-edge diffraction.
 The displayed percentage is 0 below receiver sensitivity and reaches 100 at 20 dB link
-margin. It is an estimate: buildings, vegetation, local noise, polarization, antenna
-patterns, and weather are not present in the terrain model.
+margin. This is an FM voice-quality approximation, not a measured SINAD value and not a
+digital-mode cliff model. The tool labels the scale from no connection through strongly
+noisy, usable, and good to modeled noise-free. It is an estimate: buildings, vegetation,
+local noise, polarization, antenna patterns, and weather are not present in the terrain
+model.
+
+For DMR, C4FM, and D-Star the tool additionally shows a digital usability threshold in
+each direction: received power below that endpoint's configured receiver sensitivity is
+marked not usable, while power at or above it is marked theoretically usable. This models
+the digital cliff, but a link directly at the threshold has no fade margin and can still
+drop out.
 
 Frequency, antenna heights, receiver sensitivity, and transmitter assumptions are stored
 under General -> Radio Horizon. Power can be specified as ERP, EIRP, or transmitter power

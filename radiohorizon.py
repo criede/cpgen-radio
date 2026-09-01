@@ -126,6 +126,27 @@ def _quality(margin_db: float) -> float:
     return max(0.0, min(100.0, margin_db * 5.0))
 
 
+def fm_quality_label(quality_percent: float) -> str:
+    """Human-readable FM voice-quality band for the link-margin percentage."""
+    quality = max(0.0, min(100.0, quality_percent))
+    if quality <= 0:
+        return "keine Verbindung"
+    if quality < 25:
+        return "sehr unsicher, kaum verständlich"
+    if quality < 50:
+        return "schwach, stark verrauscht"
+    if quality < 75:
+        return "brauchbar, deutliches Rauschen"
+    if quality < 100:
+        return "gut, wenig Rauschen"
+    return "sehr gut, modelliert rauschfrei"
+
+
+def digital_quality_label(link_margin_db: float) -> str:
+    """Digital voice cliff relative to the configured receiver sensitivity."""
+    return "rechnerisch nutzbar" if link_margin_db >= 0 else "nicht nutzbar"
+
+
 def calculate(
     point_a: GeoPoint,
     point_b: GeoPoint,

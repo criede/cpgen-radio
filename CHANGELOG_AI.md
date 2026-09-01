@@ -18,6 +18,13 @@ EIRP, or transmitter/cable/antenna components plus repeater, handheld, mobile, a
 presets. The map calculation runs in a background worker and reports both directions,
 clearance, path loss, diffraction, received powers, and link margins.
 
+**Radio Horizon now identifies its percentage as an FM voice-quality estimate.** A visible
+legend and every result translate percentage bands into no connection, barely intelligible,
+strongly noisy, usable, good, or modeled noise-free. The UI also states that this is neither
+a measured SINAD result nor a digital-mode cliff model. DMR, C4FM, and D-Star instead get
+an explicit per-direction usable/not-usable threshold at the configured receiver
+sensitivity, including the concrete dBm limit and a warning about zero fade margin.
+
 **Recent-contact collection now follows dynamically active talkgroups.** In addition to
 static TGs and users heard directly on selected repeaters, cpgen discovers every TG used on
 those repeaters during the retained 90-day history and queries that TG globally. Registered

@@ -775,7 +775,10 @@ map points. It adds 4/3-effective-Earth curvature to each terrain sample, measur
 sight and first-Fresnel clearance, applies the ITU-R P.526 dominant single-knife-edge loss
 to free-space path loss, and evaluates the link budget in both directions. The reciprocal
 quality is the worse direction, mapped from 0% at receiver sensitivity to 100% at 20 dB
-margin. RadioHorizonDialog accepts two Leaflet map clicks (or numeric coordinates), while
+margin as an FM voice-quality estimate. For DMR/C4FM/D-Star, each direction is instead
+classified by the digital cliff at that receiving endpoint's configured sensitivity:
+negative margin is not usable, non-negative margin theoretically usable. RadioHorizonDialog
+accepts two Leaflet map clicks (or numeric coordinates), while
 RadioHorizonWorker performs DEM downloads/profile work off the GUI thread. General-tab
 radiohorizon settings hold both endpoint power models, antenna heights, frequency, and
 receiver sensitivities.

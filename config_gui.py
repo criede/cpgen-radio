@@ -7371,7 +7371,20 @@ class RadioHorizonDialog(QDialog):
         layout.addWidget(_wrapped_label(
             f"Frequenz {self._frequency:g} MHz · Antennenhöhen "
             f"{self._repeater_height:g}/{self._radio_height:g} m. "
-            "Die Werte stammen aus Allgemein → Radiohorizont."
+            "Die Werte stammen aus Allgemein → Radiohorizont. Die Prozentzahl ist eine "
+            "FM-Sprachqualitäts-Näherung aus der Linkreserve, kein gemessener SINAD-Wert."
+        ))
+        layout.addWidget(_wrapped_label(
+            "<b>FM-Skala:</b> 0 % keine Verbindung · 1–24 % sehr unsicher/kaum verständlich · "
+            "25–49 % schwach/stark verrauscht · 50–74 % brauchbar/deutliches Rauschen · "
+            "75–99 % gut/wenig Rauschen · 100 % modelliert rauschfrei"
+        ))
+        layout.addWidget(_wrapped_label(
+            f"<b>Digitaler Grenzwert (DMR/C4FM/D-Star):</b> unter der jeweils konfigurierten "
+            f"Empfängerempfindlichkeit nicht nutzbar; hier Funkgerät "
+            f"{self._station_b.receiver_sensitivity_dbm:g} dBm und Relais "
+            f"{self._station_a.receiver_sensitivity_dbm:g} dBm. Direkt am Grenzwert können "
+            "Fading und Störungen trotz rechnerisch ausreichendem Pegel zu Aussetzern führen."
         ))
         if QWebEngineView is not None:
             self.map_view = QWebEngineView()
@@ -7430,21 +7443,31 @@ class RadioHorizonDialog(QDialog):
         self._worker.start()
 
     def _completed(self, result) -> None:
+        import radiohorizon
         self._calculate_btn.setEnabled(True)
         self.result.setPlainText(
-            f"Gegenseitige Erreichbarkeit: {result.quality_percent:.0f} %\n"
+            f"Gegenseitige Erreichbarkeit: {result.quality_percent:.0f} % – "
+            f"{radiohorizon.fm_quality_label(result.quality_percent)}\n"
             f"Entfernung: {result.distance_km:.2f} km · "
             f"Sichtverbindung: {'ja' if result.line_of_sight else 'nein'}\n"
             f"Minimale Geländefreiheit: {result.minimum_clearance_m:.1f} m · "
             f"Fresnel-Freiheit: {result.minimum_fresnel_clearance_percent:.0f} %\n"
             f"Freiraumdämpfung: {result.free_space_loss_db:.1f} dB · "
             f"Geländebeugung: {result.diffraction_loss_db:.1f} dB\n"
-            f"Relais → Funkgerät: {result.endpoint_a_to_b.quality_percent:.0f} %, "
+            f"Relais → Funkgerät: {result.endpoint_a_to_b.quality_percent:.0f} % – "
+            f"{radiohorizon.fm_quality_label(result.endpoint_a_to_b.quality_percent)}, "
             f"{result.endpoint_a_to_b.received_power_dbm:.1f} dBm, "
             f"{result.endpoint_a_to_b.link_margin_db:.1f} dB Reserve\n"
-            f"Funkgerät → Relais: {result.endpoint_b_to_a.quality_percent:.0f} %, "
+            f"  DMR/C4FM/D-Star: "
+            f"{radiohorizon.digital_quality_label(result.endpoint_a_to_b.link_margin_db)} "
+            f"(Grenze {self._station_b.receiver_sensitivity_dbm:g} dBm)\n"
+            f"Funkgerät → Relais: {result.endpoint_b_to_a.quality_percent:.0f} % – "
+            f"{radiohorizon.fm_quality_label(result.endpoint_b_to_a.quality_percent)}, "
             f"{result.endpoint_b_to_a.received_power_dbm:.1f} dBm, "
-            f"{result.endpoint_b_to_a.link_margin_db:.1f} dB Reserve\n\n"
+            f"{result.endpoint_b_to_a.link_margin_db:.1f} dB Reserve\n"
+            f"  DMR/C4FM/D-Star: "
+            f"{radiohorizon.digital_quality_label(result.endpoint_b_to_a.link_margin_db)} "
+            f"(Grenze {self._station_a.receiver_sensitivity_dbm:g} dBm)\n\n"
             "Schätzung ohne Gebäude, Vegetation, lokale Störungen und Antennenrichtwirkung."
         )
 

@@ -3413,4 +3413,6 @@ single-knife-edge approximation, computes each transmit direction independently,
 the worse direction as the mutual result. A transparent link-margin scale maps sensitivity
 to 0% and 20 dB reserve to 100%; the GUI states the omitted effects rather than presenting
 the percentage as measured field strength. Presets remain editable assumptions, with cable
-losses explicitly described as 430 MHz approximations.
+losses explicitly described as 430 MHz approximations. DMR/C4FM/D-Star use the configured
+receiver sensitivity itself as their per-direction digital-cliff threshold; the UI warns
+that zero positive margin still leaves such a nominally usable link vulnerable to fading.
