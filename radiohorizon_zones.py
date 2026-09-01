@@ -37,6 +37,9 @@ class ZoneRepeaterResult:
     cache_hit: bool
     cached_link_count: int = 0
     calculated_link_count: int = 0
+    inside_repeaters: tuple[object, ...] = ()
+    accepted_outside_repeaters: tuple[object, ...] = ()
+    rejected_outside_repeaters: tuple[object, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -239,6 +242,38 @@ def geo_zone_polygons(spec: object) -> list[list[tuple[float, float]]]:
     ]
 
 
+def zone_map_data(
+    polygons: Sequence[Sequence[tuple[float, float]]], repeaters: Iterable[object],
+    maximum_outside_distance_km: float,
+) -> tuple[list[list[tuple[float, float]]], list[list[tuple[float, float]]], list[object]]:
+    """Return exact boundary, buffered search boundary, and displayed candidate repeaters."""
+    from shapely.geometry import Point, Polygon
+    from shapely.ops import unary_union
+
+    polygons = _normalized_polygons(polygons)
+    coordinates = [point for polygon in polygons for point in polygon]
+    origin_lat = sum(lat for lat, _lon in coordinates) / len(coordinates)
+    origin_lon = sum(lon for _lat, lon in coordinates) / len(coordinates)
+    area = unary_union([
+        Polygon([_project(lat, lon, origin_lat, origin_lon) for lat, lon in polygon])
+        for polygon in polygons
+    ])
+    buffered = area.buffer(maximum_outside_distance_km * 1000.0)
+    geometries = list(buffered.geoms) if hasattr(buffered, "geoms") else [buffered]
+    buffer_polygons = [
+        [_unproject(x, y, origin_lat, origin_lon) for x, y in geometry.exterior.coords]
+        for geometry in geometries if not geometry.is_empty
+    ]
+    displayed_by_key = {}
+    for repeater in repeaters:
+        if getattr(repeater, "latitude", None) is None or getattr(repeater, "longitude", None) is None:
+            continue
+        point = Point(_project(float(repeater.latitude), float(repeater.longitude), origin_lat, origin_lon))
+        if buffered.covers(point):
+            displayed_by_key[_repeater_key(repeater)] = repeater
+    return polygons, buffer_polygons, list(displayed_by_key.values())
+
+
 def select_repeaters_for_zone(
     zone_name: str,
     polygons: Sequence[Sequence[tuple[float, float]]],
@@ -381,6 +416,9 @@ def select_repeaters_for_zone(
         cache_hit=calculated_link_count == 0 and cached_link_count > 0,
         cached_link_count=cached_link_count,
         calculated_link_count=calculated_link_count,
+        inside_repeaters=tuple(inside),
+        accepted_outside_repeaters=tuple(accepted),
+        rejected_outside_repeaters=tuple(repeater for _distance, repeater in outside if repeater not in accepted),
     )
     report(
         f"Zone {zone_name}: fertig, {len(selected)} Relais ({len(inside)} innerhalb, "

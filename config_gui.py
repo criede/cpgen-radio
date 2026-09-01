@@ -7660,9 +7660,16 @@ def _radiohorizon_map_html() -> str:
     return """<!doctype html><html><head><meta charset="utf-8">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<style>html,body,#map{height:100%;margin:0} .hint{position:fixed;z-index:1000;left:8px;top:8px;
-background:#ffffffe8;padding:6px;border:1px solid #777;border-radius:4px}</style></head>
+<style>html,body,#map{height:100%;margin:0}.hint,.legend{position:fixed;z-index:1000;
+background:#ffffffe8;padding:6px;border:1px solid #777;border-radius:4px}.hint{left:8px;top:8px}
+.legend{right:8px;bottom:24px;line-height:1.45}.dot{display:inline-block;width:11px;height:11px;
+border-radius:50%;margin-right:5px;border:1px solid #333}</style></head>
 <body><div id="map"></div><div class="hint">Klick: Position des Funkgeräts</div>
+<div class="legend"><b>Zonenrelais</b><br><span class="dot" style="background:#9e9e9e"></span>unbearbeitet<br>
+<span class="dot" style="background:#1565c0"></span>innerhalb der Zone<br>
+<span class="dot" style="background:#2e7d32"></span>außerhalb, erreichbar<br>
+<span class="dot" style="background:#c62828"></span>außerhalb, nicht erreichbar<br>
+<span style="color:#7b1fa2">━━</span> Zonengrenze &nbsp; <span style="color:#ef6c00">┄┄</span> Maximalabstand</div>
 <script>
 var map=L.map('map',{scrollWheelZoom:false}).setView([51.1657,10.4515],6);
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
@@ -7670,6 +7677,7 @@ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
 map.on('click',function(){map.scrollWheelZoom.enable()});
 map.getContainer().addEventListener('mouseleave',function(){map.scrollWheelZoom.disable()});
 var repeaterPoint=null, radioPoint=null, markers=[], line=null;
+var zoneBoundary=null, zoneSearchBoundary=null, zoneMarkers={};
 function draw(){
  markers.forEach(function(m){map.removeLayer(m)}); markers=[];
  if(line){map.removeLayer(line);line=null}
@@ -7684,6 +7692,18 @@ function setRepeater(lat,lon){repeaterPoint=[lat,lon];draw();
  if(radioPoint){map.fitBounds([repeaterPoint,radioPoint],{padding:[30,30]})}else{map.setView(repeaterPoint,10)}}
 function setRadio(lat,lon){radioPoint=[lat,lon];draw();
  if(repeaterPoint){map.fitBounds([repeaterPoint,radioPoint],{padding:[30,30]})}else{map.setView(radioPoint,10)}}
+function zoneColor(status){return {unprocessed:'#9e9e9e',inside:'#1565c0',reachable:'#2e7d32',
+ unreachable:'#c62828'}[status]||'#9e9e9e'}
+function clearZone(){if(zoneBoundary){map.removeLayer(zoneBoundary)}if(zoneSearchBoundary){map.removeLayer(zoneSearchBoundary)}
+ Object.keys(zoneMarkers).forEach(function(k){map.removeLayer(zoneMarkers[k])});zoneMarkers={}}
+function setZone(boundary,searchBoundary,repeaters){clearZone();
+ zoneSearchBoundary=L.polygon(searchBoundary,{color:'#ef6c00',weight:2,dashArray:'7 6',fillOpacity:0.03}).addTo(map);
+ zoneBoundary=L.polygon(boundary,{color:'#7b1fa2',weight:3,fillColor:'#7b1fa2',fillOpacity:0.08}).addTo(map);
+ repeaters.forEach(function(r){var marker=L.circleMarker([r.lat,r.lon],{radius:6,color:'#333',weight:1,
+  fillColor:zoneColor('unprocessed'),fillOpacity:1}).addTo(map).bindTooltip(r.label);zoneMarkers[r.key]=marker});
+ var bounds=zoneSearchBoundary.getBounds();if(bounds.isValid()){map.fitBounds(bounds,{padding:[20,20]})}}
+function setZoneStatuses(statuses){Object.keys(statuses).forEach(function(k){if(zoneMarkers[k]){
+ zoneMarkers[k].setStyle({fillColor:zoneColor(statuses[k])})}})}
 map.on('click',function(e){
  radioPoint=[e.latlng.lat,e.latlng.lng]; draw();
  if(repeaterPoint){map.fitBounds([repeaterPoint,radioPoint],{padding:[30,30]})}
@@ -7749,6 +7769,7 @@ class RadioHorizonDialog(QDialog):
         self.zone_combo.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.zone_combo.addItem("Zonen werden nach dem Laden der Relais ermittelt …", None)
         self.zone_combo.setEnabled(False)
+        self.zone_combo.currentIndexChanged.connect(self._zone_selected)
         self.zone_repeaters_btn = QPushButton("Relais der Zone ermitteln")
         self.zone_repeaters_btn.clicked.connect(self._calculate_zone_repeaters)
         self.zone_repeaters_btn.setEnabled(False)
@@ -7816,7 +7837,7 @@ class RadioHorizonDialog(QDialog):
         repeater_form = QFormLayout()
         repeater_form.addRow("Funkgerät/Codeplug:", self.device_combo)
         repeater_form.addRow("Bekanntes Relais:", self.repeater_combo)
-        repeater_form.addRow("GEO-/OV-Zone:", self.zone_combo)
+        repeater_form.addRow("GEO-/OV-/Distriktzone:", self.zone_combo)
         bottom.addLayout(repeater_form, 1)
         bottom.addLayout(coordinates_form)
         bottom.addWidget(calculate_btn)
@@ -7940,6 +7961,8 @@ class RadioHorizonDialog(QDialog):
             self.map_view.page().runJavaScript(
                 f"setRadio({self.radio_coordinates[0].value()}, {self.radio_coordinates[1].value()});"
             )
+        if succeeded:
+            self._zone_selected(self.zone_combo.currentIndex())
 
     @staticmethod
     def _repeater_state_key(repeater) -> str:
@@ -8065,7 +8088,7 @@ class RadioHorizonDialog(QDialog):
         self.zone_combo.setEnabled(bool(catalog))
         self.zone_repeaters_btn.setEnabled(bool(catalog))
         if not catalog:
-            self.zone_combo.addItem("Keine aktivierte GEO- oder OV-Zone vorhanden", None)
+            self.zone_combo.addItem("Keine aktivierte GEO-, OV- oder Distriktzone vorhanden", None)
 
     def _zone_catalog_failed(self, generation: int, message: str) -> None:
         if generation != self._zone_catalog_generation:
@@ -8074,18 +8097,47 @@ class RadioHorizonDialog(QDialog):
         self.zone_combo.addItem("Zonen konnten nicht ermittelt werden", None)
         self.result.appendPlainText(f"Zonenkatalog fehlgeschlagen: {message}")
 
+    def _zone_filters(self) -> dict[str, Any]:
+        definitions = self._cpgen_config.codeplugs()
+        definition_index = self.device_combo.currentData()
+        if isinstance(definition_index, int) and 0 <= definition_index < len(definitions):
+            return definitions[definition_index][1].zone_filters
+        return {}
+
+    def _zone_selected(self, _index: int) -> None:
+        if self.map_view is None:
+            return
+        payload = self.zone_combo.currentData()
+        if not payload:
+            self.map_view.page().runJavaScript("clearZone();")
+            return
+        import radiohorizon_zones
+        _zone_name, polygons, candidates = payload
+        maximum_distance = float(self._zone_filters().get("coverage_max_distance_km", 100.0))
+        boundary, search_boundary, displayed = radiohorizon_zones.zone_map_data(
+            polygons, candidates, maximum_distance
+        )
+        marker_data = [
+            {
+                "key": self._repeater_state_key(repeater),
+                "lat": float(repeater.latitude),
+                "lon": float(repeater.longitude),
+                "label": f"{repeater.callsign} · {repeater.rx_frequency:.5f} MHz",
+            }
+            for repeater in displayed
+        ]
+        self.map_view.page().runJavaScript(
+            f"setZone({json.dumps(boundary)}, {json.dumps(search_boundary)}, "
+            f"{json.dumps(marker_data)});"
+        )
+
     def _calculate_zone_repeaters(self) -> None:
         payload = self.zone_combo.currentData()
         if not payload:
             return
         zone_name, polygons, candidates = payload
-        definitions = self._cpgen_config.codeplugs()
-        definition_index = self.device_combo.currentData()
-        filters = (
-            definitions[definition_index][1].zone_filters
-            if isinstance(definition_index, int) and 0 <= definition_index < len(definitions)
-            else {}
-        )
+        filters = self._zone_filters()
+        self._zone_selected(self.zone_combo.currentIndex())
         self.zone_repeaters_btn.setEnabled(False)
         self.zone_combo.setEnabled(False)
         self.device_combo.setEnabled(False)
@@ -8116,6 +8168,15 @@ class RadioHorizonDialog(QDialog):
             self.zone_repeater_list.addItem(
                 f"{repeater.callsign} · {repeater.rx_frequency:.5f} MHz · {repeater.band} · {modes}"
             )
+        if self.map_view is not None:
+            statuses = {}
+            for repeater in result.inside_repeaters:
+                statuses[self._repeater_state_key(repeater)] = "inside"
+            for repeater in result.accepted_outside_repeaters:
+                statuses[self._repeater_state_key(repeater)] = "reachable"
+            for repeater in result.rejected_outside_repeaters:
+                statuses[self._repeater_state_key(repeater)] = "unreachable"
+            self.map_view.page().runJavaScript(f"setZoneStatuses({json.dumps(statuses)});")
         self.result.appendPlainText(
             f"Ergebnis: {len(result.repeaters)} Relais; {result.inside_count} innerhalb, "
             f"{result.accepted_outside_count} außerhalb per Funkabdeckung. "

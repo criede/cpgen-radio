@@ -3505,3 +3505,9 @@ invalidation and duplicates work between overlapping GEO, OV, and Distrikt zones
 expensive invariant is terrain-derived attenuation for one repeater/support-point path, so
 that is cached by coordinates, frequency, antenna heights, and propagation-model version;
 membership and directional link budgets are deliberately recomputed on every run.
+
+183. **Radio-Horizon zone-map state follows the calculation lifecycle.** A selected zone
+shows every repeater inside its configurable boundary-distance search area as unprocessed;
+only the completed selector result changes those markers to geometric member, reachable
+external, or rejected external. This keeps the map honest during long terrain runs and
+leaves markers neutral after a failure instead of presenting a partial roster as final.

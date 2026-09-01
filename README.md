@@ -107,6 +107,10 @@ the deterministic 1 km grid (default 10%), and maximum boundary distance for can
 (default 100 km). These defaults can be overridden per codeplug. Terrain path loss is
 cached per repeater/grid-point pair; changing a threshold or radio link budget therefore
 re-evaluates membership without recalculating unchanged terrain paths.
+Selecting one of these zones in Radio Horizon draws the exact zone boundary and its
+maximum-distance search outline. All repeaters in that area start gray; after the zone
+calculation, blue marks geometric members, green reachable external repeaters, and red
+unreachable external repeaters. The map includes a permanent legend.
 
 ## Roadmap
 

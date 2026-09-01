@@ -26,6 +26,9 @@ new ones under the appropriate category, or create a new category when necessary
   repeaters or on talkgroups statically configured on those repeaters.
 
 ## Configuration GUI
+- [x] Visualize a selected Radio Horizon zone, its maximum-distance candidate area, and all
+  candidate repeaters; color them as unprocessed, geometric members, reachable external,
+  or unreachable external repeaters and show a legend.
 - [x] Add a Radio Horizon map tool using a known merged-list repeater, its actual band and
   output frequency, a map-selected radio endpoint, a visual Copernicus DEM terrain/Fresnel
   profile, reciprocal link budgets, configurable ERP/EIRP/component assumptions, and

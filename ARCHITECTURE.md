@@ -772,6 +772,10 @@ assumptions apply immediately without repeating expensive terrain calculations.
 `cpgen.build_codeplug_channels()` invokes this before every real/preview zone generation and
 passes the selected objects into `Codeplug.generate_zones()` as explicit per-zone mappings.
 These mappings alter membership only, never the stored or displayed zone polygons.
+The Radio Horizon dialog independently calls `zone_map_data()` when its zone selector
+changes, drawing the exact polygon, buffered candidate-search outline, and all candidates
+before any terrain work starts. `ZoneRepeaterResult` retains the inside/accepted/rejected
+partitions so the GUI changes marker state only after the worker has completed successfully.
 
 radiohorizon.py consumes CopernicusDem.elevation() along an interpolated path between two
 map points. It adds 4/3-effective-Earth curvature to each terrain sample, measures line of

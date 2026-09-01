@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Radio Horizon visualizes zone candidate processing on its map.** Selecting a GEO, OV,
+or Distrikt zone draws its exact boundary, the configured maximum-distance search outline,
+and every repeater in that search area as initially unprocessed. After calculation, markers
+distinguish geometric members, reachable external repeaters, and rejected external
+repeaters; an always-visible legend explains all colors and outlines.
+
 **Zone-wide coverage thresholds are configurable for GEO, OV, and Distrikt zones.** The
 Zones tab now exposes minimum reciprocal quality, minimum covered 1 km support-point area,
 and maximum candidate distance, with global defaults and optional per-codeplug overrides.
