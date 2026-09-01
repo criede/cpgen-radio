@@ -772,7 +772,7 @@ differ).
 
 radiohorizon.py consumes CopernicusDem.elevation() along an interpolated path between two
 map points. It adds 4/3-effective-Earth curvature to each terrain sample, measures line of
-sight and first-Fresnel clearance, applies the ITU-R P.526 dominant single-knife-edge loss
+sight and first-Fresnel clearance, applies recursive Deygout multiple-knife-edge diffraction
 to free-space path loss, and evaluates the link budget in both directions. The reciprocal
 quality is the worse direction, mapped from 0% at receiver sensitivity to 100% at 20 dB
 margin as an FM voice-quality estimate. For DMR/C4FM/D-Star, each direction is instead

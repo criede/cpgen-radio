@@ -3432,3 +3432,12 @@ handheld, mobile, fixed-station, or custom assumption. Saving both keeps the for
 across reloads without making the propagation model depend on UI labels. Manual numeric
 editing selects custom; defaults are 20 m for the repeater and handheld/2 m for the radio,
 with mobile/2 m and fixed/8 m available.
+
+174. **Radio Horizon evaluates multiple terrain edges with recursive Deygout diffraction.**
+The former dominant-single-edge approximation could report a very large link margin even
+when several separate ridges obstructed the path, because every ridge except the strongest
+was discarded. The strongest edge is now evaluated first and its left and right sub-paths
+are recursively decomposed, adding every relevant secondary knife-edge loss. This preserves
+the prior result for a true single obstruction while giving irregular multi-ridge terrain a
+more conservative link budget. The model remains a bare-earth approximation rather than a
+coverage guarantee.

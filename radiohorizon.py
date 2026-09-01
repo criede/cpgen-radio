@@ -135,6 +135,70 @@ def _knife_edge_loss_db(v: float) -> float:
     return 6.9 + 20.0 * math.log10(math.sqrt((v - 0.1) ** 2 + 1.0) + v - 0.1)
 
 
+def _deygout_diffraction_loss_db(
+    distances_m: list[float], effective_heights_m: list[float], wavelength_m: float
+) -> float:
+    """Sum recursively dominant knife edges so secondary ridges are not ignored.
+
+    The former single-edge maximum was optimistic on irregular terrain. This Deygout
+    decomposition retains that result for one obstruction and evaluates both sub-paths
+    around every dominant edge. Only local terrain crests are candidates: treating every
+    sample of the smooth effective-Earth bulge as a separate edge would manufacture loss
+    from DEM sampling density. An explicit stack avoids recursion-depth failures.
+    """
+    if len(distances_m) != len(effective_heights_m) or len(distances_m) < 2:
+        raise ValueError("Diffraction profile needs matching distance and height samples")
+    if wavelength_m <= 0 or any(
+        right <= left for left, right in zip(distances_m, distances_m[1:])
+    ):
+        raise ValueError("Diffraction wavelength and sample spacing must be positive")
+    full_path_length = distances_m[-1] - distances_m[0]
+    excess_heights = [
+        height
+        - effective_heights_m[0]
+        - (effective_heights_m[-1] - effective_heights_m[0])
+        * (distance - distances_m[0])
+        / full_path_length
+        for distance, height in zip(distances_m, effective_heights_m)
+    ]
+    crest_indices = [0]
+    crest_indices.extend(
+        index
+        for index in range(1, len(effective_heights_m) - 1)
+        if excess_heights[index] > excess_heights[index - 1]
+        and excess_heights[index] >= excess_heights[index + 1]
+    )
+    crest_indices.append(len(effective_heights_m) - 1)
+    distances_m = [distances_m[index] for index in crest_indices]
+    effective_heights_m = [effective_heights_m[index] for index in crest_indices]
+    total_loss_db = 0.0
+    pending = [(0, len(distances_m) - 1)]
+    while pending:
+        start, end = pending.pop()
+        if end - start < 2:
+            continue
+        path_length = distances_m[end] - distances_m[start]
+        best_index = None
+        best_v = -math.inf
+        for index in range(start + 1, end):
+            d1 = distances_m[index] - distances_m[start]
+            d2 = distances_m[end] - distances_m[index]
+            line_height = effective_heights_m[start] + (
+                effective_heights_m[end] - effective_heights_m[start]
+            ) * d1 / path_length
+            height = effective_heights_m[index] - line_height
+            v = height * math.sqrt(2.0 * path_length / (wavelength_m * d1 * d2))
+            if v > best_v:
+                best_v = v
+                best_index = index
+        if best_index is None or best_v <= -0.78:
+            continue
+        total_loss_db += _knife_edge_loss_db(best_v)
+        pending.append((start, best_index))
+        pending.append((best_index, end))
+    return total_loss_db
+
+
 def _quality(margin_db: float) -> float:
     return max(0.0, min(100.0, margin_db * 5.0))
 
@@ -188,7 +252,6 @@ def calculate(
     wavelength = LIGHT_SPEED_M_S / (frequency_mhz * 1_000_000.0)
     effective_radius = EARTH_RADIUS_M * EFFECTIVE_EARTH_RADIUS_FACTOR
     profile: list[TerrainSample] = []
-    dominant_v = -math.inf
     minimum_clearance = math.inf
     minimum_fresnel_ratio = math.inf
 
@@ -209,14 +272,19 @@ def calculate(
             minimum_clearance = min(minimum_clearance, clearance)
             if fresnel > 0:
                 minimum_fresnel_ratio = min(minimum_fresnel_ratio, clearance / fresnel)
-                dominant_v = max(dominant_v, -math.sqrt(2.0) * clearance / fresnel)
         profile.append(
             TerrainSample(
                 d1, lat, lon, ground, obstruction_height, los_height, fresnel, clearance
             )
         )
 
-    diffraction_loss = _knife_edge_loss_db(dominant_v)
+    diffraction_loss = _deygout_diffraction_loss_db(
+        [sample.distance_m for sample in profile],
+        [antenna_a]
+        + [sample.obstruction_height_m for sample in profile[1:-1]]
+        + [antenna_b],
+        wavelength,
+    )
     distance_km = total_distance / 1000.0
     free_space_loss = 32.44 + 20.0 * math.log10(distance_km) + 20.0 * math.log10(frequency_mhz)
 

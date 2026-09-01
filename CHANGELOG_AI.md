@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Radio Horizon now accounts for multiple obstructing terrain ridges.** Recursive Deygout
+multiple-knife-edge diffraction replaces the optimistic dominant-single-edge calculation;
+the result display identifies the new combined loss as `Mehrkantenbeugung`.
+
 **The Radio Horizon window can now be maximized and uses its control-row space more
 effectively.** The repeater selector expands and is wide enough to read its full repeater
 details, while coordinate inputs and the calculation button stay at their natural widths.
@@ -35,7 +39,7 @@ terrain including Earth curvature, line of sight, and first-Fresnel boundaries.
 
 **A new Radio Horizon tool estimates mutual repeater coverage between two map points.**
 The radiohorizon module builds a Copernicus DEM terrain profile and combines free-space
-loss, effective-Earth curvature, Fresnel clearance, dominant knife-edge diffraction, and
+loss, effective-Earth curvature, Fresnel clearance, multiple-knife-edge diffraction, and
 reciprocal link budgets into a documented 0-100% estimate. General settings support ERP,
 EIRP, or transmitter/cable/antenna components plus repeater, handheld, mobile, and fixed
 presets. The map calculation runs in a background worker and reports both directions,

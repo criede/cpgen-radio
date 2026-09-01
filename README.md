@@ -68,7 +68,9 @@ repeater selected from cpgen's merged repeater lists and a radio location select
 map (coordinates can also be entered manually). The selected repeater supplies its
 coordinates, output frequency, and band automatically. The tool draws the effective
 terrain profile, line of sight, and first Fresnel zone, and combines free-space loss,
-4/3-Earth curvature, first-Fresnel-zone clearance, and dominant knife-edge diffraction.
+4/3-Earth curvature, first-Fresnel-zone clearance, and recursive Deygout multiple-knife-edge
+diffraction. Secondary terrain ridges therefore add loss instead of being ignored after only
+the dominant obstruction was evaluated.
 The displayed percentage is 0 below receiver sensitivity and reaches 100 at 20 dB link
 margin. This is an FM voice-quality approximation, not a measured SINAD value and not a
 digital-mode cliff model. The tool labels the scale from no connection through strongly

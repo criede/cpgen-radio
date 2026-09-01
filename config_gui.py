@@ -7696,7 +7696,7 @@ class RadioHorizonDialog(QDialog):
             f"Minimale Geländefreiheit: {result.minimum_clearance_m:.1f} m · "
             f"Fresnel-Freiheit: {result.minimum_fresnel_clearance_percent:.0f} %\n"
             f"Freiraumdämpfung: {result.free_space_loss_db:.1f} dB · "
-            f"Geländebeugung: {result.diffraction_loss_db:.1f} dB\n"
+            f"Mehrkantenbeugung: {result.diffraction_loss_db:.1f} dB\n"
             f"Relais → Funkgerät: {result.endpoint_a_to_b.quality_percent:.0f} % – "
             f"{radiohorizon.fm_quality_label(result.endpoint_a_to_b.quality_percent)}, "
             f"{result.endpoint_a_to_b.received_power_dbm:.1f} dBm, "
