@@ -149,6 +149,7 @@ class CpgenConfig:
     radioid_api_token: str = ""
     geoapi_world_api_key: str = ""
     radiohorizon_settings: dict[str, Any] = field(default_factory=dict)
+    radiohorizon_device_settings: dict[str, Any] = field(default_factory=dict)
     anytone_settings: dict[str, Any] = field(default_factory=dict)
     opengd77_settings: dict[str, Any] = field(default_factory=dict)
     hytera_settings: dict[str, Any] = field(default_factory=dict)
@@ -220,6 +221,7 @@ class CpgenConfig:
             radioid_api_token=radioid.get("api_token", ""),
             geoapi_world_api_key=geoapi_world.get("api_key", ""),
             radiohorizon_settings=dict(data.get("radiohorizon") or {}),
+            radiohorizon_device_settings=dict(data.get("radiohorizon_device") or {}),
             anytone_settings=dict(data.get("anytone") or {}),
             opengd77_settings=dict(data.get("opengd77") or {}),
             hytera_settings=dict(data.get("hytera") or {}),
@@ -416,6 +418,10 @@ class CpgenConfig:
         OpenGD77Config declare these same field names) that layer UNDER the manufacturer's
         own "anytone:"/"opengd77:" block below, so a manufacturer-specific value (unusual,
         but not forbidden) still wins over the generic default on a name collision.
+
+        A codeplug's own "radiohorizon_device:" is GUI calculation metadata rather than a
+        backend/codeplug-generation field, so it is consumed before backend construction.
+        RadioHorizonDialog resolves it separately against the shared top-level block.
         """
         from codeplug import Codeplug
 
@@ -442,6 +448,7 @@ class CpgenConfig:
             default_talkgroup_override = raw.pop("default_talkgroup", None)
             receive_group_list_override = raw.pop("receive_group_list_enabled", None)
             generic_override = raw.pop("generic", None) or {}
+            raw.pop("radiohorizon_device", None)
             codeplug_fields = {key: value for key, value in raw.items() if key in self._CODEPLUG_FIELDS}
             backend_overrides = {key: value for key, value in raw.items() if key not in self._CODEPLUG_FIELDS}
 

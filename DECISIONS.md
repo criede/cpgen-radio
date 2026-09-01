@@ -3453,3 +3453,12 @@ coordinates.** Callsign alone is not unique across source records or installatio
 combo-box index changes whenever caches or sort order change. The composite identity is
 stored beside the remembered radio endpoint in `window-state.ini` and matched only after the
 asynchronous repeater list has loaded; if it disappeared, the normal first entry is used.
+
+177. **Radio Horizon radio assumptions follow device-default inheritance.** Transmitter
+power, cable loss, antenna gain, receiver sensitivity, and antenna height describe the
+configured radio, not the application or repeater. They therefore live in a global
+`radiohorizon_device` block under Device Defaults, with an independently enabled block of
+the same name on each codeplug. The calculation dialog explicitly selects a codeplug and
+deep-merges its radio station fields onto the global values; Expert Mode off ignores the
+local override consistently with all other codeplug overrides. Legacy radio-side fields
+under the general `radiohorizon` block migrate in the GUI on the next save.

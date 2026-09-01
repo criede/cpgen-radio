@@ -88,9 +88,11 @@ marked not usable, while power at or above it is marked theoretically usable. Th
 the digital cliff, but a link directly at the threshold has no fade margin and can still
 drop out.
 
-Power assumptions, antenna heights, and receiver sensitivity are stored under General ->
-Radio Horizon; frequency always comes from the selected repeater. Power can be specified
-as ERP, EIRP, or transmitter power
+Repeater power, height, and sensitivity are stored under General -> Radio Horizon. Radio
+power, cable loss, antenna gain, height, and sensitivity are device defaults under Device
+Defaults -> Radio Horizon and can be overridden by each codeplug in its Device Defaults
+section. The Radio Horizon dialog selects which configured codeplug/radio to calculate;
+frequency always comes from the selected repeater. Power can be specified as ERP, EIRP, or transmitter power
 plus cable loss and antenna gain. Presets cover a 15 W ERP repeater (default), 5 W
 handheld, 20 W mobile, and 50 W fixed station; cable-loss preset values are editable
 430 MHz approximations. Component-based input immediately displays the resulting ERP and

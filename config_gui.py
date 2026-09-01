@@ -1166,7 +1166,7 @@ KNOWN_TOP_LEVEL_KEYS = {
     "user_agent_override",
     "repeaterbook", "repeatermap", "radioid", "geoapi_world", "anytone", "opengd77", "generic", "zones",
     "contacts", "talkgroups", "aprs_talkgroups", "default_talkgroup", "receive_group_list_enabled",
-    "manual_channels", "codeplugs", "expert_mode", "radiohorizon",
+    "manual_channels", "codeplugs", "expert_mode", "radiohorizon", "radiohorizon_device",
 }
 
 
@@ -6386,8 +6386,12 @@ class CodeplugWidget(QScrollArea):
         # columns/APRS default it used to gate are always on now), so there is no
         # OpenGD77-specific counterpart here any more.
         self.generic_override = OverridableSection(
-            "Eigene Geräte-Standardwerte (statt der globalen)", GenericSettingsEditor(),
+            "Eigene generische Geräte-Standardwerte (statt der globalen)", GenericSettingsEditor(),
             show_inherited_values=True,
+        )
+        self.radiohorizon_device_override = OverridableSection(
+            "Eigene Radiohorizont-Funkgerätwerte (statt der globalen)",
+            RadioHorizonDeviceSettingsEditor(), show_inherited_values=True,
         )
         # Stacked into one "Geräte-Standardwerte" tab (see below) rather than getting its
         # own section_tabs page, mirroring the global DeviceDefaultsTab's own layout.
@@ -6395,6 +6399,7 @@ class CodeplugWidget(QScrollArea):
         device_defaults_layout = QVBoxLayout(self.device_defaults_page)
         device_defaults_layout.setContentsMargins(0, 0, 0, 0)
         device_defaults_layout.addWidget(self.generic_override)
+        device_defaults_layout.addWidget(self.radiohorizon_device_override)
         device_defaults_layout.addStretch(1)
 
         identity_form = QFormLayout()
@@ -6525,6 +6530,7 @@ class CodeplugWidget(QScrollArea):
             )
             self._update_section_tab_label(section, base_label)
         self.generic_override.checkbox.toggled.connect(self._update_device_defaults_tab_label)
+        self.radiohorizon_device_override.checkbox.toggled.connect(self._update_device_defaults_tab_label)
         self._update_device_defaults_tab_label()
         # QTabWidget initially lays out only its first page. The three inherited editors
         # receive their real (and potentially much larger) global data a little later while
@@ -6567,12 +6573,12 @@ class CodeplugWidget(QScrollArea):
 
     def _update_device_defaults_tab_label(self) -> None:
         """Same idea as _update_section_tab_label(), for the "Geräte-Standardwerte" tab -
-        the suffix appears while generic_override (its only section) is unchecked
-        (inheriting the global default)."""
+        the suffix appears while both contained sections inherit their global defaults."""
         index = self.section_tabs.indexOf(self.device_defaults_page)
         if index < 0:
             return
-        suffix = "" if self.generic_override.enabled() else " (globale Einstellungen übernommen)"
+        inherited = not self.generic_override.enabled() and not self.radiohorizon_device_override.enabled()
+        suffix = " (globale Einstellungen übernommen)" if inherited else ""
         self.section_tabs.setTabText(index, "Geräte-Standardwerte" + suffix)
 
     def _refresh_section_tabs_layout(self, _index: int | None = None) -> None:
@@ -6823,6 +6829,8 @@ class CodeplugWidget(QScrollArea):
 
         if self.generic_override.enabled():
             result["generic"] = self.generic_override.inner.values()
+        if self.radiohorizon_device_override.enabled():
+            result["radiohorizon_device"] = self.radiohorizon_device_override.inner.values()
         result.update(self._orphaned_anytone_fields)
 
         if self.default_talkgroup_edit.text().strip():
@@ -6916,6 +6924,10 @@ class CodeplugWidget(QScrollArea):
         if generic_entry:
             self.generic_override.set_enabled(True)
             self.generic_override.inner.set_values(generic_entry)
+        radiohorizon_device_entry = entry.get("radiohorizon_device")
+        if radiohorizon_device_entry:
+            self.radiohorizon_device_override.set_enabled(True)
+            self.radiohorizon_device_override.inner.set_values(radiohorizon_device_entry)
         # default_contact_name/default_contact_call_type/latitude/longitude have no GUI
         # field at all (AnyTone-only, YAML-only) - preserved as-is so a save doesn't
         # silently drop them if this specific codeplug entry happens to still set one.
@@ -6991,7 +7003,7 @@ class CodeplugsEditor(QWidget):
 
     `global_section_widgets` (also set by MainWindow after construction, same reason) maps
     each per-codeplug OverridableSection's own key ("zones"/"contacts"/"talkgroups"/
-    "aprs_talkgroups"/"generic"/"opengd77") to the matching global tab widget instance
+    "aprs_talkgroups"/"generic"/"radiohorizon_device") to the matching global tab widget instance
     (e.g. MainWindow.zones_tab) - threaded into every tab's own override sections so their
     "Globale Einstellungen in diesen codeplug kopieren (überschreibt im Codeplug vorhandene Einstellungen)" button (see OverridableSection.configure()) has
     something to copy from."""
@@ -7065,6 +7077,9 @@ class CodeplugsEditor(QWidget):
         )
         widget.aprs_talkgroups_override.configure(lambda: self._global_section_values("aprs_talkgroups"))
         widget.generic_override.configure(lambda: self._global_section_values("generic"))
+        widget.radiohorizon_device_override.configure(
+            lambda: self._global_section_values("radiohorizon_device")
+        )
         widget.zones_override.configure(lambda: self._global_section_values("zones"))
         widget.contacts_override.configure(lambda: self._global_section_values("contacts"))
         widget.talkgroups_override.configure(lambda: self._global_section_values("talkgroups"))
@@ -7311,6 +7326,106 @@ def _radio_station_from_config(data: dict[str, Any], default):
     )
 
 
+def _radiohorizon_device_defaults(config_values: dict[str, Any]) -> dict[str, Any]:
+    configured = config_values.get("radiohorizon_device")
+    if configured is not None:
+        return dict(configured or {})
+    legacy = config_values.get("radiohorizon") or {}
+    return {
+        "antenna_height_preset": legacy.get("radio_antenna_height_preset", "handheld"),
+        "antenna_height_m": legacy.get("radio_antenna_height_m", 2.0),
+        "station": dict(legacy.get("radio") or {}),
+    }
+
+
+class RadioHorizonDeviceSettingsEditor(QWidget):
+    """Radio-side link-budget assumptions shared globally or overridden per codeplug."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        import radiohorizon
+
+        self.height = QDoubleSpinBox()
+        self.height.setRange(0.1, 500.0)
+        self.height.setDecimals(1)
+        self.height.setSuffix(" m")
+        self.height_preset = QComboBox()
+        self.height_preset.addItem("Handfunkgerät (2 m)", "handheld")
+        self.height_preset.addItem("Autofunkgerät (2 m)", "mobile")
+        self.height_preset.addItem("Feststation (8 m)", "fixed")
+        self.height_preset.addItem("Benutzerdefiniert", "custom")
+        self.height_preset.currentIndexChanged.connect(self._preset_changed)
+        self.height.valueChanged.connect(self._height_changed)
+        self.station_widget = RadioStationSettingsWidget("Funkgerät")
+        self.station_widget.set_station(radiohorizon.HANDHELD_PRESET)
+        self.height.setValue(2.0)
+
+        preset_row = QHBoxLayout()
+        for label, preset, height_type in (
+            ("Hand 5 W / 0 dB / 40 cm", radiohorizon.HANDHELD_PRESET, "handheld"),
+            ("Auto 20 W / 3 m RG58 / 1 m", radiohorizon.MOBILE_PRESET, "mobile"),
+            ("Fest 50 W / 10 m Low Loss / 6 dBi", radiohorizon.FIXED_PRESET, "fixed"),
+        ):
+            button = QPushButton(label)
+            button.clicked.connect(
+                lambda _checked=False, p=preset, h=height_type: self._apply_preset(p, h)
+            )
+            preset_row.addWidget(button)
+
+        form = QFormLayout()
+        form.addRow("Höhenpreset:", self.height_preset)
+        form.addRow("Antennenhöhe über Grund:", self.height)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addLayout(form)
+        layout.addWidget(self.station_widget)
+        layout.addLayout(preset_row)
+
+    def _preset_changed(self) -> None:
+        import radiohorizon
+        preset = self.height_preset.currentData()
+        if preset in radiohorizon.RADIO_ANTENNA_HEIGHT_PRESETS_M:
+            self.height.blockSignals(True)
+            self.height.setValue(radiohorizon.RADIO_ANTENNA_HEIGHT_PRESETS_M[preset])
+            self.height.blockSignals(False)
+
+    def _height_changed(self, value: float) -> None:
+        import radiohorizon
+        expected = radiohorizon.RADIO_ANTENNA_HEIGHT_PRESETS_M.get(self.height_preset.currentData())
+        if expected is not None and abs(value - expected) < 0.05:
+            return
+        self.height_preset.blockSignals(True)
+        self.height_preset.setCurrentIndex(self.height_preset.findData("custom"))
+        self.height_preset.blockSignals(False)
+
+    def _apply_preset(self, station, height_type: str) -> None:
+        self.station_widget.set_station(station)
+        self.height_preset.setCurrentIndex(self.height_preset.findData(height_type))
+
+    def values(self) -> dict[str, Any]:
+        return {
+            "antenna_height_preset": self.height_preset.currentData(),
+            "antenna_height_m": self.height.value(),
+            "station": self.station_widget.values(),
+        }
+
+    def set_values(self, data: dict[str, Any]) -> None:
+        import radiohorizon
+        height = float(data.get("antenna_height_m", 2.0))
+        height_type = str(
+            data.get("antenna_height_preset")
+            or ("handheld" if "antenna_height_m" not in data else "custom")
+        )
+        expected = radiohorizon.RADIO_ANTENNA_HEIGHT_PRESETS_M.get(height_type)
+        if expected is None or abs(height - expected) >= 0.05:
+            height_type = "custom"
+        self.height.setValue(height)
+        self.height_preset.setCurrentIndex(self.height_preset.findData(height_type))
+        self.station_widget.set_station(
+            _radio_station_from_config(data.get("station") or {}, radiohorizon.HANDHELD_PRESET)
+        )
+
+
 class RadioHorizonRepeaterWorker(_LowPriorityThread):
     fetched = Signal(list)
     failed = Signal(str)
@@ -7496,17 +7611,29 @@ class RadioHorizonDialog(QDialog):
         self._worker: RadioHorizonWorker | None = None
         self._repeater_worker: RadioHorizonRepeaterWorker | None = None
         self._selected_repeater = None
+        self._config_values = config_values
         self._cpgen_config = config_module.CpgenConfig.from_dict(config_values)
         horizon = config_values.get("radiohorizon") or {}
         self._frequency = 0.0
         self._repeater_height = float(horizon.get("repeater_antenna_height_m", 20.0))
-        self._radio_height = float(horizon.get("radio_antenna_height_m", 2.0))
+        device_horizon = self._resolved_device_horizon(0)
+        self._radio_height = float(device_horizon.get("antenna_height_m", 2.0))
         self._station_a = _radio_station_from_config(
             horizon.get("repeater") or {}, radiohorizon.REPEATER_PRESET
         )
         self._station_b = _radio_station_from_config(
-            horizon.get("radio") or {}, radiohorizon.HANDHELD_PRESET
+            device_horizon.get("station") or {}, radiohorizon.HANDHELD_PRESET
         )
+
+        self.device_combo = QComboBox()
+        definitions = list(config_values.get("codeplugs") or [])
+        if definitions:
+            for index, entry in enumerate(definitions):
+                label = f"{entry.get('callsign') or '?'}-{entry.get('device_id') or '?'}"
+                self.device_combo.addItem(label, index)
+        else:
+            self.device_combo.addItem("Globale Geräte-Standardwerte", 0)
+        self.device_combo.currentIndexChanged.connect(self._device_selected)
 
         self.repeater_combo = QComboBox()
         self.repeater_combo.setEditable(True)
@@ -7547,7 +7674,8 @@ class RadioHorizonDialog(QDialog):
         self.link_parameters_label = _wrapped_label(
             f"Relaisfrequenz und Band werden nach der Auswahl automatisch übernommen · "
             f"Antennenhöhen {self._repeater_height:g}/{self._radio_height:g} m. "
-            "Die Werte stammen aus Allgemein → Radiohorizont. Die Prozentzahl ist eine "
+            "Relaiswerte stammen aus Allgemein → Radiohorizont, Funkgerätwerte aus den "
+            "Geräte-Standardwerten des gewählten Codeplugs. Die Prozentzahl ist eine "
             "FM-Sprachqualitäts-Näherung aus der Linkreserve, kein gemessener SINAD-Wert."
         )
         layout.addWidget(self.link_parameters_label)
@@ -7559,13 +7687,9 @@ class RadioHorizonDialog(QDialog):
             "15–&lt;20 dB = 75–99 % gut/wenig Rauschen · "
             "≥ 20 dB = 100 % modelliert rauschfrei (5 Prozentpunkte je dB)"
         ))
-        layout.addWidget(_wrapped_label(
-            f"<b>Digitaler Grenzwert (DMR/C4FM/D-Star):</b> unter der jeweils konfigurierten "
-            f"Empfängerempfindlichkeit nicht nutzbar; hier Funkgerät "
-            f"{self._station_b.receiver_sensitivity_dbm:g} dBm und Relais "
-            f"{self._station_a.receiver_sensitivity_dbm:g} dBm. Direkt am Grenzwert können "
-            "Fading und Störungen trotz rechnerisch ausreichendem Pegel zu Aussetzern führen."
-        ))
+        self.digital_threshold_label = _wrapped_label("")
+        self._update_digital_threshold_label()
+        layout.addWidget(self.digital_threshold_label)
         if QWebEngineView is not None:
             self.map_view = QWebEngineView()
             self.map_view.titleChanged.connect(self._map_title_changed)
@@ -7579,6 +7703,7 @@ class RadioHorizonDialog(QDialog):
             ))
         bottom = QHBoxLayout()
         repeater_form = QFormLayout()
+        repeater_form.addRow("Funkgerät/Codeplug:", self.device_combo)
         repeater_form.addRow("Bekanntes Relais:", self.repeater_combo)
         bottom.addLayout(repeater_form, 1)
         bottom.addLayout(coordinates_form)
@@ -7614,6 +7739,39 @@ class RadioHorizonDialog(QDialog):
             self._repeater_worker.fetched.connect(self._repeaters_fetched)
             self._repeater_worker.failed.connect(self._repeaters_failed)
             self._repeater_worker.start()
+
+    def _resolved_device_horizon(self, index: int) -> dict[str, Any]:
+        base = _radiohorizon_device_defaults(self._config_values)
+        definitions = list(self._config_values.get("codeplugs") or [])
+        override = {}
+        if self._cpgen_config.expert_mode and 0 <= index < len(definitions):
+            override = dict(definitions[index].get("radiohorizon_device") or {})
+        merged = {**base, **override}
+        merged["station"] = {**dict(base.get("station") or {}), **dict(override.get("station") or {})}
+        return merged
+
+    def _device_selected(self, _combo_index: int) -> None:
+        import radiohorizon
+        definition_index = int(self.device_combo.currentData() or 0)
+        settings = self._resolved_device_horizon(definition_index)
+        self._radio_height = float(settings.get("antenna_height_m", 2.0))
+        self._station_b = _radio_station_from_config(
+            settings.get("station") or {}, radiohorizon.HANDHELD_PRESET
+        )
+        self._update_digital_threshold_label()
+        if self._selected_repeater is not None:
+            self._repeater_selected(self.repeater_combo.currentIndex())
+
+    def _update_digital_threshold_label(self) -> None:
+        if not hasattr(self, "digital_threshold_label"):
+            return
+        self.digital_threshold_label.setText(
+            f"<b>Digitaler Grenzwert (DMR/C4FM/D-Star):</b> unter der jeweils konfigurierten "
+            f"Empfängerempfindlichkeit nicht nutzbar; hier Funkgerät "
+            f"{self._station_b.receiver_sensitivity_dbm:g} dBm und Relais "
+            f"{self._station_a.receiver_sensitivity_dbm:g} dBm. Direkt am Grenzwert können "
+            "Fading und Störungen trotz rechnerisch ausreichendem Pegel zu Aussetzern führen."
+        )
 
     def _map_title_changed(self, title: str) -> None:
         prefix = "cpgen-radiohorizon:"
@@ -7747,6 +7905,7 @@ class RadioHorizonDialog(QDialog):
             f"<b>{repeater.callsign}</b> · {repeater.band} · {self._frequency:.5f} MHz · "
             f"{modes} · Antennenhöhen Relais/Funkgerät "
             f"{self._repeater_height:g}/{self._radio_height:g} m. "
+            f"Funkgerätprofil: {self.device_combo.currentText()}. "
             "Die Berechnung verwendet die Relais-Ausgabefrequenz."
         )
         if self.map_view is not None:
@@ -7918,54 +8077,28 @@ class GeneralTab(QWidget):
         self.radiohorizon_repeater_height = QDoubleSpinBox()
         self.radiohorizon_repeater_height.setRange(0.1, 500.0)
         self.radiohorizon_repeater_height.setSuffix(" m")
-        self.radiohorizon_radio_height = QDoubleSpinBox()
-        self.radiohorizon_radio_height.setRange(0.1, 500.0)
-        self.radiohorizon_radio_height.setDecimals(1)
-        self.radiohorizon_radio_height.setSuffix(" m")
-        self.radiohorizon_radio_height_type = QComboBox()
-        self.radiohorizon_radio_height_type.addItem("Handfunkgerät (2 m)", "handheld")
-        self.radiohorizon_radio_height_type.addItem("Autofunkgerät (2 m)", "mobile")
-        self.radiohorizon_radio_height_type.addItem("Feststation (8 m)", "fixed")
-        self.radiohorizon_radio_height_type.addItem("Benutzerdefiniert", "custom")
-        self.radiohorizon_radio_height_type.currentIndexChanged.connect(
-            self._radiohorizon_height_preset_changed
-        )
-        self.radiohorizon_radio_height.valueChanged.connect(
-            self._radiohorizon_height_value_changed
-        )
         self.radiohorizon_repeater = RadioStationSettingsWidget("Relais")
-        self.radiohorizon_radio = RadioStationSettingsWidget("Funkgerät")
         self.radiohorizon_repeater.set_station(radiohorizon.REPEATER_PRESET)
-        self.radiohorizon_radio.set_station(radiohorizon.HANDHELD_PRESET)
         self.radiohorizon_repeater_height.setValue(20.0)
-        self.radiohorizon_radio_height.setValue(2.0)
         preset_row = QHBoxLayout()
-        for label, target, preset, height_type in (
-            ("Relais 15 W ERP", self.radiohorizon_repeater, radiohorizon.REPEATER_PRESET, None),
-            ("Hand 5 W / 0 dB / 40 cm", self.radiohorizon_radio, radiohorizon.HANDHELD_PRESET, "handheld"),
-            ("Auto 20 W / 3 m RG58 / 1 m", self.radiohorizon_radio, radiohorizon.MOBILE_PRESET, "mobile"),
-            ("Fest 50 W / 10 m Low Loss / 6 dBi", self.radiohorizon_radio, radiohorizon.FIXED_PRESET, "fixed"),
-        ):
-            button = QPushButton(label)
-            button.clicked.connect(
-                lambda _checked=False, w=target, p=preset, h=height_type:
-                self._apply_radiohorizon_station_preset(w, p, h)
-            )
-            preset_row.addWidget(button)
+        repeater_preset_button = QPushButton("Relais 15 W ERP")
+        repeater_preset_button.clicked.connect(
+            lambda: self.radiohorizon_repeater.set_station(radiohorizon.REPEATER_PRESET)
+        )
+        preset_row.addWidget(repeater_preset_button)
         radiohorizon_box = QGroupBox("Radiohorizont")
         radiohorizon_layout = QVBoxLayout(radiohorizon_box)
         radiohorizon_layout.addWidget(_wrapped_label(
-            "Standardannahmen für die gegenseitige Reichweitenberechnung. ERP/EIRP können "
+            "Relaisseitige Standardannahmen für die Reichweitenberechnung. Die Werte des "
+            "Funkgeräts stehen unter Geräte-Standardwerte und sind pro Codeplug überschreibbar. "
+            "ERP/EIRP können "
             "direkt angegeben werden; bei Komponenten gilt Sendeleistung minus Kabelverlust "
             "plus Antennengewinn. Die Preset-Kabelverluste sind Näherungen für 430 MHz."
         ))
         horizon_form = QFormLayout()
         horizon_form.addRow("Antennenhöhe Relais über Grund:", self.radiohorizon_repeater_height)
-        horizon_form.addRow("Funkgerät-Höhenpreset:", self.radiohorizon_radio_height_type)
-        horizon_form.addRow("Antennenhöhe Funkgerät über Grund:", self.radiohorizon_radio_height)
         radiohorizon_layout.addLayout(horizon_form)
         radiohorizon_layout.addWidget(self.radiohorizon_repeater)
-        radiohorizon_layout.addWidget(self.radiohorizon_radio)
         radiohorizon_layout.addLayout(preset_row)
         self._radiohorizon_box = radiohorizon_box
 
@@ -8082,34 +8215,6 @@ class GeneralTab(QWidget):
         self._radioid_header.setVisible(enabled)
         self._geoapi_header.setVisible(enabled)
 
-    def _radiohorizon_height_preset_changed(self) -> None:
-        import radiohorizon
-        preset = self.radiohorizon_radio_height_type.currentData()
-        if preset in radiohorizon.RADIO_ANTENNA_HEIGHT_PRESETS_M:
-            self.radiohorizon_radio_height.blockSignals(True)
-            self.radiohorizon_radio_height.setValue(
-                radiohorizon.RADIO_ANTENNA_HEIGHT_PRESETS_M[preset]
-            )
-            self.radiohorizon_radio_height.blockSignals(False)
-
-    def _apply_radiohorizon_station_preset(self, widget, preset, height_type: str | None) -> None:
-        widget.set_station(preset)
-        if height_type is not None:
-            self.radiohorizon_radio_height_type.setCurrentIndex(
-                self.radiohorizon_radio_height_type.findData(height_type)
-            )
-
-    def _radiohorizon_height_value_changed(self, value: float) -> None:
-        import radiohorizon
-        current = self.radiohorizon_radio_height_type.currentData()
-        expected = radiohorizon.RADIO_ANTENNA_HEIGHT_PRESETS_M.get(current)
-        if expected is not None and abs(value - expected) < 0.05:
-            return
-        custom_index = self.radiohorizon_radio_height_type.findData("custom")
-        self.radiohorizon_radio_height_type.blockSignals(True)
-        self.radiohorizon_radio_height_type.setCurrentIndex(custom_index)
-        self.radiohorizon_radio_height_type.blockSignals(False)
-
     _CONNECTIVITY_STATUS_LABELS = {"ok": "✓ erreichbar", "skipped": "○ übersprungen", "error": "✗ nicht erreichbar"}
     _CONNECTIVITY_STATUS_COLORS = {"ok": "#1a7f37", "skipped": "#888888", "error": "#c0392b"}
 
@@ -8181,10 +8286,7 @@ class GeneralTab(QWidget):
             "expert_mode": self.expert_mode_check.isChecked(),
             "radiohorizon": {
                 "repeater_antenna_height_m": self.radiohorizon_repeater_height.value(),
-                "radio_antenna_height_preset": self.radiohorizon_radio_height_type.currentData(),
-                "radio_antenna_height_m": self.radiohorizon_radio_height.value(),
                 "repeater": self.radiohorizon_repeater.values(),
-                "radio": self.radiohorizon_radio.values(),
             },
         }
         if self.user_agent_override_edit.text().strip():
@@ -8218,24 +8320,8 @@ class GeneralTab(QWidget):
         self.radiohorizon_repeater_height.setValue(
             float(horizon.get("repeater_antenna_height_m", 20.0))
         )
-        radio_height = float(horizon.get("radio_antenna_height_m", 2.0))
-        self.radiohorizon_radio_height.setValue(radio_height)
-        height_type = str(
-            horizon.get("radio_antenna_height_preset")
-            or ("handheld" if "radio_antenna_height_m" not in horizon else "")
-        )
-        if height_type not in radiohorizon.RADIO_ANTENNA_HEIGHT_PRESETS_M:
-            height_type = "custom"
-        elif abs(radio_height - radiohorizon.RADIO_ANTENNA_HEIGHT_PRESETS_M[height_type]) >= 0.05:
-            height_type = "custom"
-        self.radiohorizon_radio_height_type.setCurrentIndex(
-            self.radiohorizon_radio_height_type.findData(height_type)
-        )
         self.radiohorizon_repeater.set_station(
             _radio_station_from_config(horizon.get("repeater") or {}, radiohorizon.REPEATER_PRESET)
-        )
-        self.radiohorizon_radio.set_station(
-            _radio_station_from_config(horizon.get("radio") or {}, radiohorizon.HANDHELD_PRESET)
         )
         repeaterbook = data.get("repeaterbook") or {}
         # "repeaterbook: user_agent:" was this field's own old, repeaterbook-only location
@@ -8276,7 +8362,9 @@ _GENERIC_FIELD_NAMES = ("default_contact_id", "aprs_digipeater_path", "aprs_comm
 
 
 class DeviceDefaultsTab(QWidget):
-    """Shared "generic:"/"anytone:" settings blocks - every "codeplugs:" entry layers its
+    """Shared device defaults: generic backend fields plus Radio Horizon radio assumptions.
+
+    Every "codeplugs:" entry layers its
     own "generic:" override onto the first regardless of manufacturer, and its own
     "anytone:" override onto the second for an AnyTone codeplug. OpenGD77 has no
     manufacturer-specific backend settings of its own any more (its one field,
@@ -8292,13 +8380,20 @@ class DeviceDefaultsTab(QWidget):
         self.generic_editor = GenericSettingsEditor()
         generic_box = QGroupBox("Generisch (gemeinsame Standardwerte, herstellerübergreifend)")
         QVBoxLayout(generic_box).addWidget(self.generic_editor)
+        self.radiohorizon_device_editor = RadioHorizonDeviceSettingsEditor()
+        radiohorizon_box = QGroupBox("Radiohorizont – Funkgerät")
+        QVBoxLayout(radiohorizon_box).addWidget(self.radiohorizon_device_editor)
 
         layout = QVBoxLayout(self)
         layout.addWidget(generic_box)
+        layout.addWidget(radiohorizon_box)
         layout.addStretch(1)
 
     def generic_values(self) -> dict[str, Any]:
         return self.generic_editor.values()
+
+    def radiohorizon_device_values(self) -> dict[str, Any]:
+        return self.radiohorizon_device_editor.values()
 
     def anytone_values(self) -> dict[str, Any]:
         # Nothing left in the GUI writes AnyTone-specific shared settings (the only fields
@@ -8310,13 +8405,17 @@ class DeviceDefaultsTab(QWidget):
     def opengd77_values(self) -> dict[str, Any]:
         return {}
 
-    def set_values(self, anytone: dict[str, Any], generic: dict[str, Any]) -> None:
+    def set_values(
+        self, anytone: dict[str, Any], generic: dict[str, Any],
+        radiohorizon_device: dict[str, Any] | None = None,
+    ) -> None:
         # Migrate: an old config with no "generic:" block yet, but one of the 3 field names
         # still sitting under "anytone:" (where GenericSettingsEditor existed before this
         # split), seeds the new editor from there instead of leaving it looking unset.
         if not generic and any(key in anytone for key in _GENERIC_FIELD_NAMES):
             generic = {key: anytone[key] for key in _GENERIC_FIELD_NAMES if key in anytone}
         self.generic_editor.set_values(generic)
+        self.radiohorizon_device_editor.set_values(radiohorizon_device or {})
         self._anytone_passthrough = {key: value for key, value in anytone.items() if key not in _GENERIC_FIELD_NAMES}
 
 
@@ -10790,6 +10889,7 @@ class MainWindow(QMainWindow):
         self.codeplugs_tab.global_section_widgets = {
             "aprs_talkgroups": self.aprs_talkgroups_tab.aprs_talkgroups_editor,
             "generic": self.device_defaults_tab.generic_editor,
+            "radiohorizon_device": self.device_defaults_tab.radiohorizon_device_editor,
             "zones": self.zones_tab,
             "contacts": self.contacts_tab.contacts_editor,
             "talkgroups": self.talkgroups_tab.talkgroups_editor,
@@ -10809,7 +10909,10 @@ class MainWindow(QMainWindow):
         general_scroll.setWidgetResizable(True)
         general_scroll.setWidget(self.general_tab)
         tabs.addTab(general_scroll, "Allgemein")
-        tabs.addTab(self.device_defaults_tab, "Geräte-Standardwerte")
+        device_defaults_scroll = QScrollArea()
+        device_defaults_scroll.setWidgetResizable(True)
+        device_defaults_scroll.setWidget(self.device_defaults_tab)
+        tabs.addTab(device_defaults_scroll, "Geräte-Standardwerte")
         tabs.addTab(self.manual_channels_tab, "Manuelle Kanäle")
         # ZonesEditor is a plain QWidget stacking several group boxes (Länder, Filter,
         # Aufteilung, Lizenzfreie Zonen, Geo-Zonen mit einer mindestens 320px hohen
@@ -11470,7 +11573,10 @@ class MainWindow(QMainWindow):
 
     def _populate(self, data: dict[str, Any]) -> None:
         self.general_tab.set_values(data)
-        self.device_defaults_tab.set_values(data.get("anytone") or {}, data.get("generic") or {})
+        device_horizon = _radiohorizon_device_defaults(data)
+        self.device_defaults_tab.set_values(
+            data.get("anytone") or {}, data.get("generic") or {}, device_horizon,
+        )
         self.zones_tab.set_values(data.get("zones") or {})
         self.contacts_tab.contacts_editor.set_values(data.get("contacts") or [])
         self.contacts_tab.set_receive_group_list_enabled(data.get("receive_group_list_enabled", True))
@@ -11493,6 +11599,7 @@ class MainWindow(QMainWindow):
         data["anytone"] = anytone
         data["opengd77"] = opengd77
         data["generic"] = self.device_defaults_tab.generic_values()
+        data["radiohorizon_device"] = self.device_defaults_tab.radiohorizon_device_values()
         zones = self.zones_tab.values()
         if zones:
             data["zones"] = zones

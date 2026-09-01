@@ -36,15 +36,19 @@ expert_mode: false
 # Terrain-aware reciprocal link estimate defaults used by the GUI's Radio Horizon tool.
 radiohorizon:
   repeater_antenna_height_m: 20.0
-  radio_antenna_height_preset: handheld
-  radio_antenna_height_m: 2.0
   repeater:
     power_mode: erp
     power_w: 15.0
     cable_loss_db: 0.0
     antenna_gain_dbi: 0.0
     receiver_sensitivity_dbm: -120.0
-  radio:
+
+# Global radio-side assumptions, edited under Device Defaults. A codeplug can override
+# this block with its own radiohorizon_device section.
+radiohorizon_device:
+  antenna_height_preset: handheld
+  antenna_height_m: 2.0
+  station:
     power_mode: components
     power_w: 5.0
     cable_loss_db: 0.0
@@ -475,6 +479,8 @@ manual_channels:
 # printed during generation pointing at https://radioid.net/register.
 #
 # Every other field overrides the manufacturer's settings block above:
+# - radiohorizon_device optionally overrides the global Radio Horizon radio assumptions
+#   for this device without affecting generated codeplug files.
 # - Anytone: model must be one of anytone.ANYTONE_MODELS.
 # - OpenGD77: model must be one of opengd77.OPENGD77_MODELS. Channels.csv's "APRS"/
 #   "Latitude"/"Longitude" columns are always written now - no field here controls that.

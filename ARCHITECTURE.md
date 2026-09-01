@@ -413,7 +413,7 @@ since no DMR channel had ever needed it before this. It now does.
 ## Config model
 
 `cpgen-config.yaml` has global sections (`zones:`, `contacts:`, `talkgroups:`, `generic:`,
-`anytone:`, `opengd77:`, `aprs_talkgroups:`) and a `codeplugs:` list, each entry a
+`radiohorizon_device:`, `anytone:`, `opengd77:`, `aprs_talkgroups:`) and a `codeplugs:` list, each entry a
 `{callsign, device_id, manufacturer, ...}` dict whose own same-named sub-blocks deep-merge
 onto (dict fields) or replace (list fields) the matching global one - see
 `config.CpgenConfig.codeplugs()`'s own docstring for the exact merge rules per field.
@@ -784,10 +784,13 @@ endpoint from a Leaflet map click (or numeric coordinates). The repeater supplie
 coordinates, output frequency, and band. TerrainProfileWidget draws effective terrain
 (including Earth curvature), line of sight, and first-Fresnel boundaries, while
 RadioHorizonWorker performs DEM downloads/profile work off the GUI thread. General-tab
-radiohorizon settings hold both endpoint power models, antenna heights, and receiver
-sensitivities. Repeater height is a numeric 20 m default; radio height stores both its
-handheld/mobile/fixed/custom UI preset and resolved numeric value, so calculation never
-depends on interpreting the label. The last radio endpoint is machine-local presentation
+`radiohorizon` settings hold the repeater endpoint. The global Device Defaults tab owns
+`radiohorizon_device`, containing the radio endpoint's power model, antenna height, and
+receiver sensitivity; a codeplug's same-named block deep-merges onto it while Expert Mode
+is enabled. RadioHorizonDialog exposes a codeplug selector and resolves that merged device
+profile immediately when it changes. Radio height stores both its handheld/mobile/fixed/
+custom UI preset and resolved numeric value, so calculation never depends on interpreting
+the label. The last radio endpoint is machine-local presentation
 state in `window-state.ini`, not portable codeplug configuration, and is restored into both
 the numeric fields and Leaflet marker. The selected repeater's callsign/frequency/coordinate
 identity is kept in the same local state and matched after the asynchronous lists load.

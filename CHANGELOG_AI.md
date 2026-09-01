@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Radio Horizon radio assumptions are now device defaults with per-codeplug overrides.**
+Power, cable loss, antenna gain, receiver sensitivity, antenna height, and presets moved
+from General to Device Defaults. Each codeplug can enable its own override, and the
+calculation dialog now selects the codeplug whose merged radio profile should be used;
+legacy General-tab values migrate automatically.
+
 **Radio Horizon now restores the last selected repeater.** It persists a stable composite
 identity from callsign, output frequency, and coordinates and selects the matching entry
 after the asynchronously loaded repeater lists become available.
