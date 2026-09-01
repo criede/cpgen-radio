@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Radio Horizon maps theoretical unobstructed height-difference ranges.** Four fixed-color
+rings around the selected repeater show the 4/3-Earth geometric horizon for 500, 1000,
+1500, and 2000 m elevation differences. The legend includes each difference and calculated
+radius and explicitly identifies the rings as obstacle-free estimates.
+
 **Radio Horizon's map height is now user-adjustable.** A vertical splitter separates the
 map from the controls, terrain profile, logs, and zone result list. The lower pane scrolls
 when it needs more room, while the close button remains permanently accessible outside it.

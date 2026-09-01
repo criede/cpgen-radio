@@ -780,6 +780,10 @@ The Radio Horizon dialog independently calls `zone_map_data()` when its zone sel
 changes, drawing the exact polygon, buffered candidate-search outline, and all candidates
 before any terrain work starts. `ZoneRepeaterResult` retains the inside/accepted/rejected
 partitions so the GUI changes marker state only after the worker has completed successfully.
+The same map also draws four client-side Leaflet circles centered on the selected repeater.
+Python computes their radii with `geometric_radio_horizon_distance_m()` for effective
+repeater height differences of 500/1000/1500/2000 m; the circles are explanatory
+obstacle-free guides and do not alter candidate selection or propagation results.
 
 radiohorizon.py consumes CopernicusDem.elevation() along an interpolated path between two
 map points. Before any DEM access it compares distance with the geometric horizon implied

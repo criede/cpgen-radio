@@ -124,6 +124,9 @@ point-to-point terrain profile.
 The horizontal divider below the map can be dragged to change its height. Controls,
 terrain profile, calculation log, and zone results share a scrollable lower pane, while
 the dialog's close button remains fixed outside that pane.
+Four dashed rings around the selected repeater show the theoretical unobstructed geometric
+horizon for 500, 1000, 1500, and 2000 m height differences. Their legend entries include
+the resulting radii; these guides deliberately ignore terrain and other obstacles.
 
 ## Roadmap
 

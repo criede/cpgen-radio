@@ -7679,7 +7679,8 @@ margin-right:5px;border-top-width:2px;border-top-style:solid;vertical-align:4px}
 <span class="dot" style="background:#2e7d32"></span>außerhalb, erreichbar<br>
 <span class="dot" style="background:#c62828"></span>außerhalb, nicht erreichbar<br>
 <span class="legend-line" style="border-color:#7b1fa2"></span>Zonengrenze &nbsp;
-<span class="legend-line" style="border-color:#ef6c00;border-top-style:dashed"></span>Maximalabstand</div>
+<span class="legend-line" style="border-color:#ef6c00;border-top-style:dashed"></span>Maximalabstand
+<div id="horizonLegend"></div></div>
 <script>
 var map=L.map('map',{scrollWheelZoom:false,zoomAnimation:false,fadeAnimation:false,
  markerZoomAnimation:false}).setView([51.1657,10.4515],6);
@@ -7688,7 +7689,7 @@ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
 map.on('click',function(){map.scrollWheelZoom.enable()});
 map.getContainer().addEventListener('mouseleave',function(){map.scrollWheelZoom.disable()});
 var repeaterPoint=null, radioPoint=null, markers=[], line=null;
-var zoneBoundary=null, zoneSearchBoundary=null, zoneMarkers={};
+var zoneBoundary=null, zoneSearchBoundary=null, zoneMarkers={},horizonRings=[];
 function draw(){
  markers.forEach(function(m){map.removeLayer(m)}); markers=[];
  if(line){map.removeLayer(line);line=null}
@@ -7716,6 +7717,13 @@ function setZone(boundary,searchBoundary,repeaters){clearZone();
  var bounds=zoneSearchBoundary.getBounds();if(bounds.isValid()){map.fitBounds(bounds,{padding:[20,20]})}}
 function setZoneStatuses(statuses){Object.keys(statuses).forEach(function(k){if(zoneMarkers[k]){
  zoneMarkers[k].setStyle({fillColor:zoneColor(statuses[k])})}})}
+function setHorizonRings(lat,lon,rings){horizonRings.forEach(function(r){map.removeLayer(r)});horizonRings=[];
+ var legend=document.getElementById('horizonLegend');legend.innerHTML='';if(lat===null||lon===null){return}
+ legend.innerHTML='<br><b>Funkhorizont ohne Hindernisse</b><br>';
+ rings.forEach(function(r){horizonRings.push(L.circle([lat,lon],{radius:r.radius_m,color:r.color,
+  weight:2,opacity:0.9,fill:false,dashArray:'4 5',interactive:false}).addTo(map));
+  legend.innerHTML+='<span class="legend-line" style="border-color:'+r.color+
+   ';border-top-style:dashed"></span>Δh '+r.height_m+' m · '+r.radius_km.toFixed(1)+' km<br>'})}
 map.on('click',function(e){
  radioPoint=[e.latlng.lat,e.latlng.lng]; draw();
  if(repeaterPoint){map.fitBounds([repeaterPoint,radioPoint],{padding:[30,30]})}
@@ -7993,6 +8001,7 @@ class RadioHorizonDialog(QDialog):
             )
         if succeeded:
             self._zone_selected(self.zone_combo.currentIndex())
+            self._update_horizon_rings()
 
     @staticmethod
     def _repeater_state_key(repeater) -> str:
@@ -8110,6 +8119,7 @@ class RadioHorizonDialog(QDialog):
         self._selected_repeater = repeater
         self._calculate_btn.setEnabled(repeater is not None)
         if repeater is None:
+            self._update_horizon_rings()
             return
         self._save_selected_repeater(repeater)
         self._frequency = repeater.rx_frequency
@@ -8125,6 +8135,31 @@ class RadioHorizonDialog(QDialog):
             self.map_view.page().runJavaScript(
                 f"setRepeater({float(repeater.latitude)}, {float(repeater.longitude)});"
             )
+        self._update_horizon_rings()
+
+    def _update_horizon_rings(self) -> None:
+        if self.map_view is None:
+            return
+        if self._selected_repeater is None:
+            self.map_view.page().runJavaScript("setHorizonRings(null, null, []);")
+            return
+        import radiohorizon
+        colors = ("#00838f", "#558b2f", "#f9a825", "#ad1457")
+        rings = []
+        for height_difference_m, color in zip((500, 1000, 1500, 2000), colors):
+            radius_m = radiohorizon.geometric_radio_horizon_distance_m(
+                self._repeater_height + height_difference_m, self._radio_height
+            )
+            rings.append({
+                "height_m": height_difference_m,
+                "radius_m": radius_m,
+                "radius_km": radius_m / 1000.0,
+                "color": color,
+            })
+        self.map_view.page().runJavaScript(
+            f"setHorizonRings({float(self._selected_repeater.latitude)}, "
+            f"{float(self._selected_repeater.longitude)}, {json.dumps(rings)});"
+        )
 
     def _build_zone_catalog(self) -> None:
         """Resolve configured GEO polygons and selected OV Voronoi cells off-thread."""
