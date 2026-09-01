@@ -785,7 +785,9 @@ coordinates, output frequency, and band. TerrainProfileWidget draws effective te
 (including Earth curvature), line of sight, and first-Fresnel boundaries, while
 RadioHorizonWorker performs DEM downloads/profile work off the GUI thread. General-tab
 radiohorizon settings hold both endpoint power models, antenna heights, and receiver
-sensitivities.
+sensitivities. Repeater height is a numeric 20 m default; radio height stores both its
+handheld/mobile/fixed/custom UI preset and resolved numeric value, so calculation never
+depends on interpreting the label.
 
 ## Packaging and releases
 

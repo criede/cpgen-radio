@@ -87,7 +87,9 @@ Radio Horizon; frequency always comes from the selected repeater. Power can be s
 as ERP, EIRP, or transmitter power
 plus cable loss and antenna gain. Presets cover a 15 W EIRP repeater (default), 5 W
 handheld, 20 W mobile, and 50 W fixed station; cable-loss preset values are editable
-430 MHz approximations.
+430 MHz approximations. Repeater antenna height defaults to 20 m and remains directly
+editable. Radio-height choices are handheld 2 m (default), mobile 2 m, fixed station 8 m,
+or any custom numeric height.
 
 ## Roadmap
 

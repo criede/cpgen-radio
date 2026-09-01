@@ -69,6 +69,12 @@ FIXED_PRESET = RadioStation(
     power_mode="components", power_w=50.0, cable_loss_db=1.0, antenna_gain_dbi=6.0
 )
 
+RADIO_ANTENNA_HEIGHT_PRESETS_M = {
+    "handheld": 2.0,
+    "mobile": 2.0,
+    "fixed": 8.0,
+}
+
 
 @dataclass(frozen=True)
 class TerrainSample:

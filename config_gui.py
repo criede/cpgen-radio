@@ -7458,7 +7458,7 @@ class RadioHorizonDialog(QDialog):
         horizon = config_values.get("radiohorizon") or {}
         self._frequency = 0.0
         self._repeater_height = float(horizon.get("repeater_antenna_height_m", 20.0))
-        self._radio_height = float(horizon.get("radio_antenna_height_m", 1.5))
+        self._radio_height = float(horizon.get("radio_antenna_height_m", 2.0))
         self._station_a = _radio_station_from_config(
             horizon.get("repeater") or {}, radiohorizon.REPEATER_PRESET
         )
@@ -7800,22 +7800,37 @@ class GeneralTab(QWidget):
         self.radiohorizon_repeater_height.setSuffix(" m")
         self.radiohorizon_radio_height = QDoubleSpinBox()
         self.radiohorizon_radio_height.setRange(0.1, 500.0)
+        self.radiohorizon_radio_height.setDecimals(1)
         self.radiohorizon_radio_height.setSuffix(" m")
+        self.radiohorizon_radio_height_type = QComboBox()
+        self.radiohorizon_radio_height_type.addItem("Handfunkgerät (2 m)", "handheld")
+        self.radiohorizon_radio_height_type.addItem("Autofunkgerät (2 m)", "mobile")
+        self.radiohorizon_radio_height_type.addItem("Feststation (8 m)", "fixed")
+        self.radiohorizon_radio_height_type.addItem("Benutzerdefiniert", "custom")
+        self.radiohorizon_radio_height_type.currentIndexChanged.connect(
+            self._radiohorizon_height_preset_changed
+        )
+        self.radiohorizon_radio_height.valueChanged.connect(
+            self._radiohorizon_height_value_changed
+        )
         self.radiohorizon_repeater = RadioStationSettingsWidget("Relais")
         self.radiohorizon_radio = RadioStationSettingsWidget("Funkgerät")
         self.radiohorizon_repeater.set_station(radiohorizon.REPEATER_PRESET)
         self.radiohorizon_radio.set_station(radiohorizon.HANDHELD_PRESET)
         self.radiohorizon_repeater_height.setValue(20.0)
-        self.radiohorizon_radio_height.setValue(1.5)
+        self.radiohorizon_radio_height.setValue(2.0)
         preset_row = QHBoxLayout()
-        for label, target, preset in (
-            ("Relais 15 W EIRP", self.radiohorizon_repeater, radiohorizon.REPEATER_PRESET),
-            ("Hand 5 W / 0 dB / 40 cm", self.radiohorizon_radio, radiohorizon.HANDHELD_PRESET),
-            ("Auto 20 W / 3 m RG58 / 1 m", self.radiohorizon_radio, radiohorizon.MOBILE_PRESET),
-            ("Fest 50 W / 10 m Low Loss / 6 dBi", self.radiohorizon_radio, radiohorizon.FIXED_PRESET),
+        for label, target, preset, height_type in (
+            ("Relais 15 W EIRP", self.radiohorizon_repeater, radiohorizon.REPEATER_PRESET, None),
+            ("Hand 5 W / 0 dB / 40 cm", self.radiohorizon_radio, radiohorizon.HANDHELD_PRESET, "handheld"),
+            ("Auto 20 W / 3 m RG58 / 1 m", self.radiohorizon_radio, radiohorizon.MOBILE_PRESET, "mobile"),
+            ("Fest 50 W / 10 m Low Loss / 6 dBi", self.radiohorizon_radio, radiohorizon.FIXED_PRESET, "fixed"),
         ):
             button = QPushButton(label)
-            button.clicked.connect(lambda _checked=False, w=target, p=preset: w.set_station(p))
+            button.clicked.connect(
+                lambda _checked=False, w=target, p=preset, h=height_type:
+                self._apply_radiohorizon_station_preset(w, p, h)
+            )
             preset_row.addWidget(button)
         radiohorizon_box = QGroupBox("Radiohorizont")
         radiohorizon_layout = QVBoxLayout(radiohorizon_box)
@@ -7826,6 +7841,7 @@ class GeneralTab(QWidget):
         ))
         horizon_form = QFormLayout()
         horizon_form.addRow("Antennenhöhe Relais über Grund:", self.radiohorizon_repeater_height)
+        horizon_form.addRow("Funkgerät-Höhenpreset:", self.radiohorizon_radio_height_type)
         horizon_form.addRow("Antennenhöhe Funkgerät über Grund:", self.radiohorizon_radio_height)
         radiohorizon_layout.addLayout(horizon_form)
         radiohorizon_layout.addWidget(self.radiohorizon_repeater)
@@ -7946,6 +7962,34 @@ class GeneralTab(QWidget):
         self._radioid_header.setVisible(enabled)
         self._geoapi_header.setVisible(enabled)
 
+    def _radiohorizon_height_preset_changed(self) -> None:
+        import radiohorizon
+        preset = self.radiohorizon_radio_height_type.currentData()
+        if preset in radiohorizon.RADIO_ANTENNA_HEIGHT_PRESETS_M:
+            self.radiohorizon_radio_height.blockSignals(True)
+            self.radiohorizon_radio_height.setValue(
+                radiohorizon.RADIO_ANTENNA_HEIGHT_PRESETS_M[preset]
+            )
+            self.radiohorizon_radio_height.blockSignals(False)
+
+    def _apply_radiohorizon_station_preset(self, widget, preset, height_type: str | None) -> None:
+        widget.set_station(preset)
+        if height_type is not None:
+            self.radiohorizon_radio_height_type.setCurrentIndex(
+                self.radiohorizon_radio_height_type.findData(height_type)
+            )
+
+    def _radiohorizon_height_value_changed(self, value: float) -> None:
+        import radiohorizon
+        current = self.radiohorizon_radio_height_type.currentData()
+        expected = radiohorizon.RADIO_ANTENNA_HEIGHT_PRESETS_M.get(current)
+        if expected is not None and abs(value - expected) < 0.05:
+            return
+        custom_index = self.radiohorizon_radio_height_type.findData("custom")
+        self.radiohorizon_radio_height_type.blockSignals(True)
+        self.radiohorizon_radio_height_type.setCurrentIndex(custom_index)
+        self.radiohorizon_radio_height_type.blockSignals(False)
+
     _CONNECTIVITY_STATUS_LABELS = {"ok": "✓ erreichbar", "skipped": "○ übersprungen", "error": "✗ nicht erreichbar"}
     _CONNECTIVITY_STATUS_COLORS = {"ok": "#1a7f37", "skipped": "#888888", "error": "#c0392b"}
 
@@ -8017,6 +8061,7 @@ class GeneralTab(QWidget):
             "expert_mode": self.expert_mode_check.isChecked(),
             "radiohorizon": {
                 "repeater_antenna_height_m": self.radiohorizon_repeater_height.value(),
+                "radio_antenna_height_preset": self.radiohorizon_radio_height_type.currentData(),
                 "radio_antenna_height_m": self.radiohorizon_radio_height.value(),
                 "repeater": self.radiohorizon_repeater.values(),
                 "radio": self.radiohorizon_radio.values(),
@@ -8053,7 +8098,19 @@ class GeneralTab(QWidget):
         self.radiohorizon_repeater_height.setValue(
             float(horizon.get("repeater_antenna_height_m", 20.0))
         )
-        self.radiohorizon_radio_height.setValue(float(horizon.get("radio_antenna_height_m", 1.5)))
+        radio_height = float(horizon.get("radio_antenna_height_m", 2.0))
+        self.radiohorizon_radio_height.setValue(radio_height)
+        height_type = str(
+            horizon.get("radio_antenna_height_preset")
+            or ("handheld" if "radio_antenna_height_m" not in horizon else "")
+        )
+        if height_type not in radiohorizon.RADIO_ANTENNA_HEIGHT_PRESETS_M:
+            height_type = "custom"
+        elif abs(radio_height - radiohorizon.RADIO_ANTENNA_HEIGHT_PRESETS_M[height_type]) >= 0.05:
+            height_type = "custom"
+        self.radiohorizon_radio_height_type.setCurrentIndex(
+            self.radiohorizon_radio_height_type.findData(height_type)
+        )
         self.radiohorizon_repeater.set_station(
             _radio_station_from_config(horizon.get("repeater") or {}, radiohorizon.REPEATER_PRESET)
         )

@@ -3425,3 +3425,10 @@ and derives coordinates, frequency, and band from that selection. Only the radio
 remains a map click/manual coordinate. The rendered profile shows effective terrain,
 line-of-sight, and first-Fresnel boundaries so the reported diffraction/clearance result is
 visually inspectable.
+
+173. **Radio Horizon stores a radio-height preset and its resolved numeric height.** The
+calculation consumes only meters, while the GUI must preserve whether the user selected a
+handheld, mobile, fixed-station, or custom assumption. Saving both keeps the form stable
+across reloads without making the propagation model depend on UI labels. Manual numeric
+editing selects custom; defaults are 20 m for the repeater and handheld/2 m for the radio,
+with mobile/2 m and fixed/8 m available.

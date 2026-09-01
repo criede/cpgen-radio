@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Radio Horizon antenna-height assumptions are configurable and presettable.** Repeater
+height is a freely editable 20 m default. Radio height offers handheld 2 m, mobile 2 m,
+fixed-station 8 m, and custom numeric choices; manually changing the numeric value switches
+the selector to custom.
+
 **Radio Horizon now selects a known repeater and visualizes its terrain path.** The repeater
 picker uses cpgen's normal merged lists and shows callsign, location, output frequency,
 band, and modes. Coordinates, calculation frequency, and band come from that selection;
