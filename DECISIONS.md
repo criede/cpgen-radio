@@ -3469,3 +3469,13 @@ members of several neighboring OV zones. That optional widening, its GUI control
 geometry helper have been removed so an OV zone once again means exactly the repeaters
 assigned to that OV by the shared nearest-site partition. The config loader discards the
 obsolete key solely to keep existing YAML files loadable; it no longer affects generation.
+
+179. **Zone-wide Radio Horizon selection separates geometric membership from modeled
+coverage additions.** A repeater physically inside a GEO or OV-Voronoi polygon is always a
+member and needs no propagation estimate. Only external codeplug candidates are ordered by
+projected distance to the polygon and tested, with a hard 100 km boundary-distance limit.
+The fixed acceptance rule is reciprocal FM quality of at least 50% at at least 10% of the
+deterministic 1 km support points. Because this can require many terrain profiles, the
+calculation reports incremental progress and stores only completed, content-addressed
+results whose key includes geometry, repeater inventory, radio assumptions, and algorithm
+constants; changing any of them causes a fresh calculation rather than a stale cache hit.

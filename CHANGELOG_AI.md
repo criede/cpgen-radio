@@ -10,6 +10,13 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Radio Horizon can now calculate the repeaters usable across a GEO or OV zone.** Every
+repeater inside the exact zone polygon is included directly. External codeplug candidates
+are checked nearest-boundary-first up to 100 km against a 1 km grid and are added only when
+both directions reach at least 50% quality at at least 10% of the grid points. The dialog
+streams candidate/grid progress, lists the result alphabetically, and reuses an atomic,
+input-addressed cache on subsequent identical calculations.
+
 **OV zones now use their strict Voronoi membership exclusively.** The configurable
 distance outside OV boundaries, its GUI control, saved YAML key, and additive zone-widening
 calculation have been removed. Older configurations containing `ov_zone_buffer_km` remain

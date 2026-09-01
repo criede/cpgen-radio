@@ -47,6 +47,8 @@ one module:
 - `manual_channels.py`, `ov_frequenzen.py`, `license_free.py` - non-live channel sources
   (hand-entered repeaters/simplex, German DARC Ortsverband round-table frequencies,
   fixed PMR446/Freenet/LPD433/Marine channel plans).
+- `radiohorizon.py`, `radiohorizon_zones.py`, `copernicus_dem.py` - reciprocal terrain-aware
+  point-to-point propagation, cached zone-wide repeater selection, and its elevation source.
 - `cache_admin.py` - the GUI's cache-management dialog (invalidate/refresh per country).
 - `build_portable.py` - PyInstaller packaging (`--onedir --windowed`).
 

@@ -7433,6 +7433,94 @@ class RadioHorizonWorker(_LowPriorityThread):
             self.failed.emit(str(exc))
 
 
+class RadioHorizonZoneWorker(_LowPriorityThread):
+    progress = Signal(str)
+    completed = Signal(object)
+    failed = Signal(str)
+
+    def __init__(
+        self, zone_name, polygons, repeaters_in_scope, station_a, station_b,
+        repeater_height_m, radio_height_m, dem_config, cache_dir, parent=None,
+    ):
+        super().__init__(parent)
+        self.args = (
+            zone_name, polygons, repeaters_in_scope, station_a, station_b,
+            repeater_height_m, radio_height_m, dem_config, cache_dir,
+        )
+
+    def run(self) -> None:
+        try:
+            import copernicus_dem
+            import radiohorizon_zones
+            (
+                zone_name, polygons, repeaters_in_scope, station_a, station_b,
+                repeater_height_m, radio_height_m, dem_config, cache_dir,
+            ) = self.args
+            result = radiohorizon_zones.select_repeaters_for_zone(
+                zone_name, polygons, repeaters_in_scope, station_a, station_b,
+                repeater_height_m, radio_height_m, copernicus_dem.CopernicusDem(dem_config),
+                cache_dir, progress=self.progress.emit,
+            )
+            self.completed.emit(result)
+        except Exception as exc:  # noqa: BLE001 - worker boundary
+            self.failed.emit(str(exc))
+
+
+def _radiohorizon_zone_catalog(cpgen_config, definition_index: int, known_repeaters: list) -> list:
+    import codeplug as codeplug_module
+    import cpgen as cpgen_module
+    import geoapi_world
+    import radiohorizon_zones
+
+    definitions = cpgen_config.codeplugs()
+    if not (0 <= definition_index < len(definitions)):
+        return []
+    _backend, configured_codeplug = definitions[definition_index]
+    filters = configured_codeplug.zone_filters
+    candidates = codeplug_module._filter_repeaters(
+        known_repeaters,
+        filters.get("countries"), filters.get("bands"), filters.get("modes"), filters.get("networks"),
+    )
+    catalog = []
+    resolved_geo = cpgen_module._resolve_geo_zones(
+        filters.get("geo_zones") or [],
+        geoapi_world.GeoApiWorld(cpgen_config.geoapi_world_config()),
+        configured_codeplug.name,
+    )
+    for entry in resolved_geo:
+        spec = codeplug_module._parse_geo_zone(entry)
+        if not spec.enabled:
+            continue
+        scoped = codeplug_module._filter_repeaters(
+            candidates, None, spec.bands, spec.modes, spec.networks
+        )
+        catalog.append((f"GEO: {spec.name}", radiohorizon_zones.geo_zone_polygons(spec), scoped))
+
+    sites = list(_cached_ov_sites())
+    _groups, cells, names, _distrikte, _site_points = codeplug_module._ov_group_data([], sites, [])
+    for dok in filters.get("ov_zones") or []:
+        cell = cells.get(dok)
+        if cell:
+            catalog.append((f"OV: {dok} {names.get(dok, '')}".strip(), [cell], candidates))
+    return catalog
+
+
+class RadioHorizonZoneCatalogWorker(_LowPriorityThread):
+    completed = Signal(int, list)
+    failed = Signal(int, str)
+
+    def __init__(self, generation: int, cpgen_config, definition_index: int, known_repeaters: list, parent=None):
+        super().__init__(parent)
+        self.generation = generation
+        self.args = (cpgen_config, definition_index, known_repeaters)
+
+    def run(self) -> None:
+        try:
+            self.completed.emit(self.generation, _radiohorizon_zone_catalog(*self.args))
+        except Exception as exc:  # noqa: BLE001 - worker boundary
+            self.failed.emit(self.generation, str(exc))
+
+
 class TerrainProfileWidget(QWidget):
     """Compact terrain/line-of-sight/first-Fresnel profile rendered without extra deps."""
 
@@ -7567,8 +7655,14 @@ class RadioHorizonDialog(QDialog):
         self.setWindowFlag(Qt.WindowMaximizeButtonHint, True)
         self.resize(1000, 760)
         self._worker: RadioHorizonWorker | None = None
+        self._zone_worker: RadioHorizonZoneWorker | None = None
+        self._zone_catalog_worker: RadioHorizonZoneCatalogWorker | None = None
+        self._zone_catalog_workers: list[RadioHorizonZoneCatalogWorker] = []
+        self._zone_catalog_generation = 0
         self._repeater_worker: RadioHorizonRepeaterWorker | None = None
         self._selected_repeater = None
+        self._known_repeaters = []
+        self._zone_catalog = []
         self._config_values = config_values
         self._cpgen_config = config_module.CpgenConfig.from_dict(config_values)
         horizon = config_values.get("radiohorizon") or {}
@@ -7601,6 +7695,16 @@ class RadioHorizonDialog(QDialog):
         self.repeater_combo.addItem("Relaislisten werden geladen …", None)
         self.repeater_combo.setEnabled(False)
         self.repeater_combo.currentIndexChanged.connect(self._repeater_selected)
+        self.zone_combo = QComboBox()
+        self.zone_combo.setMinimumWidth(350)
+        self.zone_combo.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.zone_combo.addItem("Zonen werden nach dem Laden der Relais ermittelt …", None)
+        self.zone_combo.setEnabled(False)
+        self.zone_repeaters_btn = QPushButton("Relais der Zone ermitteln")
+        self.zone_repeaters_btn.clicked.connect(self._calculate_zone_repeaters)
+        self.zone_repeaters_btn.setEnabled(False)
+        self.zone_repeater_list = QListWidget()
+        self.zone_repeater_list.setMinimumHeight(110)
         self.radio_coordinates = []
         coordinates_form = QFormLayout()
         for label, minimum, maximum in (
@@ -7663,12 +7767,18 @@ class RadioHorizonDialog(QDialog):
         repeater_form = QFormLayout()
         repeater_form.addRow("Funkgerät/Codeplug:", self.device_combo)
         repeater_form.addRow("Bekanntes Relais:", self.repeater_combo)
+        repeater_form.addRow("GEO-/OV-Zone:", self.zone_combo)
         bottom.addLayout(repeater_form, 1)
         bottom.addLayout(coordinates_form)
         bottom.addWidget(calculate_btn)
         layout.addLayout(bottom)
         layout.addWidget(self.profile_widget)
         layout.addWidget(self.result)
+        zone_row = QHBoxLayout()
+        zone_row.addWidget(self.zone_repeaters_btn)
+        zone_row.addStretch(1)
+        layout.addLayout(zone_row)
+        layout.addWidget(self.zone_repeater_list)
         buttons = QDialogButtonBox(QDialogButtonBox.Close)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
@@ -7719,6 +7829,8 @@ class RadioHorizonDialog(QDialog):
         self._update_digital_threshold_label()
         if self._selected_repeater is not None:
             self._repeater_selected(self.repeater_combo.currentIndex())
+        if self._known_repeaters:
+            self._build_zone_catalog()
 
     def _update_digital_threshold_label(self) -> None:
         if not hasattr(self, "digital_threshold_label"):
@@ -7799,6 +7911,7 @@ class RadioHorizonDialog(QDialog):
         settings.sync()
 
     def _repeaters_fetched(self, known_repeaters: list) -> None:
+        self._known_repeaters = list(known_repeaters)
         selectable = [
             repeater for repeater in known_repeaters
             if repeater.latitude is not None and repeater.longitude is not None
@@ -7841,6 +7954,7 @@ class RadioHorizonDialog(QDialog):
                 f"{len(seen)} bekannte Relais mit Koordinaten geladen. "
                 "Relais wählen und die Funkgerätposition auf der Karte anklicken."
             )
+            self._build_zone_catalog()
         else:
             self.repeater_combo.blockSignals(False)
             self.result.setPlainText("Keine bekannten Relais mit Frequenz und Koordinaten gefunden.")
@@ -7870,6 +7984,90 @@ class RadioHorizonDialog(QDialog):
             self.map_view.page().runJavaScript(
                 f"setRepeater({float(repeater.latitude)}, {float(repeater.longitude)});"
             )
+
+    def _build_zone_catalog(self) -> None:
+        """Resolve configured GEO polygons and selected OV Voronoi cells off-thread."""
+        definition_index = int(self.device_combo.currentData() or 0)
+        self._zone_catalog_generation += 1
+        generation = self._zone_catalog_generation
+        self.zone_combo.clear()
+        self.zone_combo.addItem("Zonen werden ermittelt …", None)
+        self.zone_combo.setEnabled(False)
+        self.zone_repeaters_btn.setEnabled(False)
+        self._zone_catalog_worker = RadioHorizonZoneCatalogWorker(
+            generation, self._cpgen_config, definition_index, self._known_repeaters, self
+        )
+        self._zone_catalog_workers.append(self._zone_catalog_worker)
+        self._zone_catalog_worker.completed.connect(self._zone_catalog_ready)
+        self._zone_catalog_worker.failed.connect(self._zone_catalog_failed)
+        self._zone_catalog_worker.finished.connect(
+            lambda worker=self._zone_catalog_worker: self._zone_catalog_workers.remove(worker)
+            if worker in self._zone_catalog_workers else None
+        )
+        self._zone_catalog_worker.start()
+
+    def _zone_catalog_ready(self, generation: int, catalog: list) -> None:
+        if generation != self._zone_catalog_generation:
+            return
+        self._zone_catalog = catalog
+        self.zone_combo.clear()
+        for name, polygons, scoped in catalog:
+            self.zone_combo.addItem(name, (name, polygons, scoped))
+        self.zone_combo.setEnabled(bool(catalog))
+        self.zone_repeaters_btn.setEnabled(bool(catalog))
+        if not catalog:
+            self.zone_combo.addItem("Keine aktivierte GEO- oder OV-Zone vorhanden", None)
+
+    def _zone_catalog_failed(self, generation: int, message: str) -> None:
+        if generation != self._zone_catalog_generation:
+            return
+        self.zone_combo.clear()
+        self.zone_combo.addItem("Zonen konnten nicht ermittelt werden", None)
+        self.result.appendPlainText(f"Zonenkatalog fehlgeschlagen: {message}")
+
+    def _calculate_zone_repeaters(self) -> None:
+        payload = self.zone_combo.currentData()
+        if not payload:
+            return
+        zone_name, polygons, candidates = payload
+        self.zone_repeaters_btn.setEnabled(False)
+        self.zone_combo.setEnabled(False)
+        self.device_combo.setEnabled(False)
+        self.zone_repeater_list.clear()
+        self.result.setPlainText(
+            "Zonenraster und Funkabdeckung werden berechnet. Das kann beim ersten Lauf "
+            "wegen vieler Geländeprofile lange dauern …"
+        )
+        self._zone_worker = RadioHorizonZoneWorker(
+            zone_name, polygons, candidates, self._station_a, self._station_b,
+            self._repeater_height, self._radio_height,
+            self._cpgen_config.copernicus_dem_config(), self._cpgen_config.cache_dir, self,
+        )
+        self._zone_worker.progress.connect(self.result.appendPlainText)
+        self._zone_worker.completed.connect(self._zone_repeaters_completed)
+        self._zone_worker.failed.connect(self._zone_repeaters_failed)
+        self._zone_worker.start()
+
+    def _zone_repeaters_completed(self, result) -> None:
+        self.zone_repeaters_btn.setEnabled(True)
+        self.zone_combo.setEnabled(True)
+        self.device_combo.setEnabled(True)
+        for repeater in result.repeaters:
+            modes = "/".join(sorted(repeater.modes)) or "?"
+            self.zone_repeater_list.addItem(
+                f"{repeater.callsign} · {repeater.rx_frequency:.5f} MHz · {repeater.band} · {modes}"
+            )
+        source = "Cache" if result.cache_hit else "neu berechnet und gecacht"
+        self.result.appendPlainText(
+            f"Ergebnis: {len(result.repeaters)} Relais; {result.inside_count} innerhalb, "
+            f"{result.accepted_outside_count} außerhalb per Funkabdeckung. Quelle: {source}."
+        )
+
+    def _zone_repeaters_failed(self, message: str) -> None:
+        self.zone_repeaters_btn.setEnabled(True)
+        self.zone_combo.setEnabled(True)
+        self.device_combo.setEnabled(True)
+        self.result.appendPlainText(f"Zonenberechnung fehlgeschlagen: {message}")
 
     def _calculate(self) -> None:
         import radiohorizon
@@ -7935,6 +8133,8 @@ class RadioHorizonDialog(QDialog):
     def closeEvent(self, event) -> None:
         running = (
             (self._worker is not None and self._worker.isRunning())
+            or (self._zone_worker is not None and self._zone_worker.isRunning())
+            or any(worker.isRunning() for worker in self._zone_catalog_workers)
             or (self._repeater_worker is not None and self._repeater_worker.isRunning())
         )
         if running:

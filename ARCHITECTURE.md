@@ -760,6 +760,15 @@ there is no per-tile selection (nothing enumerable to pick from in advance, unli
 country list) and no "Aktualisieren"/refresh concept (nothing to re-fetch that would ever
 differ).
 
+`radiohorizon_zones.py` builds the Radio Horizon repeater list for either a GEO polygon or
+an OV's exact Voronoi polygon. Geometric members are unconditional. It covers the polygon
+with deterministic 1 km support points, evaluates external repeaters nearest-boundary-first
+up to 100 km, and adds one only when uplink and downlink both reach at least 50% at at least
+10% of those points. Results are content-addressed by geometry, repeater inventory, station
+assumptions, and algorithm constants under `<cache_dir>/radiohorizon-zones/`; incomplete
+calculations are never published because cache files are replaced atomically only after
+completion.
+
 radiohorizon.py consumes CopernicusDem.elevation() along an interpolated path between two
 map points. It adds 4/3-effective-Earth curvature to each terrain sample, measures line of
 sight and first-Fresnel clearance, applies recursive Deygout multiple-knife-edge diffraction
