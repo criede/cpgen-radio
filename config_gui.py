@@ -7222,21 +7222,39 @@ class RadioStationSettingsWidget(QWidget):
         self.receiver_sensitivity_dbm.setRange(-160.0, -40.0)
         self.receiver_sensitivity_dbm.setDecimals(1)
         self.receiver_sensitivity_dbm.setSuffix(" dBm")
+        self.effective_power_label = QLabel()
         form = QFormLayout(self.box)
         form.addRow("Leistungsangabe:", self.power_mode)
         form.addRow("Leistung:", self.power_w)
         form.addRow("Kabelverlust:", self.cable_loss_db)
         form.addRow("Antennengewinn:", self.antenna_gain_dbi)
+        form.addRow("Abgeleitete Leistung:", self.effective_power_label)
         form.addRow("Empfängerempfindlichkeit:", self.receiver_sensitivity_dbm)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.box)
         self.power_mode.currentIndexChanged.connect(self._update_mode)
+        self.power_w.valueChanged.connect(self._update_effective_power)
+        self.cable_loss_db.valueChanged.connect(self._update_effective_power)
+        self.antenna_gain_dbi.valueChanged.connect(self._update_effective_power)
 
     def _update_mode(self) -> None:
         components = self.power_mode.currentData() == "components"
         self.cable_loss_db.setEnabled(components)
         self.antenna_gain_dbi.setEnabled(components)
+        self.effective_power_label.setVisible(components)
+        label = self.box.layout().labelForField(self.effective_power_label)
+        if label is not None:
+            label.setVisible(components)
+        self._update_effective_power()
+
+    def _update_effective_power(self) -> None:
+        if self.power_mode.currentData() != "components":
+            return
+        station = self.station()
+        self.effective_power_label.setText(
+            f"ERP: {station.erp_w():.2f} W · EIRP: {station.eirp_w():.2f} W"
+        )
 
     def set_station(self, station) -> None:
         index = self.power_mode.findData(station.power_mode)

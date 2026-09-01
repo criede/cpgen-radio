@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Component-based Radio Horizon power settings now show their effective ERP and EIRP.**
+The readout updates immediately when transmitter power, cable loss, or antenna gain changes
+and stays hidden for direct ERP/EIRP entry modes.
+
 **The Radio Horizon repeater default is now 15 W ERP instead of EIRP.** The General-tab
 preset button, fresh-config defaults, example configuration, and link-budget conversion
 all consistently use ERP.

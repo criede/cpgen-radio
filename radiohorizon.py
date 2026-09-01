@@ -57,6 +57,12 @@ class RadioStation:
         """Reciprocal antenna gain minus feedline loss when components are known."""
         return self.antenna_gain_dbi - self.cable_loss_db if self.power_mode == "components" else 0.0
 
+    def eirp_w(self) -> float:
+        return 10 ** ((self.eirp_dbm() - 30.0) / 10.0)
+
+    def erp_w(self) -> float:
+        return self.eirp_w() / (10 ** (ERP_TO_EIRP_DB / 10.0))
+
 
 REPEATER_PRESET = RadioStation(power_mode="erp", power_w=15.0)
 HANDHELD_PRESET = RadioStation(
