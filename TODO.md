@@ -30,10 +30,10 @@ new ones under the appropriate category, or create a new category when necessary
   output frequency, a map-selected radio endpoint, a visual Copernicus DEM terrain/Fresnel
   profile, reciprocal link budgets, configurable ERP/EIRP/component assumptions, and
   repeater/handheld/mobile/fixed presets.
-- [x] Add the resulting repeaters to each generated GEO or OV-Voronoi zone: include geometric members,
-  evaluate external candidates nearest-first up to 100 km against a 1 km support grid,
-  require at least 50% in both directions at at least 10% of support points, report
-  progress, and cache complete results.
+- [x] Add the resulting repeaters to each generated GEO, OV-Voronoi, or Distrikt zone:
+  include geometric members, evaluate external candidates nearest-first against a 1 km
+  support grid, make reciprocal quality, covered area, and maximum distance configurable
+  globally/per codeplug, report progress, and cache per-path terrain attenuation.
 
 
 - [x] Show the saved-versus-current configuration diff in the unsaved-changes close prompt,

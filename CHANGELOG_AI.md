@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Zone-wide coverage thresholds are configurable for GEO, OV, and Distrikt zones.** The
+Zones tab now exposes minimum reciprocal quality, minimum covered 1 km support-point area,
+and maximum candidate distance, with global defaults and optional per-codeplug overrides.
+The expensive cache stores terrain path loss per repeater/support-point pair instead of a
+whole membership result, so threshold and link-budget changes are applied immediately.
+
 **Terrain-reachable external repeaters now enter generated GEO and OV zones.** The common
 `build_codeplug_channels()` path runs the cached one-kilometre-grid coverage calculation
 before `generate_zones()` and passes accepted repeaters as explicit per-zone additions.

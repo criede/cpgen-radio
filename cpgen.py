@@ -56,6 +56,7 @@ from codeplug import (
     sanitize_channel_name,
     _channel_name_builder,
     _filter_repeaters,
+    _merge_distrikt_cells,
     _ov_group_data,
     _ov_voronoi_zones_to_map_payload,
     _parse_geo_zone,
@@ -1241,7 +1242,11 @@ def build_codeplug_channels(
 
     geo_zone_extra_repeaters: dict[str, list] = {}
     ov_zone_extra_repeaters: dict[str, list] = {}
-    if coverage_cpgen_config is not None and (geo_zone_specs or codeplug.zone_filters.get("ov_zones")):
+    ov_distrikt_zone_extra_repeaters: dict[str, list] = {}
+    if coverage_cpgen_config is not None and (
+        geo_zone_specs or codeplug.zone_filters.get("ov_zones")
+        or codeplug.zone_filters.get("ov_distrikt_zones")
+    ):
         import copernicus_dem
 
         assumptions = radiohorizon_zones.coverage_assumptions(coverage_cpgen_config, codeplug)
@@ -1261,6 +1266,15 @@ def build_codeplug_channels(
                 assumptions.repeater_station, assumptions.radio_station,
                 assumptions.repeater_height_m, assumptions.radio_height_m,
                 elevations, coverage_cpgen_config.cache_dir,
+                minimum_quality_percent=float(
+                    codeplug.zone_filters.get("coverage_min_quality_percent", 50.0)
+                ),
+                minimum_covered_support_percent=float(
+                    codeplug.zone_filters.get("coverage_min_area_percent", 10.0)
+                ),
+                maximum_outside_distance_km=float(
+                    codeplug.zone_filters.get("coverage_max_distance_km", 100.0)
+                ),
                 progress=lambda message: print(f"[{label}] {message}"),
             )
             return list(result.repeaters)
@@ -1276,13 +1290,24 @@ def build_codeplug_channels(
             )
 
         selected_ov_doks = set(codeplug.zone_filters.get("ov_zones") or ())
-        if selected_ov_doks:
-            _groups, cells, names, _distrikte, _sites = _ov_group_data([], ov_sites, [])
+        selected_distrikte = set(codeplug.zone_filters.get("ov_distrikt_zones") or ())
+        if selected_ov_doks or selected_distrikte:
+            _groups, cells, names, distrikte, _sites = _ov_group_data([], ov_sites, [])
             for dok in sorted(selected_ov_doks):
                 cell = cells.get(dok)
                 if cell:
                     ov_zone_extra_repeaters[dok] = coverage_for(
                         f"OV: {dok} {names.get(dok, '')}".strip(), [cell], globally_scoped
+                    )
+            for distrikt in sorted(selected_distrikte):
+                district_cells = [
+                    cell for dok, cell in cells.items()
+                    if cell and distrikte.get(dok) == distrikt
+                ]
+                polygons = _merge_distrikt_cells(district_cells)
+                if polygons:
+                    ov_distrikt_zone_extra_repeaters[distrikt] = coverage_for(
+                        f"Distrikt: {distrikt}", polygons, globally_scoped
                     )
 
     # A country dropped for capacity (see the retry loop below) whose own geo-zone-matched
@@ -1301,6 +1326,7 @@ def build_codeplug_channels(
                 model, combined + hotspot_repeaters, ov_channels=ov_channels, ov_sites=ov_sites,
                 geo_zone_extra_repeaters=geo_zone_extra_repeaters,
                 ov_zone_extra_repeaters=ov_zone_extra_repeaters,
+                ov_distrikt_zone_extra_repeaters=ov_distrikt_zone_extra_repeaters,
                 **codeplug.zone_filters
             )
             return True
@@ -1327,7 +1353,11 @@ def build_codeplug_channels(
         }
         matched_ids.update(
             id(repeater)
-            for repeaters_to_add in list(geo_zone_extra_repeaters.values()) + list(ov_zone_extra_repeaters.values())
+            for repeaters_to_add in (
+                list(geo_zone_extra_repeaters.values())
+                + list(ov_zone_extra_repeaters.values())
+                + list(ov_distrikt_zone_extra_repeaters.values())
+            )
             for repeater in repeaters_to_add
         )
         kept_reps = [repeater for repeater in dropped_reps if id(repeater) in matched_ids]

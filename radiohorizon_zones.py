@@ -12,17 +12,17 @@ import hashlib
 import json
 import math
 import os
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable, Sequence
 
 import radiohorizon
 
-ALGORITHM_VERSION = 1
+ALGORITHM_VERSION = 2
 GRID_SPACING_M = 1_000.0
-MAX_OUTSIDE_DISTANCE_M = 100_000.0
-MIN_DIRECTION_QUALITY_PERCENT = 50.0
-MIN_COVERED_SUPPORT_FRACTION = 0.10
+DEFAULT_MIN_DIRECTION_QUALITY_PERCENT = 50.0
+DEFAULT_MIN_COVERED_SUPPORT_PERCENT = 10.0
+DEFAULT_MAX_OUTSIDE_DISTANCE_KM = 100.0
 
 ProgressCallback = Callable[[str], None]
 
@@ -35,6 +35,8 @@ class ZoneRepeaterResult:
     accepted_outside_count: int
     support_point_count: int
     cache_hit: bool
+    cached_link_count: int = 0
+    calculated_link_count: int = 0
 
 
 @dataclass(frozen=True)
@@ -115,10 +117,6 @@ def _repeater_key(repeater: object) -> str:
     )
 
 
-def _station_payload(station: radiohorizon.RadioStation) -> dict[str, float | str]:
-    return asdict(station)
-
-
 def _normalized_polygons(
     polygons: Sequence[Sequence[tuple[float, float]]],
 ) -> list[list[tuple[float, float]]]:
@@ -132,68 +130,80 @@ def _normalized_polygons(
     return normalized
 
 
-def _cache_key(
-    zone_name: str,
-    polygons: Sequence[Sequence[tuple[float, float]]],
-    repeaters: Sequence[object],
-    repeater_station: radiohorizon.RadioStation,
-    radio_station: radiohorizon.RadioStation,
+def _path_loss_cache_key(
+    repeater_lat: float,
+    repeater_lon: float,
+    support_lat: float,
+    support_lon: float,
+    frequency_mhz: float,
     repeater_height_m: float,
     radio_height_m: float,
 ) -> str:
     payload = {
         "algorithm": ALGORITHM_VERSION,
-        "zone": zone_name,
-        "polygons": polygons,
-        "repeaters": sorted(_repeater_key(repeater) for repeater in repeaters),
-        "repeater_station": _station_payload(repeater_station),
-        "radio_station": _station_payload(radio_station),
+        "repeater": [round(repeater_lat, 7), round(repeater_lon, 7)],
+        "support_point": [round(support_lat, 7), round(support_lon, 7)],
+        "frequency_mhz": round(frequency_mhz, 5),
         "repeater_height_m": repeater_height_m,
         "radio_height_m": radio_height_m,
-        "grid_spacing_m": GRID_SPACING_M,
-        "max_outside_distance_m": MAX_OUTSIDE_DISTANCE_M,
-        "minimum_direction_quality_percent": MIN_DIRECTION_QUALITY_PERCENT,
-        "minimum_covered_support_fraction": MIN_COVERED_SUPPORT_FRACTION,
+        "sample_spacing_m": 100.0,
+        "effective_earth_radius_factor": radiohorizon.EFFECTIVE_EARTH_RADIUS_FACTOR,
     }
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
 
 
-def _load_cache(path: Path, repeaters_by_key: dict[str, object]) -> ZoneRepeaterResult | None:
+def _load_path_loss(path: Path) -> float | None:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        selected = tuple(repeaters_by_key[key] for key in data["repeater_keys"])
-        return ZoneRepeaterResult(
-            repeaters=selected,
-            inside_count=int(data["inside_count"]),
-            outside_candidate_count=int(data["outside_candidate_count"]),
-            accepted_outside_count=int(data["accepted_outside_count"]),
-            support_point_count=int(data["support_point_count"]),
-            cache_hit=True,
-        )
+        if int(data["algorithm"]) != ALGORITHM_VERSION:
+            return None
+        return float(data["path_loss_db"])
     except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
         return None
 
 
-def _save_cache(path: Path, result: ZoneRepeaterResult) -> None:
+def _save_path_loss(path: Path, path_loss_db: float) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(".tmp")
     temporary.write_text(
-        json.dumps(
-            {
-                "algorithm": ALGORITHM_VERSION,
-                "repeater_keys": [_repeater_key(repeater) for repeater in result.repeaters],
-                "inside_count": result.inside_count,
-                "outside_candidate_count": result.outside_candidate_count,
-                "accepted_outside_count": result.accepted_outside_count,
-                "support_point_count": result.support_point_count,
-            },
-            indent=2,
-            sort_keys=True,
-        ),
+        json.dumps({"algorithm": ALGORITHM_VERSION, "path_loss_db": path_loss_db}),
         encoding="utf-8",
     )
     os.replace(temporary, path)
+
+
+def _path_loss_db(
+    repeater: object, lat: float, lon: float, repeater_height_m: float,
+    radio_height_m: float, elevations: radiohorizon.ElevationSource, cache_dir: Path,
+) -> tuple[float, bool]:
+    frequency_mhz = float(repeater.rx_frequency)
+    digest = _path_loss_cache_key(
+        float(repeater.latitude), float(repeater.longitude), lat, lon, frequency_mhz,
+        repeater_height_m, radio_height_m,
+    )
+    path = Path(cache_dir) / "radiohorizon-path-loss" / f"{digest}.json"
+    cached = _load_path_loss(path)
+    if cached is not None:
+        return cached, True
+    result = radiohorizon.calculate(
+        radiohorizon.GeoPoint(float(repeater.latitude), float(repeater.longitude), repeater_height_m),
+        radiohorizon.GeoPoint(lat, lon, radio_height_m),
+        radiohorizon.REPEATER_PRESET, radiohorizon.HANDHELD_PRESET,
+        frequency_mhz, elevations,
+    )
+    path_loss_db = result.free_space_loss_db + result.diffraction_loss_db
+    _save_path_loss(path, path_loss_db)
+    return path_loss_db, False
+
+
+def _direction_quality_percent(
+    path_loss_db: float, transmitter: radiohorizon.RadioStation,
+    receiver: radiohorizon.RadioStation,
+) -> float:
+    received = transmitter.eirp_dbm() - path_loss_db + receiver.receive_system_gain_db()
+    margin = received - receiver.receiver_sensitivity_dbm
+    return max(0.0, min(100.0, margin * 5.0))
 
 
 def _support_points(area, origin_lat: float, origin_lon: float) -> list[tuple[float, float]]:
@@ -240,15 +250,18 @@ def select_repeaters_for_zone(
     elevations: radiohorizon.ElevationSource,
     cache_dir: Path,
     *,
+    minimum_quality_percent: float = DEFAULT_MIN_DIRECTION_QUALITY_PERCENT,
+    minimum_covered_support_percent: float = DEFAULT_MIN_COVERED_SUPPORT_PERCENT,
+    maximum_outside_distance_km: float = DEFAULT_MAX_OUTSIDE_DISTANCE_KM,
     progress: ProgressCallback | None = None,
 ) -> ZoneRepeaterResult:
     """Return geometric members plus sufficiently reachable external repeaters.
 
-    An external repeater is accepted only if both calculated directions reach at least
-    50 percent at ten percent of the one-kilometre support points inside the zone. External
-    candidates are evaluated nearest-boundary first and stop at 100 km. Completed results
-    are cached against geometry, repeater inventory, station assumptions, and algorithm
-    constants; a changed input can therefore never reuse an incompatible result.
+    An external repeater is accepted only if both calculated directions reach the configured
+    minimum quality at the configured percentage of one-kilometre support points. External
+    candidates are evaluated nearest-boundary first up to the configured distance. Only
+    terrain-derived path loss per repeater/support-point pair is cached; the membership
+    decision is recomputed on every run.
     """
     try:
         from shapely.geometry import Point, Polygon
@@ -256,6 +269,12 @@ def select_repeaters_for_zone(
     except ImportError as exc:
         raise RuntimeError("Zone coverage selection needs the 'shapely' dependency") from exc
 
+    if not 1.0 <= minimum_quality_percent <= 100.0:
+        raise ValueError("Minimum quality must be between 1 and 100 percent")
+    if not 1.0 <= minimum_covered_support_percent <= 100.0:
+        raise ValueError("Minimum covered area must be between 1 and 100 percent")
+    if not 1.0 <= maximum_outside_distance_km <= 1000.0:
+        raise ValueError("Maximum candidate distance must be between 1 and 1000 km")
     report = progress or (lambda _message: None)
     polygons = _normalized_polygons(polygons)
     repeaters = [
@@ -276,19 +295,6 @@ def select_repeaters_for_zone(
     if area.is_empty or not area.is_valid:
         raise ValueError("The zone polygons do not form a valid geographic area")
 
-    digest = _cache_key(
-        zone_name, polygons, repeaters, repeater_station, radio_station,
-        repeater_height_m, radio_height_m,
-    )
-    cache_path = Path(cache_dir) / "radiohorizon-zones" / f"{digest}.json"
-    cached = _load_cache(cache_path, deduplicated)
-    if cached is not None:
-        report(
-            f"Zone {zone_name}: Cache verwendet ({len(cached.repeaters)} Relais, "
-            f"{cached.support_point_count} Stützstellen)."
-        )
-        return cached
-
     report(f"Zone {zone_name}: erzeuge 1-km-Raster. Diese Berechnung kann lange dauern …")
     support_points = _support_points(area, origin_lat, origin_lon)
     report(f"Zone {zone_name}: {len(support_points)} Stützstellen innerhalb der Grenzen.")
@@ -303,16 +309,18 @@ def select_repeaters_for_zone(
             inside.append(repeater)
         else:
             distance = area.distance(point)
-            if distance <= MAX_OUTSIDE_DISTANCE_M:
+            if distance <= maximum_outside_distance_km * 1000.0:
                 outside.append((distance, repeater))
     outside.sort(key=lambda item: item[0])
     report(
         f"Zone {zone_name}: {len(inside)} Relais innerhalb; {len(outside)} externe Kandidaten "
-        "bis 100 km werden nach Entfernung geprüft."
+        f"bis {maximum_outside_distance_km:g} km werden nach Entfernung geprüft."
     )
 
     accepted = []
-    required = max(1, math.ceil(len(support_points) * MIN_COVERED_SUPPORT_FRACTION))
+    cached_link_count = 0
+    calculated_link_count = 0
+    required = max(1, math.ceil(len(support_points) * minimum_covered_support_percent / 100.0))
     for candidate_index, (boundary_distance, repeater) in enumerate(outside, start=1):
         ordered_points = sorted(
             support_points,
@@ -325,22 +333,19 @@ def select_repeaters_for_zone(
         report(
             f"Zone {zone_name}: Kandidat {candidate_index}/{len(outside)} "
             f"{repeater.callsign} ({boundary_distance / 1000.0:.1f} km zur Grenze), "
-            f"benötigt {required}/{len(ordered_points)} Stüzstellen."
+            f"benötigt {required}/{len(ordered_points)} Stützstellen."
         )
         for point_index, (lat, lon) in enumerate(ordered_points, start=1):
-            result = radiohorizon.calculate(
-                radiohorizon.GeoPoint(
-                    float(repeater.latitude), float(repeater.longitude), repeater_height_m
-                ),
-                radiohorizon.GeoPoint(lat, lon, radio_height_m),
-                repeater_station,
-                radio_station,
-                float(repeater.rx_frequency),
-                elevations,
+            path_loss_db, cache_hit = _path_loss_db(
+                repeater, lat, lon, repeater_height_m, radio_height_m, elevations, cache_dir,
             )
+            cached_link_count += int(cache_hit)
+            calculated_link_count += int(not cache_hit)
             if (
-                result.endpoint_a_to_b.quality_percent >= MIN_DIRECTION_QUALITY_PERCENT
-                and result.endpoint_b_to_a.quality_percent >= MIN_DIRECTION_QUALITY_PERCENT
+                _direction_quality_percent(path_loss_db, repeater_station, radio_station)
+                >= minimum_quality_percent
+                and _direction_quality_percent(path_loss_db, radio_station, repeater_station)
+                >= minimum_quality_percent
             ):
                 successes += 1
                 if successes >= required:
@@ -373,11 +378,13 @@ def select_repeaters_for_zone(
         outside_candidate_count=len(outside),
         accepted_outside_count=len(accepted),
         support_point_count=len(support_points),
-        cache_hit=False,
+        cache_hit=calculated_link_count == 0 and cached_link_count > 0,
+        cached_link_count=cached_link_count,
+        calculated_link_count=calculated_link_count,
     )
-    _save_cache(cache_path, result)
     report(
         f"Zone {zone_name}: fertig, {len(selected)} Relais ({len(inside)} innerhalb, "
-        f"{len(accepted)} durch Funkabdeckung ergänzt); Ergebnis gecacht."
+        f"{len(accepted)} durch Funkabdeckung ergänzt); {cached_link_count} Dämpfungen "
+        f"aus Cache, {calculated_link_count} neu berechnet."
     )
     return result

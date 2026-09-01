@@ -100,6 +100,14 @@ EIRP. Repeater antenna height defaults to 20 m and remains directly
 editable. Radio-height choices are handheld 2 m (default), mobile 2 m, fixed station 8 m,
 or any custom numeric height.
 
+Generated GEO, OV-Voronoi, and Distrikt zones can also add repeaters outside their exact
+geographic boundary when the modeled uplink and downlink cover enough of the zone. The
+Zones tab configures minimum reciprocal quality (default 50%), minimum covered share of
+the deterministic 1 km grid (default 10%), and maximum boundary distance for candidates
+(default 100 km). These defaults can be overridden per codeplug. Terrain path loss is
+cached per repeater/grid-point pair; changing a threshold or radio link budget therefore
+re-evaluates membership without recalculating unchanged terrain paths.
+
 ## Roadmap
 
 See [TODO.md](TODO.md) for the current roadmap/task list.

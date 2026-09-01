@@ -760,17 +760,18 @@ there is no per-tile selection (nothing enumerable to pick from in advance, unli
 country list) and no "Aktualisieren"/refresh concept (nothing to re-fetch that would ever
 differ).
 
-`radiohorizon_zones.py` builds the Radio Horizon repeater list for either a GEO polygon or
-an OV's exact Voronoi polygon. Geometric members are unconditional. It covers the polygon
-with deterministic 1 km support points, evaluates external repeaters nearest-boundary-first
-up to 100 km, and adds one only when uplink and downlink both reach at least 50% at at least
-10% of those points. Results are content-addressed by geometry, repeater inventory, station
-assumptions, and algorithm constants under `<cache_dir>/radiohorizon-zones/`; incomplete
-calculations are never published because cache files are replaced atomically only after
-completion. `cpgen.build_codeplug_channels()` invokes this before every real/preview zone
-generation and passes the selected objects into `Codeplug.generate_zones()` as explicit
-`geo_zone_extra_repeaters`/`ov_zone_extra_repeaters` mappings. These mappings alter
-membership only, never the stored or displayed zone polygons.
+`radiohorizon_zones.py` builds the Radio Horizon repeater list for a GEO polygon, an OV's
+exact Voronoi polygon, or a Distrikt's union of OV cells. Geometric members are
+unconditional. It covers the polygon with deterministic 1 km support points and evaluates
+external repeaters nearest-boundary-first. Minimum reciprocal FM quality, minimum covered
+support-point area, and maximum boundary distance are zone settings (defaults 50%, 10%, and
+100 km) with per-codeplug overrides. Only terrain-derived path loss for each
+repeater/support-point pair is content-addressed under `<cache_dir>/radiohorizon-path-loss/`;
+the membership decision is recomputed every run, so changed thresholds and radio link-budget
+assumptions apply immediately without repeating expensive terrain calculations.
+`cpgen.build_codeplug_channels()` invokes this before every real/preview zone generation and
+passes the selected objects into `Codeplug.generate_zones()` as explicit per-zone mappings.
+These mappings alter membership only, never the stored or displayed zone polygons.
 
 radiohorizon.py consumes CopernicusDem.elevation() along an interpolated path between two
 map points. It adds 4/3-effective-Earth curvature to each terrain sample, measures line of

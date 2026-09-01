@@ -3497,3 +3497,11 @@ per-GEO-name/per-OV-DOK additions explicitly into generation. This preserves str
 polygons while allowing modeled coverage membership, keeps real generation and previews
 identical, and retains an accepted repeater when capacity handling drops its normal country
 pool for as long as that GEO/OV zone still needs it.
+
+182. **Cache Radio-Horizon path loss, not a zone-membership decision.** Zone membership
+depends on user-configurable reciprocal quality, covered-area, maximum-distance, and radio
+link-budget assumptions. Caching the final roster makes those settings part of cache
+invalidation and duplicates work between overlapping GEO, OV, and Distrikt zones. The
+expensive invariant is terrain-derived attenuation for one repeater/support-point path, so
+that is cached by coordinates, frequency, antenna heights, and propagation-model version;
+membership and directional link budgets are deliberately recomputed on every run.

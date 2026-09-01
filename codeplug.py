@@ -591,6 +591,10 @@ class Codeplug:
         ov_distrikt_zones: list[str] | None = None,
         geo_zone_extra_repeaters: dict[str, list[Repeater]] | None = None,
         ov_zone_extra_repeaters: dict[str, list[Repeater]] | None = None,
+        ov_distrikt_zone_extra_repeaters: dict[str, list[Repeater]] | None = None,
+        coverage_min_quality_percent: float = 50.0,
+        coverage_min_area_percent: float = 10.0,
+        coverage_max_distance_km: float = 100.0,
         generate_country_zones: bool = True,
         restrict_country_zones_to_other_zones: bool = False,
         roaming_zone_names: list[str] | None = None,
@@ -843,7 +847,7 @@ class Codeplug:
                 continue
             wanted = {id(repeater) for repeater in repeaters_to_add}
             existing = {id(channel) for channel in ov_groups[dok]}
-            for channel in german_channels:
+            for channel in country_channels:
                 if id(channel.repeater) in wanted and id(channel) not in existing:
                     ov_groups[dok].append(channel)
                     existing.add(id(channel))
@@ -855,6 +859,8 @@ class Codeplug:
         ov_distrikt_zone_list, ov_distrikt_zone_cells_by_id, ov_distrikt_zone_label_anchors_by_id = _build_ov_distrikt_zones(
             ov_groups, ov_cell_by_dok, ov_dok_to_distrikt, ov_site_by_dok,
             set(ov_distrikt_zones or []), model,
+            extra_repeaters=ov_distrikt_zone_extra_repeaters,
+            candidate_channels=country_channels,
             roaming_distrikte=frozenset(roaming_distrikt_zones or ()),
         )
         ov_distrikt_zone_list.sort(key=lambda z: z.name)
@@ -3487,7 +3493,9 @@ def _build_ov_distrikt_zones(
     groups: dict[str, list[GeneratedChannel]], cell_by_dok: dict[str, list[tuple[float, float]] | None],
     dok_to_distrikt: dict[str, str], site_by_dok: dict[str, tuple[float, float]],
     selected_distrikte: set[str], model,
-    *, roaming_distrikte: frozenset[str] = frozenset(),
+    *, extra_repeaters: dict[str, list[Repeater]] | None = None,
+    candidate_channels: list[GeneratedChannel] | None = None,
+    roaming_distrikte: frozenset[str] = frozenset(),
 ) -> tuple[list[GeneratedZone], dict[int, list[list[tuple[float, float]]]], dict[int, tuple[float, float]]]:
     """One zone per DARC-Distrikt in `selected_distrikte` (e.g. "Baden") - the UNION of
     every one of that Distrikt's own Ortsverbände's `groups`/`cell_by_dok` entries (see
@@ -3559,6 +3567,15 @@ def _build_ov_distrikt_zones(
         if distrikt not in distrikt_groups:
             continue
         distrikt_groups[distrikt].extend(groups.get(dok, []))
+    for distrikt, repeaters_to_add in (extra_repeaters or {}).items():
+        if distrikt not in distrikt_groups:
+            continue
+        wanted = {id(repeater) for repeater in repeaters_to_add}
+        existing = {id(channel) for channel in distrikt_groups[distrikt]}
+        for channel in candidate_channels or []:
+            if id(channel.repeater) in wanted and id(channel) not in existing:
+                distrikt_groups[distrikt].append(channel)
+                existing.add(id(channel))
     for distrikt in selected_distrikte:
         doks_here = distrikt_doks.get(distrikt, [])
         sites_here = [site_by_dok[dok] for dok in doks_here if dok in site_by_dok]

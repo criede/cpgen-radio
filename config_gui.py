@@ -4424,6 +4424,34 @@ class ZonesEditor(QWidget):
         self.max_channels_per_zone = OptionalInt(1, 100000)
         self.min_channels_to_split = OptionalInt(0, 100000)
 
+        self.coverage_min_quality_percent = QSpinBox()
+        self.coverage_min_quality_percent.setRange(1, 100)
+        self.coverage_min_quality_percent.setValue(50)
+        self.coverage_min_quality_percent.setSuffix(" %")
+        self.coverage_min_quality_percent.setToolTip(
+            "Mindestqualität, die ein externes Relais im Up- und Downlink erreichen muss."
+        )
+        self.coverage_min_area_percent = QSpinBox()
+        self.coverage_min_area_percent.setRange(1, 100)
+        self.coverage_min_area_percent.setValue(10)
+        self.coverage_min_area_percent.setSuffix(" %")
+        self.coverage_min_area_percent.setToolTip(
+            "Mindestanteil der 1-km-Stützstellen innerhalb der Zone, an denen die "
+            "Mindestqualität in beiden Richtungen erreicht werden muss."
+        )
+        self.coverage_max_distance_km = QSpinBox()
+        self.coverage_max_distance_km.setRange(1, 1000)
+        self.coverage_max_distance_km.setValue(100)
+        self.coverage_max_distance_km.setSuffix(" km")
+        self.coverage_max_distance_km.setToolTip(
+            "Maximaler Abstand eines externen Relais von der geographischen Zonengrenze."
+        )
+        coverage_box = QGroupBox("Funkabdeckung außerhalb der Zonengrenzen")
+        coverage_layout = QFormLayout(coverage_box)
+        coverage_layout.addRow("Mindestqualität Up-/Downlink:", self.coverage_min_quality_percent)
+        coverage_layout.addRow("Mindestfläche der Zone:", self.coverage_min_area_percent)
+        coverage_layout.addRow("Maximaler Kandidatenabstand:", self.coverage_max_distance_km)
+
         self.generate_country_zones_check = QCheckBox("Alphabetische Länder-/Präfix-Zonen generieren")
         self.generate_country_zones_check.setChecked(True)
         self.generate_country_zones_check.setToolTip(
@@ -4651,6 +4679,7 @@ class ZonesEditor(QWidget):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(coverage_box)
         layout.addWidget(countries_box)
         layout.addWidget(filter_box)
         layout.addWidget(split_box)
@@ -4718,7 +4747,11 @@ class ZonesEditor(QWidget):
         self._refresh_license_free_scan_list_enabled()
 
     def values(self, *, include_false_booleans: bool = False, include_empty_lists: bool = False) -> dict[str, Any]:
-        result: dict[str, Any] = {}
+        result: dict[str, Any] = {
+            "coverage_min_quality_percent": self.coverage_min_quality_percent.value(),
+            "coverage_min_area_percent": self.coverage_min_area_percent.value(),
+            "coverage_max_distance_km": self.coverage_max_distance_km.value(),
+        }
         if self.countries_editor.values():
             result["countries"] = self.countries_editor.values()
         if self.bands_editor.values():
@@ -4799,6 +4832,9 @@ class ZonesEditor(QWidget):
         return result
 
     def set_values(self, data: dict[str, Any]) -> None:
+        self.coverage_min_quality_percent.setValue(int(data.get("coverage_min_quality_percent", 50)))
+        self.coverage_min_area_percent.setValue(int(data.get("coverage_min_area_percent", 10)))
+        self.coverage_max_distance_km.setValue(int(data.get("coverage_max_distance_km", 100)))
         self.countries_editor.set_values(data.get("countries") or [])
         self.bands_editor.set_values(data.get("bands") or [])
         self.modes_editor.set_values(data.get("modes") or [])
@@ -7441,12 +7477,14 @@ class RadioHorizonZoneWorker(_LowPriorityThread):
 
     def __init__(
         self, zone_name, polygons, repeaters_in_scope, station_a, station_b,
-        repeater_height_m, radio_height_m, dem_config, cache_dir, parent=None,
+        repeater_height_m, radio_height_m, dem_config, cache_dir,
+        minimum_quality_percent, minimum_area_percent, maximum_distance_km, parent=None,
     ):
         super().__init__(parent)
         self.args = (
             zone_name, polygons, repeaters_in_scope, station_a, station_b,
             repeater_height_m, radio_height_m, dem_config, cache_dir,
+            minimum_quality_percent, minimum_area_percent, maximum_distance_km,
         )
 
     def run(self) -> None:
@@ -7456,11 +7494,15 @@ class RadioHorizonZoneWorker(_LowPriorityThread):
             (
                 zone_name, polygons, repeaters_in_scope, station_a, station_b,
                 repeater_height_m, radio_height_m, dem_config, cache_dir,
+                minimum_quality_percent, minimum_area_percent, maximum_distance_km,
             ) = self.args
             result = radiohorizon_zones.select_repeaters_for_zone(
                 zone_name, polygons, repeaters_in_scope, station_a, station_b,
                 repeater_height_m, radio_height_m, copernicus_dem.CopernicusDem(dem_config),
-                cache_dir, progress=self.progress.emit,
+                cache_dir, minimum_quality_percent=minimum_quality_percent,
+                minimum_covered_support_percent=minimum_area_percent,
+                maximum_outside_distance_km=maximum_distance_km,
+                progress=self.progress.emit,
             )
             self.completed.emit(result)
         except Exception as exc:  # noqa: BLE001 - worker boundary
@@ -7498,11 +7540,17 @@ def _radiohorizon_zone_catalog(cpgen_config, definition_index: int, known_repeat
         catalog.append((f"GEO: {spec.name}", radiohorizon_zones.geo_zone_polygons(spec), scoped))
 
     sites = list(_cached_ov_sites())
-    _groups, cells, names, _distrikte, _site_points = codeplug_module._ov_group_data([], sites, [])
+    _groups, cells, names, distrikte, _site_points = codeplug_module._ov_group_data([], sites, [])
     for dok in filters.get("ov_zones") or []:
         cell = cells.get(dok)
         if cell:
             catalog.append((f"OV: {dok} {names.get(dok, '')}".strip(), [cell], candidates))
+    for distrikt in filters.get("ov_distrikt_zones") or []:
+        polygons = codeplug_module._merge_distrikt_cells([
+            cell for dok, cell in cells.items() if cell and distrikte.get(dok) == distrikt
+        ])
+        if polygons:
+            catalog.append((f"Distrikt: {distrikt}", polygons, candidates))
     return catalog
 
 
@@ -8031,6 +8079,13 @@ class RadioHorizonDialog(QDialog):
         if not payload:
             return
         zone_name, polygons, candidates = payload
+        definitions = self._cpgen_config.codeplugs()
+        definition_index = self.device_combo.currentData()
+        filters = (
+            definitions[definition_index][1].zone_filters
+            if isinstance(definition_index, int) and 0 <= definition_index < len(definitions)
+            else {}
+        )
         self.zone_repeaters_btn.setEnabled(False)
         self.zone_combo.setEnabled(False)
         self.device_combo.setEnabled(False)
@@ -8042,7 +8097,10 @@ class RadioHorizonDialog(QDialog):
         self._zone_worker = RadioHorizonZoneWorker(
             zone_name, polygons, candidates, self._station_a, self._station_b,
             self._repeater_height, self._radio_height,
-            self._cpgen_config.copernicus_dem_config(), self._cpgen_config.cache_dir, self,
+            self._cpgen_config.copernicus_dem_config(), self._cpgen_config.cache_dir,
+            float(filters.get("coverage_min_quality_percent", 50.0)),
+            float(filters.get("coverage_min_area_percent", 10.0)),
+            float(filters.get("coverage_max_distance_km", 100.0)), self,
         )
         self._zone_worker.progress.connect(self.result.appendPlainText)
         self._zone_worker.completed.connect(self._zone_repeaters_completed)
@@ -8058,10 +8116,11 @@ class RadioHorizonDialog(QDialog):
             self.zone_repeater_list.addItem(
                 f"{repeater.callsign} · {repeater.rx_frequency:.5f} MHz · {repeater.band} · {modes}"
             )
-        source = "Cache" if result.cache_hit else "neu berechnet und gecacht"
         self.result.appendPlainText(
             f"Ergebnis: {len(result.repeaters)} Relais; {result.inside_count} innerhalb, "
-            f"{result.accepted_outside_count} außerhalb per Funkabdeckung. Quelle: {source}."
+            f"{result.accepted_outside_count} außerhalb per Funkabdeckung. "
+            f"Dämpfungen: {result.cached_link_count} aus Cache, "
+            f"{result.calculated_link_count} neu berechnet."
         )
 
     def _zone_repeaters_failed(self, message: str) -> None:
