@@ -14,6 +14,8 @@ import math
 from dataclasses import dataclass
 from typing import Protocol
 
+import numpy as np
+
 EARTH_RADIUS_M = 6_371_000.0
 EFFECTIVE_EARTH_RADIUS_FACTOR = 4.0 / 3.0
 LIGHT_SPEED_M_S = 299_792_458.0
@@ -133,12 +135,6 @@ def geometric_radio_horizon_distance_m(height_a_m: float, height_b_m: float) -> 
     return math.sqrt(2.0 * effective_radius * height_a_m) + math.sqrt(
         2.0 * effective_radius * height_b_m
     )
-
-
-def _interpolate(a: GeoPoint, b: GeoPoint, fraction: float) -> tuple[float, float]:
-    # Relevant terrestrial paths are short enough that linear lat/lon interpolation is
-    # well below the DEM's own approximately 30 m horizontal resolution.
-    return a.lat + (b.lat - a.lat) * fraction, a.lon + (b.lon - a.lon) * fraction
 
 
 def _knife_edge_loss_db(v: float) -> float:
@@ -289,38 +285,59 @@ def calculate(
     antenna_b = ground_b + point_b.antenna_height_m
     wavelength = LIGHT_SPEED_M_S / (frequency_mhz * 1_000_000.0)
     effective_radius = EARTH_RADIUS_M * EFFECTIVE_EARTH_RADIUS_FACTOR
-    profile: list[TerrainSample] = []
-    minimum_clearance = math.inf
-    minimum_fresnel_ratio = math.inf
 
-    for index in range(sample_count):
-        fraction = index / (sample_count - 1)
-        lat, lon = _interpolate(point_a, point_b, fraction)
-        ground = elevations.elevation(lat, lon)
+    # Vectorized: a profile can have up to 2001 samples, and radiohorizon_zones.py's bulk
+    # zone-repeater selection calls this once per (repeater, support-point) pair - up to
+    # hundreds of thousands of times for one zone. A plain per-sample Python loop, and
+    # especially a separate elevation() call per sample (each with its own filesystem
+    # ".missing"-marker stat and LRU-cache bookkeeping - see CopernicusDem.elevation()),
+    # made that measurably slow. Same formulas as the original scalar loop, just evaluated
+    # over numpy arrays and one batched elevation_profile() call instead of one per sample.
+    # Linear lat/lon interpolation - relevant terrestrial paths are short enough that this
+    # stays well below the DEM's own approximately 30 m horizontal resolution.
+    fractions = np.linspace(0.0, 1.0, sample_count)
+    lats = point_a.lat + (point_b.lat - point_a.lat) * fractions
+    lons = point_a.lon + (point_b.lon - point_a.lon) * fractions
+    batch_elevation = getattr(elevations, "elevation_profile", None)
+    if batch_elevation is not None:
+        grounds = batch_elevation(list(zip(lats.tolist(), lons.tolist())))
+    else:
+        grounds = [elevations.elevation(lat, lon) for lat, lon in zip(lats.tolist(), lons.tolist())]
+    for index, ground in enumerate(grounds):
         if ground is None:
-            raise ValueError(f"No terrain elevation is available near {lat:.5f}, {lon:.5f}")
-        d1 = total_distance * fraction
-        d2 = total_distance - d1
-        earth_bulge = d1 * d2 / (2.0 * effective_radius)
-        los_height = antenna_a + (antenna_b - antenna_a) * fraction
-        obstruction_height = ground + earth_bulge
-        clearance = los_height - obstruction_height
-        fresnel = math.sqrt(wavelength * d1 * d2 / total_distance) if d1 > 0 and d2 > 0 else 0.0
-        if 0 < index < sample_count - 1:
-            minimum_clearance = min(minimum_clearance, clearance)
-            if fresnel > 0:
-                minimum_fresnel_ratio = min(minimum_fresnel_ratio, clearance / fresnel)
-        profile.append(
-            TerrainSample(
-                d1, lat, lon, ground, obstruction_height, los_height, fresnel, clearance
-            )
+            raise ValueError(f"No terrain elevation is available near {lats[index]:.5f}, {lons[index]:.5f}")
+    ground_array = np.asarray(grounds, dtype=float)
+
+    d1 = total_distance * fractions
+    d2 = total_distance - d1
+    earth_bulge = d1 * d2 / (2.0 * effective_radius)
+    los_height = antenna_a + (antenna_b - antenna_a) * fractions
+    obstruction_height = ground_array + earth_bulge
+    clearance = los_height - obstruction_height
+    with np.errstate(invalid="ignore", divide="ignore"):
+        fresnel = np.where((d1 > 0) & (d2 > 0), np.sqrt(wavelength * d1 * d2 / total_distance), 0.0)
+
+    interior_clearance = clearance[1:-1]
+    minimum_clearance = float(interior_clearance.min()) if interior_clearance.size else math.inf
+    interior_fresnel = fresnel[1:-1]
+    fresnel_mask = interior_fresnel > 0
+    minimum_fresnel_ratio = (
+        float((interior_clearance[fresnel_mask] / interior_fresnel[fresnel_mask]).min())
+        if fresnel_mask.any() else math.inf
+    )
+
+    profile = [
+        TerrainSample(
+            float(d1[index]), float(lats[index]), float(lons[index]), float(ground_array[index]),
+            float(obstruction_height[index]), float(los_height[index]), float(fresnel[index]),
+            float(clearance[index]),
         )
+        for index in range(sample_count)
+    ]
 
     diffraction_loss = _deygout_diffraction_loss_db(
-        [sample.distance_m for sample in profile],
-        [antenna_a]
-        + [sample.effective_terrain_m for sample in profile[1:-1]]
-        + [antenna_b],
+        d1.tolist(),
+        [antenna_a] + obstruction_height[1:-1].tolist() + [antenna_b],
         wavelength,
     )
     def direction(tx: RadioStation, rx: RadioStation) -> DirectionResult:

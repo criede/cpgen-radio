@@ -32,7 +32,7 @@ import urllib.request
 from collections import OrderedDict
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 
 import numpy as np
 import tifffile
@@ -179,6 +179,44 @@ class CopernicusDem:
         if geo.nodata is not None and value == geo.nodata:
             return None
         return value
+
+    def elevation_profile(self, points: Sequence[tuple[float, float]]) -> list[float | None]:
+        """Batched equivalent of calling elevation() once per (lat, lon) in `points` - same
+        missing/nodata handling, same result order, but one tile load and one vectorized
+        numpy lookup per DISTINCT tile touched instead of a separate Python call (with its
+        own `_is_known_missing()` filesystem stat and OrderedDict bookkeeping) per point.
+        A terrain profile along a single path can need thousands of points, most of which
+        share only a handful of tiles - see radiohorizon.calculate()'s own profile loop,
+        the actual caller this exists for."""
+        results: list[float | None] = [None] * len(points)
+        by_tile: dict[tuple[int, int], list[int]] = {}
+        for index, (lat, lon) in enumerate(points):
+            by_tile.setdefault(_tile_cell(lat, lon), []).append(index)
+        for (lat_deg, lon_deg), indices in by_tile.items():
+            name = _tile_name(lat_deg, lon_deg)
+            if self._is_known_missing(name):
+                continue
+            try:
+                array, geo = self._load_tile(name)
+            except _TileMissingError:
+                continue
+            rows = np.empty(len(indices), dtype=np.int64)
+            cols = np.empty(len(indices), dtype=np.int64)
+            for position, index in enumerate(indices):
+                lat, lon = points[index]
+                row = int((geo.origin_lat - lat) / geo.pixel_height)
+                col = int((lon - geo.origin_lon) / geo.pixel_width)
+                # Same edge-clamping as elevation() - see its own comment on why.
+                rows[position] = min(max(row, 0), array.shape[0] - 1)
+                cols[position] = min(max(col, 0), array.shape[1] - 1)
+            values = array[rows, cols]
+            nodata = geo.nodata
+            for position, index in enumerate(indices):
+                value = float(values[position])
+                if nodata is not None and value == nodata:
+                    continue
+                results[index] = value
+        return results
 
     def _tile_path(self, name: str) -> Path:
         return self.config.cache_dir / f"{name}.tif"
