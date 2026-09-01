@@ -112,9 +112,9 @@ or any custom numeric height.
 
 Generated GEO, OV-Voronoi, and Distrikt zones can also add repeaters outside their exact
 geographic boundary when the modeled uplink and downlink cover enough of the zone. The
-Zones tab configures minimum reciprocal quality (default 50%), minimum covered share of
-the deterministic 1 km grid (default 10%), and maximum boundary distance for candidates
-(default 100 km). These defaults can be overridden per codeplug. Terrain path loss is
+Zones tab configures minimum reciprocal quality (default 50%) and minimum covered share of
+the deterministic 1 km grid (default 10%). These defaults can be overridden per codeplug;
+the candidate search distance is deliberately fixed at 350 km. Terrain path loss is
 cached per repeater/grid-point pair; changing a threshold or radio link budget therefore
 re-evaluates membership without recalculating unchanged terrain paths.
 Selecting one of these zones in Radio Horizon draws the exact zone boundary and its

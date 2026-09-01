@@ -57,8 +57,10 @@ new ones under the appropriate category, or create a new category when necessary
   repeater/handheld/mobile/fixed presets.
 - [x] Add the resulting repeaters to each generated GEO, OV-Voronoi, or Distrikt zone:
   include geometric members, evaluate external candidates nearest-first against a 1 km
-  support grid, make reciprocal quality, covered area, and maximum distance configurable
-  globally/per codeplug, report progress, and cache per-path terrain attenuation.
+  support grid, make reciprocal quality and covered area configurable globally/per codeplug,
+  use a fixed 350 km candidate distance, report progress, and cache per-path terrain attenuation.
+- [x] Fix the external zone-repeater candidate distance at 350 km and remove its global and
+  per-codeplug configuration.
 
 
 - [x] Show the saved-versus-current configuration diff in the unsaved-changes close prompt,

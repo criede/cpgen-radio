@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Zone coverage now uses a fixed 350 km candidate radius.** The former global/per-codeplug
+maximum-distance control, YAML field, and calculation parameter are removed. Existing
+saved `coverage_max_distance_km` keys are ignored during config loading; quality and
+covered-area thresholds remain configurable.
+
 **The zone horizon gate now handles repeaters below the entire zone.** It normally combines
 nearest-grid distance with the zone's lowest support elevation. When repeater terrain is
 lower than even that minimum, it uses the zone's highest support elevation instead, as
@@ -90,7 +95,7 @@ after the cooldown expires.
 
 **Radio Horizon can now calculate the repeaters usable across a GEO or OV zone.** Every
 repeater inside the exact zone polygon is included directly. External codeplug candidates
-are checked nearest-boundary-first up to 100 km against a 1 km grid and are added only when
+are checked nearest-boundary-first up to 350 km against a 1 km grid and are added only when
 both directions reach at least 50% quality at at least 10% of the grid points. The dialog
 streams candidate/grid progress, lists the result alphabetically, and reuses an atomic,
 input-addressed cache on subsequent identical calculations.

@@ -1272,9 +1272,6 @@ def build_codeplug_channels(
                 minimum_covered_support_percent=float(
                     codeplug.zone_filters.get("coverage_min_area_percent", 10.0)
                 ),
-                maximum_outside_distance_km=float(
-                    codeplug.zone_filters.get("coverage_max_distance_km", 100.0)
-                ),
                 progress=lambda message: print(f"[{label}] {message}"),
             )
             return list(result.repeaters)

@@ -3539,3 +3539,9 @@ gate.** The normal conservative reference remains the zone's minimum DEM support
 The explicit exception compares repeater ground elevation with that minimum and, only when
 the repeater is lower, substitutes the maximum grid elevation. Distance still comes from
 the nearest support point; this changes only the synthetic zone-side endpoint height.
+
+188. **The external zone-candidate boundary distance is fixed at 350 km.** This supersedes
+#179's fixed 100 km and #182's configurable-distance design. Quality and covered area remain
+legitimate global/per-codeplug policy choices, but candidate discovery must consistently
+consider the same wide region. The setting and API parameter are removed; legacy YAML keys
+are discarded during config loading rather than breaking `generate_zones()` kwargs.

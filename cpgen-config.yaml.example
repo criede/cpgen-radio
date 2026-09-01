@@ -156,8 +156,6 @@ opengd77: {}
 #     both uplink and downlink must reach it. Default: 50.
 #   coverage_min_area_percent: minimum share of the zone's deterministic 1 km support
 #     points that must meet the quality threshold. Default: 10.
-#   coverage_max_distance_km: only consider external repeaters this far from the exact
-#     GEO, OV-Voronoi, or Distrikt boundary. Default: 100 km.
 #   generate_country_zones: true (default) - false skips the automatic country/prefix
 #     zones entirely, keeping only geo_zones/hotspot_zones/marine/pmr/freenet/lpd (and the
 #     always-present CALL/APRS zone). A repeater channel that would only ever have ended up
@@ -304,7 +302,6 @@ opengd77: {}
 zones:
   coverage_min_quality_percent: 50
   coverage_min_area_percent: 10
-  coverage_max_distance_km: 100
   # Positive list - only repeaters from these countries are fetched/considered at all.
   # Every codeplug below happens to override this with its own "zones:countries" (see
   # e.g. DB9CR-HT1's "Germany" or DB9CR-Mobile's "Germany"/"Liechtenstein"), so this

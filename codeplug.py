@@ -594,7 +594,6 @@ class Codeplug:
         ov_distrikt_zone_extra_repeaters: dict[str, list[Repeater]] | None = None,
         coverage_min_quality_percent: float = 50.0,
         coverage_min_area_percent: float = 10.0,
-        coverage_max_distance_km: float = 100.0,
         generate_country_zones: bool = True,
         restrict_country_zones_to_other_zones: bool = False,
         roaming_zone_names: list[str] | None = None,

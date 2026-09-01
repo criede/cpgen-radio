@@ -4439,18 +4439,10 @@ class ZonesEditor(QWidget):
             "Mindestanteil der 1-km-Stützstellen innerhalb der Zone, an denen die "
             "Mindestqualität in beiden Richtungen erreicht werden muss."
         )
-        self.coverage_max_distance_km = QSpinBox()
-        self.coverage_max_distance_km.setRange(1, 1000)
-        self.coverage_max_distance_km.setValue(100)
-        self.coverage_max_distance_km.setSuffix(" km")
-        self.coverage_max_distance_km.setToolTip(
-            "Maximaler Abstand eines externen Relais von der geographischen Zonengrenze."
-        )
         coverage_box = QGroupBox("Funkabdeckung außerhalb der Zonengrenzen")
         coverage_layout = QFormLayout(coverage_box)
         coverage_layout.addRow("Mindestqualität Up-/Downlink:", self.coverage_min_quality_percent)
         coverage_layout.addRow("Mindestfläche der Zone:", self.coverage_min_area_percent)
-        coverage_layout.addRow("Maximaler Kandidatenabstand:", self.coverage_max_distance_km)
 
         self.generate_country_zones_check = QCheckBox("Alphabetische Länder-/Präfix-Zonen generieren")
         self.generate_country_zones_check.setChecked(True)
@@ -4750,7 +4742,6 @@ class ZonesEditor(QWidget):
         result: dict[str, Any] = {
             "coverage_min_quality_percent": self.coverage_min_quality_percent.value(),
             "coverage_min_area_percent": self.coverage_min_area_percent.value(),
-            "coverage_max_distance_km": self.coverage_max_distance_km.value(),
         }
         if self.countries_editor.values():
             result["countries"] = self.countries_editor.values()
@@ -4834,7 +4825,6 @@ class ZonesEditor(QWidget):
     def set_values(self, data: dict[str, Any]) -> None:
         self.coverage_min_quality_percent.setValue(int(data.get("coverage_min_quality_percent", 50)))
         self.coverage_min_area_percent.setValue(int(data.get("coverage_min_area_percent", 10)))
-        self.coverage_max_distance_km.setValue(int(data.get("coverage_max_distance_km", 100)))
         self.countries_editor.set_values(data.get("countries") or [])
         self.bands_editor.set_values(data.get("bands") or [])
         self.modes_editor.set_values(data.get("modes") or [])
@@ -7478,13 +7468,13 @@ class RadioHorizonZoneWorker(_LowPriorityThread):
     def __init__(
         self, zone_name, polygons, repeaters_in_scope, station_a, station_b,
         repeater_height_m, radio_height_m, dem_config, cache_dir,
-        minimum_quality_percent, minimum_area_percent, maximum_distance_km, parent=None,
+        minimum_quality_percent, minimum_area_percent, parent=None,
     ):
         super().__init__(parent)
         self.args = (
             zone_name, polygons, repeaters_in_scope, station_a, station_b,
             repeater_height_m, radio_height_m, dem_config, cache_dir,
-            minimum_quality_percent, minimum_area_percent, maximum_distance_km,
+            minimum_quality_percent, minimum_area_percent,
         )
 
     def run(self) -> None:
@@ -7494,14 +7484,13 @@ class RadioHorizonZoneWorker(_LowPriorityThread):
             (
                 zone_name, polygons, repeaters_in_scope, station_a, station_b,
                 repeater_height_m, radio_height_m, dem_config, cache_dir,
-                minimum_quality_percent, minimum_area_percent, maximum_distance_km,
+                minimum_quality_percent, minimum_area_percent,
             ) = self.args
             result = radiohorizon_zones.select_repeaters_for_zone(
                 zone_name, polygons, repeaters_in_scope, station_a, station_b,
                 repeater_height_m, radio_height_m, copernicus_dem.CopernicusDem(dem_config),
                 cache_dir, minimum_quality_percent=minimum_quality_percent,
                 minimum_covered_support_percent=minimum_area_percent,
-                maximum_outside_distance_km=maximum_distance_km,
                 progress=self.progress.emit,
             )
             self.completed.emit(result)
@@ -8232,9 +8221,8 @@ class RadioHorizonDialog(QDialog):
             return
         import radiohorizon_zones
         _zone_name, polygons, candidates = payload
-        maximum_distance = float(self._zone_filters().get("coverage_max_distance_km", 100.0))
         boundary, search_boundary, displayed = radiohorizon_zones.zone_map_data(
-            polygons, candidates, maximum_distance
+            polygons, candidates
         )
         marker_data = [
             {
@@ -8270,8 +8258,7 @@ class RadioHorizonDialog(QDialog):
             self._repeater_height, self._radio_height,
             self._cpgen_config.copernicus_dem_config(), self._cpgen_config.cache_dir,
             float(filters.get("coverage_min_quality_percent", 50.0)),
-            float(filters.get("coverage_min_area_percent", 10.0)),
-            float(filters.get("coverage_max_distance_km", 100.0)), self,
+            float(filters.get("coverage_min_area_percent", 10.0)), self,
         )
         self._zone_worker.progress.connect(self.result.appendPlainText)
         self._zone_worker.completed.connect(self._zone_repeaters_completed)

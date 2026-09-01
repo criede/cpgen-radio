@@ -763,9 +763,9 @@ differ).
 `radiohorizon_zones.py` builds the Radio Horizon repeater list for a GEO polygon, an OV's
 exact Voronoi polygon, or a Distrikt's union of OV cells. Geometric members are
 unconditional. It covers the polygon with deterministic 1 km support points and evaluates
-external repeaters nearest-boundary-first. Minimum reciprocal FM quality, minimum covered
-support-point area, and maximum boundary distance are zone settings (defaults 50%, 10%, and
-100 km) with per-codeplug overrides. Only terrain-derived path loss for each
+external repeaters nearest-boundary-first up to a hard 350 km boundary distance. Minimum
+reciprocal FM quality and minimum covered support-point area are zone settings (defaults
+50% and 10%) with per-codeplug overrides; distance is intentionally not configurable. Only terrain-derived path loss for each
 repeater/support-point pair is content-addressed under `<cache_dir>/radiohorizon-path-loss/`;
 the membership decision is recomputed every run, so changed thresholds and radio link-budget
 assumptions apply immediately without repeating expensive terrain calculations.

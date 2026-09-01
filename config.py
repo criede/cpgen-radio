@@ -489,6 +489,7 @@ class CpgenConfig:
             # TypeError - zone_filters is passed straight through as **kwargs.
             codeplug_fields["zone_filters"].pop("ov_scan_list", None)
             codeplug_fields["zone_filters"].pop("ov_zone_buffer_km", None)
+            codeplug_fields["zone_filters"].pop("coverage_max_distance_km", None)
             codeplug_fields["contacts"] = contacts_override if contacts_override is not None else list(
                 self.contact_definitions
             )
