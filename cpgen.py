@@ -747,23 +747,35 @@ def _collect_geo_zone_static_talkgroups(
 
     talkgroup_sources: dict[int, set[str]] = {}
     cutoff = (time.time() if now is None else now) - 90 * 86400
-    for device_id in sorted(device_repeaters):
+    if device_repeaters:
+        print(
+            f"[{label}] Last Heard TG-Ermittlung startet für {len(device_repeaters)} Relais; "
+            f"der erste Lauf kann mehrere Minuten dauern."
+        )
+    for device_index, device_id in enumerate(sorted(device_repeaters), start=1):
+        static_ids: set[int] = set()
         try:
             for talkgroup_id, _slot in brandmeister_client.get_static_talkgroups(device_id):
+                static_ids.add(talkgroup_id)
                 talkgroup_sources.setdefault(talkgroup_id, set()).update(device_repeaters[device_id])
         except brandmeister.BrandmeisterError as exc:
             print(
                 f"[{label}] could not read static talkgroups for BrandMeister device {device_id}: {exc}",
                 file=sys.stderr,
             )
+        recent_ids: set[int] = set()
+        history_count = 0
         try:
-            for row in brandmeister_client.get_last_heard("ContextID", device_id):
+            rows = brandmeister_client.get_last_heard("ContextID", device_id)
+            history_count = len(rows)
+            for row in rows:
                 try:
                     started = float(row.get("Start") or 0)
                     talkgroup_id = int(row.get("DestinationID") or 0)
                 except (TypeError, ValueError):
                     continue
                 if started >= cutoff and talkgroup_id > 0:
+                    recent_ids.add(talkgroup_id)
                     talkgroup_sources.setdefault(talkgroup_id, set()).update(device_repeaters[device_id])
         except brandmeister.BrandmeisterError as exc:
             print(
@@ -771,6 +783,12 @@ def _collect_geo_zone_static_talkgroups(
                 f"{device_id}: {exc}",
                 file=sys.stderr,
             )
+        callsigns = ", ".join(sorted(device_repeaters[device_id]))
+        print(
+            f"[{label}] Last Heard TGs {device_index}/{len(device_repeaters)}: {callsigns} "
+            f"({device_id}) - {history_count} Historieneinträge, {len(static_ids)} statische, "
+            f"{len(recent_ids)} in 90 Tagen aktive TGs."
+        )
     return talkgroup_sources
 
 
@@ -833,12 +851,13 @@ def _collect_geo_zone_heard_contacts(
     source_ids: set[int] = set()
     cutoff = (time.time() if now is None else now) - 90 * 86400
 
-    def collect(field: str, value: int, description: str) -> None:
+    def collect(field: str, value: int, description: str) -> tuple[int, int]:
         try:
             rows = brandmeister_client.get_last_heard(field, value)
         except brandmeister.BrandmeisterError as exc:
             print(f"[{label}] could not read Last Heard for {description}: {exc}", file=sys.stderr)
-            return
+            return 0, 0
+        query_source_ids: set[int] = set()
         for row in rows:
             try:
                 started = float(row.get("Start") or 0)
@@ -846,10 +865,20 @@ def _collect_geo_zone_heard_contacts(
             except (TypeError, ValueError):
                 continue
             if started >= cutoff and source_id > 0:
-                source_ids.add(source_id)
+                query_source_ids.add(source_id)
+        source_ids.update(query_source_ids)
+        return len(rows), len(query_source_ids)
 
-    for device_id in sorted(device_callsigns):
-        collect("ContextID", device_id, f"repeater {device_id}")
+    print(
+        f"[{label}] Last Heard Kontaktsammlung startet für {len(device_callsigns)} Relais; "
+        f"Historie und RadioID-Auflösung können beim ersten Lauf mehrere Minuten dauern."
+    )
+    for device_index, device_id in enumerate(sorted(device_callsigns), start=1):
+        row_count, user_count = collect("ContextID", device_id, f"repeater {device_id}")
+        print(
+            f"[{label}] Last Heard Relais {device_index}/{len(device_callsigns)}: {device_id} - "
+            f"{row_count} Einträge, {user_count} Nutzer innerhalb 90 Tagen."
+        )
         try:
             static_talkgroups.update(
                 talkgroup_id for talkgroup_id, _slot in brandmeister_client.get_static_talkgroups(device_id)
@@ -860,8 +889,14 @@ def _collect_geo_zone_heard_contacts(
                 f"[{label}] could not read static talkgroups for {callsigns} ({device_id}): {exc}",
                 file=sys.stderr,
             )
-    for talkgroup_id in sorted(static_talkgroups):
-        collect("DestinationID", talkgroup_id, f"static TG {talkgroup_id}")
+    if static_talkgroups:
+        print(f"[{label}] Last Heard: starte {len(static_talkgroups)} statische TG-Abfragen.")
+    for tg_index, talkgroup_id in enumerate(sorted(static_talkgroups), start=1):
+        row_count, user_count = collect("DestinationID", talkgroup_id, f"static TG {talkgroup_id}")
+        print(
+            f"[{label}] Last Heard TG {tg_index}/{len(static_talkgroups)}: {talkgroup_id} - "
+            f"{row_count} Einträge, {user_count} Nutzer innerhalb 90 Tagen."
+        )
 
     def resolve_source(source_id: int) -> tuple[str, int] | None:
         try:
@@ -881,12 +916,22 @@ def _collect_geo_zone_heard_contacts(
     # target the same path.
     contacts: list[tuple[str, int]] = []
     if source_ids:
+        total_sources = len(source_ids)
+        progress_step = max(10, total_sources // 10)
+        print(
+            f"[{label}] RadioID-Auflösung startet: {total_sources} DMR-IDs, bis zu 8 parallel."
+        )
         with ThreadPoolExecutor(max_workers=min(8, len(source_ids))) as executor:
             futures = {executor.submit(resolve_source, source_id): source_id for source_id in source_ids}
-            for future in as_completed(futures):
+            for completed_count, future in enumerate(as_completed(futures), start=1):
                 contact = future.result()
                 if contact is not None:
                     contacts.append(contact)
+                if completed_count == total_sources or completed_count % progress_step == 0:
+                    print(
+                        f"[{label}] RadioID-Auflösung: {completed_count}/{total_sources} geprüft, "
+                        f"{len(contacts)} bekannte Kontakte."
+                    )
     contacts.sort(key=lambda contact: (contact[0].casefold(), contact[1]))
     print(
         f"[{label}] Last Heard contacts: {len(contacts)} radioid.net users from "

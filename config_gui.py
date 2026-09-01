@@ -9021,13 +9021,14 @@ class CacheManagerDialog(QDialog):
 
         for source in cache_admin.SOURCES:
             layout.addWidget(self._build_source_box(source))
+        layout.addWidget(self._build_last_heard_box())
         layout.addWidget(self._build_elevation_box())
 
         buttons = QDialogButtonBox(QDialogButtonBox.Close)
         buttons.rejected.connect(self.reject)
         buttons.button(QDialogButtonBox.Close).clicked.connect(self.accept)
         layout.addWidget(buttons)
-        self.resize(640, 640)
+        self.resize(680, 800)
         self._refresh_status()
 
     def _build_source_box(self, source: str) -> QGroupBox:
@@ -9094,6 +9095,68 @@ class CacheManagerDialog(QDialog):
         box_layout.addLayout(row)
         return box
 
+    def _build_last_heard_box(self) -> QGroupBox:
+        box = QGroupBox("BrandMeister Last Heard (Tagesläufe)")
+        box_layout = QVBoxLayout(box)
+        box_layout.addWidget(_wrapped_label(
+            "Pro Tag und Abfrage wird ein Snapshot 90 Tage aufbewahrt. Die Codeplug-"
+            "Erstellung verwendet die Vereinigungsmenge aller Snapshots. Wird der heutige "
+            "Lauf gelöscht, ist bei der nächsten Erstellung eine neue Live-Abfrage möglich."
+        ))
+        day_row = QHBoxLayout()
+        self._last_heard_day_combo = QComboBox()
+        delete_day_btn = QPushButton("Ausgewählten Tag löschen")
+        delete_day_btn.clicked.connect(self._invalidate_last_heard_day)
+        day_row.addWidget(self._last_heard_day_combo, 1)
+        day_row.addWidget(delete_day_btn)
+        box_layout.addLayout(day_row)
+
+        repeater_row = QHBoxLayout()
+        self._last_heard_repeater_combo = QComboBox()
+        delete_repeater_btn = QPushButton("Ausgewähltes Relais löschen")
+        delete_repeater_btn.clicked.connect(self._invalidate_last_heard_repeater)
+        repeater_row.addWidget(self._last_heard_repeater_combo, 1)
+        repeater_row.addWidget(delete_repeater_btn)
+        box_layout.addLayout(repeater_row)
+
+        delete_all_btn = QPushButton("Alle Last-Heard-Läufe löschen")
+        delete_all_btn.clicked.connect(self._invalidate_all_last_heard)
+        all_row = QHBoxLayout()
+        all_row.addWidget(delete_all_btn)
+        all_row.addStretch(1)
+        box_layout.addLayout(all_row)
+        return box
+
+    def _last_heard_config(self):
+        import config as config_module
+        return config_module.CpgenConfig.load().brandmeister_config()
+
+    def _show_last_heard_deleted(self, deleted: int) -> None:
+        self._refresh_status()
+        QMessageBox.information(self, "Gelöscht", f"{deleted} Last-Heard-Snapshot-Datei(en) gelöscht.")
+
+    def _invalidate_last_heard_day(self) -> None:
+        import cache_admin
+        day = self._last_heard_day_combo.currentData()
+        if not day:
+            QMessageBox.information(self, "Keine Auswahl", "Es ist kein gecachter Tag zum Löschen vorhanden.")
+            return
+        self._show_last_heard_deleted(cache_admin.invalidate_last_heard_day(day, self._last_heard_config()))
+
+    def _invalidate_last_heard_repeater(self) -> None:
+        import cache_admin
+        repeater_id = self._last_heard_repeater_combo.currentData()
+        if repeater_id is None:
+            QMessageBox.information(self, "Keine Auswahl", "Es ist kein gecachtes Relais zum Löschen vorhanden.")
+            return
+        self._show_last_heard_deleted(
+            cache_admin.invalidate_last_heard_repeater(repeater_id, self._last_heard_config())
+        )
+
+    def _invalidate_all_last_heard(self) -> None:
+        import cache_admin
+        self._show_last_heard_deleted(cache_admin.invalidate_all_last_heard(self._last_heard_config()))
+
     def _invalidate_elevation(self) -> None:
         import cache_admin
 
@@ -9155,6 +9218,21 @@ class CacheManagerDialog(QDialog):
             f"{elevation_status['tile_count']} Kachel(n) gecacht ({size_mb:.1f} MB)"
             + (f", {elevation_status['missing_count']} bekanntermaßen ohne Daten" if elevation_status["missing_count"] else "")
         )
+        entries = cache_admin.last_heard_cache_entries(brandmeister_config)
+        selected_day = self._last_heard_day_combo.currentData()
+        selected_repeater = self._last_heard_repeater_combo.currentData()
+        self._last_heard_day_combo.clear()
+        for day in entries["days"]:
+            self._last_heard_day_combo.addItem(day, day)
+        self._last_heard_repeater_combo.clear()
+        for repeater_id in entries["repeaters"]:
+            self._last_heard_repeater_combo.addItem(str(repeater_id), repeater_id)
+        day_index = self._last_heard_day_combo.findData(selected_day)
+        repeater_index = self._last_heard_repeater_combo.findData(selected_repeater)
+        if day_index >= 0:
+            self._last_heard_day_combo.setCurrentIndex(day_index)
+        if repeater_index >= 0:
+            self._last_heard_repeater_combo.setCurrentIndex(repeater_index)
 
     def _selected_countries(self, source: str, selection_only: bool) -> list[str] | None:
         """None means "the whole source" (cache_admin.py's own convention) - only reachable

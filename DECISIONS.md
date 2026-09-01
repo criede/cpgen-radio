@@ -3388,3 +3388,12 @@ static configuration. For every opted-in geo-zone repeater, cpgen therefore adds
 `DestinationID` present in its finite Last Heard window and no older than 90 days to the same
 pinned-name pipeline. The existing BrandMeister-catalog, RadioID-callsign, then numeric
 fallback policy applies unchanged, and the per-repeater source map keeps warnings actionable.
+
+169. **Last Heard uses daily immutable snapshots and a rolling 90-day union.** The Dashboard
+API returns only a finite 200-row window, so replacing one cache file daily still loses quiet
+users and TGs whenever newer traffic crowds them out. cpgen performs at most one live query
+per local calendar day and repeater/TG filter, retains each result separately, prunes files
+outside the inclusive 90-day window, and deduplicates their union for generation. Even
+`force_refresh` cannot silently violate the daily limit; deleting today's run in Cache
+Management is the explicit retry mechanism. Cache Management also supports deleting every
+run for a selected repeater and deleting all Last Heard runs.

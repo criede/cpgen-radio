@@ -295,7 +295,12 @@ service for the latest 200 `searchHouse` matches separately for every zone repea
 (`DestinationID`). The separate finite windows are unioned, filtered to at most 90 days,
 deduplicated by `SourceID`, and resolved through radioid.net. Only registered users become
 contacts, named `CALLSIGN Firstname`; the normal device contact-capacity check still applies.
-Last Heard query results are cached for one day.
+Last Heard results are stored as one immutable snapshot per local calendar day and query
+(repeater `ContextID` or talkgroup `DestinationID`). A query runs live at most once that
+day. Snapshots older than 90 days are pruned, and generation consumes the deduplicated union
+of all retained snapshots instead of only the latest finite 200-row response. Cache
+Management can delete one day's snapshots, all snapshots for one repeater, or all Last Heard
+snapshots; deleting today's snapshot explicitly permits another live query that day.
 
 ## Roaming zones
 

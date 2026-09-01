@@ -228,3 +228,29 @@ def elevation_invalidate_all(config: "copernicus_dem.CopernicusDemConfig | None"
     country is) and no api_token gate (Copernicus DEM needs none) - always the whole cache.
     Returns how many files were deleted."""
     return copernicus_dem.invalidate_all(config)
+
+
+def last_heard_cache_entries(
+    config: "brandmeister.BrandmeisterConfig | None" = None,
+) -> dict[str, list]:
+    """Retained daily Last Heard snapshot dates and repeater IDs for the dedicated UI."""
+    client = brandmeister.Brandmeister(config)
+    return {"days": client.last_heard_snapshot_days(), "repeaters": client.last_heard_repeater_ids()}
+
+
+def invalidate_last_heard_day(
+    snapshot_day: str, config: "brandmeister.BrandmeisterConfig | None" = None,
+) -> int:
+    return brandmeister.Brandmeister(config).invalidate_last_heard_day(snapshot_day)
+
+
+def invalidate_last_heard_repeater(
+    device_id: int, config: "brandmeister.BrandmeisterConfig | None" = None,
+) -> int:
+    return brandmeister.Brandmeister(config).invalidate_last_heard_repeater(device_id)
+
+
+def invalidate_all_last_heard(
+    config: "brandmeister.BrandmeisterConfig | None" = None,
+) -> int:
+    return brandmeister.Brandmeister(config).invalidate_all_last_heard()

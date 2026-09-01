@@ -10,6 +10,16 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Last Heard history now accumulates daily snapshots.** Each repeater/TG query runs live at
+most once per local calendar day, each day's finite result is cached separately, snapshots
+older than 90 days are removed, and generation uses their deduplicated 90-day union. Cache
+Management can delete every snapshot from one day, every snapshot for one repeater, or the
+complete Last Heard snapshot cache.
+
+**Last Heard processing reports visible progress.** Logs now announce that the first run
+can take several minutes, show completed/total repeater and static-TG history queries with
+their row/user counts, and periodically report completed RadioID lookups and known contacts.
+
 ## v0.0.17 (2026-08-31)
 
 **Geo-zones can collect recent BrandMeister contacts.** The new optional

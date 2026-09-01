@@ -10,6 +10,7 @@ import unicodedata
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +23,12 @@ MASTER_API_URL = "https://api.brandmeister.network/v2/master"
 CLUSTER_API_URL = "https://api.brandmeister.network/v2/cluster"
 LAST_HEARD_URL = "https://api.brandmeister.network"
 LAST_HEARD_PATH = "lh"
+LAST_HEARD_RETENTION_DAYS = 90
+_LAST_HEARD_SNAPSHOT_RE = re.compile(
+    r"^last_heard_(contextid|destinationid)_(\d+)_(\d{4}-\d{2}-\d{2})\.json$"
+)
+_LAST_HEARD_LOCKS: dict[tuple[str, int], threading.Lock] = {}
+_LAST_HEARD_LOCKS_GUARD = threading.Lock()
 
 
 def ascii_safe_name(text: str, fallback: str) -> str:
@@ -285,17 +292,113 @@ class Brandmeister:
         Dashboard 2.0 uses Socket.IO event ``searchHouse`` on path ``/lh``. Historical
         rows arrive as ``mqtt`` messages with topic ``LH-Startup`` and end with
         ``searchHouseComplete``. Only the two numeric filters cpgen needs are accepted.
-        Results are cached for one day: collecting contacts is opt-in but can otherwise
-        issue one history search per repeater and static TG on every preview/generation.
+        At most one live search is made per local calendar day and filter. Each day's
+        result remains a separate snapshot; the returned records are the deduplicated
+        union of the last 90 calendar days. This preserves users/TGs that disappear from
+        BrandMeister's limited 200-row response on busier days.
         """
         if field not in {"ContextID", "DestinationID"}:
             raise ValueError(f"Unsupported Last Heard field: {field}")
-        cache_path = self.config.cache_dir / f"last_heard_{field.lower()}_{int(value)}_{amount}.json"
-        if not force_refresh and cache_path.exists() and time.time() - cache_path.stat().st_mtime < 86400:
-            return self._read_cache(cache_path)
-        rows = self._download_last_heard(field, int(value), amount)
-        self._write_cache(cache_path, rows)
-        return rows
+        value = int(value)
+        key = (field.lower(), value)
+        with _LAST_HEARD_LOCKS_GUARD:
+            query_lock = _LAST_HEARD_LOCKS.setdefault(key, threading.Lock())
+        with query_lock:
+            today = datetime.now().astimezone().date()
+            self._prune_last_heard_snapshots(today)
+            self._migrate_legacy_last_heard_snapshot(field, value, amount, today)
+            today_path = self._last_heard_snapshot_path(field, value, today)
+            # force_refresh deliberately does not bypass this guard: deleting today's run
+            # in Cache Management is the explicit way to permit another live run today.
+            if not today_path.exists():
+                rows = self._download_last_heard(field, value, amount)
+                self._write_cache(today_path, rows)
+            return self._merged_last_heard_snapshots(field, value, today)
+
+    def last_heard_snapshot_days(self) -> list[str]:
+        """Dates for which at least one retained Last Heard snapshot exists."""
+        self._prune_last_heard_snapshots(datetime.now().astimezone().date())
+        return sorted({match.group(3) for path in self.config.cache_dir.glob("last_heard_*.json")
+                       if (match := _LAST_HEARD_SNAPSHOT_RE.match(path.name))}, reverse=True)
+
+    def last_heard_repeater_ids(self) -> list[int]:
+        """Repeater IDs with retained ContextID snapshots, for Cache Management."""
+        self._prune_last_heard_snapshots(datetime.now().astimezone().date())
+        return sorted({int(match.group(2)) for path in self.config.cache_dir.glob("last_heard_contextid_*.json")
+                       if (match := _LAST_HEARD_SNAPSHOT_RE.match(path.name))})
+
+    def invalidate_last_heard_day(self, snapshot_day: str) -> int:
+        """Delete every Last Heard query snapshot made on one ISO calendar day."""
+        date.fromisoformat(snapshot_day)
+        return self._delete_last_heard_snapshots(lambda match: match.group(3) == snapshot_day)
+
+    def invalidate_last_heard_repeater(self, device_id: int) -> int:
+        """Delete every retained ContextID snapshot for one repeater."""
+        return self._delete_last_heard_snapshots(
+            lambda match: match.group(1) == "contextid" and int(match.group(2)) == int(device_id)
+        )
+
+    def invalidate_all_last_heard(self) -> int:
+        """Delete every daily and legacy Last Heard cache file."""
+        count = self._delete_last_heard_snapshots(lambda _match: True)
+        for path in self.config.cache_dir.glob("last_heard_*.json"):
+            path.unlink()
+            count += 1
+        return count
+
+    def _last_heard_snapshot_path(self, field: str, value: int, day: date) -> Path:
+        return self.config.cache_dir / f"last_heard_{field.lower()}_{value}_{day.isoformat()}.json"
+
+    def _last_heard_snapshot_matches(self, field: str, value: int) -> list[tuple[date, Path]]:
+        prefix = f"last_heard_{field.lower()}_{value}_"
+        matches = []
+        for path in self.config.cache_dir.glob(f"{prefix}*.json"):
+            match = _LAST_HEARD_SNAPSHOT_RE.match(path.name)
+            if match:
+                matches.append((date.fromisoformat(match.group(3)), path))
+        return matches
+
+    def _merged_last_heard_snapshots(self, field: str, value: int, today: date) -> list[dict[str, Any]]:
+        cutoff = today - timedelta(days=LAST_HEARD_RETENTION_DAYS - 1)
+        rows_by_key: dict[tuple, dict[str, Any]] = {}
+        for snapshot_day, path in sorted(self._last_heard_snapshot_matches(field, value)):
+            if snapshot_day < cutoff or snapshot_day > today:
+                continue
+            for row in self._read_cache(path):
+                key = (
+                    row.get("SessionID"), row.get("Start"), row.get("SourceID"),
+                    row.get("DestinationID"), row.get("ContextID"), row.get("Slot"),
+                )
+                rows_by_key[key] = row
+        return sorted(rows_by_key.values(), key=lambda row: str(row.get("Start") or ""), reverse=True)
+
+    def _prune_last_heard_snapshots(self, today: date) -> int:
+        cutoff = today - timedelta(days=LAST_HEARD_RETENTION_DAYS - 1)
+        return self._delete_last_heard_snapshots(
+            lambda match: date.fromisoformat(match.group(3)) < cutoff
+        )
+
+    def _delete_last_heard_snapshots(self, predicate) -> int:
+        count = 0
+        for path in self.config.cache_dir.glob("last_heard_*.json"):
+            match = _LAST_HEARD_SNAPSHOT_RE.match(path.name)
+            if match and predicate(match):
+                path.unlink()
+                count += 1
+        return count
+
+    def _migrate_legacy_last_heard_snapshot(self, field: str, value: int, amount: int, today: date) -> None:
+        legacy_path = self.config.cache_dir / f"last_heard_{field.lower()}_{value}_{amount}.json"
+        if not legacy_path.exists():
+            return
+        legacy_day = datetime.fromtimestamp(legacy_path.stat().st_mtime).astimezone().date()
+        cutoff = today - timedelta(days=LAST_HEARD_RETENTION_DAYS - 1)
+        if cutoff <= legacy_day <= today:
+            target = self._last_heard_snapshot_path(field, value, legacy_day)
+            if not target.exists():
+                legacy_path.replace(target)
+                return
+        legacy_path.unlink()
 
     def _download_last_heard(self, field: str, value: int, amount: int) -> list[dict[str, Any]]:
         try:
