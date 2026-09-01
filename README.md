@@ -71,8 +71,9 @@ terrain profile, line of sight, and first Fresnel zone, and combines free-space 
 4/3-Earth curvature, first-Fresnel-zone clearance, and recursive Deygout multiple-knife-edge
 diffraction. Secondary terrain ridges therefore add loss instead of being ignored after only
 the dominant obstruction was evaluated.
-The displayed percentage is 0 below receiver sensitivity and reaches 100 at 20 dB link
-margin. This is an FM voice-quality approximation, not a measured SINAD value and not a
+The displayed percentage maps link margin linearly at five percentage points per dB: 0%
+at or below receiver sensitivity, 25% at 5 dB, 50% at 10 dB, 75% at 15 dB, and 100% at
+20 dB or more. This is an FM voice-quality approximation, not a measured SINAD value and not a
 digital-mode cliff model. The tool labels the scale from no connection through strongly
 noisy, usable, and good to modeled noise-free. It is an estimate: buildings, vegetation,
 local noise, polarization, antenna patterns, and weather are not present in the terrain

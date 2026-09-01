@@ -7526,9 +7526,12 @@ class RadioHorizonDialog(QDialog):
         )
         layout.addWidget(self.link_parameters_label)
         layout.addWidget(_wrapped_label(
-            "<b>FM-Skala:</b> 0 % keine Verbindung · 1–24 % sehr unsicher/kaum verständlich · "
-            "25–49 % schwach/stark verrauscht · 50–74 % brauchbar/deutliches Rauschen · "
-            "75–99 % gut/wenig Rauschen · 100 % modelliert rauschfrei"
+            "<b>FM-Skala (Linkreserve → Qualität):</b> ≤ 0 dB = 0 % keine Verbindung · "
+            "&gt;0–&lt;5 dB = 1–24 % sehr unsicher/kaum verständlich · "
+            "5–&lt;10 dB = 25–49 % schwach/stark verrauscht · "
+            "10–&lt;15 dB = 50–74 % brauchbar/deutliches Rauschen · "
+            "15–&lt;20 dB = 75–99 % gut/wenig Rauschen · "
+            "≥ 20 dB = 100 % modelliert rauschfrei (5 Prozentpunkte je dB)"
         ))
         layout.addWidget(_wrapped_label(
             f"<b>Digitaler Grenzwert (DMR/C4FM/D-Star):</b> unter der jeweils konfigurierten "
