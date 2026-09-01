@@ -1158,7 +1158,7 @@ KNOWN_TOP_LEVEL_KEYS = {
     "user_agent_override",
     "repeaterbook", "repeatermap", "radioid", "geoapi_world", "anytone", "opengd77", "generic", "zones",
     "contacts", "talkgroups", "aprs_talkgroups", "default_talkgroup", "receive_group_list_enabled",
-    "manual_channels", "codeplugs", "expert_mode",
+    "manual_channels", "codeplugs", "expert_mode", "radiohorizon",
 }
 
 
@@ -7193,6 +7193,275 @@ class CodeplugsEditor(QWidget):
 # --------------------------------------------------------------------------------------
 
 
+class RadioStationSettingsWidget(QWidget):
+    """Editable transmitter/link-budget endpoint used by GeneralTab and Radio Horizon."""
+
+    def __init__(self, title: str, parent=None):
+        super().__init__(parent)
+        self.box = QGroupBox(title)
+        self.power_mode = QComboBox()
+        self.power_mode.addItem("EIRP", "eirp")
+        self.power_mode.addItem("ERP", "erp")
+        self.power_mode.addItem("Sender + Kabel + Antenne", "components")
+        self.power_w = QDoubleSpinBox()
+        self.power_w.setRange(0.01, 10_000.0)
+        self.power_w.setDecimals(2)
+        self.power_w.setSuffix(" W")
+        self.cable_loss_db = QDoubleSpinBox()
+        self.cable_loss_db.setRange(0.0, 100.0)
+        self.cable_loss_db.setDecimals(2)
+        self.cable_loss_db.setSuffix(" dB")
+        self.antenna_gain_dbi = QDoubleSpinBox()
+        self.antenna_gain_dbi.setRange(-30.0, 50.0)
+        self.antenna_gain_dbi.setDecimals(2)
+        self.antenna_gain_dbi.setSuffix(" dBi")
+        self.receiver_sensitivity_dbm = QDoubleSpinBox()
+        self.receiver_sensitivity_dbm.setRange(-160.0, -40.0)
+        self.receiver_sensitivity_dbm.setDecimals(1)
+        self.receiver_sensitivity_dbm.setSuffix(" dBm")
+        form = QFormLayout(self.box)
+        form.addRow("Leistungsangabe:", self.power_mode)
+        form.addRow("Leistung:", self.power_w)
+        form.addRow("Kabelverlust:", self.cable_loss_db)
+        form.addRow("Antennengewinn:", self.antenna_gain_dbi)
+        form.addRow("Empfängerempfindlichkeit:", self.receiver_sensitivity_dbm)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.box)
+        self.power_mode.currentIndexChanged.connect(self._update_mode)
+
+    def _update_mode(self) -> None:
+        components = self.power_mode.currentData() == "components"
+        self.cable_loss_db.setEnabled(components)
+        self.antenna_gain_dbi.setEnabled(components)
+
+    def set_station(self, station) -> None:
+        index = self.power_mode.findData(station.power_mode)
+        self.power_mode.setCurrentIndex(max(0, index))
+        self.power_w.setValue(station.power_w)
+        self.cable_loss_db.setValue(station.cable_loss_db)
+        self.antenna_gain_dbi.setValue(station.antenna_gain_dbi)
+        self.receiver_sensitivity_dbm.setValue(station.receiver_sensitivity_dbm)
+        self._update_mode()
+
+    def values(self) -> dict[str, Any]:
+        return {
+            "power_mode": self.power_mode.currentData(),
+            "power_w": self.power_w.value(),
+            "cable_loss_db": self.cable_loss_db.value(),
+            "antenna_gain_dbi": self.antenna_gain_dbi.value(),
+            "receiver_sensitivity_dbm": self.receiver_sensitivity_dbm.value(),
+        }
+
+    def station(self):
+        import radiohorizon
+        return radiohorizon.RadioStation(**self.values())
+
+
+def _radio_station_from_config(data: dict[str, Any], default):
+    import radiohorizon
+    return radiohorizon.RadioStation(
+        power_mode=data.get("power_mode", default.power_mode),
+        power_w=float(data.get("power_w", default.power_w)),
+        cable_loss_db=float(data.get("cable_loss_db", default.cable_loss_db)),
+        antenna_gain_dbi=float(data.get("antenna_gain_dbi", default.antenna_gain_dbi)),
+        receiver_sensitivity_dbm=float(
+            data.get("receiver_sensitivity_dbm", default.receiver_sensitivity_dbm)
+        ),
+    )
+
+
+class RadioHorizonWorker(_LowPriorityThread):
+    completed = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, point_a, point_b, station_a, station_b, frequency_mhz, dem_config, parent=None):
+        super().__init__(parent)
+        self.args = (point_a, point_b, station_a, station_b, frequency_mhz, dem_config)
+
+    def run(self) -> None:
+        try:
+            import copernicus_dem
+            import radiohorizon
+            point_a, point_b, station_a, station_b, frequency_mhz, dem_config = self.args
+            result = radiohorizon.calculate(
+                point_a, point_b, station_a, station_b, frequency_mhz,
+                copernicus_dem.CopernicusDem(dem_config),
+            )
+            self.completed.emit(result)
+        except Exception as exc:  # noqa: BLE001 - worker boundary reports the actionable error
+            self.failed.emit(str(exc))
+
+
+def _radiohorizon_map_html() -> str:
+    return """<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>html,body,#map{height:100%;margin:0} .hint{position:fixed;z-index:1000;left:8px;top:8px;
+background:#ffffffe8;padding:6px;border:1px solid #777;border-radius:4px}</style></head>
+<body><div id="map"></div><div class="hint">1. Klick: Relais · 2. Klick: Funkgerät</div>
+<script>
+var map=L.map('map').setView([51.1657,10.4515],6);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+ {maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
+var points=[], markers=[], line=null;
+function draw(){
+ markers.forEach(function(m){map.removeLayer(m)}); markers=[];
+ if(line){map.removeLayer(line);line=null}
+ points.forEach(function(p,i){markers.push(L.circleMarker(p,{radius:9,color:i?'#1565c0':'#c62828',
+ fillOpacity:1}).addTo(map).bindTooltip(i?'Funkgerät':'Relais',{permanent:true}))});
+ if(points.length===2){line=L.polyline(points,{color:'#7b1fa2',weight:4}).addTo(map)}
+}
+map.on('click',function(e){
+ if(points.length===2) points=[];
+ points.push([e.latlng.lat,e.latlng.lng]); draw();
+ document.title='cpgen-radiohorizon:'+e.latlng.lat+','+e.latlng.lng+','+Date.now();
+});
+</script></body></html>"""
+
+
+class RadioHorizonDialog(QDialog):
+    """Two-click terrain-aware reciprocal radio-link estimator."""
+
+    def __init__(self, general_values: dict[str, Any], parent=None):
+        super().__init__(parent)
+        import config as config_module
+        import radiohorizon
+
+        self.setWindowTitle("Radiohorizont")
+        self.resize(1000, 760)
+        self._worker: RadioHorizonWorker | None = None
+        self._click_index = 0
+        self._cpgen_config = config_module.CpgenConfig.from_dict(general_values)
+        horizon = general_values.get("radiohorizon") or {}
+        self._frequency = float(horizon.get("frequency_mhz", 430.0))
+        self._repeater_height = float(horizon.get("repeater_antenna_height_m", 20.0))
+        self._radio_height = float(horizon.get("radio_antenna_height_m", 1.5))
+        self._station_a = _radio_station_from_config(
+            horizon.get("repeater") or {}, radiohorizon.REPEATER_PRESET
+        )
+        self._station_b = _radio_station_from_config(
+            horizon.get("radio") or {}, radiohorizon.HANDHELD_PRESET
+        )
+
+        self.coordinates = []
+        coordinates_form = QFormLayout()
+        for label, minimum, maximum in (
+            ("Relais Breitengrad:", -90.0, 90.0),
+            ("Relais Längengrad:", -180.0, 180.0),
+            ("Funkgerät Breitengrad:", -90.0, 90.0),
+            ("Funkgerät Längengrad:", -180.0, 180.0),
+        ):
+            spin = QDoubleSpinBox()
+            spin.setRange(minimum, maximum)
+            spin.setDecimals(6)
+            coordinates_form.addRow(label, spin)
+            self.coordinates.append(spin)
+        calculate_btn = QPushButton("Erreichbarkeit berechnen")
+        calculate_btn.clicked.connect(self._calculate)
+        self._calculate_btn = calculate_btn
+        self.result = QPlainTextEdit()
+        self.result.setReadOnly(True)
+        self.result.setMaximumHeight(190)
+        self.result.setPlainText(
+            "Zuerst Relais und Funkgerät auf der Karte anklicken oder Koordinaten eingeben."
+        )
+
+        layout = QVBoxLayout(self)
+        layout.addWidget(_wrapped_label(
+            f"Frequenz {self._frequency:g} MHz · Antennenhöhen "
+            f"{self._repeater_height:g}/{self._radio_height:g} m. "
+            "Die Werte stammen aus Allgemein → Radiohorizont."
+        ))
+        if QWebEngineView is not None:
+            self.map_view = QWebEngineView()
+            self.map_view.titleChanged.connect(self._map_title_changed)
+            self.map_view.setHtml(_radiohorizon_map_html(), baseUrl=QUrl("https://cpgen.local/"))
+            layout.addWidget(self.map_view, 1)
+        else:
+            self.map_view = None
+            layout.addWidget(_wrapped_label(
+                "Qt WebEngine ist nicht installiert; Koordinaten können manuell eingegeben werden."
+            ))
+        bottom = QHBoxLayout()
+        bottom.addLayout(coordinates_form)
+        bottom.addWidget(calculate_btn)
+        layout.addLayout(bottom)
+        layout.addWidget(self.result)
+        buttons = QDialogButtonBox(QDialogButtonBox.Close)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def _map_title_changed(self, title: str) -> None:
+        prefix = "cpgen-radiohorizon:"
+        if not title.startswith(prefix):
+            return
+        try:
+            lat_text, lon_text, _nonce = title[len(prefix):].split(",", 2)
+            lat, lon = float(lat_text), float(lon_text)
+        except ValueError:
+            return
+        if self._click_index >= 2:
+            self._click_index = 0
+        offset = self._click_index * 2
+        self.coordinates[offset].setValue(lat)
+        self.coordinates[offset + 1].setValue(lon)
+        self._click_index += 1
+
+    def _calculate(self) -> None:
+        import radiohorizon
+        a = radiohorizon.GeoPoint(
+            self.coordinates[0].value(), self.coordinates[1].value(), self._repeater_height
+        )
+        b = radiohorizon.GeoPoint(
+            self.coordinates[2].value(), self.coordinates[3].value(), self._radio_height
+        )
+        self._calculate_btn.setEnabled(False)
+        self.result.setPlainText(
+            "Geländeprofil wird aus Copernicus DEM geladen und berechnet. "
+            "Beim ersten Lauf können dafür größere Höhendaten-Kacheln heruntergeladen werden …"
+        )
+        self._worker = RadioHorizonWorker(
+            a, b, self._station_a, self._station_b, self._frequency,
+            self._cpgen_config.copernicus_dem_config(), self,
+        )
+        self._worker.completed.connect(self._completed)
+        self._worker.failed.connect(self._failed)
+        self._worker.start()
+
+    def _completed(self, result) -> None:
+        self._calculate_btn.setEnabled(True)
+        self.result.setPlainText(
+            f"Gegenseitige Erreichbarkeit: {result.quality_percent:.0f} %\n"
+            f"Entfernung: {result.distance_km:.2f} km · "
+            f"Sichtverbindung: {'ja' if result.line_of_sight else 'nein'}\n"
+            f"Minimale Geländefreiheit: {result.minimum_clearance_m:.1f} m · "
+            f"Fresnel-Freiheit: {result.minimum_fresnel_clearance_percent:.0f} %\n"
+            f"Freiraumdämpfung: {result.free_space_loss_db:.1f} dB · "
+            f"Geländebeugung: {result.diffraction_loss_db:.1f} dB\n"
+            f"Relais → Funkgerät: {result.endpoint_a_to_b.quality_percent:.0f} %, "
+            f"{result.endpoint_a_to_b.received_power_dbm:.1f} dBm, "
+            f"{result.endpoint_a_to_b.link_margin_db:.1f} dB Reserve\n"
+            f"Funkgerät → Relais: {result.endpoint_b_to_a.quality_percent:.0f} %, "
+            f"{result.endpoint_b_to_a.received_power_dbm:.1f} dBm, "
+            f"{result.endpoint_b_to_a.link_margin_db:.1f} dB Reserve\n\n"
+            "Schätzung ohne Gebäude, Vegetation, lokale Störungen und Antennenrichtwirkung."
+        )
+
+    def _failed(self, message: str) -> None:
+        self._calculate_btn.setEnabled(True)
+        self.result.setPlainText(f"Berechnung fehlgeschlagen: {message}")
+
+    def closeEvent(self, event) -> None:
+        if self._worker is not None and self._worker.isRunning():
+            QMessageBox.information(
+                self, "Berechnung läuft", "Bitte warten, bis die Geländeprofil-Berechnung beendet ist."
+            )
+            event.ignore()
+            return
+        super().closeEvent(event)
+
+
 class GeneralTab(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -7277,6 +7546,51 @@ class GeneralTab(QWidget):
         self.geoapi_world_key_hint = QLabel("🔒 Key hinterlegt (zum Ändern neuen eingeben)")
         self.geoapi_world_key_hint.setVisible(False)
 
+        import radiohorizon
+        self.radiohorizon_frequency = QDoubleSpinBox()
+        self.radiohorizon_frequency.setRange(1.0, 10_000.0)
+        self.radiohorizon_frequency.setDecimals(4)
+        self.radiohorizon_frequency.setSuffix(" MHz")
+        self.radiohorizon_repeater_height = QDoubleSpinBox()
+        self.radiohorizon_repeater_height.setRange(0.1, 500.0)
+        self.radiohorizon_repeater_height.setSuffix(" m")
+        self.radiohorizon_radio_height = QDoubleSpinBox()
+        self.radiohorizon_radio_height.setRange(0.1, 500.0)
+        self.radiohorizon_radio_height.setSuffix(" m")
+        self.radiohorizon_repeater = RadioStationSettingsWidget("Relais")
+        self.radiohorizon_radio = RadioStationSettingsWidget("Funkgerät")
+        self.radiohorizon_repeater.set_station(radiohorizon.REPEATER_PRESET)
+        self.radiohorizon_radio.set_station(radiohorizon.HANDHELD_PRESET)
+        self.radiohorizon_frequency.setValue(430.0)
+        self.radiohorizon_repeater_height.setValue(20.0)
+        self.radiohorizon_radio_height.setValue(1.5)
+        preset_row = QHBoxLayout()
+        for label, target, preset in (
+            ("Relais 15 W EIRP", self.radiohorizon_repeater, radiohorizon.REPEATER_PRESET),
+            ("Hand 5 W / 0 dB / 40 cm", self.radiohorizon_radio, radiohorizon.HANDHELD_PRESET),
+            ("Auto 20 W / 3 m RG58 / 1 m", self.radiohorizon_radio, radiohorizon.MOBILE_PRESET),
+            ("Fest 50 W / 10 m Low Loss / 6 dBi", self.radiohorizon_radio, radiohorizon.FIXED_PRESET),
+        ):
+            button = QPushButton(label)
+            button.clicked.connect(lambda _checked=False, w=target, p=preset: w.set_station(p))
+            preset_row.addWidget(button)
+        radiohorizon_box = QGroupBox("Radiohorizont")
+        radiohorizon_layout = QVBoxLayout(radiohorizon_box)
+        radiohorizon_layout.addWidget(_wrapped_label(
+            "Standardannahmen für die gegenseitige Reichweitenberechnung. ERP/EIRP können "
+            "direkt angegeben werden; bei Komponenten gilt Sendeleistung minus Kabelverlust "
+            "plus Antennengewinn. Die Preset-Kabelverluste sind Näherungen für 430 MHz."
+        ))
+        horizon_form = QFormLayout()
+        horizon_form.addRow("Frequenz:", self.radiohorizon_frequency)
+        horizon_form.addRow("Antennenhöhe Relais über Grund:", self.radiohorizon_repeater_height)
+        horizon_form.addRow("Antennenhöhe Funkgerät über Grund:", self.radiohorizon_radio_height)
+        radiohorizon_layout.addLayout(horizon_form)
+        radiohorizon_layout.addWidget(self.radiohorizon_repeater)
+        radiohorizon_layout.addWidget(self.radiohorizon_radio)
+        radiohorizon_layout.addLayout(preset_row)
+        self._radiohorizon_box = radiohorizon_box
+
         # "Zugänge prüfen" - a live reachability check for every CONNECTIVITY_SOURCES entry
         # (see ConnectivityCheckWorker's own docstring), run ONLY on an explicit click of
         # connectivity_check_btn - never automatically (not on tab-show/startup, not on
@@ -7356,6 +7670,7 @@ class GeneralTab(QWidget):
         self._geoapi_key_row.addWidget(self.geoapi_world_key_hint)
         self._geoapi_key_row.addWidget(self.geoapi_world_key_edit)
         self._form.addRow("API-Key (optional):", self._geoapi_key_row)
+        self._form.addRow(self._radiohorizon_box)
 
         connectivity_box = QGroupBox("Zugänge zu den Datenquellen")
         connectivity_layout = QVBoxLayout(connectivity_box)
@@ -7458,6 +7773,13 @@ class GeneralTab(QWidget):
             "max_cache_age_days": self.max_cache_age_spin.value(),
             "request_timeout": self.request_timeout_spin.value(),
             "expert_mode": self.expert_mode_check.isChecked(),
+            "radiohorizon": {
+                "frequency_mhz": self.radiohorizon_frequency.value(),
+                "repeater_antenna_height_m": self.radiohorizon_repeater_height.value(),
+                "radio_antenna_height_m": self.radiohorizon_radio_height.value(),
+                "repeater": self.radiohorizon_repeater.values(),
+                "radio": self.radiohorizon_radio.values(),
+            },
         }
         if self.user_agent_override_edit.text().strip():
             result["user_agent_override"] = self.user_agent_override_edit.text().strip()
@@ -7485,6 +7807,19 @@ class GeneralTab(QWidget):
         # config.CpgenConfig.expert_mode's own default - keeps every existing config's
         # generation behavior exactly as it was before this field existed.
         self.expert_mode_check.setChecked(bool(data.get("expert_mode", True)))
+        import radiohorizon
+        horizon = data.get("radiohorizon") or {}
+        self.radiohorizon_frequency.setValue(float(horizon.get("frequency_mhz", 430.0)))
+        self.radiohorizon_repeater_height.setValue(
+            float(horizon.get("repeater_antenna_height_m", 20.0))
+        )
+        self.radiohorizon_radio_height.setValue(float(horizon.get("radio_antenna_height_m", 1.5)))
+        self.radiohorizon_repeater.set_station(
+            _radio_station_from_config(horizon.get("repeater") or {}, radiohorizon.REPEATER_PRESET)
+        )
+        self.radiohorizon_radio.set_station(
+            _radio_station_from_config(horizon.get("radio") or {}, radiohorizon.HANDHELD_PRESET)
+        )
         repeaterbook = data.get("repeaterbook") or {}
         # "repeaterbook: user_agent:" was this field's own old, repeaterbook-only location
         # (see config.CpgenConfig.from_dict()'s own migration comment) - honored here too,
@@ -10050,7 +10385,10 @@ class MainWindow(QMainWindow):
 
         tabs = QTabWidget()
         _disable_tab_wheel_scroll(tabs)
-        tabs.addTab(self.general_tab, "Allgemein")
+        general_scroll = QScrollArea()
+        general_scroll.setWidgetResizable(True)
+        general_scroll.setWidget(self.general_tab)
+        tabs.addTab(general_scroll, "Allgemein")
         tabs.addTab(self.device_defaults_tab, "Geräte-Standardwerte")
         tabs.addTab(self.manual_channels_tab, "Manuelle Kanäle")
         # ZonesEditor is a plain QWidget stacking several group boxes (Länder, Filter,
@@ -10352,6 +10690,11 @@ class MainWindow(QMainWindow):
 
         geo_zones_map_action = tools_menu.addAction("🗺️ Alle Geo-Zonen (global) auf Karte anzeigen")
         geo_zones_map_action.triggered.connect(self.zones_tab.geo_zones_editor.show_map_window)
+
+        radiohorizon_action = tools_menu.addAction("📡 Radiohorizont berechnen")
+        radiohorizon_action.triggered.connect(
+            lambda: RadioHorizonDialog(self.general_tab.values(), self).exec()
+        )
 
         cache_action = tools_menu.addAction("🗄️ Cache-Management")
         cache_action.triggered.connect(lambda: CacheManagerDialog(self).exec())

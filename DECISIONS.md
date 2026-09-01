@@ -3404,3 +3404,13 @@ including dynamically activated TGs absent from its current static configuration
 queries each such TG separately, exactly like a static TG, so registered users heard on that
 TG through other repeaters are also eligible contacts. Static and discovered-active TG sets
 are unioned first, preventing duplicate queries when a TG belongs to both.
+
+171. **Radio Horizon reports a reciprocal terrain-aware link estimate, not a binary
+promise of coverage.** Bare-earth DEM data cannot model buildings, foliage, local noise,
+polarization, installation faults, or antenna patterns. The reusable model therefore
+combines free-space loss, 4/3-Earth curvature, Fresnel clearance, and the dominant
+single-knife-edge approximation, computes each transmit direction independently, and uses
+the worse direction as the mutual result. A transparent link-margin scale maps sensitivity
+to 0% and 20 dB reserve to 100%; the GUI states the omitted effects rather than presenting
+the percentage as measured field strength. Presets remain editable assumptions, with cable
+losses explicitly described as 430 MHz approximations.

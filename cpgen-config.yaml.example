@@ -33,6 +33,24 @@ request_timeout: 30
 # "Codeplugs generieren" button.
 expert_mode: false
 
+# Terrain-aware reciprocal link estimate defaults used by the GUI's Radio Horizon tool.
+radiohorizon:
+  frequency_mhz: 430.0
+  repeater_antenna_height_m: 20.0
+  radio_antenna_height_m: 1.5
+  repeater:
+    power_mode: eirp
+    power_w: 15.0
+    cable_loss_db: 0.0
+    antenna_gain_dbi: 0.0
+    receiver_sensitivity_dbm: -120.0
+  radio:
+    power_mode: components
+    power_w: 5.0
+    cable_loss_db: 0.0
+    antenna_gain_dbi: 0.0
+    receiver_sensitivity_dbm: -120.0
+
 # repeaterbook.com now requires an app token (X-RB-App-Token header).
 # Request one via https://www.repeaterbook.com/api/token_request.php
 repeaterbook:

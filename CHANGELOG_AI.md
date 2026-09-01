@@ -10,6 +10,14 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**A new Radio Horizon tool estimates mutual repeater coverage between two map points.**
+The radiohorizon module builds a Copernicus DEM terrain profile and combines free-space
+loss, effective-Earth curvature, Fresnel clearance, dominant knife-edge diffraction, and
+reciprocal link budgets into a documented 0-100% estimate. General settings support ERP,
+EIRP, or transmitter/cable/antenna components plus repeater, handheld, mobile, and fixed
+presets. The map calculation runs in a background worker and reports both directions,
+clearance, path loss, diffraction, received powers, and link margins.
+
 **Recent-contact collection now follows dynamically active talkgroups.** In addition to
 static TGs and users heard directly on selected repeaters, cpgen discovers every TG used on
 those repeaters during the retained 90-day history and queries that TG globally. Registered

@@ -61,6 +61,22 @@ can remove snapshots for one day, one repeater, or the complete Last Heard histo
 ## Map
 When first viewing the map and after every change, for a full display in the map, click on "calculate channels". 
 
+### Radio Horizon
+
+Tools -> Radiohorizont berechnen estimates reciprocal reachability between a repeater
+and a radio location selected with two map clicks (coordinates can also be entered
+manually). It builds a Copernicus DEM terrain profile and combines free-space loss,
+4/3-Earth curvature, first-Fresnel-zone clearance, and dominant knife-edge diffraction.
+The displayed percentage is 0 below receiver sensitivity and reaches 100 at 20 dB link
+margin. It is an estimate: buildings, vegetation, local noise, polarization, antenna
+patterns, and weather are not present in the terrain model.
+
+Frequency, antenna heights, receiver sensitivity, and transmitter assumptions are stored
+under General -> Radio Horizon. Power can be specified as ERP, EIRP, or transmitter power
+plus cable loss and antenna gain. Presets cover a 15 W EIRP repeater (default), 5 W
+handheld, 20 W mobile, and 50 W fixed station; cable-loss preset values are editable
+430 MHz approximations.
+
 ## Roadmap
 
 See [TODO.md](TODO.md) for the current roadmap/task list.

@@ -148,6 +148,7 @@ class CpgenConfig:
     repeatermap_api_token: str = ""
     radioid_api_token: str = ""
     geoapi_world_api_key: str = ""
+    radiohorizon_settings: dict[str, Any] = field(default_factory=dict)
     anytone_settings: dict[str, Any] = field(default_factory=dict)
     opengd77_settings: dict[str, Any] = field(default_factory=dict)
     hytera_settings: dict[str, Any] = field(default_factory=dict)
@@ -218,6 +219,7 @@ class CpgenConfig:
             repeatermap_api_token=repeatermap.get("api_token", ""),
             radioid_api_token=radioid.get("api_token", ""),
             geoapi_world_api_key=geoapi_world.get("api_key", ""),
+            radiohorizon_settings=dict(data.get("radiohorizon") or {}),
             anytone_settings=dict(data.get("anytone") or {}),
             opengd77_settings=dict(data.get("opengd77") or {}),
             hytera_settings=dict(data.get("hytera") or {}),

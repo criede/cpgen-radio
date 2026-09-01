@@ -21,6 +21,10 @@ new ones under the appropriate category, or create a new category when necessary
 
 ## Configuration GUI
 
+- [x] Add a two-point Radio Horizon map tool using Copernicus DEM terrain profiles,
+  reciprocal link budgets, configurable ERP/EIRP/component station assumptions, and
+  repeater/handheld/mobile/fixed presets.
+
 - [x] Show the saved-versus-current configuration diff in the unsaved-changes close prompt,
   with API credentials redacted.
 - [x] Do not mark an untouched configuration dirty when asynchronous DMR-ID lookups select
