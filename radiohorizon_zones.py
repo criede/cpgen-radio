@@ -18,7 +18,7 @@ from typing import Callable, Iterable, Sequence
 
 import radiohorizon
 
-ALGORITHM_VERSION = 2
+ALGORITHM_VERSION = 3
 GRID_SPACING_M = 1_000.0
 DEFAULT_MIN_DIRECTION_QUALITY_PERCENT = 50.0
 DEFAULT_MIN_COVERED_SUPPORT_PERCENT = 10.0
@@ -204,6 +204,8 @@ def _direction_quality_percent(
     path_loss_db: float, transmitter: radiohorizon.RadioStation,
     receiver: radiohorizon.RadioStation,
 ) -> float:
+    if path_loss_db >= 200.0:
+        return 0.0
     received = transmitter.eirp_dbm() - path_loss_db + receiver.receive_system_gain_db()
     margin = received - receiver.receiver_sensitivity_dbm
     return max(0.0, min(100.0, margin * 5.0))

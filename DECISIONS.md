@@ -3511,3 +3511,10 @@ shows every repeater inside its configurable boundary-distance search area as un
 only the completed selector result changes those markers to geometric member, reachable
 external, or rejected external. This keeps the map honest during long terrain runs and
 leaves markers neutral after a failure instead of presenting a partial roster as final.
+
+184. **The geometric radio horizon is a cheap hard gate before terrain propagation.** The
+configured antenna heights and 4/3-effective Earth radius define whether an unobstructed
+path of the requested length is possible at all. If not, querying Copernicus DEM and
+running Fresnel/Deygout analysis cannot rescue it, so the shared model returns the requested
+0% quality and 200 dB total attenuation immediately. This gate lives in `radiohorizon.py`,
+not the zone caller, so point calculations and every zone type behave identically.

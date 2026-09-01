@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Radio Horizon now uses a two-stage reachability calculation.** It first checks whether
+distance fits the unobstructed geometric horizon derived from both antenna heights and the
+4/3-effective Earth radius. A path beyond that limit returns 0% and 200 dB immediately,
+without loading DEM tiles; only plausible paths run the detailed terrain calculation.
+
 **Radio Horizon visualizes zone candidate processing on its map.** Selecting a GEO, OV,
 or Distrikt zone draws its exact boundary, the configured maximum-distance search outline,
 and every repeater in that search area as initially unprocessed. After calculation, markers

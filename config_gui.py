@@ -7586,6 +7586,13 @@ class TerrainProfileWidget(QWidget):
         super().paintEvent(event)
         painter = QPainter(self)
         painter.fillRect(self.rect(), QColor("#ffffff"))
+        if self._result is not None and self._result.beyond_geometric_horizon:
+            painter.setPen(QColor("#a00000"))
+            painter.drawText(
+                self.rect(), Qt.AlignCenter,
+                "Außerhalb des geometrischen Funkhorizonts – keine Geländeberechnung.",
+            )
+            return
         if self._result is None or not self._result.profile:
             painter.setPen(QColor("#666666"))
             painter.drawText(self.rect(), Qt.AlignCenter, "Geländeprofil erscheint nach der Berechnung.")
@@ -8206,8 +8213,8 @@ class RadioHorizonDialog(QDialog):
         )
         self._calculate_btn.setEnabled(False)
         self.result.setPlainText(
-            "Geländeprofil wird aus Copernicus DEM geladen und berechnet. "
-            "Beim ersten Lauf können dafür größere Höhendaten-Kacheln heruntergeladen werden …"
+            "Zuerst wird der geometrische Funkhorizont geprüft. Nur wenn die Entfernung "
+            "innerhalb dieser Grenze liegt, wird das Geländeprofil aus Copernicus DEM geladen."
         )
         self._worker = RadioHorizonWorker(
             a, b, self._station_a, self._station_b, self._frequency,
@@ -8221,6 +8228,19 @@ class RadioHorizonDialog(QDialog):
         import radiohorizon
         self._calculate_btn.setEnabled(True)
         self.profile_widget.set_result(result)
+        if result.beyond_geometric_horizon:
+            horizon_km = radiohorizon.geometric_radio_horizon_distance_m(
+                self._repeater_height, self._radio_height
+            ) / 1000.0
+            self.result.setPlainText(
+                f"Gegenseitige Erreichbarkeit: 0 % – keine Verbindung\n"
+                f"Entfernung: {result.distance_km:.2f} km · geometrischer Funkhorizont: "
+                f"{horizon_km:.2f} km\n"
+                "Stufe 1 abgebrochen: Selbst ohne Gelände-Hindernisse liegt die Gegenstelle "
+                "hinter dem geometrischen Funkhorizont.\n"
+                "Angesetzte Gesamtdämpfung: 200.0 dB; keine Geländedaten geladen."
+            )
+            return
         self.result.setPlainText(
             f"Gegenseitige Erreichbarkeit: {result.quality_percent:.0f} % – "
             f"{radiohorizon.fm_quality_label(result.quality_percent)}\n"

@@ -778,7 +778,9 @@ before any terrain work starts. `ZoneRepeaterResult` retains the inside/accepted
 partitions so the GUI changes marker state only after the worker has completed successfully.
 
 radiohorizon.py consumes CopernicusDem.elevation() along an interpolated path between two
-map points. It adds 4/3-effective-Earth curvature to each terrain sample, measures line of
+map points. Before any DEM access it compares distance with the geometric horizon implied
+by both antenna heights over the same 4/3-effective Earth. A path beyond that theoretical
+unobstructed limit returns 0%/200 dB immediately. Otherwise it adds 4/3-effective-Earth curvature to each terrain sample, measures line of
 sight and first-Fresnel clearance, applies recursive Deygout multiple-knife-edge diffraction
 to free-space path loss, and evaluates the link budget in both directions. The reciprocal
 quality is the worse direction, mapped from 0% at receiver sensitivity to 100% at 20 dB

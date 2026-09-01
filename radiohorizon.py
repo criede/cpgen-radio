@@ -113,6 +113,7 @@ class RadioHorizonResult:
     endpoint_b_to_a: DirectionResult
     quality_percent: float
     profile: tuple[TerrainSample, ...]
+    beyond_geometric_horizon: bool = False
 
 
 def distance_m(a: GeoPoint, b: GeoPoint) -> float:
@@ -121,6 +122,16 @@ def distance_m(a: GeoPoint, b: GeoPoint) -> float:
     dlon = math.radians(b.lon - a.lon)
     h = math.sin(dlat / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin(dlon / 2) ** 2
     return 2 * EARTH_RADIUS_M * math.asin(min(1.0, math.sqrt(h)))
+
+
+def geometric_radio_horizon_distance_m(height_a_m: float, height_b_m: float) -> float:
+    """Maximum unobstructed path from antenna heights over 4/3-effective Earth."""
+    if height_a_m < 0 or height_b_m < 0:
+        raise ValueError("Antenna heights must not be negative")
+    effective_radius = EARTH_RADIUS_M * EFFECTIVE_EARTH_RADIUS_FACTOR
+    return math.sqrt(2.0 * effective_radius * height_a_m) + math.sqrt(
+        2.0 * effective_radius * height_b_m
+    )
 
 
 def _interpolate(a: GeoPoint, b: GeoPoint, fraction: float) -> tuple[float, float]:
@@ -242,6 +253,30 @@ def calculate(
     total_distance = distance_m(point_a, point_b)
     if total_distance < 1.0:
         raise ValueError("The two points must be at least one meter apart")
+    distance_km = total_distance / 1000.0
+    free_space_loss = 32.44 + 20.0 * math.log10(distance_km) + 20.0 * math.log10(frequency_mhz)
+    if total_distance > geometric_radio_horizon_distance_m(
+        point_a.antenna_height_m, point_b.antenna_height_m
+    ):
+        total_path_loss = 200.0
+
+        def unreachable_direction(tx: RadioStation, rx: RadioStation) -> DirectionResult:
+            received = tx.eirp_dbm() - total_path_loss + rx.receive_system_gain_db()
+            return DirectionResult(received, received - rx.receiver_sensitivity_dbm, 0.0)
+
+        return RadioHorizonResult(
+            distance_km=distance_km,
+            line_of_sight=False,
+            minimum_clearance_m=-math.inf,
+            minimum_fresnel_clearance_percent=-math.inf,
+            diffraction_loss_db=total_path_loss - free_space_loss,
+            free_space_loss_db=free_space_loss,
+            endpoint_a_to_b=unreachable_direction(station_a, station_b),
+            endpoint_b_to_a=unreachable_direction(station_b, station_a),
+            quality_percent=0.0,
+            profile=(),
+            beyond_geometric_horizon=True,
+        )
     sample_count = min(2001, max(3, math.ceil(total_distance / sample_spacing_m) + 1))
     ground_a = elevations.elevation(point_a.lat, point_a.lon)
     ground_b = elevations.elevation(point_b.lat, point_b.lon)
@@ -285,9 +320,6 @@ def calculate(
         + [antenna_b],
         wavelength,
     )
-    distance_km = total_distance / 1000.0
-    free_space_loss = 32.44 + 20.0 * math.log10(distance_km) + 20.0 * math.log10(frequency_mhz)
-
     def direction(tx: RadioStation, rx: RadioStation) -> DirectionResult:
         received = (
             tx.eirp_dbm() - free_space_loss - diffraction_loss + rx.receive_system_gain_db()

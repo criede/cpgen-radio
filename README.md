@@ -74,6 +74,10 @@ terrain profile, line of sight, and first Fresnel zone, and combines free-space 
 4/3-Earth curvature, first-Fresnel-zone clearance, and recursive Deygout multiple-knife-edge
 diffraction. Secondary terrain ridges therefore add loss instead of being ignored after only
 the dominant obstruction was evaluated.
+Before loading terrain, the model compares the path distance with the geometric radio
+horizon from both configured antenna heights and the 4/3-effective Earth radius. A path
+beyond that unobstructed limit stops immediately at 0% quality and 200 dB total loss;
+only a path inside the limit proceeds to the detailed Copernicus DEM/Fresnel/Deygout pass.
 The displayed percentage maps link margin linearly at five percentage points per dB: 0%
 at or below receiver sensitivity, 25% at 5 dB, 50% at 10 dB, 75% at 15 dB, and 100% at
 20 dB or more. This is an FM voice-quality approximation, not a measured SINAD value and not a
