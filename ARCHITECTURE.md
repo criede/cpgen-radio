@@ -787,7 +787,9 @@ RadioHorizonWorker performs DEM downloads/profile work off the GUI thread. Gener
 radiohorizon settings hold both endpoint power models, antenna heights, and receiver
 sensitivities. Repeater height is a numeric 20 m default; radio height stores both its
 handheld/mobile/fixed/custom UI preset and resolved numeric value, so calculation never
-depends on interpreting the label.
+depends on interpreting the label. The last radio endpoint is machine-local presentation
+state in `window-state.ini`, not portable codeplug configuration, and is restored into both
+the numeric fields and Leaflet marker.
 
 ## Packaging and releases
 

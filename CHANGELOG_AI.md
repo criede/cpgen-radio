@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Radio Horizon now remembers the last radio location across dialog and application
+restarts.** A map click or completed manual coordinate edit updates local GUI state; the
+next opening restores both coordinate fields and the blue map marker.
+
 **The Radio Horizon FM legend now maps every percentage band to link margin in dB.** It
 shows the linear five-percentage-points-per-dB relationship from 0% at 0 dB reserve through
 25/50/75% at 5/10/15 dB to 100% at 20 dB or more.

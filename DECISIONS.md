@@ -3441,3 +3441,9 @@ are recursively decomposed, adding every relevant secondary knife-edge loss. Thi
 the prior result for a true single obstruction while giving irregular multi-ridge terrain a
 more conservative link budget. The model remains a bare-earth approximation rather than a
 coverage guarantee.
+
+175. **The last Radio Horizon radio endpoint is local GUI state, not codeplug configuration.**
+It is a workstation convenience unrelated to generated radio contents, so latitude and
+longitude are stored in `window-state.ini`. Map clicks save immediately; completed manual
+edits and calculations do likewise. Reopening the tool restores both numeric fields and the
+map marker without making a portable YAML configuration machine-location-specific.

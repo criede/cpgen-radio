@@ -127,8 +127,8 @@ from config import (
 
 # Plain INI file next to USER_CONFIG_PATH (not the Windows registry, QSettings' own default
 # backend without an explicit format/path - a portable/zip install shouldn't silently write
-# there) - holds only MainWindow's own last window geometry/state, restored on the next
-# launch (see MainWindow._restore_window_geometry()/closeEvent()). Deliberately separate
+# there) - holds local GUI state such as MainWindow geometry and the last Radio Horizon
+# endpoint, restored on the next launch. Deliberately separate
 # from cpgen-config.yaml itself: this is local-machine UI state, not something that belongs
 # in a config file meant to be portable/shareable between machines.
 WINDOW_STATE_PATH = USER_CONFIG_PATH.parent / "window-state.ini"
@@ -7451,6 +7451,8 @@ function draw(){
 }
 function setRepeater(lat,lon){repeaterPoint=[lat,lon];draw();
  if(radioPoint){map.fitBounds([repeaterPoint,radioPoint],{padding:[30,30]})}else{map.setView(repeaterPoint,10)}}
+function setRadio(lat,lon){radioPoint=[lat,lon];draw();
+ if(repeaterPoint){map.fitBounds([repeaterPoint,radioPoint],{padding:[30,30]})}else{map.setView(radioPoint,10)}}
 map.on('click',function(e){
  radioPoint=[e.latlng.lat,e.latlng.lng]; draw();
  if(repeaterPoint){map.fitBounds([repeaterPoint,radioPoint],{padding:[30,30]})}
@@ -7505,6 +7507,9 @@ class RadioHorizonDialog(QDialog):
             spin.setFixedWidth(max(spin.sizeHint().width(), spin.fontMetrics().horizontalAdvance("-180.000000") + 36))
             coordinates_form.addRow(label, spin)
             self.radio_coordinates.append(spin)
+        self._has_saved_radio_position = self._restore_radio_position()
+        for spin in self.radio_coordinates:
+            spin.editingFinished.connect(self._radio_coordinates_edited)
         calculate_btn = QPushButton("Erreichbarkeit berechnen")
         calculate_btn.setFixedWidth(calculate_btn.sizeHint().width())
         calculate_btn.clicked.connect(self._calculate)
@@ -7543,6 +7548,7 @@ class RadioHorizonDialog(QDialog):
         if QWebEngineView is not None:
             self.map_view = QWebEngineView()
             self.map_view.titleChanged.connect(self._map_title_changed)
+            self.map_view.loadFinished.connect(self._map_loaded)
             self.map_view.setHtml(_radiohorizon_map_html(), baseUrl=QUrl("https://cpgen.local/"))
             layout.addWidget(self.map_view, 1)
         else:
@@ -7599,6 +7605,43 @@ class RadioHorizonDialog(QDialog):
             return
         self.radio_coordinates[0].setValue(lat)
         self.radio_coordinates[1].setValue(lon)
+        self._has_saved_radio_position = True
+        self._save_radio_position()
+
+    def _restore_radio_position(self) -> bool:
+        settings = QSettings(str(WINDOW_STATE_PATH), QSettings.IniFormat)
+        latitude = settings.value("radiohorizon/last_radio_latitude")
+        longitude = settings.value("radiohorizon/last_radio_longitude")
+        try:
+            latitude = float(latitude)
+            longitude = float(longitude)
+        except (TypeError, ValueError):
+            return False
+        if not (-90.0 <= latitude <= 90.0 and -180.0 <= longitude <= 180.0):
+            return False
+        self.radio_coordinates[0].setValue(latitude)
+        self.radio_coordinates[1].setValue(longitude)
+        return True
+
+    def _save_radio_position(self) -> None:
+        settings = QSettings(str(WINDOW_STATE_PATH), QSettings.IniFormat)
+        settings.setValue("radiohorizon/last_radio_latitude", self.radio_coordinates[0].value())
+        settings.setValue("radiohorizon/last_radio_longitude", self.radio_coordinates[1].value())
+        settings.sync()
+
+    def _radio_coordinates_edited(self) -> None:
+        self._has_saved_radio_position = True
+        self._save_radio_position()
+        if self.map_view is not None:
+            self.map_view.page().runJavaScript(
+                f"setRadio({self.radio_coordinates[0].value()}, {self.radio_coordinates[1].value()});"
+            )
+
+    def _map_loaded(self, succeeded: bool) -> None:
+        if succeeded and self._has_saved_radio_position and self.map_view is not None:
+            self.map_view.page().runJavaScript(
+                f"setRadio({self.radio_coordinates[0].value()}, {self.radio_coordinates[1].value()});"
+            )
 
     def _repeaters_fetched(self, known_repeaters: list) -> None:
         selectable = [
@@ -7666,6 +7709,8 @@ class RadioHorizonDialog(QDialog):
         import radiohorizon
         if self._selected_repeater is None:
             return
+        self._has_saved_radio_position = True
+        self._save_radio_position()
         a = radiohorizon.GeoPoint(
             float(self._selected_repeater.latitude), float(self._selected_repeater.longitude),
             self._repeater_height,
