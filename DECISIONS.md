@@ -3462,3 +3462,10 @@ the same name on each codeplug. The calculation dialog explicitly selects a code
 deep-merges its radio station fields onto the global values; Expert Mode off ignores the
 local override consistently with all other codeplug overrides. Legacy radio-side fields
 under the general `radiohorizon` block migrate in the GUI on the next save.
+
+178. **OV zones use strict Voronoi membership without a boundary-distance expansion.** The
+former `ov_zone_buffer_km` setting made repeaters outside an OV's nearest-site territory
+members of several neighboring OV zones. That optional widening, its GUI control, and its
+geometry helper have been removed so an OV zone once again means exactly the repeaters
+assigned to that OV by the shared nearest-site partition. The config loader discards the
+obsolete key solely to keep existing YAML files loadable; it no longer affects generation.

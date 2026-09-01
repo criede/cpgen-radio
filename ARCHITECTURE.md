@@ -159,16 +159,6 @@ displays that exact output without a second repeater-data fetch or channel build
   (aborting generation with a clear message) instead of silently splitting into several
   "-DISTRIKT-X A-C"/"-DISTRIKT-X D-F" zones.
 
-  `ov_zones`' own membership can additionally be widened via `ov_zone_buffer_km` (default
-  50, config_gui.py's OvZonesEditor "Entfernung von OV-Grenzen (km)") - `_widen_ov_groups_with_buffer()`
-  adds any real channel within that many km of a selected Ortsverband's own Voronoi cell
-  polygon (shapely, local-xy km distance centered on that Ortsverband's own site) on top of
-  its already-existing strict nearest-neighbor members, so a channel can end up in several
-  neighboring OVs' own zones at once. Purely additive to `ov_zones` membership - never
-  touches `_ov_group_data()`'s own shared `groups` dict (`_build_ov_distrikt_zones()` still
-  sees only the strict partition), and never affects the Voronoi cell SHAPES drawn on the
-  map either.
-
 `ov_frequenzen.py` loads `DARC-DOK.yaml`'s nested schema (`ortsverbaende: [{DOK, Distrikt,
 status, Ortsverband, locator, frequenzen: [{band, typ, frequenz_mhz}, ...]}, ...]`,
 replacing the old flat `ovfrequenzen.yaml`'s `2m_Frequenz`/`70cm_Frequenz`/`23cm_Frequenz`

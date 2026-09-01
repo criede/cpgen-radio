@@ -589,7 +589,6 @@ class Codeplug:
         ov_sites: list[ov_frequenzen.OvSite] | None = None,
         ov_zones: list[str] | None = None,
         ov_distrikt_zones: list[str] | None = None,
-        ov_zone_buffer_km: float = 50.0,
         generate_country_zones: bool = True,
         restrict_country_zones_to_other_zones: bool = False,
         roaming_zone_names: list[str] | None = None,
@@ -727,18 +726,6 @@ class Codeplug:
         "nothing on the radio could ever reach it" reasoning as generate_country_zones=False's
         own orphan-channel drop below.
 
-        `ov_zone_buffer_km` (default 50): widens every selected `ov_zones` entry's own
-        membership to ALSO include any real repeater channel within this many kilometers of
-        that Ortsverband's own Voronoi cell polygon (config_gui.py's OvZonesEditor, "Entfernung
-        von OV-Grenzen (km)") - additively, on top of its already-existing strict
-        nearest-neighbor members, never instead of them; a channel can end up a member of
-        several neighboring OVs' own zones this way. Explicitly requested: a channel just
-        across a strict Voronoi boundary from an Ortsverband is often still practically
-        reachable from it. `ov_distrikt_zones`/the Voronoi cell shapes drawn on the map are
-        completely unaffected - only an individual `ov_zones` entry's own real-channel
-        membership widens; see _widen_ov_groups_with_buffer(). 0 (or shapely not installed)
-        keeps the strict nearest-neighbor-only membership from before this existed.
-
         Always (not behind any flag): a fixed CALL/APRS zone holding the IARU Region 1
         2m/70cm FM calling frequencies and the established German 2m/70cm APRS gateway
         frequencies (see _CALL_FREQUENCIES/APRS_FREQUENCIES/_build_call_aprs_zone()) - real
@@ -845,7 +832,6 @@ class Codeplug:
         )
         ov_voronoi_zone_list, ov_voronoi_zone_cells_by_id, ov_voronoi_zone_label_anchors_by_id = _build_ov_voronoi_zones(
             ov_groups, ov_cell_by_dok, ov_ortsverband_by_dok, ov_site_by_dok, set(ov_zones or []), model,
-            all_channels=german_channels, buffer_km=ov_zone_buffer_km,
             roaming_doks=frozenset(roaming_ov_zones or ()),
         )
         ov_voronoi_zone_list.sort(key=lambda z: z.name)
@@ -3309,74 +3295,10 @@ def _ov_group_data(
     return groups, cell_by_dok, ortsverband_by_dok, dok_to_distrikt, sites
 
 
-def _widen_ov_groups_with_buffer(
-    groups: dict[str, list[GeneratedChannel]],
-    cell_by_dok: dict[str, list[tuple[float, float]] | None],
-    site_by_dok: dict[str, tuple[float, float]],
-    selected_doks: set[str],
-    all_channels: list[GeneratedChannel],
-    buffer_km: float,
-) -> dict[str, list[GeneratedChannel]]:
-    """Returns a NEW dict - `groups` itself is never mutated, since it's also shared with
-    _build_ov_distrikt_zones() (see _ov_group_data()), which must keep seeing only the
-    strict nearest-neighbor membership - where each selected DOK's own member list
-    additionally includes any of `all_channels` within `buffer_km` of that DOK's own
-    Voronoi cell polygon, on top of its already-existing strict nearest-neighbor members
-    from `groups`. Explicitly requested: an input field (default 50 km, see config_gui.py's
-    OvZonesEditor) for "Entfernung in km von den Grenzen des OVs, innerhalb derer alle
-    Kanäle in die OV-Zone aufgenommen werden sollen" - a channel just outside an
-    Ortsverband's own strict territory (assigned instead to a neighboring one, by
-    _assign_nearest_site()'s own all-or-nothing nearest-site rule) is still often reachable
-    from that Ortsverband in practice, so this makes an OV zone ADDITIVELY wider rather than
-    changing the underlying nearest-neighbor assignment itself - a channel can end up a
-    member of several neighboring OVs' own zones at once this way, unlike the strict
-    Voronoi partition (_build_ov_distrikt_zones()'s own Distrikt-level union, and the
-    Voronoi cell SHAPE drawn on the map) which stays exactly as before, unaffected.
-
-    Distance is computed in a local-xy km plane centered on that OV's own site
-    (`_local_xy()`), not raw lat/lon degrees - consistent with every other geometric
-    computation in this module, and accurate enough over a `buffer_km`-sized radius that a
-    separate origin per DOK (rather than one shared, nationwide origin) introduces no
-    meaningful distortion. A channel already a member of that DOK's own group is never
-    duplicated (checked by identity).
-
-    No-op (returns `groups` unchanged, same object) if `buffer_km <= 0`, shapely isn't
-    installed, or a given DOK has no cell polygon/site to buffer around."""
-    if buffer_km <= 0:
-        return groups
-    try:
-        from shapely.geometry import Point
-        from shapely.geometry import Polygon as ShapelyPolygon
-    except ImportError:
-        return groups
-    widened = {dok: list(members) for dok, members in groups.items()}
-    for dok in selected_doks:
-        cell = cell_by_dok.get(dok)
-        site = site_by_dok.get(dok)
-        if not cell or site is None:
-            continue
-        origin_lat, origin_lon = site
-        poly_xy = ShapelyPolygon([_local_xy(lat, lon, origin_lat, origin_lon) for lat, lon in cell])
-        existing_ids = {id(channel) for channel in widened.get(dok, [])}
-        members = widened.setdefault(dok, [])
-        for channel in all_channels:
-            if id(channel) in existing_ids:
-                continue
-            lat, lon = channel.repeater.latitude, channel.repeater.longitude
-            if lat is None or lon is None:
-                continue
-            point_xy = Point(_local_xy(lat, lon, origin_lat, origin_lon))
-            if poly_xy.distance(point_xy) <= buffer_km:
-                members.append(channel)
-                existing_ids.add(id(channel))
-    return widened
-
-
 def _build_ov_voronoi_zones(
     groups: dict[str, list[GeneratedChannel]], cell_by_dok: dict[str, list[tuple[float, float]] | None],
     ortsverband_by_dok: dict[str, str], site_by_dok: dict[str, tuple[float, float]], selected_doks: set[str], model,
-    *, all_channels: list[GeneratedChannel] | None = None, buffer_km: float = 0.0,
-    roaming_doks: frozenset[str] = frozenset(),
+    *, roaming_doks: frozenset[str] = frozenset(),
 ) -> tuple[list[GeneratedZone], dict[int, list[list[tuple[float, float]]]], dict[int, tuple[float, float]]]:
     """One zone per Ortsverband in `selected_doks`, from the shared `groups`/`cell_by_dok`
     (see _ov_group_data()) - this is what makes a selected OV's own round-table channel
@@ -3393,12 +3315,6 @@ def _build_ov_voronoi_zones(
     (regular or roaming), same "key not in selected_keys" skip _zones_from_groups() already
     applies before it ever looks at roaming_keys.
 
-    `all_channels`/`buffer_km`: if `buffer_km > 0` and `all_channels` is given, each
-    selected Ortsverband's own group is first widened via
-    _widen_ov_groups_with_buffer() - see that function's own docstring. `groups` itself is
-    never touched (it's shared with _build_ov_distrikt_zones()); only a local copy used for
-    this call is.
-
     Returns (zones, cells, label_anchors):
     - `cells` is {id(zone) -> [that Ortsverband's own real Voronoi cell polygon]} (a
       single-polygon list - see _build_ov_distrikt_zones()'s own multi-polygon union for why
@@ -3410,8 +3326,6 @@ def _build_ov_voronoi_zones(
     No-op (returns ([], {}, {})) if `selected_doks` is empty."""
     if not selected_doks:
         return [], {}, {}
-    if buffer_km > 0 and all_channels:
-        groups = _widen_ov_groups_with_buffer(groups, cell_by_dok, site_by_dok, selected_doks, all_channels, buffer_km)
     cells_wrapped = {dok: [cell] for dok, cell in cell_by_dok.items() if cell}
     return _zones_from_groups(
         groups, cells_wrapped, site_by_dok, selected_doks,

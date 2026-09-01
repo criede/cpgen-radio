@@ -3842,11 +3842,6 @@ class OvZonesEditor(QWidget):
     generate far too many zones (every one of the 982 Ortsverbände) to ever be a sensible
     bulk action, explicitly requested.
 
-    A single "Entfernung von OV-Grenzen (km)" spin box (default 50, see buffer_km()) sits
-    below the bulk-toggle row, applying to every selected Ortsverband - explicitly
-    requested. See codeplug.generate_zones()'s own "ov_zone_buffer_km" docstring for what it
-    does; this widget only ever reads/writes that one number.
-
     The per-Ortsverband Voronoi tessellation is always computed in full regardless of
     selection - checking a box only decides whether that Distrikt's own zone (and/or its
     OVs' own zones) is actually generated, never which real repeaters are geographically
@@ -3866,8 +3861,6 @@ class OvZonesEditor(QWidget):
 
         self._zone_checks: dict[str, QCheckBox] = {}
         self._all_ov_checks: dict[str, QCheckBox] = {}
-        self.buffer_km_spin: QSpinBox | None = None
-
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
 
@@ -3897,24 +3890,6 @@ class OvZonesEditor(QWidget):
         bulk_row.addWidget(self.all_ov_off_btn)
         bulk_row.addStretch(1)
         layout.addLayout(bulk_row)
-
-        buffer_row = QHBoxLayout()
-        buffer_label = QLabel("Entfernung von OV-Grenzen (km):")
-        buffer_label.setToolTip(
-            "Ein Kanal außerhalb des eigenen Voronoi-Gebiets eines OVs wird trotzdem in "
-            "dessen OV-Zone aufgenommen, wenn er höchstens so weit von dessen Gebietsgrenze "
-            "entfernt liegt - zusätzlich zu den ohnehin nächstgelegenen Kanälen, nie "
-            "anstelle davon."
-        )
-        self.buffer_km_spin = QSpinBox()
-        self.buffer_km_spin.setRange(0, 500)
-        self.buffer_km_spin.setValue(50)
-        self.buffer_km_spin.setSuffix(" km")
-        self.buffer_km_spin.setToolTip(buffer_label.toolTip())
-        buffer_row.addWidget(buffer_label)
-        buffer_row.addWidget(self.buffer_km_spin)
-        buffer_row.addStretch(1)
-        layout.addLayout(buffer_row)
 
         grid = QGridLayout()
         header_distrikt = QLabel("Distrikt")
@@ -3990,18 +3965,6 @@ class OvZonesEditor(QWidget):
         # this NEW selected_doks()/selected_distrikte() (same reasoning as
         # GeoZonesEditor.set_values()'s own unconditional emit).
         self.changed.emit()
-
-    def buffer_km(self) -> int:
-        """codeplug.generate_zones()'s own "ov_zone_buffer_km" - see that field's own
-        docstring. 50 (this widget's own default) if DARC-DOK.yaml is missing and the spin
-        box was never even created - matches codeplug.py's own default, so a missing file
-        never silently changes what would otherwise be generated."""
-        return self.buffer_km_spin.value() if self.buffer_km_spin is not None else 50
-
-    def set_buffer_km(self, value: int) -> None:
-        if self.buffer_km_spin is not None:
-            self.buffer_km_spin.setValue(int(value))
-
 
 _COUNTRY_NAME_BY_ISO = {iso: name for name, (iso, _prefix) in repeaters.COUNTRY_INFO.items()}
 
@@ -4810,10 +4773,6 @@ class ZonesEditor(QWidget):
             result["ov_zones"] = self.ov_zones_editor.selected_doks()
         if self.ov_zones_editor.selected_distrikte() or include_empty_lists:
             result["ov_distrikt_zones"] = self.ov_zones_editor.selected_distrikte()
-        # Always written, unlike the lists above - a plain scalar with its own always-
-        # meaningful default (50) has no "omitted vs explicit empty" ambiguity to worry
-        # about either way.
-        result["ov_zone_buffer_km"] = self.ov_zones_editor.buffer_km()
         if self.geo_zones_editor.values() or include_empty_lists:
             result["geo_zones"] = self.geo_zones_editor.values()
         if self.hotspot_zones_editor.values() or include_empty_lists:
@@ -4860,7 +4819,6 @@ class ZonesEditor(QWidget):
         self.lpd_scan_list_check.setChecked(bool(data.get("lpd_scan_list", False)))
         self.license_free_scan_list_check.setChecked(bool(data.get("license_free_scan_list", False)))
         self.ov_zones_editor.set_selected(data.get("ov_zones") or [], data.get("ov_distrikt_zones") or [])
-        self.ov_zones_editor.set_buffer_km(data.get("ov_zone_buffer_km", 50))
         self.geo_zones_editor.set_values(data.get("geo_zones") or [])
         self.hotspot_zones_editor.set_values(data.get("hotspot_zones") or [])
         if self.roaming_zones_editor is not None:

@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**OV zones now use their strict Voronoi membership exclusively.** The configurable
+distance outside OV boundaries, its GUI control, saved YAML key, and additive zone-widening
+calculation have been removed. Older configurations containing `ov_zone_buffer_km` remain
+loadable, but the obsolete key is ignored.
+
 **Radio Horizon radio assumptions are now device defaults with per-codeplug overrides.**
 Power, cable loss, antenna gain, receiver sensitivity, antenna height, and presets moved
 from General to Device Defaults. Each codeplug can enable its own override, and the
