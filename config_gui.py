@@ -5313,6 +5313,7 @@ class CodeplugChannelsWorker(_LowPriorityThread):
                 self.cpgen_config.manual_channels_config(),
                 geoapi_world_client, ov_channels, ov_sites, self.label,
                 collect_all_repeaters=all_repeaters,
+                coverage_cpgen_config=self.cpgen_config,
             )
             if total_repeaters is None:
                 log_text = log_buffer.getvalue().strip()

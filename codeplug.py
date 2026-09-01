@@ -589,6 +589,8 @@ class Codeplug:
         ov_sites: list[ov_frequenzen.OvSite] | None = None,
         ov_zones: list[str] | None = None,
         ov_distrikt_zones: list[str] | None = None,
+        geo_zone_extra_repeaters: dict[str, list[Repeater]] | None = None,
+        ov_zone_extra_repeaters: dict[str, list[Repeater]] | None = None,
         generate_country_zones: bool = True,
         restrict_country_zones_to_other_zones: bool = False,
         roaming_zone_names: list[str] | None = None,
@@ -751,6 +753,11 @@ class Codeplug:
         codeplug entirely, same "nothing on the radio could ever reach it" reasoning as
         `generate_country_zones=False` above - the two share one unified orphan-check
         (`orphaned_ids` below) rather than each having their own.
+
+        `geo_zone_extra_repeaters`/`ov_zone_extra_repeaters` are explicit, already-modeled
+        coverage additions from radiohorizon_zones.py, keyed by raw GEO name or OV DOK.
+        They add zone membership without changing either polygon. Every object must also
+        occur in `repeaters`; this method never creates an out-of-scope device channel.
         """
         name_builder = _channel_name_builder(self.manufacturer)
         if name_builder is None:
@@ -795,7 +802,8 @@ class Codeplug:
         _dedupe_channel_names(channels, model)
 
         geo_zone_list, geo_zone_adjustments, geo_zone_scan_lists, geo_zone_channels = _build_geo_zones(
-            channels, geo_zones or [], model, call_channels, roaming_zone_names=roaming_zone_names
+            channels, geo_zones or [], model, call_channels, roaming_zone_names=roaming_zone_names,
+            extra_repeaters=geo_zone_extra_repeaters,
         )
         geo_zone_list.sort(key=lambda z: z.name)
         hotspot_zone_list = _build_hotspot_zones(channels, hotspot_zones or [], model)
@@ -830,6 +838,15 @@ class Codeplug:
         ov_groups, ov_cell_by_dok, ov_ortsverband_by_dok, ov_dok_to_distrikt, ov_site_by_dok = _ov_group_data(
             german_channels, ov_sites or [], ov_channel_list
         )
+        for dok, repeaters_to_add in (ov_zone_extra_repeaters or {}).items():
+            if dok not in ov_groups:
+                continue
+            wanted = {id(repeater) for repeater in repeaters_to_add}
+            existing = {id(channel) for channel in ov_groups[dok]}
+            for channel in german_channels:
+                if id(channel.repeater) in wanted and id(channel) not in existing:
+                    ov_groups[dok].append(channel)
+                    existing.add(id(channel))
         ov_voronoi_zone_list, ov_voronoi_zone_cells_by_id, ov_voronoi_zone_label_anchors_by_id = _build_ov_voronoi_zones(
             ov_groups, ov_cell_by_dok, ov_ortsverband_by_dok, ov_site_by_dok, set(ov_zones or []), model,
             roaming_doks=frozenset(roaming_ov_zones or ()),
@@ -2547,6 +2564,7 @@ def _build_geo_zones(
     model,
     call_channels: list[GeneratedChannel],
     roaming_zone_names: list[str] | None = None,
+    extra_repeaters: dict[str, list[Repeater]] | None = None,
 ) -> tuple[list[GeneratedZone], list[GeoZoneAdjustment], dict[str, bool], dict[str, list[str]]]:
     if not geo_zone_entries:
         return [], [], {}, {}
@@ -2631,6 +2649,7 @@ def _build_geo_zones(
 
         for sub_spec in specs_to_build:
             matched_ids = {id(repeater) for repeater in _repeaters_in_geo_zone(unique_repeaters, sub_spec)}
+            matched_ids.update(id(repeater) for repeater in (extra_repeaters or {}).get(spec.name, ()))
             zone_channels = sorted(
                 (channel for channel in channels if id(channel.repeater) in matched_ids),
                 key=_zone_channel_sort_key(sub_spec),

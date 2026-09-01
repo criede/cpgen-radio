@@ -3488,3 +3488,12 @@ records may still be read, including stale ones while blocked, but an uncached l
 returns no records and never writes that temporary result. Consequently IDs appear
 unresolvable for the remainder of the cooldown and become eligible for a real lookup again
 as soon as it expires.
+
+181. **Radio-Horizon zone coverage is generation input, not merely a diagnostic list.**
+The first implementation calculated and cached correct external-repeater results but only
+displayed them inside its dialog, leaving `Codeplug.generate_zones()` on geometric members
+alone. The shared `build_codeplug_channels()` path now performs the calculation and passes
+per-GEO-name/per-OV-DOK additions explicitly into generation. This preserves strict zone
+polygons while allowing modeled coverage membership, keeps real generation and previews
+identical, and retains an accepted repeater when capacity handling drops its normal country
+pool for as long as that GEO/OV zone still needs it.

@@ -767,7 +767,10 @@ up to 100 km, and adds one only when uplink and downlink both reach at least 50%
 10% of those points. Results are content-addressed by geometry, repeater inventory, station
 assumptions, and algorithm constants under `<cache_dir>/radiohorizon-zones/`; incomplete
 calculations are never published because cache files are replaced atomically only after
-completion.
+completion. `cpgen.build_codeplug_channels()` invokes this before every real/preview zone
+generation and passes the selected objects into `Codeplug.generate_zones()` as explicit
+`geo_zone_extra_repeaters`/`ov_zone_extra_repeaters` mappings. These mappings alter
+membership only, never the stored or displayed zone polygons.
 
 radiohorizon.py consumes CopernicusDem.elevation() along an interpolated path between two
 map points. It adds 4/3-effective-Earth curvature to each terrain sample, measures line of

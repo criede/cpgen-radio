@@ -39,6 +39,7 @@ import manual_channels
 import opengd77
 import ov_frequenzen
 import radioid
+import radiohorizon_zones
 import repeatermapde
 import repeaters
 from brandmeister import ascii_safe_name
@@ -54,6 +55,8 @@ from codeplug import (
     is_swl_callsign,
     sanitize_channel_name,
     _channel_name_builder,
+    _filter_repeaters,
+    _ov_group_data,
     _ov_voronoi_zones_to_map_payload,
     _parse_geo_zone,
     _repeaters_in_geo_zone,
@@ -1143,6 +1146,7 @@ def build_codeplug_channels(
     ov_sites: list[ov_frequenzen.OvSite],
     label: str,
     collect_all_repeaters: list | None = None,
+    coverage_cpgen_config: "config.CpgenConfig | None" = None,
 ) -> int | None:
     """Fetch this codeplug's own configured countries'/hotspot repeaters, resolve any
     geo_zones place-name points, and call codeplug.generate_zones() - retrying with the
@@ -1171,7 +1175,13 @@ def build_codeplug_channels(
     country-dropping retry loop remove anything - is appended to it. Only config_gui.py's
     own CodeplugChannelsMapPanel passes this (to draw the repeaters that DIDN'T end up in
     the codeplug as gray, unlabeled dots for context - see its own docstring); main() never
-    does, so this is a no-op there."""
+    does, so this is a no-op there.
+
+    `coverage_cpgen_config` enables the shared Radio Horizon expansion for every configured
+    GEO and per-OV zone before generation: geometric members remain unchanged, while
+    external repeaters accepted by radiohorizon_zones.py are passed as explicit additional
+    members. Both real generation and the GUI preview provide this config, so they share
+    progress output and the same persistent result cache."""
     countries = codeplug.zone_filters.get("countries") or []
     if not countries:
         print(f"[{label}] no countries configured, skipping.", file=sys.stderr)
@@ -1229,6 +1239,52 @@ def build_codeplug_channels(
         _parse_geo_zone(entry, _roaming_zone_names) for entry in (codeplug.zone_filters.get("geo_zones") or [])
     ]
 
+    geo_zone_extra_repeaters: dict[str, list] = {}
+    ov_zone_extra_repeaters: dict[str, list] = {}
+    if coverage_cpgen_config is not None and (geo_zone_specs or codeplug.zone_filters.get("ov_zones")):
+        import copernicus_dem
+
+        assumptions = radiohorizon_zones.coverage_assumptions(coverage_cpgen_config, codeplug)
+        elevations = copernicus_dem.CopernicusDem(coverage_cpgen_config.copernicus_dem_config())
+        all_country_repeaters = [
+            repeater for _country, country_reps in country_repeaters for repeater in country_reps
+        ]
+        globally_scoped = _filter_repeaters(
+            all_country_repeaters,
+            codeplug.zone_filters.get("countries"), codeplug.zone_filters.get("bands"),
+            codeplug.zone_filters.get("modes"), codeplug.zone_filters.get("networks"),
+        )
+
+        def coverage_for(name: str, polygons, candidates: list) -> list:
+            result = radiohorizon_zones.select_repeaters_for_zone(
+                name, polygons, candidates,
+                assumptions.repeater_station, assumptions.radio_station,
+                assumptions.repeater_height_m, assumptions.radio_height_m,
+                elevations, coverage_cpgen_config.cache_dir,
+                progress=lambda message: print(f"[{label}] {message}"),
+            )
+            return list(result.repeaters)
+
+        for spec in geo_zone_specs:
+            if not spec.enabled:
+                continue
+            scoped = _filter_repeaters(
+                globally_scoped, None, spec.bands, spec.modes, spec.networks
+            )
+            geo_zone_extra_repeaters[spec.name] = coverage_for(
+                f"GEO: {spec.name}", radiohorizon_zones.geo_zone_polygons(spec), scoped
+            )
+
+        selected_ov_doks = set(codeplug.zone_filters.get("ov_zones") or ())
+        if selected_ov_doks:
+            _groups, cells, names, _distrikte, _sites = _ov_group_data([], ov_sites, [])
+            for dok in sorted(selected_ov_doks):
+                cell = cells.get(dok)
+                if cell:
+                    ov_zone_extra_repeaters[dok] = coverage_for(
+                        f"OV: {dok} {names.get(dok, '')}".strip(), [cell], globally_scoped
+                    )
+
     # A country dropped for capacity (see the retry loop below) whose own geo-zone-matched
     # repeaters are kept anyway - separate from country_repeaters since it must never be
     # popped/dropped again itself (its own non-geo-zone repeaters are already gone; popping
@@ -1243,6 +1299,8 @@ def build_codeplug_channels(
         try:
             codeplug.generate_zones(
                 model, combined + hotspot_repeaters, ov_channels=ov_channels, ov_sites=ov_sites,
+                geo_zone_extra_repeaters=geo_zone_extra_repeaters,
+                ov_zone_extra_repeaters=ov_zone_extra_repeaters,
                 **codeplug.zone_filters
             )
             return True
@@ -1267,6 +1325,11 @@ def build_codeplug_channels(
         matched_ids = {
             id(repeater) for spec in geo_zone_specs for repeater in _repeaters_in_geo_zone(dropped_reps, spec)
         }
+        matched_ids.update(
+            id(repeater)
+            for repeaters_to_add in list(geo_zone_extra_repeaters.values()) + list(ov_zone_extra_repeaters.values())
+            for repeater in repeaters_to_add
+        )
         kept_reps = [repeater for repeater in dropped_reps if id(repeater) in matched_ids]
         if kept_reps:
             geo_only_repeaters.append((dropped_country, kept_reps))
@@ -1415,6 +1478,7 @@ def main(
             total_repeaters = build_codeplug_channels(
                 codeplug, model, repeaterbook_config, brandmeister_config, repeatermap_config,
                 manual_channels_config, geoapi_world_client, ov_channels, ov_sites, label,
+                coverage_cpgen_config=cpgen_config,
             )
             if total_repeaters is None:
                 exit_code = 1

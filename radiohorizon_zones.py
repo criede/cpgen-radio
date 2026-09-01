@@ -37,6 +37,57 @@ class ZoneRepeaterResult:
     cache_hit: bool
 
 
+@dataclass(frozen=True)
+class ZoneCoverageAssumptions:
+    repeater_station: radiohorizon.RadioStation
+    radio_station: radiohorizon.RadioStation
+    repeater_height_m: float
+    radio_height_m: float
+
+
+def _station_from_config(data: dict, default: radiohorizon.RadioStation) -> radiohorizon.RadioStation:
+    return radiohorizon.RadioStation(
+        power_mode=data.get("power_mode", default.power_mode),
+        power_w=float(data.get("power_w", default.power_w)),
+        cable_loss_db=float(data.get("cable_loss_db", default.cable_loss_db)),
+        antenna_gain_dbi=float(data.get("antenna_gain_dbi", default.antenna_gain_dbi)),
+        receiver_sensitivity_dbm=float(
+            data.get("receiver_sensitivity_dbm", default.receiver_sensitivity_dbm)
+        ),
+    )
+
+
+def coverage_assumptions(cpgen_config: object, codeplug: object) -> ZoneCoverageAssumptions:
+    """Resolve the same global/per-codeplug Radio Horizon assumptions as the GUI dialog."""
+    general = dict(getattr(cpgen_config, "radiohorizon_settings", {}) or {})
+    device = dict(getattr(cpgen_config, "radiohorizon_device_settings", {}) or {})
+    if not device:
+        device = {
+            "antenna_height_m": general.get("radio_antenna_height_m", 2.0),
+            "station": dict(general.get("radio") or {}),
+        }
+    if getattr(cpgen_config, "expert_mode", True):
+        for definition in getattr(cpgen_config, "codeplug_definitions", ()):
+            if (
+                str(definition.get("callsign") or "").strip().casefold()
+                == str(getattr(codeplug, "callsign", "")).strip().casefold()
+                and str(definition.get("device_id") or "") == str(getattr(codeplug, "device_id", ""))
+            ):
+                override = dict(definition.get("radiohorizon_device") or {})
+                device = {**device, **override}
+                device["station"] = {
+                    **dict((getattr(cpgen_config, "radiohorizon_device_settings", {}) or {}).get("station") or general.get("radio") or {}),
+                    **dict(override.get("station") or {}),
+                }
+                break
+    return ZoneCoverageAssumptions(
+        repeater_station=_station_from_config(general.get("repeater") or {}, radiohorizon.REPEATER_PRESET),
+        radio_station=_station_from_config(device.get("station") or {}, radiohorizon.HANDHELD_PRESET),
+        repeater_height_m=float(general.get("repeater_antenna_height_m", 20.0)),
+        radio_height_m=float(device.get("antenna_height_m", 2.0)),
+    )
+
+
 def _project(lat: float, lon: float, origin_lat: float, origin_lon: float) -> tuple[float, float]:
     radius = radiohorizon.EARTH_RADIUS_M
     return (

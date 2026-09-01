@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Terrain-reachable external repeaters now enter generated GEO and OV zones.** The common
+`build_codeplug_channels()` path runs the cached one-kilometre-grid coverage calculation
+before `generate_zones()` and passes accepted repeaters as explicit per-zone additions.
+CLI generation, GUI generation, and live previews therefore produce the same membership;
+the Radio Horizon list is no longer an isolated display-only result.
+
 **radioid.net HTTP 429 responses now start a two-hour request cooldown.** All RadioID
 clients in the running process stop initiating new requests during that period. Existing
 positive cache entries remain usable; an uncached callsign or ID is treated as temporarily
