@@ -7468,6 +7468,7 @@ class RadioHorizonDialog(QDialog):
         import radiohorizon
 
         self.setWindowTitle("Radiohorizont")
+        self.setWindowFlag(Qt.WindowMaximizeButtonHint, True)
         self.resize(1000, 760)
         self._worker: RadioHorizonWorker | None = None
         self._repeater_worker: RadioHorizonRepeaterWorker | None = None
@@ -7487,6 +7488,8 @@ class RadioHorizonDialog(QDialog):
         self.repeater_combo = QComboBox()
         self.repeater_combo.setEditable(True)
         self.repeater_combo.setInsertPolicy(QComboBox.NoInsert)
+        self.repeater_combo.setMinimumWidth(500)
+        self.repeater_combo.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.repeater_combo.addItem("Relaislisten werden geladen …", None)
         self.repeater_combo.setEnabled(False)
         self.repeater_combo.currentIndexChanged.connect(self._repeater_selected)
@@ -7499,9 +7502,11 @@ class RadioHorizonDialog(QDialog):
             spin = QDoubleSpinBox()
             spin.setRange(minimum, maximum)
             spin.setDecimals(6)
+            spin.setFixedWidth(max(spin.sizeHint().width(), spin.fontMetrics().horizontalAdvance("-180.000000") + 36))
             coordinates_form.addRow(label, spin)
             self.radio_coordinates.append(spin)
         calculate_btn = QPushButton("Erreichbarkeit berechnen")
+        calculate_btn.setFixedWidth(calculate_btn.sizeHint().width())
         calculate_btn.clicked.connect(self._calculate)
         self._calculate_btn = calculate_btn
         self.result = QPlainTextEdit()
@@ -7545,7 +7550,7 @@ class RadioHorizonDialog(QDialog):
         bottom = QHBoxLayout()
         repeater_form = QFormLayout()
         repeater_form.addRow("Bekanntes Relais:", self.repeater_combo)
-        bottom.addLayout(repeater_form)
+        bottom.addLayout(repeater_form, 1)
         bottom.addLayout(coordinates_form)
         bottom.addWidget(calculate_btn)
         layout.addLayout(bottom)

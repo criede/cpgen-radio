@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**The Radio Horizon window can now be maximized and uses its control-row space more
+effectively.** The repeater selector expands and is wide enough to read its full repeater
+details, while coordinate inputs and the calculation button stay at their natural widths.
+
 **Component-based Radio Horizon power settings now show their effective ERP and EIRP.**
 The readout updates immediately when transmitter power, cable loss, or antenna gain changes
 and stays hidden for direct ERP/EIRP entry modes.
