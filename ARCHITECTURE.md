@@ -772,6 +772,8 @@ assumptions apply immediately without repeating expensive terrain calculations.
 Per external repeater, support points are ordered by distance. The precheck combines the
 nearest point's distance with the lowest DEM elevation anywhere on the zone grid; the
 repeater endpoint uses its own DEM elevation. Both configured antenna heights are added.
+If repeater terrain is below the grid minimum, the grid maximum replaces that minimum for
+the gate.
 If this deliberately conservative zone-wide test fails, all remaining points are counted
 as assumed 0%/200 dB without full profiles or redundant per-point cache files.
 `cpgen.build_codeplug_channels()` invokes this before every real/preview zone generation and

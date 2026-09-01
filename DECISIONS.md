@@ -3533,3 +3533,9 @@ elevations before its cheap gate. For a zone, the requested conservative combina
 the nearest support point's distance but the lowest support-point DEM elevation; the relay
 uses its own DEM elevation. Full intermediate profiles are still avoided after a failed
 gate, and path-cache algorithm version 4 prevents reuse of version 3's old 200 dB decisions.
+
+187. **A repeater below the entire zone uses the grid maximum in the preliminary horizon
+gate.** The normal conservative reference remains the zone's minimum DEM support height.
+The explicit exception compares repeater ground elevation with that minimum and, only when
+the repeater is lower, substitutes the maximum grid elevation. Distance still comes from
+the nearest support point; this changes only the synthetic zone-side endpoint height.

@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**The zone horizon gate now handles repeaters below the entire zone.** It normally combines
+nearest-grid distance with the zone's lowest support elevation. When repeater terrain is
+lower than even that minimum, it uses the zone's highest support elevation instead, as
+requested; progress now reports the complete grid elevation range.
+
 **Geometric-horizon decisions now include DEM endpoint elevations.** For a zone repeater,
 the test still uses the nearest grid point's distance but deliberately pairs it with the
 lowest grid elevation in the whole zone; repeater terrain elevation and both antenna

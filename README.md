@@ -82,6 +82,8 @@ For zone calculations, distance comes from the support point nearest the repeate
 the conservative endpoint height comes from the zone's lowest support point. If that test
 fails, the repeater is rejected immediately and every other grid point is treated as
 0%/200 dB without individual terrain or propagation work.
+If the repeater terrain itself lies below the zone's lowest grid point, the zone endpoint
+instead uses its highest grid elevation for this preliminary decision.
 The displayed percentage maps link margin linearly at five percentage points per dB: 0%
 at or below receiver sensitivity, 25% at 5 dB, 50% at 10 dB, 75% at 15 dB, and 100% at
 20 dB or more. This is an FM voice-quality approximation, not a measured SINAD value and not a

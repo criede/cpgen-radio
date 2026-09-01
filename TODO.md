@@ -26,6 +26,8 @@ new ones under the appropriate category, or create a new category when necessary
   repeaters or on talkgroups statically configured on those repeaters.
 
 ## Configuration GUI
+- [x] Use the zone's highest grid elevation for the horizon gate when repeater terrain lies
+  below the zone's lowest grid elevation; otherwise keep using the lowest elevation.
 - [x] Batch consecutive nearest-point geometric-horizon relay rejections into one log line
   until the next relay receives detailed terrain analysis.
 - [x] Make every Radio Horizon area independently height-adjustable: information, map,

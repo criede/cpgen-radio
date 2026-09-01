@@ -340,9 +340,10 @@ def select_repeaters_for_zone(
     if not available_support_elevations:
         raise ValueError("No terrain elevation is available for any zone support point")
     lowest_support_elevation_m = min(available_support_elevations)
+    highest_support_elevation_m = max(available_support_elevations)
     report(
         f"Zone {zone_name}: {len(support_points)} Stützstellen innerhalb der Grenzen; "
-        f"niedrigste Geländehöhe {lowest_support_elevation_m:.0f} m."
+        f"Geländehöhen {lowest_support_elevation_m:.0f}–{highest_support_elevation_m:.0f} m."
     )
 
     inside = []
@@ -406,9 +407,14 @@ def select_repeaters_for_zone(
                 "am Relaisstandort verfügbar."
             )
             continue
+        support_reference_elevation_m = (
+            highest_support_elevation_m
+            if repeater_ground_elevation_m < lowest_support_elevation_m
+            else lowest_support_elevation_m
+        )
         geometric_horizon_m = radiohorizon.geometric_radio_horizon_distance_m(
             repeater_ground_elevation_m + repeater_height_m,
-            lowest_support_elevation_m + radio_height_m,
+            support_reference_elevation_m + radio_height_m,
         )
         if nearest_distance_m > geometric_horizon_m:
             # Persist the nearest pair's 200 dB result through the normal path cache. Every
