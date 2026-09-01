@@ -121,6 +121,7 @@ def build_exe() -> Path:
         "--add-data", f"{ROOT / 'DARC-DOK.yaml'}{';' if sys.platform == 'win32' else ':'}.",
         "--add-data", f"{ROOT / 'aprs-symbols-primary.png'}{';' if sys.platform == 'win32' else ':'}.",
         "--add-data", f"{ROOT / 'aprs-symbols-alternate.png'}{';' if sys.platform == 'win32' else ':'}.",
+        "--add-data", f"{ICON_SOURCE}{';' if sys.platform == 'win32' else ':'}assets",
         "--add-data",
         f"{ROOT / 'anytone_templates'}{';' if sys.platform == 'win32' else ':'}anytone_templates",
         # PySide6-Addons' QtWebEngine ships its own subprocess executable, locales and

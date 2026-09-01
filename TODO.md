@@ -4,6 +4,10 @@ The living task list/roadmap for cpgen - moved out of `README.md` (which stays f
 setup/API information) into its own file. Check items off when they are implemented; add
 new ones under the appropriate category, or create a new category when necessary.
 
+## Contacts
+
+- [ ] Cache-strategie der Last Heard Daten ändern: Max 1 Lauf pro Tag und Relais, Jeden Lauf separat cachen, einzelnen Lauf nach 90 Tagen wegeschmeissen, Vereinigungsmenge der Ergebnisse der Läufe der letzten 90 Tage  bilden und bei der Codeplugerstellung nutzen. das ganze im Cachemanager verwaltbar machen: Läufte eines Tagen wegschmeissen, alle Läufe  eines Relais wegschmeissen, alle Läufe wegschmeissen. 
+
 ## Scan Lists & Roaming
 
 - [x] Fix: the main-window scan-list display showed only a bare count rather than a fraction, bar graph, and percentage (now separate "Scan lists" / "Maximum channels per scan list" columns with bars).
@@ -15,16 +19,18 @@ new ones under the appropriate category, or create a new category when necessary
   catalog has no name; use the numeric ID and report the fallback once with affected repeaters.
 - [x] Name a catalog-less static BrandMeister TG after its radioid.net callsign when its
   number is a registered user DMR ID.
-- [x] Optional per geo-zone: collect radioid.net-known contacts heard during the last 90 days
+- [ ] Optional per geo-zone: collect contacts heard through its BrandMeister repeaters during
+  the last 90 days. The dashboard exposes only a live Socket.IO stream, not historical data;
+  implementation needs a decision about a continuously-running local collector/data source. radioid.net-known contacts heard during the last 90 days
   (or as far back as the available 200-entry history reaches), either on its BrandMeister
   repeaters or on talkgroups statically configured on those repeaters.
 
 ## Configuration GUI
-
 - [x] Add a Radio Horizon map tool using a known merged-list repeater, its actual band and
   output frequency, a map-selected radio endpoint, a visual Copernicus DEM terrain/Fresnel
   profile, reciprocal link budgets, configurable ERP/EIRP/component assumptions, and
   repeater/handheld/mobile/fixed presets.
+
 
 - [x] Show the saved-versus-current configuration diff in the unsaved-changes close prompt,
   with API credentials redacted.
@@ -99,7 +105,7 @@ new ones under the appropriate category, or create a new category when necessary
 
 ## Geo-Zones
 
-- [ ] Allow zones to be disabled so they are not generated without having to delete them.
+- [x] Allow zones to be disabled so they are not generated without having to delete them.
 - [ ] Allow global geo-zones to be enabled individually per codeplug. A zone created in a codeplug is created globally, then, after confirmation, enabled either everywhere or only in the current codeplug. Remove local geo-zones while retaining local zone settings.
 - [ ] Refactor the zone model: 
   - config zones
@@ -127,8 +133,8 @@ new ones under the appropriate category, or create a new category when necessary
 - [ ] Open the zone editor directly from the map by clicking a zone.
 - [ ] Make a repeater the centre of a zone.
 - [ ] Set a zone centre by selecting it on the map.
-- [ ] Enable the map mouse wheel only after an active click, so scrolling the window does not accidentally zoom the map.
-- [ ] When selecting split geo-zones, channels are shown and hidden correctly, but the zone drawing still shows the whole unsplit zone.
+- [x] Enable the map mouse wheel only after an active click, so scrolling the window does not accidentally zoom the map.
+- [x] When selecting split geo-zones, channels are shown and hidden correctly, but the zone drawing still shows the whole unsplit zone.
 - [x] Separate list boxes for geo-zones and roaming zones in the map overview.
 - [x] Show every mode/network channel combination in a distinct colour and update the legend.
 - [x] Apply repeater point colours to their labels too.
@@ -155,11 +161,12 @@ new ones under the appropriate category, or create a new category when necessary
 ## Miscellaneous
 
 - [ ] Translations, selected automatically by operating system or manually.
-- [ ] Enable copy/paste in the generation log.
-- [ ] Add a comment to OV frequencies: they are automatically included in geo-zones, where they may result in a scan list.
+- [x] Enable copy/paste in the generation log.
+- [x] Add a comment to OV frequencies: they are automatically included in geo-zones, where they may result in a scan list.
 - [x] Make the codeplug directory configurable; default to Documents/cpgen-Radio.
 - [x] Create installation icons (Windows installer/shortcuts, macOS `.app`/`.dmg`, Linux `.desktop`; see `assets/icon.png` and `build_portable.py`'s `build_icon()`).
-- [ ] Show the logo in the application itself (window/taskbar icon at runtime, not only in installed builds) and in generated PDFs.
+- [x] Show the logo in the application itself (window/taskbar icon at runtime, not only in installed builds).
+- [ ] Show the logo in generated PDFs (blocked on the "Codeplug PDF Documentation" feature below, which doesn't exist yet).
 - [X] Title: CPGen.Radio - Codeplug Generator for Amateur Radio.
 - [X] Rename the repository.
 - [ ] Program radios without the manufacturer CPS: read, modify, and write.

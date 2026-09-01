@@ -281,7 +281,10 @@ opengd77: {}
 #     THAT Ortsverband's own zone (its nearest repeaters, plus its own round-table channel
 #     if it has one) actually gets generated. An OV channel whose own DOK isn't listed here,
 #     whose Distrikt isn't in ov_distrikt_zones below, and whose city falls inside no
-#     geo_zones entry either, is dropped - it would belong to no zone.
+#     geo_zones entry either, is dropped - it would belong to no zone. An OV channel whose
+#     city DOES fall inside a geo_zones entry is automatically included in that geo-zone,
+#     and since every geo-zone also becomes a device scan list, the OV channel may end up
+#     in that scan list too.
 #   ov_distrikt_zones: list of DARC-Distrikt names (default empty), e.g. "Baden" - the same
 #     idea one level up: one zone per listed Distrikt, sited at the centroid of all its own
 #     Ortsverbände, holding the real repeaters nearest that centroid plus every one of its

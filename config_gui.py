@@ -45,7 +45,7 @@ import yaml
 from PySide6.QtCore import QEvent, QEventLoop, QObject, QPoint, QPointF, QSettings, QSize, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import (
     QColor, QDesktopServices, QFont, QFontMetrics, QIcon, QKeySequence, QPainter, QPen,
-    QPixmap, QPolygonF, QWheelEvent,
+    QPixmap, QPolygonF, QTextCursor, QWheelEvent,
 )
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -150,6 +150,7 @@ APRS_SPRITE_PATHS = {
 APRS_SPRITE_CELL_SIZE = 64
 APRS_SPRITE_COLUMNS = 16
 _aprs_sprite_pixmaps: dict[str, QPixmap] = {}
+APP_ICON_PATH = _MEIPASS_OR_HERE / "assets" / "icon.png"
 
 
 def _aprs_sprite_pixmap(table: str) -> QPixmap | None:
@@ -608,12 +609,16 @@ def _build_map_html(
 {alphabetical_zones_box_html}
 {legend_box_html}
 <script>
-  var map = L.map('map').setView({json.dumps(list(center))}, {zoom});
+  var map = L.map('map', {{scrollWheelZoom: false}}).setView({json.dumps(list(center))}, {zoom});
   L.tileLayer({json.dumps(provider["url"])}, {{
     attribution: {json.dumps(provider["attribution"])},
     subdomains: {json.dumps(provider["subdomains"])},
     maxZoom: 19
   }}).addTo(map);
+  // Mouse-wheel zoom is off until the map is clicked, so scrolling the surrounding window
+  // doesn't accidentally zoom the map when the cursor happens to pass over it.
+  map.on('click', function() {{ map.scrollWheelZoom.enable(); }});
+  map.getContainer().addEventListener('mouseleave', function() {{ map.scrollWheelZoom.disable(); }});
   var bounds = [];
 
   var zones = {json.dumps(zone_payloads)};
@@ -2536,6 +2541,12 @@ class GeoZoneDialog(QDialog):
         self.radius_spin.setRange(0, 10000)
         self.radius_spin.setValue(50)
         self.radius_spin.setSuffix(" km")
+        self.enabled_check = QCheckBox("Aktiv (wird generiert)")
+        self.enabled_check.setChecked(True)
+        self.enabled_check.setToolTip(
+            "Bei Deaktivierung wird diese Zone bei der Generierung übersprungen, ohne ihre "
+            "Konfiguration hier zu löschen."
+        )
         self.points_editor = StringListEditor(add_label='Ort ("Stadt, Land") oder "lat, lon"')
         # Whether this zone becomes a roaming zone is no longer set here - moved to the
         # "Roamingzonen" section at the bottom of the enclosing ZonesEditor (explicitly
@@ -2606,6 +2617,7 @@ class GeoZoneDialog(QDialog):
         form.addRow("Name:", self.name_edit)
         form.addRow("Modus:", self.mode_combo)
         form.addRow("Radius:", self.radius_spin)
+        form.addRow(self.enabled_check)
         form.addRow(self.read_static_talkgroups_check)
         form.addRow(self.collect_heard_contacts_check)
         form.addRow(self.sort_by_distance_check)
@@ -2829,6 +2841,7 @@ class GeoZoneDialog(QDialog):
             "mode": self.mode_combo.currentText(),
             "radius_km": self.radius_spin.value(),
             "points": points,
+            "enabled": self.enabled_check.isChecked(),
             "read_static_talkgroups": self.read_static_talkgroups_check.isChecked(),
             "collect_heard_contacts": self.collect_heard_contacts_check.isChecked(),
             "sort_by_distance": self.sort_by_distance_check.isChecked(),
@@ -2844,6 +2857,7 @@ class GeoZoneDialog(QDialog):
         if mode in ("area", "waypoints"):
             self.mode_combo.setCurrentText(mode)
         self.radius_spin.setValue(float(entry.get("radius_km", 50) or 0))
+        self.enabled_check.setChecked(bool(entry.get("enabled", True)))
         self.read_static_talkgroups_check.setChecked(bool(entry.get("read_static_talkgroups", False)))
         self.collect_heard_contacts_check.setChecked(bool(entry.get("collect_heard_contacts", False)))
         self.bands_editor.set_values(list(entry.get("bands") or []))
@@ -2911,7 +2925,7 @@ class GeoZonesEditor(QWidget):
         self._channel_counts_provider = None
         self._channel_info_worker: "RepeaterFetchWorker | None" = None
 
-        self._columns = ["Name", "Modus", "Radius (km)", "Punkte", "Kanäle"]
+        self._columns = ["Name", "Aktiv", "Modus", "Radius (km)", "Punkte", "Kanäle"]
         if self._show_map:
             self._columns.append("Warnung")
         self.table = QTableWidget(0, len(self._columns), self)
@@ -3027,17 +3041,22 @@ class GeoZonesEditor(QWidget):
         entry = self._entries[row]
         name = str(entry.get("name", ""))
         self.table.setItem(row, 0, QTableWidgetItem(name))
-        self.table.setItem(row, 1, QTableWidgetItem(str(entry.get("mode", ""))))
-        self.table.setItem(row, 2, QTableWidgetItem(str(entry.get("radius_km", ""))))
-        self.table.setItem(row, 3, QTableWidgetItem(str(len(entry.get("points") or []))))
+        enabled = bool(entry.get("enabled", True))
+        enabled_item = QTableWidgetItem("Ja" if enabled else "Nein")
+        if not enabled:
+            enabled_item.setForeground(QColor("#c0392b"))
+        self.table.setItem(row, 1, enabled_item)
+        self.table.setItem(row, 2, QTableWidgetItem(str(entry.get("mode", ""))))
+        self.table.setItem(row, 3, QTableWidgetItem(str(entry.get("radius_km", ""))))
+        self.table.setItem(row, 4, QTableWidgetItem(str(len(entry.get("points") or []))))
         count = self._channel_counts.get(name)
-        self.table.setItem(row, 4, QTableWidgetItem("-" if count is None else str(count)))
+        self.table.setItem(row, 5, QTableWidgetItem("-" if count is None else str(count)))
         if self._show_map:
             affected = self._warnings.get(name) or []
             item = QTableWidgetItem(", ".join(affected))
             if affected:
                 item.setForeground(QColor("#c0392b"))
-            self.table.setItem(row, 5, item)
+            self.table.setItem(row, 6, item)
 
     def configure_channel_counts(self, provider) -> None:
         """External data source for the "Kanäle" column - used only by the per-codeplug
@@ -7435,9 +7454,11 @@ def _radiohorizon_map_html() -> str:
 background:#ffffffe8;padding:6px;border:1px solid #777;border-radius:4px}</style></head>
 <body><div id="map"></div><div class="hint">Klick: Position des Funkgeräts</div>
 <script>
-var map=L.map('map').setView([51.1657,10.4515],6);
+var map=L.map('map',{scrollWheelZoom:false}).setView([51.1657,10.4515],6);
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
  {maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
+map.on('click',function(){map.scrollWheelZoom.enable()});
+map.getContainer().addEventListener('mouseleave',function(){map.scrollWheelZoom.disable()});
 var repeaterPoint=null, radioPoint=null, markers=[], line=null;
 function draw(){
  markers.forEach(function(m){map.removeLayer(m)}); markers=[];
@@ -9591,11 +9612,14 @@ class GenerationDialog(QDialog):
         self.worker.start()
 
     def _append_text(self, text: str) -> None:
-        cursor = self.text_edit.textCursor()
-        cursor.movePosition(cursor.MoveOperation.End)
-        cursor.insertText(text)
-        self.text_edit.setTextCursor(cursor)
-        self.text_edit.ensureCursorVisible()
+        # Insert via a detached cursor so a user's active selection (made to copy earlier
+        # output while generation is still streaming) isn't collapsed by every incoming chunk.
+        insert_cursor = QTextCursor(self.text_edit.document())
+        insert_cursor.movePosition(QTextCursor.MoveOperation.End)
+        insert_cursor.insertText(text)
+        if not self.text_edit.textCursor().hasSelection():
+            self.text_edit.setTextCursor(insert_cursor)
+            self.text_edit.ensureCursorVisible()
 
     def _on_finished(self, exit_code: int) -> None:
         self._append_text(f"\n--- Fertig (Exit-Code {exit_code}) ---\n")
@@ -11519,6 +11543,8 @@ class MainWindow(QMainWindow):
 
 def main() -> int:
     app = QApplication(sys.argv)
+    if APP_ICON_PATH.exists():
+        app.setWindowIcon(QIcon(str(APP_ICON_PATH)))
     # Kept as an explicit attribute (not just installEventFilter()'s own internal
     # registration) so the Python wrapper is guaranteed to outlive `app` for its own
     # lifetime - see _NestedScrollFilter's own docstring for what this fixes.
