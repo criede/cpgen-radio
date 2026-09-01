@@ -7816,13 +7816,19 @@ class RadioHorizonDialog(QDialog):
         self._calculate_btn = calculate_btn
         self.result = QPlainTextEdit()
         self.result.setReadOnly(True)
-        self.result.setMaximumHeight(190)
+        self.result.setMinimumHeight(60)
         self.result.setPlainText(
             "Relaisliste wird geladen. Danach ein Relais wählen und die Funkgerätposition anklicken."
         )
         self.profile_widget = TerrainProfileWidget()
+        self.profile_widget.setMinimumHeight(80)
 
         layout = QVBoxLayout(self)
+        content_splitter = QSplitter(Qt.Vertical)
+        content_splitter.setChildrenCollapsible(False)
+        info_widget = QWidget()
+        info_layout = QVBoxLayout(info_widget)
+        info_layout.setContentsMargins(4, 4, 4, 4)
         self.link_parameters_label = _wrapped_label(
             f"Relaisfrequenz und Band werden nach der Auswahl automatisch übernommen · "
             f"Antennenhöhen {self._repeater_height:g}/{self._radio_height:g} m. "
@@ -7830,8 +7836,8 @@ class RadioHorizonDialog(QDialog):
             "Geräte-Standardwerten des gewählten Codeplugs. Die Prozentzahl ist eine "
             "FM-Sprachqualitäts-Näherung aus der Linkreserve, kein gemessener SINAD-Wert."
         )
-        layout.addWidget(self.link_parameters_label)
-        layout.addWidget(_wrapped_label(
+        info_layout.addWidget(self.link_parameters_label)
+        info_layout.addWidget(_wrapped_label(
             "<b>FM-Skala (Linkreserve → Qualität):</b> ≤ 0 dB = 0 % keine Verbindung · "
             "&gt;0–&lt;5 dB = 1–24 % sehr unsicher/kaum verständlich · "
             "5–&lt;10 dB = 25–49 % schwach/stark verrauscht · "
@@ -7841,9 +7847,13 @@ class RadioHorizonDialog(QDialog):
         ))
         self.digital_threshold_label = _wrapped_label("")
         self._update_digital_threshold_label()
-        layout.addWidget(self.digital_threshold_label)
-        content_splitter = QSplitter(Qt.Vertical)
-        content_splitter.setChildrenCollapsible(False)
+        info_layout.addWidget(self.digital_threshold_label)
+        info_scroll = QScrollArea()
+        info_scroll.setWidgetResizable(True)
+        info_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        info_scroll.setWidget(info_widget)
+        info_scroll.setMinimumHeight(55)
+        content_splitter.addWidget(info_scroll)
         if QWebEngineView is not None:
             self.map_view = QWebEngineView()
             self.map_view.setMinimumHeight(120)
@@ -7858,9 +7868,9 @@ class RadioHorizonDialog(QDialog):
             )
             map_unavailable.setMinimumHeight(120)
             content_splitter.addWidget(map_unavailable)
-        lower_widget = QWidget()
-        lower_layout = QVBoxLayout(lower_widget)
-        lower_layout.setContentsMargins(4, 4, 4, 4)
+        controls_widget = QWidget()
+        controls_layout = QVBoxLayout(controls_widget)
+        controls_layout.setContentsMargins(4, 4, 4, 4)
         bottom = QHBoxLayout()
         repeater_form = QFormLayout()
         repeater_form.addRow("Funkgerät/Codeplug:", self.device_combo)
@@ -7869,23 +7879,28 @@ class RadioHorizonDialog(QDialog):
         bottom.addLayout(repeater_form, 1)
         bottom.addLayout(coordinates_form)
         bottom.addWidget(calculate_btn)
-        lower_layout.addLayout(bottom)
-        lower_layout.addWidget(self.profile_widget)
-        lower_layout.addWidget(self.result)
+        controls_layout.addLayout(bottom)
+        controls_scroll = QScrollArea()
+        controls_scroll.setWidgetResizable(True)
+        controls_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        controls_scroll.setWidget(controls_widget)
+        controls_scroll.setMinimumHeight(75)
+        content_splitter.addWidget(controls_scroll)
+        content_splitter.addWidget(self.profile_widget)
+        content_splitter.addWidget(self.result)
+        zone_widget = QWidget()
+        zone_layout = QVBoxLayout(zone_widget)
+        zone_layout.setContentsMargins(4, 4, 4, 4)
         zone_row = QHBoxLayout()
         zone_row.addWidget(self.zone_repeaters_btn)
         zone_row.addStretch(1)
-        lower_layout.addLayout(zone_row)
-        lower_layout.addWidget(self.zone_repeater_list)
-        lower_scroll = QScrollArea()
-        lower_scroll.setWidgetResizable(True)
-        lower_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        lower_scroll.setWidget(lower_widget)
-        lower_scroll.setMinimumHeight(150)
-        content_splitter.addWidget(lower_scroll)
-        content_splitter.setStretchFactor(0, 3)
-        content_splitter.setStretchFactor(1, 2)
-        content_splitter.setSizes([500, 330])
+        zone_layout.addLayout(zone_row)
+        self.zone_repeater_list.setMinimumHeight(60)
+        zone_layout.addWidget(self.zone_repeater_list)
+        content_splitter.addWidget(zone_widget)
+        for index, stretch in enumerate((1, 4, 1, 2, 1, 1)):
+            content_splitter.setStretchFactor(index, stretch)
+        content_splitter.setSizes([105, 340, 120, 180, 105, 110])
         layout.addWidget(content_splitter, 1)
         buttons = QDialogButtonBox(QDialogButtonBox.Close)
         buttons.rejected.connect(self.reject)

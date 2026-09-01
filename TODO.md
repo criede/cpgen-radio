@@ -26,6 +26,8 @@ new ones under the appropriate category, or create a new category when necessary
   repeaters or on talkgroups statically configured on those repeaters.
 
 ## Configuration GUI
+- [x] Make every Radio Horizon area independently height-adjustable: information, map,
+  controls, terrain profile, calculation log, and zone results.
 - [x] Draw unobstructed Radio Horizon rings for 500/1000/1500/2000 m height differences
   around the selected repeater and include their calculated radii in the map legend.
 - [x] Make the Radio Horizon map vertically resizable with a splitter and put the lower

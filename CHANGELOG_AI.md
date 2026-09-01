@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Every Radio Horizon content area is vertically resizable.** One six-pane splitter now
+covers the information/scale text, map, selections/coordinates, terrain profile,
+calculation log, and zone results. Text/control panes scroll internally at small sizes;
+map, profile, log, and result list retain small nonzero minima, and Close remains fixed.
+
 **Radio Horizon maps theoretical unobstructed height-difference ranges.** Four fixed-color
 rings around the selected repeater show the 4/3-Earth geometric horizon for 500, 1000,
 1500, and 2000 m elevation differences. The legend includes each difference and calculated

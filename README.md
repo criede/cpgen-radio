@@ -121,9 +121,10 @@ unreachable external repeaters. The map includes a permanent legend.
 After the zone calculation completes, the known-repeater selector is narrowed to the
 resulting zone members, so any of them can immediately be selected for a detailed
 point-to-point terrain profile.
-The horizontal divider below the map can be dragged to change its height. Controls,
-terrain profile, calculation log, and zone results share a scrollable lower pane, while
-the dialog's close button remains fixed outside that pane.
+All six content areas have their own draggable divider: information/scale text, map,
+selection/coordinates, terrain profile, calculation log, and zone results. Compact text
+and control panes scroll internally when reduced, while the dialog's close button remains
+fixed outside the splitter.
 Four dashed rings around the selected repeater show the theoretical unobstructed geometric
 horizon for 500, 1000, 1500, and 2000 m height differences. Their legend entries include
 the resulting radii; these guides deliberately ignore terrain and other obstacles.
