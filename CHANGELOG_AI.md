@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Zone coverage rejects impossible repeaters after one nearest-point horizon check.** If
+the closest 1 km support point is already beyond the height-only geometric radio horizon,
+all farther points are treated as 0%/200 dB and the repeater is rejected immediately. The
+progress/result text reports how many terrain calculations were avoided.
+
 **The Radio Horizon map can no longer collapse to zero height.** Its growing set of link,
 terrain, and zone-result controls exhausted the dialog's vertical layout at the former
 initial size, leaving a valid QWebEngineView at 0 px. The map now has a guaranteed minimum

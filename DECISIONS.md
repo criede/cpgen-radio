@@ -3518,3 +3518,10 @@ path of the requested length is possible at all. If not, querying Copernicus DEM
 running Fresnel/Deygout analysis cannot rescue it, so the shared model returns the requested
 0% quality and 200 dB total attenuation immediately. This gate lives in `radiohorizon.py`,
 not the zone caller, so point calculations and every zone type behave identically.
+
+185. **A failed nearest support-point horizon check rejects the whole repeater.** Zone
+support points are processed in ascending distance from each external repeater. The
+geometric horizon depends only on the two configured heights, so when the nearest point is
+beyond it every remaining point is necessarily beyond it as well. Only the nearest 200 dB
+path is stored in the attenuation cache; writing identical assumed failures for every
+farther point would create cache files without performing or saving useful terrain work.

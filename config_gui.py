@@ -8230,7 +8230,9 @@ class RadioHorizonDialog(QDialog):
             f"Ergebnis: {len(result.repeaters)} Relais; {result.inside_count} innerhalb, "
             f"{result.accepted_outside_count} außerhalb per Funkabdeckung. "
             f"Dämpfungen: {result.cached_link_count} aus Cache, "
-            f"{result.calculated_link_count} neu berechnet."
+            f"{result.calculated_link_count} neu berechnet, "
+            f"{result.assumed_unreachable_link_count} nach Funkhorizont-Vorfilter "
+            "als 0 %/200 dB angenommen."
         )
 
     def _zone_repeaters_failed(self, message: str) -> None:

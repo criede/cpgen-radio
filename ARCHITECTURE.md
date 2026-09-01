@@ -769,6 +769,10 @@ support-point area, and maximum boundary distance are zone settings (defaults 50
 repeater/support-point pair is content-addressed under `<cache_dir>/radiohorizon-path-loss/`;
 the membership decision is recomputed every run, so changed thresholds and radio link-budget
 assumptions apply immediately without repeating expensive terrain calculations.
+Per external repeater, support points are ordered by distance. The nearest point gets a
+geometric-horizon precheck before the normal loop; if it fails, monotonic distance proves
+all remaining points fail the same height-only gate, so they are counted as assumed
+0%/200 dB without DEM access or redundant per-point cache files.
 `cpgen.build_codeplug_channels()` invokes this before every real/preview zone generation and
 passes the selected objects into `Codeplug.generate_zones()` as explicit per-zone mappings.
 These mappings alter membership only, never the stored or displayed zone polygons.

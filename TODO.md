@@ -26,6 +26,8 @@ new ones under the appropriate category, or create a new category when necessary
   repeaters or on talkgroups statically configured on those repeaters.
 
 ## Configuration GUI
+- [x] Before evaluating every zone support point, reject an external repeater when even its
+  nearest point is beyond the geometric horizon and assume 0%/200 dB for all farther points.
 - [x] Prevent the Radio Horizon map from being squeezed to zero height by the terrain and
   zone-result controls.
 - [x] Transfer the completed Radio Horizon zone repeater result into the "Known repeater"

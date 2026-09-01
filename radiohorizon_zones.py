@@ -37,6 +37,7 @@ class ZoneRepeaterResult:
     cache_hit: bool
     cached_link_count: int = 0
     calculated_link_count: int = 0
+    assumed_unreachable_link_count: int = 0
     inside_repeaters: tuple[object, ...] = ()
     accepted_outside_repeaters: tuple[object, ...] = ()
     rejected_outside_repeaters: tuple[object, ...] = ()
@@ -357,6 +358,7 @@ def select_repeaters_for_zone(
     accepted = []
     cached_link_count = 0
     calculated_link_count = 0
+    assumed_unreachable_link_count = 0
     required = max(1, math.ceil(len(support_points) * minimum_covered_support_percent / 100.0))
     for candidate_index, (boundary_distance, repeater) in enumerate(outside, start=1):
         ordered_points = sorted(
@@ -372,6 +374,33 @@ def select_repeaters_for_zone(
             f"{repeater.callsign} ({boundary_distance / 1000.0:.1f} km zur Grenze), "
             f"benötigt {required}/{len(ordered_points)} Stützstellen."
         )
+        nearest_lat, nearest_lon = ordered_points[0]
+        nearest_distance_m = radiohorizon.distance_m(
+            radiohorizon.GeoPoint(float(repeater.latitude), float(repeater.longitude)),
+            radiohorizon.GeoPoint(nearest_lat, nearest_lon),
+        )
+        geometric_horizon_m = radiohorizon.geometric_radio_horizon_distance_m(
+            repeater_height_m, radio_height_m
+        )
+        if nearest_distance_m > geometric_horizon_m:
+            # Persist the nearest pair's 200 dB result through the normal path cache. Every
+            # other support point is farther away and therefore necessarily beyond the same
+            # height-only horizon; no DEM lookup or per-point cache file is useful for them.
+            _path_loss, cache_hit = _path_loss_db(
+                repeater, nearest_lat, nearest_lon, repeater_height_m, radio_height_m,
+                elevations, cache_dir,
+            )
+            cached_link_count += int(cache_hit)
+            calculated_link_count += int(not cache_hit)
+            assumed_unreachable_link_count += len(ordered_points) - 1
+            report(
+                f"Zone {zone_name}: {repeater.callsign} sofort abgelehnt; schon die "
+                f"nächste Stützstelle ({nearest_distance_m / 1000.0:.1f} km) liegt hinter "
+                f"dem geometrischen Funkhorizont ({geometric_horizon_m / 1000.0:.1f} km). "
+                f"Für {len(ordered_points) - 1} weitere Stützstellen werden 0 %/200 dB "
+                "ohne Geländerechnung angenommen."
+            )
+            continue
         for point_index, (lat, lon) in enumerate(ordered_points, start=1):
             path_loss_db, cache_hit = _path_loss_db(
                 repeater, lat, lon, repeater_height_m, radio_height_m, elevations, cache_dir,
@@ -418,6 +447,7 @@ def select_repeaters_for_zone(
         cache_hit=calculated_link_count == 0 and cached_link_count > 0,
         cached_link_count=cached_link_count,
         calculated_link_count=calculated_link_count,
+        assumed_unreachable_link_count=assumed_unreachable_link_count,
         inside_repeaters=tuple(inside),
         accepted_outside_repeaters=tuple(accepted),
         rejected_outside_repeaters=tuple(repeater for _distance, repeater in outside if repeater not in accepted),
@@ -425,6 +455,7 @@ def select_repeaters_for_zone(
     report(
         f"Zone {zone_name}: fertig, {len(selected)} Relais ({len(inside)} innerhalb, "
         f"{len(accepted)} durch Funkabdeckung ergänzt); {cached_link_count} Dämpfungen "
-        f"aus Cache, {calculated_link_count} neu berechnet."
+        f"aus Cache, {calculated_link_count} neu berechnet, "
+        f"{assumed_unreachable_link_count} als 0 %/200 dB übernommen."
     )
     return result
