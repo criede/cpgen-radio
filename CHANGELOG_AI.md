@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Radio Horizon batches consecutive geometric-horizon rejections in the log.** Repeaters that
+fail immediately at their nearest support point are collected into one callsign line until
+the next relay needs detailed terrain work (or the list ends), avoiding two repetitive log
+lines per impossible candidate while retaining the skipped-point total.
+
 **Every Radio Horizon content area is vertically resizable.** One six-pane splitter now
 covers the information/scale text, map, selections/coordinates, terrain profile,
 calculation log, and zone results. Text/control panes scroll internally at small sizes;

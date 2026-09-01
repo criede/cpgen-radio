@@ -360,6 +360,21 @@ def select_repeaters_for_zone(
     calculated_link_count = 0
     assumed_unreachable_link_count = 0
     required = max(1, math.ceil(len(support_points) * minimum_covered_support_percent / 100.0))
+    horizon_rejected_callsigns: list[str] = []
+    horizon_assumed_points = 0
+
+    def report_horizon_rejections() -> None:
+        nonlocal horizon_assumed_points
+        if not horizon_rejected_callsigns:
+            return
+        report(
+            f"Zone {zone_name}: Funkhorizont-Vorfilter sofort abgelehnt: "
+            f"{', '.join(horizon_rejected_callsigns)}; für {horizon_assumed_points} weitere "
+            "Stützstellen 0 %/200 dB ohne Geländerechnung angenommen."
+        )
+        horizon_rejected_callsigns.clear()
+        horizon_assumed_points = 0
+
     for candidate_index, (boundary_distance, repeater) in enumerate(outside, start=1):
         ordered_points = sorted(
             support_points,
@@ -369,11 +384,6 @@ def select_repeaters_for_zone(
             ),
         )
         successes = 0
-        report(
-            f"Zone {zone_name}: Kandidat {candidate_index}/{len(outside)} "
-            f"{repeater.callsign} ({boundary_distance / 1000.0:.1f} km zur Grenze), "
-            f"benötigt {required}/{len(ordered_points)} Stützstellen."
-        )
         nearest_lat, nearest_lon = ordered_points[0]
         nearest_distance_m = radiohorizon.distance_m(
             radiohorizon.GeoPoint(float(repeater.latitude), float(repeater.longitude)),
@@ -393,14 +403,15 @@ def select_repeaters_for_zone(
             cached_link_count += int(cache_hit)
             calculated_link_count += int(not cache_hit)
             assumed_unreachable_link_count += len(ordered_points) - 1
-            report(
-                f"Zone {zone_name}: {repeater.callsign} sofort abgelehnt; schon die "
-                f"nächste Stützstelle ({nearest_distance_m / 1000.0:.1f} km) liegt hinter "
-                f"dem geometrischen Funkhorizont ({geometric_horizon_m / 1000.0:.1f} km). "
-                f"Für {len(ordered_points) - 1} weitere Stützstellen werden 0 %/200 dB "
-                "ohne Geländerechnung angenommen."
-            )
+            horizon_rejected_callsigns.append(str(repeater.callsign))
+            horizon_assumed_points += len(ordered_points) - 1
             continue
+        report_horizon_rejections()
+        report(
+            f"Zone {zone_name}: Kandidat {candidate_index}/{len(outside)} "
+            f"{repeater.callsign} ({boundary_distance / 1000.0:.1f} km zur Grenze), "
+            f"benötigt {required}/{len(ordered_points)} Stützstellen."
+        )
         for point_index, (lat, lon) in enumerate(ordered_points, start=1):
             path_loss_db, cache_hit = _path_loss_db(
                 repeater, lat, lon, repeater_height_m, radio_height_m, elevations, cache_dir,
@@ -433,6 +444,7 @@ def select_repeaters_for_zone(
                     f"Zone {zone_name}: {repeater.callsign}, Stützstelle "
                     f"{point_index}/{len(ordered_points)}, Treffer {successes}/{required}."
                 )
+    report_horizon_rejections()
 
     selected = sorted(
         inside + accepted,

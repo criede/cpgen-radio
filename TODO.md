@@ -26,6 +26,8 @@ new ones under the appropriate category, or create a new category when necessary
   repeaters or on talkgroups statically configured on those repeaters.
 
 ## Configuration GUI
+- [x] Batch consecutive nearest-point geometric-horizon relay rejections into one log line
+  until the next relay receives detailed terrain analysis.
 - [x] Make every Radio Horizon area independently height-adjustable: information, map,
   controls, terrain profile, calculation log, and zone results.
 - [x] Draw unobstructed Radio Horizon rings for 500/1000/1500/2000 m height differences
