@@ -58,7 +58,7 @@ class RadioStation:
         return self.antenna_gain_dbi - self.cable_loss_db if self.power_mode == "components" else 0.0
 
 
-REPEATER_PRESET = RadioStation(power_mode="eirp", power_w=15.0)
+REPEATER_PRESET = RadioStation(power_mode="erp", power_w=15.0)
 HANDHELD_PRESET = RadioStation(
     power_mode="components", power_w=5.0, cable_loss_db=0.0, antenna_gain_dbi=0.0
 )

@@ -7821,7 +7821,7 @@ class GeneralTab(QWidget):
         self.radiohorizon_radio_height.setValue(2.0)
         preset_row = QHBoxLayout()
         for label, target, preset, height_type in (
-            ("Relais 15 W EIRP", self.radiohorizon_repeater, radiohorizon.REPEATER_PRESET, None),
+            ("Relais 15 W ERP", self.radiohorizon_repeater, radiohorizon.REPEATER_PRESET, None),
             ("Hand 5 W / 0 dB / 40 cm", self.radiohorizon_radio, radiohorizon.HANDHELD_PRESET, "handheld"),
             ("Auto 20 W / 3 m RG58 / 1 m", self.radiohorizon_radio, radiohorizon.MOBILE_PRESET, "mobile"),
             ("Fest 50 W / 10 m Low Loss / 6 dBi", self.radiohorizon_radio, radiohorizon.FIXED_PRESET, "fixed"),

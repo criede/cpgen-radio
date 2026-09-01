@@ -39,7 +39,7 @@ radiohorizon:
   radio_antenna_height_preset: handheld
   radio_antenna_height_m: 2.0
   repeater:
-    power_mode: eirp
+    power_mode: erp
     power_w: 15.0
     cable_loss_db: 0.0
     antenna_gain_dbi: 0.0

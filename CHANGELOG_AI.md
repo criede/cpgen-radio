@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**The Radio Horizon repeater default is now 15 W ERP instead of EIRP.** The General-tab
+preset button, fresh-config defaults, example configuration, and link-budget conversion
+all consistently use ERP.
+
 **Radio Horizon antenna-height assumptions are configurable and presettable.** Repeater
 height is a freely editable 20 m default. Radio height offers handheld 2 m, mobile 2 m,
 fixed-station 8 m, and custom numeric choices; manually changing the numeric value switches
