@@ -1276,19 +1276,22 @@ def build_codeplug_channels(
             )
             return list(result.repeaters)
 
-        for spec in geo_zone_specs:
-            if not spec.enabled:
-                continue
-            scoped = _filter_repeaters(
-                globally_scoped, None, spec.bands, spec.modes, spec.networks
-            )
-            geo_zone_extra_repeaters[spec.name] = coverage_for(
-                f"GEO: {spec.name}", radiohorizon_zones.geo_zone_polygons(spec), scoped
-            )
+        if codeplug.zone_filters.get("coverage_for_geo_zones", True):
+            for spec in geo_zone_specs:
+                if not spec.enabled:
+                    continue
+                scoped = _filter_repeaters(
+                    globally_scoped, None, spec.bands, spec.modes, spec.networks
+                )
+                geo_zone_extra_repeaters[spec.name] = coverage_for(
+                    f"GEO: {spec.name}", radiohorizon_zones.geo_zone_polygons(spec), scoped
+                )
 
         selected_ov_doks = set(codeplug.zone_filters.get("ov_zones") or ())
         selected_distrikte = set(codeplug.zone_filters.get("ov_distrikt_zones") or ())
-        if selected_ov_doks or selected_distrikte:
+        if (selected_ov_doks or selected_distrikte) and codeplug.zone_filters.get(
+            "coverage_for_ov_zones", True
+        ):
             _groups, cells, names, distrikte, _sites = _ov_group_data([], ov_sites, [])
             for dok in sorted(selected_ov_doks):
                 cell = cells.get(dok)

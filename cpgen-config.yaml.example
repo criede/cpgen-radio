@@ -156,6 +156,10 @@ opengd77: {}
 #     both uplink and downlink must reach it. Default: 50.
 #   coverage_min_area_percent: minimum share of the zone's deterministic 1 km support
 #     points that must meet the quality threshold. Default: 10.
+#   coverage_for_geo_zones: true (default) - false disables the whole external-repeater
+#     addition above for geo_zones entries specifically, regardless of the thresholds above.
+#   coverage_for_ov_zones: true (default) - same as coverage_for_geo_zones, but for
+#     ov_zones/ov_distrikt_zones entries (one shared toggle for both).
 #   generate_country_zones: true (default) - false skips the automatic country/prefix
 #     zones entirely, keeping only geo_zones/hotspot_zones/marine/pmr/freenet/lpd (and the
 #     always-present CALL/APRS zone). A repeater channel that would only ever have ended up
