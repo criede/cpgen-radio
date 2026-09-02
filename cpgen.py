@@ -1289,26 +1289,26 @@ def build_codeplug_channels(
 
         selected_ov_doks = set(codeplug.zone_filters.get("ov_zones") or ())
         selected_distrikte = set(codeplug.zone_filters.get("ov_distrikt_zones") or ())
-        if (selected_ov_doks or selected_distrikte) and codeplug.zone_filters.get(
-            "coverage_for_ov_zones", True
-        ):
+        if selected_ov_doks or selected_distrikte:
             _groups, cells, names, distrikte, _sites = _ov_group_data([], ov_sites, [])
-            for dok in sorted(selected_ov_doks):
-                cell = cells.get(dok)
-                if cell:
-                    ov_zone_extra_repeaters[dok] = coverage_for(
-                        f"OV: {dok} {names.get(dok, '')}".strip(), [cell], globally_scoped
-                    )
-            for distrikt in sorted(selected_distrikte):
-                district_cells = [
-                    cell for dok, cell in cells.items()
-                    if cell and distrikte.get(dok) == distrikt
-                ]
-                polygons = _merge_distrikt_cells(district_cells)
-                if polygons:
-                    ov_distrikt_zone_extra_repeaters[distrikt] = coverage_for(
-                        f"Distrikt: {distrikt}", polygons, globally_scoped
-                    )
+            if selected_ov_doks and codeplug.zone_filters.get("coverage_for_ov_zones", True):
+                for dok in sorted(selected_ov_doks):
+                    cell = cells.get(dok)
+                    if cell:
+                        ov_zone_extra_repeaters[dok] = coverage_for(
+                            f"OV: {dok} {names.get(dok, '')}".strip(), [cell], globally_scoped
+                        )
+            if selected_distrikte and codeplug.zone_filters.get("coverage_for_ov_distrikt_zones", True):
+                for distrikt in sorted(selected_distrikte):
+                    district_cells = [
+                        cell for dok, cell in cells.items()
+                        if cell and distrikte.get(dok) == distrikt
+                    ]
+                    polygons = _merge_distrikt_cells(district_cells)
+                    if polygons:
+                        ov_distrikt_zone_extra_repeaters[distrikt] = coverage_for(
+                            f"Distrikt: {distrikt}", polygons, globally_scoped
+                        )
 
     # A country dropped for capacity (see the retry loop below) whose own geo-zone-matched
     # repeaters are kept anyway - separate from country_repeaters since it must never be

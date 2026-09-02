@@ -4494,12 +4494,17 @@ class ZonesEditor(QWidget):
             "Aus: Geo-Zonen erhalten keine per Funkhorizont ermittelten externen Relais "
             "außerhalb ihrer eigenen Grenze - unabhängig von den Schwellwerten unten."
         )
-        self.coverage_for_ov_zones_check = QCheckBox("Für OV- und Distrikt-Zonen anwenden")
+        self.coverage_for_ov_zones_check = QCheckBox("Für OV-Zonen anwenden")
         self.coverage_for_ov_zones_check.setChecked(True)
         self.coverage_for_ov_zones_check.setToolTip(
-            "Aus: weder Ortsverband- noch Distrikt-Zonen erhalten per Funkhorizont "
-            "ermittelte externe Relais außerhalb ihrer eigenen Grenze - unabhängig von den "
-            "Schwellwerten unten."
+            "Aus: Ortsverband-Zonen erhalten keine per Funkhorizont ermittelten externen "
+            "Relais außerhalb ihrer eigenen Grenze - unabhängig von den Schwellwerten unten."
+        )
+        self.coverage_for_ov_distrikt_zones_check = QCheckBox("Für Distrikt-Zonen anwenden")
+        self.coverage_for_ov_distrikt_zones_check.setChecked(True)
+        self.coverage_for_ov_distrikt_zones_check.setToolTip(
+            "Aus: Distrikt-Zonen erhalten keine per Funkhorizont ermittelten externen "
+            "Relais außerhalb ihrer eigenen Grenze - unabhängig von den Schwellwerten unten."
         )
         self.coverage_min_quality_percent = QSpinBox()
         self.coverage_min_quality_percent.setRange(1, 100)
@@ -4520,6 +4525,7 @@ class ZonesEditor(QWidget):
         coverage_layout = QFormLayout(coverage_box)
         coverage_layout.addRow(self.coverage_for_geo_zones_check)
         coverage_layout.addRow(self.coverage_for_ov_zones_check)
+        coverage_layout.addRow(self.coverage_for_ov_distrikt_zones_check)
         coverage_layout.addRow("Mindestqualität Up-/Downlink:", self.coverage_min_quality_percent)
         coverage_layout.addRow("Mindestfläche der Zone:", self.coverage_min_area_percent)
 
@@ -4843,13 +4849,15 @@ class ZonesEditor(QWidget):
         if not self.generate_country_zones_check.isChecked() or include_false_booleans:
             result["generate_country_zones"] = self.generate_country_zones_check.isChecked()
         # Same default-True special case as generate_country_zones above (see its own
-        # comment) - both coverage toggles default to True (preserves the previously
+        # comment) - all three coverage toggles default to True (preserves the previously
         # unconditional behavior for a config saved before these existed), so an unchecked
         # box must be written explicitly too, not just an unchecked-by-default one.
         if not self.coverage_for_geo_zones_check.isChecked() or include_false_booleans:
             result["coverage_for_geo_zones"] = self.coverage_for_geo_zones_check.isChecked()
         if not self.coverage_for_ov_zones_check.isChecked() or include_false_booleans:
             result["coverage_for_ov_zones"] = self.coverage_for_ov_zones_check.isChecked()
+        if not self.coverage_for_ov_distrikt_zones_check.isChecked() or include_false_booleans:
+            result["coverage_for_ov_distrikt_zones"] = self.coverage_for_ov_distrikt_zones_check.isChecked()
         boolean_controls = {
             "restrict_country_zones_to_other_zones": self.restrict_country_zones_check,
             "marine": self.marine_check,
@@ -4921,6 +4929,9 @@ class ZonesEditor(QWidget):
         self.generate_country_zones_check.setChecked(bool(data.get("generate_country_zones", True)))
         self.coverage_for_geo_zones_check.setChecked(bool(data.get("coverage_for_geo_zones", True)))
         self.coverage_for_ov_zones_check.setChecked(bool(data.get("coverage_for_ov_zones", True)))
+        self.coverage_for_ov_distrikt_zones_check.setChecked(
+            bool(data.get("coverage_for_ov_distrikt_zones", True))
+        )
         self.restrict_country_zones_check.setChecked(bool(data.get("restrict_country_zones_to_other_zones", False)))
         self.max_channels_per_zone.set_value(data.get("max_channels_per_zone"))
         self.min_channels_to_split.set_value(data.get("min_channels_to_split"))
