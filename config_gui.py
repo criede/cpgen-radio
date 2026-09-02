@@ -489,7 +489,51 @@ def _build_map_html(
             f'<li><span class="cpgen-legend-swatch" style="background:#ffffff;border-color:'
             f'{ROAMING_MEMBER_OUTLINE_COLOR};border-width:3px"></span>In Roaming-Zone</li>'
         )
-    legend_box_html = f'<div id="cpgen-legend"><strong>Relais</strong><ul>{legend_rows}</ul></div>' if legend_rows else ""
+
+    # A second legend section explaining every distinct zone OUTLINE style the JS below
+    # (the zones.forEach() block) can actually draw - only ever previously explained by the
+    # marker legend above, which says nothing about zone lines at all. Each entry is a
+    # rough CSS approximation of that same JS block's own weight/dashArray/color choice (a
+    # <span> border can't reproduce an exact Leaflet dashArray rhythm, only convey "thin
+    # dashed" vs "thick dashed" vs "orange dotted"); the real map itself still draws the
+    # precise version. Only ever shown for a kind actually present among `zones` - same
+    # "omit what doesn't apply" reasoning as every other box on this map.
+    has_scan_list_zone = any(zone.get("is_scan_list") for zone in zones)
+    has_roaming_zone = any(zone.get("is_roaming") for zone in zones)
+    has_ov_voronoi_zone = any(zone.get("is_ov_voronoi") for zone in zones)
+    has_ov_distrikt_zone = any(zone.get("is_ov_distrikt") for zone in zones)
+    has_normal_zone = any(
+        not (zone.get("is_scan_list") or zone.get("is_roaming") or zone.get("is_ov_voronoi") or zone.get("is_ov_distrikt"))
+        for zone in zones
+    )
+    zone_line_rows = ""
+    if has_normal_zone:
+        zone_line_rows += '<li><span class="cpgen-legend-line" style="border-top-style:dashed"></span>Zone</li>'
+    if has_scan_list_zone:
+        zone_line_rows += (
+            '<li><span class="cpgen-legend-line" style="border-top-style:dashed;'
+            'border-top-width:4px"></span>Scan-Liste (dickerer Umriss)</li>'
+        )
+    if has_roaming_zone:
+        zone_line_rows += (
+            '<li><span class="cpgen-legend-line" style="border-top-color:#ff6600;'
+            'border-top-style:dotted"></span>Roaming-Zone</li>'
+        )
+    if has_ov_voronoi_zone or has_ov_distrikt_zone:
+        ov_label = (
+            "OV-/Distrikt-Voronoi-Zone" if has_ov_voronoi_zone and has_ov_distrikt_zone
+            else "OV-Voronoi-Zone" if has_ov_voronoi_zone else "Distrikt-Voronoi-Zone"
+        )
+        zone_line_rows += (
+            f'<li><span class="cpgen-legend-line" style="border-top-style:dashed"></span>{ov_label}</li>'
+        )
+
+    legend_sections = []
+    if legend_rows:
+        legend_sections.append(f"<strong>Relais</strong><ul>{legend_rows}</ul>")
+    if zone_line_rows:
+        legend_sections.append(f"<strong>Zonen</strong><ul>{zone_line_rows}</ul>")
+    legend_box_html = f'<div id="cpgen-legend">{"".join(legend_sections)}</div>' if legend_sections else ""
 
     zone_payloads = []
     bounds_points: list[tuple[float, float]] = []
@@ -591,16 +635,21 @@ def _build_map_html(
   #cpgen-alphabetical-zones strong {{ display: block; margin-bottom: 4px; }}
   #cpgen-alphabetical-zones ul {{ margin: 0; padding-left: 16px; }}
   #cpgen-legend {{
-    position: fixed; left: 8px; bottom: 8px; z-index: 1000; max-width: 200px;
+    position: fixed; left: 8px; bottom: 8px; z-index: 1000; max-width: 220px;
     background: rgba(255, 255, 255, 0.92); border: 1px solid #888; border-radius: 4px;
     padding: 6px 8px; font-size: 11px; color: #222; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
   }}
   #cpgen-legend strong {{ display: block; margin-bottom: 4px; }}
+  #cpgen-legend strong:not(:first-child) {{ margin-top: 6px; }}
   #cpgen-legend ul {{ margin: 0; padding-left: 0; list-style: none; }}
   #cpgen-legend li {{ display: flex; align-items: center; gap: 6px; padding: 1px 0; }}
   .cpgen-legend-swatch {{
     display: inline-block; width: 11px; height: 11px; border-radius: 50%;
     border: 1px solid #222; flex-shrink: 0;
+  }}
+  .cpgen-legend-line {{
+    display: inline-block; width: 20px; height: 0; border-top: 2px solid #888;
+    flex-shrink: 0;
   }}
 </style>
 </head><body>
