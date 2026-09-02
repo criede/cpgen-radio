@@ -594,17 +594,16 @@ def select_repeaters_for_zone(
                 )
                 break
             if point_index % 25 == 0:
-                # Flushed at the same cadence as this progress line, not after every single
-                # point - see _RepeaterPathLossCache's own docstring on why. An abort here
-                # loses at most this many not-yet-flushed points for this one repeater, not
-                # the whole zone's prior work.
-                path_loss_cache.flush()
                 report(
                     f"Zone {zone_name}: {repeater.callsign}, Stützstelle "
                     f"{point_index}/{len(ordered_points)}, Treffer {successes}/{required}; "
                     f"bisher {cached_link_count} Dämpfungen aus Cache, "
                     f"{calculated_link_count} neu berechnet."
                 )
+        # Flushed once per repeater (accepted/rejected/exhausted), not per point or on a
+        # fixed point cadence - see _RepeaterPathLossCache's own docstring. An abort mid-
+        # evaluation loses at most this one repeater's not-yet-flushed points, never a
+        # previously-completed repeater's or the whole zone's prior work.
         path_loss_cache.flush()
     report_horizon_rejections()
 
