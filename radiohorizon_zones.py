@@ -213,6 +213,41 @@ def _repeater_path_loss_cache(
     return _RepeaterPathLossCache(Path(cache_dir) / "radiohorizon-path-loss" / f"{digest}.json")
 
 
+_legacy_cache_cleanup_done: set[Path] = set()
+
+
+def _cleanup_legacy_path_loss_cache(cache_dir: Path) -> int:
+    """One-time removal of pre-per-repeater path-loss cache files: one file per (repeater,
+    support-point) pair storing only {"algorithm", "path_loss_db"} - no repeater/point
+    identity, since only the (irreversible) filename hash ever encoded that. There is no way
+    to migrate these into the new per-repeater format (_RepeaterPathLossCache); they are pure
+    dead weight once superseded, so this reclaims the disk space instead of leaving them
+    forever. Checks for the NEW format's own "values" key FIRST; a file is only ever removed
+    when that key is absent AND the old "path_loss_db" key is present - anything corrupted or
+    otherwise unrecognized is left untouched. Runs at most once per (cache_dir, process), via
+    the module-level guard above, so a multi-zone codeplug generation run scans the directory
+    once, not once per zone."""
+    directory = Path(cache_dir) / "radiohorizon-path-loss"
+    if directory in _legacy_cache_cleanup_done or not directory.is_dir():
+        return 0
+    _legacy_cache_cleanup_done.add(directory)
+    removed = 0
+    for path in directory.glob("*.json"):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, json.JSONDecodeError):
+            continue
+        if not isinstance(data, dict) or "values" in data:
+            continue
+        if "path_loss_db" in data:
+            try:
+                path.unlink()
+                removed += 1
+            except OSError:
+                pass
+    return removed
+
+
 def _path_loss_db(
     repeater: object, lat: float, lon: float, repeater_height_m: float,
     radio_height_m: float, elevations: radiohorizon.ElevationSource, cache: _RepeaterPathLossCache,
@@ -407,6 +442,12 @@ def select_repeaters_for_zone(
     if not 1.0 <= minimum_covered_support_percent <= 100.0:
         raise ValueError("Minimum covered area must be between 1 and 100 percent")
     report = progress or (lambda _message: None)
+    legacy_removed = _cleanup_legacy_path_loss_cache(cache_dir)
+    if legacy_removed:
+        report(
+            f"{legacy_removed} veraltete Cache-Dateien im alten Pro-Stützstelle-Format "
+            "entfernt (durch das neue Pro-Relais-Format ersetzt)."
+        )
     polygons = _normalized_polygons(polygons)
     repeaters = [
         repeater
