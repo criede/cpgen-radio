@@ -3923,6 +3923,30 @@ class _FlowLayout(QLayout):
         return y + line_height - rect.y() + bottom
 
 
+class _FlowContainer(QWidget):
+    """A QWidget hosting a _FlowLayout whose own minimum height tracks that layout's real
+    wrapped height for the CURRENT width. Confirmed empirically (not just from Qt docs) that
+    QVBoxLayout does NOT reliably use a height-for-width child's own heightForWidth() when
+    distributing vertical space, even with every sizePolicy().setHeightForWidth(True) the
+    docs call for set correctly at every level of the widget chain - the item's own
+    hasHeightForWidth() correctly comes back True and heightForWidth() returns the right
+    number, but the actual geometry QVBoxLayout hands out stays a small, wrong default,
+    silently hiding wrapped rows under whatever gets stacked below (this is exactly how
+    OvZonesEditor's individual-OV checkboxes went "missing" - present in the layout, just
+    rendered underneath several subsequent Distrikt rows). Recomputing and pinning the
+    container's OWN minimum height on every resize sidesteps that negotiation entirely -
+    once minimumHeight() is set, the parent layout treats this like any normal fixed-content
+    widget, no height-for-width negotiation needed at all."""
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        flow_layout = self.layout()
+        if isinstance(flow_layout, _FlowLayout):
+            needed_height = flow_layout.heightForWidth(event.size().width())
+            if needed_height != self.minimumHeight():
+                self.setMinimumHeight(needed_height)
+
+
 class OvZonesEditor(QWidget):
     """Replaces every earlier OV-zone selection UI (the original blanket "ov_zone"/
     "ov_voronoi_zones" booleans, then a since-removed ~980-checkbox per-Ortsverband picker
@@ -4005,7 +4029,20 @@ class OvZonesEditor(QWidget):
         bulk_row.addStretch(1)
         layout.addLayout(bulk_row)
 
-        grid = QGridLayout()
+        # One QWidget per Distrikt row (QHBoxLayout inside, stacked in this outer
+        # QVBoxLayout) rather than a single QGridLayout across all 24 Distrikte - a
+        # QGridLayout row's height does not reliably reserve space for a height-for-width
+        # child at all (the per-Distrikt individual-OV panel below, which can need many
+        # wrapped lines). See _FlowContainer's own docstring for why even THIS structure
+        # still needed an explicit workaround, confirmed live: a Distrikt with many OVs
+        # (e.g. Hessen, 70) had its own wrapped checkboxes overlapped and hidden by several
+        # SUBSEQUENT Distrikt rows rendered on top of them, making real, present checkboxes
+        # look "missing" even though they were never actually removed from the layout.
+        _DISTRIKT_LABEL_WIDTH = 170
+        _ZONE_CHECK_WIDTH = 110
+        _ALL_OV_CHECK_WIDTH = 190
+
+        header_row = QHBoxLayout()
         header_distrikt = QLabel("Distrikt")
         header_zone = QLabel("Zone erzeugen")
         header_all_ov = QLabel("+ auch alle OVs im Distrikt")
@@ -4014,39 +4051,51 @@ class OvZonesEditor(QWidget):
             header_font = header.font()
             header_font.setBold(True)
             header.setFont(header_font)
-        grid.addWidget(header_distrikt, 0, 0)
-        grid.addWidget(header_zone, 0, 1)
-        grid.addWidget(header_all_ov, 0, 2)
-        grid.addWidget(header_individual_ov, 0, 3)
+        header_distrikt.setFixedWidth(_DISTRIKT_LABEL_WIDTH)
+        header_zone.setFixedWidth(_ZONE_CHECK_WIDTH)
+        header_all_ov.setFixedWidth(_ALL_OV_CHECK_WIDTH)
+        header_row.addWidget(header_distrikt)
+        header_row.addWidget(header_zone)
+        header_row.addWidget(header_all_ov)
+        header_row.addWidget(header_individual_ov, 1)
+        layout.addLayout(header_row)
 
-        for grid_row, distrikt in enumerate(distrikte, start=1):
-            grid.addWidget(QLabel(distrikt), grid_row, 0)
+        for distrikt in distrikte:
+            row_widget = QWidget()
+            row_layout = QHBoxLayout(row_widget)
+            row_layout.setContentsMargins(0, 4, 0, 4)
+
+            distrikt_label = QLabel(distrikt)
+            distrikt_label.setFixedWidth(_DISTRIKT_LABEL_WIDTH)
+            row_layout.addWidget(distrikt_label)
+
             zone_check = QCheckBox()
+            zone_check.setFixedWidth(_ZONE_CHECK_WIDTH)
+            row_layout.addWidget(zone_check)
+
             all_ov_check = QCheckBox()
+            all_ov_check.setFixedWidth(_ALL_OV_CHECK_WIDTH)
             all_ov_check.setEnabled(False)
-            grid.addWidget(zone_check, grid_row, 1)
-            grid.addWidget(all_ov_check, grid_row, 2)
+            row_layout.addWidget(all_ov_check)
 
             # To the right of all_ov_check, in the SAME row - not a separate popup, not a
             # row of its own below - explicitly requested. _FlowLayout wraps to as many
             # lines as this column's own available width needs, adapting to a window resize
-            # instead of a column count picked once (e.g. Baden's 49 OVs need several lines
+            # instead of a column count picked once (e.g. Hessen's 70 OVs need several lines
             # at a typical window width; a wider window fits more per line automatically).
-            ov_container = QWidget()
+            ov_container = _FlowContainer()
             ov_container.setEnabled(False)
             ov_flow = _FlowLayout(ov_container, margin=0, h_spacing=14, v_spacing=2)
             ov_checks: dict[str, QCheckBox] = {}
-            distrikt_doks = sorted(
-                self._doks_by_distrikt.get(distrikt, []),
-                key=lambda dok: self._ortsverband_by_dok.get(dok, dok).casefold(),
-            )
+            # Sorted by DOK code itself (plain string sort), not by Ortsverband name.
+            distrikt_doks = sorted(self._doks_by_distrikt.get(distrikt, []))
             for dok in distrikt_doks:
                 label = f"{dok} {self._ortsverband_by_dok.get(dok, '')}".strip()
                 ov_check = QCheckBox(label)
                 ov_check.toggled.connect(lambda _checked: self.changed.emit())
                 ov_flow.addWidget(ov_check)
                 ov_checks[dok] = ov_check
-            grid.addWidget(ov_container, grid_row, 3)
+            row_layout.addWidget(ov_container, 1)
 
             def _on_zone_toggled(
                 checked: bool, all_ov_check: QCheckBox = all_ov_check,
@@ -4075,8 +4124,7 @@ class OvZonesEditor(QWidget):
             self._all_ov_checks[distrikt] = all_ov_check
             self._individual_ov_checks[distrikt] = ov_checks
 
-        grid.setColumnStretch(3, 1)
-        layout.addLayout(grid)
+            layout.addWidget(row_widget)
 
     def _set_all_zone_checked(self, checked: bool) -> None:
         for check in self._zone_checks.values():
