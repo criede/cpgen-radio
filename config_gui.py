@@ -75,7 +75,6 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QMenu,
     QPlainTextEdit,
-    QProgressDialog,
     QProxyStyle,
     QPushButton,
     QScrollArea,
@@ -5518,6 +5517,33 @@ def _codeplug_stats(codeplug, model) -> dict[str, Any]:
     }
 
 
+class _TeeStreamEmitter(QObject):
+    """Like cpgen._TeeStream (forwards every write() to `original` while also collecting it
+    in `buffer`), but ALSO re-emits each write() as a Qt signal - lets
+    CodeplugChannelsWorker stream its progress live into a log view (see
+    _ChannelCalculationLogDialog) while keeping the existing forward-to-console/buffer-for-
+    failure behavior _TeeStream itself already provided. Not simply _StreamEmitter (used by
+    GenerationWorker) - that one fully REPLACES stdout/stderr with the signal alone, with no
+    pass-through or buffering, which would drop both a CLI-launched GUI's console output and
+    the failure-case log this worker's own _ErrorLogDialog depends on."""
+
+    text_written = Signal(str)
+
+    def __init__(self, original, buffer: "io.StringIO"):
+        super().__init__()
+        self._original = original
+        self._buffer = buffer
+
+    def write(self, text: str) -> None:
+        self._original.write(text)
+        self._buffer.write(text)
+        if text:
+            self.text_written.emit(text)
+
+    def flush(self) -> None:
+        self._original.flush()
+
+
 class CodeplugChannelsWorker(_LowPriorityThread):
     """Runs cpgen.build_codeplug_channels() on a background thread for one already-resolved
     (cpgen_config, model, codeplug) triple (live BrandMeister/RepeaterBook/repeatermap.de/geocoding calls,
@@ -5549,6 +5575,7 @@ class CodeplugChannelsWorker(_LowPriorityThread):
     # count as "in geo-zones" depends on which zones are actually selected there)
     finished_build = Signal(list, list, list, list, dict, dict, list, list, dict)
     failed = Signal(str)
+    progress = Signal(str)
 
     def __init__(self, cpgen_config, model, codeplug, label: str, parent=None):
         super().__init__(parent)
@@ -5564,16 +5591,24 @@ class CodeplugChannelsWorker(_LowPriorityThread):
         # "[label] zone generation failed: ..." from a raised CodeplugError, previously only
         # ever reaching whatever terminal happened to be running this GUI, invisible in a
         # packaged build with no console at all) into log_buffer, still also forwarding to
-        # the real stdout/stderr for a CLI-launched GUI - same _TeeStream cpgen.py's own
-        # main() already uses per-codeplug, reused here rather than duplicated. Wraps the
-        # WHOLE method (not just build_codeplug_channels()) so a later, unrelated failure -
-        # the bare `except Exception` below - has this same context available too. Explicitly
-        # requested: show the actual log, scrollable and copyable, instead of a bare message
-        # pointing at a console the user may not even have (see _on_failed()).
+        # the real stdout/stderr for a CLI-launched GUI AND streaming it live via the
+        # `progress` signal (see _TeeStreamEmitter, and _ChannelCalculationLogDialog on the
+        # receiving end - explicitly requested in place of a bare indeterminate progress
+        # spinner, same reasoning GenerationDialog already applies to a full generation run:
+        # a potentially slow, terrain-modeling-heavy computation should show what it's
+        # actually doing). Wraps the WHOLE method (not just build_codeplug_channels()) so a
+        # later, unrelated failure - the bare `except Exception` below - has this same
+        # context available too. Explicitly requested: show the actual log, scrollable and
+        # copyable, instead of a bare message pointing at a console the user may not even
+        # have (see _on_failed()).
         log_buffer = io.StringIO()
         original_stdout, original_stderr = sys.stdout, sys.stderr
-        sys.stdout = cpgen_module._TeeStream(original_stdout, log_buffer)
-        sys.stderr = cpgen_module._TeeStream(original_stderr, log_buffer)
+        stdout_stream = _TeeStreamEmitter(original_stdout, log_buffer)
+        stderr_stream = _TeeStreamEmitter(original_stderr, log_buffer)
+        stdout_stream.text_written.connect(self.progress)
+        stderr_stream.text_written.connect(self.progress)
+        sys.stdout = stdout_stream
+        sys.stderr = stderr_stream
         try:
             import brandmeister
             import codeplug as codeplug_module
@@ -5756,6 +5791,52 @@ class CodeplugChannelsWorker(_LowPriorityThread):
             sys.stdout, sys.stderr = original_stdout, original_stderr
 
 
+class _ChannelCalculationLogDialog(QDialog):
+    """Live scrollable/copyable log view for one CodeplugChannelsWorker run, replacing a
+    bare indeterminate QProgressDialog spinner - explicitly requested, same reasoning as
+    GenerationDialog's own text view: a network-bound, potentially slow (terrain modeling
+    for GEO/OV/Distrikt zone external-coverage repeaters) background computation should show
+    what it's actually doing, not just "please wait".
+
+    Shown non-modally via show() (Qt.WindowModal, not exec()) - unlike GenerationDialog,
+    CodeplugChannelsMapPanel._start_worker() must keep running while this is up, since it
+    may need to close THIS dialog itself if a newer build supersedes the one it belongs to
+    (see that method's own docstring on "an outdated/superseded worker's own dialog still
+    needs to disappear") - an exec()'d modal dialog would block that caller entirely."""
+
+    def __init__(self, title: str, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(title)
+        self.setWindowModality(Qt.WindowModal)
+        self.resize(760, 480)
+        layout = QVBoxLayout(self)
+        self.text_edit = QPlainTextEdit()
+        self.text_edit.setReadOnly(True)
+        self.text_edit.setLineWrapMode(QPlainTextEdit.NoWrap)
+        layout.addWidget(self.text_edit)
+        self.close_btn = QPushButton("Schließen")
+        self.close_btn.setEnabled(False)
+        self.close_btn.clicked.connect(self.accept)
+        bottom = QHBoxLayout()
+        bottom.addStretch(1)
+        bottom.addWidget(self.close_btn)
+        layout.addLayout(bottom)
+
+    def append_text(self, text: str) -> None:
+        # Same detached-cursor pattern as GenerationDialog._append_text() - preserves an
+        # active text selection instead of collapsing it on every incoming chunk.
+        insert_cursor = QTextCursor(self.text_edit.document())
+        insert_cursor.movePosition(QTextCursor.MoveOperation.End)
+        insert_cursor.insertText(text)
+        if not self.text_edit.textCursor().hasSelection():
+            self.text_edit.setTextCursor(insert_cursor)
+            self.text_edit.ensureCursorVisible()
+
+    def mark_finished(self, message: str) -> None:
+        self.append_text(f"\n--- {message} ---\n")
+        self.close_btn.setEnabled(True)
+
+
 def _zone_kind(zone: dict[str, Any]) -> str:
     """Which of CodeplugChannelsMapPanel._refresh_zone_select_list()'s own four headings
     `zone` belongs to ("roaming"/"ov"/"distrikt"/"geo") - used, together with a zone's own
@@ -5888,9 +5969,10 @@ class CodeplugChannelsMapPanel(QWidget):
         self._geo_zone_channel_map: dict[str, list[str]] = {}
         self._worker: CodeplugChannelsWorker | None = None
         self._window: QDialog | None = None
-        # The modal "please wait" dialog for whichever CodeplugChannelsWorker is currently
-        # running - see _start_worker()'s own docstring. None whenever no build is in flight.
-        self._progress_dialog: QProgressDialog | None = None
+        # The live log dialog for whichever CodeplugChannelsWorker is currently running -
+        # see _start_worker()'s own docstring. None whenever no build is in flight, or once
+        # a finished one has been handed off to the user to close themselves.
+        self._progress_dialog: "_ChannelCalculationLogDialog | None" = None
         # Bumped by every _start_worker() call - a finished/failed worker's own result is
         # only applied if it's still tagged with the CURRENT generation by the time it
         # reports back (see _on_built_if_current()/_on_failed_if_current()); an older,
@@ -6033,13 +6115,15 @@ class CodeplugChannelsMapPanel(QWidget):
         worker is simply left to finish harmlessly in the background instead, its eventual
         result silently discarded).
 
-        Also shows a modal "please wait" QProgressDialog (indeterminate - there's no real
-        percentage to report, just "still running") for the duration of THIS worker
-        specifically, closed by its own finished_build/failed signal regardless of whether
-        the result actually gets applied (an outdated/superseded worker's own dialog still
-        needs to disappear even though _on_built_if_current() silently discards its result).
-        Any still-open dialog from an EARLIER, now-superseded worker is closed immediately
-        here instead, rather than stacking a second modal dialog on top of it."""
+        Also shows a live log view (_ChannelCalculationLogDialog, explicitly requested in
+        place of a bare indeterminate "please wait" spinner - same reasoning as
+        GenerationDialog's own text view) for the duration of THIS worker specifically. On
+        success it stays open (marked "Fertig", closed manually - the whole point of a log
+        is letting the user actually read it) and is untracked from self._progress_dialog
+        right away; on failure it's closed immediately since _on_failed() already pops up
+        _ErrorLogDialog with the full text. Any still-open dialog from an EARLIER, now-
+        superseded worker is closed immediately here instead, rather than stacking a second
+        one on top of it."""
         if self._progress_dialog is not None:
             self._progress_dialog.close()
         self._generation += 1
@@ -6051,19 +6135,23 @@ class CodeplugChannelsMapPanel(QWidget):
             lambda *args, gen=generation: self._on_built_if_current(gen, *args)
         )
         self._worker.failed.connect(lambda message, gen=generation: self._on_failed_if_current(gen, message))
-        progress = QProgressDialog(f"Berechne Codeplug „{label}“…", None, 0, 0, self)
-        progress.setWindowTitle("Codeplug wird berechnet")
-        progress.setWindowModality(Qt.WindowModal)
-        progress.setMinimumDuration(0)
-        progress.setAutoClose(False)
-        progress.setAutoReset(False)
-        progress.show()
-        self._progress_dialog = progress
-        self._worker.finished_build.connect(lambda *_args, dlg=progress: self._close_progress_dialog(dlg))
-        self._worker.failed.connect(lambda _message, dlg=progress: self._close_progress_dialog(dlg))
+        log_dialog = _ChannelCalculationLogDialog(f"Kanäle berechnen - {label}", self)
+        log_dialog.show()
+        self._progress_dialog = log_dialog
+        self._worker.progress.connect(log_dialog.append_text)
+        self._worker.finished_build.connect(lambda *_args, dlg=log_dialog: self._finish_log_dialog(dlg))
+        self._worker.failed.connect(lambda _message, dlg=log_dialog: self._close_progress_dialog(dlg))
         self._worker.start()
 
-    def _close_progress_dialog(self, dialog: QProgressDialog) -> None:
+    def _finish_log_dialog(self, dialog: "_ChannelCalculationLogDialog") -> None:
+        dialog.mark_finished("Fertig")
+        # Untracked (not closed) - a finished log stays open for the user to actually read,
+        # unlike the old spinner's auto-close; a LATER build's own _start_worker() must not
+        # try to re-close this one just because it's still sitting open and unread.
+        if self._progress_dialog is dialog:
+            self._progress_dialog = None
+
+    def _close_progress_dialog(self, dialog: QDialog) -> None:
         dialog.close()
         if self._progress_dialog is dialog:
             self._progress_dialog = None
