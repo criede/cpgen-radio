@@ -87,6 +87,16 @@ There is no `tests/` directory and no pytest suite - see "Testing" below.
   truncate.** `cpgen._check_device_limits()` is the single place these are enforced; a
   `warnings.warn()` elsewhere in the same call chain is fine for an already-recovered/
   cosmetic situation, but never as a substitute for the hard check.
+- **A long-running loop must report progress on a wall-clock cadence, not a fixed step
+  count.** Every 5-10 seconds, not every N items - a step count silently drifts back into a
+  multi-minute silent stretch the moment a workload turns out bigger or slower than whoever
+  picked that number expected. This is exactly how `radiohorizon_zones.py`'s legacy
+  path-loss cache cleanup went unnoticed for 222,590 files even after adding a
+  `% 10_000`-based progress line - it still looked hung for minutes on a real machine. Use
+  `radiohorizon_zones._time_gated()` (a `due() -> bool` closure, true at most once per
+  interval) as the pattern for any new long-running loop, in this module or elsewhere -
+  don't call `time.monotonic()` bookkeeping "too much overhead" without measuring first,
+  it's nanosecond-scale next to literally any per-item work worth reporting progress on.
 
 ## Testing
 

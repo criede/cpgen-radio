@@ -12,6 +12,7 @@ import hashlib
 import json
 import math
 import os
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable, Sequence
@@ -29,8 +30,32 @@ MAX_CANDIDATE_DISTANCE_KM = 350.0
 # model - kept separate so such a change doesn't also needlessly discard the far more
 # expensive per-repeater terrain cache.
 ZONE_RESULT_CACHE_VERSION = 1
+# Long-running loops report progress on a wall-clock cadence, not a fixed step count - a
+# step count silently drifts back into a multi-minute silent stretch the moment a workload
+# is bigger or slower than whoever picked that number expected (this is exactly how the
+# legacy path-loss cache cleanup went unnoticed for 222,590 files - see PROGRESS_REPORT_INTERVAL_S
+# call sites below and AGENTS.md's own "Hard rules" on this).
+PROGRESS_REPORT_INTERVAL_S = 7.0
 
 ProgressCallback = Callable[[str], None]
+
+
+def _time_gated(interval_s: float = PROGRESS_REPORT_INTERVAL_S) -> Callable[[], bool]:
+    """Returns a `due() -> bool` closure: True at most once per `interval_s` wall-clock
+    seconds, starting the clock from when THIS is called (so the first "due" doesn't fire
+    immediately at loop iteration 1). Use to throttle a report() call inside a loop by
+    elapsed time instead of a fixed step count - see AGENTS.md's "Hard rules" on why a step
+    count alone isn't enough."""
+    last = [time.monotonic()]
+
+    def due() -> bool:
+        now = time.monotonic()
+        if now - last[0] < interval_s:
+            return False
+        last[0] = now
+        return True
+
+    return due
 
 
 @dataclass(frozen=True)
@@ -244,6 +269,7 @@ def _cleanup_legacy_path_loss_cache(cache_dir: Path, report: ProgressCallback) -
         "(einmaliger Vorgang; kann bei sehr vielen Dateien mehrere Minuten dauern) …"
     )
     removed = 0
+    progress_due = _time_gated()
     for index, path in enumerate(paths, start=1):
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
@@ -257,7 +283,7 @@ def _cleanup_legacy_path_loss_cache(cache_dir: Path, report: ProgressCallback) -
                 removed += 1
             except OSError:
                 pass
-        if index % 10_000 == 0:
+        if progress_due():
             report(f"Cache-Bereinigung: {index}/{len(paths)} geprüft, {removed} entfernt.")
     return removed
 
@@ -621,6 +647,7 @@ def select_repeaters_for_zone(
             f"{repeater.callsign} ({boundary_distance / 1000.0:.1f} km zur Grenze), "
             f"benötigt {required}/{len(ordered_points)} Stützstellen."
         )
+        progress_due = _time_gated()
         for point_index, (lat, lon) in enumerate(ordered_points, start=1):
             path_loss_db, cache_hit = _path_loss_db(
                 repeater, lat, lon, repeater_height_m, radio_height_m, elevations, path_loss_cache,
@@ -648,7 +675,7 @@ def select_repeaters_for_zone(
                     f"{successes}/{required} Stützstellen erreichbar."
                 )
                 break
-            if point_index % 25 == 0:
+            if progress_due():
                 report(
                     f"Zone {zone_name}: {repeater.callsign}, Stützstelle "
                     f"{point_index}/{len(ordered_points)}, Treffer {successes}/{required}; "
