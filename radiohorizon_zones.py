@@ -23,6 +23,12 @@ GRID_SPACING_M = 1_000.0
 DEFAULT_MIN_DIRECTION_QUALITY_PERCENT = 50.0
 DEFAULT_MIN_COVERED_SUPPORT_PERCENT = 10.0
 MAX_CANDIDATE_DISTANCE_KM = 350.0
+# Bumped when the SELECTION logic itself changes (horizon prefilter, break conditions, the
+# cache's own stored shape, ...) in a way that could change which repeaters end up
+# accepted/rejected without necessarily changing ALGORITHM_VERSION's terrain/path-loss
+# model - kept separate so such a change doesn't also needlessly discard the far more
+# expensive per-repeater terrain cache.
+ZONE_RESULT_CACHE_VERSION = 1
 
 ProgressCallback = Callable[[str], None]
 
@@ -134,19 +140,13 @@ def _normalized_polygons(
     return normalized
 
 
-def _path_loss_cache_key(
-    repeater_lat: float,
-    repeater_lon: float,
-    support_lat: float,
-    support_lon: float,
-    frequency_mhz: float,
-    repeater_height_m: float,
-    radio_height_m: float,
+def _repeater_cache_key(
+    repeater_lat: float, repeater_lon: float, frequency_mhz: float,
+    repeater_height_m: float, radio_height_m: float,
 ) -> str:
     payload = {
         "algorithm": ALGORITHM_VERSION,
         "repeater": [round(repeater_lat, 7), round(repeater_lon, 7)],
-        "support_point": [round(support_lat, 7), round(support_lon, 7)],
         "frequency_mhz": round(frequency_mhz, 5),
         "repeater_height_m": repeater_height_m,
         "radio_height_m": radio_height_m,
@@ -157,47 +157,77 @@ def _path_loss_cache_key(
     return hashlib.sha256(encoded).hexdigest()
 
 
-def _load_path_loss(path: Path) -> float | None:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        if int(data["algorithm"]) != ALGORITHM_VERSION:
-            return None
-        return float(data["path_loss_db"])
-    except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
-        return None
+def _point_cache_key(lat: float, lon: float) -> str:
+    return f"{round(lat, 7)},{round(lon, 7)}"
 
 
-def _save_path_loss(path: Path, path_loss_db: float) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(
-        json.dumps({"algorithm": ALGORITHM_VERSION, "path_loss_db": path_loss_db}),
-        encoding="utf-8",
+class _RepeaterPathLossCache:
+    """Every support-point path loss computed against ONE repeater (for one antenna-height/
+    algorithm combination), backed by a single on-disk JSON file instead of one file per
+    (repeater, support-point) pair. A repeater needing its full support-point set evaluated
+    could previously cost hundreds of individual open+write+atomic-rename cycles (plus a
+    redundant `mkdir` check on every one of them); this loads once per repeater (or costs
+    one failed open the first time it's ever seen) and flush() is called periodically by the
+    caller instead of after every single new value - see select_repeaters_for_zone()'s own
+    flush cadence. Keyed by repeater+heights+algorithm only (not by zone), so the file is
+    reused by every zone that ever considers this repeater as an external candidate, not
+    just the one that happened to compute it first."""
+
+    def __init__(self, path: Path):
+        self._path = path
+        self._values: dict[str, float] = {}
+        self._dirty = False
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if int(data["algorithm"]) == ALGORITHM_VERSION:
+                self._values = {str(key): float(value) for key, value in data["values"].items()}
+        except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
+            pass
+
+    def get(self, lat: float, lon: float) -> float | None:
+        return self._values.get(_point_cache_key(lat, lon))
+
+    def put(self, lat: float, lon: float, path_loss_db: float) -> None:
+        self._values[_point_cache_key(lat, lon)] = path_loss_db
+        self._dirty = True
+
+    def flush(self) -> None:
+        if not self._dirty:
+            return
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = self._path.with_suffix(".tmp")
+        temporary.write_text(
+            json.dumps({"algorithm": ALGORITHM_VERSION, "values": self._values}), encoding="utf-8",
+        )
+        os.replace(temporary, self._path)
+        self._dirty = False
+
+
+def _repeater_path_loss_cache(
+    repeater: object, repeater_height_m: float, radio_height_m: float, cache_dir: Path,
+) -> _RepeaterPathLossCache:
+    digest = _repeater_cache_key(
+        float(repeater.latitude), float(repeater.longitude), float(repeater.rx_frequency),
+        repeater_height_m, radio_height_m,
     )
-    os.replace(temporary, path)
+    return _RepeaterPathLossCache(Path(cache_dir) / "radiohorizon-path-loss" / f"{digest}.json")
 
 
 def _path_loss_db(
     repeater: object, lat: float, lon: float, repeater_height_m: float,
-    radio_height_m: float, elevations: radiohorizon.ElevationSource, cache_dir: Path,
+    radio_height_m: float, elevations: radiohorizon.ElevationSource, cache: _RepeaterPathLossCache,
 ) -> tuple[float, bool]:
-    frequency_mhz = float(repeater.rx_frequency)
-    digest = _path_loss_cache_key(
-        float(repeater.latitude), float(repeater.longitude), lat, lon, frequency_mhz,
-        repeater_height_m, radio_height_m,
-    )
-    path = Path(cache_dir) / "radiohorizon-path-loss" / f"{digest}.json"
-    cached = _load_path_loss(path)
+    cached = cache.get(lat, lon)
     if cached is not None:
         return cached, True
     result = radiohorizon.calculate(
         radiohorizon.GeoPoint(float(repeater.latitude), float(repeater.longitude), repeater_height_m),
         radiohorizon.GeoPoint(lat, lon, radio_height_m),
         radiohorizon.REPEATER_PRESET, radiohorizon.HANDHELD_PRESET,
-        frequency_mhz, elevations,
+        float(repeater.rx_frequency), elevations,
     )
     path_loss_db = result.free_space_loss_db + result.diffraction_loss_db
-    _save_path_loss(path, path_loss_db)
+    cache.put(lat, lon, path_loss_db)
     return path_loss_db, False
 
 
@@ -276,6 +306,68 @@ def zone_map_data(
     return polygons, buffer_polygons, list(displayed_by_key.values())
 
 
+def _station_cache_payload(station: radiohorizon.RadioStation) -> dict:
+    return {
+        "power_mode": station.power_mode,
+        "power_w": station.power_w,
+        "cable_loss_db": station.cable_loss_db,
+        "antenna_gain_dbi": station.antenna_gain_dbi,
+        "receiver_sensitivity_dbm": station.receiver_sensitivity_dbm,
+    }
+
+
+def _zone_result_cache_key(
+    polygons: list[list[tuple[float, float]]],
+    repeaters: list[object],
+    repeater_station: radiohorizon.RadioStation,
+    radio_station: radiohorizon.RadioStation,
+    repeater_height_m: float,
+    radio_height_m: float,
+    minimum_quality_percent: float,
+    minimum_covered_support_percent: float,
+) -> str:
+    """Identifies a zone by its actual geometry and evaluation parameters, deliberately
+    NOT by `zone_name` - a rename must still hit this cache, and two differently-configured
+    zones that happen to share a name must not collide. `repeaters` is the full deduplicated
+    candidate universe handed to select_repeaters_for_zone(), keyed the same way as the
+    per-repeater path-loss cache (callsign/frequency/position) and sorted so candidate order
+    doesn't affect the digest - if the underlying repeater data changes at all (a new
+    repeater in range, a moved or retuned one), the key changes and this cache misses."""
+    payload = {
+        "cache_version": ZONE_RESULT_CACHE_VERSION,
+        "algorithm_version": ALGORITHM_VERSION,
+        "max_candidate_distance_km": MAX_CANDIDATE_DISTANCE_KM,
+        "grid_spacing_m": GRID_SPACING_M,
+        "polygons": polygons,
+        "repeater_keys": sorted(_repeater_key(repeater) for repeater in repeaters),
+        "repeater_station": _station_cache_payload(repeater_station),
+        "radio_station": _station_cache_payload(radio_station),
+        "repeater_height_m": repeater_height_m,
+        "radio_height_m": radio_height_m,
+        "minimum_quality_percent": minimum_quality_percent,
+        "minimum_covered_support_percent": minimum_covered_support_percent,
+    }
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _load_zone_result(path: Path) -> dict | None:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if int(data["cache_version"]) != ZONE_RESULT_CACHE_VERSION:
+            return None
+        return data
+    except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
+        return None
+
+
+def _save_zone_result(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(data), encoding="utf-8")
+    os.replace(temporary, path)
+
+
 def select_repeaters_for_zone(
     zone_name: str,
     polygons: Sequence[Sequence[tuple[float, float]]],
@@ -295,9 +387,14 @@ def select_repeaters_for_zone(
 
     An external repeater is accepted only if both calculated directions reach the configured
     minimum quality at the configured percentage of one-kilometre support points. External
-    candidates are evaluated nearest-boundary first up to the configured distance. Only
-    terrain-derived path loss per repeater/support-point pair is cached; the membership
-    decision is recomputed on every run.
+    candidates are evaluated nearest-boundary first up to the configured distance.
+    Terrain-derived path loss per repeater/support-point pair is cached (see
+    _RepeaterPathLossCache), and so is the overall membership decision for a given
+    combination of zone geometry, candidate repeater set, and evaluation parameters (see
+    _zone_result_cache_key() - identified by those, deliberately not by `zone_name`, so a
+    rename still hits the cache and a same-named but differently-configured zone never
+    collides with it). Either cache is skipped the moment anything relevant actually
+    changes - callers never need to invalidate anything themselves.
     """
     try:
         from shapely.geometry import Point, Polygon
@@ -320,6 +417,41 @@ def select_repeaters_for_zone(
     ]
     deduplicated = {_repeater_key(repeater): repeater for repeater in repeaters}
     repeaters = list(deduplicated.values())
+
+    zone_result_digest = _zone_result_cache_key(
+        polygons, repeaters, repeater_station, radio_station, repeater_height_m, radio_height_m,
+        minimum_quality_percent, minimum_covered_support_percent,
+    )
+    zone_result_cache_path = Path(cache_dir) / "radiohorizon-zone-result" / f"{zone_result_digest}.json"
+    cached_zone_result = _load_zone_result(zone_result_cache_path)
+    if cached_zone_result is not None:
+        repeater_by_key = {_repeater_key(repeater): repeater for repeater in repeaters}
+        inside = [repeater_by_key[key] for key in cached_zone_result["inside_keys"]]
+        accepted = [repeater_by_key[key] for key in cached_zone_result["accepted_outside_keys"]]
+        rejected_outside = [repeater_by_key[key] for key in cached_zone_result["rejected_outside_keys"]]
+        selected = sorted(
+            inside + accepted,
+            key=lambda repeater: (str(repeater.callsign).casefold(), float(repeater.rx_frequency)),
+        )
+        report(
+            f"Zone {zone_name}: komplettes Ergebnis aus Cache übernommen - {len(selected)} Relais "
+            f"({len(inside)} innerhalb, {len(accepted)} durch Funkabdeckung ergänzt); ursprünglich "
+            f"{cached_zone_result['cached_link_count']} Dämpfungen aus Cache, "
+            f"{cached_zone_result['calculated_link_count']} neu berechnet, "
+            f"{cached_zone_result['assumed_unreachable_link_count']} als 0 %/200 dB übernommen."
+        )
+        return ZoneRepeaterResult(
+            repeaters=tuple(selected),
+            inside_count=len(inside),
+            outside_candidate_count=len(accepted) + len(rejected_outside),
+            accepted_outside_count=len(accepted),
+            support_point_count=int(cached_zone_result["support_point_count"]),
+            cache_hit=True,
+            inside_repeaters=tuple(inside),
+            accepted_outside_repeaters=tuple(accepted),
+            rejected_outside_repeaters=tuple(rejected_outside),
+        )
+
     all_coordinates = [point for polygon in polygons for point in polygon]
     origin_lat = sum(lat for lat, _lon in all_coordinates) / len(all_coordinates)
     origin_lon = sum(lon for _lat, lon in all_coordinates) / len(all_coordinates)
@@ -381,6 +513,7 @@ def select_repeaters_for_zone(
         horizon_assumed_points = 0
 
     for candidate_index, (boundary_distance, repeater) in enumerate(outside, start=1):
+        path_loss_cache = _repeater_path_loss_cache(repeater, repeater_height_m, radio_height_m, cache_dir)
         ordered_points = sorted(
             support_points,
             key=lambda point: radiohorizon.distance_m(
@@ -418,8 +551,9 @@ def select_repeaters_for_zone(
             # height-only horizon; no DEM lookup or per-point cache file is useful for them.
             _path_loss, cache_hit = _path_loss_db(
                 repeater, nearest_lat, nearest_lon, repeater_height_m, radio_height_m,
-                elevations, cache_dir,
+                elevations, path_loss_cache,
             )
+            path_loss_cache.flush()
             cached_link_count += int(cache_hit)
             calculated_link_count += int(not cache_hit)
             assumed_unreachable_link_count += len(ordered_points) - 1
@@ -434,7 +568,7 @@ def select_repeaters_for_zone(
         )
         for point_index, (lat, lon) in enumerate(ordered_points, start=1):
             path_loss_db, cache_hit = _path_loss_db(
-                repeater, lat, lon, repeater_height_m, radio_height_m, elevations, cache_dir,
+                repeater, lat, lon, repeater_height_m, radio_height_m, elevations, path_loss_cache,
             )
             cached_link_count += int(cache_hit)
             calculated_link_count += int(not cache_hit)
@@ -460,14 +594,21 @@ def select_repeaters_for_zone(
                 )
                 break
             if point_index % 25 == 0:
+                # Flushed at the same cadence as this progress line, not after every single
+                # point - see _RepeaterPathLossCache's own docstring on why. An abort here
+                # loses at most this many not-yet-flushed points for this one repeater, not
+                # the whole zone's prior work.
+                path_loss_cache.flush()
                 report(
                     f"Zone {zone_name}: {repeater.callsign}, Stützstelle "
                     f"{point_index}/{len(ordered_points)}, Treffer {successes}/{required}; "
                     f"bisher {cached_link_count} Dämpfungen aus Cache, "
                     f"{calculated_link_count} neu berechnet."
                 )
+        path_loss_cache.flush()
     report_horizon_rejections()
 
+    rejected_outside = [repeater for _distance, repeater in outside if repeater not in accepted]
     selected = sorted(
         inside + accepted,
         key=lambda repeater: (str(repeater.callsign).casefold(), float(repeater.rx_frequency)),
@@ -484,8 +625,18 @@ def select_repeaters_for_zone(
         assumed_unreachable_link_count=assumed_unreachable_link_count,
         inside_repeaters=tuple(inside),
         accepted_outside_repeaters=tuple(accepted),
-        rejected_outside_repeaters=tuple(repeater for _distance, repeater in outside if repeater not in accepted),
+        rejected_outside_repeaters=tuple(rejected_outside),
     )
+    _save_zone_result(zone_result_cache_path, {
+        "cache_version": ZONE_RESULT_CACHE_VERSION,
+        "inside_keys": [_repeater_key(repeater) for repeater in inside],
+        "accepted_outside_keys": [_repeater_key(repeater) for repeater in accepted],
+        "rejected_outside_keys": [_repeater_key(repeater) for repeater in rejected_outside],
+        "support_point_count": len(support_points),
+        "cached_link_count": cached_link_count,
+        "calculated_link_count": calculated_link_count,
+        "assumed_unreachable_link_count": assumed_unreachable_link_count,
+    })
     report(
         f"Zone {zone_name}: fertig, {len(selected)} Relais ({len(inside)} innerhalb, "
         f"{len(accepted)} durch Funkabdeckung ergänzt); {cached_link_count} Dämpfungen "
