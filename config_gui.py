@@ -4012,12 +4012,15 @@ class OvZonesEditor(QWidget):
       too (codeplug._build_ov_voronoi_zones()), as if every one of that Distrikt's own DOKs
       had been individually selected.
     - One small checkbox per individual Ortsverband of this Distrikt, wrapped into its own
-      compact grid right under the Distrikt's own row (same enable/disable rule as "+ auch
-      alle OVs im Distrikt" above - inline, not a separate popup, explicitly requested).
+      compact grid right under the Distrikt's own row (inline, not a separate popup,
+      explicitly requested). Unlike "+ auch alle OVs im Distrikt" above, these are always
+      enabled regardless of "Zone erzeugen"'s own state - explicitly requested: an
+      individual OV zone must be buildable without also building the whole Distrikt zone.
       Lets the user pick SOME of a Distrikt's own OVs without turning on every one via the
-      blanket checkbox - the two mechanisms are additive (see selected_doks()'s own union),
-      not exclusive; an OV already covered by "+ auch alle OVs im Distrikt" doesn't need its
-      own extra checkmark here too.
+      blanket checkbox, and without needing the Distrikt zone itself at all - all three
+      mechanisms are additive (see selected_doks()'s own union), not exclusive; an OV
+      already covered by "+ auch alle OVs im Distrikt" doesn't need its own extra checkmark
+      here too.
 
     Two bulk-toggle rows sit above the grid: "Alle Distrikte an/aus" (all 24 "Zone
     erzeugen" boxes at once) and "Alle OVs aus" only - deliberately no matching "an" button,
@@ -4131,8 +4134,11 @@ class OvZonesEditor(QWidget):
             # lines as this column's own available width needs, adapting to a window resize
             # instead of a column count picked once (e.g. Hessen's 70 OVs need several lines
             # at a typical window width; a wider window fits more per line automatically).
+            # Always enabled, regardless of zone_check's own state - explicitly requested:
+            # an individual OV zone must be selectable without also building the Distrikt
+            # zone itself (unlike all_ov_check below, which only ever makes sense as an
+            # addition to the Distrikt zone and stays gated on it).
             ov_container = _FlowContainer()
-            ov_container.setEnabled(False)
             ov_flow = _FlowLayout(ov_container, margin=0, h_spacing=14, v_spacing=2)
             ov_checks: dict[str, QCheckBox] = {}
             # Sorted by DOK code itself (plain string sort), not by Ortsverband name.
@@ -4147,18 +4153,14 @@ class OvZonesEditor(QWidget):
 
             def _on_zone_toggled(
                 checked: bool, all_ov_check: QCheckBox = all_ov_check,
-                ov_container: QWidget = ov_container, ov_checks: dict[str, QCheckBox] = ov_checks,
             ) -> None:
+                # Only all_ov_check is gated on the Distrikt zone - the individual OV
+                # checkboxes (ov_checks) are deliberately left alone here, see this
+                # method's own docstring on why an individual OV zone must survive the
+                # Distrikt zone being switched off.
                 all_ov_check.setEnabled(checked)
-                ov_container.setEnabled(checked)
                 if not checked:
                     all_ov_check.setChecked(False)
-                    # Same "only makes sense as an addition to the Distrikt zone" reasoning
-                    # as all_ov_check above - an individually-picked OV surviving under a
-                    # now-disabled, greyed-out container would still silently count in
-                    # selected_doks(), which would surprise anyone reading the grid state.
-                    for ov_check in ov_checks.values():
-                        ov_check.setChecked(False)
 
             zone_check.toggled.connect(_on_zone_toggled)
             # changed (see the class's own docstring on why RoamingZonesEditor needs it) -
