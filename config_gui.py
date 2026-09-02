@@ -42,7 +42,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from PySide6.QtCore import QEvent, QEventLoop, QObject, QPoint, QPointF, QSettings, QSize, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtCore import QEvent, QEventLoop, QObject, QPoint, QPointF, QRect, QSettings, QSize, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import (
     QColor, QDesktopServices, QFont, QFontMetrics, QIcon, QKeySequence, QPainter, QPen,
     QPixmap, QPolygonF, QTextCursor, QWheelEvent,
@@ -66,6 +66,7 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QInputDialog,
     QLabel,
+    QLayout,
     QLineEdit,
     QListView,
     QListWidget,
@@ -3818,6 +3819,110 @@ def _cached_ov_sites() -> tuple[ov_frequenzen.OvSite, ...]:
     return tuple(sites)
 
 
+class _FlowLayout(QLayout):
+    """Left-to-right, top-to-bottom wrapping layout: fills each line with as many child
+    widgets as fit the CURRENT available width, wrapping to a new line instead of a fixed
+    column count - so e.g. OvZonesEditor's per-Distrikt individual-OV checkboxes rearrange
+    themselves on a window resize instead of using a column count picked once and never
+    revisited. Qt has no built-in equivalent; this is the standard Qt FlowLayout example
+    (C++ docs: doc.qt.io/qt-6/qtwidgets-layouts-flowlayout-example.html), ported here."""
+
+    def __init__(self, parent=None, margin: int = 0, h_spacing: int = -1, v_spacing: int = -1):
+        super().__init__(parent)
+        if parent is not None:
+            self.setContentsMargins(margin, margin, margin, margin)
+        self._h_spacing = h_spacing
+        self._v_spacing = v_spacing
+        self._items: list = []
+
+    def __del__(self):
+        while self.count():
+            self.takeAt(0)
+
+    def addItem(self, item) -> None:
+        self._items.append(item)
+
+    def horizontalSpacing(self) -> int:
+        if self._h_spacing >= 0:
+            return self._h_spacing
+        return self._smart_spacing(QStyle.PM_LayoutHorizontalSpacing)
+
+    def verticalSpacing(self) -> int:
+        if self._v_spacing >= 0:
+            return self._v_spacing
+        return self._smart_spacing(QStyle.PM_LayoutVerticalSpacing)
+
+    def count(self) -> int:
+        return len(self._items)
+
+    def itemAt(self, index: int):
+        return self._items[index] if 0 <= index < len(self._items) else None
+
+    def takeAt(self, index: int):
+        return self._items.pop(index) if 0 <= index < len(self._items) else None
+
+    def expandingDirections(self):
+        return Qt.Orientation(0)
+
+    def hasHeightForWidth(self) -> bool:
+        return True
+
+    def heightForWidth(self, width: int) -> int:
+        return self._do_layout(QRect(0, 0, width, 0), test_only=True)
+
+    def setGeometry(self, rect: QRect) -> None:
+        super().setGeometry(rect)
+        self._do_layout(rect, test_only=False)
+
+    def sizeHint(self):
+        return self.minimumSize()
+
+    def minimumSize(self):
+        size = QSize()
+        for item in self._items:
+            size = size.expandedTo(item.minimumSize())
+        margins = self.contentsMargins()
+        size += QSize(margins.left() + margins.right(), margins.top() + margins.bottom())
+        return size
+
+    def _smart_spacing(self, pixel_metric) -> int:
+        parent = self.parent()
+        if parent is None:
+            return -1
+        if parent.isWidgetType():
+            return parent.style().pixelMetric(pixel_metric, None, parent)
+        return parent.spacing()
+
+    def _do_layout(self, rect: QRect, test_only: bool) -> int:
+        left, top, right, bottom = self.getContentsMargins()
+        effective = rect.adjusted(left, top, -right, -bottom)
+        x, y = effective.x(), effective.y()
+        line_height = 0
+        for item in self._items:
+            widget = item.widget()
+            h_space = self.horizontalSpacing()
+            if h_space == -1:
+                h_space = widget.style().layoutSpacing(
+                    QSizePolicy.CheckBox, QSizePolicy.CheckBox, Qt.Horizontal
+                )
+            v_space = self.verticalSpacing()
+            if v_space == -1:
+                v_space = widget.style().layoutSpacing(
+                    QSizePolicy.CheckBox, QSizePolicy.CheckBox, Qt.Vertical
+                )
+            next_x = x + item.sizeHint().width() + h_space
+            if next_x - h_space > effective.right() and line_height > 0:
+                x = effective.x()
+                y = y + line_height + v_space
+                next_x = x + item.sizeHint().width() + h_space
+                line_height = 0
+            if not test_only:
+                item.setGeometry(QRect(QPoint(x, y), item.sizeHint()))
+            x = next_x
+            line_height = max(line_height, item.sizeHint().height())
+        return y + line_height - rect.y() + bottom
+
+
 class OvZonesEditor(QWidget):
     """Replaces every earlier OV-zone selection UI (the original blanket "ov_zone"/
     "ov_voronoi_zones" booleans, then a since-removed ~980-checkbox per-Ortsverband picker
@@ -3904,47 +4009,44 @@ class OvZonesEditor(QWidget):
         header_distrikt = QLabel("Distrikt")
         header_zone = QLabel("Zone erzeugen")
         header_all_ov = QLabel("+ auch alle OVs im Distrikt")
-        for header in (header_distrikt, header_zone, header_all_ov):
+        header_individual_ov = QLabel("Einzelne OVs")
+        for header in (header_distrikt, header_zone, header_all_ov, header_individual_ov):
             header_font = header.font()
             header_font.setBold(True)
             header.setFont(header_font)
         grid.addWidget(header_distrikt, 0, 0)
         grid.addWidget(header_zone, 0, 1)
         grid.addWidget(header_all_ov, 0, 2)
+        grid.addWidget(header_individual_ov, 0, 3)
 
-        # How many individual-OV checkboxes fit per line before wrapping to the next one -
-        # "in der gleichen Zeile [...] wenn's nicht in eine Zeile passt, mehrzeilig in
-        # Tabellenform", explicitly requested over a separate picker window/dialog.
-        _OV_CHECKBOX_COLUMNS = 6
-
-        grid_row = 1
-        for distrikt in distrikte:
+        for grid_row, distrikt in enumerate(distrikte, start=1):
             grid.addWidget(QLabel(distrikt), grid_row, 0)
             zone_check = QCheckBox()
             all_ov_check = QCheckBox()
             all_ov_check.setEnabled(False)
             grid.addWidget(zone_check, grid_row, 1)
             grid.addWidget(all_ov_check, grid_row, 2)
-            grid_row += 1
 
+            # To the right of all_ov_check, in the SAME row - not a separate popup, not a
+            # row of its own below - explicitly requested. _FlowLayout wraps to as many
+            # lines as this column's own available width needs, adapting to a window resize
+            # instead of a column count picked once (e.g. Baden's 49 OVs need several lines
+            # at a typical window width; a wider window fits more per line automatically).
             ov_container = QWidget()
             ov_container.setEnabled(False)
-            ov_grid = QGridLayout(ov_container)
-            ov_grid.setContentsMargins(24, 0, 0, 10)
-            ov_grid.setHorizontalSpacing(14)
+            ov_flow = _FlowLayout(ov_container, margin=0, h_spacing=14, v_spacing=2)
             ov_checks: dict[str, QCheckBox] = {}
             distrikt_doks = sorted(
                 self._doks_by_distrikt.get(distrikt, []),
                 key=lambda dok: self._ortsverband_by_dok.get(dok, dok).casefold(),
             )
-            for index, dok in enumerate(distrikt_doks):
+            for dok in distrikt_doks:
                 label = f"{dok} {self._ortsverband_by_dok.get(dok, '')}".strip()
                 ov_check = QCheckBox(label)
                 ov_check.toggled.connect(lambda _checked: self.changed.emit())
-                ov_grid.addWidget(ov_check, index // _OV_CHECKBOX_COLUMNS, index % _OV_CHECKBOX_COLUMNS)
+                ov_flow.addWidget(ov_check)
                 ov_checks[dok] = ov_check
-            grid.addWidget(ov_container, grid_row, 0, 1, 3)
-            grid_row += 1
+            grid.addWidget(ov_container, grid_row, 3)
 
             def _on_zone_toggled(
                 checked: bool, all_ov_check: QCheckBox = all_ov_check,
