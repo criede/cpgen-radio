@@ -3834,11 +3834,13 @@ class OvZonesEditor(QWidget):
       Ortsverband belonging to this Distrikt additionally gets its own per-OV Voronoi zone
       too (codeplug._build_ov_voronoi_zones()), as if every one of that Distrikt's own DOKs
       had been individually selected.
-    - "Einzelne OVs..." (same enable/disable rule as the checkbox above): opens a small
-      checklist of just this Distrikt's own Ortsverbände, for picking SOME of them without
-      turning on every one via the blanket checkbox above - the two mechanisms are additive
-      (see selected_doks()'s own union), not exclusive; an OV already covered by "+ auch
-      alle OVs im Distrikt" doesn't need its own extra checkmark here too.
+    - One small checkbox per individual Ortsverband of this Distrikt, wrapped into its own
+      compact grid right under the Distrikt's own row (same enable/disable rule as "+ auch
+      alle OVs im Distrikt" above - inline, not a separate popup, explicitly requested).
+      Lets the user pick SOME of a Distrikt's own OVs without turning on every one via the
+      blanket checkbox - the two mechanisms are additive (see selected_doks()'s own union),
+      not exclusive; an OV already covered by "+ auch alle OVs im Distrikt" doesn't need its
+      own extra checkmark here too.
 
     Two bulk-toggle rows sit above the grid: "Alle Distrikte an/aus" (all 24 "Zone
     erzeugen" boxes at once) and "Alle OVs aus" only - deliberately no matching "an" button,
@@ -3867,7 +3869,7 @@ class OvZonesEditor(QWidget):
 
         self._zone_checks: dict[str, QCheckBox] = {}
         self._all_ov_checks: dict[str, QCheckBox] = {}
-        self._individual_ov_checklists: dict[str, "_RoamingNameChecklist"] = {}
+        self._individual_ov_checks: dict[str, dict[str, QCheckBox]] = {}
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
 
@@ -3902,85 +3904,76 @@ class OvZonesEditor(QWidget):
         header_distrikt = QLabel("Distrikt")
         header_zone = QLabel("Zone erzeugen")
         header_all_ov = QLabel("+ auch alle OVs im Distrikt")
-        header_individual_ov = QLabel("Einzelne OVs")
-        for header in (header_distrikt, header_zone, header_all_ov, header_individual_ov):
+        for header in (header_distrikt, header_zone, header_all_ov):
             header_font = header.font()
             header_font.setBold(True)
             header.setFont(header_font)
         grid.addWidget(header_distrikt, 0, 0)
         grid.addWidget(header_zone, 0, 1)
         grid.addWidget(header_all_ov, 0, 2)
-        grid.addWidget(header_individual_ov, 0, 3)
 
-        for row, distrikt in enumerate(distrikte, start=1):
-            grid.addWidget(QLabel(distrikt), row, 0)
+        # How many individual-OV checkboxes fit per line before wrapping to the next one -
+        # "in der gleichen Zeile [...] wenn's nicht in eine Zeile passt, mehrzeilig in
+        # Tabellenform", explicitly requested over a separate picker window/dialog.
+        _OV_CHECKBOX_COLUMNS = 6
+
+        grid_row = 1
+        for distrikt in distrikte:
+            grid.addWidget(QLabel(distrikt), grid_row, 0)
             zone_check = QCheckBox()
             all_ov_check = QCheckBox()
             all_ov_check.setEnabled(False)
-            individual_ov_btn = QPushButton("Einzelne OVs...")
-            individual_ov_btn.setEnabled(False)
-            individual_ov_btn.setToolTip(
-                "Wählt einzelne Ortsverbände dieses Distrikts aus - unabhängig von \"+ auch "
-                "alle OVs im Distrikt\" links; beide Auswahlen werden vereinigt."
+            grid.addWidget(zone_check, grid_row, 1)
+            grid.addWidget(all_ov_check, grid_row, 2)
+            grid_row += 1
+
+            ov_container = QWidget()
+            ov_container.setEnabled(False)
+            ov_grid = QGridLayout(ov_container)
+            ov_grid.setContentsMargins(24, 0, 0, 10)
+            ov_grid.setHorizontalSpacing(14)
+            ov_checks: dict[str, QCheckBox] = {}
+            distrikt_doks = sorted(
+                self._doks_by_distrikt.get(distrikt, []),
+                key=lambda dok: self._ortsverband_by_dok.get(dok, dok).casefold(),
             )
-            individual_ov_checklist = _RoamingNameChecklist()
-            individual_ov_checklist.set_items(sorted(
-                (
-                    (dok, f"{dok} {self._ortsverband_by_dok.get(dok, '')}".strip())
-                    for dok in self._doks_by_distrikt.get(distrikt, [])
-                ),
-                key=lambda pair: pair[1].casefold(),
-            ))
-
-            def _refresh_individual_ov_label(
-                individual_ov_btn: QPushButton = individual_ov_btn,
-                individual_ov_checklist: "_RoamingNameChecklist" = individual_ov_checklist,
-            ) -> None:
-                count = len(individual_ov_checklist.selected_keys())
-                individual_ov_btn.setText(f"Einzelne OVs ({count})..." if count else "Einzelne OVs...")
-
-            def _open_individual_ov_picker(
-                distrikt: str = distrikt, individual_ov_checklist: "_RoamingNameChecklist" = individual_ov_checklist,
-            ) -> None:
-                dialog = QDialog(self)
-                dialog.setWindowTitle(f"Einzelne OVs - {distrikt}")
-                dialog_layout = QVBoxLayout(dialog)
-                dialog_layout.addWidget(individual_ov_checklist)
-                buttons = QDialogButtonBox(QDialogButtonBox.Close)
-                buttons.rejected.connect(dialog.close)
-                dialog_layout.addWidget(buttons)
-                dialog.resize(320, 480)
-                dialog.exec()
-
-            individual_ov_btn.clicked.connect(_open_individual_ov_picker)
-            individual_ov_checklist.itemChanged.connect(lambda _item: _refresh_individual_ov_label())
-            individual_ov_checklist.itemChanged.connect(lambda _item: self.changed.emit())
+            for index, dok in enumerate(distrikt_doks):
+                label = f"{dok} {self._ortsverband_by_dok.get(dok, '')}".strip()
+                ov_check = QCheckBox(label)
+                ov_check.toggled.connect(lambda _checked: self.changed.emit())
+                ov_grid.addWidget(ov_check, index // _OV_CHECKBOX_COLUMNS, index % _OV_CHECKBOX_COLUMNS)
+                ov_checks[dok] = ov_check
+            grid.addWidget(ov_container, grid_row, 0, 1, 3)
+            grid_row += 1
 
             def _on_zone_toggled(
                 checked: bool, all_ov_check: QCheckBox = all_ov_check,
-                individual_ov_btn: QPushButton = individual_ov_btn,
+                ov_container: QWidget = ov_container, ov_checks: dict[str, QCheckBox] = ov_checks,
             ) -> None:
                 all_ov_check.setEnabled(checked)
-                individual_ov_btn.setEnabled(checked)
+                ov_container.setEnabled(checked)
                 if not checked:
                     all_ov_check.setChecked(False)
+                    # Same "only makes sense as an addition to the Distrikt zone" reasoning
+                    # as all_ov_check above - an individually-picked OV surviving under a
+                    # now-disabled, greyed-out container would still silently count in
+                    # selected_doks(), which would surprise anyone reading the grid state.
+                    for ov_check in ov_checks.values():
+                        ov_check.setChecked(False)
 
             zone_check.toggled.connect(_on_zone_toggled)
             # changed (see the class's own docstring on why RoamingZonesEditor needs it) -
             # zone_check's own toggle already runs _on_zone_toggled() above, which can ALSO
-            # force-uncheck all_ov_check programmatically; connecting changed to both
-            # checkboxes' own toggled signal (not just wrapping _on_zone_toggled) catches
-            # every real state change regardless of which one triggered it.
+            # force-uncheck all_ov_check/ov_checks programmatically; connecting changed to
+            # every checkbox's own toggled signal (not just wrapping _on_zone_toggled)
+            # catches every real state change regardless of which one triggered it.
             zone_check.toggled.connect(lambda _checked: self.changed.emit())
             all_ov_check.toggled.connect(lambda _checked: self.changed.emit())
-            grid.addWidget(zone_check, row, 1)
-            grid.addWidget(all_ov_check, row, 2)
-            grid.addWidget(individual_ov_btn, row, 3)
             self._zone_checks[distrikt] = zone_check
             self._all_ov_checks[distrikt] = all_ov_check
-            self._individual_ov_checklists[distrikt] = individual_ov_checklist
+            self._individual_ov_checks[distrikt] = ov_checks
 
-        grid.setColumnStretch(4, 1)
+        grid.setColumnStretch(3, 1)
         layout.addLayout(grid)
 
     def _set_all_zone_checked(self, checked: bool) -> None:
@@ -3993,21 +3986,22 @@ class OvZonesEditor(QWidget):
         # surprising given its name.
         for check in self._all_ov_checks.values():
             check.setChecked(False)
-        for checklist in self._individual_ov_checklists.values():
-            checklist.set_selected_keys([])
+        for ov_checks in self._individual_ov_checks.values():
+            for ov_check in ov_checks.values():
+                ov_check.setChecked(False)
 
     def selected_distrikte(self) -> list[str]:
         return [distrikt for distrikt, check in self._zone_checks.items() if check.isChecked()]
 
     def selected_doks(self) -> list[str]:
         # Union of both mechanisms - see the class's own docstring on "+ auch alle OVs im
-        # Distrikt" vs. "Einzelne OVs..." being additive, not exclusive.
+        # Distrikt" vs. the individual per-OV checkboxes being additive, not exclusive.
         doks: set[str] = set()
         for distrikt, check in self._all_ov_checks.items():
             if check.isChecked():
                 doks.update(self._doks_by_distrikt.get(distrikt, []))
-        for checklist in self._individual_ov_checklists.values():
-            doks.update(checklist.selected_keys())
+        for ov_checks in self._individual_ov_checks.values():
+            doks.update(dok for dok, check in ov_checks.items() if check.isChecked())
         return sorted(doks)
 
     def set_selected(self, doks: list[str], distrikte: list[str]) -> None:
@@ -4021,13 +4015,13 @@ class OvZonesEditor(QWidget):
                 distrikt in distrikte_set and bool(distrikt_doks) and distrikt_doks.issubset(doks_set)
             )
             check.setChecked(all_selected)
-            checklist = self._individual_ov_checklists.get(distrikt)
-            if checklist is not None:
-                # Only the individually-picked subset - never re-showing every one of the
-                # Distrikt's own OVs as checked here too just because "+ auch alle OVs im
-                # Distrikt" already covers them (selected_doks() unions both regardless, so
-                # this is purely about keeping the two mechanisms visually distinct).
-                checklist.set_selected_keys([] if all_selected else sorted(distrikt_doks & doks_set))
+            ov_checks = self._individual_ov_checks.get(distrikt, {})
+            # Only the individually-picked subset - never re-showing every one of the
+            # Distrikt's own OVs as checked here too just because "+ auch alle OVs im
+            # Distrikt" already covers them (selected_doks() unions both regardless, so
+            # this is purely about keeping the two mechanisms visually distinct).
+            for dok, ov_check in ov_checks.items():
+                ov_check.setChecked(not all_selected and dok in doks_set)
         # Unconditional, not just relying on the individual setChecked() calls above's own
         # toggled signal - a fresh load setting every checkbox to a state it already had
         # (e.g. reloading the same config) fires no toggled signal at all, but
