@@ -306,6 +306,16 @@ def _path_loss_db(
     return path_loss_db, False
 
 
+def _cache_hit_percent(cached_link_count: int, calculated_link_count: int) -> str:
+    """Share of path-loss lookups so far that came from the per-repeater cache instead of a
+    fresh terrain calculation, as a log-friendly string - "n/a" before any lookup has
+    happened yet (0/0), never a division by zero."""
+    total = cached_link_count + calculated_link_count
+    if total == 0:
+        return "n/a"
+    return f"{100.0 * cached_link_count / total:.0f}%"
+
+
 def _direction_quality_percent(
     path_loss_db: float, transmitter: radiohorizon.RadioStation,
     receiver: radiohorizon.RadioStation,
@@ -518,8 +528,9 @@ def select_repeaters_for_zone(
             f"Zone {zone_name}: komplettes Ergebnis aus Cache übernommen - {len(selected)} Relais "
             f"({len(inside)} innerhalb, {len(accepted)} durch Funkabdeckung ergänzt); ursprünglich "
             f"{cached_zone_result['cached_link_count']} Dämpfungen aus Cache, "
-            f"{cached_zone_result['calculated_link_count']} neu berechnet, "
-            f"{cached_zone_result['assumed_unreachable_link_count']} als 0 %/200 dB übernommen."
+            f"{cached_zone_result['calculated_link_count']} neu berechnet "
+            f"({_cache_hit_percent(cached_zone_result['cached_link_count'], cached_zone_result['calculated_link_count'])} "
+            f"Cache-Trefferquote), {cached_zone_result['assumed_unreachable_link_count']} als 0 %/200 dB übernommen."
         )
         return ZoneRepeaterResult(
             repeaters=tuple(selected),
@@ -680,7 +691,8 @@ def select_repeaters_for_zone(
                     f"Zone {zone_name}: {repeater.callsign}, Stützstelle "
                     f"{point_index}/{len(ordered_points)}, Treffer {successes}/{required}; "
                     f"bisher {cached_link_count} Dämpfungen aus Cache, "
-                    f"{calculated_link_count} neu berechnet."
+                    f"{calculated_link_count} neu berechnet "
+                    f"({_cache_hit_percent(cached_link_count, calculated_link_count)} Cache-Trefferquote)."
                 )
         # Flushed once per repeater (accepted/rejected/exhausted), not per point or on a
         # fixed point cadence - see _RepeaterPathLossCache's own docstring. An abort mid-
@@ -721,7 +733,8 @@ def select_repeaters_for_zone(
     report(
         f"Zone {zone_name}: fertig, {len(selected)} Relais ({len(inside)} innerhalb, "
         f"{len(accepted)} durch Funkabdeckung ergänzt); {cached_link_count} Dämpfungen "
-        f"aus Cache, {calculated_link_count} neu berechnet, "
+        f"aus Cache, {calculated_link_count} neu berechnet "
+        f"({_cache_hit_percent(cached_link_count, calculated_link_count)} Cache-Trefferquote), "
         f"{assumed_unreachable_link_count} als 0 %/200 dB übernommen."
     )
     return result
