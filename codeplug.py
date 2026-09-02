@@ -594,6 +594,16 @@ class Codeplug:
         ov_distrikt_zone_extra_repeaters: dict[str, list[Repeater]] | None = None,
         coverage_min_quality_percent: float = 50.0,
         coverage_min_area_percent: float = 10.0,
+        # Accepted (not used inside this method) purely so generate_zones(**codeplug.
+        # zone_filters) doesn't raise a TypeError for one of these three - same reasoning as
+        # roaming_clusters below (see its own docstring paragraph). The actual gating
+        # happens earlier, in cpgen.build_codeplug_channels(), before geo_zone_extra_
+        # repeaters/ov_zone_extra_repeaters/ov_distrikt_zone_extra_repeaters below are even
+        # computed - by the time generate_zones() runs, "coverage off" already just means an
+        # empty extra-repeaters dict for that zone type, nothing left for it to do here.
+        coverage_for_geo_zones: bool = True,
+        coverage_for_ov_zones: bool = True,
+        coverage_for_ov_distrikt_zones: bool = True,
         generate_country_zones: bool = True,
         restrict_country_zones_to_other_zones: bool = False,
         roaming_zone_names: list[str] | None = None,
