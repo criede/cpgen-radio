@@ -7682,7 +7682,7 @@ def _radiohorizon_map_html() -> str:
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>html,body,#map{height:100%;margin:0}.hint,.legend{position:fixed;z-index:1000;
-background:#ffffffe8;padding:6px;border:1px solid #777;border-radius:4px}.hint{left:8px;top:8px}
+background:#ffffffe8;padding:6px;border:1px solid #777;border-radius:4px}.hint{left:8px;bottom:8px}
 .legend{right:8px;bottom:24px;line-height:19px;font-size:13px;transform:none}.dot{display:inline-block;
 width:11px;height:11px;min-width:11px;min-height:11px;border-radius:50%;margin-right:5px;
 border:1px solid #333;vertical-align:-1px}.legend-line{display:inline-block;width:22px;height:0;
@@ -8173,9 +8173,9 @@ class RadioHorizonDialog(QDialog):
             self.map_view.page().runJavaScript("setHorizonRings(null, null, []);")
             return
         import radiohorizon
-        colors = ("#00838f", "#558b2f", "#f9a825", "#ad1457")
+        colors = ("#6a1b9a", "#00838f", "#558b2f", "#f9a825", "#ad1457")
         rings = []
-        for height_difference_m, color in zip((500, 1000, 1500, 2000), colors):
+        for height_difference_m, color in zip((0, 500, 1000, 1500, 2000), colors):
             radius_m = radiohorizon.geometric_radio_horizon_distance_m(
                 self._repeater_height + height_difference_m, self._radio_height
             )
