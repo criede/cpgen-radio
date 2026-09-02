@@ -216,7 +216,7 @@ def _repeater_path_loss_cache(
 _legacy_cache_cleanup_done: set[Path] = set()
 
 
-def _cleanup_legacy_path_loss_cache(cache_dir: Path) -> int:
+def _cleanup_legacy_path_loss_cache(cache_dir: Path, report: ProgressCallback) -> int:
     """One-time removal of pre-per-repeater path-loss cache files: one file per (repeater,
     support-point) pair storing only {"algorithm", "path_loss_db"} - no repeater/point
     identity, since only the (irreversible) filename hash ever encoded that. There is no way
@@ -226,13 +226,25 @@ def _cleanup_legacy_path_loss_cache(cache_dir: Path) -> int:
     when that key is absent AND the old "path_loss_db" key is present - anything corrupted or
     otherwise unrecognized is left untouched. Runs at most once per (cache_dir, process), via
     the module-level guard above, so a multi-zone codeplug generation run scans the directory
-    once, not once per zone."""
+    once, not once per zone.
+
+    A years-old per-point cache can easily hold hundreds of thousands of files - opening and
+    parsing every one of them takes real, multi-minute wall-clock time with nothing else
+    happening in between. Report progress periodically instead of only a final count, so this
+    doesn't look like a hang."""
     directory = Path(cache_dir) / "radiohorizon-path-loss"
     if directory in _legacy_cache_cleanup_done or not directory.is_dir():
         return 0
     _legacy_cache_cleanup_done.add(directory)
+    paths = list(directory.glob("*.json"))
+    if not paths:
+        return 0
+    report(
+        f"Prüfe {len(paths)} Cache-Dateien auf veraltetes Pro-Stützstelle-Format "
+        "(einmaliger Vorgang; kann bei sehr vielen Dateien mehrere Minuten dauern) …"
+    )
     removed = 0
-    for path in directory.glob("*.json"):
+    for index, path in enumerate(paths, start=1):
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError, json.JSONDecodeError):
@@ -245,6 +257,8 @@ def _cleanup_legacy_path_loss_cache(cache_dir: Path) -> int:
                 removed += 1
             except OSError:
                 pass
+        if index % 10_000 == 0:
+            report(f"Cache-Bereinigung: {index}/{len(paths)} geprüft, {removed} entfernt.")
     return removed
 
 
@@ -442,7 +456,7 @@ def select_repeaters_for_zone(
     if not 1.0 <= minimum_covered_support_percent <= 100.0:
         raise ValueError("Minimum covered area must be between 1 and 100 percent")
     report = progress or (lambda _message: None)
-    legacy_removed = _cleanup_legacy_path_loss_cache(cache_dir)
+    legacy_removed = _cleanup_legacy_path_loss_cache(cache_dir, report)
     if legacy_removed:
         report(
             f"{legacy_removed} veraltete Cache-Dateien im alten Pro-Stützstelle-Format "
