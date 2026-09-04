@@ -24,8 +24,9 @@ from typing import Any, Callable, Iterable, Sequence
 import numpy as np
 
 import radiohorizon
+import repeaters as repeaters_module
 
-ALGORITHM_VERSION = 5
+ALGORITHM_VERSION = 6
 # Read-only, bundled path-loss cache shipped with the application itself (see
 # scripts/precompute_preload_cache.py, which produces this directory, and
 # build_portable.py, which bundles it the same way it already bundles DARC-DOK.yaml/
@@ -73,11 +74,8 @@ _PATH_CACHE_LOCKS_GUARD = threading.Lock()
 # its own run, so nothing computed is ever actually lost, just written less often while
 # still running.
 MIN_CACHE_FLUSH_INTERVAL_S = 5.0
-# Every _RepeaterPathLossCache this process has ever loaded, keyed by its own cache file
-# path - shared across every select_repeaters_for_zone() call in this process (a full
-# codeplug generation run checks many zones, several of which often share the same
-# popular, centrally-located repeater as a candidate), so a repeater already loaded for an
-# earlier zone is reused directly instead of re-reading its cache file from disk again.
+# Every loaded cache remains available across the many zones in one generation run. Disk
+# JSON parsing is slower than retaining these dictionaries; the process ends after the run.
 _shared_repeater_caches: dict[Path, "_RepeaterPathLossCache"] = {}
 _shared_repeater_caches_lock = threading.Lock()
 
@@ -310,7 +308,7 @@ def _repeater_cache_key(
         "algorithm": ALGORITHM_VERSION,
         "repeater_h3_cell": repeater_cell_id,
         "repeater_ground_height_mm": int(repeater_ground_height_mm),
-        "frequency_mhz": round(frequency_mhz, 5),
+        "frequency_mhz": repeaters_module.propagation_frequency_mhz(frequency_mhz),
         "repeater_height_mm": int(repeater_height_mm),
         "radio_height_mm": int(radio_height_mm),
         "sample_spacing_m": 100.0,
@@ -461,8 +459,9 @@ def cached_path_loss_db(
         radiohorizon.GeoPoint(repeater_lat, repeater_lon, radiohorizon.mm_to_meters(repeater_height_mm)),
         radiohorizon.GeoPoint(cell.lat, cell.lon, radiohorizon.mm_to_meters(radio_height_mm)),
         radiohorizon.REPEATER_PRESET, radiohorizon.HANDHELD_PRESET,
-        float(repeater.rx_frequency), elevations,
+        repeaters_module.propagation_frequency_mhz(float(repeater.rx_frequency)), elevations,
         ground_a_m=radiohorizon.mm_to_meters(repeater_ground_height_mm),
+        include_profile=False,
     )
     path_loss_db = result.free_space_loss_db + result.diffraction_loss_db
     cache.put(cell.cell_id, path_loss_db)
@@ -925,14 +924,22 @@ def select_repeaters_for_zone(
     # to vectorize at all.
     support_lats = np.array([cell.lat for cell in support_cells])
     support_lons = np.array([cell.lon for cell in support_cells])
-    support_elevations = [
-        elevations.elevation(cell.lat, cell.lon) for cell in support_cells
-    ]
+    support_areas_m2 = np.array([cell.covered_area_m2 for cell in support_cells])
+    support_points = list(zip(support_lats.tolist(), support_lons.tolist()))
+    batch_elevation = getattr(elevations, "elevation_profile", None)
+    support_elevations = (
+        list(batch_elevation(support_points))
+        if batch_elevation is not None
+        else [elevations.elevation(lat, lon) for lat, lon in support_points]
+    )
     available_support_elevations = [value for value in support_elevations if value is not None]
     if not available_support_elevations:
         raise ValueError("No terrain elevation is available for any zone support point")
     lowest_support_elevation_m = min(available_support_elevations)
     highest_support_elevation_m = max(available_support_elevations)
+    support_elevation_array = np.array(
+        [float(value) if value is not None else np.nan for value in support_elevations]
+    )
     report(
         f"Zone {zone_name}: {len(support_cells)} H3-Stützzellen überdecken die Grenzen; "
         f"Geländehöhen {lowest_support_elevation_m:.0f}–{highest_support_elevation_m:.0f} m."
@@ -1034,6 +1041,46 @@ def select_repeaters_for_zone(
                 repeater, False, int(cache_hit), int(not cache_hit), len(ordered_cells) - 1,
                 (),
             )
+
+        # Cheap, conservative upper bound before any terrain profiles. A cell cannot meet
+        # the requested quality when it lies beyond its own endpoint-height horizon or
+        # when free-space loss alone already exceeds either direction's link budget.
+        # Diffraction only adds loss, so excluding these cells cannot change acceptance.
+        effective_radius = radiohorizon.EARTH_RADIUS_M * radiohorizon.EFFECTIVE_EARTH_RADIUS_FACTOR
+        repeater_absolute_height_m = repeater_ground_elevation_m + repeater_height_m
+        cell_absolute_heights_m = support_elevation_array + radio_height_m
+        cell_horizons_m = math.sqrt(
+            2.0 * effective_radius * max(0.0, repeater_absolute_height_m)
+        ) + np.sqrt(2.0 * effective_radius * np.maximum(0.0, cell_absolute_heights_m))
+        frequency_mhz = repeaters_module.propagation_frequency_mhz(
+            float(repeater.rx_frequency)
+        )
+        safe_distances_km = np.maximum(distances_m / 1000.0, 0.001)
+        free_space_losses_db = (
+            32.44 + 20.0 * np.log10(safe_distances_km) + 20.0 * math.log10(frequency_mhz)
+        )
+        required_margin_db = minimum_quality_percent / 5.0
+        maximum_path_loss_db = min(
+            repeater_tx_eirp_dbm + radio_rx_gain_db
+            - radio_rx_sensitivity_dbm - required_margin_db,
+            radio_tx_eirp_dbm + repeater_rx_gain_db
+            - repeater_rx_sensitivity_dbm - required_margin_db,
+        )
+        potentially_reachable = (
+            np.isfinite(cell_absolute_heights_m)
+            & (distances_m <= cell_horizons_m)
+            & (free_space_losses_db <= maximum_path_loss_db)
+        )
+        possible_area_m2 = float(support_areas_m2[potentially_reachable].sum())
+        if possible_area_m2 < required_area_m2:
+            evaluator.flush()
+            return (
+                repeater, False, 0, 0, len(support_cells),
+                (),
+            )
+        possible_indices = np.flatnonzero(potentially_reachable)
+        possible_order = possible_indices[np.argsort(distances_m[possible_indices])]
+        ordered_cells = [support_cells[int(i)] for i in possible_order]
         messages = [
             f"Zone {zone_name}: Kandidat {candidate_index}/{len(outside)} "
             f"{repeater.callsign} {float(repeater.rx_frequency):.5f} MHz "

@@ -1196,6 +1196,19 @@ def _band_for(frequency_mhz: float) -> str:
     return "unknown"
 
 
+def propagation_frequency_mhz(frequency_mhz: float) -> float:
+    """Canonical band centre used by terrain propagation and its cache.
+
+    Terrain-selection precision does not benefit from channel-level frequency differences,
+    while a stable band frequency lets colocated channels share expensive path results.
+    Unknown/out-of-band frequencies retain their exact rounded value.
+    """
+    for low, high, _label in BANDS:
+        if low <= frequency_mhz <= high:
+            return (low + high) / 2.0
+    return round(float(frequency_mhz), 5)
+
+
 def _maidenhead(lat: float, lon: float, precision: int = 6) -> str:
     lon += 180
     lat += 90

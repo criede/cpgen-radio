@@ -3657,3 +3657,14 @@ canonicalization, exact-site ground lookup, millimetre heights, cache constructi
 flush behavior. Its scalar cache operation delegates every miss to that same
 `radiohorizon.calculate()`. The command-line tool therefore cannot drift to a separate
 formula, endpoint normalization, frequency key, or cache format.
+
+203. **Zone coverage uses conservative analytical rejection and band-centre cache identity.**
+Detailed DEM profiles are necessary only where a link could still satisfy the requested
+reciprocal quality. After the existing nearest-point horizon gate, one vectorized pass uses
+each H3 cell's endpoint height and free-space loss to compute an upper bound on qualifying
+area; diffraction can only worsen that bound, so rejecting an insufficient candidate is
+exact, not heuristic. Propagation/cache frequency is the midpoint of the frequency's
+canonical amateur band: channel-level differences add cache fragmentation while changing
+free-space loss by only a fraction of a decibel on supported VHF/UHF bands. The algorithm
+version changes so old exact-frequency entries cannot mix with this identity. Zone support
+elevations use the DEM batch API, and non-visual calculations omit profile objects.

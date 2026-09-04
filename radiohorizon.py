@@ -327,6 +327,7 @@ def calculate(
     sample_spacing_m: float = 100.0,
     ground_a_m: float | None = None,
     ground_b_m: float | None = None,
+    include_profile: bool = True,
 ) -> RadioHorizonResult:
     """Calculate reciprocal reachability and a terrain profile for two map points."""
     if frequency_mhz <= 0:
@@ -423,14 +424,14 @@ def calculate(
         if fresnel_mask.any() else math.inf
     )
 
-    profile = [
+    profile = tuple(
         TerrainSample(
             float(d1[index]), float(lats[index]), float(lons[index]), float(ground_array[index]),
             float(obstruction_height[index]), float(los_height[index]), float(fresnel[index]),
             float(clearance[index]),
         )
         for index in range(sample_count)
-    ]
+    ) if include_profile else ()
 
     diffraction_loss = _deygout_diffraction_loss_db(
         d1.tolist(),
@@ -456,6 +457,6 @@ def calculate(
         endpoint_a_to_b=a_to_b,
         endpoint_b_to_a=b_to_a,
         quality_percent=min(a_to_b.quality_percent, b_to_a.quality_percent),
-        profile=tuple(profile),
+        profile=profile,
         geometric_horizon_km=geometric_horizon_m / 1000.0,
     )

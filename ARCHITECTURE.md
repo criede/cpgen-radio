@@ -773,10 +773,11 @@ unconditional. It covers the polygon with deterministic global H3 resolution-8 c
 external repeaters nearest-boundary-first up to a hard 350 km boundary distance. Minimum
 reciprocal FM quality and minimum H3-covered zone area are zone settings (defaults
 50% and 10%) with per-codeplug overrides; distance is intentionally not configurable. Edge
-cells are weighted by their polygon intersection area. Only terrain-derived path loss for
-each repeater/H3-cell-center pair is content-addressed under `<cache_dir>/radiohorizon-path-loss/`;
-the membership decision is recomputed every run, so changed thresholds and radio link-budget
-assumptions apply immediately without repeating expensive terrain calculations.
+cells are weighted by their polygon intersection area. Terrain-derived path loss for each
+repeater/H3-cell-center pair is content-addressed under `<cache_dir>/radiohorizon-path-loss/`;
+complete membership results have a separate cache whose identity includes thresholds,
+geometry, candidates, and link-budget assumptions. Propagation uses the containing amateur
+band's midpoint, so colocated channels in one band share terrain work.
 Both endpoints use canonical H3 centers for path geometry and cache identity. For the relay,
 Copernicus ground elevation is nevertheless sampled once at its exact source coordinate and
 passed explicitly into the model. Antenna and endpoint ground heights cross internal/cache
@@ -786,8 +787,8 @@ files are ignored and may be removed by manually clearing the cache.
 Generation logs report whole-zone reachability-result and per-path attenuation caches as
 separate hit/count ratios after each zone. Candidate lines include output frequency because
 one callsign may identify multiple frequency records.
-External candidates are evaluated by a bounded thread pool sized as
-`min(candidate count, 8, logical CPUs - 1)`, with a minimum of one worker. Results are
+External candidates are evaluated by a CPU- and available-memory-bounded thread pool, with
+a minimum of one worker. Results are
 consumed in nearest-boundary order to keep selection logs deterministic. Terrain math can
 run concurrently, while a synchronized elevation-source adapter protects Copernicus DEM's
 mutable decoded-tile LRU and filesystem-backed tile access.
@@ -798,6 +799,10 @@ If repeater terrain is below the grid minimum, the grid maximum replaces that mi
 the gate.
 If this deliberately conservative zone-wide test fails, all remaining points are counted
 as assumed 0%/200 dB without full profiles or redundant per-point cache files.
+Otherwise, a vectorized second bound applies every cell's actual endpoint height and both
+directions' free-space link budget. If the theoretically possible cells cannot cover the
+configured minimum area, no terrain paths are calculated. Zone support elevations use one
+batched DEM request. Scalar coverage calls omit GUI-only `TerrainSample` objects.
 `cpgen.build_codeplug_channels()` invokes this before every real/preview zone generation and
 passes the selected objects into `Codeplug.generate_zones()` as explicit per-zone mappings.
 It resolves both radio-side and repeater-side global/per-codeplug Radio Horizon overrides
