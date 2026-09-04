@@ -60,6 +60,19 @@ ProgressCallback = Callable[[str], None]
 LinkProgressCallback = Callable[[bool], None]
 _PATH_CACHE_LOCKS: dict[Path, threading.Lock] = {}
 _PATH_CACHE_LOCKS_GUARD = threading.Lock()
+# How often flush() actually writes a given repeater's cache file, at most, while a caller
+# keeps calling it (e.g. once per candidate) - see _RepeaterPathLossCache.flush()'s own
+# docstring. select_repeaters_for_zone() still force-flushes everything once at the end of
+# its own run, so nothing computed is ever actually lost, just written less often while
+# still running.
+MIN_CACHE_FLUSH_INTERVAL_S = 5.0
+# Every _RepeaterPathLossCache this process has ever loaded, keyed by its own cache file
+# path - shared across every select_repeaters_for_zone() call in this process (a full
+# codeplug generation run checks many zones, several of which often share the same
+# popular, centrally-located repeater as a candidate), so a repeater already loaded for an
+# earlier zone is reused directly instead of re-reading its cache file from disk again.
+_shared_repeater_caches: dict[Path, "_RepeaterPathLossCache"] = {}
+_shared_repeater_caches_lock = threading.Lock()
 
 
 def available_memory_bytes() -> int | None:
@@ -330,6 +343,7 @@ class _RepeaterPathLossCache:
         self._path = path
         self._values: dict[str, float] = _read_cache_file(path)
         self._dirty = False
+        self._last_flush_attempt = 0.0
         # Read-only baseline from the bundled preload cache (see PRELOAD_CACHE_DIR),
         # deliberately kept OUT of self._values so flush() can never persist a preload
         # value into the user's own writable file - a value the preload data covers should
@@ -347,9 +361,21 @@ class _RepeaterPathLossCache:
         self._values[cell_id] = path_loss_db
         self._dirty = True
 
-    def flush(self) -> None:
+    def flush(self, *, force: bool = False) -> None:
+        """Writes self._values to disk if dirty - unless a caller keeps calling this often
+        (e.g. once per candidate evaluated against this same repeater) and it's been under
+        MIN_CACHE_FLUSH_INTERVAL_S since the last actual write, in which case this is a
+        no-op (still dirty, so a later call - or `force=True`, which
+        select_repeaters_for_zone() uses once at the end of its own run - still persists
+        it). Explicitly requested: writing after every single candidate was needless disk
+        I/O once _shared_repeater_caches started reusing one cache object across many
+        candidates/zones instead of a fresh one per candidate."""
         if not self._dirty:
             return
+        now = time.monotonic()
+        if not force and (now - self._last_flush_attempt) < MIN_CACHE_FLUSH_INTERVAL_S:
+            return
+        self._last_flush_attempt = now
         with _PATH_CACHE_LOCKS_GUARD:
             path_lock = _PATH_CACHE_LOCKS.setdefault(self._path, threading.Lock())
         with path_lock:
@@ -383,7 +409,27 @@ def _repeater_path_loss_cache(
     # caller reading it, and merging a file with itself would just be redundant work.
     if cache_dir.resolve() == PRELOAD_CACHE_DIR.resolve():
         preload_path = None
-    return _RepeaterPathLossCache(cache_dir / "radiohorizon-path-loss" / filename, preload_path)
+    path = cache_dir / "radiohorizon-path-loss" / filename
+    # Shared across every caller in this process that ever touches this exact repeater/
+    # height/algorithm combination - see _shared_repeater_caches' own module-level comment.
+    with _shared_repeater_caches_lock:
+        cache = _shared_repeater_caches.get(path)
+        if cache is None:
+            cache = _RepeaterPathLossCache(path, preload_path)
+            _shared_repeater_caches[path] = cache
+        return cache
+
+
+def flush_shared_repeater_caches() -> None:
+    """Force-flushes every _RepeaterPathLossCache this process has loaded so far - see
+    _shared_repeater_caches' own module-level comment. select_repeaters_for_zone() calls
+    this once at the end of its own run so nothing computed during it is ever actually lost
+    to MIN_CACHE_FLUSH_INTERVAL_S's own throttling, even though individual candidates'
+    own flush() calls during the run mostly no-op under that throttle."""
+    with _shared_repeater_caches_lock:
+        caches = list(_shared_repeater_caches.values())
+    for cache in caches:
+        cache.flush(force=True)
 
 
 def cached_path_loss_db(
@@ -1087,14 +1133,16 @@ def select_repeaters_for_zone(
                 flush_horizon_rejections()
                 for message in messages:
                     report(message)
-                report(
-                    f"Zone {zone_name}: Dämpfungswerte-Cache-Hitrate bisher "
-                    f"{cache_hit_summary(cached_link_count, calculated_link_count)}."
-                )
             if is_accepted:
                 accepted.append(repeater)
             completed_candidate_count += 1
             remaining_candidate_count = len(candidates) - completed_candidate_count
+            # Combines what used to be two separately-timed messages (an unconditional
+            # per-candidate cache-hit-rate line, and this progress/worker-count summary on
+            # its own 2s gate) into one, on this gate - explicitly requested after the
+            # separate cache-hit-rate line's own unconditional-per-candidate frequency
+            # became the dominant, noisiest line in the log once many candidates started
+            # completing quickly.
             if candidate_progress_due() or remaining_candidate_count == 0:
                 with active_worker_lock:
                     currently_active = active_worker_count
@@ -1104,11 +1152,14 @@ def select_repeaters_for_zone(
                     f"geprüft ({remaining_candidate_count} verbleibend, "
                     f"{100.0 * completed_candidate_count / len(candidates):.0f} %); "
                     f"{currently_active}/{worker_count} Worker gerade aktiv; "
-                    f"{completed_candidate_count / elapsed_s:.2f} Relais/s."
+                    f"{completed_candidate_count / elapsed_s:.2f} Relais/s; "
+                    f"Dämpfungswerte-Cache-Hitrate bisher "
+                    f"{cache_hit_summary(cached_link_count, calculated_link_count)}."
                 )
     finally:
         if executor is not None:
             executor.shutdown(wait=True, cancel_futures=True)
+        flush_shared_repeater_caches()
     flush_horizon_rejections()
 
     rejected_outside = [repeater for _distance, repeater in outside if repeater not in accepted]
