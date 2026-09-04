@@ -16,7 +16,7 @@ import os
 import sys
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Iterable, Sequence
@@ -893,8 +893,20 @@ def select_repeaters_for_zone(
     required_area_m2 = total_support_area_m2 * minimum_covered_support_percent / 100.0
     repeater_height_mm = radiohorizon.meters_to_mm(repeater_height_m)
     radio_height_mm = radiohorizon.meters_to_mm(radio_height_m)
+    active_worker_count = 0
+    active_worker_lock = threading.Lock()
 
     def evaluate_candidate(candidate):
+        nonlocal active_worker_count
+        with active_worker_lock:
+            active_worker_count += 1
+        try:
+            return _evaluate_candidate_inner(candidate)
+        finally:
+            with active_worker_lock:
+                active_worker_count -= 1
+
+    def _evaluate_candidate_inner(candidate):
         candidate_index, boundary_distance, repeater = candidate
         try:
             evaluator = RepeaterPathLossEvaluator(
@@ -1028,11 +1040,20 @@ def select_repeaters_for_zone(
         (candidate_index, boundary_distance, repeater)
         for candidate_index, (boundary_distance, repeater) in enumerate(outside, start=1)
     ]
+    candidate_phase_started = time.monotonic()
     if candidates:
         executor = ThreadPoolExecutor(
             max_workers=worker_count, thread_name_prefix="radiohorizon-zone"
         )
-        results = executor.map(evaluate_candidate, candidates)
+        # as_completed(), not executor.map(): map() yields in SUBMISSION order, so one slow
+        # straggler blocks every already-finished result behind it from being processed/
+        # reported at all - misleading for diagnosing a concurrency problem (a burst of
+        # fast candidates completing behind one slow one would look like nothing is
+        # happening). Every candidate is still submitted eagerly regardless of which
+        # function is used - this only changes the order results are consumed in, not how
+        # many run concurrently.
+        futures = [executor.submit(evaluate_candidate, candidate) for candidate in candidates]
+        results = (future.result() for future in as_completed(futures))
     else:
         executor = None
         results = ()
@@ -1061,10 +1082,15 @@ def select_repeaters_for_zone(
             completed_candidate_count += 1
             remaining_candidate_count = len(candidates) - completed_candidate_count
             if candidate_progress_due() or remaining_candidate_count == 0:
+                with active_worker_lock:
+                    currently_active = active_worker_count
+                elapsed_s = max(0.001, time.monotonic() - candidate_phase_started)
                 report(
                     f"Zone {zone_name}: {completed_candidate_count}/{len(candidates)} Relais "
                     f"geprüft ({remaining_candidate_count} verbleibend, "
-                    f"{100.0 * completed_candidate_count / len(candidates):.0f} %)."
+                    f"{100.0 * completed_candidate_count / len(candidates):.0f} %); "
+                    f"{currently_active}/{worker_count} Worker gerade aktiv; "
+                    f"{completed_candidate_count / elapsed_s:.2f} Relais/s."
                 )
     finally:
         if executor is not None:
