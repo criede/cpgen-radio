@@ -751,6 +751,7 @@ def _build_map_html(
   var roamingOutlineColor = {json.dumps(ROAMING_MEMBER_OUTLINE_COLOR)};
   var labeledNames = {json.dumps(sorted(labeled_repeater_names)) if labeled_repeater_names is not None else "null"};
   var repeaterEntries = [];
+  var allMarkerEntries = [];
   var fitToZonesOnly = {json.dumps(fit_to_zones_only)};
   repeaters.forEach(function(r) {{
     var mode = r[3], network = r[4], isRoamingMember = r[5];
@@ -776,6 +777,7 @@ def _build_map_html(
     if (freqDisplay) {{ tooltipLines.push(freqDisplay); }}
     if (mode) {{ tooltipLines.push(network ? (mode + ' / ' + network) : mode); }}
     marker.bindTooltip(tooltipLines.join('<br>'));
+    allMarkerEntries.push({{marker: marker}});
     // labeledNames === null means "no per-marker restriction, follow show_repeater_labels
     // for everyone" (every caller besides CodeplugChannelsMapPanel) - otherwise only a
     // marker whose own name is in that set is offered up for labeling at all.
@@ -795,6 +797,35 @@ def _build_map_html(
       radius: 4, color: '#888888', weight: 1, fillColor: '#bbbbbb', fillOpacity: 0.8
     }}).addTo(map).bindTooltip(r[0]);
   }});
+
+  // Repeaters genuinely co-located (e.g. DMR+FM on the same mast, or a rx/tx-swapped pair
+  // sharing one real site) draw as perfectly stacked circleMarkers with no way to tell
+  // there's more than one - spread each such group into a small ring in screen-pixel space
+  // (so the separation looks the same at every zoom level) before labels get placed, so a
+  // label anchors to its own marker's final, separated position rather than the original
+  // shared spot. Grouped by rounded lat/lon (~1m precision) rather than exact equality -
+  // still tight enough to never merge two genuinely distinct nearby repeaters.
+  function declutterCoincidentMarkers(entries) {{
+    var groups = {{}};
+    entries.forEach(function(entry) {{
+      var latlng = entry.marker.getLatLng();
+      var key = latlng.lat.toFixed(5) + ',' + latlng.lng.toFixed(5);
+      (groups[key] = groups[key] || []).push(entry);
+    }});
+    Object.keys(groups).forEach(function(key) {{
+      var group = groups[key];
+      if (group.length < 2) {{ return; }}
+      var center = map.latLngToLayerPoint(group[0].marker.getLatLng());
+      var spreadRadius = 4 + 2 * group.length;
+      group.forEach(function(entry, i) {{
+        var angle = (2 * Math.PI * i) / group.length - Math.PI / 2;
+        var point = L.point(
+          center.x + spreadRadius * Math.cos(angle), center.y + spreadRadius * Math.sin(angle)
+        );
+        entry.marker.setLatLng(map.layerPointToLatLng(point));
+      }});
+    }});
+  }}
 
   // Greedy label placement: for each repeater marker, try a handful of preset offsets (in
   // screen pixels, so this has to run after Leaflet actually knows where things are on
@@ -827,14 +858,26 @@ def _build_map_html(
         if (!overlaps) {{ placedRects.push(rect); break; }}
         if (i === candidateOffsets.length - 1) {{ placedRects.push(rect); }}
       }}
-      // Label text color matches its own marker's fill color (see modeNetworkColors
-      // above) - an inline style on a wrapped span, not the shared .cpgen-repeater-label
-      // class itself, since that's one CSS rule reused by every label regardless of mode/
-      // network. Its own background/border/font size stay exactly as before.
+      // Label text AND border both match its own marker's fill color (see
+      // modeNetworkColors above) - explicitly requested: with only text-color coding, two
+      // modes that both happen to dominate one codeplug's own repeaters (typically FM and
+      // DMR) read as "just two colors", the same limitation the underlying palette itself
+      // doesn't actually have (it already covers every mode/network combination - see
+      // _mode_network_colors()). A colored border makes a label as visually identifiable
+      // as its own point's filled circle, not just a subtle text tint. The border color is
+      // set via the tooltip's own DOM element (getElement()) right after binding, since a
+      // permanent tooltip opens immediately once its marker is already on the map - the
+      // shared .cpgen-repeater-label CSS class still supplies the base border width/
+      // background/padding/font-size, only the color itself is overridden per label.
       entry.marker.bindTooltip('<span style="color:' + entry.color + '">' + entry.text + '</span>', {{
         permanent: true, direction: (chosen[0] >= 0 ? 'right' : 'left'),
         offset: L.point(chosen[0], chosen[1]), className: 'cpgen-repeater-label'
       }});
+      var tooltipElement = entry.marker.getTooltip() ? entry.marker.getTooltip().getElement() : null;
+      if (tooltipElement) {{
+        tooltipElement.style.borderColor = entry.color;
+        tooltipElement.style.borderWidth = '2px';
+      }}
       if (Math.abs(chosen[1]) > 1 || Math.abs(chosen[0]) > 14) {{
         var labelPoint = L.point(base.x + chosen[0] + (chosen[0] >= 0 ? 2 : -2), base.y + chosen[1]);
         var labelLatLng = map.layerPointToLatLng(labelPoint);
@@ -875,9 +918,17 @@ def _build_map_html(
   // one - show_repeater_labels only still gates the all-or-nothing case every other caller
   // uses (labeledNames === null).
   var shouldPlaceLabels = labeledNames !== null || {json.dumps(show_repeater_labels)};
-  if (repeaterEntries.length > 0 && shouldPlaceLabels) {{
-    map.whenReady(function() {{ setTimeout(function() {{ placeRepeaterLabels(repeaterEntries); }}, 0); }});
-  }}
+  // Decluttering needs the map's real projection (map.latLngToLayerPoint()), same reason
+  // placeRepeaterLabels() itself has to wait for whenReady()/a tick - and must run BEFORE
+  // it, in the same callback, so a label anchors to its own marker's final, separated
+  // position instead of the original (possibly stacked) one. Runs regardless of
+  // shouldPlaceLabels - overlapping points are a problem even with labels off.
+  map.whenReady(function() {{
+    setTimeout(function() {{
+      declutterCoincidentMarkers(allMarkerEntries);
+      if (repeaterEntries.length > 0 && shouldPlaceLabels) {{ placeRepeaterLabels(repeaterEntries); }}
+    }}, 0);
+  }});
 </script>
 </body></html>"""
 
