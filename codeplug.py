@@ -134,7 +134,7 @@ CALL_APRS_ZONE_NAME_MARKER = "."
 # way), just a visible "this one is a scan list" flag in the zone name itself.
 SCAN_LIST_NAME_MARKER = "$"
 # Prefix marking a per-Ortsverband or per-Distrikt Voronoi zone (see
-# _build_ov_voronoi_zones()/_build_ov_distrikt_zones()) - "-" for the same
+# _build_dok_voronoi_zones()/_build_dok_distrikt_zones()) - "-" for the same
 # unconfirmed-but-consistent reason as LICENSE_FREE_ZONE_NAME_MARKER/
 # CALL_APRS_ZONE_NAME_MARKER. Distinct from LICENSE_FREE_ZONE_NAME_MARKER on purpose: an OV
 # channel is a genuine amateur-radio frequency (like CALL/APRS), not a transmit-prohibited
@@ -225,7 +225,7 @@ class GeneratedZone:
     # see anytone.build_scan_list_rows()) alongside its normal zone entry. Automatic (no
     # manual per-zone option) for a geo-zone (_determine_geo_zone_scan_lists(), see
     # _build_geo_zones()) and for an OV/Distrikt zone of either kind (_fits_scan_list(), see
-    # _build_ov_voronoi_zones()/_build_ov_distrikt_zones()) - every one becomes a scan list unless
+    # _build_dok_voronoi_zones()/_build_dok_distrikt_zones()) - every one becomes a scan list unless
     # too big for the device's own max_scan_list_channels; scan lists are allowed to
     # overlap, see anytone._resolve_channel_scan_lists() for how a channel in several still
     # gets exactly one Channel.CSV "Scan List" value. Also set for the license-free bands'
@@ -239,7 +239,7 @@ class GeneratedZone:
     # True if this zone should also become a roaming zone (e.g. AnyTone's RoamingZone.CSV -
     # see _build_roaming()) alongside its normal zone entry. Set for geo-zones (via
     # GeoZoneSpec.roaming_zone below) and for every selected Distrikt zone (unconditionally -
-    # see _build_ov_distrikt_zones(), "generiere eine Roamingzone pro Distrikt, sobald der
+    # see _build_dok_distrikt_zones(), "generiere eine Roamingzone pro Distrikt, sobald der
     # Distrikt aktiviert ist", explicitly requested) - country/prefix, hotspot and per-OV
     # zones never are.
     roaming_zone: bool = False
@@ -498,32 +498,32 @@ class Codeplug:
     # longitude) - same role roaming_zone_points plays above, used by config_gui.py's own
     # _ov_voronoi_zone_coords() to match a channel against a selected OV Voronoi zone by
     # coordinate for the map's "OV" channel-filter tier. NOT used for that zone's own
-    # visual shape any more - see ov_voronoi_zone_cells below for that.
-    ov_voronoi_zone_points: dict[str, list[tuple[float, float]]] = field(default_factory=dict)
+    # visual shape any more - see dok_voronoi_zone_cells below for that.
+    dok_voronoi_zone_points: dict[str, list[tuple[float, float]]] = field(default_factory=dict)
     # Final OV-Voronoi GeneratedZone.name -> [that Ortsverband's own REAL Voronoi cell
-    # polygon] (a single-entry list - see ov_distrikt_zone_cells below for why this is
+    # polygon] (a single-entry list - see dok_distrikt_zone_cells below for why this is
     # always a list of polygons, not a bare polygon; _bounded_voronoi_cells(), computed by
-    # _ov_group_data() over every known Ortsverband, not just this one's own member
+    # _dok_group_data() over every known Ortsverband, not just this one's own member
     # repeaters) - genuine tessellation geometry, not a hull around wherever a zone's own
-    # members happen to sit; config_gui.py's own _ov_voronoi_zones_to_map_payload() draws it
+    # members happen to sit; config_gui.py's own _dok_voronoi_zones_to_map_payload() draws it
     # directly, no hull computation of its own. A DOK whose own cell couldn't be computed
     # (scipy/numpy not installed, or too few geocoded Ortsverbände overall) is simply absent
     # here. Populated by generate_zones(), same lifecycle as channels/zones above.
-    ov_voronoi_zone_cells: dict[str, list[list[tuple[float, float]]]] = field(default_factory=dict)
+    dok_voronoi_zone_cells: dict[str, list[list[tuple[float, float]]]] = field(default_factory=dict)
     # Final Distrikt-zone GeneratedZone.name -> its own member repeaters' (latitude,
-    # longitude) - same role ov_voronoi_zone_points plays for per-OV zones, one level up.
+    # longitude) - same role dok_voronoi_zone_points plays for per-OV zones, one level up.
     # Populated by generate_zones(), same lifecycle as channels/zones above.
-    ov_distrikt_zone_points: dict[str, list[tuple[float, float]]] = field(default_factory=dict)
+    dok_distrikt_zone_points: dict[str, list[tuple[float, float]]] = field(default_factory=dict)
     # Final Distrikt-zone GeneratedZone.name -> a single, real, unified outline merging
     # every one of that Distrikt's own contributing Ortsverbände's own Voronoi cells
-    # (_build_ov_distrikt_zones()/_merge_distrikt_cells(), via shapely's own unary_union() -
+    # (_build_dok_distrikt_zones()/_merge_distrikt_cells(), via shapely's own unary_union() -
     # a Distrikt zone is the UNION of its member OVs' own per-OV cells, not a separate,
     # coarser Distrikt-level tessellation of its own, explicitly requested) - a list of
     # polygons for shape reasons (a genuinely disconnected Distrikt could merge into more
-    # than one piece), same shape ov_voronoi_zone_cells' own single-entry list follows, but
+    # than one piece), same shape dok_voronoi_zone_cells' own single-entry list follows, but
     # normally just one real, merged outline rather than many small unmerged facets.
     # Populated by generate_zones(), same lifecycle as channels/zones above.
-    ov_distrikt_zone_cells: dict[str, list[list[tuple[float, float]]]] = field(default_factory=dict)
+    dok_distrikt_zone_cells: dict[str, list[list[tuple[float, float]]]] = field(default_factory=dict)
     # Final OV-Voronoi/Distrikt-zone GeneratedZone.name -> a fixed, always-within-Germany
     # (latitude, longitude) - that Ortsverband's own geocoded site for a per-OV zone, or the
     # mean of a Distrikt's own member Ortsverbände's sites for a Distrikt zone - see
@@ -535,8 +535,8 @@ class Codeplug:
     # claim it - averaging real member points for the label could then put it anywhere on
     # the continent that repeater happens to be, not just somewhere unhelpful but genuinely
     # wrong. Populated by generate_zones(), same lifecycle as channels/zones above.
-    ov_voronoi_zone_label_points: dict[str, tuple[float, float]] = field(default_factory=dict)
-    ov_distrikt_zone_label_points: dict[str, tuple[float, float]] = field(default_factory=dict)
+    dok_voronoi_zone_label_points: dict[str, tuple[float, float]] = field(default_factory=dict)
+    dok_distrikt_zone_label_points: dict[str, tuple[float, float]] = field(default_factory=dict)
     # A geo_zones entry generate_zones() had to automatically shrink (split into waypoints
     # pieces, or shrink radius_km) to fit model.max_channels_per_zone - see
     # GeoZoneAdjustment/_resolve_oversized_geo_zone(). Populated by generate_zones(), same
@@ -560,7 +560,7 @@ class Codeplug:
     # country, unlike this - always one entry per original piece).
     geo_zone_channels: dict[str, list[str]] = field(default_factory=dict)
     # One GPSRoamingZone per generated OV-Voronoi/Distrikt zone ALSO flagged
-    # roaming_zone=True (i.e. also selected in "roaming_ov_zones"/"roaming_distrikt_zones",
+    # roaming_zone=True (i.e. also selected in "roaming_dok_zones"/"roaming_distrikt_zones",
     # same selection DMR roaming already uses - not every generated OV/Distrikt zone
     # unconditionally, which real hardware's own 32-zone GPS Roaming cap can't survive for
     # anything but a small selection - see _build_gps_roaming_zones()'s own docstring for
@@ -606,28 +606,28 @@ class Codeplug:
         license_free_scan_list: bool = False,
         ov_channels: list[ov_frequenzen.OvChannelSpec] | None = None,
         ov_sites: list[ov_frequenzen.OvSite] | None = None,
-        ov_zones: list[str] | None = None,
-        ov_distrikt_zones: list[str] | None = None,
+        dok_zones: list[str] | None = None,
+        dok_distrikt_zones: list[str] | None = None,
         geo_zone_extra_repeaters: dict[str, list[Repeater]] | None = None,
-        ov_zone_extra_repeaters: dict[str, list[Repeater]] | None = None,
-        ov_distrikt_zone_extra_repeaters: dict[str, list[Repeater]] | None = None,
+        dok_zone_extra_repeaters: dict[str, list[Repeater]] | None = None,
+        dok_distrikt_zone_extra_repeaters: dict[str, list[Repeater]] | None = None,
         coverage_min_quality_percent: float = 50.0,
         coverage_min_area_percent: float = 10.0,
         # Accepted (not used inside this method) purely so generate_zones(**codeplug.
         # zone_filters) doesn't raise a TypeError for one of these three - same reasoning as
         # roaming_clusters below (see its own docstring paragraph). The actual gating
         # happens earlier, in cpgen.build_codeplug_channels(), before geo_zone_extra_
-        # repeaters/ov_zone_extra_repeaters/ov_distrikt_zone_extra_repeaters below are even
+        # repeaters/dok_zone_extra_repeaters/dok_distrikt_zone_extra_repeaters below are even
         # computed - by the time generate_zones() runs, "coverage off" already just means an
         # empty extra-repeaters dict for that zone type, nothing left for it to do here.
         coverage_for_geo_zones: bool = True,
-        coverage_for_ov_zones: bool = True,
-        coverage_for_ov_distrikt_zones: bool = True,
+        coverage_for_dok_zones: bool = True,
+        coverage_for_dok_distrikt_zones: bool = True,
         generate_country_zones: bool = True,
         restrict_country_zones_to_other_zones: bool = False,
         roaming_zone_names: list[str] | None = None,
         roaming_clusters: list[Any] | None = None,
-        roaming_ov_zones: list[str] | None = None,
+        roaming_dok_zones: list[str] | None = None,
         roaming_distrikt_zones: list[str] | None = None,
     ) -> "Codeplug":
         """Filter `repeaters`, build one channel per (repeater, mode) pair named per this
@@ -672,14 +672,14 @@ class Codeplug:
         not-yet-designed piece of work). The selection is still captured/persisted so it's
         ready whenever that follow-up lands.
 
-        `roaming_ov_zones`/`roaming_distrikt_zones` (default None/none): same
+        `roaming_dok_zones`/`roaming_distrikt_zones` (default None/none): same
         "activate roaming individually, on top of an otherwise-independent selection"
         mechanism as `roaming_zone_names`, for OV-Voronoi/Distrikt zones instead of
-        geo-zones - see _build_ov_voronoi_zones()/_build_ov_distrikt_zones()'s own
+        geo-zones - see _build_dok_voronoi_zones()/_build_dok_distrikt_zones()'s own
         "roaming_doks"/"roaming_distrikte" docstrings. Explicitly requested: previously
         every selected Distrikt became a roaming zone unconditionally and no OV ever
         could - now both are individually, per-zone choosable, same as a geo-zone already
-        was. Only an OV/Distrikt that's ALSO in `ov_zones`/`ov_distrikt_zones` (its own
+        was. Only an OV/Distrikt that's ALSO in `dok_zones`/`dok_distrikt_zones` (its own
         regular selection) can actually end up a roaming zone - this can't activate roaming
         for one that isn't otherwise being generated at all.
 
@@ -728,35 +728,35 @@ class Codeplug:
         `ov_sites` is a list of every OTHER geocoded ov_frequenzen.OvSite from the same file
         (every active Ortsverband, whether or not it has a documented round-table frequency -
         the large majority don't, and each one also carries its own "Distrikt") - used only
-        by `ov_zones`/`ov_distrikt_zones` below, never to generate a channel of its own.
+        by `dok_zones`/`dok_distrikt_zones` below, never to generate a channel of its own.
 
-        `ov_zones` (a list of DOK codes, default none) picks which Ortsverbände get their
-        own zone - see _ov_group_data()/_build_ov_voronoi_zones() (marker "-", same as the
+        `dok_zones` (a list of DOK codes, default none) picks which Ortsverbände get their
+        own zone - see _dok_group_data()/_build_dok_voronoi_zones() (marker "-", same as the
         old combined OV zone this replaces). The underlying grouping never depends on this
         list: EVERY real repeater channel (from `country_channels` below) is always
         assigned to its geographically nearest Ortsverband (great-circle distance, among ALL
         of `ov_sites`) - the standard nearest-site definition of a Voronoi cell, computed
         once over every known Ortsverband regardless of selection, so checking/unchecking
-        one box never shifts a neighbor's own territory. `ov_zones` only decides which of
+        one box never shifts a neighbor's own territory. `dok_zones` only decides which of
         those already-computed groups is actually emitted as a real zone - an unselected
         Ortsverband's own real repeaters simply appear in no per-OV zone at all (still
         reachable via their normal country/prefix zone or a geo_zones entry, same as any
         other repeater). A selected Ortsverband's own round-table channel (from
         `ov_channels` above, if it has one) becomes a member of its own per-OV zone.
 
-        `ov_distrikt_zones` (a list of Distrikt names, default none) picks which DARC-
-        Distrikte get their own zone - see _build_ov_distrikt_zones(). Unlike `ov_zones`
+        `dok_distrikt_zones` (a list of Distrikt names, default none) picks which DARC-
+        Distrikte get their own zone - see _build_dok_distrikt_zones(). Unlike `dok_zones`
         above, a Distrikt zone is NOT a separate, coarser Voronoi tessellation of its own -
         it is the UNION of every one of that Distrikt's own Ortsverbände's already-computed
-        groups (the same per-OV nearest-neighbor assignment `ov_zones` draws from), covering
+        groups (the same per-OV nearest-neighbor assignment `dok_zones` draws from), covering
         every Ortsverband administratively in the Distrikt regardless of whether that
         Ortsverband's own per-OV zone is itself selected. Both kinds are independent of each
         other and of geo_zones/country-prefix-zone membership - a repeater can belong to its
         country/prefix zone, a geo-zone, its nearest Ortsverband's own zone, AND its
         Distrikt's own zone all at once, same multi-zone-membership pattern used throughout.
         Always (not behind any flag): an OV channel ending up in zero zones - no geo_zones
-        entry its city falls within, its own Ortsverband not in `ov_zones`, and its own
-        Distrikt not in `ov_distrikt_zones` - is dropped from self.channels entirely, same
+        entry its city falls within, its own Ortsverband not in `dok_zones`, and its own
+        Distrikt not in `dok_distrikt_zones` - is dropped from self.channels entirely, same
         "nothing on the radio could ever reach it" reasoning as generate_country_zones=False's
         own orphan-channel drop below.
 
@@ -786,7 +786,7 @@ class Codeplug:
         `generate_country_zones=False` above - the two share one unified orphan-check
         (`orphaned_ids` below) rather than each having their own.
 
-        `geo_zone_extra_repeaters`/`ov_zone_extra_repeaters` are explicit, already-modeled
+        `geo_zone_extra_repeaters`/`dok_zone_extra_repeaters` are explicit, already-modeled
         coverage additions from radiohorizon_zones.py, keyed by raw GEO name or OV DOK.
         They add zone membership without changing either polygon. Every object must also
         occur in `repeaters`; this method never creates an out-of-scope device channel.
@@ -867,34 +867,34 @@ class Codeplug:
             if channel.repeater.country == "Germany"
             and _repeater_in_germany(channel.repeater.latitude, channel.repeater.longitude)
         ]
-        ov_groups, ov_cell_by_dok, ov_ortsverband_by_dok, ov_dok_to_distrikt, ov_site_by_dok = _ov_group_data(
+        dok_groups, cell_by_dok, ortsverband_by_dok, dok_to_distrikt, site_by_dok = _dok_group_data(
             german_channels, ov_sites or [], ov_channel_list
         )
-        for dok, repeaters_to_add in (ov_zone_extra_repeaters or {}).items():
-            if dok not in ov_groups:
+        for dok, repeaters_to_add in (dok_zone_extra_repeaters or {}).items():
+            if dok not in dok_groups:
                 continue
             wanted = {id(repeater) for repeater in repeaters_to_add}
-            existing = {id(channel) for channel in ov_groups[dok]}
+            existing = {id(channel) for channel in dok_groups[dok]}
             for channel in country_channels:
                 if id(channel.repeater) in wanted and id(channel) not in existing:
-                    ov_groups[dok].append(channel)
+                    dok_groups[dok].append(channel)
                     existing.add(id(channel))
-        ov_voronoi_zone_list, ov_voronoi_zone_cells_by_id, ov_voronoi_zone_label_anchors_by_id = _build_ov_voronoi_zones(
-            ov_groups, ov_cell_by_dok, ov_ortsverband_by_dok, ov_site_by_dok, set(ov_zones or []), model,
-            roaming_doks=frozenset(roaming_ov_zones or ()),
+        dok_voronoi_zone_list, dok_voronoi_zone_cells_by_id, dok_voronoi_zone_label_anchors_by_id = _build_dok_voronoi_zones(
+            dok_groups, cell_by_dok, ortsverband_by_dok, site_by_dok, set(dok_zones or []), model,
+            roaming_doks=frozenset(roaming_dok_zones or ()),
         )
-        ov_voronoi_zone_list.sort(key=lambda z: z.name)
-        ov_distrikt_zone_list, ov_distrikt_zone_cells_by_id, ov_distrikt_zone_label_anchors_by_id = _build_ov_distrikt_zones(
-            ov_groups, ov_cell_by_dok, ov_dok_to_distrikt, ov_site_by_dok,
-            set(ov_distrikt_zones or []), model,
-            extra_repeaters=ov_distrikt_zone_extra_repeaters,
+        dok_voronoi_zone_list.sort(key=lambda z: z.name)
+        dok_distrikt_zone_list, dok_distrikt_zone_cells_by_id, dok_distrikt_zone_label_anchors_by_id = _build_dok_distrikt_zones(
+            dok_groups, cell_by_dok, dok_to_distrikt, site_by_dok,
+            set(dok_distrikt_zones or []), model,
+            extra_repeaters=dok_distrikt_zone_extra_repeaters,
             candidate_channels=country_channels,
             roaming_distrikte=frozenset(roaming_distrikt_zones or ()),
         )
-        ov_distrikt_zone_list.sort(key=lambda z: z.name)
+        dok_distrikt_zone_list.sort(key=lambda z: z.name)
         other_zone_list = (
             geo_zone_list + hotspot_zone_list + license_free_zone_list
-            + ov_voronoi_zone_list + ov_distrikt_zone_list + call_aprs_zone_list
+            + dok_voronoi_zone_list + dok_distrikt_zone_list + call_aprs_zone_list
         )
         if generate_country_zones:
             zone_source_channels = country_channels
@@ -925,8 +925,8 @@ class Codeplug:
         # either - would otherwise end up in self.channels (counted against
         # model.max_channels) while appearing in zero zones; same for an OV channel not
         # picked up by any geo_zones entry it geographically falls within, and whose own
-        # Ortsverband isn't in `ov_zones` and whose own Distrikt isn't in
-        # `ov_distrikt_zones` either (so it ended up in neither generated zone's own channel
+        # Ortsverband isn't in `dok_zones` and whose own Distrikt isn't in
+        # `dok_distrikt_zones` either (so it ended up in neither generated zone's own channel
         # list). Both are dropped here in one unified pass - "nothing on the radio could
         # ever reach it" either way. Always applied for OV; restrict_country_zones_to_other_zones
         # is the only way the country_channels side of this ever triggers, since an
@@ -949,10 +949,10 @@ class Codeplug:
         _check_limits(model, channels, zones)
 
         # Only NOW, after _dedupe_zone_names() has assigned every zone its final, unique
-        # name, translate _build_ov_voronoi_zones()/_build_ov_distrikt_zones()'s own
+        # name, translate _build_dok_voronoi_zones()/_build_dok_distrikt_zones()'s own
         # id(zone)-keyed cells/label_anchors into the name-keyed dicts config_gui.py/cpgen.py
-        # actually consume (Codeplug.ov_voronoi_zone_cells/_label_points etc., via
-        # _ov_voronoi_zones_to_map_payload()) - building these from zone.name any EARLIER
+        # actually consume (Codeplug.dok_voronoi_zone_cells/_label_points etc., via
+        # _dok_voronoi_zones_to_map_payload()) - building these from zone.name any EARLIER
         # would silently lose one side of any truncation collision the moment two different
         # Ortsverbände/Distrikte (e.g. "Sachsen"/"Sachsen-Anhalt", both truncating to
         # "-DISTRIKT-SACHSE" on AnyTone's 16-character limit) produced the same PRE-dedup
@@ -963,38 +963,38 @@ class Codeplug:
         # first's) would simply vanish from the map while still existing correctly in
         # self.zones. Explicitly reported: "eine Distrikt-Zone sollte alle Kanäle innerhalb
         # des Distrikts beinhalten. Aktuell beinhalten sie manchmal gar keine Channels."
-        ov_voronoi_zone_points = {
+        dok_voronoi_zone_points = {
             zone.name: [(c.repeater.latitude, c.repeater.longitude) for c in zone.channels]
-            for zone in ov_voronoi_zone_list
+            for zone in dok_voronoi_zone_list
         }
-        ov_voronoi_zone_cells = {
-            zone.name: ov_voronoi_zone_cells_by_id[id(zone)]
-            for zone in ov_voronoi_zone_list if id(zone) in ov_voronoi_zone_cells_by_id
+        dok_voronoi_zone_cells = {
+            zone.name: dok_voronoi_zone_cells_by_id[id(zone)]
+            for zone in dok_voronoi_zone_list if id(zone) in dok_voronoi_zone_cells_by_id
         }
-        ov_voronoi_zone_label_points = {
-            zone.name: ov_voronoi_zone_label_anchors_by_id[id(zone)]
-            for zone in ov_voronoi_zone_list if id(zone) in ov_voronoi_zone_label_anchors_by_id
+        dok_voronoi_zone_label_points = {
+            zone.name: dok_voronoi_zone_label_anchors_by_id[id(zone)]
+            for zone in dok_voronoi_zone_list if id(zone) in dok_voronoi_zone_label_anchors_by_id
         }
-        _add_empty_ov_zone_map_entries(
-            ov_voronoi_zone_points, ov_voronoi_zone_cells, ov_voronoi_zone_label_points,
-            ov_ortsverband_by_dok, ov_cell_by_dok, ov_site_by_dok, set(ov_zones or []), model,
+        _add_empty_dok_zone_map_entries(
+            dok_voronoi_zone_points, dok_voronoi_zone_cells, dok_voronoi_zone_label_points,
+            ortsverband_by_dok, cell_by_dok, site_by_dok, set(dok_zones or []), model,
         )
-        ov_distrikt_zone_points = {
+        dok_distrikt_zone_points = {
             zone.name: [(c.repeater.latitude, c.repeater.longitude) for c in zone.channels]
-            for zone in ov_distrikt_zone_list
+            for zone in dok_distrikt_zone_list
         }
-        ov_distrikt_zone_cells = {
-            zone.name: ov_distrikt_zone_cells_by_id[id(zone)]
-            for zone in ov_distrikt_zone_list if id(zone) in ov_distrikt_zone_cells_by_id
+        dok_distrikt_zone_cells = {
+            zone.name: dok_distrikt_zone_cells_by_id[id(zone)]
+            for zone in dok_distrikt_zone_list if id(zone) in dok_distrikt_zone_cells_by_id
         }
-        ov_distrikt_zone_label_points = {
-            zone.name: ov_distrikt_zone_label_anchors_by_id[id(zone)]
-            for zone in ov_distrikt_zone_list if id(zone) in ov_distrikt_zone_label_anchors_by_id
+        dok_distrikt_zone_label_points = {
+            zone.name: dok_distrikt_zone_label_anchors_by_id[id(zone)]
+            for zone in dok_distrikt_zone_list if id(zone) in dok_distrikt_zone_label_anchors_by_id
         }
 
         roaming_channels, roaming_zones, roaming_zone_points = _build_roaming(zones, model)
         gps_roaming_zones = _build_gps_roaming_zones(
-            ov_voronoi_zone_list, ov_voronoi_zone_cells, ov_distrikt_zone_list, ov_distrikt_zone_cells
+            dok_voronoi_zone_list, dok_voronoi_zone_cells, dok_distrikt_zone_list, dok_distrikt_zone_cells
         )
 
         extra_scan_lists = []
@@ -1015,12 +1015,12 @@ class Codeplug:
         self.roaming_zones = roaming_zones
         self.roaming_zone_points = roaming_zone_points
         self.gps_roaming_zones = gps_roaming_zones
-        self.ov_voronoi_zone_points = ov_voronoi_zone_points
-        self.ov_voronoi_zone_cells = ov_voronoi_zone_cells
-        self.ov_voronoi_zone_label_points = ov_voronoi_zone_label_points
-        self.ov_distrikt_zone_points = ov_distrikt_zone_points
-        self.ov_distrikt_zone_cells = ov_distrikt_zone_cells
-        self.ov_distrikt_zone_label_points = ov_distrikt_zone_label_points
+        self.dok_voronoi_zone_points = dok_voronoi_zone_points
+        self.dok_voronoi_zone_cells = dok_voronoi_zone_cells
+        self.dok_voronoi_zone_label_points = dok_voronoi_zone_label_points
+        self.dok_distrikt_zone_points = dok_distrikt_zone_points
+        self.dok_distrikt_zone_cells = dok_distrikt_zone_cells
+        self.dok_distrikt_zone_label_points = dok_distrikt_zone_label_points
         self.geo_zone_adjustments = geo_zone_adjustments
         self.geo_zone_scan_lists = geo_zone_scan_lists
         self.geo_zone_channels = geo_zone_channels
@@ -1631,7 +1631,7 @@ _EARTH_RADIUS_KM = 6371.0088
 
 
 def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    """Great-circle distance between two points, for _build_ov_voronoi_zones()'s own
+    """Great-circle distance between two points, for _build_dok_voronoi_zones()'s own
     nearest-Ortsverband comparison - unlike _local_xy() below (a flat approximation around
     one fixed origin, good enough for constructing a single zone's own hull/circle
     geometry), a nearest-neighbor decision compares distances from many different points at
@@ -1726,12 +1726,12 @@ def _min_enclosing_circle(points: list[tuple[float, float]]) -> tuple[tuple[floa
 
 
 def _build_gps_roaming_zones(
-    ov_voronoi_zone_list: list[GeneratedZone], ov_voronoi_zone_cells: dict[str, list[list[tuple[float, float]]]],
-    ov_distrikt_zone_list: list[GeneratedZone], ov_distrikt_zone_cells: dict[str, list[list[tuple[float, float]]]],
+    dok_voronoi_zone_list: list[GeneratedZone], dok_voronoi_zone_cells: dict[str, list[list[tuple[float, float]]]],
+    dok_distrikt_zone_list: list[GeneratedZone], dok_distrikt_zone_cells: dict[str, list[list[tuple[float, float]]]],
 ) -> list[GPSRoamingZone]:
     """One GPSRoamingZone per generated OV-Voronoi/Distrikt zone flagged roaming_zone=True
-    (i.e. also selected in "roaming_ov_zones"/"roaming_distrikt_zones" - see
-    _build_ov_voronoi_zones()/_build_ov_distrikt_zones()) - AnyTone's own "GPS Roaming"
+    (i.e. also selected in "roaming_dok_zones"/"roaming_distrikt_zones" - see
+    _build_dok_voronoi_zones()/_build_dok_distrikt_zones()) - AnyTone's own "GPS Roaming"
     feature, a separate, GPS-position-triggered table wholly unrelated to DMR roaming
     (RoamingChannel.CSV/RoamingZone.CSV, _build_roaming()) despite the similar name and the
     same underlying selection.
@@ -1750,7 +1750,7 @@ def _build_gps_roaming_zones(
 
     The circle is the smallest one enclosing that zone's own REAL Voronoi cell polygon
     (every vertex across every disjoint piece, for a Distrikt that merged into more than
-    one - see Codeplug.ov_distrikt_zone_cells' own docstring), not just a circle around
+    one - see Codeplug.dok_distrikt_zone_cells' own docstring), not just a circle around
     wherever its member repeaters happen to sit - explicitly requested ("den minimalen
     geographischen Umkreis um den Distrikt oder OV", i.e. around the AREA, not around a
     sparser point set that could leave part of the zone's own territory outside the
@@ -1765,7 +1765,7 @@ def _build_gps_roaming_zones(
     Returns every zone sorted ascending by radius_km - explicitly requested ("sortiere die
     GPS-Roamingzonen... nach radius aufsteigend")."""
     zones: list[GPSRoamingZone] = []
-    for zone_list, cells_by_name in ((ov_voronoi_zone_list, ov_voronoi_zone_cells), (ov_distrikt_zone_list, ov_distrikt_zone_cells)):
+    for zone_list, cells_by_name in ((dok_voronoi_zone_list, dok_voronoi_zone_cells), (dok_distrikt_zone_list, dok_distrikt_zone_cells)):
         for zone in zone_list:
             if not zone.roaming_zone:
                 continue
@@ -1913,9 +1913,9 @@ def _bounded_voronoi_cells(sites: list[tuple[float, float]]) -> list[list[tuple[
     """The real Voronoi cell polygon for each of `sites` (lat, lon pairs) - a genuine
     geometric tessellation (every point on the map belongs to whichever site is nearest),
     not a hull approximated around wherever that site's own repeaters happen to be. Used by
-    _ov_group_data() so config_gui.py's map preview can draw an Ortsverband's actual Voronoi
+    _dok_group_data() so config_gui.py's map preview can draw an Ortsverband's actual Voronoi
     territory instead of an outline around its member channels - a Distrikt zone's own map
-    shape (_build_ov_distrikt_zones()) is a union of these same per-OV polygons, not a
+    shape (_build_dok_distrikt_zones()) is a union of these same per-OV polygons, not a
     separate call to this function. Each cell is additionally clipped to actual German
     territory (_clip_to_germany()) - see that function's own docstring.
 
@@ -3150,9 +3150,9 @@ def _assign_nearest_site(
     great-circle distance (_haversine_km()) - the standard nearest-site definition of a
     Voronoi cell, with no "too far away" cutoff (matching a real Voronoi diagram's own
     unbounded cells), so a channel in a region with sparse site coverage can still end up
-    assigned to a fairly distant one. Used by _ov_group_data() (sites = every geocoded
+    assigned to a fairly distant one. Used by _dok_group_data() (sites = every geocoded
     Ortsverband) - a Distrikt zone no longer runs its own nearest-site assignment at all,
-    see _build_ov_distrikt_zones()'s own docstring for why. A channel with no known
+    see _build_dok_distrikt_zones()'s own docstring for why. A channel with no known
     coordinates is left unassigned. Returns one (possibly empty) list per site key, same
     keys as `sites`."""
     groups: dict[str, list[GeneratedChannel]] = {key: [] for key in sites}
@@ -3193,15 +3193,15 @@ def _zones_from_groups(
     Roamingzonen einzeln aktivierbar"), replacing an earlier, coarser design where every
     selected Distrikt became a roaming zone unconditionally and no OV ever could. Both
     callers pass whichever of their own selected_keys should ALSO roam - see
-    _build_ov_voronoi_zones()/_build_ov_distrikt_zones() for how each resolves its own
-    config-level selection (roaming_ov_zones/roaming_distrikt_zones) into this same `key`
+    _build_dok_voronoi_zones()/_build_dok_distrikt_zones() for how each resolves its own
+    config-level selection (roaming_dok_zones/roaming_distrikt_zones) into this same `key`
     space (a Distrikt's own synthetic oversized-split sub-keys included, so splitting a
     roaming Distrikt for capacity never silently drops the flag from some of its pieces).
 
     Returns (zones, cells, label_anchors):
     - `cells` is {id(zone) -> cell_by_key[key]} (a LIST of polygons - a single-entry list
       for a per-OV zone, one polygon per member Ortsverband for a Distrikt zone's own union -
-      see _build_ov_voronoi_zones()/_build_ov_distrikt_zones()), skipping a key with an
+      see _build_dok_voronoi_zones()/_build_dok_distrikt_zones()), skipping a key with an
       empty/falsy cell list.
     - `label_anchors` is {id(zone) -> label_anchor_by_key[key]} - a fixed, always-within-
       Germany point (that Ortsverband's own geocoded site, or a Distrikt's own mean of its
@@ -3209,7 +3209,7 @@ def _zones_from_groups(
       zone's own map label position INSTEAD OF averaging its real member repeaters'
       coordinates. Deliberately not derived from `cell`/member channels - a defensive choice
       kept even though the caller now restricts `_assign_nearest_site()`'s own candidate pool
-      to Germany-only channels (see _ov_group_data()): averaging real member points for a
+      to Germany-only channels (see _dok_group_data()): averaging real member points for a
       zone's own label would still be one bad repeater coordinate away from landing the label
       somewhere wrong. Both dicts are skipped for a key with an empty/falsy value, same as
       `cells`.
@@ -3230,13 +3230,13 @@ def _zones_from_groups(
 
     `allow_split` (default True) - when False, an oversized key's own group is never chunked
     at all: raises CodeplugError immediately instead, aborting generation entirely rather
-    than silently splitting one Distrikt's own zone into several. `_build_ov_distrikt_zones()`
+    than silently splitting one Distrikt's own zone into several. `_build_dok_distrikt_zones()`
     passes False - explicitly requested: "distrikt-zonen nie in unterzonen aufteilen.
     Fehlermeldung, wenn die Anzahl Kanäle in einer Zone die Kapazität des spezifischen
     Geräts überschreitet und Codeplug nicht generieren" - a Distrikt is a real administrative
     region a user expects to see as ONE zone on the radio, never silently fragmented into
     "-DISTRIKT-BADEN A-C"/"-DISTRIKT-BADEN D-F" the way an oversized callsign-prefix group
-    already tolerates. `_build_ov_voronoi_zones()` leaves the default True - unchanged,
+    already tolerates. `_build_dok_voronoi_zones()` leaves the default True - unchanged,
     per-OV chunking behavior."""
     zones: list[GeneratedZone] = []
     cells: dict[int, list[list[tuple[float, float]]]] = {}
@@ -3287,7 +3287,7 @@ def _zones_from_groups(
     return zones, cells, label_anchors
 
 
-def _ov_group_data(
+def _dok_group_data(
     country_channels: list[GeneratedChannel], ov_sites: list[ov_frequenzen.OvSite],
     ov_channel_list: list[GeneratedChannel],
 ) -> tuple[
@@ -3295,7 +3295,7 @@ def _ov_group_data(
     dict[str, str], dict[str, str], dict[str, tuple[float, float]],
 ]:
     """Computes the per-Ortsverband nearest-neighbor Voronoi grouping/cell polygons ONCE,
-    shared by _build_ov_voronoi_zones() (per-OV zones) AND _build_ov_distrikt_zones()
+    shared by _build_dok_voronoi_zones() (per-OV zones) AND _build_dok_distrikt_zones()
     (whose own Distrikt zone is now literally the union of its member OVs' own groups/cells
     from here, not a separate, coarser Distrikt-level tessellation - "nimm als Distrikt-Zone
     nicht die Voronoi-Zone auf Distrikt-Ebene, sondern die Vereinigungsmenge aller OV-Zonen",
@@ -3357,13 +3357,13 @@ def _ov_group_data(
     return groups, cell_by_dok, ortsverband_by_dok, dok_to_distrikt, sites
 
 
-def _build_ov_voronoi_zones(
+def _build_dok_voronoi_zones(
     groups: dict[str, list[GeneratedChannel]], cell_by_dok: dict[str, list[tuple[float, float]] | None],
     ortsverband_by_dok: dict[str, str], site_by_dok: dict[str, tuple[float, float]], selected_doks: set[str], model,
     *, roaming_doks: frozenset[str] = frozenset(),
 ) -> tuple[list[GeneratedZone], dict[int, list[list[tuple[float, float]]]], dict[int, tuple[float, float]]]:
     """One zone per Ortsverband in `selected_doks`, from the shared `groups`/`cell_by_dok`
-    (see _ov_group_data()) - this is what makes a selected OV's own round-table channel
+    (see _dok_group_data()) - this is what makes a selected OV's own round-table channel
     reachable even with no matching geo_zones entry, replacing what the old combined
     "-OV-FREQUENZEN" zone used to guarantee for every OV channel unconditionally. Membership
     is independent of - and can freely overlap with - country/prefix zones, geo_zones, and
@@ -3371,7 +3371,7 @@ def _build_ov_voronoi_zones(
     Also becomes an AnyTone scan list (see _fits_scan_list()) unless too big for the
     device's own max_scan_list_channels. `roaming_doks` (default empty - see
     _zones_from_groups()'s own "roaming_keys" docstring): any OV in here ALSO becomes a
-    roaming zone (config's own "roaming_ov_zones") - same "can only activate roaming for a
+    roaming zone (config's own "roaming_dok_zones") - same "can only activate roaming for a
     zone that's already otherwise being generated" rule geo_zones' own roaming_zone_names
     already follows: an OV not also in `selected_doks` never gets a zone here at all
     (regular or roaming), same "key not in selected_keys" skip _zones_from_groups() already
@@ -3379,7 +3379,7 @@ def _build_ov_voronoi_zones(
 
     Returns (zones, cells, label_anchors):
     - `cells` is {id(zone) -> [that Ortsverband's own real Voronoi cell polygon]} (a
-      single-polygon list - see _build_ov_distrikt_zones()'s own multi-polygon union for why
+      single-polygon list - see _build_dok_distrikt_zones()'s own multi-polygon union for why
       this is always a list of polygons, not a bare polygon, for both) - see
       _zones_from_groups()'s own docstring for why id(zone), not zone.name.
     - `label_anchors` is {id(zone) -> that Ortsverband's own `site_by_dok` coordinate} -
@@ -3397,7 +3397,7 @@ def _build_ov_voronoi_zones(
     )
 
 
-def _add_empty_ov_zone_map_entries(
+def _add_empty_dok_zone_map_entries(
     zone_points: dict[str, list[tuple[float, float]]],
     zone_cells: dict[str, list[list[tuple[float, float]]]],
     zone_label_points: dict[str, tuple[float, float]],
@@ -3408,10 +3408,10 @@ def _add_empty_ov_zone_map_entries(
     model,
 ) -> None:
     """Mutates `zone_points`/`zone_cells`/`zone_label_points` (Codeplug.
-    ov_voronoi_zone_points/_cells/_label_points) in place, adding a map-only entry - empty
+    dok_voronoi_zone_points/_cells/_label_points) in place, adding a map-only entry - empty
     "points", since there is no real GeneratedZone/Channel.CSV row behind it at all, unlike
     every other entry already in these three dicts - for every Ortsverband in `selected_doks`
-    that _build_ov_voronoi_zones() didn't already give a real zone (no real repeater ended up
+    that _build_dok_voronoi_zones() didn't already give a real zone (no real repeater ended up
     nearest it, and it has no round-table channel of its own). Explicitly requested: "im
     Falle von OVs die Zone auf der Karte zeigen, auch wenn sie keine Kanäle beinhaltet" - an
     OV like K38 (Schifferstadt), which has neither, was previously invisible everywhere (no
@@ -3421,7 +3421,7 @@ def _add_empty_ov_zone_map_entries(
 
     Only affects the map preview - config_gui.py's zone-selection list/rendering and
     cpgen.py's saved view-snapshot both read these three Codeplug fields back, via
-    _ov_voronoi_zones_to_map_payload() (which iterates `zone_points`, so an empty-but-present
+    _dok_voronoi_zones_to_map_payload() (which iterates `zone_points`, so an empty-but-present
     entry here is exactly what makes it appear there too). self.zones/DMRZone.CSV/Channel.CSV
     are untouched - a zone with zero channels has nothing for a real device to show, so there
     is no reason to write one there."""
@@ -3433,7 +3433,7 @@ def _add_empty_ov_zone_map_entries(
             model.channel_name_allowed_chars, model.channel_name_max_length,
         )
         if name in zone_points:
-            continue  # _build_ov_voronoi_zones() already gave it a real zone above
+            continue  # _build_dok_voronoi_zones() already gave it a real zone above
         zone_points[name] = []
         cell = cell_by_dok.get(dok)
         if cell:
@@ -3491,7 +3491,7 @@ def _split_oversized_distrikt_group(
 
     Returns [(suffix, sub_channels), ...] - `suffix` is "FM"/"DMR"/... for a mode-only
     split, or "DMR BRANDMEISTER"/... for a mode+network split, appended to this Distrikt's
-    own zone name (see _build_ov_distrikt_zones()). A single, unchanged
+    own zone name (see _build_dok_distrikt_zones()). A single, unchanged
     `[("", member_channels)]` means EITHER split still left at least one oversized group -
     the caller then leaves this Distrikt's one single, still-oversized group for
     _zones_from_groups()'s own `allow_split=False` gate to raise CodeplugError over, exactly
@@ -3526,7 +3526,7 @@ def _split_oversized_distrikt_group(
     return [("", member_channels)]
 
 
-def _build_ov_distrikt_zones(
+def _build_dok_distrikt_zones(
     groups: dict[str, list[GeneratedChannel]], cell_by_dok: dict[str, list[tuple[float, float]] | None],
     dok_to_distrikt: dict[str, str], site_by_dok: dict[str, tuple[float, float]],
     selected_distrikte: set[str], model,
@@ -3536,12 +3536,12 @@ def _build_ov_distrikt_zones(
 ) -> tuple[list[GeneratedZone], dict[int, list[list[tuple[float, float]]]], dict[int, tuple[float, float]]]:
     """One zone per DARC-Distrikt in `selected_distrikte` (e.g. "Baden") - the UNION of
     every one of that Distrikt's own Ortsverbände's `groups`/`cell_by_dok` entries (see
-    _ov_group_data()), NOT a separate, coarser Distrikt-level Voronoi tessellation of its
+    _dok_group_data()), NOT a separate, coarser Distrikt-level Voronoi tessellation of its
     own - explicitly requested: "nimm als Distrikt-Zone nicht die Voronoi-Zone auf
     Distrikt-Ebene, sondern die Vereinigungsmenge aller OV-Zonen". Every Ortsverband
     administratively in the Distrikt (`dok_to_distrikt`) contributes its own real repeaters
     AND its own round-table channel (both already folded into `groups[dok]` by
-    _ov_group_data()) regardless of whether that Ortsverband's own per-OV zone is itself
+    _dok_group_data()) regardless of whether that Ortsverband's own per-OV zone is itself
     selected - the Distrikt zone always covers its FULL membership, not just the OVs
     individually chosen for their own zone. Since each real channel is assigned to exactly
     one nearest Ortsverband, and no Ortsverband belongs to two Distrikte, this union has no
@@ -3552,7 +3552,7 @@ def _build_ov_distrikt_zones(
       of every contributing Ortsverband's own cell polygon} (see _zones_from_groups()'s own
       docstring for why id(zone), not zone.name) - ALWAYS computed for a selected
       Distrikt, regardless of which of its own OVs (if any) also have their own separately
-      selected zone (a prior revision gated this on "+ auch alle OVs im Distrikt" being
+      selected zone (a prior revision gated this on "+ auch alle DOKs im Distrikt" being
       checked for that Distrikt - explicitly superseded: a Distrikt's own outline should
       always be available once the Distrikt itself is selected). Avoiding the double-drawn
       look this could create together with those same OVs' own individually-drawn cells is
@@ -3670,21 +3670,21 @@ def _build_ov_distrikt_zones(
     )
 
 
-def _ov_voronoi_zones_to_map_payload(
+def _dok_voronoi_zones_to_map_payload(
     zone_points: dict[str, list[tuple[float, float]]],
     zone_cells: dict[str, list[list[tuple[float, float]]]],
     zone_label_points: dict[str, tuple[float, float]],
     *,
-    flag: str = "is_ov_voronoi",
-    color_prefix: str = "ov_voronoi",
-    note: str = "OV-Voronoi-Zone",
+    flag: str = "is_dok_voronoi",
+    color_prefix: str = "dok_voronoi",
+    note: str = "DOK-Voronoi-Zone",
 ) -> list[dict[str, Any]]:
     """Builds config_gui._build_map_html()-shaped payloads for a real Voronoi-tessellation
-    zone kind - per-OV (Codeplug.ov_voronoi_zone_points/_cells, the default - one polygon
+    zone kind - per-OV (Codeplug.dok_voronoi_zone_points/_cells, the default - one polygon
     per zone) or, via `flag`/`color_prefix`/`note`, per-Distrikt (Codeplug.
-    ov_distrikt_zone_points/_cells - one polygon per CONTRIBUTING Ortsverband, since a
+    dok_distrikt_zone_points/_cells - one polygon per CONTRIBUTING Ortsverband, since a
     Distrikt zone is the union of its member OVs' own cells, not a separate tessellation of
-    its own - see _build_ov_distrikt_zones()) - both built the same way by this module's own
+    its own - see _build_dok_distrikt_zones()) - both built the same way by this module's own
     _zones_from_groups(), which is why `zone_cells`' own values are always a LIST of
     polygons even for the single-polygon per-OV case. Lives here, not in config_gui.py, even
     though it's the map-preview GUI's own payload shape - it's pure dict-shaping with no Qt
@@ -3722,7 +3722,7 @@ def _ov_voronoi_zones_to_map_payload(
     hull-only, the per-point markers/circles a real geo-zone would otherwise get - its member
     channels already have their own markers drawn separately regardless).
 
-    `zone_label_points` (Codeplug.ov_voronoi_zone_label_points/ov_distrikt_zone_label_points)
+    `zone_label_points` (Codeplug.dok_voronoi_zone_label_points/dok_distrikt_zone_label_points)
     becomes each payload's own `"label_anchor"`, a fixed point _build_map_html() uses
     directly as this zone's own map label position INSTEAD OF averaging its real member
     repeaters' coordinates (that average is what every other zone kind still uses) -

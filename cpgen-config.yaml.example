@@ -40,7 +40,7 @@ radiohorizon:
   # cache is keyed by antenna height. Changing a value means precomputed entries no longer
   # match and codeplug generation may need an expensive terrain recalculation.
   radio_antenna_height_presets_m:
-    handheld: 2.0
+    handheld: 1.5
     mobile: 2.0
     balcony: 4.0
     roof: 8.0
@@ -61,7 +61,7 @@ radiohorizon:
 radiohorizon_device:
   # handheld/mobile, balcony, roof, mast_10, mast_15, mast_20, mast_30, or mast_40
   antenna_height_preset: handheld
-  antenna_height_m: 2.0
+  antenna_height_m: 1.5
   station:
     power_mode: components
     power_w: 5.0
@@ -173,10 +173,10 @@ opengd77: {}
 #     threshold. Default: 10.
 #   coverage_for_geo_zones: true (default) - false disables the whole external-repeater
 #     addition above for geo_zones entries specifically, regardless of the thresholds above.
-#   coverage_for_ov_zones: true (default) - same as coverage_for_geo_zones, but for
-#     ov_zones entries.
-#   coverage_for_ov_distrikt_zones: true (default) - same as coverage_for_geo_zones, but for
-#     ov_distrikt_zones entries. Independent of coverage_for_ov_zones above - either can be
+#   coverage_for_dok_zones: true (default) - same as coverage_for_geo_zones, but for
+#     dok_zones entries.
+#   coverage_for_dok_distrikt_zones: true (default) - same as coverage_for_geo_zones, but for
+#     dok_distrikt_zones entries. Independent of coverage_for_dok_zones above - either can be
 #     on while the other is off.
 #   generate_country_zones: true (default) - false skips the automatic country/prefix
 #     zones entirely, keeping only geo_zones/hotspot_zones/marine/pmr/freenet/lpd (and the
@@ -303,22 +303,22 @@ opengd77: {}
 #     individual lists are selected. Individual and combined ScanList.CSV names end with
 #     their respective member count. Marine is deliberately never included, since it isn't
 #     actually license-free (see above).
-#   ov_zones: list of DOK codes (default empty) - German DARC "Ortsverband" round-table/
+#   dok_zones: list of DOK codes (default empty) - German DARC "Ortsverband" round-table/
 #     "Vereinsfrequenz" channels and real repeaters are read from DARC-DOK.yaml, if present
 #     (unrelated to "countries:"). Every real repeater is always assigned to its
 #     geographically nearest Ortsverband (a genuine Voronoi tessellation over ALL known
 #     Ortsverbände, whether listed here or not); listing a DOK here just decides whether
 #     THAT Ortsverband's own zone (its nearest repeaters, plus its own round-table channel
 #     if it has one) actually gets generated. An OV channel whose own DOK isn't listed here,
-#     whose Distrikt isn't in ov_distrikt_zones below, and whose city falls inside no
+#     whose Distrikt isn't in dok_distrikt_zones below, and whose city falls inside no
 #     geo_zones entry either, is dropped - it would belong to no zone. An OV channel whose
 #     city DOES fall inside a geo_zones entry is automatically included in that geo-zone,
 #     and since every geo-zone also becomes a device scan list, the OV channel may end up
 #     in that scan list too.
-#   ov_distrikt_zones: list of DARC-Distrikt names (default empty), e.g. "Baden" - the same
+#   dok_distrikt_zones: list of DARC-Distrikt names (default empty), e.g. "Baden" - the same
 #     idea one level up: one zone per listed Distrikt, sited at the centroid of all its own
 #     Ortsverbände, holding the real repeaters nearest that centroid plus every one of its
-#     Ortsverbände's own round-table channels. Independent of ov_zones above - a repeater
+#     Ortsverbände's own round-table channels. Independent of dok_zones above - a repeater
 #     can belong to both its nearest Ortsverband's own zone and its nearest Distrikt's zone
 #     at once.
 zones:

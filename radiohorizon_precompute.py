@@ -195,7 +195,7 @@ def _horizon_job(
 
 def _dok_jobs(cpgen_config: config.CpgenConfig, dok: str) -> list[_Job]:
     sites, _channels = ov_frequenzen.load()
-    _groups, cells, names, _districts, _site_locations = codeplug._ov_group_data([], sites, [])
+    _groups, cells, names, _districts, _site_locations = codeplug._dok_group_data([], sites, [])
     normalized = dok.strip().upper()
     polygon = cells.get(normalized)
     if not polygon:

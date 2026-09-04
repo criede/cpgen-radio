@@ -70,8 +70,8 @@ a real generation run.
 `output_dir:` is a global configuration value used by both the GUI and CLI. It defaults to
 `~/Documents/cpgen-Radio`; every codeplug's files directory and zip are written below it.
 Each successful generation's `view-snapshot.json` also holds the finalized map markers and
-zone shapes (geo-zones, roaming zones, and OV-Voronoi/Distrikt zones - `cpgen._build_view_snapshot()`
-calls `codeplug._ov_voronoi_zones_to_map_payload()` for the latter two, same payload shape
+zone shapes (geo-zones, roaming zones, and DOK-Voronoi/Distrikt zones - `cpgen._build_view_snapshot()`
+calls `codeplug._dok_voronoi_zones_to_map_payload()` for the latter two, same payload shape
 config_gui.py's own live map preview uses), so the Codeplug viewer's first "Karte" tab
 displays that exact output without a second repeater-data fetch or channel build.
 
@@ -107,8 +107,8 @@ displays that exact output without a second repeater-data fetch or channel build
 - **OV/Distrikt zones** (`-`) - two independent, per-item-selectable kinds, both from
   `DARC-DOK.yaml` (all 982 German DARC "Ortsverbände" across 24 "Distrikte", not just the
   ~96 Ortsverbände with a documented round-table frequency - see `ov_frequenzen.py`'s
-  `OvSite`/`OvChannelSpec` split below), both empty (no zones) by default: `ov_zones` (a
-  list of selected DOK codes) picks which Ortsverbände get their own zone; `ov_distrikt_zones`
+  `OvSite`/`OvChannelSpec` split below), both empty (no zones) by default: `dok_zones` (a
+  list of selected DOK codes) picks which Ortsverbände get their own zone; `dok_distrikt_zones`
   (a list of selected Distrikt names) picks which Distrikte do. Real repeater channels from
   `country_channels` (excludes hotspot/license-free/OV-frequency/CALL-APRS channels, the
   same pool country/prefix zones themselves draw from) are narrowed to `channel.repeater.country
@@ -126,14 +126,14 @@ displays that exact output without a second repeater-data fetch or channel build
   their nearest Ortsverband ONLY, by the standard nearest-site definition of a Voronoi cell
   (`_assign_nearest_site()`, great-circle distance via `_haversine_km()`, still with no "too
   far away" cutoff among that Germany-only candidate pool, computed once in
-  `_ov_group_data()` over EVERY known Ortsverband regardless of selection - membership needs
+  `_dok_group_data()` over EVERY known Ortsverband regardless of selection - membership needs
   every neighboring site to be geometrically correct), plus, per Ortsverband, its own OV
   round-table channel if it has one (`_build_ov_channels()`'s own `OvChannelSpec`-derived
   channels, folded in by DOK). A Distrikt zone is NOT a second, separate Voronoi
   tessellation - it is the UNION of every one of that Distrikt's own Ortsverbände's
-  already-computed groups (`_build_ov_distrikt_zones()`), covering the Distrikt's full
+  already-computed groups (`_build_dok_distrikt_zones()`), covering the Distrikt's full
   administrative membership regardless of which individual Ortsverbände are themselves in
-  `ov_zones`. Checking/unchecking a box only decides whether a given group is actually
+  `dok_zones`. Checking/unchecking a box only decides whether a given group is actually
   emitted as a zone at all, via `_zones_from_groups()`'s own `selected_keys` gate - it never
   changes who's nearest whom. Both zone kinds can freely overlap with each other, a
   repeater's own country/prefix zone, and any geo-zone it also matches - a repeater can
@@ -144,7 +144,7 @@ displays that exact output without a second repeater-data fetch or channel build
   folded into any selected OV/Distrikt zone and not covered by a geo-zone either is dropped
   entirely - see `generate_zones()`'s own orphan-channel check. A selected Ortsverband with
   zero real member channels and no round-table channel of its own gets no real zone here
-  either (nothing for a device to show) - but see `_add_empty_ov_zone_map_entries()` below,
+  either (nothing for a device to show) - but see `_add_empty_dok_zone_map_entries()` below,
   which still makes it appear, empty, on the map. Every selected Distrikt zone (never a
   per-OV zone) is additionally flagged `GeneratedZone.roaming_zone=True`, so `_build_roaming()`
   automatically also builds it a RoamingZone.CSV entry from its own BrandMeister-networked
@@ -155,7 +155,7 @@ displays that exact output without a second repeater-data fetch or channel build
   map checkbox for the two is disambiguated by `(name, _zone_kind(zone))`, not name alone -
   see "OV/Distrikt-Voronoi map rendering" below. A selected Distrikt is also never chunked
   the way an oversized OV group can be: `_zones_from_groups()`'s `allow_split=False` (passed
-  only by `_build_ov_distrikt_zones()`) makes an oversized Distrikt raise `CodeplugError`
+  only by `_build_dok_distrikt_zones()`) makes an oversized Distrikt raise `CodeplugError`
   (aborting generation with a clear message) instead of silently splitting into several
   "-DISTRIKT-X A-C"/"-DISTRIKT-X D-F" zones.
 
@@ -176,16 +176,16 @@ earlier revisions of this file. An entry with no `locator`, or an unparseable on
 that as "no site here" and simply excludes it, satisfying "wenn keine Koordinaten in der
 Datei sind, dann lässt man die Zone weg" without any extra code.
 `codeplug.generate_zones()` takes both lists as separate `ov_sites`/`ov_channels`
-parameters, alongside the `ov_zones`/`ov_distrikt_zones` selection lists. `config_gui.py`'s
-`OvZonesEditor` is deliberately coarse: exactly two checkboxes per Distrikt (24 of them,
+parameters, alongside the `dok_zones`/`dok_distrikt_zones` selection lists. `config_gui.py`'s
+`DokZonesEditor` is deliberately coarse: exactly two checkboxes per Distrikt (24 of them,
 from `ov_frequenzen.all_distrikte()`), no per-Ortsverband picker at all - "Zone erzeugen"
-(that Distrikt's own zone, feeding `ov_distrikt_zones`) and "+ auch alle OVs im Distrikt"
+(that Distrikt's own zone, feeding `dok_distrikt_zones`) and "+ auch alle DOKs im Distrikt"
 (only enabled while the first is checked, force-unchecked/disabled otherwise - it only ever
 makes sense as an addition to the Distrikt zone), which, when checked, expands to every one
-of that Distrikt's own DOKs in `ov_zones` - there is no way to select just some of a
+of that Distrikt's own DOKs in `dok_zones` - there is no way to select just some of a
 Distrikt's own Ortsverbände; they're all-or-nothing. Two bulk-toggle button rows sit above
-the grid: "Alle Distrikte an/aus" (every "Zone erzeugen" box at once) and "Alle OVs aus"
-only - no matching "an" button, since turning on "+ auch alle OVs im Distrikt" everywhere
+the grid: "Alle Distrikte an/aus" (every "Zone erzeugen" box at once) and "Alle DOKs aus"
+only - no matching "an" button, since turning on "+ auch alle DOKs im Distrikt" everywhere
 at once would always generate all 982 Ortsverbände's own zones, never a sensible bulk
 action. Distrikt/DOK names come from `ov_frequenzen.load()` directly - a local file read,
 no geocoding needed just to list names - cached process-wide via `_cached_ov_sites()` since
@@ -230,7 +230,7 @@ a selected per-Distrikt Voronoi zone) becomes an AnyTone `ScanList.CSV` entry au
 never a manual per-zone option - unless it's already over the device's own
 `max_scan_list_channels` on its own (`codeplug._determine_geo_zone_scan_lists()`/
 `_fits_scan_list()`). Scan lists are explicitly allowed to overlap: the same channel can be
-a genuine member of several `ScanList.CSV` rows at once (e.g. a geo-zone and an OV Voronoi
+a genuine member of several `ScanList.CSV` rows at once (e.g. a geo-zone and a DOK Voronoi
 zone both covering the same repeater) - there used to be a whole set-containment
 computation here specifically to avoid that (disjoint/properly-nested/tied-then-random-pick
 rules, since AnyTone's own scan lists previously had to be non-overlapping by construction),
@@ -418,7 +418,7 @@ An enabled local `zones:` override writes every zone checkbox explicitly, so eit
 overrides the corresponding global setting rather than an omitted `false` being interpreted
 as inherited. The same "must be explicit or an omission reads as inherit" concern applies
 to `zones:`' own list fields
-(`geo_zones`/`hotspot_zones`/`ov_zones`/`ov_distrikt_zones`) too, since `_deep_merge()` only
+(`geo_zones`/`hotspot_zones`/`dok_zones`/`dok_distrikt_zones`) too, since `_deep_merge()` only
 replaces a key the override dict actually contains: an enabled local override always writes
 all four, even as `[]`, via `ZonesEditor.values(include_empty_lists=True)` - otherwise a
 deliberately emptied local list (e.g. "no geo-zones for this one codeplug") would silently
@@ -601,9 +601,9 @@ own any more (its one field, `include_gps_columns`, was removed - see below) - o
   since it assumes a CONVEX clip shape and Germany's real border isn't one - degrades
   gracefully to the bounding-box-only shape if shapely isn't installed, or for the rare
   edge case of a tiny island barely wider than its own Ortsverband's Maidenhead-locator
-  precision), and `_ov_group_data()` returns this once as `cell_by_dok`, shared by both zone
-  kinds. `_build_ov_voronoi_zones()` wraps each DOK's own single polygon in a one-element
-  list; `_build_ov_distrikt_zones()` instead collects the polygon of EVERY Ortsverband
+  precision), and `_dok_group_data()` returns this once as `cell_by_dok`, shared by both zone
+  kinds. `_build_dok_voronoi_zones()` wraps each DOK's own single polygon in a one-element
+  list; `_build_dok_distrikt_zones()` instead collects the polygon of EVERY Ortsverband
   contributing to a given Distrikt, then merges them into one real, single, unified outline
   via `_merge_distrikt_cells()` (shapely's own `unary_union()`) - not a separate coarser
   tessellation of its own (explicitly requested: "nimm als Distrikt-Zone nicht die
@@ -622,15 +622,15 @@ own any more (its one field, `include_gps_columns`, was removed - see below) - o
   not a hard suppression rule - a user who deliberately checks both a Distrikt and one of
   its own OVs sees both drawn together with no conflict. A zone's own map LABEL never comes
   from averaging its real member
-  repeaters, unlike every other zone kind - `Codeplug.ov_voronoi_zone_label_points`/
-  `ov_distrikt_zone_label_points` (name -> a fixed point, that Ortsverband's own geocoded
+  repeaters, unlike every other zone kind - `Codeplug.dok_voronoi_zone_label_points`/
+  `dok_distrikt_zone_label_points` (name -> a fixed point, that Ortsverband's own geocoded
   site, or a Distrikt's own mean of its member Ortsverbände's sites) anchor it instead -
   a defensive choice, kept even now that generate_zones() restricts _assign_nearest_site()'s
   own candidate pool to Germany-only channels (see above), rather than trusting every
   future caller/data source to uphold that invariant before averaging real member points.
   `_build_map_html()` uses a payload's own `"label_anchor"` unconditionally when present,
-  even over a real hull-based average. Both are stored as `Codeplug.ov_voronoi_zone_cells`/
-  `ov_distrikt_zone_cells` (name -> list of polygons, lat/lon - always a list, even the
+  even over a real hull-based average. Both are stored as `Codeplug.dok_voronoi_zone_cells`/
+  `dok_distrikt_zone_cells` (name -> list of polygons, lat/lon - always a list, even the
   single-polygon OV case) - but only ever ASSEMBLED into that final, name-keyed shape inside
   `generate_zones()` AFTER `_dedupe_zone_names()` has already run: `_zones_from_groups()`
   itself returns these keyed by `id(zone)`, not `zone.name`, since several different DOKs/
@@ -641,15 +641,15 @@ own any more (its one field, `include_gps_columns`, was removed - see below) - o
   comprehension already discarded. Keying by identity until the very end and only then
   writing under each zone's own FINAL `.name` guarantees no entry is ever lost this way, no
   matter how many different keys happen to collide. Each is kept separate from its own
-  `Codeplug.ov_voronoi_zone_points`/`ov_distrikt_zone_points` (name -> member repeater
+  `Codeplug.dok_voronoi_zone_points`/`dok_distrikt_zone_points` (name -> member repeater
   coordinates, still needed for `_zone_coords_for()`'s own coordinate-based channel-filter
   matching, both folded into the same "OV" tier in `_channels_for_tiers()` rather than
-  getting a separate tier each) - `_ov_voronoi_zones_to_map_payload()` (called once per
+  getting a separate tier each) - `_dok_voronoi_zones_to_map_payload()` (called once per
   kind, with a different `flag`/`color_prefix`/`note`) takes both dicts, putting the
   polygon list on the payload as `"cell_polygon"` and leaving `"points"` for matching only,
   never drawn. `_build_map_html()`'s hull-computation loop uses `cell_polygon` directly as
   its own "hulls" list when present, instead of deriving one from `points`/`radius_km`.
-  Tagged `"is_ov_voronoi"`/`"is_ov_distrikt"` rather than `"is_roaming"` in the map-HTML JS
+  Tagged `"is_dok_voronoi"`/`"is_dok_distrikt"` rather than `"is_roaming"` in the map-HTML JS
   so both kinds keep their own distinct per-zone palette color (there can be dozens
   tessellating the whole map at once, unlike the usual handful of roaming zones sharing one
   fixed color) while still skipping the per-point markers/radius-circle a real geo-zone gets
@@ -663,10 +663,10 @@ own any more (its one field, `include_gps_columns`, was removed - see below) - o
   "Roaming-Zonen" ones - same deselectable-shape mechanism, no special-casing needed beyond
   the extra groups. A selected Ortsverband whose own `groups[dok]` came back empty (no real
   repeater nearest it, no round-table channel of its own - e.g. "K38 Schifferstadt") still
-  gets an entry here: `_add_empty_ov_zone_map_entries()` runs after `_build_ov_voronoi_zones()`
+  gets an entry here: `_add_empty_dok_zone_map_entries()` runs after `_build_dok_voronoi_zones()`
   in `generate_zones()`, adding a `[]`-points entry (plus that Ortsverband's own already-
-  computed cell/label anchor) to `Codeplug.ov_voronoi_zone_points`/`_cells`/`_label_points`
-  for every such DOK - since `_ov_voronoi_zones_to_map_payload()` iterates `zone_points`, not
+  computed cell/label anchor) to `Codeplug.dok_voronoi_zone_points`/`_cells`/`_label_points`
+  for every such DOK - since `_dok_voronoi_zones_to_map_payload()` iterates `zone_points`, not
   `Codeplug.zones`, this is enough for it to appear, outlined and labeled but with no
   channels, in both the live map preview and the saved view-snapshot; the actual generated
   codeplug (`self.zones`/DMRZone.CSV/Channel.CSV) is untouched - an empty zone still isn't
@@ -863,7 +863,7 @@ is enabled. The global `radiohorizon` repeater assumptions similarly accept a pe
 `radiohorizon_repeater` override. RadioHorizonDialog exposes both endpoint editors beside
 the terrain profile and resolves both merged profiles at startup and whenever its codeplug
 selector changes. Radio height stores one closed preset plus its resolved numeric metre
-value: handheld/mobile 2 m, balcony 4 m, roof 8 m, or mast 10/15/20/30/40 m. Legacy fixed
+value: handheld 1.5 m, mobile 2 m, balcony 4 m, roof 8 m, or mast 10/15/20/30/40 m. Legacy fixed
 or custom values map to roof or the nearest available height when loaded. The closed list
 itself lives in `radiohorizon.radio_antenna_height_presets_m`; the GUI, coverage pipeline,
 and precompute CLI all resolve preset keys through that same mapping so their height-based

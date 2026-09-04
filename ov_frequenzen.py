@@ -21,11 +21,11 @@ to infer either from the frequency value any more.
 Every Ortsverband becomes an OvSite regardless of whether it has a documented frequency at
 all (most don't yet - see the file's own "meta: qualitaet" note) - a Voronoi-zone
 tessellation needs every real Ortsverband's own location as a site, not just the minority
-with a documented Trefffrequenz (see codeplug._build_ov_voronoi_zones()). Only a
+with a documented Trefffrequenz (see codeplug._build_dok_voronoi_zones()). Only a
 "trefffrequenz"-typed entry becomes an OvChannelSpec, i.e. an actual channel to generate.
 Each OvSite also carries its own "Distrikt" (one of the 24 DARC Distrikte, e.g. "Baden") -
 used for a second, coarser Voronoi tessellation over Distrikt centroids (see
-codeplug._build_ov_distrikt_zones()) and to group config_gui.py's per-OV zone checkboxes.
+codeplug._build_dok_distrikt_zones()) and to group config_gui.py's per-OV zone checkboxes.
 """
 
 from __future__ import annotations
@@ -73,10 +73,10 @@ class OvSite:
     load() below, from the entry's own "locator" field (maidenhead_to_latlon()) - None here
     means the entry had no locator at all, or an unparseable one, so this site simply takes
     no part in any Voronoi tessellation ("wenn keine Koordinaten in der Datei sind, dann
-    lässt man die Zone weg", explicitly requested - see codeplug._build_ov_voronoi_zones()'s
+    lässt man die Zone weg", explicitly requested - see codeplug._build_dok_voronoi_zones()'s
     own `sites` dict, built only from entries with a resolved coordinate). `distrikt` (the
     file's own "Distrikt" field, e.g. "Baden") groups sites for
-    codeplug._build_ov_distrikt_zones()'s own, coarser Distrikt-level tessellation."""
+    codeplug._build_dok_distrikt_zones()'s own, coarser Distrikt-level tessellation."""
 
     dok: str
     ortsverband: str
@@ -112,7 +112,7 @@ def maidenhead_to_latlon(locator: str) -> tuple[float, float] | None:
     digit) - "can't place it, don't guess" beats trusting a malformed value blindly; a
     caller (load() below) leaves the matching OvSite/OvChannelSpec's own latitude/longitude
     at None in that case, which every downstream Voronoi/geo computation already treats as
-    "no site here" (see e.g. codeplug._build_ov_voronoi_zones()'s own `sites` dict, built
+    "no site here" (see e.g. codeplug._build_dok_voronoi_zones()'s own `sites` dict, built
     only from entries with a resolved coordinate)."""
     if len(locator) not in (4, 6):
         return None
@@ -201,6 +201,6 @@ def load(path: Path | str = DEFAULT_PATH) -> tuple[list[OvSite], list[OvChannelS
 def all_distrikte(sites: list[OvSite]) -> list[str]:
     """Every distinct, non-empty `OvSite.distrikt` among `sites`, sorted - the 24 DARC
     Distrikte (e.g. "Baden", "Berlin", ...), used only by config_gui.py to populate its
-    per-Distrikt bulk-toggle picker; codeplug._build_ov_distrikt_zones() derives the same
+    per-Distrikt bulk-toggle picker; codeplug._build_dok_distrikt_zones() derives the same
     grouping itself directly from `sites` rather than calling this."""
     return sorted({site.distrikt for site in sites if site.distrikt})

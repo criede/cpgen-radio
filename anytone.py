@@ -674,7 +674,7 @@ def build_scan_list_rows(codeplug: Codeplug, model: AnytoneModel) -> list[dict[s
     own in codeplug.zones/DMRZone.CSV. A zone spanning more than one country becomes several
     rows instead, one per country - see _split_scan_list_zone_by_country(). Scan lists are
     explicitly allowed to overlap now - the same channel can be a genuine member of several
-    ScanList.CSV rows at once (a geo-zone and an OV Voronoi zone both covering the same
+    ScanList.CSV rows at once (a geo-zone and a DOK Voronoi zone both covering the same
     repeater, say); see _resolve_channel_scan_lists() for how each channel's own single
     Channel.CSV "Scan List" field still picks just one of them. Nothing here trims an
     oversized scan list down to AnytoneModel.max_scan_list_channels either - cpgen.py's own
@@ -682,11 +682,11 @@ def build_scan_list_rows(codeplug: Codeplug, model: AnytoneModel) -> list[dict[s
     generate at all when one is too big, rather than silently dropping members. The
     remaining columns are fixed defaults taken verbatim from a real export - see
     SCAN_LIST_ROW_DEFAULTS. Only FM channels ever become a scan list MEMBER - explicitly
-    requested; a DMR channel a scan-list zone also happens to cover (e.g. an OV Voronoi
+    requested; a DMR channel a scan-list zone also happens to cover (e.g. a DOK Voronoi
     zone, whose real-repeater membership is never mode-filtered - see
-    codeplug._build_ov_voronoi_zones()) is simply left out of that zone's own
+    codeplug._build_dok_voronoi_zones()) is simply left out of that zone's own
     "Scan Channel Member" list. A zone left with no FM members at all this way (e.g. a
-    geo-zone or OV Voronoi zone covering only DMR repeaters) produces no ScanList.CSV row
+    geo-zone or DOK Voronoi zone covering only DMR repeaters) produces no ScanList.CSV row
     for itself either, same as any other zone with zero members (see the "no channels,
     skipping" warning below) - nothing FM to scan there.
 
@@ -1006,7 +1006,7 @@ class Anytone:
             warnings.warn(
                 f"{self.config.model} supports at most {model.max_gps_roaming_zones} GPS roaming zones; "
                 f"{len(codeplug.gps_roaming_zones)} were generated (one per OV/Distrikt zone) - select "
-                f"fewer 'ov_zones'/'ov_distrikt_zones'."
+                f"fewer 'dok_zones'/'dok_distrikt_zones'."
             )
 
         if not model.scan_lists_supported:
@@ -1274,7 +1274,7 @@ def _digital_channel(
     # APRS Report Type auf Analog." Falls back to the radio's own analog APRS path instead
     # (same TOCALL/beacon-interval setup build_aprs_row()'s own ANALOG_ROW_TEMPLATE-based
     # fallback channel already relies on) rather than a Digital report with nowhere to go.
-    if _resolve_aprs_talkgroup(codeplug, generated.network, repeater.callsign) is None:
+    if _resolve_aprs_talkgroup(codeplug, generated.network or "", repeater.callsign) is None:
         channel["APRS Report Type"] = "Analog"
     if generated.listen_only:
         channel["PTT Prohibit"] = "On"

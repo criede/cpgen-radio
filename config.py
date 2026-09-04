@@ -226,7 +226,7 @@ class CpgenConfig:
             opengd77_settings=dict(data.get("opengd77") or {}),
             hytera_settings=dict(data.get("hytera") or {}),
             generic_settings=dict(data.get("generic") or {}),
-            zone_settings=dict(data.get("zones") or {}),
+            zone_settings=_migrate_dok_zone_keys(dict(data.get("zones") or {})),
             aprs_talkgroups_settings=_normalize_aprs_talkgroups(data.get("aprs_talkgroups")),
             contact_definitions=list(data.get("contacts") or []),
             talkgroup_definitions=list(data.get("talkgroups") or []),
@@ -374,8 +374,8 @@ class CpgenConfig:
         networks/split_zones_by/geo_zones/hotspot_zones) deep-merges onto the global "zones:"
         block (self.zone_settings) to become that Codeplug's zone_filters - the same
         override-a-shared-default pattern as "anytone:"/"opengd77:", just scoped to zone
-        generation instead of the device config. Note "geo_zones"/"hotspot_zones"/"ov_zones"/
-        "ov_distrikt_zones" (the last two: selected DOK codes/Distrikt names - see
+        generation instead of the device config. Note "geo_zones"/"hotspot_zones"/"dok_zones"/
+        "dok_distrikt_zones" (the last two: selected DOK codes/Distrikt names - see
         Codeplug.generate_zones()) are lists, and _deep_merge only merges nested dicts - a
         codeplug's own list entirely replaces the global one rather than appending to it,
         same as any other non-dict value would.
@@ -431,7 +431,7 @@ class CpgenConfig:
         codeplugs = []
         for entry in definitions:
             raw = dict(entry)
-            zone_overrides = raw.pop("zones", None) or {}
+            zone_overrides = _migrate_dok_zone_keys(raw.pop("zones", None) or {})
             # "countries" used to live directly on a codeplug entry, before it was folded
             # into the "zones:" override block - migrated here the same way config_gui.py's
             # own CodeplugsEditor.set_values() already does for the GUI form (only when the
@@ -519,7 +519,7 @@ class CpgenConfig:
                 continue
 
             resolved_generic = _deep_merge(self.generic_settings, generic_override)
-            backend_merged = {**resolved_generic, **_deep_merge(shared_settings, backend_overrides)}
+            backend_merged = {**resolved_generic, **_deep_merge(shared_settings or {}, backend_overrides)}
             backend_merged.setdefault("model", "")
             backend_merged["callsign"] = codeplug.callsign
             backend_merged["device_id"] = codeplug.device_id
@@ -656,6 +656,30 @@ def _normalize_aprs_talkgroups(value: Any) -> dict[str, Any]:
     if set(value) <= {"networks", "repeaters"}:
         return dict(value)
     return {"networks": dict(value)}
+
+
+_DOK_ZONE_KEY_MIGRATIONS = {
+    "ov_zones": "dok_zones",
+    "ov_distrikt_zones": "dok_distrikt_zones",
+    "coverage_for_ov_zones": "coverage_for_dok_zones",
+    "coverage_for_ov_distrikt_zones": "coverage_for_dok_distrikt_zones",
+    "roaming_ov_zones": "roaming_dok_zones",
+}
+
+
+def _migrate_dok_zone_keys(raw: dict[str, Any]) -> dict[str, Any]:
+    """Reads a still-saved old ov_zones/ov_distrikt_zones/coverage_for_ov_* key (from
+    before the OV-zone feature was renamed to DOK-zone) as its renamed equivalent, so an
+    existing saved config keeps its zone selection instead of silently losing it - the old
+    key is never written back, and is always dropped here so it never reaches
+    generate_zones() as an unexpected **kwargs entry (zone_filters is passed straight
+    through - see the "ov_scan_list" precedent right below this call)."""
+    migrated = dict(raw)
+    for old_key, new_key in _DOK_ZONE_KEY_MIGRATIONS.items():
+        if old_key in migrated:
+            migrated.setdefault(new_key, migrated[old_key])
+            del migrated[old_key]
+    return migrated
 
 
 def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:

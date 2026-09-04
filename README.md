@@ -114,7 +114,7 @@ plus cable loss and antenna gain. Presets cover a 15 W ERP repeater (default), 5
 handheld, 20 W mobile, and 50 W fixed station; cable-loss preset values are editable
 430 MHz approximations. Component-based input immediately displays the resulting ERP and
 EIRP. Repeater antenna height defaults to 20 m and remains directly
-editable. Radio height is selected exclusively from handheld 2 m (default), mobile 2 m,
+editable. Radio height is selected exclusively from handheld 1.5 m (default), mobile 2 m,
 balcony 4 m, roof 8 m, or mast 10/15/20/30/40 m; free numeric input is intentionally absent.
 The available choices are stored as `radiohorizon.radio_antenna_height_presets_m` in the
 configuration. GUI selection, codeplug generation, and cache precomputation resolve the
@@ -134,7 +134,7 @@ radio-height presets are included (the two 2 m presets share one cache identity)
 worker count to logical CPUs and currently available memory and continuously shows rate,
 completion percentage, cache hits, and estimated remaining time.
 
-Generated GEO, OV-Voronoi, and Distrikt zones can also add repeaters outside their exact
+Generated GEO, DOK-Voronoi, and Distrikt zones can also add repeaters outside their exact
 geographic boundary when the modeled uplink and downlink cover enough of the zone. The
 Zones tab configures minimum reciprocal quality (default 50%) and minimum covered share of
 the deterministic global H3 resolution-8 grid (default 10%). Boundary cells are weighted by

@@ -93,7 +93,7 @@ new ones under the appropriate category, or create a new category when necessary
   output frequency, a map-selected radio endpoint, a visual Copernicus DEM terrain/Fresnel
   profile, reciprocal link budgets, configurable ERP/EIRP/component assumptions, and
   repeater/handheld/mobile/fixed presets.
-- [x] Add the resulting repeaters to each generated GEO, OV-Voronoi, or Distrikt zone:
+- [x] Add the resulting repeaters to each generated GEO, DOK-Voronoi, or Distrikt zone:
   include geometric members, evaluate external candidates nearest-first against a global
   H3 support grid, make reciprocal quality and covered area configurable globally/per codeplug,
   use a fixed 350 km candidate distance, report progress, and cache per-path terrain attenuation.

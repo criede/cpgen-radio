@@ -1,4 +1,4 @@
-"""Terrain-aware repeater selection for geographic and OV Voronoi zones.
+"""Terrain-aware repeater selection for geographic and DOK Voronoi zones.
 
 Zone membership itself remains geometric. Repeaters outside that geometry are optional
 radio-coverage additions evaluated against a deterministic global H3 support grid.

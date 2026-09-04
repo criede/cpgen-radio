@@ -14,7 +14,7 @@ Maidenhead locator field (no geocoding involved), so it automatically joins any 
 geo_zones entry its location falls within, same as a real repeater would. Every OTHER
 Ortsverband in the file (the large majority, with no documented frequency yet) is still
 resolved as an "OvSite" - used only as a Voronoi-tessellation site for a selected per-OV or
-per-Distrikt zone (see codeplug._build_ov_voronoi_zones()/_build_ov_distrikt_zones()), never
+per-Distrikt zone (see codeplug._build_dok_voronoi_zones()/_build_dok_distrikt_zones()), never
 to generate a channel of its own.
 """
 
@@ -28,6 +28,7 @@ import time
 import zipfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
+from typing import Any
 
 import anytone
 import brandmeister
@@ -40,6 +41,7 @@ import opengd77
 import ov_frequenzen
 import radioid
 import radiohorizon_zones
+import repeaterbook
 import repeatermapde
 import repeaters
 from brandmeister import ascii_safe_name
@@ -49,6 +51,7 @@ from codeplug import (
     HOTSPOT_ZONE_NAME_MARKER,
     OV_ZONE_NAME_MARKER,
     ROAMING_CLUSTER_ZONE_NAME_MARKER,
+    Codeplug,
     CodeplugError,
     GeneratedChannel,
     GeneratedZone,
@@ -57,8 +60,8 @@ from codeplug import (
     _channel_name_builder,
     _filter_repeaters,
     _merge_distrikt_cells,
-    _ov_group_data,
-    _ov_voronoi_zones_to_map_payload,
+    _dok_group_data,
+    _dok_voronoi_zones_to_map_payload,
     _parse_geo_zone,
     repeater_supported_by_model,
     _repeaters_in_geo_zone,
@@ -234,7 +237,7 @@ def _check_device_limits(codeplug, model, label: str) -> None:
         violations.append(
             f"{model.name} supports at most {max_gps_roaming_zones} GPS roaming zones, but "
             f"{len(codeplug.gps_roaming_zones)} were generated (one per generated OV/Distrikt "
-            f"zone). Affects: the whole codeplug. Fix: select fewer 'ov_zones'/'ov_distrikt_zones'."
+            f"zone). Affects: the whole codeplug. Fix: select fewer 'dok_zones'/'dok_distrikt_zones'."
         )
 
     # Hytera only (via getattr - AnyTone/OpenGD77 don't define this attribute at all): its own
@@ -341,16 +344,16 @@ def _build_view_snapshot(codeplug, model) -> dict:
     # always included them, but the "Codeplugs anzeigen" viewer's own "Karte" tab reads only
     # this snapshot (see its own docstring - never a second live rebuild), so it silently
     # never drew an OV/Distrikt zone shape at all. Same payload shape/semantics as
-    # CodeplugChannelsWorker.run()'s own two calls - _ov_voronoi_zones_to_map_payload() lives
+    # CodeplugChannelsWorker.run()'s own two calls - _dok_voronoi_zones_to_map_payload() lives
     # in codeplug.py specifically so this module can reuse it too, see its own docstring.
-    map_zones.extend(_ov_voronoi_zones_to_map_payload(
-        codeplug.ov_voronoi_zone_points, codeplug.ov_voronoi_zone_cells,
-        codeplug.ov_voronoi_zone_label_points,
+    map_zones.extend(_dok_voronoi_zones_to_map_payload(
+        codeplug.dok_voronoi_zone_points, codeplug.dok_voronoi_zone_cells,
+        codeplug.dok_voronoi_zone_label_points,
     ))
-    map_zones.extend(_ov_voronoi_zones_to_map_payload(
-        codeplug.ov_distrikt_zone_points, codeplug.ov_distrikt_zone_cells,
-        codeplug.ov_distrikt_zone_label_points,
-        flag="is_ov_distrikt", color_prefix="ov_distrikt", note="Distrikt-Voronoi-Zone",
+    map_zones.extend(_dok_voronoi_zones_to_map_payload(
+        codeplug.dok_distrikt_zone_points, codeplug.dok_distrikt_zone_cells,
+        codeplug.dok_distrikt_zone_label_points,
+        flag="is_dok_distrikt", color_prefix="dok_distrikt", note="Distrikt-Voronoi-Zone",
     ))
     return {
         "schema_version": 2,
@@ -1253,11 +1256,11 @@ def build_codeplug_channels(
     ]
 
     geo_zone_extra_repeaters: dict[str, list] = {}
-    ov_zone_extra_repeaters: dict[str, list] = {}
-    ov_distrikt_zone_extra_repeaters: dict[str, list] = {}
+    dok_zone_extra_repeaters: dict[str, list] = {}
+    dok_distrikt_zone_extra_repeaters: dict[str, list] = {}
     if coverage_cpgen_config is not None and (
-        geo_zone_specs or codeplug.zone_filters.get("ov_zones")
-        or codeplug.zone_filters.get("ov_distrikt_zones")
+        geo_zone_specs or codeplug.zone_filters.get("dok_zones")
+        or codeplug.zone_filters.get("dok_distrikt_zones")
     ):
         import copernicus_dem
 
@@ -1327,18 +1330,18 @@ def build_codeplug_channels(
                     f"GEO: {spec.name}", radiohorizon_zones.geo_zone_polygons(spec), scoped
                 )
 
-        selected_ov_doks = set(codeplug.zone_filters.get("ov_zones") or ())
-        selected_distrikte = set(codeplug.zone_filters.get("ov_distrikt_zones") or ())
+        selected_ov_doks = set(codeplug.zone_filters.get("dok_zones") or ())
+        selected_distrikte = set(codeplug.zone_filters.get("dok_distrikt_zones") or ())
         if selected_ov_doks or selected_distrikte:
-            _groups, cells, names, distrikte, _sites = _ov_group_data([], ov_sites, [])
-            if selected_ov_doks and codeplug.zone_filters.get("coverage_for_ov_zones", True):
+            _groups, cells, names, distrikte, _sites = _dok_group_data([], ov_sites, [])
+            if selected_ov_doks and codeplug.zone_filters.get("coverage_for_dok_zones", True):
                 for dok in sorted(selected_ov_doks):
                     cell = cells.get(dok)
                     if cell:
-                        ov_zone_extra_repeaters[dok] = coverage_for(
-                            f"OV: {dok} {names.get(dok, '')}".strip(), [cell], globally_scoped
+                        dok_zone_extra_repeaters[dok] = coverage_for(
+                            f"DOK: {dok} {names.get(dok, '')}".strip(), [cell], globally_scoped
                         )
-            if selected_distrikte and codeplug.zone_filters.get("coverage_for_ov_distrikt_zones", True):
+            if selected_distrikte and codeplug.zone_filters.get("coverage_for_dok_distrikt_zones", True):
                 for distrikt in sorted(selected_distrikte):
                     district_cells = [
                         cell for dok, cell in cells.items()
@@ -1346,7 +1349,7 @@ def build_codeplug_channels(
                     ]
                     polygons = _merge_distrikt_cells(district_cells)
                     if polygons:
-                        ov_distrikt_zone_extra_repeaters[distrikt] = coverage_for(
+                        dok_distrikt_zone_extra_repeaters[distrikt] = coverage_for(
                             f"Distrikt: {distrikt}", polygons, globally_scoped
                         )
 
@@ -1365,8 +1368,8 @@ def build_codeplug_channels(
             codeplug.generate_zones(
                 model, combined + hotspot_repeaters, ov_channels=ov_channels, ov_sites=ov_sites,
                 geo_zone_extra_repeaters=geo_zone_extra_repeaters,
-                ov_zone_extra_repeaters=ov_zone_extra_repeaters,
-                ov_distrikt_zone_extra_repeaters=ov_distrikt_zone_extra_repeaters,
+                dok_zone_extra_repeaters=dok_zone_extra_repeaters,
+                dok_distrikt_zone_extra_repeaters=dok_distrikt_zone_extra_repeaters,
                 **codeplug.zone_filters
             )
             return True
@@ -1395,8 +1398,8 @@ def build_codeplug_channels(
             id(repeater)
             for repeaters_to_add in (
                 list(geo_zone_extra_repeaters.values())
-                + list(ov_zone_extra_repeaters.values())
-                + list(ov_distrikt_zone_extra_repeaters.values())
+                + list(dok_zone_extra_repeaters.values())
+                + list(dok_distrikt_zone_extra_repeaters.values())
             )
             for repeater in repeaters_to_add
         )
