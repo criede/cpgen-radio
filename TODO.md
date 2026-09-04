@@ -32,6 +32,9 @@ new ones under the appropriate category, or create a new category when necessary
   repeaters or on talkgroups statically configured on those repeaters.
 
 ## Configuration GUI
+- [x] Put radio and repeater parameter buttons on the corresponding sides of the Radio
+  Horizon profile; support per-codeplug overrides for both endpoints and reload both on
+  startup/codeplug selection.
 - [x] Draw the Radio Horizon terrain profile as one brown body from N.N., with the radio
   on the left, repeater on the right, both antennas above local ground, and a transparent
   Fresnel overlay.

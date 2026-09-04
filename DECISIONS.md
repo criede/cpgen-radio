@@ -3563,3 +3563,11 @@ network set is too broad because one physical relay can expose separate BrandMei
 DMR+ channel representations. Such a relay remains eligible through its BrandMeister
 channel, but its DMR+ channel, every DMR+-only relay, other networks, and FM never authorize
 roaming. This supersedes #142's Hytera-local predicate without changing its policy.
+
+191. **Radio Horizon owns two symmetric, codeplug-resolved endpoint profiles.** Global radio
+defaults remain in `radiohorizon_device`; global repeater defaults remain in
+`radiohorizon`, while a codeplug may now override them through `radiohorizon_device` and
+`radiohorizon_repeater` respectively. The dialog resolves both blocks on startup and every
+codeplug change, and places transient editors on the matching left/right sides of the
+terrain plot. This keeps the picture's endpoint semantics visible and prevents a codeplug
+switch from retaining either endpoint's previous assumptions.

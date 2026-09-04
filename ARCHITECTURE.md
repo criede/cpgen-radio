@@ -817,8 +817,10 @@ RadioHorizonWorker performs DEM downloads/profile work off the GUI thread. Gener
 `radiohorizon` settings hold the repeater endpoint. The global Device Defaults tab owns
 `radiohorizon_device`, containing the radio endpoint's power model, antenna height, and
 receiver sensitivity; a codeplug's same-named block deep-merges onto it while Expert Mode
-is enabled. RadioHorizonDialog exposes a codeplug selector and resolves that merged device
-profile immediately when it changes. Radio height stores both its handheld/mobile/fixed/
+is enabled. The global `radiohorizon` repeater assumptions similarly accept a per-codeplug
+`radiohorizon_repeater` override. RadioHorizonDialog exposes both endpoint editors beside
+the terrain profile and resolves both merged profiles at startup and whenever its codeplug
+selector changes. Radio height stores both its handheld/mobile/fixed/
 custom UI preset and resolved numeric value, so calculation never depends on interpreting
 the label. The last radio endpoint is machine-local presentation
 state in `window-state.ini`, not portable codeplug configuration, and is restored into both

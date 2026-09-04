@@ -76,6 +76,9 @@ Fresnel zone transparently. It combines free-space loss,
 4/3-Earth curvature, first-Fresnel-zone clearance, and recursive Deygout multiple-knife-edge
 diffraction. Secondary terrain ridges therefore add loss instead of being ignored after only
 the dominant obstruction was evaluated.
+Buttons directly to the left and right of the profile open the radio-side and repeater-side
+parameters. Both endpoint configurations can be overridden per codeplug; opening the tool
+and changing its codeplug selector reloads the merged values for both sides.
 The model first reads only the two endpoint elevations and compares path distance with the
 geometric radio horizon from their absolute antenna heights and the 4/3-effective Earth
 radius. A path beyond that unobstructed limit stops immediately at 0% quality and 200 dB

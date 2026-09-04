@@ -419,9 +419,10 @@ class CpgenConfig:
         own "anytone:"/"opengd77:" block below, so a manufacturer-specific value (unusual,
         but not forbidden) still wins over the generic default on a name collision.
 
-        A codeplug's own "radiohorizon_device:" is GUI calculation metadata rather than a
-        backend/codeplug-generation field, so it is consumed before backend construction.
-        RadioHorizonDialog resolves it separately against the shared top-level block.
+        A codeplug's own "radiohorizon_device:" and "radiohorizon_repeater:" are GUI
+        calculation metadata rather than backend/codeplug-generation fields, so they are
+        consumed before backend construction. RadioHorizonDialog resolves them separately
+        against their shared top-level defaults.
         """
         from codeplug import Codeplug
 
@@ -449,6 +450,7 @@ class CpgenConfig:
             receive_group_list_override = raw.pop("receive_group_list_enabled", None)
             generic_override = raw.pop("generic", None) or {}
             raw.pop("radiohorizon_device", None)
+            raw.pop("radiohorizon_repeater", None)
             codeplug_fields = {key: value for key, value in raw.items() if key in self._CODEPLUG_FIELDS}
             backend_overrides = {key: value for key, value in raw.items() if key not in self._CODEPLUG_FIELDS}
 

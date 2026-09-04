@@ -492,8 +492,8 @@ manual_channels:
 # printed during generation pointing at https://radioid.net/register.
 #
 # Every other field overrides the manufacturer's settings block above:
-# - radiohorizon_device optionally overrides the global Radio Horizon radio assumptions
-#   for this device without affecting generated codeplug files.
+# - radiohorizon_device and radiohorizon_repeater optionally override both Radio Horizon
+#   endpoints for this device without affecting generated codeplug files.
 # - Anytone: model must be one of anytone.ANYTONE_MODELS.
 # - OpenGD77: model must be one of opengd77.OPENGD77_MODELS. Channels.csv's "APRS"/
 #   "Latitude"/"Longitude" columns are always written now - no field here controls that.
@@ -519,6 +519,11 @@ codeplugs:
     aprs_ssid: "7"
     aprs_symbol_table: "/"
     aprs_symbol_code: "["
+    # Optional repeater-side assumptions for this codeplug's Radio Horizon calculations.
+    # radiohorizon_repeater:
+    #   antenna_height_m: 25.0
+    #   station: {power_mode: erp, power_w: 15.0, cable_loss_db: 0.0,
+    #             antenna_gain_dbi: 0.0, receiver_sensitivity_dbm: -120.0}
     # Inherits the global "aprs_talkgroups: networks: {BrandMeister: 262999}" default for
     # every repeater EXCEPT DB0BT, which explicitly gets no digital APRS at all (falls
     # back to analog) even though BrandMeister itself has a talkgroup configured globally -

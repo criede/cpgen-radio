@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Radio Horizon exposes both endpoint parameters beside the terrain profile.** The left
+button edits radio height/link-budget values and the right button edits repeater values.
+Repeater assumptions can now be overridden per codeplug just like radio assumptions, and
+both sides reload from the selected codeplug at startup and on every selector change.
+
 **Roaming eligibility is now centralized and BrandMeister-only for every device.** The
 generic codeplug layer accepts only a concrete DMR channel whose network is BrandMeister.
 AnyTone and Hytera share that predicate, so DMR+, other digital networks, and FM cannot
