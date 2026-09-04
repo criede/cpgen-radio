@@ -13,7 +13,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, Sequence
+from typing import Any, Iterable, Sequence
 
 import codeplug
 import config
@@ -26,8 +26,8 @@ import repeaters
 
 @dataclass(frozen=True)
 class _Job:
-    repeater: object
-    cells: tuple[object, ...] | None
+    repeater: Any
+    cells: tuple[Any, ...] | None
     cell_count: int
     horizon_radius_m: float | None
     radio_height_m: float
@@ -144,7 +144,7 @@ def _configured_countries(cpgen_config: config.CpgenConfig) -> list[str]:
     return sorted(countries)
 
 
-def _load_country(cpgen_config: config.CpgenConfig, country: str) -> list[object]:
+def _load_country(cpgen_config: config.CpgenConfig, country: str) -> list[Any]:
     country = repeaters.normalize_country(country)
     print(f"Loading repeater data for {country} ...")
     return repeaters.build_country_repeaters(
@@ -156,8 +156,8 @@ def _load_country(cpgen_config: config.CpgenConfig, country: str) -> list[object
     )
 
 
-def _usable_repeaters(items: Iterable[object]) -> list[object]:
-    by_key = {}
+def _usable_repeaters(items: Iterable[Any]) -> list[Any]:
+    by_key: dict[str, Any] = {}
     for repeater in items:
         if (
             getattr(repeater, "latitude", None) is not None
@@ -170,7 +170,7 @@ def _usable_repeaters(items: Iterable[object]) -> list[object]:
     ))
 
 
-def _horizon_cells(repeater: object, radio_height_m: float, repeater_height_m: float) -> list[object]:
+def _horizon_cells(repeater: Any, radio_height_m: float, repeater_height_m: float) -> list[Any]:
     radius_m = radiohorizon.geometric_radio_horizon_distance_m(
         repeater_height_m, radio_height_m
     )
@@ -180,7 +180,7 @@ def _horizon_cells(repeater: object, radio_height_m: float, repeater_height_m: f
 
 
 def _horizon_job(
-    repeater: object, radio_height_m: float, preset_names: tuple[str, ...],
+    repeater: Any, radio_height_m: float, preset_names: tuple[str, ...],
     repeater_height_m: float,
 ) -> _Job:
     radius_m = radiohorizon.geometric_radio_horizon_distance_m(

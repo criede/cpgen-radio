@@ -17,7 +17,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Iterable, Sequence
+from typing import Any, Callable, Iterable, Sequence
 
 import radiohorizon
 
@@ -93,7 +93,7 @@ def _time_gated(interval_s: float = PROGRESS_REPORT_INTERVAL_S) -> Callable[[], 
 
 @dataclass(frozen=True)
 class ZoneRepeaterResult:
-    repeaters: tuple[object, ...]
+    repeaters: tuple[Any, ...]
     inside_count: int
     outside_candidate_count: int
     accepted_outside_count: int
@@ -102,9 +102,9 @@ class ZoneRepeaterResult:
     cached_link_count: int = 0
     calculated_link_count: int = 0
     assumed_unreachable_link_count: int = 0
-    inside_repeaters: tuple[object, ...] = ()
-    accepted_outside_repeaters: tuple[object, ...] = ()
-    rejected_outside_repeaters: tuple[object, ...] = ()
+    inside_repeaters: tuple[Any, ...] = ()
+    accepted_outside_repeaters: tuple[Any, ...] = ()
+    rejected_outside_repeaters: tuple[Any, ...] = ()
 
 
 @dataclass(frozen=True, init=False)
@@ -153,7 +153,7 @@ def _station_from_config(data: dict, default: radiohorizon.RadioStation) -> radi
     )
 
 
-def coverage_assumptions(cpgen_config: object, codeplug: object) -> ZoneCoverageAssumptions:
+def coverage_assumptions(cpgen_config: Any, codeplug: Any) -> ZoneCoverageAssumptions:
     """Resolve the same global/per-codeplug Radio Horizon assumptions as the GUI dialog."""
     general = dict(getattr(cpgen_config, "radiohorizon_settings", {}) or {})
     repeater = {
@@ -224,7 +224,7 @@ def _mean_longitude(longitudes: Iterable[float]) -> float:
     ))
 
 
-def _repeater_key(repeater: object) -> str:
+def _repeater_key(repeater: Any) -> str:
     return "|".join(
         (
             str(getattr(repeater, "callsign", "")).casefold(),
@@ -317,7 +317,7 @@ class _RepeaterPathLossCache:
 
 
 def _repeater_path_loss_cache(
-    repeater: object, repeater_cell_id: str, repeater_ground_height_mm: int,
+    repeater: Any, repeater_cell_id: str, repeater_ground_height_mm: int,
     repeater_height_mm: int, radio_height_mm: int, cache_dir: Path,
 ) -> _RepeaterPathLossCache:
     digest = _repeater_cache_key(
@@ -328,7 +328,7 @@ def _repeater_path_loss_cache(
 
 
 def cached_path_loss_db(
-    repeater: object, repeater_lat: float, repeater_lon: float,
+    repeater: Any, repeater_lat: float, repeater_lon: float,
     repeater_ground_height_mm: int, cell: _SupportCell, repeater_height_mm: int,
     radio_height_mm: int, elevations: radiohorizon.ElevationSource,
     cache: _RepeaterPathLossCache,
@@ -361,7 +361,7 @@ class RepeaterPathLossEvaluator:
     """Reusable canonical repeater endpoint plus its persistent attenuation cache."""
 
     def __init__(
-        self, repeater: object, repeater_height_m: float, radio_height_m: float,
+        self, repeater: Any, repeater_height_m: float, radio_height_m: float,
         elevations: radiohorizon.ElevationSource, cache_dir: Path,
     ):
         if getattr(repeater, "latitude", None) is None or getattr(repeater, "longitude", None) is None:
@@ -526,7 +526,7 @@ def support_cells_for_polygons(
 
 
 def precompute_repeater_path_losses(
-    repeater: object,
+    repeater: Any,
     cells: Sequence[_SupportCell],
     repeater_height_m: float,
     radio_height_m: float,
@@ -557,7 +557,7 @@ def precompute_repeater_path_losses(
     return hits, calculations
 
 
-def geo_zone_polygons(spec: object) -> list[list[tuple[float, float]]]:
+def geo_zone_polygons(spec: Any) -> list[list[tuple[float, float]]]:
     """Return the exact lat/lon polygons used by codeplug geo-zone membership."""
     from codeplug import _geo_zone_hulls, _xy_to_latlon
 
@@ -569,7 +569,7 @@ def geo_zone_polygons(spec: object) -> list[list[tuple[float, float]]]:
     ]
 
 
-def geo_zone_circle(spec: object) -> tuple[float, float, float] | None:
+def geo_zone_circle(spec: Any) -> tuple[float, float, float] | None:
     """(lat, lon, radius_km) if `spec`'s matched area is exactly one circle - the case
     _geo_zone_hulls() itself calls out as "a single point is just its own circle
     regardless of mode". config_gui's Radio Horizon zone map uses this to draw a true
@@ -586,8 +586,8 @@ def geo_zone_circle(spec: object) -> tuple[float, float, float] | None:
 
 
 def zone_map_data(
-    polygons: Sequence[Sequence[tuple[float, float]]], repeaters: Iterable[object],
-) -> tuple[list[list[tuple[float, float]]], list[list[tuple[float, float]]], list[object]]:
+    polygons: Sequence[Sequence[tuple[float, float]]], repeaters: Iterable[Any],
+) -> tuple[list[list[tuple[float, float]]], list[list[tuple[float, float]]], list[Any]]:
     """Return exact boundary, buffered search boundary, and displayed candidate repeaters."""
     from shapely.geometry import Point, Polygon
     from shapely.ops import unary_union
@@ -628,7 +628,7 @@ def _station_cache_payload(station: radiohorizon.RadioStation) -> dict:
 
 def _zone_result_cache_key(
     polygons: list[list[tuple[float, float]]],
-    repeaters: list[object],
+    repeaters: list[Any],
     repeater_station: radiohorizon.RadioStation,
     radio_station: radiohorizon.RadioStation,
     repeater_height_m: float,
@@ -681,7 +681,7 @@ def _save_zone_result(path: Path, data: dict) -> None:
 def select_repeaters_for_zone(
     zone_name: str,
     polygons: Sequence[Sequence[tuple[float, float]]],
-    repeaters: Iterable[object],
+    repeaters: Iterable[Any],
     repeater_station: radiohorizon.RadioStation,
     radio_station: radiohorizon.RadioStation,
     repeater_height_m: float,

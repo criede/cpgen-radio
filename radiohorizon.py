@@ -381,7 +381,7 @@ def calculate(
         if ground is None:
             raise ValueError(f"No terrain elevation is available near {lats[index]:.5f}, {lons[index]:.5f}")
     ground_array = np.asarray(
-        [mm_to_meters(meters_to_mm(ground)) for ground in grounds], dtype=float
+        [mm_to_meters(meters_to_mm(ground)) for ground in grounds if ground is not None], dtype=float
     )
 
     d1 = total_distance * fractions
