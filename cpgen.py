@@ -60,6 +60,7 @@ from codeplug import (
     _ov_group_data,
     _ov_voronoi_zones_to_map_payload,
     _parse_geo_zone,
+    repeater_supported_by_model,
     _repeaters_in_geo_zone,
 )
 
@@ -1265,8 +1266,19 @@ def build_codeplug_channels(
         all_country_repeaters = [
             repeater for _country, country_reps in country_repeaters for repeater in country_reps
         ]
+        supported_country_repeaters = [
+            repeater
+            for repeater in all_country_repeaters
+            if repeater_supported_by_model(model, repeater)
+        ]
+        unsupported_count = len(all_country_repeaters) - len(supported_country_repeaters)
+        if unsupported_count:
+            print(
+                f"[{label}] Radiohorizont: {unsupported_count} Relais außerhalb der "
+                "unterstützten Gerätebänder/-frequenzbereiche werden nicht berechnet."
+            )
         globally_scoped = _filter_repeaters(
-            all_country_repeaters,
+            supported_country_repeaters,
             codeplug.zone_filters.get("countries"), codeplug.zone_filters.get("bands"),
             codeplug.zone_filters.get("modes"), codeplug.zone_filters.get("networks"),
         )

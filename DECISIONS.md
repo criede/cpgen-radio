@@ -3599,3 +3599,9 @@ parallel, and each worker owns a distinct per-repeater path-loss cache file.
 of path-loss files before evaluating a zone adds startup latency unrelated to the requested
 calculation. Cache readers already reject incompatible formats, so obsolete per-support-point
 files are left untouched and may be removed by manually clearing the cache.
+
+196. **Device RF eligibility is decided before coverage work as well as channel creation.**
+`repeater_supported_by_model()` centralizes the model's declared bands and any explicit
+frequency ranges. Both `_build_channels()` and codeplug-generation coverage candidates use
+it, so a repeater that the radio cannot tune never causes terrain calculations or cache
+lookups merely to be discarded later during channel construction.

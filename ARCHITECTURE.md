@@ -797,6 +797,9 @@ as assumed 0%/200 dB without full profiles or redundant per-point cache files.
 passes the selected objects into `Codeplug.generate_zones()` as explicit per-zone mappings.
 It resolves both radio-side and repeater-side global/per-codeplug Radio Horizon overrides
 before calculating coverage.
+Before calling the coverage engine it applies `codeplug.repeater_supported_by_model()`, the
+same band and explicit frequency-range predicate used by `_build_channels()`. Unsupported RF
+records therefore never trigger terrain attenuation work for a codeplug that cannot use them.
 These mappings alter membership only, never the stored or displayed zone polygons.
 The Radio Horizon dialog independently calls `zone_map_data()` when its zone selector
 changes, drawing the exact polygon, buffered candidate-search outline, and all candidates

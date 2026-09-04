@@ -32,6 +32,8 @@ new ones under the appropriate category, or create a new category when necessary
   repeaters or on talkgroups statically configured on those repeaters.
 
 ## Configuration GUI
+- [x] Exclude repeaters outside the target device's supported bands/frequency ranges before
+  calculating zone-coverage attenuation.
 - [x] Remove the automatic obsolete per-support-point cache scan from zone coverage startup.
 - [x] Parallelize independent external-repeater reachability checks according to available
   CPU cores while bounding memory use and preserving nearest-first results.

@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Codeplug zone coverage skips repeaters outside the target radio's RF capabilities.** The
+same central model-band and explicit frequency-range predicate now gates both channel
+creation and Radio Horizon candidates, preventing terrain attenuation work that cannot
+produce a usable channel. Generation logs how many repeaters were excluded.
+
 **Zone coverage no longer scans the path-loss cache for obsolete per-point files.** The
 startup check could inspect thousands of unrelated files before doing useful work. Current
 per-repeater cache files continue to load normally; obsolete files are simply ignored and

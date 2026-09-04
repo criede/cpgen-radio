@@ -1273,12 +1273,9 @@ def _build_channels(
     unsupported mode, it can make a real CPS reject the whole import."""
     device_modes = set(model.modes)
     allowed_modes = (set(modes_filter) & device_modes) if modes_filter else device_modes
-    device_bands = set(getattr(model, "bands", ())) or None
     channels = []
     for repeater in repeaters:
-        if device_bands and repeater.band not in device_bands:
-            continue
-        if not _frequencies_supported(model, repeater.rx_frequency, repeater.tx_frequency):
+        if not repeater_supported_by_model(model, repeater):
             continue
         for mode in sorted(repeater.modes):
             if mode not in allowed_modes:
@@ -1298,6 +1295,15 @@ def _build_channels(
                 name = name_builder(repeater, mode, None, model)
                 channels.append(GeneratedChannel(name=name, repeater=repeater, mode=mode, wide_band=repeater.wide_band))
     return channels
+
+
+def repeater_supported_by_model(model, repeater: Repeater) -> bool:
+    """Whether a repeater is inside the target radio's declared RF capabilities."""
+    device_bands = set(getattr(model, "bands", ())) or None
+    return (
+        (not device_bands or repeater.band in device_bands)
+        and _frequencies_supported(model, repeater.rx_frequency, repeater.tx_frequency)
+    )
 
 
 def _frequencies_supported(model, rx_frequency: float, tx_frequency: float) -> bool:
