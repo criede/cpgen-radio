@@ -710,6 +710,8 @@ def _resolve_default_talkgroup(
         return None
     names = resolved_names if resolved_names is not None else _talkgroup_names(pinned, catalog, label)
     try:
+        if not isinstance(value, (int, float, str)):
+            raise TypeError(f"Unsupported default_talkgroup value type: {type(value)!r}")
         talkgroup_id = int(value)
     except (TypeError, ValueError):
         wanted = str(value).strip().lower()

@@ -242,6 +242,12 @@ class CopernicusDem:
             self._download_tile(name, path)
         with tifffile.TiffFile(path) as tf:
             page = tf.pages[0]
+            # tifffile types TiffPageSeries.__getitem__() as TiffPage | TiffFrame in
+            # general (a TiffFrame is a lazy reference to a LATER page reusing an earlier
+            # page's own tags), but the first page of any series is always a real,
+            # fully-tagged TiffPage - verified against tifffile's own docs/source, not a
+            # cpgen assumption.
+            assert isinstance(page, tifffile.TiffPage)
             geo = _read_geotransform(page)
             array = tf.asarray()
         self._arrays[name] = (array, geo)

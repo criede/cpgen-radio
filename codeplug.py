@@ -964,7 +964,10 @@ class Codeplug:
         # self.zones. Explicitly reported: "eine Distrikt-Zone sollte alle Kanäle innerhalb
         # des Distrikts beinhalten. Aktuell beinhalten sie manchmal gar keine Channels."
         dok_voronoi_zone_points = {
-            zone.name: [(c.repeater.latitude, c.repeater.longitude) for c in zone.channels]
+            zone.name: [
+                (c.repeater.latitude, c.repeater.longitude) for c in zone.channels
+                if c.repeater.latitude is not None and c.repeater.longitude is not None
+            ]
             for zone in dok_voronoi_zone_list
         }
         dok_voronoi_zone_cells = {
@@ -980,7 +983,10 @@ class Codeplug:
             ortsverband_by_dok, cell_by_dok, site_by_dok, set(dok_zones or []), model,
         )
         dok_distrikt_zone_points = {
-            zone.name: [(c.repeater.latitude, c.repeater.longitude) for c in zone.channels]
+            zone.name: [
+                (c.repeater.latitude, c.repeater.longitude) for c in zone.channels
+                if c.repeater.latitude is not None and c.repeater.longitude is not None
+            ]
             for zone in dok_distrikt_zone_list
         }
         dok_distrikt_zone_cells = {
@@ -1868,9 +1874,9 @@ def _clip_to_germany(polygon: list[tuple[float, float]]) -> list[tuple[float, fl
         return None
     if isinstance(clipped, MultiPolygon):
         clipped = max(clipped.geoms, key=lambda geom: geom.area)
-    if clipped.geom_type != "Polygon" or not clipped.exterior.coords:
+    if not isinstance(clipped, Polygon) or not clipped.exterior.coords:
         return None
-    return list(clipped.exterior.coords)[:-1]
+    return [(float(x), float(y)) for x, y in list(clipped.exterior.coords)[:-1]]
 
 
 def _repeater_in_germany(lat: float | None, lon: float | None) -> bool:
@@ -2575,6 +2581,8 @@ def _zone_channel_sort_key(spec: GeoZoneSpec):
         origin_lat, origin_lon = spec.points[0]
 
         def distance_key(channel: GeneratedChannel) -> float:
+            # Already matched into this geo-zone, which requires a resolved coordinate.
+            assert channel.repeater.latitude is not None and channel.repeater.longitude is not None
             x, y = _local_xy(channel.repeater.latitude, channel.repeater.longitude, origin_lat, origin_lon)
             return math.hypot(x, y)
 
@@ -2851,6 +2859,10 @@ def _build_roaming(
     def _emit(name: str, repeaters: list[Repeater]) -> None:
         member_indexes: list[int] = []
         for repeater in repeaters:
+            # Callers only ever pass with_color_code (already filtered, warning and
+            # skipping any repeater.color_code is None - see this function's own
+            # docstring), so the coordinate/color-code fields used below are resolved.
+            assert repeater.color_code is not None
             key = (repeater.rx_frequency, repeater.tx_frequency, repeater.color_code)
             if key not in key_to_index:
                 key_to_index[key] = len(roaming_channels)
@@ -2905,10 +2917,13 @@ def _build_roaming(
                 )
 
             chunks = None
-            if max_per_zone is not None and len(with_color_code) > max_per_zone and zone.route_points is not None:
+            route_points = zone.route_points
+            if max_per_zone is not None and len(with_color_code) > max_per_zone and route_points is not None:
                 ordered = sorted(
                     with_color_code,
-                    key=lambda r: _project_distance_along_route(r.latitude or 0.0, r.longitude or 0.0, zone.route_points),
+                    key=lambda r, route_points=route_points: _project_distance_along_route(
+                        r.latitude or 0.0, r.longitude or 0.0, route_points
+                    ),
                 )
                 chunks = _split_sorted_into_chunks(ordered, max_per_zone)
 
@@ -3160,7 +3175,7 @@ def _assign_nearest_site(
         lat, lon = channel.repeater.latitude, channel.repeater.longitude
         if lat is None or lon is None:
             continue
-        nearest_key = min(sites, key=lambda key: _haversine_km(lat, lon, sites[key][0], sites[key][1]))
+        nearest_key = min(sites, key=lambda key, lat=lat, lon=lon: _haversine_km(lat, lon, sites[key][0], sites[key][1]))
         groups[nearest_key].append(channel)
     return groups
 
@@ -3471,7 +3486,10 @@ def _merge_distrikt_cells(cells: list[list[tuple[float, float]]]) -> list[list[t
     if merged.is_empty:
         return cells
     parts = merged.geoms if isinstance(merged, MultiPolygon) else [merged]
-    result = [list(part.exterior.coords)[:-1] for part in parts if part.geom_type == "Polygon" and part.exterior.coords]
+    result = [
+        [(float(x), float(y)) for x, y in list(part.exterior.coords)[:-1]]
+        for part in parts if isinstance(part, ShapelyPolygon) and part.exterior.coords
+    ]
     return result or cells
 
 

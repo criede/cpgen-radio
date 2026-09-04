@@ -430,14 +430,6 @@ def _find_owned_dialog(main_hwnd: int, exclude: int | None = None) -> int | None
     return found[0] if found else None
 
 
-def _click_dialog_button(dialog_hwnd: int, button_text: str) -> None:
-    for hwnd in _child_windows(dialog_hwnd):
-        if win32gui.GetClassName(hwnd) == "Button" and win32gui.GetWindowText(hwnd) == button_text:
-            win32gui.SendMessage(hwnd, BM_CLICK, 0, 0)
-            return
-    raise HyteraAutomationError(f'Knopf "{button_text}" im Dialog nicht gefunden.')
-
-
 def _dismiss_error_dialog_if_any(main_hwnd: int) -> str | None:
     """Checks for (and safely dismisses, via OK) an unexpected error dialog owned by
     main_hwnd - e.g. Hytera CPS's own "The alias exist!" validation popup, confirmed live to
@@ -921,6 +913,17 @@ def _floats_close(a: str, b: str, tol: float = 1e-4) -> bool:
         return False
 
 
+def _send_message_text(hwnd: int, message: int, wparam: int, text: str) -> int:
+    """win32gui.SendMessage() with a string lparam - WM_SETTEXT, CB_SELECTSTRING,
+    LB_FINDSTRINGEXACT, or any other message whose lparam is documented as an LPCTSTR.
+    pywin32's own stub types SendMessage()'s lparam as ReadableBuffer | float | None, but
+    its actual runtime implementation marshals a plain Python str to LPCTSTR for exactly
+    these well-documented text-carrying messages - a verified stub gap, not a real type
+    error, so this is the one place that narrowly suppresses it rather than every call
+    site repeating the same suppression."""
+    return win32gui.SendMessage(hwnd, message, wparam, text)  # pyright: ignore[reportArgumentType]
+
+
 def _focus_control(content_hwnd: int, control_hwnd: int) -> None:
     """Moves keyboard focus to `control_hwnd` via WM_NEXTDLGCTL - the standard MFC/dialog
     technique for programmatically focusing one specific control, used instead of a
@@ -955,7 +958,7 @@ def _set_edit_text(content_hwnd: int, control_hwnd: int, value: str) -> None:
     plain SendMessage calls targeted at one specific, already-known-valid HWND - they cannot
     land anywhere else the way global keyboard injection can."""
     _focus_control(content_hwnd, control_hwnd)
-    win32gui.SendMessage(control_hwnd, WM_SETTEXT, 0, value)
+    _send_message_text(control_hwnd, WM_SETTEXT, 0, value)
     win32gui.SendMessage(control_hwnd, EM_SETMODIFY, 1, 0)
 
 
@@ -984,7 +987,7 @@ def _set_combo_by_text(content_hwnd: int, control_hwnd: int, value: str) -> None
     if win32gui.GetClassName(control_hwnd) == "ComboBoxEx32":
         _set_comboex_by_text(content_hwnd, control_hwnd, value)
         return
-    result = win32gui.SendMessage(control_hwnd, CB_SELECTSTRING, -1, value)
+    result = _send_message_text(control_hwnd, CB_SELECTSTRING, -1, value)
     if ctypes.c_int32(result).value == -1:  # CB_ERR
         raise HyteraAutomationError(
             f"{value!r} isn't one of this ComboBox's own existing items - it needs to already "
@@ -1074,6 +1077,7 @@ def _set_comboex_by_text(content_hwnd: int, control_hwnd: int, value: str) -> No
     current_tid, target_tid = _attach_foreground(main_hwnd)
     try:
         is_open = False
+        open_attempt = 0
         for open_attempt in range(3):
             send_keys("{F4}", pause=0.1)
             time.sleep(0.4)
@@ -1747,7 +1751,10 @@ def analog_channel_matches(current: HyteraAnalogChannelValues, target: HyteraAna
         return False
     if (current.ctcss_tone is None) != (target.ctcss_tone is None):
         return False
-    if current.ctcss_tone is not None and not _floats_close(current.ctcss_tone, target.ctcss_tone):
+    if (
+        current.ctcss_tone is not None and target.ctcss_tone is not None
+        and not _floats_close(current.ctcss_tone, target.ctcss_tone)
+    ):
         return False
     return True
 
@@ -2665,7 +2672,7 @@ def _select_listbox_item(content_hwnd: int, listbox_hwnd: int, text: str) -> Non
 
     Raises HyteraAutomationError if `text` isn't currently in the list (e.g. a Rx Group List
     member that isn't a real Contact yet) rather than silently selecting nothing."""
-    index = win32gui.SendMessage(listbox_hwnd, LB_FINDSTRINGEXACT, -1, text)
+    index = _send_message_text(listbox_hwnd, LB_FINDSTRINGEXACT, -1, text)
     if index == -1:  # LB_ERR
         raise HyteraAutomationError(
             f"{text!r} ist kein vorhandener Eintrag in dieser Liste - erst als Contact anlegen "
@@ -3088,7 +3095,7 @@ def export_contact_list(main_hwnd: int, dest_path: Path, timeout: float = 20.0) 
     edit_candidates = _find_descendants_by_class(save_dlg, "Edit")
     if not edit_candidates:
         raise HyteraAutomationError("Dateiname-Feld im Speichern-Dialog nicht gefunden.")
-    win32gui.SendMessage(edit_candidates[0], WM_SETTEXT, 0, str(dest_path))
+    _send_message_text(edit_candidates[0], WM_SETTEXT, 0, str(dest_path))
     # Confirmed live: pywinauto's own title-based lookup fails to find this specific button,
     # even though the button is really there - see _click_dialog_button()'s own docstring.
     # (378, 398) is this dialog's own real, confirmed-live screen-pixel offset for "Speichern".
@@ -3128,7 +3135,7 @@ def import_contact_list(
     edit_candidates = _find_descendants_by_class(open_dlg, "Edit")
     if not edit_candidates:
         raise HyteraAutomationError("Dateiname-Feld im Öffnen-Dialog nicht gefunden.")
-    win32gui.SendMessage(edit_candidates[0], WM_SETTEXT, 0, str(src_path))
+    _send_message_text(edit_candidates[0], WM_SETTEXT, 0, str(src_path))
 
     for name in _CONTACT_IMPORT_CATEGORIES:
         btn = _find_button_by_text(open_dlg, name)
@@ -3184,6 +3191,8 @@ def read_contact_roster(xls_path: Path) -> list[HyteraContactRosterEntry]:
             no, alias, call_type, call_id = (sheet.cell(row=row, column=c).value for c in range(1, 5))
             if no is None:
                 continue
+            if not isinstance(no, (int, float, str)):
+                raise HyteraAutomationError(f"Unerwarteter Wert in Spalte \"No.\", Zeile {row}: {no!r}")
             entries.append(
                 HyteraContactRosterEntry(no=int(no), alias=str(alias), call_type=str(call_type), call_id=str(call_id))
             )
@@ -3499,6 +3508,17 @@ def _check_channel_import_result(message: str) -> None:
         raise HyteraAutomationError(f"Hytera CPS Channel-Import fehlgeschlagen: {message}")
 
 
+def _format_frequency_cell(value: object) -> str:
+    """A "Frequency [MHz]" cell's own openpyxl value, normalized to the same f"{...:.6f}"
+    shape _build_..._xls_row() writes - see _read_exported_channel_rows()'s own docstring
+    on why. openpyxl types Cell.value as a large union (numbers, strings, formulas,
+    datetimes, ...); a frequency column is only ever numeric or numeric-looking text in
+    practice, so anything else is a genuinely unexpected file, not a value to guess at."""
+    if not isinstance(value, (int, float, str)):
+        raise HyteraAutomationError(f"Unerwarteter Wert in einer Frequenzspalte: {value!r}")
+    return f"{float(value):.6f}"
+
+
 def _read_exported_channel_rows(export_path: Path) -> tuple[list[list[str]], list[list[str]]] | None:
     """Reads export_channel_list()'s own just-exported file back into (digital_rows,
     analog_rows) - the same plain positional string-list shape _build_digital_channel_xls_row()/
@@ -3553,7 +3573,7 @@ def _read_exported_channel_rows(export_path: Path) -> tuple[list[list[str]], lis
                     continue
                 rows.append(
                     [
-                        f"{float(value):.6f}" if i in frequency_columns else ("" if value is None else str(value))
+                        _format_frequency_cell(value) if i in frequency_columns else ("" if value is None else str(value))
                         for i, value in enumerate(values)
                     ]
                 )
@@ -3587,7 +3607,7 @@ def export_channel_list(main_hwnd: int, dest_path: Path, timeout: float = 20.0) 
     edit_candidates = _find_descendants_by_class(save_dlg, "Edit")
     if not edit_candidates:
         raise HyteraAutomationError("Dateiname-Feld im Speichern-Dialog nicht gefunden.")
-    win32gui.SendMessage(edit_candidates[0], WM_SETTEXT, 0, str(dest_path))
+    _send_message_text(edit_candidates[0], WM_SETTEXT, 0, str(dest_path))
     _click_dialog_button(save_dlg, "Speichern", fallback_xy=(378, 398))
 
     success_dlg = _wait_for_window(lambda h, t: t == "CPS", timeout)
@@ -3621,7 +3641,7 @@ def import_channel_list(main_hwnd: int, src_path: Path, timeout: float = 20.0) -
     edit_candidates = _find_descendants_by_class(open_dlg, "Edit")
     if not edit_candidates:
         raise HyteraAutomationError("Dateiname-Feld im Öffnen-Dialog nicht gefunden.")
-    win32gui.SendMessage(edit_candidates[0], WM_SETTEXT, 0, str(src_path))
+    _send_message_text(edit_candidates[0], WM_SETTEXT, 0, str(src_path))
 
     for name in _CHANNEL_IMPORT_TYPE_CHECKBOXES:
         btn = _find_button_by_text(open_dlg, name)

@@ -43,7 +43,7 @@ import sys
 import time
 import traceback
 from pathlib import Path
-from typing import Any, Callable, cast
+from typing import TYPE_CHECKING, AbstractSet, Any, Callable, Sequence, cast
 
 import yaml
 from PySide6.QtCore import QEvent, QEventLoop, QObject, QPoint, QPointF, QRect, QSettings, QSize, Qt, QThread, QTimer, QUrl, Signal
@@ -99,10 +99,17 @@ from PySide6.QtWidgets import (
     QWidgetAction,
 )
 
-try:
+if TYPE_CHECKING:
+    # Gives type checkers the real class unconditionally for annotations like
+    # _read_map_view()'s own `map_view: QWebEngineView` - the runtime try/except below
+    # (which can legitimately bind QWebEngineView to None when PySide6-Addons isn't
+    # installed) stays exactly as before for every actual `is not None` runtime check.
     from PySide6.QtWebEngineWidgets import QWebEngineView
-except ImportError:  # pragma: no cover - PySide6-Addons not installed
-    QWebEngineView = None
+else:
+    try:
+        from PySide6.QtWebEngineWidgets import QWebEngineView
+    except ImportError:  # pragma: no cover - PySide6-Addons not installed
+        QWebEngineView = None
 
 import repeaters
 import license_free
@@ -277,7 +284,7 @@ def _mode_network_key(mode: str | None, network: str | None) -> str:
     return f"{mode_label} / {network}" if network else mode_label
 
 
-def _mode_network_colors(marker_entries: list[tuple]) -> dict[str, str]:
+def _mode_network_colors(marker_entries: Sequence[tuple]) -> dict[str, str]:
     """Assign a unique stable color to every mode/network combination currently visible.
 
     Plain mode channels retain the longstanding mode colors. Networked combinations use a
@@ -404,10 +411,19 @@ def _read_map_view(map_view: "QWebEngineView", callback) -> None:
     )
 
 
+# _build_map_html()'s own `repeater_markers` shape - see that function's own docstring on
+# why a marker entry is one of exactly these three arities depending on caller.
+_RepeaterMarker = (
+    tuple[str, float, float]
+    | tuple[str, float, float, str, str]
+    | tuple[str, float, float, str, str | None, str, str]
+)
+
+
 def _build_map_html(
     zones: list[dict[str, Any]],
     provider_name: str,
-    repeater_markers: list[tuple[str, float, float]] | None = None,
+    repeater_markers: Sequence[_RepeaterMarker] | None = None,
     show_repeater_labels: bool = True,
     fit_to_zones_only: bool = False,
     missing_geo_names: list[str] | None = None,
@@ -2070,7 +2086,10 @@ class ContactsEditor(QWidget):
     def values(self) -> list[Any]:
         result: list[Any] = []
         for row in range(self.table.rowCount()):
-            combo: QComboBox = self.table.cellWidget(row, 0)
+            combo = self.table.cellWidget(row, 0)
+            # Always a NoWheelComboBox - this table's own _add_row() is the only thing
+            # that ever populates column 0.
+            assert isinstance(combo, QComboBox)
             value_item = self.table.item(row, 1)
             name_item = self.table.item(row, 2)
             value = value_item.text().strip() if value_item else ""
@@ -4074,7 +4093,10 @@ class _FlowLayout(QLayout):
         return parent.spacing()
 
     def _do_layout(self, rect: QRect, test_only: bool) -> int:
-        left, top, right, bottom = self.getContentsMargins()
+        # PySide6's stub types getContentsMargins() as returning a bare, non-iterable
+        # object - a known shiboken stub-generation gap for this C++ out-parameter method;
+        # the real PySide6 binding returns the documented (left, top, right, bottom) tuple.
+        left, top, right, bottom = self.getContentsMargins()  # pyright: ignore[reportGeneralTypeIssues]
         effective = rect.adjusted(left, top, -right, -bottom)
         x, y = effective.x(), effective.y()
         line_height = 0
@@ -5185,14 +5207,19 @@ class ZonesEditor(QWidget):
         )
         self.hotspot_zones_editor = HotspotZonesEditor()
         self.roaming_zones_editor = RoamingZonesEditor() if include_roaming_zones_editor else None
-        if self.roaming_zones_editor is not None:
+        roaming_zones_editor = self.roaming_zones_editor
+        if roaming_zones_editor is not None:
+            # Narrowed local, not self.roaming_zones_editor directly: narrowing an
+            # attribute access doesn't survive into a lambda's own later-evaluated body
+            # (pyright can't prove the attribute stays unchanged in between), but a plain
+            # local variable's narrowing does.
             self.geo_zones_editor.changed.connect(
-                lambda: self.roaming_zones_editor.set_geo_zone_names(
+                lambda: roaming_zones_editor.set_geo_zone_names(
                     [str(entry.get("name", "")) for entry in self.geo_zones_editor.values()]
                 )
             )
             self.dok_zones_editor.changed.connect(
-                lambda: _refresh_roaming_dok_distrikt_names(self.dok_zones_editor, self.roaming_zones_editor)
+                lambda: _refresh_roaming_dok_distrikt_names(self.dok_zones_editor, roaming_zones_editor)
             )
 
         countries_box = QGroupBox(
@@ -6851,7 +6878,7 @@ class CodeplugChannelsMapPanel(QWidget):
         _read_map_view(self.map_view, lambda view: self._render_map(initial_view=view))
 
     def seed(
-        self, channels: list[tuple[str, float, float]], geo_zone_channel_names: set[str],
+        self, channels: Sequence[_RepeaterMarker], geo_zone_channel_names: set[str],
         zones: list[dict[str, Any]], channel_filter: set[str], missing_geo_names: list[str] | None = None,
         unused_repeaters: list[tuple[str, float, float]] | None = None, label_filter: set[str] | None = None,
         alphabetical_zone_names: list[str] | None = None, geo_zone_channel_map: dict[str, list[str]] | None = None,
@@ -9958,8 +9985,8 @@ class ChannelComparisonTab(QWidget):
         # ChannelComparisonWorker's own per-run state) so switching to this tab always shows
         # whatever was already known immediately, even before a background recheck (if one
         # turns out to be needed at all - see the persistent comparison cache) finishes.
-        self._comparisons_by_country: dict[str, list] = {}
-        self._comparisons: list = []
+        self._comparisons_by_country: dict[str, list[repeaters.ChannelComparison]] = {}
+        self._comparisons: list[repeaters.ChannelComparison] = []
         self._worker: ChannelComparisonWorker | None = None
 
         # No manual "Vergleich berechnen" button - see showEvent() (re-checks every time
@@ -10158,7 +10185,7 @@ class ChannelComparisonTab(QWidget):
         self._refresh_filter_labels()
         self._refresh_table()
 
-    def _source_filtered_comparisons(self) -> list:
+    def _source_filtered_comparisons(self) -> list[repeaters.ChannelComparison]:
         """self._comparisons restricted to the checked source_checkboxes - a channel is
         kept if it's listed by at least one checked source, regardless of what any
         unchecked source also says about it. All checked (the default) and none checked
@@ -10169,7 +10196,9 @@ class ChannelComparisonTab(QWidget):
             return list(self._comparisons)
         return [c for c in self._comparisons if set(c.per_source) & checked]
 
-    def _type_filtered_comparisons(self, comparisons: list) -> list:
+    def _type_filtered_comparisons(
+        self, comparisons: list[repeaters.ChannelComparison],
+    ) -> list[repeaters.ChannelComparison]:
         """`comparisons` restricted to the checked type_checkboxes (see
         CONFLICT_TYPE_FIELDS) - a channel is kept if it has the selected conflict type at
         least once, regardless of what other conflicts (of an unchecked type) it may also
@@ -10181,7 +10210,7 @@ class ChannelComparisonTab(QWidget):
         wanted_fields = {field for key in checked for field in self.CONFLICT_TYPE_FIELDS[key]}
         return [c for c in comparisons if any(conflict.field in wanted_fields for conflict in c.conflicts)]
 
-    def _filtered_comparisons(self) -> list:
+    def _filtered_comparisons(self) -> list[repeaters.ChannelComparison]:
         return self._type_filtered_comparisons(self._source_filtered_comparisons())
 
     def _on_source_filter_changed(self) -> None:
@@ -10908,8 +10937,10 @@ class CodeplugViewerWidget(QWidget):
                             load_yaml(self._config_path or USER_CONFIG_PATH), codeplug_dir.name
                         )
                     except ValueError:
+                        hytera_model = None
                         resolved_codeplug = None
                     if resolved_codeplug is not None and resolved_codeplug.manufacturer == "Hytera":
+                        assert hytera_model is not None
                         file_tabs.addTab(
                             HyteraActionsWidget(
                                 codeplug_dir, hytera_model.name,
@@ -11732,7 +11763,10 @@ class _NestedScrollFilter(QObject):
         self._delivering_root: QAbstractScrollArea | None = None
 
     def eventFilter(self, obj: QObject, event: QEvent) -> bool:
-        if event.type() != QEvent.Type.Wheel:
+        # isinstance (not event.type() != QEvent.Type.Wheel) so this also narrows event to
+        # QWheelEvent for _route_wheel() below - equivalent at runtime, since Qt always
+        # delivers a real QWheelEvent instance when the type is Wheel.
+        if not isinstance(event, QWheelEvent):
             return False
         return self._route_wheel(obj, event)
 
@@ -11803,7 +11837,10 @@ class _TabLabelStyle(QProxyStyle):
     top-level tab bar (see __init__): "Codeplugs" bold, "KanÃ¤le (Quellenvergleich)"
     italic."""
 
-    def __init__(self, bold_labels: set[str] = frozenset(), italic_labels: set[str] = frozenset(), *args, **kwargs):
+    def __init__(
+        self, bold_labels: AbstractSet[str] = frozenset(), italic_labels: AbstractSet[str] = frozenset(),
+        *args, **kwargs,
+    ):
         super().__init__(*args, **kwargs)
         self._bold_labels = bold_labels
         self._italic_labels = italic_labels
@@ -11825,7 +11862,11 @@ class _TabLabelStyle(QProxyStyle):
         super().drawControl(element, option, painter, widget)
 
     def sizeFromContents(self, contents_type, option, size, widget=None):
-        result = super().sizeFromContents(contents_type, option, size, widget)
+        # PySide6 types this override's own `widget` param as non-Optional QWidget, unlike
+        # drawControl()'s otherwise-identical `widget=None` (both wrap the same underlying
+        # Qt C++ API, which genuinely accepts a null widget pointer for either) - a verified
+        # stub inconsistency between the two overloads, not a real type error here.
+        result = super().sizeFromContents(contents_type, option, size, widget)  # pyright: ignore[reportArgumentType]
         text = getattr(option, "text", "")
         if contents_type == QStyle.ContentsType.CT_TabBarTab and (text in self._bold_labels or text in self._italic_labels):
             # sizeFromContents() itself is never told about drawControl()'s own font
