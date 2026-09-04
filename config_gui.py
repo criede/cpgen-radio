@@ -8352,10 +8352,14 @@ class TerrainProfileWidget(QWidget):
                 sample.line_of_sight_m + sample.fresnel_radius_m,
             )
         ]
-        low, high = min(all_heights), max(all_heights)
-        padding = max(10.0, (high - low) * 0.08)
-        low -= padding
-        high += padding
+        data_low, data_high = min(all_heights), max(all_heights)
+        padding = max(10.0, (data_high - data_low) * 0.08)
+        high = data_high + padding
+        # The ground fill's bottom edge is the chart's zero line, so it has to be real
+        # elevation 0 (N.N.) rather than a data-relative low-water mark - otherwise the
+        # "ground" appears to float at whatever height the current profile happens to
+        # start at. Still extends further down for the rare below-sea-level profile.
+        low = min(0.0, data_low - padding)
         max_distance = profile[-1].distance_m
 
         def point(distance: float, elevation: float) -> QPointF:
@@ -8368,7 +8372,7 @@ class TerrainProfileWidget(QWidget):
         terrain_fill.append(QPointF(left + width, top + height))
         terrain_fill.append(QPointF(left, top + height))
         painter.setPen(QPen(QColor("#5d4037"), 2))
-        painter.setBrush(QColor("#a1887f"))
+        painter.setBrush(QColor("#a5d6a7"))
         painter.drawPolygon(terrain_fill)
 
         upper = QPolygonF([
