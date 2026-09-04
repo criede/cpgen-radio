@@ -1003,6 +1003,8 @@ def select_repeaters_for_zone(
     else:
         executor = None
         results = ()
+    candidate_progress_due = _time_gated()
+    completed_candidate_count = 0
     try:
         for repeater, is_accepted, cache_hits, calculations, assumed, messages in results:
             cached_link_count += cache_hits
@@ -1023,6 +1025,14 @@ def select_repeaters_for_zone(
                 )
             if is_accepted:
                 accepted.append(repeater)
+            completed_candidate_count += 1
+            remaining_candidate_count = len(candidates) - completed_candidate_count
+            if candidate_progress_due() or remaining_candidate_count == 0:
+                report(
+                    f"Zone {zone_name}: {completed_candidate_count}/{len(candidates)} Relais "
+                    f"geprüft ({remaining_candidate_count} verbleibend, "
+                    f"{100.0 * completed_candidate_count / len(candidates):.0f} %)."
+                )
     finally:
         if executor is not None:
             executor.shutdown(wait=True, cancel_futures=True)
