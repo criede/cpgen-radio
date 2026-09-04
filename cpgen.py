@@ -728,7 +728,7 @@ def _collect_geo_zone_static_talkgroups(
     label: str,
     *,
     now: float | None = None,
-) -> dict[int, set[str]]:
+) -> tuple[dict[int, set[str]], dict[int, str]]:
     """Every selected geo-zone repeater's static and recently-active talkgroups.
 
     Static assignments come from Brandmeister.get_static_talkgroups(); DestinationIDs heard
@@ -739,7 +739,15 @@ def _collect_geo_zone_static_talkgroups(
     not every repeater in a geo-zone is BrandMeister-networked) is silently skipped; a
     device the API lookup fails for is skipped with a warning, not fatal - one broken
     lookup shouldn't drop every other geo-zone's talkgroups. The returned mapping retains
-    every supplying repeater callsign so a missing global-catalog name is actionable."""
+    every supplying repeater callsign so a missing global-catalog name is actionable.
+
+    Also returns a second {BrandMeister device/ContextID -> callsign} mapping for every
+    repeater seen while collecting the above - a static "talkgroup" ID can itself turn out
+    to just be another known repeater's own device ID (a cross-link/patch reference, or a
+    data artifact - either way not a real talkgroup), in which case that repeater's own
+    callsign is a far more useful catalog-less name than a bare number. See its use in
+    main()'s own per-codeplug loop, alongside _radioid_talkgroup_names()'s equivalent
+    registered-user-ID heuristic."""
     device_repeaters: dict[int, set[str]] = {}
     for zone in zones:
         if not zone.name.lstrip("$").startswith(GEO_ZONE_NAME_MARKER) or not zone.read_static_talkgroups:
@@ -793,7 +801,10 @@ def _collect_geo_zone_static_talkgroups(
             f"({device_id}) - {history_count} Historieneinträge, {len(static_ids)} statische, "
             f"{len(recent_ids)} in 90 Tagen aktive TGs."
         )
-    return talkgroup_sources
+    repeater_names_by_device_id = {
+        device_id: sorted(callsigns)[0] for device_id, callsigns in device_repeaters.items()
+    }
+    return talkgroup_sources, repeater_names_by_device_id
 
 
 def _radioid_talkgroup_names(
@@ -1542,7 +1553,7 @@ def main(
             cluster_roaming_zones = _build_cluster_roaming_zones(codeplug, model, brandmeister_client, label)
             codeplug.add_cluster_roaming_zones(cluster_roaming_zones, model)
 
-            static_talkgroup_sources = _collect_geo_zone_static_talkgroups(
+            static_talkgroup_sources, repeater_device_names = _collect_geo_zone_static_talkgroups(
                 codeplug.zones, brandmeister_client, label
             )
             heard_contacts = _collect_geo_zone_heard_contacts(
@@ -1553,8 +1564,11 @@ def main(
                 contact for contact in heard_contacts if contact[1] not in existing_contact_ids
             )
             codeplug.resolved_contacts.sort(key=lambda contact: (contact[0].casefold(), contact[1]))
+            # A catalog-less static TG that's actually a known repeater's own device ID
+            # (repeater_device_names) skips the radioid.net user-ID lookup entirely - both
+            # a wasted network call and a worse name than the repeater's own real callsign.
             radioid_talkgroup_names = _radioid_talkgroup_names(
-                set(static_talkgroup_sources), talkgroup_catalog, radioid_client
+                set(static_talkgroup_sources) - set(repeater_device_names), talkgroup_catalog, radioid_client
             )
             pinned_talkgroups = list(codeplug.talkgroups) + [8, 9] + sorted(static_talkgroup_sources)
             pinned_talkgroup_names = _talkgroup_names(
@@ -1562,7 +1576,7 @@ def main(
                 talkgroup_catalog,
                 label,
                 numeric_fallback_sources=static_talkgroup_sources,
-                fallback_names=radioid_talkgroup_names,
+                fallback_names={**radioid_talkgroup_names, **repeater_device_names},
             )
             max_contacts = getattr(model, "max_contacts", None)
             max_talkgroups = None if max_contacts is None else max(0, max_contacts - len(codeplug.resolved_contacts))

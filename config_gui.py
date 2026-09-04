@@ -5777,7 +5777,7 @@ class CodeplugChannelsWorker(_LowPriorityThread):
                 self.codeplug, self.model, brandmeister_client, self.label
             )
             self.codeplug.add_cluster_roaming_zones(cluster_roaming_zones, self.model)
-            static_talkgroup_sources = cpgen_module._collect_geo_zone_static_talkgroups(
+            static_talkgroup_sources, repeater_device_names = cpgen_module._collect_geo_zone_static_talkgroups(
                 self.codeplug.zones, brandmeister_client, self.label
             )
             heard_contacts = cpgen_module._collect_geo_zone_heard_contacts(
@@ -5788,8 +5788,11 @@ class CodeplugChannelsWorker(_LowPriorityThread):
                 contact for contact in heard_contacts if contact[1] not in existing_contact_ids
             )
             self.codeplug.resolved_contacts.sort(key=lambda contact: (contact[0].casefold(), contact[1]))
+            # A catalog-less static TG that's actually a known repeater's own device ID
+            # (repeater_device_names) skips the radioid.net user-ID lookup entirely - both
+            # a wasted network call and a worse name than the repeater's own real callsign.
             radioid_talkgroup_names = cpgen_module._radioid_talkgroup_names(
-                set(static_talkgroup_sources), talkgroup_catalog, radioid_client
+                set(static_talkgroup_sources) - set(repeater_device_names), talkgroup_catalog, radioid_client
             )
             pinned_talkgroups = list(self.codeplug.talkgroups) + [8, 9] + sorted(static_talkgroup_sources)
             max_contacts = getattr(self.model, "max_contacts", None)
@@ -5802,7 +5805,7 @@ class CodeplugChannelsWorker(_LowPriorityThread):
                 self.label,
                 max_talkgroups,
                 numeric_fallback_sources=static_talkgroup_sources,
-                fallback_names=radioid_talkgroup_names,
+                fallback_names={**radioid_talkgroup_names, **repeater_device_names},
             )
             stats = _codeplug_stats(self.codeplug, self.model)
 
