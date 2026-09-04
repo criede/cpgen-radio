@@ -4122,6 +4122,147 @@ class _FlowContainer(QWidget):
                 self.setMinimumHeight(needed_height)
 
 
+def _build_ov_picker_map_html(
+    cells: list[tuple[str, str, list[tuple[float, float]]]], selected_doks: set[str],
+) -> str:
+    """A dedicated Leaflet map for OvMapPickerDialog - one clickable polygon per known
+    Ortsverband's own real Voronoi cell (`cells`: (dok, label, polygon) triples, from
+    codeplug._ov_group_data()'s own cell_by_dok - computed once over EVERY known site
+    regardless of selection, see that function's own docstring), colored by whether it's
+    currently individually selected. Clicking a cell toggles it, reported back to Python
+    via the same document.title trick RadioHorizonDialog's own map already uses (a
+    QWebEngineView has no other JS->Python call channel): encodes
+    "cpgen-ov-picker:<dok>:<timestamp>" so even a second click on the SAME cell (nothing
+    else changing the title in between) still fires its own titleChanged. The Python side
+    then calls setCellSelected() back in to update just that one cell's fill, rather than
+    reloading this whole page for every click - no scroll/zoom/click-to-enable state lost
+    that way, unlike a full re-render would cause."""
+    payload = [
+        {"dok": dok, "label": label, "points": [[lat, lon] for lat, lon in polygon]}
+        for dok, label, polygon in cells
+        if len(polygon) >= 3
+    ]
+    all_points = [point for entry in payload for point in entry["points"]]
+    center = all_points[0] if all_points else [51.1657, 10.4515]
+    return f"""<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  html, body, #map {{ height: 100%; margin: 0; }}
+  .cpgen-ov-hint {{
+    position: fixed; left: 8px; bottom: 8px; z-index: 1000; background: rgba(255, 255, 255, 0.92);
+    border: 1px solid #888; border-radius: 4px; padding: 6px 8px; font-size: 12px; color: #222;
+  }}
+</style>
+</head><body>
+<div id="map"></div>
+<div class="cpgen-ov-hint">Klick auf eine Zelle wählt das zugehörige OV aus oder ab.</div>
+<script>
+  var map = L.map('map', {{scrollWheelZoom: false}}).setView({json.dumps(center)}, 7);
+  L.tileLayer('https://{{s}}.tile.openstreetmap.org/{{z}}/{{x}}/{{y}}.png', {{
+    maxZoom: 19, attribution: '© OpenStreetMap contributors'
+  }}).addTo(map);
+  map.on('click', function() {{ map.scrollWheelZoom.enable(); }});
+  map.getContainer().addEventListener('mouseleave', function() {{ map.scrollWheelZoom.disable(); }});
+
+  var selectedDoks = {json.dumps(sorted(selected_doks))};
+  var cellLayers = {{}};
+  var bounds = [];
+
+  function cellStyle(selected) {{
+    return {{
+      color: '#333333', weight: 1,
+      fillColor: selected ? '#2e7d32' : '#9e9e9e', fillOpacity: selected ? 0.55 : 0.15
+    }};
+  }}
+
+  var cells = {json.dumps(payload)};
+  cells.forEach(function(c) {{
+    var selected = selectedDoks.indexOf(c.dok) !== -1;
+    var layer = L.polygon(c.points, cellStyle(selected)).addTo(map);
+    layer.bindTooltip(c.label);
+    layer.on('click', function() {{
+      document.title = 'cpgen-ov-picker:' + c.dok + ':' + Date.now();
+    }});
+    cellLayers[c.dok] = layer;
+    c.points.forEach(function(p) {{ bounds.push(p); }});
+  }});
+
+  function setCellSelected(dok, selected) {{
+    var layer = cellLayers[dok];
+    if (layer) {{ layer.setStyle(cellStyle(selected)); }}
+  }}
+
+  function fitAllBounds() {{
+    if (bounds.length > 0) {{
+      map.invalidateSize();
+      map.fitBounds(bounds, {{padding: [20, 20]}});
+    }}
+  }}
+  fitAllBounds();
+  map.whenReady(function() {{
+    setTimeout(fitAllBounds, 0);
+    setTimeout(fitAllBounds, 200);
+  }});
+  map.on('resize', fitAllBounds);
+</script>
+</body></html>"""
+
+
+class OvMapPickerDialog(QDialog):
+    """Map-based alternative to OvZonesEditor's own individual-OV checkboxes, explicitly
+    requested: every known Ortsverband's real Voronoi cell (codeplug._ov_group_data(),
+    computed once over ALL sites, not just selected ones) drawn as a clickable polygon,
+    colored by whether it's currently individually selected. Clicking toggles ONLY that
+    one OV's own individual checkbox (via `ov_check_by_dok`, the owning OvZonesEditor's own
+    self._ov_check_by_dok) - deliberately not "+ auch alle OVs im Distrikt" or the Distrikt
+    zone itself, matching the same "three independent, additive mechanisms" model
+    OvZonesEditor's own docstring already describes; this is just another way to operate
+    the third one. Not a separate data model of its own - toggling here immediately flips
+    the real checkbox, so OvZonesEditor's own changed signal, selected_doks(), etc. all
+    stay authoritative and in sync without this dialog needing to duplicate any of it."""
+
+    def __init__(
+        self, cells: list[tuple[str, str, list[tuple[float, float]]]],
+        ov_check_by_dok: dict[str, QCheckBox], parent=None,
+    ):
+        super().__init__(parent)
+        self.setWindowTitle("OV-Auswahl auf der Karte")
+        self.setWindowFlag(Qt.WindowMaximizeButtonHint, True)
+        self.resize(1000, 750)
+        self._ov_check_by_dok = ov_check_by_dok
+        layout = QVBoxLayout(self)
+        if QWebEngineView is not None:
+            self.map_view = QWebEngineView()
+            self.map_view.titleChanged.connect(self._on_title_changed)
+            selected = {dok for dok, check in ov_check_by_dok.items() if check.isChecked()}
+            self.map_view.setHtml(
+                _build_ov_picker_map_html(cells, selected), baseUrl=QUrl("https://cpgen.local/")
+            )
+            layout.addWidget(self.map_view)
+        else:
+            self.map_view = None
+            layout.addWidget(_wrapped_label(
+                "Kartenauswahl nicht verfügbar - PySide6-Addons (QtWebEngineWidgets) ist "
+                "nicht installiert."
+            ))
+        buttons = QDialogButtonBox(QDialogButtonBox.Close)
+        buttons.rejected.connect(self.accept)
+        layout.addWidget(buttons)
+
+    def _on_title_changed(self, title: str) -> None:
+        if not title.startswith("cpgen-ov-picker:"):
+            return
+        _prefix, dok, _timestamp = title.split(":", 2)
+        check = self._ov_check_by_dok.get(dok)
+        if check is None:
+            return
+        check.setChecked(not check.isChecked())
+        if self.map_view is not None:
+            selected_js = "true" if check.isChecked() else "false"
+            self.map_view.page().runJavaScript(f"setCellSelected({json.dumps(dok)}, {selected_js});")
+
+
 class OvZonesEditor(QWidget):
     """Replaces every earlier OV-zone selection UI (the original blanket "ov_zone"/
     "ov_voronoi_zones" booleans, then a since-removed ~980-checkbox per-Ortsverband picker
@@ -4177,6 +4318,15 @@ class OvZonesEditor(QWidget):
         self._zone_checks: dict[str, QCheckBox] = {}
         self._all_ov_checks: dict[str, QCheckBox] = {}
         self._individual_ov_checks: dict[str, dict[str, QCheckBox]] = {}
+        # Flat DOK -> checkbox, same checkboxes as self._individual_ov_checks (nested by
+        # Distrikt there) - a map-based picker's own click callback only ever has a bare
+        # DOK to work with, no reason to make it look up which Distrikt that DOK belongs to
+        # first just to reach the same checkbox.
+        self._ov_check_by_dok: dict[str, QCheckBox] = {}
+        # Lazily computed/cached by _open_ov_map_picker() - None until the picker button is
+        # actually clicked once, since building the full Voronoi tessellation for every
+        # known site isn't needed at all for anyone who never opens that dialog.
+        self._ov_picker_cells: list[tuple[str, str, list[tuple[float, float]]]] | None = None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
 
@@ -4199,11 +4349,28 @@ class OvZonesEditor(QWidget):
         self.all_distrikte_off_btn.clicked.connect(lambda: self._set_all_zone_checked(False))
         self.all_ov_off_btn.clicked.connect(self._turn_off_all_ov_zones)
 
+        self.ov_map_picker_btn = QPushButton("🗺️ Einzelne OVs auf der Karte auswählen")
+        self.ov_map_picker_btn.setToolTip(
+            "Zeigt jedes bekannte OV als eigene, anklickbare Voronoi-Zelle - Klick wählt "
+            "genau dieses OV einzeln aus oder ab (dieselbe dritte, additive Auswahl wie die "
+            "Einzel-Checkboxen oben, nicht \"+ auch alle OVs im Distrikt\" oder die "
+            "Distrikt-Zone selbst)."
+        )
+        self.ov_map_picker_btn.setEnabled(QWebEngineView is not None)
+        if QWebEngineView is None:
+            self.ov_map_picker_btn.setToolTip(
+                "Kartenauswahl nicht verfügbar - PySide6-Addons (QtWebEngineWidgets) ist "
+                "nicht installiert."
+            )
+        self.ov_map_picker_btn.clicked.connect(self._open_ov_map_picker)
+
         bulk_row = QHBoxLayout()
         bulk_row.addWidget(self.all_distrikte_on_btn)
         bulk_row.addWidget(self.all_distrikte_off_btn)
         bulk_row.addSpacing(16)
         bulk_row.addWidget(self.all_ov_off_btn)
+        bulk_row.addSpacing(16)
+        bulk_row.addWidget(self.ov_map_picker_btn)
         bulk_row.addStretch(1)
         layout.addLayout(bulk_row)
 
@@ -4300,6 +4467,7 @@ class OvZonesEditor(QWidget):
             self._zone_checks[distrikt] = zone_check
             self._all_ov_checks[distrikt] = all_ov_check
             self._individual_ov_checks[distrikt] = ov_checks
+            self._ov_check_by_dok.update(ov_checks)
 
             layout.addWidget(row_widget)
 
@@ -4316,6 +4484,24 @@ class OvZonesEditor(QWidget):
         for ov_checks in self._individual_ov_checks.values():
             for ov_check in ov_checks.values():
                 ov_check.setChecked(False)
+
+    def _open_ov_map_picker(self) -> None:
+        if self._ov_picker_cells is None:
+            # Computed once, cached for the rest of this editor's own lifetime - a fresh
+            # Voronoi tessellation of ~982 sites isn't free, and it never changes (same
+            # DARC-DOK.yaml, same coordinates) across repeated openings.
+            import codeplug as codeplug_module
+
+            _groups, cell_by_dok, ortsverband_by_dok, _dok_to_distrikt, _site_by_dok = (
+                codeplug_module._ov_group_data([], list(_cached_ov_sites()), [])
+            )
+            self._ov_picker_cells = [
+                (dok, f"{dok} {ortsverband_by_dok.get(dok, '')}".strip(), cell)
+                for dok, cell in cell_by_dok.items()
+                if cell
+            ]
+        dialog = OvMapPickerDialog(self._ov_picker_cells, self._ov_check_by_dok, self)
+        dialog.exec()
 
     def selected_distrikte(self) -> list[str]:
         return [distrikt for distrikt, check in self._zone_checks.items() if check.isChecked()]
