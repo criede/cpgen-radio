@@ -860,6 +860,12 @@ function. Its progress log reports summed worker phase times and effective paral
 while its final preparation profile separately covers H3 construction, support-point DEM
 loading, and candidate discovery. Timing therefore observes the production calculation
 without introducing a second profiled implementation.
+For external-repeater membership, resolution-8 support cells are grouped under their
+resolution-7 parents. The parent center is evaluated first and represents its children's
+clipped area when its reciprocal quality lies at least 10 percentage points above or below
+the configured threshold. Only the transition band is refined to the resolution-8 children.
+Both levels use the same path evaluator and cache; H3 identifiers keep their entries
+unambiguous. The whole-zone result-cache version changes when this selection rule changes.
 RadioHorizonRepeaterWorker loads the configured countries through the normal merged-
 repeater pipeline; RadioHorizonDialog selects one known repeater and takes only the radio
 endpoint from a Leaflet map click (or numeric coordinates). The repeater supplies

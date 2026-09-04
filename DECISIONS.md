@@ -3686,3 +3686,13 @@ bottleneck from Task Manager CPU graphs. `radiohorizon.calculate()` therefore ac
 optional accumulator used by the zone selector; absent it, ordinary GUI calculations pay
 only one null check per phase. H3 preparation and candidate discovery remain separately
 timed at the selector level because they occur outside point-to-point propagation.
+
+206. **Zone terrain coverage uses adaptive H3 resolution 7-to-8 sampling.** Evaluating
+every resolution-8 support center dominates cold-cache generation, while changing the
+entire zone permanently to resolution 7 would discard too much spatial detail. Each
+resolution-7 parent center therefore represents stable links at least 10 quality points
+away from the configured threshold; only its transition band is expanded to the existing
+resolution-8 children. Child areas remain the acceptance weights, so clipped zone
+boundaries retain their resolution-8 geometry. This is an explicit bounded approximation:
+terrain can vary inside a coarse cell, but the refinement band concentrates detailed work
+where the modeled link is closest to changing classification.

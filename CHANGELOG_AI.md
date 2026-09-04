@@ -25,6 +25,12 @@ geometry, link setup, cache lookup, and scheduling/filtering overhead. They also
 effective parallelism and worker utilization; final output separately times H3 grid
 construction, zone-elevation loading, and candidate discovery.
 
+**Zone reachability now evaluates terrain adaptively.** External repeater coverage starts
+with H3 resolution 7 representatives. Resolution 8 children are evaluated only for coarse
+cells within 10 percentage points of the configured minimum link quality. Stable strong or
+weak coarse cells represent their children by area, substantially reducing terrain paths;
+a synthetic flat-terrain test needed 29 calculations for 145 fine support cells.
+
 **Repository work now has mandatory reuse and clean-analysis rules.** `AGENTS.md` requires
 one shared implementation for identical or similar behavior and requires the complete
 source tree to pass compile and VS Code-compatible Pyright/Pylance checks before a change is

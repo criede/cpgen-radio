@@ -41,6 +41,8 @@ PRELOAD_CACHE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "rad
 # the closest standard global level to the former 1 km² target without becoming five times
 # coarser (resolution 7): https://h3geo.org/docs/core-library/restable/
 H3_RESOLUTION = 8
+COARSE_H3_RESOLUTION = 7
+ADAPTIVE_REFINEMENT_MARGIN_PERCENT = 10.0
 DEFAULT_MIN_DIRECTION_QUALITY_PERCENT = 50.0
 DEFAULT_MIN_COVERED_SUPPORT_PERCENT = 10.0
 MAX_CANDIDATE_DISTANCE_KM = 350.0
@@ -49,7 +51,7 @@ MAX_CANDIDATE_DISTANCE_KM = 350.0
 # accepted/rejected without necessarily changing ALGORITHM_VERSION's terrain/path-loss
 # model - kept separate so such a change doesn't also needlessly discard the far more
 # expensive per-repeater terrain cache.
-ZONE_RESULT_CACHE_VERSION = 2
+ZONE_RESULT_CACHE_VERSION = 3
 # Long-running loops report progress on a wall-clock cadence, not a fixed step count - a
 # step count silently drifts back into a multi-minute silent stretch the moment a workload
 # is bigger or slower than whoever picked that number expected (this is exactly how the
@@ -885,6 +887,7 @@ def select_repeaters_for_zone(
     visibly idle CPU cores on a 16-core machine despite several worker threads).
     """
     try:
+        import h3
         from shapely.geometry import Point, Polygon
         from shapely.ops import unary_union
     except ImportError as exc:
@@ -1149,75 +1152,96 @@ def select_repeaters_for_zone(
         ]
         local_cached = 0
         local_calculated = 0
-        processed_area_m2 = 0.0
         progress_due = _time_gated()
-        point_index = 0
-        decided = False
-        # Chunked, not one cell at a time: computing _direction_quality_percent() twice
-        # per cell (each its own Python-level call) was, across potentially thousands of
-        # cells per candidate and hundreds of candidates, a meaningful share of this
-        # function's own GIL-bound cost on top of the per-candidate sort
-        # distance_m_batch() already addressed - confirmed live. Cache lookups still
-        # happen one cell at a time below (path_loss_db() itself isn't vectorizable - a
-        # cache MISS calls into full DEM-based terrain calculation), but the quality/area
-        # bookkeeping per chunk is now two vectorized numpy calls instead of up to
-        # _CANDIDATE_CELL_BATCH_SIZE * 2 individual ones. The per-cell success/impossible
-        # check below still runs in the ORIGINAL cell order, exactly matching the un-
-        # chunked version's own early-exit decision point - chunking only changes how the
-        # quality percentages feeding that check get computed, not the sequence itself.
-        for chunk_start in range(0, len(ordered_cells), _CANDIDATE_CELL_BATCH_SIZE):
-            chunk = ordered_cells[chunk_start:chunk_start + _CANDIDATE_CELL_BATCH_SIZE]
-            chunk_path_loss = np.empty(len(chunk))
-            for i, cell in enumerate(chunk):
-                path_loss_db, cache_hit = evaluator.path_loss_db(cell)
-                chunk_path_loss[i] = path_loss_db
-                local_cached += int(cache_hit)
-                local_calculated += int(not cache_hit)
-            quality_ab = _direction_quality_percent_batch(
-                chunk_path_loss, repeater_tx_eirp_dbm, radio_rx_gain_db, radio_rx_sensitivity_dbm,
-            )
-            quality_ba = _direction_quality_percent_batch(
-                chunk_path_loss, radio_tx_eirp_dbm, repeater_rx_gain_db, repeater_rx_sensitivity_dbm,
-            )
-            qualifies_chunk = (
-                (quality_ab >= minimum_quality_percent) & (quality_ba >= minimum_quality_percent)
-            )
-            for i, cell in enumerate(chunk):
-                point_index = chunk_start + i + 1
-                processed_area_m2 += cell.covered_area_m2
-                if qualifies_chunk[i]:
-                    successes += 1
-                    covered_area_m2 += cell.covered_area_m2
-                    if covered_area_m2 >= required_area_m2:
-                        messages.append(
-                            f"Zone {zone_name}: {repeater.callsign} "
-                            f"{float(repeater.rx_frequency):.5f} MHz aufgenommen "
-                            f"({successes} H3-Zellen, {covered_area_m2 / 1_000_000.0:.2f} km²)."
-                        )
-                        decided = True
-                        break
-                remaining_area_m2 = total_support_area_m2 - processed_area_m2
-                if covered_area_m2 + remaining_area_m2 < required_area_m2:
-                    messages.append(
-                        f"Zone {zone_name}: {repeater.callsign} "
-                        f"{float(repeater.rx_frequency):.5f} MHz abgelehnt; "
-                        f"nur {covered_area_m2 / 1_000_000.0:.2f}/"
-                        f"{required_area_m2 / 1_000_000.0:.2f} km² erreichbar."
-                    )
-                    decided = True
-                    break
-            if decided:
-                break
-            if progress_due():
-                report(
-                    f"Zone {zone_name}: {repeater.callsign} "
-                    f"{float(repeater.rx_frequency):.5f} MHz, Stützstelle "
-                    f"{point_index}/{len(ordered_cells)}, erreichbar "
-                    f"{covered_area_m2 / 1_000_000.0:.2f}/"
-                    f"{required_area_m2 / 1_000_000.0:.2f} km²; "
-                    "lokale Dämpfungswerte-Cache-Hitrate "
-                    f"{cache_hit_summary(local_cached, local_calculated)}."
+        parent_children: dict[str, list[_SupportCell]] = {}
+        for cell in ordered_cells:
+            parent_id = str(h3.cell_to_parent(cell.cell_id, COARSE_H3_RESOLUTION))
+            parent_children.setdefault(parent_id, []).append(cell)
+        coarse_cells = []
+        for parent_id, children in parent_children.items():
+            parent_lat, parent_lon = h3.cell_to_latlng(parent_id)
+            coarse_cells.append(_SupportCell(
+                parent_id, float(parent_lat), float(parent_lon),
+                sum(child.covered_area_m2 for child in children),
+            ))
+
+        def evaluate_cells(cells: list[_SupportCell], phase_name: str) -> list[float]:
+            nonlocal local_cached, local_calculated
+            qualities: list[float] = []
+            for chunk_start in range(0, len(cells), _CANDIDATE_CELL_BATCH_SIZE):
+                chunk = cells[chunk_start:chunk_start + _CANDIDATE_CELL_BATCH_SIZE]
+                chunk_path_loss = np.empty(len(chunk))
+                for i, cell in enumerate(chunk):
+                    path_loss_db, cache_hit = evaluator.path_loss_db(cell)
+                    chunk_path_loss[i] = path_loss_db
+                    local_cached += int(cache_hit)
+                    local_calculated += int(not cache_hit)
+                quality_ab = _direction_quality_percent_batch(
+                    chunk_path_loss, repeater_tx_eirp_dbm, radio_rx_gain_db,
+                    radio_rx_sensitivity_dbm,
                 )
+                quality_ba = _direction_quality_percent_batch(
+                    chunk_path_loss, radio_tx_eirp_dbm, repeater_rx_gain_db,
+                    repeater_rx_sensitivity_dbm,
+                )
+                qualities.extend(np.minimum(quality_ab, quality_ba).tolist())
+                if progress_due():
+                    report(
+                        f"Zone {zone_name}: {repeater.callsign} "
+                        f"{float(repeater.rx_frequency):.5f} MHz, adaptiv {phase_name} "
+                        f"{min(chunk_start + len(chunk), len(cells))}/{len(cells)}; lokale "
+                        "Dämpfungswerte-Cache-Hitrate "
+                        f"{cache_hit_summary(local_cached, local_calculated)}."
+                    )
+            return qualities
+
+        coarse_qualities = evaluate_cells(coarse_cells, f"H3-{COARSE_H3_RESOLUTION}")
+        refine_cells: list[_SupportCell] = []
+        stable_high = min(100.0, minimum_quality_percent + ADAPTIVE_REFINEMENT_MARGIN_PERCENT)
+        stable_low = max(0.0, minimum_quality_percent - ADAPTIVE_REFINEMENT_MARGIN_PERCENT)
+        for coarse_cell, quality in zip(coarse_cells, coarse_qualities):
+            children = parent_children[coarse_cell.cell_id]
+            if quality >= stable_high:
+                covered_area_m2 += coarse_cell.covered_area_m2
+                successes += len(children)
+            elif quality >= stable_low:
+                refine_cells.extend(children)
+
+        refinement_count = 0
+        undecided_area_m2 = sum(cell.covered_area_m2 for cell in refine_cells)
+        if covered_area_m2 < required_area_m2 <= covered_area_m2 + undecided_area_m2:
+            refine_qualities = evaluate_cells(refine_cells, f"H3-{H3_RESOLUTION}")
+            remaining_refinement_area_m2 = undecided_area_m2
+            for cell, quality in zip(refine_cells, refine_qualities):
+                refinement_count += 1
+                remaining_refinement_area_m2 -= cell.covered_area_m2
+                if quality >= minimum_quality_percent:
+                    covered_area_m2 += cell.covered_area_m2
+                    successes += 1
+                if (
+                    covered_area_m2 >= required_area_m2
+                    or covered_area_m2 + remaining_refinement_area_m2 < required_area_m2
+                ):
+                    break
+        messages.append(
+            f"Zone {zone_name}: {repeater.callsign} adaptiv geprüft: "
+            f"{len(coarse_cells)} H3-{COARSE_H3_RESOLUTION}-Zellen, "
+            f"{refinement_count}/{len(refine_cells)} H3-{H3_RESOLUTION}-Verfeinerungen."
+        )
+        if covered_area_m2 >= required_area_m2:
+            messages.append(
+                f"Zone {zone_name}: {repeater.callsign} "
+                f"{float(repeater.rx_frequency):.5f} MHz aufgenommen "
+                f"({successes} gewichtete H3-Zellen, "
+                f"{covered_area_m2 / 1_000_000.0:.2f} km²)."
+            )
+        else:
+            messages.append(
+                f"Zone {zone_name}: {repeater.callsign} "
+                f"{float(repeater.rx_frequency):.5f} MHz abgelehnt; "
+                f"nur {covered_area_m2 / 1_000_000.0:.2f}/"
+                f"{required_area_m2 / 1_000_000.0:.2f} km² erreichbar."
+            )
         evaluator.flush()
         candidate_timings.candidate_ns = time.perf_counter_ns() - candidate_started_ns
         return (
