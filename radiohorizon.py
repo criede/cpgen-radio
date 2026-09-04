@@ -95,7 +95,7 @@ MOBILE_PRESET = RadioStation(
 FIXED_PRESET = RadioStation(
     power_mode="components", power_w=50.0, cable_loss_db=1.0, antenna_gain_dbi=6.0
 )
-RADIO_ANTENNA_HEIGHT_PRESETS_M = {
+DEFAULT_RADIO_ANTENNA_HEIGHT_PRESETS_M = {
     "handheld": 2.0,
     "mobile": 2.0,
     "balcony": 4.0,
@@ -106,6 +106,45 @@ RADIO_ANTENNA_HEIGHT_PRESETS_M = {
     "mast_30": 30.0,
     "mast_40": 40.0,
 }
+# Backward-compatible module constant for callers that do not have a CpgenConfig. New
+# configuration-aware code should call radio_antenna_height_presets().
+RADIO_ANTENNA_HEIGHT_PRESETS_M = DEFAULT_RADIO_ANTENNA_HEIGHT_PRESETS_M
+
+
+def radio_antenna_height_presets(settings: dict | None = None) -> dict[str, float]:
+    """Return validated radio antenna-height presets from the global horizon settings."""
+    raw = (settings or {}).get("radio_antenna_height_presets_m")
+    if raw is None:
+        return dict(DEFAULT_RADIO_ANTENNA_HEIGHT_PRESETS_M)
+    if not isinstance(raw, dict) or not raw:
+        raise ValueError("radio_antenna_height_presets_m must be a non-empty mapping")
+    result = {}
+    for raw_name, raw_height in raw.items():
+        name = str(raw_name).strip()
+        try:
+            height = float(raw_height)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"Invalid antenna height for preset {name or raw_name!r}") from exc
+        if not name or not math.isfinite(height) or not 0.1 <= height <= 500.0:
+            raise ValueError(f"Invalid radio antenna-height preset {raw_name!r}: {raw_height!r}")
+        result[name] = height
+    return result
+
+
+def resolve_radio_antenna_height(
+    settings: dict | None, device_settings: dict | None,
+) -> tuple[str, float]:
+    """Resolve a saved preset key to one configured height, including legacy fallback."""
+    presets = radio_antenna_height_presets(settings)
+    device = device_settings or {}
+    name = str(device.get("antenna_height_preset") or "handheld")
+    if name == "fixed" and "roof" in presets:
+        name = "roof"
+    if name in presets:
+        return name, presets[name]
+    saved_height = float(device.get("antenna_height_m", 2.0))
+    name = min(presets, key=lambda key: abs(presets[key] - saved_height))
+    return name, presets[name]
 
 
 @dataclass(frozen=True)

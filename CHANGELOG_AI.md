@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Radio antenna-height presets now live in the configuration.** The shared
+`radiohorizon.radio_antenna_height_presets_m` mapping drives the GUI, normal coverage
+generation, and bulk cache precomputation. Existing files without it retain the standard
+list; the example warns that changing heights invalidates reuse of prepared attenuation.
+
 **Radio Horizon attenuation can now be precomputed from a separate CLI.**
 `radiohorizon_precompute.py` accepts a mutually exclusive DOK, repeater, or country target,
 fills the production H3 path-loss cache for every radio-height preset, sizes parallelism

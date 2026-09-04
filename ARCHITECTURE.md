@@ -857,7 +857,10 @@ is enabled. The global `radiohorizon` repeater assumptions similarly accept a pe
 the terrain profile and resolves both merged profiles at startup and whenever its codeplug
 selector changes. Radio height stores one closed preset plus its resolved numeric metre
 value: handheld/mobile 2 m, balcony 4 m, roof 8 m, or mast 10/15/20/30/40 m. Legacy fixed
-or custom values map to roof or the nearest available height when loaded. The last radio endpoint is machine-local presentation
+or custom values map to roof or the nearest available height when loaded. The closed list
+itself lives in `radiohorizon.radio_antenna_height_presets_m`; the GUI, coverage pipeline,
+and precompute CLI all resolve preset keys through that same mapping so their height-based
+cache identities agree. The last radio endpoint is machine-local presentation
 state in `window-state.ini`, not portable codeplug configuration, and is restored into both
 the numeric fields and Leaflet marker. The selected repeater's callsign/frequency/coordinate
 identity is kept in the same local state and matched after the asynchronous lists load.

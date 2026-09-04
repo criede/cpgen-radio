@@ -116,6 +116,11 @@ handheld, 20 W mobile, and 50 W fixed station; cable-loss preset values are edit
 EIRP. Repeater antenna height defaults to 20 m and remains directly
 editable. Radio height is selected exclusively from handheld 2 m (default), mobile 2 m,
 balcony 4 m, roof 8 m, or mast 10/15/20/30/40 m; free numeric input is intentionally absent.
+The available choices are stored as `radiohorizon.radio_antenna_height_presets_m` in the
+configuration. GUI selection, codeplug generation, and cache precomputation resolve the
+same mapping. Changing its names or heights is supported but discouraged: prepared
+path-loss entries are keyed by height, so a changed height can trigger expensive terrain
+recalculation during later codeplug generation.
 
 The separate `radiohorizon_precompute.py` command fills the same persistent attenuation
 cache ahead of normal generation. Exactly one target is required: `--dok A01` computes all

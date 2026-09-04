@@ -3640,3 +3640,11 @@ inside the height-only unobstructed horizon. Equal-height presets share cache wo
 count is bounded by both logical CPUs and currently available RAM, while per-worker DEM
 instances avoid serializing their mutable tile LRUs. Per-cache-path merge locks preserve
 results when colocated same-frequency repeaters are processed concurrently.
+
+201. **Antenna-height presets are configuration data but retain canonical defaults.** The
+global `radiohorizon.radio_antenna_height_presets_m` mapping is the sole configured source
+for GUI choices, ordinary zone coverage, and bulk precomputation. Configurations that
+predate the field receive the unchanged built-in defaults and acquire them on their next
+GUI save. Customization remains technically possible, but the example discourages it
+because path-loss keys contain the resolved millimetre height: changing a height prevents
+reuse of prepared cache entries and can move expensive terrain work into generation.

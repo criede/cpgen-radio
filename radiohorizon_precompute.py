@@ -124,9 +124,12 @@ def _worker_count(job_count: int) -> tuple[int, int | None]:
     return max(1, min(job_count, max(1, cpu - 1), memory_workers, 16)), memory
 
 
-def _height_groups() -> list[tuple[float, tuple[str, ...]]]:
+def _height_groups(
+    cpgen_config: config.CpgenConfig | None = None,
+) -> list[tuple[float, tuple[str, ...]]]:
     grouped: dict[float, list[str]] = {}
-    for name, height in radiohorizon.RADIO_ANTENNA_HEIGHT_PRESETS_M.items():
+    settings = cpgen_config.radiohorizon_settings if cpgen_config is not None else None
+    for name, height in radiohorizon.radio_antenna_height_presets(settings).items():
         grouped.setdefault(float(height), []).append(name)
     return [(height, tuple(names)) for height, names in sorted(grouped.items())]
 
@@ -203,7 +206,7 @@ def _dok_jobs(cpgen_config: config.CpgenConfig, dok: str) -> list[_Job]:
     candidates = _usable_repeaters(candidates)
     maximum_horizon_m = radiohorizon.geometric_radio_horizon_distance_m(
         float(cpgen_config.radiohorizon_settings.get("repeater_antenna_height_m", 20.0)),
-        max(radiohorizon.RADIO_ANTENNA_HEIGHT_PRESETS_M.values()),
+        max(radiohorizon.radio_antenna_height_presets(cpgen_config.radiohorizon_settings).values()),
     )
     candidates = [
         repeater for repeater in candidates
@@ -221,7 +224,7 @@ def _dok_jobs(cpgen_config: config.CpgenConfig, dok: str) -> list[_Job]:
     )
     return [
         _Job(repeater, zone_cells, len(zone_cells), None, height, names_for_height)
-        for repeater in candidates for height, names_for_height in _height_groups()
+        for repeater in candidates for height, names_for_height in _height_groups(cpgen_config)
     ]
 
 
@@ -242,7 +245,7 @@ def _repeater_jobs(
         raise ValueError(f"Repeater not found: {callsign}")
     jobs = []
     for repeater in matches:
-        for height, preset_names in _height_groups():
+        for height, preset_names in _height_groups(cpgen_config):
             jobs.append(_horizon_job(repeater, height, preset_names, repeater_height_m))
     return jobs
 
@@ -254,7 +257,7 @@ def _country_jobs(
     print(f"Preparing H3 horizons for {len(country_repeaters)} repeaters ...")
     jobs = []
     for index, repeater in enumerate(country_repeaters, start=1):
-        for height, preset_names in _height_groups():
+        for height, preset_names in _height_groups(cpgen_config):
             jobs.append(_horizon_job(repeater, height, preset_names, repeater_height_m))
         if index % 100 == 0 or index == len(country_repeaters):
             print(f"Prepared {index}/{len(country_repeaters)} repeaters.", end="\r", flush=True)
@@ -276,9 +279,8 @@ def _run_jobs(
         f"{worker_count} workers ({os.cpu_count() or 1} logical CPUs, {memory_text})."
     )
     print(
-        f"Antenna presets: {len(radiohorizon.RADIO_ANTENNA_HEIGHT_PRESETS_M)}; "
-        f"cache-distinct heights: {len(_height_groups())} "
-        "(handheld and mobile both use 2 m)."
+        f"Antenna presets: {sum(len(names) for _height, names in _height_groups(cpgen_config))}; "
+        f"cache-distinct heights: {len(_height_groups(cpgen_config))}."
     )
     progress = _Progress(total)
     worker_local = threading.local()

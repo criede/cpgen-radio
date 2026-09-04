@@ -36,6 +36,19 @@ expert_mode: false
 # Terrain-aware reciprocal link estimate defaults used by the GUI's Radio Horizon tool.
 radiohorizon:
   repeater_antenna_height_m: 20.0
+  # Keep these preset names and heights unchanged whenever possible. The attenuation
+  # cache is keyed by antenna height. Changing a value means precomputed entries no longer
+  # match and codeplug generation may need an expensive terrain recalculation.
+  radio_antenna_height_presets_m:
+    handheld: 2.0
+    mobile: 2.0
+    balcony: 4.0
+    roof: 8.0
+    mast_10: 10.0
+    mast_15: 15.0
+    mast_20: 20.0
+    mast_30: 30.0
+    mast_40: 40.0
   repeater:
     power_mode: erp
     power_w: 15.0

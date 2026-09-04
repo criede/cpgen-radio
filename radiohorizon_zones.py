@@ -186,11 +186,14 @@ def coverage_assumptions(cpgen_config: object, codeplug: object) -> ZoneCoverage
                     **dict(repeater_override.get("station") or {}),
                 }
                 break
+    _height_preset, radio_height_m = radiohorizon.resolve_radio_antenna_height(
+        general, device
+    )
     return ZoneCoverageAssumptions(
         repeater_station=_station_from_config(repeater.get("station") or {}, radiohorizon.REPEATER_PRESET),
         radio_station=_station_from_config(device.get("station") or {}, radiohorizon.HANDHELD_PRESET),
         repeater_height_m=float(repeater.get("antenna_height_m", 20.0)),
-        radio_height_m=float(device.get("antenna_height_m", 2.0)),
+        radio_height_m=radio_height_m,
     )
 
 

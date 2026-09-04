@@ -33,6 +33,8 @@ new ones under the appropriate category, or create a new category when necessary
 
 ## Radio Horizon precomputation
 
+- [x] Store the shared antenna-height preset mapping in configuration and resolve it
+  consistently in the GUI, codeplug coverage, and cache precomputer.
 - [x] Add a separate DOK/repeater/country CLI that precomputes every radio-height preset,
   adapts parallelism to CPU and available memory, and reports rate, percentage, and ETA.
 
