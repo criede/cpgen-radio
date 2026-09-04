@@ -8368,7 +8368,7 @@ class TerrainProfileWidget(QWidget):
         terrain_fill.append(QPointF(left + width, top + height))
         terrain_fill.append(QPointF(left, top + height))
         painter.setPen(QPen(QColor("#5d4037"), 2))
-        painter.setBrush(QColor("#a5d6a7"))
+        painter.setBrush(QColor("#a1887f"))
         painter.drawPolygon(terrain_fill)
 
         upper = QPolygonF([
