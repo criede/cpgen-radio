@@ -8277,25 +8277,101 @@ class RadioHorizonZoneCatalogWorker(_LowPriorityThread):
 
 
 class TerrainProfileWidget(QWidget):
-    """Compact terrain/line-of-sight/first-Fresnel profile rendered without extra deps."""
+    """Compact terrain/line-of-sight/first-Fresnel profile rendered without extra deps.
+    Also carries the calculation's own numeric results as an in-chart annotation band
+    above the terrain drawing - explicitly requested in place of a separate results text
+    panel elsewhere in the dialog (self.result, RadioHorizonDialog's QPlainTextEdit, is
+    still used for progress/status messages - repeater fetch, zone-scan streaming - just no
+    longer for this specific per-calculation breakdown)."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._result = None
-        self.setMinimumHeight(220)
+        self._station_a = None
+        self._station_b = None
+        self._base_min_height = 220
+        self.setMinimumHeight(self._base_min_height)
 
-    def set_result(self, result) -> None:
+    def set_result(self, result, station_a=None, station_b=None) -> None:
         self._result = result
+        if station_a is not None:
+            self._station_a = station_a
+        if station_b is not None:
+            self._station_b = station_b
+        # Grows the widget's own floor to fit however many annotation lines this result
+        # needs - set here (once, when the result actually changes) rather than inside
+        # paintEvent(), where calling setMinimumHeight() could trigger a relayout mid-paint.
+        line_count = len(self._annotation_lines())
+        self.setMinimumHeight(self._base_min_height + 14 * line_count)
         self.update()
+
+    def _annotation_lines(self) -> list[str]:
+        """The former separate results-panel text, condensed into short lines - see the
+        class's own docstring on why this replaced that panel. Empty (no annotation band
+        at all) whenever there's nothing to show yet, same as the placeholder states
+        paintEvent() itself already handles."""
+        result = self._result
+        if result is None:
+            return []
+        import radiohorizon
+
+        if result.beyond_geometric_horizon:
+            horizon_km = result.geometric_horizon_km or 0.0
+            return [
+                "Gegenseitige Erreichbarkeit: 0 % – keine Verbindung",
+                f"Entfernung {result.distance_km:.2f} km · geometrischer Funkhorizont "
+                f"{horizon_km:.2f} km – dahinter, keine Geländeberechnung.",
+            ]
+        lines = [
+            f"Gegenseitige Erreichbarkeit: {result.quality_percent:.0f} % – "
+            f"{radiohorizon.fm_quality_label(result.quality_percent)}",
+            f"Entfernung {result.distance_km:.2f} km · "
+            f"Sichtverbindung: {'ja' if result.line_of_sight else 'nein'} · "
+            f"Geländefreiheit {result.minimum_clearance_m:.1f} m · "
+            f"Fresnel-Freiheit {result.minimum_fresnel_clearance_percent:.0f} %",
+            f"Freiraumdämpfung {result.free_space_loss_db:.1f} dB · "
+            f"Mehrkantenbeugung {result.diffraction_loss_db:.1f} dB",
+            f"Relais→Funkgerät: {result.endpoint_a_to_b.quality_percent:.0f} % – "
+            f"{radiohorizon.fm_quality_label(result.endpoint_a_to_b.quality_percent)}, "
+            f"{result.endpoint_a_to_b.received_power_dbm:.1f} dBm, "
+            f"{result.endpoint_a_to_b.link_margin_db:.1f} dB Reserve",
+            f"Funkgerät→Relais: {result.endpoint_b_to_a.quality_percent:.0f} % – "
+            f"{radiohorizon.fm_quality_label(result.endpoint_b_to_a.quality_percent)}, "
+            f"{result.endpoint_b_to_a.received_power_dbm:.1f} dBm, "
+            f"{result.endpoint_b_to_a.link_margin_db:.1f} dB Reserve",
+        ]
+        if self._station_a is not None and self._station_b is not None:
+            lines.append(
+                f"DMR/C4FM/D-Star Relais→Funkgerät: "
+                f"{radiohorizon.digital_quality_label(result.endpoint_a_to_b.link_margin_db)} "
+                f"(Grenze {self._station_b.receiver_sensitivity_dbm:g} dBm) · "
+                f"Funkgerät→Relais: "
+                f"{radiohorizon.digital_quality_label(result.endpoint_b_to_a.link_margin_db)} "
+                f"(Grenze {self._station_a.receiver_sensitivity_dbm:g} dBm)"
+            )
+        lines.append("Schätzung ohne Gebäude, Vegetation, lokale Störungen und Antennenrichtwirkung.")
+        return lines
 
     def paintEvent(self, event) -> None:
         super().paintEvent(event)
         painter = QPainter(self)
         painter.fillRect(self.rect(), QColor("#ffffff"))
+        annotation_lines = self._annotation_lines()
+        annotation_band_height = 4.0 + 14.0 * len(annotation_lines) if annotation_lines else 0.0
+        if annotation_lines:
+            original_font = painter.font()
+            small_font = QFont(original_font)
+            small_font.setPointSize(max(7, original_font.pointSize() - 1))
+            painter.setFont(small_font)
+            painter.setPen(QColor("#222222"))
+            for index, line in enumerate(annotation_lines):
+                painter.drawText(4, int(4 + (index + 1) * 14), line)
+            painter.setFont(original_font)
         if self._result is not None and self._result.beyond_geometric_horizon:
             painter.setPen(QColor("#a00000"))
             painter.drawText(
-                self.rect(), Qt.AlignCenter,
+                QRect(0, int(annotation_band_height), self.width(), self.height() - int(annotation_band_height)),
+                Qt.AlignCenter,
                 "Außerhalb des geometrischen Funkhorizonts – keine Geländeberechnung.",
             )
             return
@@ -8304,7 +8380,7 @@ class TerrainProfileWidget(QWidget):
             painter.drawText(self.rect(), Qt.AlignCenter, "Geländeprofil erscheint nach der Berechnung.")
             return
         profile = self._result.profile
-        left, top, right, bottom = 55.0, 15.0, 15.0, 35.0
+        left, top, right, bottom = 55.0, 15.0 + annotation_band_height, 15.0, 35.0
         width = max(1.0, self.width() - left - right)
         height = max(1.0, self.height() - top - bottom)
         all_heights = [
@@ -8356,10 +8432,10 @@ class TerrainProfileWidget(QWidget):
         painter.setPen(QColor("#333333"))
         painter.drawText(4, int(top + 10), f"{high:.0f} m")
         painter.drawText(4, int(top + height), f"{low:.0f} m")
-        painter.drawText(int(left), self.height() - 8, "Relais")
+        painter.drawText(int(left), self.height() - 8, "Funkgerät")
         painter.drawText(
-            int(left + width - 85), self.height() - 8,
-            f"{max_distance / 1000:.1f} km · Funkgerät",
+            int(left + width - 65), self.height() - 8,
+            f"{max_distance / 1000:.1f} km · Relais",
         )
         painter.setPen(QColor("#d32f2f"))
         painter.drawText(int(left + 8), int(top + 15), "Sichtlinie")
@@ -8429,7 +8505,12 @@ function setHorizonRings(lat,lon,rings){horizonRings.forEach(function(r){map.rem
  rings.forEach(function(r){horizonRings.push(L.circle([lat,lon],{radius:r.radius_m,color:r.color,
   weight:2,opacity:0.9,fill:false,dashArray:'4 5',interactive:false}).addTo(map));
   legend.innerHTML+='<span class="legend-line" style="border-color:'+r.color+
-   ';border-top-style:dashed"></span>Δh '+r.height_m+' m · '+r.radius_km.toFixed(1)+' km<br>'})}
+   ';border-top-style:dashed"></span>Δh '+r.height_m+' m · '+r.radius_km.toFixed(1)+' km<br>'});
+ // Default zoom is the largest (2000 m) ring, not the whole 350 km candidate search area -
+ // explicitly requested. rings arrives ordered 0/500/1000/1500/2000, so the last drawn
+ // circle is always that one; runs after setRepeater()'s own fit (called first, in Python)
+ // so this ends up the effective view.
+ if(horizonRings.length>0){map.fitBounds(horizonRings[horizonRings.length-1].getBounds(),{padding:[20,20]})}}
 map.on('click',function(e){
  radioPoint=[e.latlng.lat,e.latlng.lng]; draw();
  if(repeaterPoint){map.fitBounds([repeaterPoint,radioPoint],{padding:[30,30]})}
@@ -8499,8 +8580,6 @@ class RadioHorizonDialog(QDialog):
         self.zone_repeaters_btn = QPushButton("Relais der Zone ermitteln")
         self.zone_repeaters_btn.clicked.connect(self._calculate_zone_repeaters)
         self.zone_repeaters_btn.setEnabled(False)
-        self.zone_repeater_list = QListWidget()
-        self.zone_repeater_list.setMinimumHeight(110)
         self.radio_coordinates = []
         coordinates_form = QFormLayout()
         for label, minimum, maximum in (
@@ -8516,13 +8595,10 @@ class RadioHorizonDialog(QDialog):
         self._has_saved_radio_position = self._restore_radio_position()
         for spin in self.radio_coordinates:
             spin.editingFinished.connect(self._radio_coordinates_edited)
-        calculate_btn = QPushButton("Erreichbarkeit berechnen")
-        calculate_btn.setFixedWidth(calculate_btn.sizeHint().width())
-        calculate_btn.clicked.connect(self._calculate)
-        self._calculate_btn = calculate_btn
         self.result = QPlainTextEdit()
         self.result.setReadOnly(True)
         self.result.setMinimumHeight(60)
+        self.result.setMaximumHeight(90)
         self.result.setPlainText(
             "Relaisliste wird geladen. Danach ein Relais wählen und die Funkgerätposition anklicken."
         )
@@ -8530,8 +8606,12 @@ class RadioHorizonDialog(QDialog):
         self.profile_widget.setMinimumHeight(80)
 
         layout = QVBoxLayout(self)
-        content_splitter = QSplitter(Qt.Vertical)
-        content_splitter.setChildrenCollapsible(False)
+        # Everything from "Funkgerät/Codeplug" down through "GEO-/OV-/Distriktzone" (the
+        # info box and the controls row) is fixed-height, minimal space - only the map and
+        # terrain profile below stay user-resizable (via content_splitter) - explicitly
+        # requested. Added straight to `layout`, not into the splitter, with a matching
+        # setMaximumHeight() alongside each own setMinimumHeight() so there's no leftover,
+        # functionally-dead splitter handle above them either.
         info_widget = QWidget()
         info_layout = QVBoxLayout(info_widget)
         info_layout.setContentsMargins(4, 4, 4, 4)
@@ -8559,7 +8639,33 @@ class RadioHorizonDialog(QDialog):
         info_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         info_scroll.setWidget(info_widget)
         info_scroll.setMinimumHeight(55)
-        content_splitter.addWidget(info_scroll)
+        info_scroll.setMaximumHeight(90)
+        layout.addWidget(info_scroll, 0)
+
+        controls_widget = QWidget()
+        controls_layout = QVBoxLayout(controls_widget)
+        controls_layout.setContentsMargins(4, 4, 4, 4)
+        bottom = QHBoxLayout()
+        repeater_form = QFormLayout()
+        repeater_form.addRow("Funkgerät/Codeplug:", self.device_combo)
+        repeater_form.addRow("Bekanntes Relais:", self.repeater_combo)
+        zone_row = QHBoxLayout()
+        zone_row.addWidget(self.zone_combo, 1)
+        zone_row.addWidget(self.zone_repeaters_btn)
+        repeater_form.addRow("GEO-/OV-/Distriktzone:", zone_row)
+        bottom.addLayout(repeater_form, 1)
+        bottom.addLayout(coordinates_form)
+        controls_layout.addLayout(bottom)
+        controls_scroll = QScrollArea()
+        controls_scroll.setWidgetResizable(True)
+        controls_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        controls_scroll.setWidget(controls_widget)
+        controls_scroll.setMinimumHeight(75)
+        controls_scroll.setMaximumHeight(110)
+        layout.addWidget(controls_scroll, 0)
+
+        content_splitter = QSplitter(Qt.Vertical)
+        content_splitter.setChildrenCollapsible(False)
         if QWebEngineView is not None:
             self.map_view = QWebEngineView()
             self.map_view.setMinimumHeight(120)
@@ -8574,44 +8680,16 @@ class RadioHorizonDialog(QDialog):
             )
             map_unavailable.setMinimumHeight(120)
             content_splitter.addWidget(map_unavailable)
-        controls_widget = QWidget()
-        controls_layout = QVBoxLayout(controls_widget)
-        controls_layout.setContentsMargins(4, 4, 4, 4)
-        bottom = QHBoxLayout()
-        repeater_form = QFormLayout()
-        repeater_form.addRow("Funkgerät/Codeplug:", self.device_combo)
-        repeater_form.addRow("Bekanntes Relais:", self.repeater_combo)
-        repeater_form.addRow("GEO-/OV-/Distriktzone:", self.zone_combo)
-        bottom.addLayout(repeater_form, 1)
-        bottom.addLayout(coordinates_form)
-        bottom.addWidget(calculate_btn)
-        controls_layout.addLayout(bottom)
-        controls_scroll = QScrollArea()
-        controls_scroll.setWidgetResizable(True)
-        controls_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        controls_scroll.setWidget(controls_widget)
-        controls_scroll.setMinimumHeight(75)
-        content_splitter.addWidget(controls_scroll)
         content_splitter.addWidget(self.profile_widget)
-        content_splitter.addWidget(self.result)
-        zone_widget = QWidget()
-        zone_layout = QVBoxLayout(zone_widget)
-        zone_layout.setContentsMargins(4, 4, 4, 4)
-        zone_row = QHBoxLayout()
-        zone_row.addWidget(self.zone_repeaters_btn)
-        zone_row.addStretch(1)
-        zone_layout.addLayout(zone_row)
-        self.zone_repeater_list.setMinimumHeight(60)
-        zone_layout.addWidget(self.zone_repeater_list)
-        content_splitter.addWidget(zone_widget)
-        for index, stretch in enumerate((1, 4, 1, 2, 1, 1)):
-            content_splitter.setStretchFactor(index, stretch)
-        content_splitter.setSizes([105, 340, 120, 180, 105, 110])
+        content_splitter.setStretchFactor(0, 2)
+        content_splitter.setStretchFactor(1, 1)
+        content_splitter.setSizes([460, 230])
         layout.addWidget(content_splitter, 1)
+
+        layout.addWidget(self.result, 0)
         buttons = QDialogButtonBox(QDialogButtonBox.Close)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
-        self._calculate_btn.setEnabled(False)
 
         countries = set(self._cpgen_config.zone_settings.get("countries") or [])
         for definition in self._cpgen_config.codeplug_definitions:
@@ -8685,6 +8763,8 @@ class RadioHorizonDialog(QDialog):
         self.radio_coordinates[1].setValue(lon)
         self._has_saved_radio_position = True
         self._save_radio_position()
+        if self._selected_repeater is not None:
+            self._calculate()
 
     def _restore_radio_position(self) -> bool:
         settings = QSettings(str(WINDOW_STATE_PATH), QSettings.IniFormat)
@@ -8714,6 +8794,8 @@ class RadioHorizonDialog(QDialog):
             self.map_view.page().runJavaScript(
                 f"setRadio({self.radio_coordinates[0].value()}, {self.radio_coordinates[1].value()});"
             )
+        if self._selected_repeater is not None:
+            self._calculate()
 
     def _map_loaded(self, succeeded: bool) -> None:
         if succeeded and self._has_saved_radio_position and self.map_view is not None:
@@ -8838,7 +8920,6 @@ class RadioHorizonDialog(QDialog):
     def _repeater_selected(self, _index: int) -> None:
         repeater = self.repeater_combo.currentData()
         self._selected_repeater = repeater
-        self._calculate_btn.setEnabled(repeater is not None)
         if repeater is None:
             self._update_horizon_rings()
             return
@@ -8857,6 +8938,12 @@ class RadioHorizonDialog(QDialog):
                 f"setRepeater({float(repeater.latitude)}, {float(repeater.longitude)});"
             )
         self._update_horizon_rings()
+        # Immediate calculation on selection, no manual "Erreichbarkeit berechnen" button
+        # anymore - explicitly requested - but only once a real radio position actually
+        # exists (never against the meaningless default 0,0 the spinboxes start at before
+        # any map click/manual entry/restored session position).
+        if self._has_saved_radio_position:
+            self._calculate()
 
     def _update_horizon_rings(self) -> None:
         if self.map_view is None:
@@ -8867,9 +8954,15 @@ class RadioHorizonDialog(QDialog):
         import radiohorizon
         colors = ("#6a1b9a", "#00838f", "#558b2f", "#f9a825", "#ad1457")
         rings = []
+        # The height delta applies to the RADIO's own height, not the repeater's -
+        # explicitly requested: this repeater's own real, fixed height is already known,
+        # so the useful "what if" question is "how much higher would I (with my radio)
+        # need to get for this specific repeater to still be reachable", not "what if this
+        # repeater itself were on a taller mast" (a hypothetical about a DIFFERENT
+        # repeater, not the one actually selected).
         for height_difference_m, color in zip((0, 500, 1000, 1500, 2000), colors):
             radius_m = radiohorizon.geometric_radio_horizon_distance_m(
-                self._repeater_height + height_difference_m, self._radio_height
+                self._repeater_height, self._radio_height + height_difference_m
             )
             rings.append({
                 "height_m": height_difference_m,
@@ -8965,7 +9058,6 @@ class RadioHorizonDialog(QDialog):
         self.zone_repeaters_btn.setEnabled(False)
         self.zone_combo.setEnabled(False)
         self.device_combo.setEnabled(False)
-        self.zone_repeater_list.clear()
         self.result.setPlainText(
             "Zonenraster und Funkabdeckung werden berechnet. Das kann beim ersten Lauf "
             "wegen vieler Geländeprofile lange dauern …"
@@ -8988,11 +9080,6 @@ class RadioHorizonDialog(QDialog):
         self.device_combo.setEnabled(True)
         self._show_repeaters_in_selector(list(result.repeaters))
         self._zone_selected(self.zone_combo.currentIndex())
-        for repeater in result.repeaters:
-            modes = "/".join(sorted(repeater.modes)) or "?"
-            self.zone_repeater_list.addItem(
-                f"{repeater.callsign} · {repeater.rx_frequency:.5f} MHz · {repeater.band} · {modes}"
-            )
         if self.map_view is not None:
             statuses = {}
             for repeater in result.inside_repeaters:
@@ -9031,7 +9118,6 @@ class RadioHorizonDialog(QDialog):
             self.radio_coordinates[0].value(), self.radio_coordinates[1].value(),
             self._radio_height,
         )
-        self._calculate_btn.setEnabled(False)
         self.result.setPlainText(
             "Zuerst wird der geometrische Funkhorizont geprüft. Nur wenn die Entfernung "
             "innerhalb dieser Grenze liegt, wird das Geländeprofil aus Copernicus DEM geladen."
@@ -9045,48 +9131,13 @@ class RadioHorizonDialog(QDialog):
         self._worker.start()
 
     def _completed(self, result) -> None:
-        import radiohorizon
-        self._calculate_btn.setEnabled(True)
-        self.profile_widget.set_result(result)
-        if result.beyond_geometric_horizon:
-            horizon_km = result.geometric_horizon_km or 0.0
-            self.result.setPlainText(
-                f"Gegenseitige Erreichbarkeit: 0 % – keine Verbindung\n"
-                f"Entfernung: {result.distance_km:.2f} km · geometrischer Funkhorizont: "
-                f"{horizon_km:.2f} km\n"
-                "Stufe 1 abgebrochen: Selbst ohne Gelände-Hindernisse liegt die Gegenstelle "
-                "hinter dem geometrischen Funkhorizont.\n"
-                "Angesetzte Gesamtdämpfung: 200.0 dB; keine Geländedaten geladen."
-            )
-            return
-        self.result.setPlainText(
-            f"Gegenseitige Erreichbarkeit: {result.quality_percent:.0f} % – "
-            f"{radiohorizon.fm_quality_label(result.quality_percent)}\n"
-            f"Entfernung: {result.distance_km:.2f} km · "
-            f"Sichtverbindung: {'ja' if result.line_of_sight else 'nein'}\n"
-            f"Minimale Geländefreiheit: {result.minimum_clearance_m:.1f} m · "
-            f"Fresnel-Freiheit: {result.minimum_fresnel_clearance_percent:.0f} %\n"
-            f"Freiraumdämpfung: {result.free_space_loss_db:.1f} dB · "
-            f"Mehrkantenbeugung: {result.diffraction_loss_db:.1f} dB\n"
-            f"Relais → Funkgerät: {result.endpoint_a_to_b.quality_percent:.0f} % – "
-            f"{radiohorizon.fm_quality_label(result.endpoint_a_to_b.quality_percent)}, "
-            f"{result.endpoint_a_to_b.received_power_dbm:.1f} dBm, "
-            f"{result.endpoint_a_to_b.link_margin_db:.1f} dB Reserve\n"
-            f"  DMR/C4FM/D-Star: "
-            f"{radiohorizon.digital_quality_label(result.endpoint_a_to_b.link_margin_db)} "
-            f"(Grenze {self._station_b.receiver_sensitivity_dbm:g} dBm)\n"
-            f"Funkgerät → Relais: {result.endpoint_b_to_a.quality_percent:.0f} % – "
-            f"{radiohorizon.fm_quality_label(result.endpoint_b_to_a.quality_percent)}, "
-            f"{result.endpoint_b_to_a.received_power_dbm:.1f} dBm, "
-            f"{result.endpoint_b_to_a.link_margin_db:.1f} dB Reserve\n"
-            f"  DMR/C4FM/D-Star: "
-            f"{radiohorizon.digital_quality_label(result.endpoint_b_to_a.link_margin_db)} "
-            f"(Grenze {self._station_a.receiver_sensitivity_dbm:g} dBm)\n\n"
-            "Schätzung ohne Gebäude, Vegetation, lokale Störungen und Antennenrichtwirkung."
-        )
+        # The numeric breakdown (quality/distance/clearance/dB figures) is now drawn
+        # directly onto profile_widget as an annotation band instead of written here as
+        # text - explicitly requested. self.result stays free for its other uses
+        # (repeater-fetch/zone-scan status and progress).
+        self.profile_widget.set_result(result, self._station_a, self._station_b)
 
     def _failed(self, message: str) -> None:
-        self._calculate_btn.setEnabled(True)
         self.result.setPlainText(f"Berechnung fehlgeschlagen: {message}")
 
     def closeEvent(self, event) -> None:
