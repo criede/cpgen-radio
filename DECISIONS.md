@@ -3649,9 +3649,11 @@ GUI save. Customization remains technically possible, but the example discourage
 because path-loss keys contain the resolved millimetre height: changing a height prevents
 reuse of prepared cache entries and can move expensive terrain work into generation.
 
-202. **Every attenuation path shares one propagation function and one cache-aware
-primitive.** GUI terrain profiles use `radiohorizon.calculate()` directly because they need
-the complete sample/profile result. Zone coverage, ordinary codeplug generation, and the
-precompute CLI all use `radiohorizon_zones.cached_path_loss_db()`, which delegates its cache
-miss to that same `radiohorizon.calculate()`. The command-line tool therefore cannot drift
-to a separate formula, endpoint normalization, frequency key, or cache format.
+202. **Every attenuation path shares one propagation function and one reusable evaluator.**
+GUI terrain profiles use `radiohorizon.calculate()` directly because they need the complete
+sample/profile result. Zone coverage, ordinary codeplug generation, and the precompute CLI
+all use `radiohorizon_zones.RepeaterPathLossEvaluator`, which centralizes H3 endpoint
+canonicalization, exact-site ground lookup, millimetre heights, cache construction, and
+flush behavior. Its scalar cache operation delegates every miss to that same
+`radiohorizon.calculate()`. The command-line tool therefore cannot drift to a separate
+formula, endpoint normalization, frequency key, or cache format.

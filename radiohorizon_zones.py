@@ -357,6 +357,48 @@ def cached_path_loss_db(
     return path_loss_db, False
 
 
+class RepeaterPathLossEvaluator:
+    """Reusable canonical repeater endpoint plus its persistent attenuation cache."""
+
+    def __init__(
+        self, repeater: object, repeater_height_m: float, radio_height_m: float,
+        elevations: radiohorizon.ElevationSource, cache_dir: Path,
+    ):
+        if getattr(repeater, "latitude", None) is None or getattr(repeater, "longitude", None) is None:
+            raise ValueError("Repeater has no coordinates")
+        if float(getattr(repeater, "rx_frequency", 0.0)) <= 0:
+            raise ValueError("Repeater has no usable output frequency")
+        self.repeater = repeater
+        self.elevations = elevations
+        self.repeater_cell_id, self.repeater_lat, self.repeater_lon = _h3_cell_and_center(
+            float(repeater.latitude), float(repeater.longitude)
+        )
+        ground_m = elevations.elevation(float(repeater.latitude), float(repeater.longitude))
+        if ground_m is None:
+            raise ValueError("No terrain elevation is available at the repeater")
+        self.repeater_ground_height_mm = radiohorizon.meters_to_mm(ground_m)
+        self.repeater_height_mm = radiohorizon.meters_to_mm(repeater_height_m)
+        self.radio_height_mm = radiohorizon.meters_to_mm(radio_height_m)
+        self.cache = _repeater_path_loss_cache(
+            repeater, self.repeater_cell_id, self.repeater_ground_height_mm,
+            self.repeater_height_mm, self.radio_height_mm, cache_dir,
+        )
+
+    @property
+    def repeater_ground_elevation_m(self) -> float:
+        return radiohorizon.mm_to_meters(self.repeater_ground_height_mm)
+
+    def path_loss_db(self, cell: _SupportCell) -> tuple[float, bool]:
+        return cached_path_loss_db(
+            self.repeater, self.repeater_lat, self.repeater_lon,
+            self.repeater_ground_height_mm, cell, self.repeater_height_mm,
+            self.radio_height_mm, self.elevations, self.cache,
+        )
+
+    def flush(self) -> None:
+        self.cache.flush()
+
+
 def _cache_hit_percent(cached_link_count: int, calculated_link_count: int) -> str:
     """Share of path-loss lookups so far that came from the per-repeater cache instead of a
     fresh terrain calculation, as a log-friendly string - "n/a" before any lookup has
@@ -499,36 +541,19 @@ def precompute_repeater_path_losses(
     same public primitive used by zone generation, preventing the standalone precomputer
     from developing a subtly incompatible cache key or propagation model.
     """
-    if getattr(repeater, "latitude", None) is None or getattr(repeater, "longitude", None) is None:
-        raise ValueError("Repeater has no coordinates")
-    if float(getattr(repeater, "rx_frequency", 0.0)) <= 0:
-        raise ValueError("Repeater has no usable output frequency")
-    repeater_cell_id, repeater_lat, repeater_lon = _h3_cell_and_center(
-        float(repeater.latitude), float(repeater.longitude)
-    )
-    ground_m = elevations.elevation(float(repeater.latitude), float(repeater.longitude))
-    if ground_m is None:
-        raise ValueError("No terrain elevation is available at the repeater")
-    repeater_ground_height_mm = radiohorizon.meters_to_mm(ground_m)
-    repeater_height_mm = radiohorizon.meters_to_mm(repeater_height_m)
-    radio_height_mm = radiohorizon.meters_to_mm(radio_height_m)
-    path_cache = _repeater_path_loss_cache(
-        repeater, repeater_cell_id, repeater_ground_height_mm,
-        repeater_height_mm, radio_height_mm, cache_dir,
+    evaluator = RepeaterPathLossEvaluator(
+        repeater, repeater_height_m, radio_height_m, elevations, cache_dir,
     )
     hits = calculations = 0
     try:
         for cell in cells:
-            _loss, hit = cached_path_loss_db(
-                repeater, repeater_lat, repeater_lon, repeater_ground_height_mm,
-                cell, repeater_height_mm, radio_height_mm, elevations, path_cache,
-            )
+            _loss, hit = evaluator.path_loss_db(cell)
             hits += int(hit)
             calculations += int(not hit)
             if link_progress is not None:
                 link_progress(hit)
     finally:
-        path_cache.flush()
+        evaluator.flush()
     return hits, calculations
 
 
@@ -805,13 +830,20 @@ def select_repeaters_for_zone(
 
     def evaluate_candidate(candidate):
         candidate_index, boundary_distance, repeater = candidate
-        repeater_cell_id, repeater_lat, repeater_lon = _h3_cell_and_center(
-            float(repeater.latitude), float(repeater.longitude)
-        )
+        try:
+            evaluator = RepeaterPathLossEvaluator(
+                repeater, repeater_height_m, radio_height_m,
+                synchronized_elevations, cache_dir,
+            )
+        except ValueError:
+            return repeater, False, 0, 0, 0, (
+                f"Zone {zone_name}: {repeater.callsign} übersprungen; keine Geländehöhe "
+                "am Relaisstandort verfügbar.",
+            )
         ordered_cells = sorted(
             support_cells,
             key=lambda cell: radiohorizon.distance_m(
-                radiohorizon.GeoPoint(repeater_lat, repeater_lon),
+                radiohorizon.GeoPoint(evaluator.repeater_lat, evaluator.repeater_lon),
                 radiohorizon.GeoPoint(cell.lat, cell.lon),
             ),
         )
@@ -819,23 +851,10 @@ def select_repeaters_for_zone(
         covered_area_m2 = 0.0
         nearest_cell = ordered_cells[0]
         nearest_distance_m = radiohorizon.distance_m(
-            radiohorizon.GeoPoint(repeater_lat, repeater_lon),
+            radiohorizon.GeoPoint(evaluator.repeater_lat, evaluator.repeater_lon),
             radiohorizon.GeoPoint(nearest_cell.lat, nearest_cell.lon),
         )
-        repeater_ground_elevation_m = synchronized_elevations.elevation(
-            float(repeater.latitude), float(repeater.longitude)
-        )
-        if repeater_ground_elevation_m is None:
-            return repeater, False, 0, 0, 0, (
-                f"Zone {zone_name}: {repeater.callsign} übersprungen; keine Geländehöhe "
-                "am Relaisstandort verfügbar.",
-            )
-        repeater_ground_height_mm = radiohorizon.meters_to_mm(repeater_ground_elevation_m)
-        path_loss_cache = _repeater_path_loss_cache(
-            repeater, repeater_cell_id, repeater_ground_height_mm,
-            repeater_height_mm, radio_height_mm, cache_dir,
-        )
-        repeater_ground_elevation_m = radiohorizon.mm_to_meters(repeater_ground_height_mm)
+        repeater_ground_elevation_m = evaluator.repeater_ground_elevation_m
         support_reference_elevation_m = (
             highest_support_elevation_m
             if repeater_ground_elevation_m < lowest_support_elevation_m
@@ -850,12 +869,8 @@ def select_repeaters_for_zone(
             # Persist the nearest pair's 200 dB result through the normal path cache. Every
             # other support point is farther away and therefore necessarily beyond the same
             # height-only horizon; no DEM lookup or per-point cache file is useful for them.
-            _path_loss, cache_hit = cached_path_loss_db(
-                repeater, repeater_lat, repeater_lon, repeater_ground_height_mm,
-                nearest_cell, repeater_height_mm, radio_height_mm,
-                synchronized_elevations, path_loss_cache,
-            )
-            path_loss_cache.flush()
+            _path_loss, cache_hit = evaluator.path_loss_db(nearest_cell)
+            evaluator.flush()
             return (
                 repeater, False, int(cache_hit), int(not cache_hit), len(ordered_cells) - 1,
                 (),
@@ -872,11 +887,7 @@ def select_repeaters_for_zone(
         processed_area_m2 = 0.0
         progress_due = _time_gated()
         for point_index, cell in enumerate(ordered_cells, start=1):
-            path_loss_db, cache_hit = cached_path_loss_db(
-                repeater, repeater_lat, repeater_lon, repeater_ground_height_mm,
-                cell, repeater_height_mm, radio_height_mm,
-                synchronized_elevations, path_loss_cache,
-            )
+            path_loss_db, cache_hit = evaluator.path_loss_db(cell)
             local_cached += int(cache_hit)
             local_calculated += int(not cache_hit)
             processed_area_m2 += cell.covered_area_m2
@@ -914,7 +925,7 @@ def select_repeaters_for_zone(
                     "lokale Dämpfungswerte-Cache-Hitrate "
                     f"{cache_hit_summary(local_cached, local_calculated)}."
                 )
-        path_loss_cache.flush()
+        evaluator.flush()
         return (
             repeater, covered_area_m2 >= required_area_m2,
             local_cached, local_calculated, 0, tuple(messages),
