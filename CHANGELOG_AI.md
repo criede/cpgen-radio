@@ -10,6 +10,13 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Zone reachability's per-candidate quality math is now vectorized and chunked.** The
+per-cell link-quality formula runs as one NumPy call per 64-cell chunk instead of once per
+cell in a Python loop, and candidate distance sorting uses a vectorized haversine batch
+instead of a per-cell scalar `sorted()`. Exact per-cell early-exit order is unchanged.
+Verified bit-identical accepted/rejected sets and support-point counts against the prior
+scalar implementation on a synthetic zone.
+
 **Zone reachability avoids unnecessary terrain work and reuses it per band.** Before
 building any detailed profiles, a vectorized free-space/endpoint-horizon bound rejects
 candidate relays whose potentially reachable H3 area cannot meet the configured minimum.
