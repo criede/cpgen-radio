@@ -9264,6 +9264,7 @@ class RadioHorizonDialog(QDialog):
         self._zone_worker.start()
 
     def _zone_repeaters_completed(self, result) -> None:
+        import radiohorizon_zones
         self.zone_repeaters_btn.setEnabled(True)
         self.zone_combo.setEnabled(True)
         self.device_combo.setEnabled(True)
@@ -9285,6 +9286,12 @@ class RadioHorizonDialog(QDialog):
             f"{result.calculated_link_count} neu berechnet, "
             f"{result.assumed_unreachable_link_count} nach Funkhorizont-Vorfilter "
             "als 0 %/200 dB angenommen."
+        )
+        self.result.appendPlainText(
+            "Cache-Hitrate: Relaiserreichbarkeit "
+            f"{radiohorizon_zones.cache_hit_summary(int(result.cache_hit), int(not result.cache_hit))}; "
+            "Dämpfungswerte "
+            f"{radiohorizon_zones.cache_hit_summary(result.cached_link_count, result.calculated_link_count)}."
         )
 
     def _zone_repeaters_failed(self, message: str) -> None:

@@ -124,6 +124,8 @@ the deterministic 1 km grid (default 10%). These defaults can be overridden per 
 the candidate search distance is deliberately fixed at 350 km. Terrain path loss is
 cached per repeater/grid-point pair; changing a threshold or radio link budget therefore
 re-evaluates membership without recalculating unchanged terrain paths.
+Coverage progress logs separate hit rates, including hit/lookup counts, for complete relay
+reachability results and individual terrain-attenuation values.
 Selecting one of these zones in Radio Horizon draws the exact zone boundary and its
 maximum-distance search outline. All repeaters in that area start gray; after the zone
 calculation, blue marks geometric members, green reachable external repeaters, and red

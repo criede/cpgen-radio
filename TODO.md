@@ -32,6 +32,9 @@ new ones under the appropriate category, or create a new category when necessary
   repeaters or on talkgroups statically configured on those repeaters.
 
 ## Configuration GUI
+- [x] Log separate cache hit rates for whole-zone relay reachability and per-path
+  attenuation values, including cumulative generation progress and unambiguous candidate
+  frequencies.
 - [x] Move the FM quality scale and endpoint-specific digital threshold into a legend
   inside the Radio Horizon terrain profile.
 - [x] Remove the redundant selected-link summary line above the Radio Horizon controls.

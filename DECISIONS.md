@@ -3578,3 +3578,10 @@ visually separated the scale from the result it explains. `TerrainProfileWidget`
 a reserved header containing the complete FM link-margin mapping and both live endpoint
 sensitivity values. Reserving plot space, rather than simply painting over the graph, keeps
 terrain and Fresnel geometry readable at every supported widget size.
+
+193. **Zone-result and path-loss cache hits are distinct metrics.** A fresh zone decision
+whose every attenuation value was cached is still a zone-result miss; previously the shared
+`cache_hit` flag incorrectly called it a hit. `ZoneRepeaterResult.cache_hit` now means only
+that the complete reachability roster was loaded, while cached/calculated link counters
+measure attenuation reuse. CLI and GUI logs expose both ratios with numerator/denominator;
+candidate progress carries frequency to distinguish legitimate same-callsign records.

@@ -776,6 +776,9 @@ reciprocal FM quality and minimum covered support-point area are zone settings (
 repeater/support-point pair is content-addressed under `<cache_dir>/radiohorizon-path-loss/`;
 the membership decision is recomputed every run, so changed thresholds and radio link-budget
 assumptions apply immediately without repeating expensive terrain calculations.
+Generation logs report whole-zone reachability-result and per-path attenuation caches as
+separate hit/count ratios after each zone. Candidate lines include output frequency because
+one callsign may identify multiple frequency records.
 Per external repeater, support points are ordered by distance. The precheck combines the
 nearest point's distance with the lowest DEM elevation anywhere on the zone grid; the
 repeater endpoint uses its own DEM elevation. Both configured antenna heights are added.
@@ -785,6 +788,8 @@ If this deliberately conservative zone-wide test fails, all remaining points are
 as assumed 0%/200 dB without full profiles or redundant per-point cache files.
 `cpgen.build_codeplug_channels()` invokes this before every real/preview zone generation and
 passes the selected objects into `Codeplug.generate_zones()` as explicit per-zone mappings.
+It resolves both radio-side and repeater-side global/per-codeplug Radio Horizon overrides
+before calculating coverage.
 These mappings alter membership only, never the stored or displayed zone polygons.
 The Radio Horizon dialog independently calls `zone_map_data()` when its zone selector
 changes, drawing the exact polygon, buffered candidate-search outline, and all candidates

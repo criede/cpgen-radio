@@ -1271,7 +1271,14 @@ def build_codeplug_channels(
             codeplug.zone_filters.get("modes"), codeplug.zone_filters.get("networks"),
         )
 
+        reachability_cache_hits = 0
+        reachability_cache_misses = 0
+        attenuation_cache_hits = 0
+        attenuation_cache_misses = 0
+
         def coverage_for(name: str, polygons, candidates: list) -> list:
+            nonlocal reachability_cache_hits, reachability_cache_misses
+            nonlocal attenuation_cache_hits, attenuation_cache_misses
             result = radiohorizon_zones.select_repeaters_for_zone(
                 name, polygons, candidates,
                 assumptions.repeater_station, assumptions.radio_station,
@@ -1284,6 +1291,16 @@ def build_codeplug_channels(
                     codeplug.zone_filters.get("coverage_min_area_percent", 10.0)
                 ),
                 progress=lambda message: print(f"[{label}] {message}"),
+            )
+            reachability_cache_hits += int(result.cache_hit)
+            reachability_cache_misses += int(not result.cache_hit)
+            attenuation_cache_hits += result.cached_link_count
+            attenuation_cache_misses += result.calculated_link_count
+            print(
+                f"[{label}] Cache-Hitrate nach Zone {name}: Relaiserreichbarkeit "
+                f"{radiohorizon_zones.cache_hit_summary(reachability_cache_hits, reachability_cache_misses)}; "
+                f"Dämpfungswerte "
+                f"{radiohorizon_zones.cache_hit_summary(attenuation_cache_hits, attenuation_cache_misses)}."
             )
             return list(result.repeaters)
 

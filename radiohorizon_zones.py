@@ -97,6 +97,10 @@ def _station_from_config(data: dict, default: radiohorizon.RadioStation) -> radi
 def coverage_assumptions(cpgen_config: object, codeplug: object) -> ZoneCoverageAssumptions:
     """Resolve the same global/per-codeplug Radio Horizon assumptions as the GUI dialog."""
     general = dict(getattr(cpgen_config, "radiohorizon_settings", {}) or {})
+    repeater = {
+        "antenna_height_m": general.get("repeater_antenna_height_m", 20.0),
+        "station": dict(general.get("repeater") or {}),
+    }
     device = dict(getattr(cpgen_config, "radiohorizon_device_settings", {}) or {})
     if not device:
         device = {
@@ -111,16 +115,22 @@ def coverage_assumptions(cpgen_config: object, codeplug: object) -> ZoneCoverage
                 and str(definition.get("device_id") or "") == str(getattr(codeplug, "device_id", ""))
             ):
                 override = dict(definition.get("radiohorizon_device") or {})
+                repeater_override = dict(definition.get("radiohorizon_repeater") or {})
                 device = {**device, **override}
                 device["station"] = {
                     **dict((getattr(cpgen_config, "radiohorizon_device_settings", {}) or {}).get("station") or general.get("radio") or {}),
                     **dict(override.get("station") or {}),
                 }
+                repeater = {**repeater, **repeater_override}
+                repeater["station"] = {
+                    **dict(general.get("repeater") or {}),
+                    **dict(repeater_override.get("station") or {}),
+                }
                 break
     return ZoneCoverageAssumptions(
-        repeater_station=_station_from_config(general.get("repeater") or {}, radiohorizon.REPEATER_PRESET),
+        repeater_station=_station_from_config(repeater.get("station") or {}, radiohorizon.REPEATER_PRESET),
         radio_station=_station_from_config(device.get("station") or {}, radiohorizon.HANDHELD_PRESET),
-        repeater_height_m=float(general.get("repeater_antenna_height_m", 20.0)),
+        repeater_height_m=float(repeater.get("antenna_height_m", 20.0)),
         radio_height_m=float(device.get("antenna_height_m", 2.0)),
     )
 
@@ -314,6 +324,12 @@ def _cache_hit_percent(cached_link_count: int, calculated_link_count: int) -> st
     if total == 0:
         return "n/a"
     return f"{100.0 * cached_link_count / total:.0f}%"
+
+
+def cache_hit_summary(hits: int, misses: int) -> str:
+    """Log-ready cache hit ratio including counts, with a defined zero-request state."""
+    total = hits + misses
+    return "n/a (0/0)" if total == 0 else f"{100.0 * hits / total:.0f}% ({hits}/{total})"
 
 
 def _direction_quality_percent(
@@ -560,6 +576,11 @@ def select_repeaters_for_zone(
             rejected_outside_repeaters=tuple(rejected_outside),
         )
 
+    report(
+        f"Zone {zone_name}: Erreichbarkeits-Cache verfehlt "
+        f"(Hitrate {cache_hit_summary(0, 1)}); Relais werden geprüft."
+    )
+
     all_coordinates = [point for polygon in polygons for point in polygon]
     origin_lat = sum(lat for lat, _lon in all_coordinates) / len(all_coordinates)
     origin_lon = sum(lon for _lat, lon in all_coordinates) / len(all_coordinates)
@@ -615,7 +636,8 @@ def select_repeaters_for_zone(
         report(
             f"Zone {zone_name}: Funkhorizont-Vorfilter sofort abgelehnt: "
             f"{', '.join(horizon_rejected_callsigns)}; für {horizon_assumed_points} weitere "
-            "Stützstellen 0 %/200 dB ohne Geländerechnung angenommen."
+            "Stützstellen 0 %/200 dB ohne Geländerechnung angenommen; Dämpfungswerte-"
+            f"Cache-Hitrate bisher {cache_hit_summary(cached_link_count, calculated_link_count)}."
         )
         horizon_rejected_callsigns.clear()
         horizon_assumed_points = 0
@@ -665,13 +687,16 @@ def select_repeaters_for_zone(
             cached_link_count += int(cache_hit)
             calculated_link_count += int(not cache_hit)
             assumed_unreachable_link_count += len(ordered_points) - 1
-            horizon_rejected_callsigns.append(str(repeater.callsign))
+            horizon_rejected_callsigns.append(
+                f"{repeater.callsign} {float(repeater.rx_frequency):.5f} MHz"
+            )
             horizon_assumed_points += len(ordered_points) - 1
             continue
         report_horizon_rejections()
         report(
             f"Zone {zone_name}: Kandidat {candidate_index}/{len(outside)} "
-            f"{repeater.callsign} ({boundary_distance / 1000.0:.1f} km zur Grenze), "
+            f"{repeater.callsign} {float(repeater.rx_frequency):.5f} MHz "
+            f"({boundary_distance / 1000.0:.1f} km zur Grenze), "
             f"benötigt {required}/{len(ordered_points)} Stützstellen."
         )
         progress_due = _time_gated()
@@ -691,24 +716,28 @@ def select_repeaters_for_zone(
                 if successes >= required:
                     accepted.append(repeater)
                     report(
-                        f"Zone {zone_name}: {repeater.callsign} aufgenommen "
-                        f"({successes} erfolgreiche Stützstellen)."
+                        f"Zone {zone_name}: {repeater.callsign} "
+                        f"{float(repeater.rx_frequency):.5f} MHz aufgenommen "
+                        f"({successes} erfolgreiche Stützstellen); Dämpfungswerte-Cache-Hitrate "
+                        f"bisher {cache_hit_summary(cached_link_count, calculated_link_count)}."
                     )
                     break
             remaining = len(ordered_points) - point_index
             if successes + remaining < required:
                 report(
-                    f"Zone {zone_name}: {repeater.callsign} abgelehnt; "
-                    f"{successes}/{required} Stützstellen erreichbar."
+                    f"Zone {zone_name}: {repeater.callsign} "
+                    f"{float(repeater.rx_frequency):.5f} MHz abgelehnt; "
+                    f"{successes}/{required} Stützstellen erreichbar; Dämpfungswerte-"
+                    f"Cache-Hitrate bisher {cache_hit_summary(cached_link_count, calculated_link_count)}."
                 )
                 break
             if progress_due():
                 report(
-                    f"Zone {zone_name}: {repeater.callsign}, Stützstelle "
+                    f"Zone {zone_name}: {repeater.callsign} "
+                    f"{float(repeater.rx_frequency):.5f} MHz, Stützstelle "
                     f"{point_index}/{len(ordered_points)}, Treffer {successes}/{required}; "
-                    f"bisher {cached_link_count} Dämpfungen aus Cache, "
-                    f"{calculated_link_count} neu berechnet "
-                    f"({_cache_hit_percent(cached_link_count, calculated_link_count)} Cache-Trefferquote)."
+                    "Dämpfungswerte-Cache-Hitrate bisher "
+                    f"{cache_hit_summary(cached_link_count, calculated_link_count)}."
                 )
         # Flushed once per repeater (accepted/rejected/exhausted), not per point or on a
         # fixed point cadence - see _RepeaterPathLossCache's own docstring. An abort mid-
@@ -728,7 +757,9 @@ def select_repeaters_for_zone(
         outside_candidate_count=len(outside),
         accepted_outside_count=len(accepted),
         support_point_count=len(support_points),
-        cache_hit=calculated_link_count == 0 and cached_link_count > 0,
+        # This flag is exclusively the whole-zone reachability-result cache. Path-loss
+        # cache hits have their own counters below and must not masquerade as a result hit.
+        cache_hit=False,
         cached_link_count=cached_link_count,
         calculated_link_count=calculated_link_count,
         assumed_unreachable_link_count=assumed_unreachable_link_count,

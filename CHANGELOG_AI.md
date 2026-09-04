@@ -10,6 +10,13 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Zone coverage logs separate cache hit rates for reachability results and attenuation
+values.** CLI generation reports cumulative hit/count ratios after every zone; live
+candidate decisions include the running path-loss ratio. A complete zone-cache hit is no
+longer conflated with a fresh decision built entirely from cached path losses. Candidate
+logs include frequency so same-callsign records remain distinguishable. Per-codeplug
+repeater-side Radio Horizon overrides now also feed automatic zone coverage.
+
 **Radio Horizon information is consolidated into the terrain profile.** Repeater,
 frequency, endpoint heights, and codeplug are already visible in the selectors, endpoint
 buttons, and profile, so the redundant selected-link line remains removed. The FM quality
