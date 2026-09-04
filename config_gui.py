@@ -376,6 +376,29 @@ def _render_zone_points_as_strings(raw_points: list[Any]) -> list[str]:
     return rendered
 
 
+def _read_map_view(map_view: "QWebEngineView", callback) -> None:
+    """Reads the current Leaflet view (center/zoom) from an already-loaded _build_map_html()
+    page, for a caller about to re-render that SAME map in a way that shouldn't move the
+    view - see _build_map_html()'s own `initial_view` docstring. The read is inherently
+    async (QWebEngineView.page().runJavaScript()'s own nature, not a blocking call), so
+    `callback` is invoked with either a (lat, lon, zoom) tuple or None (the page has no
+    `map` yet - its very first render, or something went wrong reading it) rather than this
+    function returning a value directly."""
+    def _on_result(result: object) -> None:
+        if isinstance(result, list) and len(result) == 3:
+            try:
+                callback((float(result[0]), float(result[1]), int(result[2])))
+                return
+            except (TypeError, ValueError):
+                pass
+        callback(None)
+
+    map_view.page().runJavaScript(
+        "(typeof map !== 'undefined') ? [map.getCenter().lat, map.getCenter().lng, map.getZoom()] : null;",
+        _on_result,
+    )
+
+
 def _build_map_html(
     zones: list[dict[str, Any]],
     provider_name: str,
@@ -386,6 +409,7 @@ def _build_map_html(
     alphabetical_zone_names: list[str] | None = None,
     labeled_repeater_names: set[str] | None = None,
     background_repeaters: list[tuple[str, float, float]] | None = None,
+    initial_view: tuple[float, float, int] | None = None,
 ) -> str:
     """A self-contained Leaflet.js HTML page showing each of `zones` (dicts with "points"
     [(lat, lon), ...], "mode", "radius_km", and optionally "color_key" - zones sharing one
@@ -453,7 +477,14 @@ def _build_map_html(
     mouseover) with whatever of callsign/freq_display/mode/network it actually has -
     explicitly requested: "bei mouseover ein Relay in der Karte Rufzeichen, Frequenz, Mode
     und Netzwerk anzeigen in einem Popup" - falling back to the bare label (`entry[0]`) when
-    no callsign was given, so even a plain 3-tuple caller still gets a minimal tooltip."""
+    no callsign was given, so even a plain 3-tuple caller still gets a minimal tooltip.
+
+    `initial_view` ((lat, lon, zoom), default None) makes the page open at that exact view
+    instead of auto-fitting to `bounds` - explicitly for a caller re-rendering this same map
+    after a change that shouldn't move the view at all (e.g. toggling labels on/off), by
+    reading the previous page's own `map.getCenter()`/`map.getZoom()` first and passing them
+    back in here. Every other caller (a genuinely new zone/channel selection, where fitting
+    to the new content is exactly the point) leaves this at None."""
     provider = TILE_PROVIDERS.get(provider_name, TILE_PROVIDERS["OpenStreetMap"])
     repeater_markers = repeater_markers or []
     missing_geo_names = missing_geo_names or []
@@ -894,8 +925,16 @@ def _build_map_html(
   // more after a tick (once the view has definitely settled into its real Qt layout size,
   // invalidateSize() forcing Leaflet to re-read it) so "all zones visible by default"
   // holds even when that race happens, not just after some later manual refresh.
+  var initialView = {json.dumps(list(initial_view) if initial_view else None)};
   function fitAllBounds() {{
-    if (bounds.length > 0) {{
+    // A caller re-rendering after a change that shouldn't move the view (see this
+    // function's own docstring on initial_view) sets the exact previous center/zoom
+    // instead of re-fitting to content - still needs invalidateSize() first for the same
+    // not-yet-final-container-size reason as the bounds-fitting path below.
+    if (initialView) {{
+      map.invalidateSize();
+      map.setView([initialView[0], initialView[1]], initialView[2]);
+    }} else if (bounds.length > 0) {{
       map.invalidateSize();
       map.fitBounds(bounds, {{padding: [30, 30]}});
     }}
@@ -2799,7 +2838,7 @@ class GeoZoneDialog(QDialog):
                 "Blendet nur die Kanalnamen-Beschriftung der Relais-Punkte aus/ein - die "
                 "Punkte selbst bleiben sichtbar, praktisch bei sehr vielen Relais."
             )
-            self.show_repeater_labels_check.toggled.connect(self._refresh_map)
+            self.show_repeater_labels_check.toggled.connect(self._refresh_map_preserving_view)
             top.addWidget(self.show_repeater_labels_check)
         else:
             self.show_repeaters_check = None
@@ -2857,16 +2896,33 @@ class GeoZoneDialog(QDialog):
             "networks": self.networks_editor.values(),
         }
 
-    def _refresh_map(self) -> None:
+    def _refresh_map(self, *, initial_view: tuple[float, float, int] | None = None) -> None:
         if self.map_view is None:
             return
         show_repeaters = self.show_repeaters_check is None or self.show_repeaters_check.isChecked()
         show_labels = self.show_repeater_labels_check is None or self.show_repeater_labels_check.isChecked()
         repeaters = self._matched_repeaters if show_repeaters else []
         html = _build_map_html(
-            [self._current_zone_payload()], self.map_provider_combo.currentText(), repeaters, show_labels
+            [self._current_zone_payload()], self.map_provider_combo.currentText(), repeaters, show_labels,
+            initial_view=initial_view,
         )
         self.map_view.setHtml(html, baseUrl=QUrl("https://cpgen.local/"))
+
+    def _refresh_map_preserving_view(self) -> None:
+        """Same as _refresh_map(), but keeps the user's current pan/zoom instead of
+        re-fitting to content - wired to the labels checkbox specifically (see
+        _build_map_html()'s own `initial_view` docstring): toggling a display option
+        shouldn't reset where the user was just looking, unlike a genuinely new zone/
+        repeater selection, which should still fit to its own new content as before."""
+        if self.map_view is None:
+            self._refresh_map()
+            return
+        # A lambda, not the bound method directly - initial_view is keyword-only precisely
+        # so a Qt signal connected straight to _refresh_map elsewhere never fills it by
+        # accident (see _refresh_map()'s own signature comment) - this callback needs to
+        # set it deliberately instead, which a keyword-only parameter can't receive from a
+        # plain positional call like _read_map_view()'s own callback(view).
+        _read_map_view(self.map_view, lambda view: self._refresh_map(initial_view=view))
 
     def _maybe_load_repeaters(self) -> None:
         """Auto-triggers the repeater lookup as soon as this dialog opens (add or edit),
@@ -3389,7 +3445,7 @@ class GeoZonesMapWindow(QDialog):
                 "Blendet nur die Kanalnamen-Beschriftung der Relais-Punkte aus/ein - die "
                 "Punkte selbst bleiben sichtbar, praktisch bei sehr vielen Relais."
             )
-            self.show_repeater_labels_check.toggled.connect(self._render_map)
+            self.show_repeater_labels_check.toggled.connect(self._render_map_preserving_view)
             top.addWidget(self.show_repeater_labels_check)
         else:
             self.show_repeaters_check = None
@@ -3434,14 +3490,26 @@ class GeoZonesMapWindow(QDialog):
         self._current_zones = resolved_zones
         self._render_map()
 
-    def _render_map(self) -> None:
+    def _render_map(self, *, initial_view: tuple[float, float, int] | None = None) -> None:
         if self.map_view is None:
             return
         show_repeaters = self.show_repeaters_check is None or self.show_repeaters_check.isChecked()
         show_labels = self.show_repeater_labels_check is None or self.show_repeater_labels_check.isChecked()
         repeaters = self._matched_repeaters if show_repeaters else []
-        html = _build_map_html(self._current_zones, self.provider_combo.currentText(), repeaters, show_labels)
+        html = _build_map_html(
+            self._current_zones, self.provider_combo.currentText(), repeaters, show_labels,
+            initial_view=initial_view,
+        )
         self.map_view.setHtml(html, baseUrl=QUrl("https://cpgen.local/"))
+
+    def _render_map_preserving_view(self) -> None:
+        """Same as _render_map(), but keeps the user's current pan/zoom - see
+        GeoZoneDialog._refresh_map_preserving_view()'s own docstring for the reasoning,
+        identical here."""
+        if self.map_view is None:
+            self._render_map()
+            return
+        _read_map_view(self.map_view, lambda view: self._render_map(initial_view=view))
 
     def _load_repeaters(self) -> None:
         countries = self._countries_provider() if self._countries_provider else []
@@ -6125,7 +6193,7 @@ class CodeplugChannelsMapPanel(QWidget):
             "\"Alle\" angezeigten Kanälen nur die in Geo-Zonen auch zu beschriften. Graue "
             "(nicht-Codeplug-)Relais werden nie beschriftet, unabhängig von dieser Auswahl."
         )
-        self.show_labels_button.changed.connect(self._render_map)
+        self.show_labels_button.changed.connect(self._render_map_preserving_view)
         top.addWidget(self.show_labels_button)
         if show_open_window_button:
             open_window_btn = QPushButton("🗺️ In separatem Fenster öffnen")
@@ -6550,7 +6618,7 @@ class CodeplugChannelsMapPanel(QWidget):
         loop.exec()
         return self.known_callsigns()
 
-    def _render_map(self) -> None:
+    def _render_map(self, *, initial_view: tuple[float, float, int] | None = None) -> None:
         if self.map_view is None:
             return
         selected_zone_keys = self._selected_zone_keys()
@@ -6568,8 +6636,20 @@ class CodeplugChannelsMapPanel(QWidget):
             fit_to_zones_only=True, missing_geo_names=self._missing_geo_names,
             alphabetical_zone_names=self._alphabetical_zone_names,
             labeled_repeater_names=labeled_names, background_repeaters=background_repeaters,
+            initial_view=initial_view,
         )
         self.map_view.setHtml(page_html, baseUrl=QUrl("https://cpgen.local/"))
+
+    def _render_map_preserving_view(self) -> None:
+        """Same as _render_map(), but keeps the user's current pan/zoom - wired to
+        show_labels_button specifically (see GeoZoneDialog._refresh_map_preserving_view()'s
+        own docstring for the reasoning): changing which channels are LABELED shouldn't
+        move the view, unlike channel_filter_button (which changes which channels are shown
+        at all, and should keep re-fitting to that new content as before)."""
+        if self.map_view is None:
+            self._render_map()
+            return
+        _read_map_view(self.map_view, lambda view: self._render_map(initial_view=view))
 
     def seed(
         self, channels: list[tuple[str, float, float]], geo_zone_channel_names: set[str],
