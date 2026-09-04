@@ -135,7 +135,7 @@ def _height_groups(
 
 
 def _configured_countries(cpgen_config: config.CpgenConfig) -> list[str]:
-    countries = set(cpgen_config.zone_settings.get("countries") or ())
+    countries: set[str] = set(cpgen_config.zone_settings.get("countries") or ())
     for definition in cpgen_config.codeplug_definitions:
         countries.update((definition.get("zones") or {}).get("countries") or ())
     countries.update(repeaters.cached_countries(
@@ -267,7 +267,7 @@ def _country_jobs(
 
 def _run_jobs(
     jobs: Sequence[_Job], cpgen_config: config.CpgenConfig,
-    repeater_height_m: float,
+    repeater_height_m: float, path_loss_cache_dir: Path | None = None,
 ) -> None:
     if not jobs:
         raise ValueError("Nothing to precompute")
@@ -284,6 +284,12 @@ def _run_jobs(
     )
     progress = _Progress(total)
     worker_local = threading.local()
+    # Deliberately separate from cpgen_config.cache_dir (still used above/below for
+    # repeater/DEM caching): scripts/precompute_preload_cache.py needs terrain profiles
+    # computed against the user's own already-warm repeater/DEM caches, but the resulting
+    # path-loss values written to radiohorizon_preload/, not the user's own cache_dir - see
+    # that script's own docstring.
+    cache_dir = path_loss_cache_dir if path_loss_cache_dir is not None else cpgen_config.cache_dir
 
     def run(job: _Job) -> tuple[int, int]:
         elevations = getattr(worker_local, "elevations", None)
@@ -294,9 +300,13 @@ def _run_jobs(
             worker_local.elevations = elevations
         cells = job.cells
         if cells is None:
+            # _Job's own invariant (see _horizon_job()/_dok_jobs()): cells and
+            # horizon_radius_m are mutually exclusive - a repeater/country job always sets
+            # horizon_radius_m instead of precomputed cells, never neither.
+            assert job.horizon_radius_m is not None
             cells = tuple(radiohorizon_zones.h3_cells_within_radius(
                 float(job.repeater.latitude), float(job.repeater.longitude),
-                float(job.horizon_radius_m),
+                job.horizon_radius_m,
             ))
         local_done = 0
 
@@ -308,7 +318,7 @@ def _run_jobs(
         try:
             return radiohorizon_zones.precompute_repeater_path_losses(
                 job.repeater, cells, repeater_height_m, job.radio_height_m,
-                elevations, cpgen_config.cache_dir, link_progress=link_progress,
+                elevations, cache_dir, link_progress=link_progress,
             )
         except Exception:
             progress.skip_failed(job.units - local_done)

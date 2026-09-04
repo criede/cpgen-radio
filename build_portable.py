@@ -2,9 +2,11 @@
 """Build a portable distribution of cpgen for the current platform: a dist/cpgen/ folder
 containing cpgen(.exe on Windows) - launches config_gui.py's GUI directly, no console
 window - plus every DLL/shared-library/Qt resource PyInstaller finds it needs, the example
-config, DARC-DOK.yaml, the bundled APRS symbol sprite sheets, and anytone_templates/ (static
-AnyTone CPS CSVs bundled verbatim - see anytone.py's own comment on why). Runs on Windows,
-Linux and macOS alike (see .github/workflows/release.yml, which runs this on all three) -
+config, DARC-DOK.yaml, the bundled APRS symbol sprite sheets, anytone_templates/ (static
+AnyTone CPS CSVs bundled verbatim - see anytone.py's own comment on why), and
+radiohorizon_preload/ (precomputed terrain path-loss data for a few DOK zones - see
+scripts/precompute_preload_cache.py and radiohorizon_zones.PRELOAD_CACHE_DIR). Runs on
+Windows, Linux and macOS alike (see .github/workflows/release.yml, which runs this on all three) -
 on macOS, PyInstaller's own --windowed/--onedir combination still produces a single
 dist/cpgen/ folder (not a .app bundle; packaging/macos/build_dmg.sh wraps it into one for
 the .dmg).
@@ -124,6 +126,22 @@ def build_exe() -> Path:
         "--add-data", f"{ICON_SOURCE}{';' if sys.platform == 'win32' else ':'}assets",
         "--add-data",
         f"{ROOT / 'anytone_templates'}{';' if sys.platform == 'win32' else ':'}anytone_templates",
+    ]
+    preload_dir = ROOT / "radiohorizon_preload"
+    if preload_dir.is_dir():
+        # Precomputed terrain path-loss data for a few DOK zones (see
+        # scripts/precompute_preload_cache.py) - checked into git like DARC-DOK.yaml/
+        # anytone_templates/ above. Guarded (unlike those two) since it's the one bundled
+        # asset a checkout could plausibly be missing (before ever running that script),
+        # and a build without it should still succeed - radiohorizon_zones.PRELOAD_CACHE_DIR
+        # just finds nothing there, same as any user's own not-yet-warm cache.
+        args += [
+            "--add-data",
+            f"{preload_dir}{';' if sys.platform == 'win32' else ':'}radiohorizon_preload",
+        ]
+    else:
+        print(f"No {preload_dir} - building without a bundled preload cache.", file=sys.stderr)
+    args += [
         # PySide6-Addons' QtWebEngine ships its own subprocess executable, locales and
         # .pak resource files alongside the usual DLLs/plugins - --collect-all is the
         # blunt but reliable way to make sure all of that actually ends up in dist/, not
@@ -141,11 +159,11 @@ def build_exe() -> Path:
         "--collect-all", "imagecodecs",
         "--collect-all", "numpy",
         # scipy (codeplug.py's own _bounded_voronoi_cells() - the real Voronoi-diagram
-        # geometry behind the OV/Distrikt zone pickers, see DECISIONS.md) also ships
+        # geometry behind the DOK/Distrikt zone pickers, see DECISIONS.md) also ships
         # compiled extension modules (built on numpy's own C API) PyInstaller's plain
         # import analysis can't fully discover on its own.
         "--collect-all", "scipy",
-        # shapely (codeplug.py's own _clip_to_germany() - clips an OV/Distrikt zone's own
+        # shapely (codeplug.py's own _clip_to_germany() - clips a DOK/Distrikt zone's own
         # Voronoi cell down to Germany's real national border, see germany_border.py) wraps
         # the compiled GEOS library as a bundled shared library, not just Python - plain
         # import analysis won't find that binary on its own either.

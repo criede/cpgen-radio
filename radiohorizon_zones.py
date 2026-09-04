@@ -12,6 +12,7 @@ import hashlib
 import json
 import math
 import os
+import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -22,6 +23,16 @@ from typing import Any, Callable, Iterable, Sequence
 import radiohorizon
 
 ALGORITHM_VERSION = 5
+# Read-only, bundled path-loss cache shipped with the application itself (see
+# scripts/precompute_preload_cache.py, which produces this directory, and
+# build_portable.py, which bundles it the same way it already bundles DARC-DOK.yaml/
+# anytone_templates/) - checked first, underneath the user's own writable cache_dir, so a
+# fresh install already has a few DOK zones' worth of terrain calculations done instead of
+# recomputing them on the user's own machine. sys._MEIPASS is set only inside a
+# PyInstaller-frozen build (see ov_frequenzen.DEFAULT_PATH/config_gui._MEIPASS_OR_HERE for
+# the same pattern); a plain dev checkout falls back to this file's own directory, where
+# the checked-in radiohorizon_preload/ directory already lives.
+PRELOAD_CACHE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "radiohorizon_preload"
 # H3's published resolution table gives resolution 8 an average 737,327.598 m² cell area,
 # the closest standard global level to the former 1 km² target without becoming five times
 # coarser (resolution 7): https://h3geo.org/docs/core-library/restable/
@@ -266,6 +277,20 @@ def _repeater_cache_key(
     return hashlib.sha256(encoded).hexdigest()
 
 
+def _read_cache_file(path: Path) -> dict[str, float]:
+    """One repeater path-loss cache file's own `values`, or {} for anything that isn't a
+    valid, current-algorithm cache file (missing, corrupt, or from an older
+    ALGORITHM_VERSION) - shared by _RepeaterPathLossCache's own initial load and its
+    flush()'s concurrent-write re-read."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if int(data["algorithm"]) == ALGORITHM_VERSION:
+            return {str(key): float(value) for key, value in data["values"].items()}
+    except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
+        pass
+    return {}
+
+
 class _RepeaterPathLossCache:
     """Every H3-cell-center path loss computed against ONE repeater (for one antenna-height/
     algorithm combination), backed by a single on-disk JSON file instead of one file per
@@ -278,19 +303,22 @@ class _RepeaterPathLossCache:
     reused by every zone that ever considers this repeater as an external candidate, not
     just the one that happened to compute it first."""
 
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, preload_path: Path | None = None):
         self._path = path
-        self._values: dict[str, float] = {}
+        self._values: dict[str, float] = _read_cache_file(path)
         self._dirty = False
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-            if int(data["algorithm"]) == ALGORITHM_VERSION:
-                self._values = {str(key): float(value) for key, value in data["values"].items()}
-        except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
-            pass
+        # Read-only baseline from the bundled preload cache (see PRELOAD_CACHE_DIR),
+        # deliberately kept OUT of self._values so flush() can never persist a preload
+        # value into the user's own writable file - a value the preload data covers should
+        # keep coming from there even if that file is later regenerated with a correction,
+        # not get frozen into the user's own cache the first time it's looked up.
+        self._preload_values: dict[str, float] = (
+            _read_cache_file(preload_path) if preload_path is not None else {}
+        )
 
     def get(self, cell_id: str) -> float | None:
-        return self._values.get(cell_id)
+        value = self._values.get(cell_id)
+        return value if value is not None else self._preload_values.get(cell_id)
 
     def put(self, cell_id: str, path_loss_db: float) -> None:
         self._values[cell_id] = path_loss_db
@@ -304,9 +332,9 @@ class _RepeaterPathLossCache:
         with path_lock:
             # Colocated repeaters on the same frequency legitimately share a cache key and
             # can be precomputed concurrently. Preserve cells written by the other worker.
-            latest = _RepeaterPathLossCache(self._path)
-            latest._values.update(self._values)
-            self._values = latest._values
+            latest = _read_cache_file(self._path)
+            latest.update(self._values)
+            self._values = latest
             self._path.parent.mkdir(parents=True, exist_ok=True)
             temporary = self._path.with_suffix(f".{threading.get_ident()}.tmp")
             temporary.write_text(
@@ -324,7 +352,15 @@ def _repeater_path_loss_cache(
         repeater_cell_id, repeater_ground_height_mm, float(repeater.rx_frequency),
         repeater_height_mm, radio_height_mm,
     )
-    return _RepeaterPathLossCache(Path(cache_dir) / "radiohorizon-path-loss" / f"{digest}.json")
+    filename = f"{digest}.json"
+    cache_dir = Path(cache_dir)
+    preload_path = PRELOAD_CACHE_DIR / "radiohorizon-path-loss" / filename
+    # Skip the preload lookup when cache_dir already IS the preload directory - that's
+    # scripts/precompute_preload_cache.py writing the preload data itself, not a normal
+    # caller reading it, and merging a file with itself would just be redundant work.
+    if cache_dir.resolve() == PRELOAD_CACHE_DIR.resolve():
+        preload_path = None
+    return _RepeaterPathLossCache(cache_dir / "radiohorizon-path-loss" / filename, preload_path)
 
 
 def cached_path_loss_db(
@@ -601,7 +637,8 @@ def zone_map_data(
         for polygon in polygons
     ])
     buffered = area.buffer(MAX_CANDIDATE_DISTANCE_KM * 1000.0)
-    geometries = list(buffered.geoms) if hasattr(buffered, "geoms") else [buffered]
+    buffered_geoms = getattr(buffered, "geoms", None)
+    geometries = list(buffered_geoms) if buffered_geoms is not None else [buffered]
     buffer_polygons = [
         [_unproject(x, y, origin_lat, origin_lon) for x, y in geometry.exterior.coords]
         for geometry in geometries if not geometry.is_empty
