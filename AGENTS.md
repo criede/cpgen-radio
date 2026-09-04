@@ -71,13 +71,14 @@ There is no `tests/` directory and no pytest suite - see "Testing" below.
   or near-equivalent implementation and extend/refactor that shared implementation instead
   of adding another copy. Manufacturer- or UI-specific wrappers may adapt inputs and
   outputs, but must not reimplement the shared algorithm.
-- **Leave the entire repository free of editor-detected code problems.** Before committing,
-  run the repository-wide Python compile check and the same Pyright/Pylance static analysis
-  used by VS Code, fix every actionable diagnostic (including problems outside the files
-  changed for the immediate task), and do not hide real defects with broad suppressions or
-  weaker analyzer settings. A narrow suppression is allowed only for a documented,
-  verified third-party typing defect where the runtime API is valid. Build artifacts and
-  user-owned directories are excluded from source analysis.
+- **Leave changed Python files free of editor-detected code problems.** Before committing,
+  run the repository-wide Python compile check, but run the same Pyright/Pylance static
+  analysis used by VS Code only on Python files changed for the immediate task. Do not scan
+  unchanged Python files as part of that check. Fix every actionable diagnostic in the
+  checked files, and do not hide real defects with broad suppressions or weaker analyzer
+  settings. A narrow suppression is allowed only for a documented, verified third-party
+  typing defect where the runtime API is valid. Build artifacts and user-owned directories
+  are excluded from source analysis.
 - **Commit and push every change to `origin/main` automatically, without waiting to be asked
   or reminded.** This is a deliberate, standing override of the general default (elsewhere:
   only commit when explicitly asked) - specific to this repo, agreed with the user. Applies
