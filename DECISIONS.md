@@ -3720,3 +3720,14 @@ classification at all thresholds. ALGORITHM_VERSION is therefore 7, changing bot
 attenuation and zone-result identities and rejecting older bundled or writable path-loss
 entries. DEM tile caches are unaffected. A five-run alternating benchmark measured about
 4% lower median link runtime than vectorized rounding; live-zone speedup is unverified.
+
+209. **DEM batch sampling uses array operations across each tile's points.**
+The previous batch API still grouped every point, calculated every pixel index, and
+copied every result in Python. It now sorts floored coordinate pairs into tile groups,
+computes clipped row/column arrays, and scatters valid elevations into original order.
+Pixel values convert to float64 before nodata comparison to match scalar float(pixel),
+including float32 rasters with non-representable nodata metadata. Edge clamping, missing
+tiles, and returned Python float/None values are preserved. Synthetic checks compared
+10,120 points with both prior batch and scalar lookup, also under 15 concurrent readers.
+Longer cached-tile profiles benefit most; NumPy setup can slightly penalize short profiles.
+The model and cache versions are unchanged because sampled elevations are unchanged.

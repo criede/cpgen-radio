@@ -804,7 +804,9 @@ as assumed 0%/200 dB without full profiles or redundant per-point cache files.
 Otherwise, a vectorized second bound applies every cell's actual endpoint height and both
 directions' free-space link budget. If the theoretically possible cells cannot cover the
 configured minimum area, no terrain paths are calculated. Zone support elevations use one
-batched DEM request. Scalar coverage calls omit GUI-only `TerrainSample` objects.
+batched DEM request. The DEM batch sampler groups coordinates by tile with NumPy, computes
+clamped pixel indices in arrays, and scatters elevations back into input order while
+preserving missing/nodata values. Scalar coverage calls omit GUI-only `TerrainSample` objects.
 `cpgen.build_codeplug_channels()` invokes this before every real/preview zone generation and
 passes the selected objects into `Codeplug.generate_zones()` as explicit per-zone mappings.
 It resolves both radio-side and repeater-side global/per-codeplug Radio Horizon overrides

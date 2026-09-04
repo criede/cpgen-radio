@@ -39,6 +39,10 @@ new ones under the appropriate category, or create a new category when necessary
   adapts parallelism to CPU and available memory, and reports rate, percentage, and ETA.
 
 ## Configuration GUI
+- [x] Vectorize DEM batch tile grouping, pixel lookup, and result placement while
+  preserving scalar elevation results.
+- [ ] Coordinate concurrent loads of the same DEM tile to avoid duplicate downloads/
+  decoding and contention on its shared partial-download file; keep different tiles parallel.
 - [x] Restrict radio antenna height to handheld/mobile/balcony/roof and 10–40 m mast
   presets; remove free numeric input and the fixed-station preset.
 - [x] Replace zone-local 1 km support points with globally stable H3 resolution-8 cells,

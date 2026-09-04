@@ -194,11 +194,18 @@ class CopernicusDem:
         A terrain profile along a single path can need thousands of points, most of which
         share only a handful of tiles - see radiohorizon.calculate()'s own profile loop,
         the actual caller this exists for."""
-        results: list[float | None] = [None] * len(points)
-        by_tile: dict[tuple[int, int], list[int]] = {}
-        for index, (lat, lon) in enumerate(points):
-            by_tile.setdefault(_tile_cell(lat, lon), []).append(index)
-        for (lat_deg, lon_deg), indices in by_tile.items():
+        if not points:
+            return []
+        coordinates = np.asarray(points, dtype=float)
+        results = np.full(len(points), None, dtype=object)
+        if not np.isfinite(coordinates).all():
+            raise ValueError("DEM coordinates must be finite")
+        cells = np.floor(coordinates)
+        order = np.lexsort((cells[:, 1], cells[:, 0]))
+        sorted_cells = cells[order]
+        boundaries = np.flatnonzero(np.any(sorted_cells[1:] != sorted_cells[:-1], axis=1)) + 1
+        for indices in np.split(order, boundaries):
+            lat_deg, lon_deg = (int(value) for value in cells[indices[0]])
             name = _tile_name(lat_deg, lon_deg)
             if self._is_known_missing(name):
                 continue
@@ -206,23 +213,24 @@ class CopernicusDem:
                 array, geo = self._load_tile(name)
             except _TileMissingError:
                 continue
-            rows = np.empty(len(indices), dtype=np.int64)
-            cols = np.empty(len(indices), dtype=np.int64)
-            for position, index in enumerate(indices):
-                lat, lon = points[index]
-                row = int((geo.origin_lat - lat) / geo.pixel_height)
-                col = int((lon - geo.origin_lon) / geo.pixel_width)
-                # Same edge-clamping as elevation() - see its own comment on why.
-                rows[position] = min(max(row, 0), array.shape[0] - 1)
-                cols[position] = min(max(col, 0), array.shape[1] - 1)
+            tile_coordinates = coordinates[indices]
+            # Clipping before the integer cast preserves elevation()'s truncation and
+            # edge clamp, including coordinates just outside the raster's own extent.
+            rows = np.clip(
+                (geo.origin_lat - tile_coordinates[:, 0]) / geo.pixel_height,
+                0, array.shape[0] - 1,
+            ).astype(np.int64)
+            cols = np.clip(
+                (tile_coordinates[:, 1] - geo.origin_lon) / geo.pixel_width,
+                0, array.shape[1] - 1,
+            ).astype(np.int64)
             values = array[rows, cols]
-            nodata = geo.nodata
-            for position, index in enumerate(indices):
-                value = float(values[position])
-                if nodata is not None and value == nodata:
-                    continue
-                results[index] = value
-        return results
+            # float64 matches scalar float(pixel), including nodata comparison when
+            # the decoded raster uses a lower-precision dtype.
+            values = values.astype(float)
+            valid = values != geo.nodata if geo.nodata is not None else np.ones(len(indices), dtype=bool)
+            results[np.asarray(indices)[valid]] = values[valid]
+        return results.tolist()
 
     def _tile_path(self, name: str) -> Path:
         return self.config.cache_dir / f"{name}.tif"

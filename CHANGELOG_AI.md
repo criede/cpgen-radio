@@ -10,6 +10,13 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**DEM profile sampling now vectorizes tile grouping, pixel coordinates, and result placement.**
+Offline comparisons matched the previous batch implementation and scalar lookup for
+10,120 points, including tile boundaries, negative coordinates, nodata and missing tiles,
+and repeated parallel reads. Cached-tile benchmarks improved longer profiles; small
+profiles can still cost slightly more because of NumPy setup. Elevation values and
+propagation cache identities are unchanged.
+
 **Interior terrain-profile heights now retain DEM precision without millimetre rounding.**
 Endpoint and antenna heights remain normalized for cache identity. Removing profile
 rounding avoids per-sample conversion work; 120 synthetic links showed at most
