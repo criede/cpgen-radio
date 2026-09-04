@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Repository work now has mandatory reuse and clean-analysis rules.** `AGENTS.md` requires
+one shared implementation for identical or similar behavior and requires the complete
+source tree to pass compile and VS Code-compatible Pyright/Pylance checks before a change is
+committed. Real defects may not be hidden by broad diagnostic suppression.
+
 **Radio antenna-height presets now live in the configuration.** The shared
 `radiohorizon.radio_antenna_height_presets_m` mapping drives the GUI, normal coverage
 generation, and bulk cache precomputation. Existing files without it retain the standard

@@ -100,6 +100,8 @@ whether or not it's currently scrolled into view.
 """
 
 from __future__ import annotations
+# pywin32's stubs omit verified live APIs such as win32gui.PyMakeBuffer.
+# pyright: reportAttributeAccessIssue=false
 
 import contextlib
 import csv

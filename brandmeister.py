@@ -466,7 +466,6 @@ class Brandmeister:
                 },
             )
 
-        @client.on("mqtt")
         def on_mqtt(message):
             if not isinstance(message, dict) or message.get("topic") != "LH-Startup":
                 return
@@ -478,9 +477,11 @@ class Brandmeister:
             if isinstance(row, dict):
                 rows.append(row)
 
-        @client.on("searchHouseComplete")
         def on_complete(*_args):
             completed.set()
+
+        client.on("mqtt", handler=on_mqtt)
+        client.on("searchHouseComplete", handler=on_complete)
 
         try:
             client.connect(
@@ -488,7 +489,7 @@ class Brandmeister:
                 headers={"Origin": "https://brandmeister.network"},
                 socketio_path=LAST_HEARD_PATH,
                 transports=["websocket"],
-                wait_timeout=self.config.request_timeout,
+                wait_timeout=max(1, int(self.config.request_timeout)),
             )
             if not completed.wait(self.config.request_timeout):
                 raise BrandmeisterError(

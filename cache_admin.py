@@ -111,8 +111,12 @@ def cache_status(
     file. `country` is required for SOURCE_BRANDMEISTER/SOURCE_REPEATERBOOK, ignored for
     SOURCE_REPEATERMAP (its one shared file, regardless of country)."""
     if source == SOURCE_BRANDMEISTER:
+        if country is None:
+            raise ValueError("country is required for the BrandMeister cache")
         return brandmeister.Brandmeister(brandmeister_config).cache_status(country)
     if source == SOURCE_REPEATERBOOK:
+        if country is None:
+            raise ValueError("country is required for the RepeaterBook cache")
         return repeaterbook.RepeaterBook(repeaterbook_config).cache_status(country)
     if source == SOURCE_REPEATERMAP:
         return repeatermapde.RepeaterMap(repeatermap_config).cache_status()
