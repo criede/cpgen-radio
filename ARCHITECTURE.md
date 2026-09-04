@@ -855,6 +855,11 @@ quality is the worse direction, mapped from 0% at receiver sensitivity to 100% a
 margin as an FM voice-quality estimate. For DMR/C4FM/D-Star, each direction is instead
 classified by the digital cliff at that receiving endpoint's configured sensitivity:
 negative margin is not usable, non-negative margin theoretically usable.
+The bulk zone selector passes an optional timing accumulator through this same propagation
+function. Its progress log reports summed worker phase times and effective parallelism,
+while its final preparation profile separately covers H3 construction, support-point DEM
+loading, and candidate discovery. Timing therefore observes the production calculation
+without introducing a second profiled implementation.
 RadioHorizonRepeaterWorker loads the configured countries through the normal merged-
 repeater pipeline; RadioHorizonDialog selects one known repeater and takes only the radio
 endpoint from a Leaflet map click (or numeric coordinates). The repeater supplies

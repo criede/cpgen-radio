@@ -19,6 +19,12 @@ band-centre attenuation cache. The recursive Deygout diffraction kernel is now c
 with Numba while releasing the GIL; a representative benchmark measured 32x single-worker
 and 57x 15-worker throughput for that kernel.
 
+**Zone reachability reports an actionable performance profile.** Progress and completion
+messages now separate accumulated worker time into terrain/DEM access, Deygout diffraction,
+geometry, link setup, cache lookup, and scheduling/filtering overhead. They also report
+effective parallelism and worker utilization; final output separately times H3 grid
+construction, zone-elevation loading, and candidate discovery.
+
 **Repository work now has mandatory reuse and clean-analysis rules.** `AGENTS.md` requires
 one shared implementation for identical or similar behavior and requires the complete
 source tree to pass compile and VS Code-compatible Pyright/Pylance checks before a change is

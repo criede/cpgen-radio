@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import math
 import sys
+import time
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -36,6 +37,31 @@ ERP_TO_EIRP_DB = 2.15
 
 class ElevationSource(Protocol):
     def elevation(self, lat: float, lon: float, force_refresh: bool = False) -> float | None: ...
+
+
+@dataclass
+class RadioHorizonTimings:
+    """Optional low-overhead phase counters for bulk propagation profiling."""
+
+    setup_ns: int = 0
+    terrain_ns: int = 0
+    geometry_ns: int = 0
+    diffraction_ns: int = 0
+    link_budget_ns: int = 0
+
+    @property
+    def total_ns(self) -> int:
+        return (
+            self.setup_ns + self.terrain_ns + self.geometry_ns
+            + self.diffraction_ns + self.link_budget_ns
+        )
+
+    def add(self, other: "RadioHorizonTimings") -> None:
+        self.setup_ns += other.setup_ns
+        self.terrain_ns += other.terrain_ns
+        self.geometry_ns += other.geometry_ns
+        self.diffraction_ns += other.diffraction_ns
+        self.link_budget_ns += other.link_budget_ns
 
 
 def meters_to_mm(value_m: float) -> int:
@@ -347,8 +373,10 @@ def calculate(
     ground_a_m: float | None = None,
     ground_b_m: float | None = None,
     include_profile: bool = True,
+    timings: RadioHorizonTimings | None = None,
 ) -> RadioHorizonResult:
     """Calculate reciprocal reachability and a terrain profile for two map points."""
+    phase_started_ns = time.perf_counter_ns()
     if frequency_mhz <= 0:
         raise ValueError("Frequency must be greater than zero")
     if sample_spacing_m <= 0:
@@ -369,6 +397,8 @@ def calculate(
     geometric_horizon_m = geometric_radio_horizon_distance_m(
         ground_a + point_a.antenna_height_m, ground_b + point_b.antenna_height_m
     )
+    if timings is not None:
+        timings.setup_ns += time.perf_counter_ns() - phase_started_ns
     if total_distance > geometric_horizon_m:
         total_path_loss = 200.0
 
@@ -409,10 +439,13 @@ def calculate(
     lats = point_a.lat + (point_b.lat - point_a.lat) * fractions
     lons = point_a.lon + (point_b.lon - point_a.lon) * fractions
     batch_elevation = getattr(elevations, "elevation_profile", None)
+    phase_started_ns = time.perf_counter_ns()
     if batch_elevation is not None:
         grounds = list(batch_elevation(list(zip(lats.tolist(), lons.tolist()))))
     else:
         grounds = [elevations.elevation(lat, lon) for lat, lon in zip(lats.tolist(), lons.tolist())]
+    if timings is not None:
+        timings.terrain_ns += time.perf_counter_ns() - phase_started_ns
     # A canonicalized H3 endpoint may deliberately use ground sampled at an exact external
     # location (the real repeater coordinates). Keep that exact endpoint height in both the
     # link geometry and the displayed profile.
@@ -421,6 +454,7 @@ def calculate(
     for index, ground in enumerate(grounds):
         if ground is None:
             raise ValueError(f"No terrain elevation is available near {lats[index]:.5f}, {lons[index]:.5f}")
+    phase_started_ns = time.perf_counter_ns()
     ground_array = np.asarray(
         [mm_to_meters(meters_to_mm(ground)) for ground in grounds if ground is not None], dtype=float
     )
@@ -451,12 +485,18 @@ def calculate(
         )
         for index in range(sample_count)
     ) if include_profile else ()
+    if timings is not None:
+        timings.geometry_ns += time.perf_counter_ns() - phase_started_ns
 
+    phase_started_ns = time.perf_counter_ns()
     diffraction_loss = _deygout_diffraction_loss_db(
         d1,
         np.concatenate(([antenna_a], obstruction_height[1:-1], [antenna_b])),
         wavelength,
     )
+    if timings is not None:
+        timings.diffraction_ns += time.perf_counter_ns() - phase_started_ns
+    phase_started_ns = time.perf_counter_ns()
     def direction(tx: RadioStation, rx: RadioStation) -> DirectionResult:
         received = (
             tx.eirp_dbm() - free_space_loss - diffraction_loss + rx.receive_system_gain_db()
@@ -466,7 +506,7 @@ def calculate(
 
     a_to_b = direction(station_a, station_b)
     b_to_a = direction(station_b, station_a)
-    return RadioHorizonResult(
+    result = RadioHorizonResult(
         distance_km=distance_km,
         line_of_sight=minimum_clearance >= 0,
         minimum_clearance_m=minimum_clearance,
@@ -479,3 +519,6 @@ def calculate(
         profile=profile,
         geometric_horizon_km=geometric_horizon_m / 1000.0,
     )
+    if timings is not None:
+        timings.link_budget_ns += time.perf_counter_ns() - phase_started_ns
+    return result

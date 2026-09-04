@@ -17,7 +17,7 @@ import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Iterable, Sequence
 
@@ -78,6 +78,46 @@ MIN_CACHE_FLUSH_INTERVAL_S = 5.0
 # JSON parsing is slower than retaining these dictionaries; the process ends after the run.
 _shared_repeater_caches: dict[Path, "_RepeaterPathLossCache"] = {}
 _shared_repeater_caches_lock = threading.Lock()
+
+
+@dataclass
+class _ZonePerformanceTimings:
+    """Summed worker CPU/wait phases; emitted to locate the next real bottleneck."""
+
+    candidate_ns: int = 0
+    cache_lookup_ns: int = 0
+    propagation: radiohorizon.RadioHorizonTimings = field(
+        default_factory=radiohorizon.RadioHorizonTimings
+    )
+
+    def add(self, other: "_ZonePerformanceTimings") -> None:
+        self.candidate_ns += other.candidate_ns
+        self.cache_lookup_ns += other.cache_lookup_ns
+        self.propagation.add(other.propagation)
+
+
+def _performance_summary(
+    timings: _ZonePerformanceTimings, wall_ns: int, worker_count: int,
+) -> str:
+    worker_ns = max(1, timings.candidate_ns)
+    propagation = timings.propagation
+    known_ns = timings.cache_lookup_ns + propagation.total_ns
+    other_ns = max(0, timings.candidate_ns - known_ns)
+
+    def phase(name: str, duration_ns: int) -> str:
+        return f"{name} {duration_ns / 1e9:.1f}s/{100.0 * duration_ns / worker_ns:.0f}%"
+
+    effective_parallelism = timings.candidate_ns / max(1, wall_ns)
+    utilization = 100.0 * effective_parallelism / max(1, worker_count)
+    return ", ".join((
+        phase("DEM", propagation.terrain_ns),
+        phase("Deygout", propagation.diffraction_ns),
+        phase("Geometrie", propagation.geometry_ns),
+        phase("Link-Setup", propagation.setup_ns + propagation.link_budget_ns),
+        phase("Cache-Lookup", timings.cache_lookup_ns),
+        phase("Sort/Vorfilter/Verwaltung", other_ns),
+        f"Parallelität {effective_parallelism:.1f}x/{worker_count} Worker ({utilization:.0f}%)",
+    ))
 
 
 def available_memory_bytes() -> int | None:
@@ -442,6 +482,7 @@ def cached_path_loss_db(
     repeater_ground_height_mm: int, cell: _SupportCell, repeater_height_mm: int,
     radio_height_mm: int, elevations: radiohorizon.ElevationSource,
     cache: _RepeaterPathLossCache,
+    timings: _ZonePerformanceTimings | None = None,
 ) -> tuple[float, bool]:
     """Calculate or load one canonical repeater/H3-cell attenuation value.
 
@@ -449,7 +490,10 @@ def cached_path_loss_db(
     codeplug generation, and the standalone precompute CLI. The uncached propagation model
     remains radiohorizon.calculate(), which also powers the GUI's detailed terrain view.
     """
+    lookup_started_ns = time.perf_counter_ns()
     cached = cache.get(cell.cell_id)
+    if timings is not None:
+        timings.cache_lookup_ns += time.perf_counter_ns() - lookup_started_ns
     if cached is not None:
         return cached, True
     if cell.cell_id == _h3_cell_and_center(repeater_lat, repeater_lon)[0]:
@@ -462,6 +506,7 @@ def cached_path_loss_db(
         repeaters_module.propagation_frequency_mhz(float(repeater.rx_frequency)), elevations,
         ground_a_m=radiohorizon.mm_to_meters(repeater_ground_height_mm),
         include_profile=False,
+        timings=timings.propagation if timings is not None else None,
     )
     path_loss_db = result.free_space_loss_db + result.diffraction_loss_db
     cache.put(cell.cell_id, path_loss_db)
@@ -474,6 +519,7 @@ class RepeaterPathLossEvaluator:
     def __init__(
         self, repeater: Any, repeater_height_m: float, radio_height_m: float,
         elevations: radiohorizon.ElevationSource, cache_dir: Path,
+        timings: _ZonePerformanceTimings | None = None,
     ):
         if getattr(repeater, "latitude", None) is None or getattr(repeater, "longitude", None) is None:
             raise ValueError("Repeater has no coordinates")
@@ -490,6 +536,7 @@ class RepeaterPathLossEvaluator:
         self.repeater_ground_height_mm = radiohorizon.meters_to_mm(ground_m)
         self.repeater_height_mm = radiohorizon.meters_to_mm(repeater_height_m)
         self.radio_height_mm = radiohorizon.meters_to_mm(radio_height_m)
+        self.timings = timings
         self.cache = _repeater_path_loss_cache(
             repeater, self.repeater_cell_id, self.repeater_ground_height_mm,
             self.repeater_height_mm, self.radio_height_mm, cache_dir,
@@ -503,7 +550,7 @@ class RepeaterPathLossEvaluator:
         return cached_path_loss_db(
             self.repeater, self.repeater_lat, self.repeater_lon,
             self.repeater_ground_height_mm, cell, self.repeater_height_mm,
-            self.radio_height_mm, self.elevations, self.cache,
+            self.radio_height_mm, self.elevations, self.cache, self.timings,
         )
 
     def flush(self) -> None:
@@ -903,6 +950,7 @@ def select_repeaters_for_zone(
         f"Zone {zone_name}: Erreichbarkeits-Cache verfehlt "
         f"(Hitrate {cache_hit_summary(0, 1)}); Relais werden geprüft."
     )
+    uncached_started_ns = time.perf_counter_ns()
 
     all_coordinates = [point for polygon in polygons for point in polygon]
     origin_lat = sum(lat for lat, _lon in all_coordinates) / len(all_coordinates)
@@ -917,7 +965,9 @@ def select_repeaters_for_zone(
         f"Zone {zone_name}: erzeuge globales H3-Raster (Auflösung {H3_RESOLUTION}). "
         "Diese Berechnung kann lange dauern …"
     )
+    h3_started_ns = time.perf_counter_ns()
     support_cells = _support_cells(area, polygons, origin_lat, origin_lon)
+    h3_ns = time.perf_counter_ns() - h3_started_ns
     # Pre-extracted once (not per-candidate) so every candidate's own "sort by distance to
     # repeater" below can hand numpy the coordinates directly instead of rebuilding them -
     # see radiohorizon.distance_m_batch()'s own docstring for why that sort mattered enough
@@ -927,11 +977,13 @@ def select_repeaters_for_zone(
     support_areas_m2 = np.array([cell.covered_area_m2 for cell in support_cells])
     support_points = list(zip(support_lats.tolist(), support_lons.tolist()))
     batch_elevation = getattr(elevations, "elevation_profile", None)
+    support_dem_started_ns = time.perf_counter_ns()
     support_elevations = (
         list(batch_elevation(support_points))
         if batch_elevation is not None
         else [elevations.elevation(lat, lon) for lat, lon in support_points]
     )
+    support_dem_ns = time.perf_counter_ns() - support_dem_started_ns
     available_support_elevations = [value for value in support_elevations if value is not None]
     if not available_support_elevations:
         raise ValueError("No terrain elevation is available for any zone support point")
@@ -945,6 +997,7 @@ def select_repeaters_for_zone(
         f"Geländehöhen {lowest_support_elevation_m:.0f}–{highest_support_elevation_m:.0f} m."
     )
 
+    candidate_catalog_started_ns = time.perf_counter_ns()
     inside = []
     outside = []
     for repeater in repeaters:
@@ -958,6 +1011,7 @@ def select_repeaters_for_zone(
             if distance <= MAX_CANDIDATE_DISTANCE_KM * 1000.0:
                 outside.append((distance, repeater))
     outside.sort(key=lambda item: item[0])
+    candidate_catalog_ns = time.perf_counter_ns() - candidate_catalog_started_ns
     report(
         f"Zone {zone_name}: {len(inside)} Relais innerhalb; {len(outside)} externe Kandidaten "
         f"bis {MAX_CANDIDATE_DISTANCE_KM:g} km werden nach Entfernung geprüft."
@@ -994,17 +1048,20 @@ def select_repeaters_for_zone(
                 active_worker_count -= 1
 
     def _evaluate_candidate_inner(candidate):
+        candidate_started_ns = time.perf_counter_ns()
+        candidate_timings = _ZonePerformanceTimings()
         candidate_index, boundary_distance, repeater = candidate
         try:
             evaluator = RepeaterPathLossEvaluator(
                 repeater, repeater_height_m, radio_height_m,
-                elevations, cache_dir,
+                elevations, cache_dir, candidate_timings,
             )
         except ValueError:
+            candidate_timings.candidate_ns = time.perf_counter_ns() - candidate_started_ns
             return repeater, False, 0, 0, 0, (
                 f"Zone {zone_name}: {repeater.callsign} übersprungen; keine Geländehöhe "
                 "am Relaisstandort verfügbar.",
-            )
+            ), candidate_timings
         # Vectorized (see radiohorizon.distance_m_batch()'s own docstring): sorting every
         # candidate's own full support-cell set (can be well over a thousand cells) by a
         # per-cell Python-level haversine call was, with several hundred candidates, the
@@ -1037,9 +1094,10 @@ def select_repeaters_for_zone(
             # height-only horizon; no DEM lookup or per-point cache file is useful for them.
             _path_loss, cache_hit = evaluator.path_loss_db(nearest_cell)
             evaluator.flush()
+            candidate_timings.candidate_ns = time.perf_counter_ns() - candidate_started_ns
             return (
                 repeater, False, int(cache_hit), int(not cache_hit), len(ordered_cells) - 1,
-                (),
+                (), candidate_timings,
             )
 
         # Cheap, conservative upper bound before any terrain profiles. A cell cannot meet
@@ -1074,9 +1132,10 @@ def select_repeaters_for_zone(
         possible_area_m2 = float(support_areas_m2[potentially_reachable].sum())
         if possible_area_m2 < required_area_m2:
             evaluator.flush()
+            candidate_timings.candidate_ns = time.perf_counter_ns() - candidate_started_ns
             return (
                 repeater, False, 0, 0, len(support_cells),
-                (),
+                (), candidate_timings,
             )
         possible_indices = np.flatnonzero(potentially_reachable)
         possible_order = possible_indices[np.argsort(distances_m[possible_indices])]
@@ -1160,9 +1219,10 @@ def select_repeaters_for_zone(
                     f"{cache_hit_summary(local_cached, local_calculated)}."
                 )
         evaluator.flush()
+        candidate_timings.candidate_ns = time.perf_counter_ns() - candidate_started_ns
         return (
             repeater, covered_area_m2 >= required_area_m2,
-            local_cached, local_calculated, 0, tuple(messages),
+            local_cached, local_calculated, 0, tuple(messages), candidate_timings,
         )
 
     # 64 MiB/worker, not the 768 MiB default - see _coverage_worker_count()'s own
@@ -1197,6 +1257,7 @@ def select_repeaters_for_zone(
         for candidate_index, (boundary_distance, repeater) in enumerate(outside, start=1)
     ]
     candidate_phase_started = time.monotonic()
+    performance_timings = _ZonePerformanceTimings()
     if candidates:
         executor = ThreadPoolExecutor(
             max_workers=worker_count, thread_name_prefix="radiohorizon-zone"
@@ -1221,7 +1282,8 @@ def select_repeaters_for_zone(
     candidate_progress_due = _time_gated(interval_s=2.0)
     completed_candidate_count = 0
     try:
-        for repeater, is_accepted, cache_hits, calculations, assumed, messages in results:
+        for repeater, is_accepted, cache_hits, calculations, assumed, messages, timings in results:
+            performance_timings.add(timings)
             cached_link_count += cache_hits
             calculated_link_count += calculations
             assumed_unreachable_link_count += assumed
@@ -1255,7 +1317,8 @@ def select_repeaters_for_zone(
                     f"{currently_active}/{worker_count} Worker gerade aktiv; "
                     f"{completed_candidate_count / elapsed_s:.2f} Relais/s; "
                     f"Dämpfungswerte-Cache-Hitrate bisher "
-                    f"{cache_hit_summary(cached_link_count, calculated_link_count)}."
+                    f"{cache_hit_summary(cached_link_count, calculated_link_count)}; Profil: "
+                    f"{_performance_summary(performance_timings, int(elapsed_s * 1e9), worker_count)}."
                 )
     finally:
         if executor is not None:
@@ -1299,6 +1362,15 @@ def select_repeaters_for_zone(
         f"{len(accepted)} durch Funkabdeckung ergänzt); {cached_link_count} Dämpfungen "
         f"aus Cache, {calculated_link_count} neu berechnet "
         f"({_cache_hit_percent(cached_link_count, calculated_link_count)} Cache-Trefferquote), "
-        f"{assumed_unreachable_link_count} als 0 %/200 dB übernommen."
+        f"{assumed_unreachable_link_count} als 0 %/200 dB übernommen; Gesamtprofil: "
+        f"{_performance_summary(performance_timings, max(1, int((time.monotonic() - candidate_phase_started) * 1e9)), worker_count)}."
+    )
+    uncached_ns = time.perf_counter_ns() - uncached_started_ns
+    report(
+        f"Zone {zone_name}: Vorbereitungsprofil: H3-Raster {h3_ns / 1e9:.2f}s, "
+        f"Zonenhöhen {support_dem_ns / 1e9:.2f}s, Kandidatensuche "
+        f"{candidate_catalog_ns / 1e9:.2f}s; gesamte ungecachte Zonenermittlung "
+        f"{uncached_ns / 1e9:.1f}s bei {len(support_cells)} H3-Zellen (Resolution "
+        f"{H3_RESOLUTION})."
     )
     return result

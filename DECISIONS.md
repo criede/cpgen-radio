@@ -3678,3 +3678,11 @@ the established low-priority thread pool can use multiple cores without another 
 implementation or process protocol. A representative identical-function benchmark measured
 32x single-worker and 57x 15-worker kernel throughput; Numba is therefore a standard runtime
 dependency, with the undecorated function retained only as an installation fallback.
+
+205. **Performance instrumentation travels through the shared production propagation path.**
+Optimization decisions must distinguish terrain access, compiled diffraction, array
+geometry, cache lookup, candidate filtering, and scheduler utilization rather than infer a
+bottleneck from Task Manager CPU graphs. `radiohorizon.calculate()` therefore accepts an
+optional accumulator used by the zone selector; absent it, ordinary GUI calculations pay
+only one null check per phase. H3 preparation and candidate discovery remain separately
+timed at the selector level because they occur outside point-to-point propagation.
