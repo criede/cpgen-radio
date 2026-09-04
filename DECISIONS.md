@@ -3594,3 +3594,8 @@ simultaneous profile memory. Results are consumed in nearest-boundary order for 
 logs and output. A synchronized adapter serializes elevation-source calls because
 `CopernicusDem` mutates an in-memory decoded-tile LRU; the remaining calculation runs in
 parallel, and each worker owns a distinct per-repeater path-loss cache file.
+
+195. **Coverage calculation never performs legacy cache housekeeping.** Scanning thousands
+of path-loss files before evaluating a zone adds startup latency unrelated to the requested
+calculation. Cache readers already reject incompatible formats, so obsolete per-support-point
+files are left untouched and may be removed by manually clearing the cache.

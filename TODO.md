@@ -32,6 +32,7 @@ new ones under the appropriate category, or create a new category when necessary
   repeaters or on talkgroups statically configured on those repeaters.
 
 ## Configuration GUI
+- [x] Remove the automatic obsolete per-support-point cache scan from zone coverage startup.
 - [x] Parallelize independent external-repeater reachability checks according to available
   CPU cores while bounding memory use and preserving nearest-first results.
 - [x] Log separate cache hit rates for whole-zone relay reachability and per-path

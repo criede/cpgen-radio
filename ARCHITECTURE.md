@@ -776,6 +776,8 @@ reciprocal FM quality and minimum covered support-point area are zone settings (
 repeater/support-point pair is content-addressed under `<cache_dir>/radiohorizon-path-loss/`;
 the membership decision is recomputed every run, so changed thresholds and radio link-budget
 assumptions apply immediately without repeating expensive terrain calculations.
+Coverage calculation never scans this directory for obsolete cache formats; incompatible
+files are ignored and may be removed by manually clearing the cache.
 Generation logs report whole-zone reachability-result and per-path attenuation caches as
 separate hit/count ratios after each zone. Candidate lines include output frequency because
 one callsign may identify multiple frequency records.

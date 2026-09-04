@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Zone coverage no longer scans the path-loss cache for obsolete per-point files.** The
+startup check could inspect thousands of unrelated files before doing useful work. Current
+per-repeater cache files continue to load normally; obsolete files are simply ignored and
+remain until the cache is manually cleared.
+
 **External-repeater coverage checks now run concurrently.** Zone coverage uses a bounded
 thread pool sized from the machine's logical CPU count while leaving one CPU available and
 limiting simultaneous terrain profiles to eight. Mutable DEM-cache access remains

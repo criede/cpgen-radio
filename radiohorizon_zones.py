@@ -35,8 +35,8 @@ ZONE_RESULT_CACHE_VERSION = 1
 # Long-running loops report progress on a wall-clock cadence, not a fixed step count - a
 # step count silently drifts back into a multi-minute silent stretch the moment a workload
 # is bigger or slower than whoever picked that number expected (this is exactly how the
-# legacy path-loss cache cleanup went unnoticed for 222,590 files - see PROGRESS_REPORT_INTERVAL_S
-# call sites below and AGENTS.md's own "Hard rules" on this).
+# long terrain calculation can otherwise look stalled - see PROGRESS_REPORT_INTERVAL_S call
+# sites below and AGENTS.md's own "Hard rules" on this).
 PROGRESS_REPORT_INTERVAL_S = 7.0
 
 ProgressCallback = Callable[[str], None]
@@ -275,56 +275,6 @@ def _repeater_path_loss_cache(
     return _RepeaterPathLossCache(Path(cache_dir) / "radiohorizon-path-loss" / f"{digest}.json")
 
 
-_legacy_cache_cleanup_done: set[Path] = set()
-
-
-def _cleanup_legacy_path_loss_cache(cache_dir: Path, report: ProgressCallback) -> int:
-    """One-time removal of pre-per-repeater path-loss cache files: one file per (repeater,
-    support-point) pair storing only {"algorithm", "path_loss_db"} - no repeater/point
-    identity, since only the (irreversible) filename hash ever encoded that. There is no way
-    to migrate these into the new per-repeater format (_RepeaterPathLossCache); they are pure
-    dead weight once superseded, so this reclaims the disk space instead of leaving them
-    forever. Checks for the NEW format's own "values" key FIRST; a file is only ever removed
-    when that key is absent AND the old "path_loss_db" key is present - anything corrupted or
-    otherwise unrecognized is left untouched. Runs at most once per (cache_dir, process), via
-    the module-level guard above, so a multi-zone codeplug generation run scans the directory
-    once, not once per zone.
-
-    A years-old per-point cache can easily hold hundreds of thousands of files - opening and
-    parsing every one of them takes real, multi-minute wall-clock time with nothing else
-    happening in between. Report progress periodically instead of only a final count, so this
-    doesn't look like a hang."""
-    directory = Path(cache_dir) / "radiohorizon-path-loss"
-    if directory in _legacy_cache_cleanup_done or not directory.is_dir():
-        return 0
-    _legacy_cache_cleanup_done.add(directory)
-    paths = list(directory.glob("*.json"))
-    if not paths:
-        return 0
-    report(
-        f"Prüfe {len(paths)} Cache-Dateien auf veraltetes Pro-Stützstelle-Format "
-        "(einmaliger Vorgang; kann bei sehr vielen Dateien mehrere Minuten dauern) …"
-    )
-    removed = 0
-    progress_due = _time_gated()
-    for index, path in enumerate(paths, start=1):
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError, json.JSONDecodeError):
-            continue
-        if not isinstance(data, dict) or "values" in data:
-            continue
-        if "path_loss_db" in data:
-            try:
-                path.unlink()
-                removed += 1
-            except OSError:
-                pass
-        if progress_due():
-            report(f"Cache-Bereinigung: {index}/{len(paths)} geprüft, {removed} entfernt.")
-    return removed
-
-
 def _path_loss_db(
     repeater: object, lat: float, lon: float, repeater_height_m: float,
     radio_height_m: float, elevations: radiohorizon.ElevationSource, cache: _RepeaterPathLossCache,
@@ -556,12 +506,6 @@ def select_repeaters_for_zone(
     def report(message: str) -> None:
         with progress_lock:
             progress_callback(message)
-    legacy_removed = _cleanup_legacy_path_loss_cache(cache_dir, report)
-    if legacy_removed:
-        report(
-            f"{legacy_removed} veraltete Cache-Dateien im alten Pro-Stützstelle-Format "
-            "entfernt (durch das neue Pro-Relais-Format ersetzt)."
-        )
     polygons = _normalized_polygons(polygons)
     repeaters = [
         repeater
