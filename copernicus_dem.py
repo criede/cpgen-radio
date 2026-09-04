@@ -27,6 +27,7 @@ divergence anywhere relevant), just not interchangeable with a raw GPS altitude 
 from __future__ import annotations
 
 import math
+import threading
 import urllib.error
 import urllib.request
 from collections import OrderedDict
@@ -147,6 +148,11 @@ class CopernicusDem:
         self.config = config or _default_config()
         self.config.cache_dir.mkdir(parents=True, exist_ok=True)
         self._arrays: "OrderedDict[str, tuple[np.ndarray, _TileGeoTransform]]" = OrderedDict()
+        # Guards only self._arrays' own bookkeeping (never held across a tile
+        # download/decode) - see _load_tile()'s own docstring for why. Makes one
+        # CopernicusDem instance safe to share across worker threads, e.g.
+        # select_repeaters_for_zone()'s own parallel per-repeater evaluation.
+        self._lock = threading.Lock()
 
     def elevation(self, lat: float, lon: float, force_refresh: bool = False) -> float | None:
         """Elevation in meters at (lat, lon), or None if Copernicus DEM has no coverage
@@ -228,15 +234,32 @@ class CopernicusDem:
         return self._missing_marker_path(name).exists()
 
     def _invalidate_tile(self, name: str) -> None:
-        self._arrays.pop(name, None)
+        with self._lock:
+            self._arrays.pop(name, None)
         for path in (self._tile_path(name), self._missing_marker_path(name)):
             if path.exists():
                 path.unlink()
 
     def _load_tile(self, name: str) -> tuple[np.ndarray, _TileGeoTransform]:
-        if name in self._arrays:
-            self._arrays.move_to_end(name)
-            return self._arrays[name]
+        """Decodes (or returns the already-decoded) array/geotransform for tile `name`.
+
+        Downloading and decoding a not-yet-cached tile is the expensive part (network I/O,
+        then tifffile/imagecodecs decoding a predictor-3 COG that can run several tens of
+        MB) - deliberately done OUTSIDE self._lock, so several threads each needing a
+        DIFFERENT tile (the common case for select_repeaters_for_zone()'s own parallel
+        per-repeater workers, scattered across a wide candidate search radius) can actually
+        decode concurrently instead of queuing behind one global lock the way a single
+        coarse "serialize every elevation lookup" wrapper previously forced (confirmed live:
+        visibly idle CPU cores despite several worker threads). self._arrays itself (a
+        plain, non-thread-safe OrderedDict) is only ever touched with self._lock held, and
+        only ever briefly - a double-checked read after re-acquiring it lets a second thread
+        that raced to decode the same tile concurrently just reuse the first thread's own
+        result instead of growing the cache with a redundant duplicate."""
+        with self._lock:
+            cached = self._arrays.get(name)
+            if cached is not None:
+                self._arrays.move_to_end(name)
+                return cached
         path = self._tile_path(name)
         if not path.exists():
             self._download_tile(name, path)
@@ -250,11 +273,16 @@ class CopernicusDem:
             assert isinstance(page, tifffile.TiffPage)
             geo = _read_geotransform(page)
             array = tf.asarray()
-        self._arrays[name] = (array, geo)
-        self._arrays.move_to_end(name)
-        if len(self._arrays) > self.ARRAY_CACHE_SIZE:
-            self._arrays.popitem(last=False)
-        return array, geo
+        with self._lock:
+            cached = self._arrays.get(name)
+            if cached is not None:
+                self._arrays.move_to_end(name)
+                return cached
+            self._arrays[name] = (array, geo)
+            self._arrays.move_to_end(name)
+            if len(self._arrays) > self.ARRAY_CACHE_SIZE:
+                self._arrays.popitem(last=False)
+            return array, geo
 
     def _download_tile(self, name: str, path: Path) -> None:
         headers = {"User-Agent": self.config.user_agent()}

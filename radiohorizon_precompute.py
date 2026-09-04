@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import ctypes
 import math
 import os
 import sys
@@ -92,36 +91,15 @@ def _duration(seconds: float) -> str:
     return f"{hours:d}:{minutes:02d}:{seconds:02d}"
 
 
-def _available_memory_bytes() -> int | None:
-    """Best-effort available physical memory without adding a psutil dependency."""
-    if sys.platform == "win32":
-        class MemoryStatus(ctypes.Structure):
-            _fields_ = [
-                ("length", ctypes.c_ulong), ("memory_load", ctypes.c_ulong),
-                ("total_phys", ctypes.c_ulonglong), ("avail_phys", ctypes.c_ulonglong),
-                ("total_page", ctypes.c_ulonglong), ("avail_page", ctypes.c_ulonglong),
-                ("total_virtual", ctypes.c_ulonglong), ("avail_virtual", ctypes.c_ulonglong),
-                ("avail_extended_virtual", ctypes.c_ulonglong),
-            ]
-        status = MemoryStatus()
-        status.length = ctypes.sizeof(status)
-        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
-            return int(status.avail_phys)
-        return None
-    try:
-        return int(os.sysconf("SC_AVPHYS_PAGES")) * int(os.sysconf("SC_PAGE_SIZE"))
-    except (AttributeError, OSError, ValueError):
-        return None
-
-
 def _worker_count(job_count: int) -> tuple[int, int | None]:
-    cpu = os.cpu_count() or 1
-    memory = _available_memory_bytes()
-    # A worker can transiently hold several decoded DEM tiles and a 2001-sample numpy
-    # profile. Reserving 768 MiB per worker is intentionally conservative and leaves half
-    # the currently available RAM untouched for the OS, filesystem cache, and GUI.
-    memory_workers = max(1, int((memory * 0.5) // (768 * 1024**2))) if memory else cpu
-    return max(1, min(job_count, max(1, cpu - 1), memory_workers, 16)), memory
+    # radiohorizon_zones._coverage_worker_count()/available_memory_bytes() - shared with
+    # select_repeaters_for_zone()'s own interactive per-zone check, one implementation
+    # instead of two copies that could drift apart (they did: this one used to additionally
+    # cap at a flat 16 regardless of real CPU/memory headroom).
+    return (
+        radiohorizon_zones._coverage_worker_count(job_count),
+        radiohorizon_zones.available_memory_bytes(),
+    )
 
 
 def _height_groups(

@@ -8,6 +8,7 @@ callers can use exactly the same cache and acceptance rule.
 
 from __future__ import annotations
 
+import ctypes
 import hashlib
 import json
 import math
@@ -59,29 +60,49 @@ _PATH_CACHE_LOCKS: dict[Path, threading.Lock] = {}
 _PATH_CACHE_LOCKS_GUARD = threading.Lock()
 
 
-def _coverage_worker_count(candidate_count: int) -> int:
-    """Leave one logical CPU free and cap concurrent DEM profiles to bounded memory use."""
+def available_memory_bytes() -> int | None:
+    """Best-effort available physical memory without adding a psutil dependency. Shared by
+    _coverage_worker_count() (the interactive per-zone reachability check) and
+    radiohorizon_precompute.py's own bulk CLI precompute - one implementation instead of
+    two copies that could drift apart."""
+    if sys.platform == "win32":
+        class MemoryStatus(ctypes.Structure):
+            _fields_ = [
+                ("length", ctypes.c_ulong), ("memory_load", ctypes.c_ulong),
+                ("total_phys", ctypes.c_ulonglong), ("avail_phys", ctypes.c_ulonglong),
+                ("total_page", ctypes.c_ulonglong), ("avail_page", ctypes.c_ulonglong),
+                ("total_virtual", ctypes.c_ulonglong), ("avail_virtual", ctypes.c_ulonglong),
+                ("avail_extended_virtual", ctypes.c_ulonglong),
+            ]
+        status = MemoryStatus()
+        status.length = ctypes.sizeof(status)
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+            return int(status.avail_phys)
+        return None
+    try:
+        return int(os.sysconf("SC_AVPHYS_PAGES")) * int(os.sysconf("SC_PAGE_SIZE"))
+    except (AttributeError, OSError, ValueError):
+        return None
+
+
+def _coverage_worker_count(candidate_count: int, *, bytes_per_worker: int = 768 * 1024**2) -> int:
+    """Leaves one logical CPU free and caps concurrent workers to a memory-safe count
+    instead of an arbitrary fixed number (an earlier version capped at a flat 8 regardless
+    of real CPU/memory headroom - confirmed live: visibly idle cores on a 16-core machine).
+    `bytes_per_worker` defaults to 768 MiB, matching radiohorizon_precompute.py's own
+    _worker_count() call (unchanged, no override) - each of ITS worker threads holds a
+    fully separate CopernicusDem instance (its own decoded-tile cache), so that reservation
+    is real. select_repeaters_for_zone() passes a much smaller override instead: its own
+    worker threads share ONE CopernicusDem instance (see that function's own docstring on
+    why that's safe to do concurrently), so a worker only transiently needs a small
+    2001-sample numpy profile buffer, not another tile cache's worth of memory. Reserving
+    `bytes_per_worker` per worker leaves half the currently available RAM untouched for the
+    OS, filesystem cache, and GUI either way. Falls back to `os.cpu_count()` itself (no
+    memory-based reduction) if available memory can't be determined at all."""
     cpu_count = os.cpu_count() or 1
-    return min(candidate_count, 8, max(1, cpu_count - 1))
-
-
-class _SynchronizedElevationSource:
-    """Serialize access to an elevation source whose decoded-tile LRU is mutable."""
-
-    def __init__(self, source: radiohorizon.ElevationSource):
-        self._source = source
-        self._lock = threading.RLock()
-
-    def elevation(self, lat: float, lon: float, force_refresh: bool = False) -> float | None:
-        with self._lock:
-            return self._source.elevation(lat, lon, force_refresh=force_refresh)
-
-    def elevation_profile(self, points: Sequence[tuple[float, float]]) -> list[float | None]:
-        batch = getattr(self._source, "elevation_profile", None)
-        with self._lock:
-            if batch is not None:
-                return batch(points)
-            return [self._source.elevation(lat, lon) for lat, lon in points]
+    memory = available_memory_bytes()
+    memory_workers = max(1, int((memory * 0.5) // bytes_per_worker)) if memory else cpu_count
+    return max(1, min(candidate_count, max(1, cpu_count - 1), memory_workers))
 
 
 def _time_gated(interval_s: float = PROGRESS_REPORT_INTERVAL_S) -> Callable[[], bool]:
@@ -742,6 +763,15 @@ def select_repeaters_for_zone(
     rename still hits the cache and a same-named but differently-configured zone never
     collides with it). Either cache is skipped the moment anything relevant actually
     changes - callers never need to invalidate anything themselves.
+
+    `elevations` is shared, unwrapped, across every worker thread evaluating a candidate
+    repeater in parallel below (see _coverage_worker_count()) - it must be safe to call
+    concurrently from multiple threads. copernicus_dem.CopernicusDem (the only real
+    implementation) is: its own decoded-tile cache is guarded by a lock held only around
+    the cache's own bookkeeping, never across a tile download/decode, so several threads
+    needing different tiles can actually decode them in parallel instead of queuing behind
+    one global lock the way an earlier version of this function forced (confirmed live:
+    visibly idle CPU cores on a 16-core machine despite several worker threads).
     """
     try:
         from shapely.geometry import Point, Polygon
@@ -863,14 +893,13 @@ def select_repeaters_for_zone(
     required_area_m2 = total_support_area_m2 * minimum_covered_support_percent / 100.0
     repeater_height_mm = radiohorizon.meters_to_mm(repeater_height_m)
     radio_height_mm = radiohorizon.meters_to_mm(radio_height_m)
-    synchronized_elevations = _SynchronizedElevationSource(elevations)
 
     def evaluate_candidate(candidate):
         candidate_index, boundary_distance, repeater = candidate
         try:
             evaluator = RepeaterPathLossEvaluator(
                 repeater, repeater_height_m, radio_height_m,
-                synchronized_elevations, cache_dir,
+                elevations, cache_dir,
             )
         except ValueError:
             return repeater, False, 0, 0, 0, (
@@ -968,7 +997,11 @@ def select_repeaters_for_zone(
             local_cached, local_calculated, 0, tuple(messages),
         )
 
-    worker_count = _coverage_worker_count(len(outside)) if outside else 0
+    # 64 MiB/worker, not the 768 MiB default - see _coverage_worker_count()'s own
+    # docstring: these workers share one CopernicusDem instance instead of each holding
+    # their own separate decoded-tile cache, so a worker only really needs a small
+    # 2001-sample numpy profile buffer's worth of headroom.
+    worker_count = _coverage_worker_count(len(outside), bytes_per_worker=64 * 1024**2) if outside else 0
     if worker_count:
         report(
             f"Zone {zone_name}: Relaiserreichbarkeit wird parallel mit {worker_count} "
