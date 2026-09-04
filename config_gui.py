@@ -8379,7 +8379,15 @@ class TerrainProfileWidget(QWidget):
             point(sample.distance_m, sample.line_of_sight_m - sample.fresnel_radius_m)
             for sample in profile
         ])
+        fresnel_fill = QPolygonF(upper)
+        for point_index in range(lower.size() - 1, -1, -1):
+            fresnel_fill.append(lower.at(point_index))
+        fresnel_color = QColor("#1976d2")
+        fresnel_color.setAlpha(128)
         fresnel_pen = QPen(QColor("#1976d2"), 1.5, Qt.DashLine)
+        painter.setBrush(fresnel_color)
+        painter.setPen(Qt.NoPen)
+        painter.drawPolygon(fresnel_fill)
         painter.setBrush(Qt.NoBrush)
         painter.setPen(fresnel_pen)
         painter.drawPolyline(upper)
