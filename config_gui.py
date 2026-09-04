@@ -8243,20 +8243,23 @@ def _radiohorizon_zone_catalog(cpgen_config, definition_index: int, known_repeat
         scoped = codeplug_module._filter_repeaters(
             candidates, None, spec.bands, spec.modes, spec.networks
         )
-        catalog.append((f"GEO: {spec.name}", radiohorizon_zones.geo_zone_polygons(spec), scoped))
+        catalog.append((
+            f"GEO: {spec.name}", radiohorizon_zones.geo_zone_polygons(spec), scoped,
+            radiohorizon_zones.geo_zone_circle(spec),
+        ))
 
     sites = list(_cached_ov_sites())
     _groups, cells, names, distrikte, _site_points = codeplug_module._ov_group_data([], sites, [])
     for dok in filters.get("ov_zones") or []:
         cell = cells.get(dok)
         if cell:
-            catalog.append((f"OV: {dok} {names.get(dok, '')}".strip(), [cell], candidates))
+            catalog.append((f"OV: {dok} {names.get(dok, '')}".strip(), [cell], candidates, None))
     for distrikt in filters.get("ov_distrikt_zones") or []:
         polygons = codeplug_module._merge_distrikt_cells([
             cell for dok, cell in cells.items() if cell and distrikte.get(dok) == distrikt
         ])
         if polygons:
-            catalog.append((f"Distrikt: {distrikt}", polygons, candidates))
+            catalog.append((f"Distrikt: {distrikt}", polygons, candidates, None))
     return catalog
 
 
@@ -8278,19 +8281,25 @@ class RadioHorizonZoneCatalogWorker(_LowPriorityThread):
 
 class TerrainProfileWidget(QWidget):
     """Compact terrain/line-of-sight/first-Fresnel profile rendered without extra deps.
-    Also carries the calculation's own numeric results as an in-chart annotation band
-    above the terrain drawing - explicitly requested in place of a separate results text
-    panel elsewhere in the dialog (self.result, RadioHorizonDialog's QPlainTextEdit, is
-    still used for progress/status messages - repeater fetch, zone-scan streaming - just no
-    longer for this specific per-calculation breakdown)."""
+    The calculation's numeric results are worked directly into the chart as compact
+    symbol-based annotations (a colored quality badge, ✓/✗ checkmarks, a clearance arrow
+    drawn at the tightest point of the actual profile, per-endpoint dBm badges) instead
+    of a separate results text panel - explicitly requested in place of that panel.
+    self.result (RadioHorizonDialog's QPlainTextEdit) is still used for progress/status
+    messages - repeater fetch, zone-scan streaming - just not for this breakdown.
+
+    Point A (the repeater) is profile[0]/distance 0; point B (the radio) is
+    profile[-1]/max distance - see RadioHorizonDialog._calculate(). The chart shows
+    Funkgerät on the left and Relais on the right, so the x mapping in point() runs
+    backwards against sample.distance_m to match; every drawing call below goes through
+    that one point() function, so the flip only needs to happen in one place."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._result = None
         self._station_a = None
         self._station_b = None
-        self._base_min_height = 220
-        self.setMinimumHeight(self._base_min_height)
+        self.setMinimumHeight(240)
 
     def set_result(self, result, station_a=None, station_b=None) -> None:
         self._result = result
@@ -8298,89 +8307,40 @@ class TerrainProfileWidget(QWidget):
             self._station_a = station_a
         if station_b is not None:
             self._station_b = station_b
-        # Grows the widget's own floor to fit however many annotation lines this result
-        # needs - set here (once, when the result actually changes) rather than inside
-        # paintEvent(), where calling setMinimumHeight() could trigger a relayout mid-paint.
-        line_count = len(self._annotation_lines())
-        self.setMinimumHeight(self._base_min_height + 14 * line_count)
         self.update()
 
-    def _annotation_lines(self) -> list[str]:
-        """The former separate results-panel text, condensed into short lines - see the
-        class's own docstring on why this replaced that panel. Empty (no annotation band
-        at all) whenever there's nothing to show yet, same as the placeholder states
-        paintEvent() itself already handles."""
-        result = self._result
-        if result is None:
-            return []
-        import radiohorizon
-
-        if result.beyond_geometric_horizon:
-            horizon_km = result.geometric_horizon_km or 0.0
-            return [
-                "Gegenseitige Erreichbarkeit: 0 % – keine Verbindung",
-                f"Entfernung {result.distance_km:.2f} km · geometrischer Funkhorizont "
-                f"{horizon_km:.2f} km – dahinter, keine Geländeberechnung.",
-            ]
-        lines = [
-            f"Gegenseitige Erreichbarkeit: {result.quality_percent:.0f} % – "
-            f"{radiohorizon.fm_quality_label(result.quality_percent)}",
-            f"Entfernung {result.distance_km:.2f} km · "
-            f"Sichtverbindung: {'ja' if result.line_of_sight else 'nein'} · "
-            f"Geländefreiheit {result.minimum_clearance_m:.1f} m · "
-            f"Fresnel-Freiheit {result.minimum_fresnel_clearance_percent:.0f} %",
-            f"Freiraumdämpfung {result.free_space_loss_db:.1f} dB · "
-            f"Mehrkantenbeugung {result.diffraction_loss_db:.1f} dB",
-            f"Relais→Funkgerät: {result.endpoint_a_to_b.quality_percent:.0f} % – "
-            f"{radiohorizon.fm_quality_label(result.endpoint_a_to_b.quality_percent)}, "
-            f"{result.endpoint_a_to_b.received_power_dbm:.1f} dBm, "
-            f"{result.endpoint_a_to_b.link_margin_db:.1f} dB Reserve",
-            f"Funkgerät→Relais: {result.endpoint_b_to_a.quality_percent:.0f} % – "
-            f"{radiohorizon.fm_quality_label(result.endpoint_b_to_a.quality_percent)}, "
-            f"{result.endpoint_b_to_a.received_power_dbm:.1f} dBm, "
-            f"{result.endpoint_b_to_a.link_margin_db:.1f} dB Reserve",
-        ]
-        if self._station_a is not None and self._station_b is not None:
-            lines.append(
-                f"DMR/C4FM/D-Star Relais→Funkgerät: "
-                f"{radiohorizon.digital_quality_label(result.endpoint_a_to_b.link_margin_db)} "
-                f"(Grenze {self._station_b.receiver_sensitivity_dbm:g} dBm) · "
-                f"Funkgerät→Relais: "
-                f"{radiohorizon.digital_quality_label(result.endpoint_b_to_a.link_margin_db)} "
-                f"(Grenze {self._station_a.receiver_sensitivity_dbm:g} dBm)"
-            )
-        lines.append("Schätzung ohne Gebäude, Vegetation, lokale Störungen und Antennenrichtwirkung.")
-        return lines
+    @staticmethod
+    def _quality_color(quality_percent: float) -> QColor:
+        if quality_percent < 25:
+            return QColor("#c62828")
+        if quality_percent < 50:
+            return QColor("#ef6c00")
+        if quality_percent < 75:
+            return QColor("#f9a825")
+        return QColor("#2e7d32")
 
     def paintEvent(self, event) -> None:
         super().paintEvent(event)
         painter = QPainter(self)
         painter.fillRect(self.rect(), QColor("#ffffff"))
-        annotation_lines = self._annotation_lines()
-        annotation_band_height = 4.0 + 14.0 * len(annotation_lines) if annotation_lines else 0.0
-        if annotation_lines:
-            original_font = painter.font()
-            small_font = QFont(original_font)
-            small_font.setPointSize(max(7, original_font.pointSize() - 1))
-            painter.setFont(small_font)
-            painter.setPen(QColor("#222222"))
-            for index, line in enumerate(annotation_lines):
-                painter.drawText(4, int(4 + (index + 1) * 14), line)
-            painter.setFont(original_font)
-        if self._result is not None and self._result.beyond_geometric_horizon:
+        result = self._result
+        if result is not None and result.beyond_geometric_horizon:
+            horizon_km = result.geometric_horizon_km or 0.0
             painter.setPen(QColor("#a00000"))
             painter.drawText(
-                QRect(0, int(annotation_band_height), self.width(), self.height() - int(annotation_band_height)),
-                Qt.AlignCenter,
-                "Außerhalb des geometrischen Funkhorizonts – keine Geländeberechnung.",
+                self.rect(), Qt.AlignCenter,
+                f"✗ Außerhalb des geometrischen Funkhorizonts ({horizon_km:.1f} km) – "
+                f"Entfernung {result.distance_km:.1f} km, keine Geländeberechnung.",
             )
             return
-        if self._result is None or not self._result.profile:
+        if result is None or not result.profile:
             painter.setPen(QColor("#666666"))
             painter.drawText(self.rect(), Qt.AlignCenter, "Geländeprofil erscheint nach der Berechnung.")
             return
-        profile = self._result.profile
-        left, top, right, bottom = 55.0, 15.0 + annotation_band_height, 15.0, 35.0
+        import radiohorizon
+
+        profile = result.profile
+        left, top, right, bottom = 55.0, 30.0, 15.0, 50.0
         width = max(1.0, self.width() - left - right)
         height = max(1.0, self.height() - top - bottom)
         all_heights = [
@@ -8399,7 +8359,7 @@ class TerrainProfileWidget(QWidget):
         max_distance = profile[-1].distance_m
 
         def point(distance: float, elevation: float) -> QPointF:
-            x = left + distance / max_distance * width
+            x = left + (max_distance - distance) / max_distance * width
             y = top + (high - elevation) / (high - low) * height
             return QPointF(x, y)
 
@@ -8437,12 +8397,66 @@ class TerrainProfileWidget(QWidget):
             int(left + width - 65), self.height() - 8,
             f"{max_distance / 1000:.1f} km · Relais",
         )
-        painter.setPen(QColor("#d32f2f"))
-        painter.drawText(int(left + 8), int(top + 15), "Sichtlinie")
+
+        los_ok = result.line_of_sight
+        painter.setPen(QColor("#2e7d32") if los_ok else QColor("#c62828"))
+        painter.drawText(int(left + 8), int(top + 15), f"Sichtlinie {'✓' if los_ok else '✗'}")
         painter.setPen(QColor("#1976d2"))
-        painter.drawText(int(left + 80), int(top + 15), "1. Fresnelzone")
+        painter.drawText(
+            int(left + 100), int(top + 15),
+            f"1. Fresnelzone ({result.minimum_fresnel_clearance_percent:.0f} %)",
+        )
         painter.setPen(QColor("#4e342e"))
-        painter.drawText(int(left + 190), int(top + 15), "Gelände inkl. Erdkrümmung")
+        painter.drawText(int(left + 250), int(top + 15), "Gelände inkl. Erdkrümmung")
+
+        # Tightest clearance point of the actual profile, marked in place with a small
+        # double-headed arrow instead of a separate "minimum clearance" text figure.
+        tightest = min(profile, key=lambda sample: sample.clearance_m)
+        clearance_x = point(tightest.distance_m, tightest.line_of_sight_m).x()
+        terrain_y = point(tightest.distance_m, tightest.effective_terrain_m).y()
+        los_y = point(tightest.distance_m, tightest.line_of_sight_m).y()
+        arrow_top, arrow_bottom = min(terrain_y, los_y), max(terrain_y, los_y)
+        if arrow_bottom - arrow_top < 3:
+            arrow_bottom = arrow_top + 3
+        clearance_color = QColor("#2e7d32") if tightest.clearance_m >= 0 else QColor("#c62828")
+        painter.setPen(QPen(clearance_color, 1.5))
+        painter.drawLine(QPointF(clearance_x, arrow_top), QPointF(clearance_x, arrow_bottom))
+        for y in (arrow_top, arrow_bottom):
+            painter.drawLine(QPointF(clearance_x - 3, y), QPointF(clearance_x + 3, y))
+        painter.drawText(
+            int(clearance_x + 5), int((arrow_top + arrow_bottom) / 2) + 4,
+            f"↕ {tightest.clearance_m:.1f} m",
+        )
+
+        # Overall quality badge, centered above the chart, in place of the former
+        # "Gegenseitige Erreichbarkeit: … %" text line.
+        metrics = painter.fontMetrics()
+        badge = (
+            f"● {result.quality_percent:.0f} % – {radiohorizon.fm_quality_label(result.quality_percent)} · "
+            f"{result.distance_km:.2f} km"
+        )
+        painter.setPen(self._quality_color(result.quality_percent))
+        painter.drawText(int(left + (width - metrics.horizontalAdvance(badge)) / 2), 14, badge)
+
+        # Per-endpoint received-power badges: point B (radio, left) receives the a→b
+        # direction (Relais→Funkgerät); point A (repeater, right) receives b→a.
+        def endpoint_badge(x: float, align_right: bool, direction) -> None:
+            usable = None
+            if self._station_a is not None and self._station_b is not None:
+                usable = radiohorizon.digital_quality_label(direction.link_margin_db) == "rechnerisch nutzbar"
+            lines = [
+                f"{direction.quality_percent:.0f} % · {direction.received_power_dbm:.1f} dBm",
+                f"{direction.link_margin_db:.1f} dB Reserve"
+                + (f" · {'✓' if usable else '✗'} digital" if usable is not None else ""),
+            ]
+            painter.setPen(self._quality_color(direction.quality_percent))
+            for index, line in enumerate(lines):
+                text_width = metrics.horizontalAdvance(line)
+                text_x = x - text_width if align_right else x
+                painter.drawText(int(text_x), int(self.height() - 34 + index * 12), line)
+
+        endpoint_badge(left, False, result.endpoint_a_to_b)
+        endpoint_badge(left + width, True, result.endpoint_b_to_a)
 
 
 def _radiohorizon_map_html() -> str:
@@ -8491,9 +8505,11 @@ function zoneColor(status){return {unprocessed:'#9e9e9e',inside:'#1565c0',reacha
  unreachable:'#c62828'}[status]||'#9e9e9e'}
 function clearZone(){if(zoneBoundary){map.removeLayer(zoneBoundary)}if(zoneSearchBoundary){map.removeLayer(zoneSearchBoundary)}
  Object.keys(zoneMarkers).forEach(function(k){map.removeLayer(zoneMarkers[k])});zoneMarkers={}}
-function setZone(boundary,searchBoundary,repeaters){clearZone();
+function setZone(boundary,searchBoundary,repeaters,circle){clearZone();
  zoneSearchBoundary=L.polygon(searchBoundary,{color:'#ef6c00',weight:2,dashArray:'7 6',fillOpacity:0.03}).addTo(map);
- zoneBoundary=L.polygon(boundary,{color:'#7b1fa2',weight:3,fillColor:'#7b1fa2',fillOpacity:0.08}).addTo(map);
+ zoneBoundary=circle?L.circle([circle.lat,circle.lon],{radius:circle.radius_km*1000,color:'#7b1fa2',
+  weight:3,fillColor:'#7b1fa2',fillOpacity:0.08}).addTo(map):
+ L.polygon(boundary,{color:'#7b1fa2',weight:3,fillColor:'#7b1fa2',fillOpacity:0.08}).addTo(map);
  repeaters.forEach(function(r){var marker=L.circleMarker([r.lat,r.lon],{radius:6,color:'#333',weight:1,
   fillColor:zoneColor('unprocessed'),fillOpacity:1}).addTo(map).bindTooltip(r.label);zoneMarkers[r.key]=marker});
  var bounds=zoneSearchBoundary.getBounds();if(bounds.isValid()){map.fitBounds(bounds,{padding:[20,20]})}}
@@ -9001,8 +9017,8 @@ class RadioHorizonDialog(QDialog):
             return
         self._zone_catalog = catalog
         self.zone_combo.clear()
-        for name, polygons, scoped in catalog:
-            self.zone_combo.addItem(name, (name, polygons, scoped))
+        for name, polygons, scoped, circle in catalog:
+            self.zone_combo.addItem(name, (name, polygons, scoped, circle))
         self.zone_combo.setEnabled(bool(catalog))
         self.zone_repeaters_btn.setEnabled(bool(catalog))
         if not catalog:
@@ -9030,7 +9046,7 @@ class RadioHorizonDialog(QDialog):
             self.map_view.page().runJavaScript("clearZone();")
             return
         import radiohorizon_zones
-        _zone_name, polygons, candidates = payload
+        _zone_name, polygons, candidates, circle = payload
         boundary, search_boundary, displayed = radiohorizon_zones.zone_map_data(
             polygons, candidates
         )
@@ -9043,16 +9059,19 @@ class RadioHorizonDialog(QDialog):
             }
             for repeater in displayed
         ]
+        circle_data = (
+            {"lat": circle[0], "lon": circle[1], "radius_km": circle[2]} if circle else None
+        )
         self.map_view.page().runJavaScript(
             f"setZone({json.dumps(boundary)}, {json.dumps(search_boundary)}, "
-            f"{json.dumps(marker_data)});"
+            f"{json.dumps(marker_data)}, {json.dumps(circle_data)});"
         )
 
     def _calculate_zone_repeaters(self) -> None:
         payload = self.zone_combo.currentData()
         if not payload:
             return
-        zone_name, polygons, candidates = payload
+        zone_name, polygons, candidates, _circle = payload
         filters = self._zone_filters()
         self._zone_selected(self.zone_combo.currentIndex())
         self.zone_repeaters_btn.setEnabled(False)

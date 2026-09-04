@@ -360,6 +360,22 @@ def geo_zone_polygons(spec: object) -> list[list[tuple[float, float]]]:
     ]
 
 
+def geo_zone_circle(spec: object) -> tuple[float, float, float] | None:
+    """(lat, lon, radius_km) if `spec`'s matched area is exactly one circle - the case
+    _geo_zone_hulls() itself calls out as "a single point is just its own circle
+    regardless of mode". config_gui's Radio Horizon zone map uses this to draw a true
+    L.circle instead of the 24-vertex polygon approximation _geo_zone_hulls() needs for
+    hull-based repeater matching (that constant stays as-is; smoothness there doesn't
+    matter for matching, and it's shared with real geo-zone membership elsewhere).
+    None for any zone whose matched area is a hull of more than one circle."""
+    points = getattr(spec, "points", None) or []
+    radius_km = getattr(spec, "radius_km", 0) or 0
+    if len(points) == 1 and radius_km > 0:
+        lat, lon = points[0]
+        return float(lat), float(lon), float(radius_km)
+    return None
+
+
 def zone_map_data(
     polygons: Sequence[Sequence[tuple[float, float]]], repeaters: Iterable[object],
 ) -> tuple[list[list[tuple[float, float]]], list[list[tuple[float, float]]], list[object]]:
