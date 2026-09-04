@@ -32,6 +32,7 @@ new ones under the appropriate category, or create a new category when necessary
   repeaters or on talkgroups statically configured on those repeaters.
 
 ## Configuration GUI
+- [x] Remove the redundant selected-link summary line above the Radio Horizon controls.
 - [x] Put radio and repeater parameter buttons on the corresponding sides of the Radio
   Horizon profile; support per-codeplug overrides for both endpoints and reload both on
   startup/codeplug selection.

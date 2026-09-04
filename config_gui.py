@@ -8740,14 +8740,6 @@ class RadioHorizonDialog(QDialog):
         info_widget = QWidget()
         info_layout = QVBoxLayout(info_widget)
         info_layout.setContentsMargins(4, 4, 4, 4)
-        self.link_parameters_label = _wrapped_label(
-            f"Relaisfrequenz und Band werden nach der Auswahl automatisch übernommen · "
-            f"Antennenhöhen {self._repeater_height:g}/{self._radio_height:g} m. "
-            "Relaiswerte stammen aus Allgemein → Radiohorizont, Funkgerätwerte aus den "
-            "Geräte-Standardwerten des gewählten Codeplugs. Die Prozentzahl ist eine "
-            "FM-Sprachqualitäts-Näherung aus der Linkreserve, kein gemessener SINAD-Wert."
-        )
-        info_layout.addWidget(self.link_parameters_label)
         info_layout.addWidget(_wrapped_label(
             "<b>FM-Skala (Linkreserve → Qualität):</b> ≤ 0 dB = 0 % keine Verbindung · "
             "&gt;0–&lt;5 dB = 1–24 % sehr unsicher/kaum verständlich · "
@@ -9124,14 +9116,6 @@ class RadioHorizonDialog(QDialog):
             return
         self._save_selected_repeater(repeater)
         self._frequency = repeater.rx_frequency
-        modes = "/".join(sorted(repeater.modes)) or "unbekannter Modus"
-        self.link_parameters_label.setText(
-            f"<b>{repeater.callsign}</b> · {repeater.band} · {self._frequency:.5f} MHz · "
-            f"{modes} · Antennenhöhen Relais/Funkgerät "
-            f"{self._repeater_height:g}/{self._radio_height:g} m. "
-            f"Funkgerätprofil: {self.device_combo.currentText()}. "
-            "Die Berechnung verwendet die Relais-Ausgabefrequenz."
-        )
         if self.map_view is not None:
             self.map_view.page().runJavaScript(
                 f"setRepeater({float(repeater.latitude)}, {float(repeater.longitude)});"
