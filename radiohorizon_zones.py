@@ -55,6 +55,13 @@ ZONE_RESULT_CACHE_VERSION = 2
 # long terrain calculation can otherwise look stalled - see PROGRESS_REPORT_INTERVAL_S call
 # sites below and AGENTS.md's own "Hard rules" on this).
 PROGRESS_REPORT_INTERVAL_S = 7.0
+# select_repeaters_for_zone()'s own per-candidate cell loop processes this many H3 support
+# cells at a time before vectorizing their quality-percent/area bookkeeping (see
+# _direction_quality_percent_batch()) - small enough that an early-exit decision (enough
+# area covered, or no longer possible) still lands within a few dozen cells of where an
+# unchunked, one-at-a-time scan would have stopped, large enough to meaningfully amortize
+# the per-chunk numpy call overhead across many cells instead of paying it per cell.
+_CANDIDATE_CELL_BATCH_SIZE = 64
 
 ProgressCallback = Callable[[str], None]
 LinkProgressCallback = Callable[[bool], None]
@@ -520,15 +527,25 @@ def cache_hit_summary(hits: int, misses: int) -> str:
     return "n/a (0/0)" if total == 0 else f"{100.0 * hits / total:.0f}% ({hits}/{total})"
 
 
-def _direction_quality_percent(
-    path_loss_db: float, transmitter: radiohorizon.RadioStation,
-    receiver: radiohorizon.RadioStation,
-) -> float:
-    if path_loss_db >= 200.0:
-        return 0.0
-    received = transmitter.eirp_dbm() - path_loss_db + receiver.receive_system_gain_db()
-    margin = received - receiver.receiver_sensitivity_dbm
-    return max(0.0, min(100.0, margin * 5.0))
+def _direction_quality_percent_batch(
+    path_loss_db: np.ndarray, tx_eirp_dbm: float, rx_gain_db: float, rx_sensitivity_dbm: float,
+) -> np.ndarray:
+    """One direction's reciprocal-link quality percent (0-200 dB path loss -> 0-100%,
+    linear at 5%/dB of link margin above the receiver's own sensitivity) for a whole numpy
+    array of path-loss values at once, instead of a Python-level call per cell.
+    `tx_eirp_dbm`/`rx_gain_db`/`rx_sensitivity_dbm` are the same for every cell in one
+    direction (fixed by the zone's own repeater_station/radio_station, never the cell), so
+    a caller evaluating many cells computes them once instead of recomputing
+    transmitter.eirp_dbm()/receiver.receive_system_gain_db() redundantly per cell.
+    Vectorized because, with several hundred candidates each checking up to a zone's
+    ENTIRE support-cell set (over a thousand cells here), a per-cell scalar-Python version
+    of this calculation (called twice per cell, once per direction) was a meaningful share
+    of the whole function's own GIL-bound cost - confirmed live - on top of the per-
+    candidate sort distance_m_batch() already addressed."""
+    received = tx_eirp_dbm - path_loss_db + rx_gain_db
+    margin = received - rx_sensitivity_dbm
+    quality = np.clip(margin * 5.0, 0.0, 100.0)
+    return np.where(path_loss_db >= 200.0, 0.0, quality)
 
 
 def _support_cells(
@@ -947,6 +964,15 @@ def select_repeaters_for_zone(
     required_area_m2 = total_support_area_m2 * minimum_covered_support_percent / 100.0
     repeater_height_mm = radiohorizon.meters_to_mm(repeater_height_m)
     radio_height_mm = radiohorizon.meters_to_mm(radio_height_m)
+    # Fixed for the whole zone check (repeater_station/radio_station never vary per cell
+    # or per candidate) - computed once here instead of redoing it for every one of
+    # possibly millions of _direction_quality_percent_batch() cells across every candidate.
+    repeater_tx_eirp_dbm = repeater_station.eirp_dbm()
+    radio_rx_gain_db = radio_station.receive_system_gain_db()
+    radio_rx_sensitivity_dbm = radio_station.receiver_sensitivity_dbm
+    radio_tx_eirp_dbm = radio_station.eirp_dbm()
+    repeater_rx_gain_db = repeater_station.receive_system_gain_db()
+    repeater_rx_sensitivity_dbm = repeater_station.receiver_sensitivity_dbm
     active_worker_count = 0
     active_worker_lock = threading.Lock()
 
@@ -1019,34 +1045,62 @@ def select_repeaters_for_zone(
         local_calculated = 0
         processed_area_m2 = 0.0
         progress_due = _time_gated()
-        for point_index, cell in enumerate(ordered_cells, start=1):
-            path_loss_db, cache_hit = evaluator.path_loss_db(cell)
-            local_cached += int(cache_hit)
-            local_calculated += int(not cache_hit)
-            processed_area_m2 += cell.covered_area_m2
-            if (
-                _direction_quality_percent(path_loss_db, repeater_station, radio_station)
-                >= minimum_quality_percent
-                and _direction_quality_percent(path_loss_db, radio_station, repeater_station)
-                >= minimum_quality_percent
-            ):
-                successes += 1
-                covered_area_m2 += cell.covered_area_m2
-                if covered_area_m2 >= required_area_m2:
+        point_index = 0
+        decided = False
+        # Chunked, not one cell at a time: computing _direction_quality_percent() twice
+        # per cell (each its own Python-level call) was, across potentially thousands of
+        # cells per candidate and hundreds of candidates, a meaningful share of this
+        # function's own GIL-bound cost on top of the per-candidate sort
+        # distance_m_batch() already addressed - confirmed live. Cache lookups still
+        # happen one cell at a time below (path_loss_db() itself isn't vectorizable - a
+        # cache MISS calls into full DEM-based terrain calculation), but the quality/area
+        # bookkeeping per chunk is now two vectorized numpy calls instead of up to
+        # _CANDIDATE_CELL_BATCH_SIZE * 2 individual ones. The per-cell success/impossible
+        # check below still runs in the ORIGINAL cell order, exactly matching the un-
+        # chunked version's own early-exit decision point - chunking only changes how the
+        # quality percentages feeding that check get computed, not the sequence itself.
+        for chunk_start in range(0, len(ordered_cells), _CANDIDATE_CELL_BATCH_SIZE):
+            chunk = ordered_cells[chunk_start:chunk_start + _CANDIDATE_CELL_BATCH_SIZE]
+            chunk_path_loss = np.empty(len(chunk))
+            for i, cell in enumerate(chunk):
+                path_loss_db, cache_hit = evaluator.path_loss_db(cell)
+                chunk_path_loss[i] = path_loss_db
+                local_cached += int(cache_hit)
+                local_calculated += int(not cache_hit)
+            quality_ab = _direction_quality_percent_batch(
+                chunk_path_loss, repeater_tx_eirp_dbm, radio_rx_gain_db, radio_rx_sensitivity_dbm,
+            )
+            quality_ba = _direction_quality_percent_batch(
+                chunk_path_loss, radio_tx_eirp_dbm, repeater_rx_gain_db, repeater_rx_sensitivity_dbm,
+            )
+            qualifies_chunk = (
+                (quality_ab >= minimum_quality_percent) & (quality_ba >= minimum_quality_percent)
+            )
+            for i, cell in enumerate(chunk):
+                point_index = chunk_start + i + 1
+                processed_area_m2 += cell.covered_area_m2
+                if qualifies_chunk[i]:
+                    successes += 1
+                    covered_area_m2 += cell.covered_area_m2
+                    if covered_area_m2 >= required_area_m2:
+                        messages.append(
+                            f"Zone {zone_name}: {repeater.callsign} "
+                            f"{float(repeater.rx_frequency):.5f} MHz aufgenommen "
+                            f"({successes} H3-Zellen, {covered_area_m2 / 1_000_000.0:.2f} km²)."
+                        )
+                        decided = True
+                        break
+                remaining_area_m2 = total_support_area_m2 - processed_area_m2
+                if covered_area_m2 + remaining_area_m2 < required_area_m2:
                     messages.append(
                         f"Zone {zone_name}: {repeater.callsign} "
-                        f"{float(repeater.rx_frequency):.5f} MHz aufgenommen "
-                        f"({successes} H3-Zellen, {covered_area_m2 / 1_000_000.0:.2f} km²)."
+                        f"{float(repeater.rx_frequency):.5f} MHz abgelehnt; "
+                        f"nur {covered_area_m2 / 1_000_000.0:.2f}/"
+                        f"{required_area_m2 / 1_000_000.0:.2f} km² erreichbar."
                     )
+                    decided = True
                     break
-            remaining_area_m2 = total_support_area_m2 - processed_area_m2
-            if covered_area_m2 + remaining_area_m2 < required_area_m2:
-                messages.append(
-                    f"Zone {zone_name}: {repeater.callsign} "
-                    f"{float(repeater.rx_frequency):.5f} MHz abgelehnt; "
-                    f"nur {covered_area_m2 / 1_000_000.0:.2f}/"
-                    f"{required_area_m2 / 1_000_000.0:.2f} km² erreichbar."
-                )
+            if decided:
                 break
             if progress_due():
                 report(
