@@ -21,6 +21,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Iterable, Sequence
 
+import numpy as np
+
 import radiohorizon
 
 ALGORITHM_VERSION = 5
@@ -854,6 +856,12 @@ def select_repeaters_for_zone(
         "Diese Berechnung kann lange dauern …"
     )
     support_cells = _support_cells(area, polygons, origin_lat, origin_lon)
+    # Pre-extracted once (not per-candidate) so every candidate's own "sort by distance to
+    # repeater" below can hand numpy the coordinates directly instead of rebuilding them -
+    # see radiohorizon.distance_m_batch()'s own docstring for why that sort mattered enough
+    # to vectorize at all.
+    support_lats = np.array([cell.lat for cell in support_cells])
+    support_lons = np.array([cell.lon for cell in support_cells])
     support_elevations = [
         elevations.elevation(cell.lat, cell.lon) for cell in support_cells
     ]
@@ -918,20 +926,21 @@ def select_repeaters_for_zone(
                 f"Zone {zone_name}: {repeater.callsign} übersprungen; keine Geländehöhe "
                 "am Relaisstandort verfügbar.",
             )
-        ordered_cells = sorted(
-            support_cells,
-            key=lambda cell: radiohorizon.distance_m(
-                radiohorizon.GeoPoint(evaluator.repeater_lat, evaluator.repeater_lon),
-                radiohorizon.GeoPoint(cell.lat, cell.lon),
-            ),
+        # Vectorized (see radiohorizon.distance_m_batch()'s own docstring): sorting every
+        # candidate's own full support-cell set (can be well over a thousand cells) by a
+        # per-cell Python-level haversine call was, with several hundred candidates, the
+        # dominant GIL-bound cost of this whole function - confirmed live, several worker
+        # threads all "active" but barely faster in aggregate than one, since they were
+        # really just taking turns for the GIL rather than running concurrently.
+        distances_m = radiohorizon.distance_m_batch(
+            evaluator.repeater_lat, evaluator.repeater_lon, support_lats, support_lons,
         )
+        order = np.argsort(distances_m)
+        ordered_cells = [support_cells[i] for i in order]
         successes = 0
         covered_area_m2 = 0.0
         nearest_cell = ordered_cells[0]
-        nearest_distance_m = radiohorizon.distance_m(
-            radiohorizon.GeoPoint(evaluator.repeater_lat, evaluator.repeater_lon),
-            radiohorizon.GeoPoint(nearest_cell.lat, nearest_cell.lon),
-        )
+        nearest_distance_m = float(distances_m[order[0]])
         repeater_ground_elevation_m = evaluator.repeater_ground_elevation_m
         support_reference_elevation_m = (
             highest_support_elevation_m
@@ -1057,7 +1066,12 @@ def select_repeaters_for_zone(
     else:
         executor = None
         results = ()
-    candidate_progress_due = _time_gated()
+    # Shorter than PROGRESS_REPORT_INTERVAL_S's own default 7s - this line is the one
+    # concrete signal of whether workers are actually making progress, and with
+    # per-candidate time in the tens of seconds on a slow run, a 7s gate could go a long
+    # while between updates. 2s is still cheap: this report() call is far rarer than the
+    # per-support-point one inside _evaluate_candidate_inner, which keeps its own 7s gate.
+    candidate_progress_due = _time_gated(interval_s=2.0)
     completed_candidate_count = 0
     try:
         for repeater, is_accepted, cache_hits, calculations, assumed, messages in results:

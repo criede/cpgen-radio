@@ -190,6 +190,27 @@ def distance_m(a: GeoPoint, b: GeoPoint) -> float:
     return 2 * EARTH_RADIUS_M * math.asin(min(1.0, math.sqrt(h)))
 
 
+def distance_m_batch(
+    lat: float, lon: float, other_lats: np.ndarray, other_lons: np.ndarray,
+) -> np.ndarray:
+    """Vectorized distance_m() from one fixed point to many - same haversine formula, just
+    evaluated over numpy arrays instead of a Python-level loop/comparison-key calling
+    distance_m() once per point. Exists because select_repeaters_for_zone() sorts a zone's
+    entire support-cell set (can be well over a thousand cells) by distance to the
+    candidate repeater for EVERY candidate it evaluates - confirmed live: with several
+    hundred candidates, that is a genuinely large number of pure-Python trig calls, all
+    GIL-bound (unlike this function's own array math, which numpy runs with the GIL
+    released), so running many of select_repeaters_for_zone()'s own worker threads at once
+    barely sped that part up at all - they were really just taking turns for the GIL rather
+    than running concurrently."""
+    lat1 = math.radians(lat)
+    lats2 = np.radians(other_lats)
+    dlat = lats2 - lat1
+    dlon = np.radians(other_lons - lon)
+    h = np.sin(dlat / 2) ** 2 + math.cos(lat1) * np.cos(lats2) * np.sin(dlon / 2) ** 2
+    return 2 * EARTH_RADIUS_M * np.arcsin(np.minimum(1.0, np.sqrt(h)))
+
+
 def geometric_radio_horizon_distance_m(height_a_m: float, height_b_m: float) -> float:
     """Maximum unobstructed path from antenna heights over 4/3-effective Earth."""
     if height_a_m < 0 or height_b_m < 0:
