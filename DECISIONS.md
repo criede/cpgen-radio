@@ -3731,3 +3731,15 @@ tiles, and returned Python float/None values are preserved. Synthetic checks com
 10,120 points with both prior batch and scalar lookup, also under 15 concurrent readers.
 Longer cached-tile profiles benefit most; NumPy setup can slightly penalize short profiles.
 The model and cache versions are unchanged because sampled elevations are unchanged.
+
+210. **Share active DEM loads with per-instance, per-tile futures.**
+The previous double-checked LRU insertion avoided retaining duplicate arrays but still
+allowed workers to download/decode the same tile concurrently, including writes to its
+shared partial-download path. One owner now performs I/O while other callers await its
+future outside the cache lock. Different tiles remain parallel. The future also retains
+the result for waiters after LRU eviction and broadcasts failures; completed entries are
+removed so later requests can retry. Tile invalidation waits for an active owner before
+removing files and decoded data, preventing a late result from undoing refresh. This
+coordination covers workers sharing one CopernicusDem instance, not separate instances
+or processes. Offline tests covered 15 same-tile readers, independent-tile overlap,
+immediate eviction, failure propagation/retry, missing markers, and concurrent refresh.

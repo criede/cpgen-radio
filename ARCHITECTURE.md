@@ -806,7 +806,11 @@ directions' free-space link budget. If the theoretically possible cells cannot c
 configured minimum area, no terrain paths are calculated. Zone support elevations use one
 batched DEM request. The DEM batch sampler groups coordinates by tile with NumPy, computes
 clamped pixel indices in arrays, and scatters elevations back into input order while
-preserving missing/nodata values. Scalar coverage calls omit GUI-only `TerrainSample` objects.
+preserving missing/nodata values. Within each DEM instance, an in-flight future per tile
+shares downloads/decodes and their results or failures across workers. Waiting and I/O
+occur outside the cache lock, so different tiles remain parallel; tile refresh waits for
+an active load before invalidation. Separate instances/processes do not share this
+coordination. Scalar coverage calls omit GUI-only `TerrainSample` objects.
 `cpgen.build_codeplug_channels()` invokes this before every real/preview zone generation and
 passes the selected objects into `Codeplug.generate_zones()` as explicit per-zone mappings.
 It resolves both radio-side and repeater-side global/per-codeplug Radio Horizon overrides

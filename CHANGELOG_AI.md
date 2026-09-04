@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Concurrent DEM requests now share one tile download/decode per DEM instance.**
+Workers waiting for the same tile receive the same result or failure, while different
+tiles continue loading in parallel. Failed loads remain retryable, and tile refresh
+waits for an active load before removing its cached data. Offline concurrency checks
+covered 15 simultaneous readers, eviction, failures, missing tiles and refresh.
+
 **DEM profile sampling now vectorizes tile grouping, pixel coordinates, and result placement.**
 Offline comparisons matched the previous batch implementation and scalar lookup for
 10,120 points, including tile boundaries, negative coordinates, nodata and missing tiles,

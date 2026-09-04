@@ -31,6 +31,7 @@ import threading
 import urllib.error
 import urllib.request
 from collections import OrderedDict
+from concurrent.futures import Future
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Sequence
@@ -148,7 +149,8 @@ class CopernicusDem:
         self.config = config or _default_config()
         self.config.cache_dir.mkdir(parents=True, exist_ok=True)
         self._arrays: "OrderedDict[str, tuple[np.ndarray, _TileGeoTransform]]" = OrderedDict()
-        # Guards only self._arrays' own bookkeeping (never held across a tile
+        self._loading: dict[str, Future[tuple[np.ndarray, _TileGeoTransform]]] = {}
+        # Guards cache/load bookkeeping and invalidation (never held across a tile
         # download/decode) - see _load_tile()'s own docstring for why. Makes one
         # CopernicusDem instance safe to share across worker threads, e.g.
         # select_repeaters_for_zone()'s own parallel per-repeater evaluation.
@@ -242,32 +244,59 @@ class CopernicusDem:
         return self._missing_marker_path(name).exists()
 
     def _invalidate_tile(self, name: str) -> None:
-        with self._lock:
-            self._arrays.pop(name, None)
-        for path in (self._tile_path(name), self._missing_marker_path(name)):
-            if path.exists():
-                path.unlink()
+        # A refresh must not unlink an active download or let its stale decode
+        # repopulate the cache after invalidation.
+        while True:
+            with self._lock:
+                pending = self._loading.get(name)
+                if pending is None:
+                    self._arrays.pop(name, None)
+                    for path in (self._tile_path(name), self._missing_marker_path(name)):
+                        path.unlink(missing_ok=True)
+                    return
+            try:
+                pending.result()
+            except Exception:
+                pass  # Refresh must also be able to replace a failed/missing tile.
 
     def _load_tile(self, name: str) -> tuple[np.ndarray, _TileGeoTransform]:
-        """Decodes (or returns the already-decoded) array/geotransform for tile `name`.
+        """Share one in-flight download/decode per tile within this DEM instance.
 
-        Downloading and decoding a not-yet-cached tile is the expensive part (network I/O,
-        then tifffile/imagecodecs decoding a predictor-3 COG that can run several tens of
-        MB) - deliberately done OUTSIDE self._lock, so several threads each needing a
-        DIFFERENT tile (the common case for select_repeaters_for_zone()'s own parallel
-        per-repeater workers, scattered across a wide candidate search radius) can actually
-        decode concurrently instead of queuing behind one global lock the way a single
-        coarse "serialize every elevation lookup" wrapper previously forced (confirmed live:
-        visibly idle CPU cores despite several worker threads). self._arrays itself (a
-        plain, non-thread-safe OrderedDict) is only ever touched with self._lock held, and
-        only ever briefly - a double-checked read after re-acquiring it lets a second thread
-        that raced to decode the same tile concurrently just reuse the first thread's own
-        result instead of growing the cache with a redundant duplicate."""
+        Waiting outside the cache lock keeps different tiles parallel. Futures retain
+        the result for existing waiters even if the LRU evicts it, and broadcast failures
+        without permanently caching them: a later request can retry.
+        """
         with self._lock:
             cached = self._arrays.get(name)
             if cached is not None:
                 self._arrays.move_to_end(name)
                 return cached
+            pending = self._loading.get(name)
+            owner = pending is None
+            if pending is None:
+                pending = Future()
+                self._loading[name] = pending
+        if not owner:
+            return pending.result()
+        try:
+            if self._is_known_missing(name):
+                raise _TileMissingError
+            result = self._read_tile(name)
+            with self._lock:
+                self._arrays[name] = result
+                self._arrays.move_to_end(name)
+                if len(self._arrays) > self.ARRAY_CACHE_SIZE:
+                    self._arrays.popitem(last=False)
+            pending.set_result(result)
+            return result
+        except BaseException as exc:
+            pending.set_exception(exc)
+            raise
+        finally:
+            with self._lock:
+                del self._loading[name]
+
+    def _read_tile(self, name: str) -> tuple[np.ndarray, _TileGeoTransform]:
         path = self._tile_path(name)
         if not path.exists():
             self._download_tile(name, path)
@@ -281,16 +310,7 @@ class CopernicusDem:
             assert isinstance(page, tifffile.TiffPage)
             geo = _read_geotransform(page)
             array = tf.asarray()
-        with self._lock:
-            cached = self._arrays.get(name)
-            if cached is not None:
-                self._arrays.move_to_end(name)
-                return cached
-            self._arrays[name] = (array, geo)
-            self._arrays.move_to_end(name)
-            if len(self._arrays) > self.ARRAY_CACHE_SIZE:
-                self._arrays.popitem(last=False)
-            return array, geo
+        return array, geo
 
     def _download_tile(self, name: str, path: Path) -> None:
         headers = {"User-Agent": self.config.user_agent()}
