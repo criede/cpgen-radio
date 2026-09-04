@@ -9715,7 +9715,7 @@ class GeneralTab(QWidget):
             "request_timeout": self.request_timeout_spin.value(),
             "expert_mode": self.expert_mode_check.isChecked(),
             "radiohorizon": {
-                "repeater_antenna_height_m": self.radiohorizon_repeater_editor.height.value(),
+                "repeater_antenna_height_m": self.radiohorizon_repeater_editor.height_spin.value(),
                 "repeater": self.radiohorizon_repeater_editor.station_widget.values(),
                 "radio_antenna_height_presets_m": dict(self._radio_height_presets),
             },
