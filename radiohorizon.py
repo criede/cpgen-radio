@@ -390,8 +390,8 @@ def calculate(
     ground_b = ground_b_m if ground_b_m is not None else elevations.elevation(point_b.lat, point_b.lon)
     if ground_a is None or ground_b is None:
         raise ValueError("No terrain elevation is available for one or both endpoints")
-    # DEM/API floats are normalized once. All endpoint and sampled terrain heights then
-    # enter the model on a platform-independent integer-millimetre boundary.
+    # Endpoint heights share the cache's integer-millimetre identity. Interior DEM
+    # samples are not cache keys and retain their source precision.
     ground_a = mm_to_meters(meters_to_mm(ground_a))
     ground_b = mm_to_meters(meters_to_mm(ground_b))
     geometric_horizon_m = geometric_radio_horizon_distance_m(
@@ -456,16 +456,10 @@ def calculate(
             raise ValueError(f"No terrain elevation is available near {lats[index]:.5f}, {lons[index]:.5f}")
     phase_started_ns = time.perf_counter_ns()
     ground_array = np.asarray(grounds, dtype=float)
-    with np.errstate(over="ignore", invalid="ignore"):
-        ground_mm = ground_array * 1000.0
-    invalid_heights = ~np.isfinite(ground_mm)
+    invalid_heights = ~np.isfinite(ground_array)
     if invalid_heights.any():
-        # Preserve the scalar conversion's rejection of NaN, infinity and overflow.
+        # Preserve the scalar conversion's rejection of NaN and infinity.
         meters_to_mm(float(ground_array[np.flatnonzero(invalid_heights)[0]]))
-    # Match round(float(height) * 1000), including ties to even; np.round(..., 3)
-    # need not follow the same intermediate multiplication at rounding boundaries.
-    np.rint(ground_mm, out=ground_mm)
-    ground_array = ground_mm / 1000.0
 
     d1 = total_distance * fractions
     d2 = total_distance - d1

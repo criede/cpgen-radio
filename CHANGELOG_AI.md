@@ -10,10 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
-**Terrain-profile height rounding now runs in NumPy instead of a Python loop.**
-The geometry phase preserves the existing millimetre rounding and rejects invalid
-heights as before. Offline checks matched 700,002 rounding inputs and 16 complete
-link/profile results against the previous implementation; existing caches remain valid.
+**Interior terrain-profile heights now retain DEM precision without millimetre rounding.**
+Endpoint and antenna heights remain normalized for cache identity. Removing profile
+rounding avoids per-sample conversion work; 120 synthetic links showed at most
+0.00037 dB diffraction difference and no changes in line-of-sight or 50% quality
+classification. Model version 7 invalidates older attenuation and zone-result caches,
+so their first use requires recalculation; existing DEM tiles remain reusable.
 
 **Zone reachability's per-candidate quality math is now vectorized and chunked.** The
 per-cell link-quality formula runs as one NumPy call per 64-cell chunk instead of once per

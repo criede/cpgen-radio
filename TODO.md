@@ -44,7 +44,9 @@ new ones under the appropriate category, or create a new category when necessary
 - [x] Replace zone-local 1 km support points with globally stable H3 resolution-8 cells,
   cache by cell ID, and area-weight clipped boundary cells.
 - [x] Canonicalize repeater path positions to H3 centers while sampling their ground height
-  at the exact source coordinate; normalize internal/cache-key heights to integer millimetres.
+  at the exact source coordinate; normalize endpoint/cache-key heights to integer millimetres.
+- [x] Preserve interior DEM profile precision without rounding; version the changed
+  propagation model so earlier attenuation and zone results are not reused.
 - [x] Show and separately invalidate Radio Horizon attenuation and membership caches in
   Cache Management.
 - [x] Exclude repeaters outside the target device's supported bands/frequency ranges before

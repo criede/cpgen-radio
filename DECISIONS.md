@@ -3708,3 +3708,15 @@ keys: their rounding preserves the current model, rather than being necessary fo
 identity. Removing that rounding would be a separate model change requiring cache
 versioning. Worker phase timings include scheduling/GIL waits and must not be read as
 CPU utilization.
+
+208. **Interior DEM samples retain source precision, superseding profile rounding in #207.**
+Only endpoint and antenna heights participate in canonical cache inputs. Rounding every
+interior sample is unnecessary for key stability and adds array passes even after
+vectorization. The shared propagation calculation now uses finite DEM samples directly;
+endpoint normalization and missing/nonfinite sample rejection remain. A 120-link
+synthetic comparison measured at most 0.00037 dB diffraction difference, with no observed
+line-of-sight or 50% quality classification changes; this does not guarantee unchanged
+classification at all thresholds. ALGORITHM_VERSION is therefore 7, changing both
+attenuation and zone-result identities and rejecting older bundled or writable path-loss
+entries. DEM tile caches are unaffected. A five-run alternating benchmark measured about
+4% lower median link runtime than vectorized rounding; live-zone speedup is unverified.

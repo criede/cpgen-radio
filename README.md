@@ -149,7 +149,9 @@ so overlapping zones and different computer architectures address the same globa
 The repeater endpoint is also represented by its H3 cell center, but its terrain elevation
 is sampled at the exact reported repeater location. Endpoint and antenna heights are
 canonical integer millimetres internally/cache-side and continue to appear as metres in the
-GUI. Cache Management reports sizes and separately invalidates attenuation values or cached
+GUI. Interior terrain samples retain the DEM's precision. Model version 7 recalculates
+older attenuation and zone-result caches while reusing downloaded DEM tiles.
+Cache Management reports sizes and separately invalidates attenuation values or cached
 zone memberships.
 Independent external-repeater checks run concurrently. Worker count follows the available
 logical CPU count, leaves one CPU free, and is capped at eight concurrent terrain profiles.

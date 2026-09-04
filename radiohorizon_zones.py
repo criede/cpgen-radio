@@ -26,7 +26,7 @@ import numpy as np
 import radiohorizon
 import repeaters as repeaters_module
 
-ALGORITHM_VERSION = 6
+ALGORITHM_VERSION = 7
 # Read-only, bundled path-loss cache shipped with the application itself (see
 # scripts/precompute_preload_cache.py, which produces this directory, and
 # build_portable.py, which bundles it the same way it already bundles DARC-DOK.yaml/

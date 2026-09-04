@@ -781,7 +781,9 @@ band's midpoint, so colocated channels in one band share terrain work.
 Both endpoints use canonical H3 centers for path geometry and cache identity. For the relay,
 Copernicus ground elevation is nevertheless sampled once at its exact source coordinate and
 passed explicitly into the model. Antenna and endpoint ground heights cross internal/cache
-boundaries as integer millimetres; public GUI/config values remain metres.
+boundaries as integer millimetres; public GUI/config values remain metres. Interior
+profile heights retain DEM precision without millimetre rounding. Propagation model
+version 7 separates these results from the previously rounded-profile caches.
 Coverage calculation never scans this directory for obsolete cache formats; incompatible
 files are ignored and may be removed by manually clearing the cache.
 Generation logs report whole-zone reachability-result and per-path attenuation caches as
