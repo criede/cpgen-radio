@@ -43,6 +43,9 @@ ZONE_RESULT_CACHE_VERSION = 2
 PROGRESS_REPORT_INTERVAL_S = 7.0
 
 ProgressCallback = Callable[[str], None]
+LinkProgressCallback = Callable[[bool], None]
+_PATH_CACHE_LOCKS: dict[Path, threading.Lock] = {}
+_PATH_CACHE_LOCKS_GUARD = threading.Lock()
 
 
 def _coverage_worker_count(candidate_count: int) -> int:
@@ -293,13 +296,21 @@ class _RepeaterPathLossCache:
     def flush(self) -> None:
         if not self._dirty:
             return
-        self._path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = self._path.with_suffix(".tmp")
-        temporary.write_text(
-            json.dumps({"algorithm": ALGORITHM_VERSION, "values": self._values}), encoding="utf-8",
-        )
-        os.replace(temporary, self._path)
-        self._dirty = False
+        with _PATH_CACHE_LOCKS_GUARD:
+            path_lock = _PATH_CACHE_LOCKS.setdefault(self._path, threading.Lock())
+        with path_lock:
+            # Colocated repeaters on the same frequency legitimately share a cache key and
+            # can be precomputed concurrently. Preserve cells written by the other worker.
+            latest = _RepeaterPathLossCache(self._path)
+            latest._values.update(self._values)
+            self._values = latest._values
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            temporary = self._path.with_suffix(f".{threading.get_ident()}.tmp")
+            temporary.write_text(
+                json.dumps({"algorithm": ALGORITHM_VERSION, "values": self._values}), encoding="utf-8",
+            )
+            os.replace(temporary, self._path)
+            self._dirty = False
 
 
 def _repeater_path_loss_cache(
@@ -322,6 +333,9 @@ def _path_loss_db(
     cached = cache.get(cell.cell_id)
     if cached is not None:
         return cached, True
+    if cell.cell_id == _h3_cell_and_center(repeater_lat, repeater_lon)[0]:
+        cache.put(cell.cell_id, 0.0)
+        return 0.0, False
     result = radiohorizon.calculate(
         radiohorizon.GeoPoint(repeater_lat, repeater_lon, radiohorizon.mm_to_meters(repeater_height_mm)),
         radiohorizon.GeoPoint(cell.lat, cell.lon, radiohorizon.mm_to_meters(radio_height_mm)),
@@ -409,6 +423,104 @@ def _h3_cell_and_center(lat: float, lon: float) -> tuple[str, float, float]:
     cell_id = str(h3.latlng_to_cell(float(lat), float(lon), H3_RESOLUTION))
     center_lat, center_lon = h3.cell_to_latlng(cell_id)
     return cell_id, float(center_lat), float(center_lon)
+
+
+def h3_cells_within_radius(lat: float, lon: float, radius_m: float) -> list[_SupportCell]:
+    """Return resolution-8 cell centers within a geodesic radius.
+
+    The integer H3 IDs are the same stable identities used by the normal zone coverage
+    cache. The grid-disk is deliberately overestimated and then distance-filtered, so a
+    hexagon-ring approximation cannot omit a center close to the requested circle edge.
+    """
+    if radius_m < 0:
+        raise ValueError("Radius must not be negative")
+    try:
+        import h3
+    except ImportError as exc:
+        raise RuntimeError("Radio Horizon precomputation needs the 'h3' dependency") from exc
+    origin = str(h3.latlng_to_cell(float(lat), float(lon), H3_RESOLUTION))
+    edge_m = float(h3.average_hexagon_edge_length(H3_RESOLUTION, unit="m"))
+    ring_count = max(1, math.ceil(radius_m / (1.5 * edge_m)) + 2)
+    origin_point = radiohorizon.GeoPoint(float(lat), float(lon))
+    cells = []
+    for cell_id in h3.grid_disk(origin, ring_count):
+        center_lat, center_lon = h3.cell_to_latlng(cell_id)
+        if radiohorizon.distance_m(
+            origin_point, radiohorizon.GeoPoint(float(center_lat), float(center_lon))
+        ) <= radius_m:
+            cells.append(_SupportCell(str(cell_id), float(center_lat), float(center_lon), 0.0))
+    return sorted(cells, key=lambda cell: cell.cell_id)
+
+
+def support_cells_for_polygons(
+    polygons: Sequence[Sequence[tuple[float, float]]],
+) -> list[_SupportCell]:
+    """Expose the normal weighted zone grid for cache-precomputation callers."""
+    try:
+        from shapely.geometry import Polygon
+        from shapely.ops import unary_union
+    except ImportError as exc:
+        raise RuntimeError("Zone cache precomputation needs the 'shapely' dependency") from exc
+    normalized = _normalized_polygons(polygons)
+    coordinates = [point for polygon in normalized for point in polygon]
+    origin_lat = sum(lat for lat, _lon in coordinates) / len(coordinates)
+    origin_lon = _mean_longitude(lon for _lat, lon in coordinates)
+    area = unary_union([
+        Polygon([_project(lat, lon, origin_lat, origin_lon) for lat, lon in polygon])
+        for polygon in normalized
+    ])
+    if area.is_empty or not area.is_valid:
+        raise ValueError("The zone polygons do not form a valid geographic area")
+    return _support_cells(area, normalized, origin_lat, origin_lon)
+
+
+def precompute_repeater_path_losses(
+    repeater: object,
+    cells: Sequence[_SupportCell],
+    repeater_height_m: float,
+    radio_height_m: float,
+    elevations: radiohorizon.ElevationSource,
+    cache_dir: Path,
+    *,
+    link_progress: LinkProgressCallback | None = None,
+) -> tuple[int, int]:
+    """Fill the production path-loss cache for every supplied H3 cell.
+
+    Returns ``(cache_hits, calculations)``. It intentionally delegates each link to the
+    same private primitive used by zone generation, preventing the standalone precomputer
+    from developing a subtly incompatible cache key or propagation model.
+    """
+    if getattr(repeater, "latitude", None) is None or getattr(repeater, "longitude", None) is None:
+        raise ValueError("Repeater has no coordinates")
+    if float(getattr(repeater, "rx_frequency", 0.0)) <= 0:
+        raise ValueError("Repeater has no usable output frequency")
+    repeater_cell_id, repeater_lat, repeater_lon = _h3_cell_and_center(
+        float(repeater.latitude), float(repeater.longitude)
+    )
+    ground_m = elevations.elevation(float(repeater.latitude), float(repeater.longitude))
+    if ground_m is None:
+        raise ValueError("No terrain elevation is available at the repeater")
+    repeater_ground_height_mm = radiohorizon.meters_to_mm(ground_m)
+    repeater_height_mm = radiohorizon.meters_to_mm(repeater_height_m)
+    radio_height_mm = radiohorizon.meters_to_mm(radio_height_m)
+    path_cache = _repeater_path_loss_cache(
+        repeater, repeater_cell_id, repeater_ground_height_mm,
+        repeater_height_mm, radio_height_mm, cache_dir,
+    )
+    hits = calculations = 0
+    try:
+        for cell in cells:
+            _loss, hit = _path_loss_db(
+                repeater, repeater_lat, repeater_lon, repeater_ground_height_mm,
+                cell, repeater_height_mm, radio_height_mm, elevations, path_cache,
+            )
+            hits += int(hit)
+            calculations += int(not hit)
+            if link_progress is not None:
+                link_progress(hit)
+    finally:
+        path_cache.flush()
+    return hits, calculations
 
 
 def geo_zone_polygons(spec: object) -> list[list[tuple[float, float]]]:

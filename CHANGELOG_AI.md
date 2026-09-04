@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Radio Horizon attenuation can now be precomputed from a separate CLI.**
+`radiohorizon_precompute.py` accepts a mutually exclusive DOK, repeater, or country target,
+fills the production H3 path-loss cache for every radio-height preset, sizes parallelism
+from available CPU and memory, and continuously reports rate, percentage, cache hits, and
+ETA. Concurrent writers to a shared physical repeater cache now merge safely.
+
 **Radio antenna height is now preset-only.** Free numeric entry and the fixed-station
 height choice were removed. Available choices are handheld 2 m, mobile 2 m, balcony 4 m, roof 8 m,
 and mast 10/15/20/30/40 m. Existing fixed/custom configurations load as roof or the nearest

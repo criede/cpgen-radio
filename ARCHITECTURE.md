@@ -819,6 +819,16 @@ obstacle-free guides and do not alter candidate selection or propagation results
 `radiohorizon-zone-result/` file counts/sizes and deletes either exact directory's cache
 files on explicit request from Cache Management. Neither action touches Copernicus DEM.
 
+`radiohorizon_precompute.py` is a separate CLI producer for the same
+`radiohorizon-path-loss/` files. DOK mode pairs every H3 support cell of the selected OV
+Voronoi polygon with every repeater whose maximum-preset height-only horizon intersects it. Repeater and
+country modes enumerate resolution-8 H3 centers inside the unobstructed horizon implied by
+the configured repeater height and each distinct radio-height preset. Jobs are parallel by
+repeater/height; their count is limited by CPU count and available physical memory, and
+each worker owns an independent mutable DEM tile LRU while sharing the persistent DEM and
+path-loss directories. Cache writes merge under a per-path lock because colocated,
+same-frequency repeaters can intentionally resolve to one content-addressed cache file.
+
 radiohorizon.py consumes CopernicusDem.elevation() along an interpolated path between two
 map points. It first reads only both endpoint elevations and compares distance with the
 geometric horizon implied by their absolute antenna heights over the same 4/3-effective

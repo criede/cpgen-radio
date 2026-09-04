@@ -31,6 +31,11 @@ new ones under the appropriate category, or create a new category when necessary
   (or as far back as the available 200-entry history reaches), either on its BrandMeister
   repeaters or on talkgroups statically configured on those repeaters.
 
+## Radio Horizon precomputation
+
+- [x] Add a separate DOK/repeater/country CLI that precomputes every radio-height preset,
+  adapts parallelism to CPU and available memory, and reports rate, percentage, and ETA.
+
 ## Configuration GUI
 - [x] Restrict radio antenna height to handheld/mobile/balcony/roof and 10–40 m mast
   presets; remove free numeric input and the fixed-station preset.

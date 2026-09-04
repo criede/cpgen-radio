@@ -3631,3 +3631,12 @@ allowed choices are handheld/mobile 2 m, balcony 4 m, roof 8 m, and mast
 while keeping the repeater height independently editable. Legacy `fixed` maps to roof and
 other custom values to the nearest available preset; both preset key and resolved metre
 value remain saved. This supersedes #173's fixed-station/custom radio-height UI.
+
+200. **Radio Horizon bulk precomputation writes the production cache directly.** The
+standalone CLI delegates link calculation and cache keys to `radiohorizon_zones.py` rather
+than maintaining an export/import format. DOK mode uses the real OV Voronoi H3 cells and
+repeaters whose maximum-preset unobstructed horizon intersects them; repeater/country modes use all resolution-8 centers
+inside the height-only unobstructed horizon. Equal-height presets share cache work. Worker
+count is bounded by both logical CPUs and currently available RAM, while per-worker DEM
+instances avoid serializing their mutable tile LRUs. Per-cache-path merge locks preserve
+results when colocated same-frequency repeaters are processed concurrently.

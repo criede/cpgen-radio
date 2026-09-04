@@ -1,0 +1,368 @@
+#!/usr/bin/env python3
+"""Precompute cpgen's terrain path-loss cache for a DOK, repeater, or country."""
+
+from __future__ import annotations
+
+import argparse
+import ctypes
+import math
+import os
+import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Iterable, Sequence
+
+import codeplug
+import config
+import copernicus_dem
+import ov_frequenzen
+import radiohorizon
+import radiohorizon_zones
+import repeaters
+
+
+@dataclass(frozen=True)
+class _Job:
+    repeater: object
+    cells: tuple[object, ...] | None
+    cell_count: int
+    horizon_radius_m: float | None
+    radio_height_m: float
+    preset_names: tuple[str, ...]
+
+    @property
+    def units(self) -> int:
+        return self.cell_count
+
+
+class _Progress:
+    def __init__(self, total: int):
+        self.total = total
+        self.done = self.hits = self.calculations = self.failed = 0
+        self.started = self.last_report = time.monotonic()
+        self.last_report_done = 0
+        self.lock = threading.Lock()
+
+    def link(self, cache_hit: bool) -> None:
+        with self.lock:
+            self.done += 1
+            self.hits += int(cache_hit)
+            self.calculations += int(not cache_hit)
+            now = time.monotonic()
+            if now - self.last_report >= 1.0:
+                self._print(now, final=False)
+                self.last_report = now
+
+    def finish(self) -> None:
+        with self.lock:
+            self._print(time.monotonic(), final=True)
+
+    def skip_failed(self, count: int) -> None:
+        with self.lock:
+            self.done += count
+            self.failed += count
+
+    def _print(self, now: float, final: bool) -> None:
+        elapsed = max(0.001, now - self.started)
+        if final:
+            rate = self.done / elapsed
+        else:
+            rate = (self.done - self.last_report_done) / max(0.001, now - self.last_report)
+            self.last_report_done = self.done
+        percent = 100.0 if final else (100.0 * self.done / self.total if self.total else 100.0)
+        remaining = max(0, self.total - self.done)
+        eta = remaining / rate if rate else math.inf
+        eta_text = _duration(eta) if math.isfinite(eta) else "unknown"
+        ending = "\n" if final else "\r"
+        attempted = self.hits + self.calculations
+        print(
+            f"{percent:6.2f}%  {self.done}/{self.total} links  {rate:,.1f} links/s  "
+            f"ETA {eta_text}  cache hits {self.hits}/{attempted}  failed {self.failed}",
+            end=ending, flush=True,
+        )
+
+
+def _duration(seconds: float) -> str:
+    seconds = max(0, round(seconds))
+    hours, rest = divmod(seconds, 3600)
+    minutes, seconds = divmod(rest, 60)
+    return f"{hours:d}:{minutes:02d}:{seconds:02d}"
+
+
+def _available_memory_bytes() -> int | None:
+    """Best-effort available physical memory without adding a psutil dependency."""
+    if sys.platform == "win32":
+        class MemoryStatus(ctypes.Structure):
+            _fields_ = [
+                ("length", ctypes.c_ulong), ("memory_load", ctypes.c_ulong),
+                ("total_phys", ctypes.c_ulonglong), ("avail_phys", ctypes.c_ulonglong),
+                ("total_page", ctypes.c_ulonglong), ("avail_page", ctypes.c_ulonglong),
+                ("total_virtual", ctypes.c_ulonglong), ("avail_virtual", ctypes.c_ulonglong),
+                ("avail_extended_virtual", ctypes.c_ulonglong),
+            ]
+        status = MemoryStatus()
+        status.length = ctypes.sizeof(status)
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+            return int(status.avail_phys)
+        return None
+    try:
+        return int(os.sysconf("SC_AVPHYS_PAGES")) * int(os.sysconf("SC_PAGE_SIZE"))
+    except (AttributeError, OSError, ValueError):
+        return None
+
+
+def _worker_count(job_count: int) -> tuple[int, int | None]:
+    cpu = os.cpu_count() or 1
+    memory = _available_memory_bytes()
+    # A worker can transiently hold several decoded DEM tiles and a 2001-sample numpy
+    # profile. Reserving 768 MiB per worker is intentionally conservative and leaves half
+    # the currently available RAM untouched for the OS, filesystem cache, and GUI.
+    memory_workers = max(1, int((memory * 0.5) // (768 * 1024**2))) if memory else cpu
+    return max(1, min(job_count, max(1, cpu - 1), memory_workers, 16)), memory
+
+
+def _height_groups() -> list[tuple[float, tuple[str, ...]]]:
+    grouped: dict[float, list[str]] = {}
+    for name, height in radiohorizon.RADIO_ANTENNA_HEIGHT_PRESETS_M.items():
+        grouped.setdefault(float(height), []).append(name)
+    return [(height, tuple(names)) for height, names in sorted(grouped.items())]
+
+
+def _configured_countries(cpgen_config: config.CpgenConfig) -> list[str]:
+    countries = set(cpgen_config.zone_settings.get("countries") or ())
+    for definition in cpgen_config.codeplug_definitions:
+        countries.update((definition.get("zones") or {}).get("countries") or ())
+    countries.update(repeaters.cached_countries(
+        cpgen_config.brandmeister_config(), cpgen_config.repeaterbook_config()
+    ))
+    return sorted(countries)
+
+
+def _load_country(cpgen_config: config.CpgenConfig, country: str) -> list[object]:
+    country = repeaters.normalize_country(country)
+    print(f"Loading repeater data for {country} ...")
+    return repeaters.build_country_repeaters(
+        country,
+        brandmeister_config=cpgen_config.brandmeister_config(),
+        repeaterbook_config=cpgen_config.repeaterbook_config(),
+        repeatermap_config=cpgen_config.repeatermap_config(),
+        manual_channels_config=cpgen_config.manual_channels_config(),
+    )
+
+
+def _usable_repeaters(items: Iterable[object]) -> list[object]:
+    by_key = {}
+    for repeater in items:
+        if (
+            getattr(repeater, "latitude", None) is not None
+            and getattr(repeater, "longitude", None) is not None
+            and float(getattr(repeater, "rx_frequency", 0.0)) > 0
+        ):
+            by_key[radiohorizon_zones._repeater_key(repeater)] = repeater
+    return sorted(by_key.values(), key=lambda item: (
+        str(item.callsign).casefold(), float(item.rx_frequency)
+    ))
+
+
+def _horizon_cells(repeater: object, radio_height_m: float, repeater_height_m: float) -> list[object]:
+    radius_m = radiohorizon.geometric_radio_horizon_distance_m(
+        repeater_height_m, radio_height_m
+    )
+    return radiohorizon_zones.h3_cells_within_radius(
+        float(repeater.latitude), float(repeater.longitude), radius_m
+    )
+
+
+def _horizon_job(
+    repeater: object, radio_height_m: float, preset_names: tuple[str, ...],
+    repeater_height_m: float,
+) -> _Job:
+    radius_m = radiohorizon.geometric_radio_horizon_distance_m(
+        repeater_height_m, radio_height_m
+    )
+    # Count once while planning so percentage and ETA have an exact denominator, then
+    # discard the cells. Country runs can cover thousands of repeaters; retaining every
+    # Python cell object until execution would defeat the memory-aware worker limit.
+    cell_count = len(_horizon_cells(repeater, radio_height_m, repeater_height_m))
+    return _Job(repeater, None, cell_count, radius_m, radio_height_m, preset_names)
+
+
+def _dok_jobs(cpgen_config: config.CpgenConfig, dok: str) -> list[_Job]:
+    sites, _channels = ov_frequenzen.load()
+    _groups, cells, names, _districts, _site_locations = codeplug._ov_group_data([], sites, [])
+    normalized = dok.strip().upper()
+    polygon = cells.get(normalized)
+    if not polygon:
+        raise ValueError(f"Unknown DOK or DOK without a Voronoi zone: {dok}")
+    zone_cells = tuple(radiohorizon_zones.support_cells_for_polygons([polygon]))
+    germany = _usable_repeaters(_load_country(cpgen_config, "Germany"))
+    _boundary, _search, candidates = radiohorizon_zones.zone_map_data([polygon], germany)
+    candidates = _usable_repeaters(candidates)
+    maximum_horizon_m = radiohorizon.geometric_radio_horizon_distance_m(
+        float(cpgen_config.radiohorizon_settings.get("repeater_antenna_height_m", 20.0)),
+        max(radiohorizon.RADIO_ANTENNA_HEIGHT_PRESETS_M.values()),
+    )
+    candidates = [
+        repeater for repeater in candidates
+        if any(
+            radiohorizon.distance_m(
+                radiohorizon.GeoPoint(float(repeater.latitude), float(repeater.longitude)),
+                radiohorizon.GeoPoint(cell.lat, cell.lon),
+            ) <= maximum_horizon_m
+            for cell in zone_cells
+        )
+    ]
+    print(
+        f"DOK {normalized} {names.get(normalized, '')}: {len(zone_cells)} H3 cells, "
+        f"{len(candidates)} repeaters whose maximum preset horizon intersects the zone."
+    )
+    return [
+        _Job(repeater, zone_cells, len(zone_cells), None, height, names_for_height)
+        for repeater in candidates for height, names_for_height in _height_groups()
+    ]
+
+
+def _repeater_jobs(
+    cpgen_config: config.CpgenConfig, callsign: str, country: str | None,
+    repeater_height_m: float,
+) -> list[_Job]:
+    countries = [country] if country else _configured_countries(cpgen_config)
+    if not countries:
+        raise ValueError("No configured or cached countries are available for repeater lookup")
+    wanted = callsign.strip().casefold()
+    matches = _usable_repeaters(
+        repeater for current_country in countries
+        for repeater in _load_country(cpgen_config, current_country)
+        if str(repeater.callsign).strip().casefold() == wanted
+    )
+    if not matches:
+        raise ValueError(f"Repeater not found: {callsign}")
+    jobs = []
+    for repeater in matches:
+        for height, preset_names in _height_groups():
+            jobs.append(_horizon_job(repeater, height, preset_names, repeater_height_m))
+    return jobs
+
+
+def _country_jobs(
+    cpgen_config: config.CpgenConfig, country: str, repeater_height_m: float,
+) -> list[_Job]:
+    country_repeaters = _usable_repeaters(_load_country(cpgen_config, country))
+    print(f"Preparing H3 horizons for {len(country_repeaters)} repeaters ...")
+    jobs = []
+    for index, repeater in enumerate(country_repeaters, start=1):
+        for height, preset_names in _height_groups():
+            jobs.append(_horizon_job(repeater, height, preset_names, repeater_height_m))
+        if index % 100 == 0 or index == len(country_repeaters):
+            print(f"Prepared {index}/{len(country_repeaters)} repeaters.", end="\r", flush=True)
+    print()
+    return jobs
+
+
+def _run_jobs(
+    jobs: Sequence[_Job], cpgen_config: config.CpgenConfig,
+    repeater_height_m: float,
+) -> None:
+    if not jobs:
+        raise ValueError("Nothing to precompute")
+    total = sum(job.units for job in jobs)
+    worker_count, memory = _worker_count(len(jobs))
+    memory_text = f"{memory / 1024**3:.1f} GiB available" if memory else "memory unknown"
+    print(
+        f"Precomputing {total:,} links in {len(jobs):,} repeater/height jobs with "
+        f"{worker_count} workers ({os.cpu_count() or 1} logical CPUs, {memory_text})."
+    )
+    print(
+        f"Antenna presets: {len(radiohorizon.RADIO_ANTENNA_HEIGHT_PRESETS_M)}; "
+        f"cache-distinct heights: {len(_height_groups())} "
+        "(handheld and mobile both use 2 m)."
+    )
+    progress = _Progress(total)
+    worker_local = threading.local()
+
+    def run(job: _Job) -> tuple[int, int]:
+        elevations = getattr(worker_local, "elevations", None)
+        if elevations is None:
+            # One mutable decoded-tile LRU per worker permits real parallel DEM/profile
+            # work without races; all instances still share the same persistent tile cache.
+            elevations = copernicus_dem.CopernicusDem(cpgen_config.copernicus_dem_config())
+            worker_local.elevations = elevations
+        cells = job.cells
+        if cells is None:
+            cells = tuple(radiohorizon_zones.h3_cells_within_radius(
+                float(job.repeater.latitude), float(job.repeater.longitude),
+                float(job.horizon_radius_m),
+            ))
+        local_done = 0
+
+        def link_progress(cache_hit: bool) -> None:
+            nonlocal local_done
+            local_done += 1
+            progress.link(cache_hit)
+
+        try:
+            return radiohorizon_zones.precompute_repeater_path_losses(
+                job.repeater, cells, repeater_height_m, job.radio_height_m,
+                elevations, cpgen_config.cache_dir, link_progress=link_progress,
+            )
+        except Exception:
+            progress.skip_failed(job.units - local_done)
+            raise
+
+    errors = []
+    with ThreadPoolExecutor(max_workers=worker_count, thread_name_prefix="radiohorizon-precompute") as pool:
+        future_jobs = {pool.submit(run, job): job for job in jobs}
+        for future in as_completed(future_jobs):
+            job = future_jobs[future]
+            try:
+                future.result()
+            except Exception as exc:  # continue other independent repeaters after one bad DEM path
+                errors.append(
+                    f"{job.repeater.callsign} {float(job.repeater.rx_frequency):.5f} MHz "
+                    f"at {job.radio_height_m:g} m: {exc}"
+                )
+    progress.finish()
+    if errors:
+        print(f"{len(errors)} job(s) failed:", file=sys.stderr)
+        for message in errors:
+            print(f"  {message}", file=sys.stderr)
+        raise RuntimeError("Precomputation completed with errors")
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    targets = parser.add_mutually_exclusive_group(required=True)
+    targets.add_argument("--dok", metavar="DOK", help="Precompute a DOK Voronoi zone.")
+    targets.add_argument("--repeater", "--Repeater", metavar="CALLSIGN", help="Precompute one repeater.")
+    targets.add_argument("--country", metavar="COUNTRY", help="Precompute every repeater in a country.")
+    parser.add_argument("--config", type=Path, default=config.USER_CONFIG_PATH, help="cpgen YAML config path.")
+    parser.add_argument(
+        "--lookup-country", metavar="COUNTRY",
+        help="Restrict --repeater lookup to one country; otherwise configured/cached countries are used.",
+    )
+    args = parser.parse_args(argv)
+    try:
+        cpgen_config = config.CpgenConfig.load(args.config)
+        repeater_height_m = float(
+            cpgen_config.radiohorizon_settings.get("repeater_antenna_height_m", 20.0)
+        )
+        if args.dok:
+            jobs = _dok_jobs(cpgen_config, args.dok)
+        elif args.repeater:
+            jobs = _repeater_jobs(
+                cpgen_config, args.repeater, args.lookup_country, repeater_height_m
+            )
+        else:
+            jobs = _country_jobs(cpgen_config, args.country, repeater_height_m)
+        _run_jobs(jobs, cpgen_config, repeater_height_m)
+        return 0
+    except (OSError, RuntimeError, ValueError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

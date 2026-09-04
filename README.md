@@ -117,6 +117,18 @@ EIRP. Repeater antenna height defaults to 20 m and remains directly
 editable. Radio height is selected exclusively from handheld 2 m (default), mobile 2 m,
 balcony 4 m, roof 8 m, or mast 10/15/20/30/40 m; free numeric input is intentionally absent.
 
+The separate `radiohorizon_precompute.py` command fills the same persistent attenuation
+cache ahead of normal generation. Exactly one target is required: `--dok A01` computes all
+links between the DOK's Voronoi cells and repeaters whose maximum-preset unobstructed
+horizon intersects that zone;
+`--repeater DB0XYZ` computes every H3 cell in that repeater's unobstructed antenna-height
+horizon; and `--country Germany` does the latter for every repeater in the country. All
+radio-height presets are included (the two 2 m presets share one cache identity). Use
+`--config path/to/cpgen-config.yaml` when the default config is not wanted, and optionally
+`--lookup-country Germany` to restrict callsign lookup. The command adapts its parallel
+worker count to logical CPUs and currently available memory and continuously shows rate,
+completion percentage, cache hits, and estimated remaining time.
+
 Generated GEO, OV-Voronoi, and Distrikt zones can also add repeaters outside their exact
 geographic boundary when the modeled uplink and downlink cover enough of the zone. The
 Zones tab configures minimum reciprocal quality (default 50%) and minimum covered share of
