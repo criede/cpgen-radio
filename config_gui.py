@@ -8446,25 +8446,32 @@ class TerrainProfileWidget(QWidget):
         painter.setPen(self._quality_color(result.quality_percent))
         painter.drawText(int(left + (width - metrics.horizontalAdvance(badge)) / 2), 14, badge)
 
-        # Per-endpoint received-power badges: point B (radio, left) receives the a→b
-        # direction (Relais→Funkgerät); point A (repeater, right) receives b→a.
-        def endpoint_badge(x: float, align_right: bool, direction) -> None:
+        # Per-endpoint TX/RX badges, one line each so the two stay clearly separate:
+        # TX is this endpoint's own transmit parameters, RX is what it receives from
+        # the other end. Point B (radio, left) receives the a→b direction
+        # (Relais→Funkgerät) and transmits with its own station; point A (repeater,
+        # right) receives b→a and transmits with its own station.
+        def endpoint_badge(x: float, align_right: bool, station, direction) -> None:
+            lines = []
+            if station is not None:
+                lines.append(("#333333", f"TX {station.power_w:g} W · EIRP {station.eirp_dbm():.1f} dBm"))
             usable = None
             if self._station_a is not None and self._station_b is not None:
                 usable = radiohorizon.digital_quality_label(direction.link_margin_db) == "rechnerisch nutzbar"
-            lines = [
-                f"{direction.quality_percent:.0f} % · {direction.received_power_dbm:.1f} dBm",
+            rx_line = (
+                f"RX {direction.received_power_dbm:.1f} dBm · {direction.quality_percent:.0f} % · "
                 f"{direction.link_margin_db:.1f} dB Reserve"
-                + (f" · {'✓' if usable else '✗'} digital" if usable is not None else ""),
-            ]
-            painter.setPen(self._quality_color(direction.quality_percent))
-            for index, line in enumerate(lines):
+                + (f" · {'✓' if usable else '✗'} digital" if usable is not None else "")
+            )
+            lines.append((self._quality_color(direction.quality_percent).name(), rx_line))
+            for index, (color, line) in enumerate(lines):
+                painter.setPen(QColor(color))
                 text_width = metrics.horizontalAdvance(line)
                 text_x = x - text_width if align_right else x
                 painter.drawText(int(text_x), int(self.height() - 34 + index * 12), line)
 
-        endpoint_badge(left, False, result.endpoint_a_to_b)
-        endpoint_badge(left + width, True, result.endpoint_b_to_a)
+        endpoint_badge(left, False, self._station_b, result.endpoint_a_to_b)
+        endpoint_badge(left + width, True, self._station_a, result.endpoint_b_to_a)
 
 
 def _radiohorizon_map_html() -> str:
