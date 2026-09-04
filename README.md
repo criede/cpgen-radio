@@ -120,12 +120,20 @@ or any custom numeric height.
 Generated GEO, OV-Voronoi, and Distrikt zones can also add repeaters outside their exact
 geographic boundary when the modeled uplink and downlink cover enough of the zone. The
 Zones tab configures minimum reciprocal quality (default 50%) and minimum covered share of
-the deterministic 1 km grid (default 10%). These defaults can be overridden per codeplug;
+the deterministic global H3 resolution-8 grid (default 10%). Boundary cells are weighted by
+their actual overlap with the zone. These defaults can be overridden per codeplug;
 the candidate search distance is deliberately fixed at 350 km. Terrain path loss is
 cached per repeater/grid-point pair; changing a threshold or radio link budget therefore
 re-evaluates membership without recalculating unchanged terrain paths.
 Coverage progress logs separate hit rates, including hit/lookup counts, for complete relay
 reachability results and individual terrain-attenuation values.
+Path-loss entries use the stable H3 cell ID rather than rounded floating-point coordinates,
+so overlapping zones and different computer architectures address the same global point.
+The repeater endpoint is also represented by its H3 cell center, but its terrain elevation
+is sampled at the exact reported repeater location. Endpoint and antenna heights are
+canonical integer millimetres internally/cache-side and continue to appear as metres in the
+GUI. Cache Management reports sizes and separately invalidates attenuation values or cached
+zone memberships.
 Independent external-repeater checks run concurrently. Worker count follows the available
 logical CPU count, leaves one CPU free, and is capped at eight concurrent terrain profiles.
 During codeplug generation, repeaters outside the selected radio model's supported bands or

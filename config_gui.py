@@ -5031,7 +5031,7 @@ class ZonesEditor(QWidget):
         self.coverage_min_area_percent.setValue(10)
         self.coverage_min_area_percent.setSuffix(" %")
         self.coverage_min_area_percent.setToolTip(
-            "Mindestanteil der 1-km-Stützstellen innerhalb der Zone, an denen die "
+            "Mindestanteil der von globalen H3-Stützzellen überdeckten Zonenfläche, an der die "
             "Mindestqualität in beiden Richtungen erreicht werden muss."
         )
         coverage_box = QGroupBox("Funkabdeckung außerhalb der Zonengrenzen")
@@ -8216,18 +8216,32 @@ class RadioHorizonWorker(_LowPriorityThread):
     completed = Signal(object)
     failed = Signal(str)
 
-    def __init__(self, point_a, point_b, station_a, station_b, frequency_mhz, dem_config, parent=None):
+    def __init__(
+        self, point_a, point_b, station_a, station_b, frequency_mhz, dem_config,
+        point_a_ground_location=None, parent=None,
+    ):
         super().__init__(parent)
-        self.args = (point_a, point_b, station_a, station_b, frequency_mhz, dem_config)
+        self.args = (
+            point_a, point_b, station_a, station_b, frequency_mhz, dem_config,
+            point_a_ground_location,
+        )
 
     def run(self) -> None:
         try:
             import copernicus_dem
             import radiohorizon
-            point_a, point_b, station_a, station_b, frequency_mhz, dem_config = self.args
+            (
+                point_a, point_b, station_a, station_b, frequency_mhz, dem_config,
+                point_a_ground_location,
+            ) = self.args
+            elevations = copernicus_dem.CopernicusDem(dem_config)
+            ground_a_m = (
+                elevations.elevation(*point_a_ground_location)
+                if point_a_ground_location is not None else None
+            )
             result = radiohorizon.calculate(
                 point_a, point_b, station_a, station_b, frequency_mhz,
-                copernicus_dem.CopernicusDem(dem_config),
+                elevations, ground_a_m=ground_a_m,
             )
             self.completed.emit(result)
         except Exception as exc:  # noqa: BLE001 - worker boundary reports the actionable error
@@ -9301,15 +9315,19 @@ class RadioHorizonDialog(QDialog):
         self.result.appendPlainText(f"Zonenberechnung fehlgeschlagen: {message}")
 
     def _calculate(self) -> None:
+        import h3
         import radiohorizon
+        import radiohorizon_zones
         if self._selected_repeater is None:
             return
         self._has_saved_radio_position = True
         self._save_radio_position()
-        a = radiohorizon.GeoPoint(
-            float(self._selected_repeater.latitude), float(self._selected_repeater.longitude),
-            self._repeater_height,
+        repeater_location = (
+            float(self._selected_repeater.latitude), float(self._selected_repeater.longitude)
         )
+        repeater_cell = h3.latlng_to_cell(*repeater_location, radiohorizon_zones.H3_RESOLUTION)
+        repeater_lat, repeater_lon = h3.cell_to_latlng(repeater_cell)
+        a = radiohorizon.GeoPoint(repeater_lat, repeater_lon, self._repeater_height)
         b = radiohorizon.GeoPoint(
             self.radio_coordinates[0].value(), self.radio_coordinates[1].value(),
             self._radio_height,
@@ -9320,7 +9338,7 @@ class RadioHorizonDialog(QDialog):
         )
         self._worker = RadioHorizonWorker(
             a, b, self._station_a, self._station_b, self._frequency,
-            self._cpgen_config.copernicus_dem_config(), self,
+            self._cpgen_config.copernicus_dem_config(), repeater_location, self,
         )
         self._worker.completed.connect(self._completed)
         self._worker.failed.connect(self._failed)
@@ -11221,6 +11239,7 @@ class CacheManagerDialog(QDialog):
         for source in cache_admin.SOURCES:
             layout.addWidget(self._build_source_box(source))
         layout.addWidget(self._build_last_heard_box())
+        layout.addWidget(self._build_radiohorizon_cache_box())
         layout.addWidget(self._build_elevation_box())
 
         buttons = QDialogButtonBox(QDialogButtonBox.Close)
@@ -11294,6 +11313,22 @@ class CacheManagerDialog(QDialog):
         box_layout.addLayout(row)
         return box
 
+    def _build_radiohorizon_cache_box(self) -> QGroupBox:
+        box = QGroupBox("Radiohorizont")
+        box_layout = QVBoxLayout(box)
+        self._radiohorizon_cache_status_label = _wrapped_label("…")
+        box_layout.addWidget(self._radiohorizon_cache_status_label)
+        row = QHBoxLayout()
+        path_btn = QPushButton("Dämpfungswerte invalidieren")
+        path_btn.clicked.connect(self._invalidate_radiohorizon_path_loss)
+        membership_btn = QPushButton("Zugehörigkeiten invalidieren")
+        membership_btn.clicked.connect(self._invalidate_radiohorizon_membership)
+        row.addWidget(path_btn)
+        row.addWidget(membership_btn)
+        row.addStretch(1)
+        box_layout.addLayout(row)
+        return box
+
     def _build_last_heard_box(self) -> QGroupBox:
         box = QGroupBox("BrandMeister Last Heard (Tagesläufe)")
         box_layout = QVBoxLayout(box)
@@ -11363,6 +11398,22 @@ class CacheManagerDialog(QDialog):
         self._refresh_status()
         QMessageBox.information(self, "Invalidiert", f"{deleted} Cache-Datei(en) gelöscht.")
 
+    def _invalidate_radiohorizon_path_loss(self) -> None:
+        import cache_admin
+        import config as config_module
+
+        deleted = cache_admin.invalidate_radiohorizon_path_loss(config_module.CpgenConfig.load().cache_dir)
+        self._refresh_status()
+        QMessageBox.information(self, "Invalidiert", f"{deleted} Dämpfungs-Cache-Datei(en) gelöscht.")
+
+    def _invalidate_radiohorizon_membership(self) -> None:
+        import cache_admin
+        import config as config_module
+
+        deleted = cache_admin.invalidate_radiohorizon_membership(config_module.CpgenConfig.load().cache_dir)
+        self._refresh_status()
+        QMessageBox.information(self, "Invalidiert", f"{deleted} Zugehörigkeits-Cache-Datei(en) gelöscht.")
+
     def _refresh_status(self) -> None:
         import cache_admin
         import config as config_module
@@ -11416,6 +11467,15 @@ class CacheManagerDialog(QDialog):
         self._elevation_status_label.setText(
             f"{elevation_status['tile_count']} Kachel(n) gecacht ({size_mb:.1f} MB)"
             + (f", {elevation_status['missing_count']} bekanntermaßen ohne Daten" if elevation_status["missing_count"] else "")
+        )
+        radiohorizon_status = cache_admin.radiohorizon_cache_status(cpgen_config.cache_dir)
+        path_status = radiohorizon_status["path_loss"]
+        membership_status = radiohorizon_status["membership"]
+        self._radiohorizon_cache_status_label.setText(
+            f"Dämpfungswerte: {path_status['file_count']} Datei(en), "
+            f"{path_status['total_bytes'] / 1_000_000:.1f} MB; Zugehörigkeiten: "
+            f"{membership_status['file_count']} Datei(en), "
+            f"{membership_status['total_bytes'] / 1_000_000:.1f} MB"
         )
         entries = cache_admin.last_heard_cache_entries(brandmeister_config)
         selected_day = self._last_heard_day_combo.currentData()

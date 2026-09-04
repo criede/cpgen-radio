@@ -26,11 +26,30 @@ class ElevationSource(Protocol):
     def elevation(self, lat: float, lon: float, force_refresh: bool = False) -> float | None: ...
 
 
-@dataclass(frozen=True)
+def meters_to_mm(value_m: float) -> int:
+    """Canonical millimetres for persisted/keyed heights; avoids float cache identities."""
+    return int(round(float(value_m) * 1000.0))
+
+
+def mm_to_meters(value_mm: int) -> float:
+    return int(value_mm) / 1000.0
+
+
+@dataclass(frozen=True, init=False)
 class GeoPoint:
     lat: float
     lon: float
-    antenna_height_m: float = 1.5
+    antenna_height_mm: int
+
+    def __init__(self, lat: float, lon: float, antenna_height_m: float = 1.5):
+        object.__setattr__(self, "lat", float(lat))
+        object.__setattr__(self, "lon", float(lon))
+        object.__setattr__(self, "antenna_height_mm", meters_to_mm(antenna_height_m))
+
+    @property
+    def antenna_height_m(self) -> float:
+        """Metre view for calculations and presentation; storage remains integer mm."""
+        return mm_to_meters(self.antenna_height_mm)
 
 
 @dataclass(frozen=True)
@@ -241,6 +260,8 @@ def calculate(
     elevations: ElevationSource,
     *,
     sample_spacing_m: float = 100.0,
+    ground_a_m: float | None = None,
+    ground_b_m: float | None = None,
 ) -> RadioHorizonResult:
     """Calculate reciprocal reachability and a terrain profile for two map points."""
     if frequency_mhz <= 0:
@@ -252,10 +273,14 @@ def calculate(
         raise ValueError("The two points must be at least one meter apart")
     distance_km = total_distance / 1000.0
     free_space_loss = 32.44 + 20.0 * math.log10(distance_km) + 20.0 * math.log10(frequency_mhz)
-    ground_a = elevations.elevation(point_a.lat, point_a.lon)
-    ground_b = elevations.elevation(point_b.lat, point_b.lon)
+    ground_a = ground_a_m if ground_a_m is not None else elevations.elevation(point_a.lat, point_a.lon)
+    ground_b = ground_b_m if ground_b_m is not None else elevations.elevation(point_b.lat, point_b.lon)
     if ground_a is None or ground_b is None:
         raise ValueError("No terrain elevation is available for one or both endpoints")
+    # DEM/API floats are normalized once. All endpoint and sampled terrain heights then
+    # enter the model on a platform-independent integer-millimetre boundary.
+    ground_a = mm_to_meters(meters_to_mm(ground_a))
+    ground_b = mm_to_meters(meters_to_mm(ground_b))
     geometric_horizon_m = geometric_radio_horizon_distance_m(
         ground_a + point_a.antenna_height_m, ground_b + point_b.antenna_height_m
     )
@@ -300,13 +325,20 @@ def calculate(
     lons = point_a.lon + (point_b.lon - point_a.lon) * fractions
     batch_elevation = getattr(elevations, "elevation_profile", None)
     if batch_elevation is not None:
-        grounds = batch_elevation(list(zip(lats.tolist(), lons.tolist())))
+        grounds = list(batch_elevation(list(zip(lats.tolist(), lons.tolist()))))
     else:
         grounds = [elevations.elevation(lat, lon) for lat, lon in zip(lats.tolist(), lons.tolist())]
+    # A canonicalized H3 endpoint may deliberately use ground sampled at an exact external
+    # location (the real repeater coordinates). Keep that exact endpoint height in both the
+    # link geometry and the displayed profile.
+    grounds[0] = ground_a
+    grounds[-1] = ground_b
     for index, ground in enumerate(grounds):
         if ground is None:
             raise ValueError(f"No terrain elevation is available near {lats[index]:.5f}, {lons[index]:.5f}")
-    ground_array = np.asarray(grounds, dtype=float)
+    ground_array = np.asarray(
+        [mm_to_meters(meters_to_mm(ground)) for ground in grounds], dtype=float
+    )
 
     d1 = total_distance * fractions
     d2 = total_distance - d1

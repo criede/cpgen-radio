@@ -3605,3 +3605,22 @@ files are left untouched and may be removed by manually clearing the cache.
 frequency ranges. Both `_build_channels()` and codeplug-generation coverage candidates use
 it, so a repeater that the radio cannot tune never causes terrain calculations or cache
 lookups merely to be discarded later during channel construction.
+
+197. **Coverage support locations use global H3 resolution-8 cell IDs.** Zone-local
+projected grids made nominally identical terrain points differ with polygon origin and
+floating-point rounding, preventing reliable cross-zone and cross-machine cache reuse. H3
+provides a canonical worldwide integer identity; path-loss cache entries therefore use the
+cell ID and calculate at its center. Resolution 8 averages about 0.737 km² per hexagon,
+close to the former 1 km² sampling target. Overlapping boundary cells are clipped against
+the zone and weighted by intersection area, so acceptance measures covered area rather than
+unequal cell count. This supersedes #182's zone-local one-kilometre support grid and requires
+new path-loss algorithm and whole-zone result cache versions.
+
+198. **Both path endpoints and all cache-relevant heights are canonical.** A repeater path
+uses the center of its resolution-8 H3 cell, enabling reuse for equivalent positions, while
+its Copernicus ground height is deliberately sampled at the exact reported relay coordinate
+and injected as the endpoint height. `GeoPoint`, resolved zone assumptions, and cache-key
+height fields normalize metres to integer millimetres; GUI/config boundaries continue to
+use metres. This removes architecture-dependent floating height identities without losing
+the real site's terrain elevation. Radio Horizon attenuation and whole-zone membership
+caches remain separate and therefore receive separate explicit invalidation controls.

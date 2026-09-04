@@ -769,13 +769,18 @@ differ).
 
 `radiohorizon_zones.py` builds the Radio Horizon repeater list for a GEO polygon, an OV's
 exact Voronoi polygon, or a Distrikt's union of OV cells. Geometric members are
-unconditional. It covers the polygon with deterministic 1 km support points and evaluates
+unconditional. It covers the polygon with deterministic global H3 resolution-8 cells and evaluates
 external repeaters nearest-boundary-first up to a hard 350 km boundary distance. Minimum
-reciprocal FM quality and minimum covered support-point area are zone settings (defaults
-50% and 10%) with per-codeplug overrides; distance is intentionally not configurable. Only terrain-derived path loss for each
-repeater/support-point pair is content-addressed under `<cache_dir>/radiohorizon-path-loss/`;
+reciprocal FM quality and minimum H3-covered zone area are zone settings (defaults
+50% and 10%) with per-codeplug overrides; distance is intentionally not configurable. Edge
+cells are weighted by their polygon intersection area. Only terrain-derived path loss for
+each repeater/H3-cell-center pair is content-addressed under `<cache_dir>/radiohorizon-path-loss/`;
 the membership decision is recomputed every run, so changed thresholds and radio link-budget
 assumptions apply immediately without repeating expensive terrain calculations.
+Both endpoints use canonical H3 centers for path geometry and cache identity. For the relay,
+Copernicus ground elevation is nevertheless sampled once at its exact source coordinate and
+passed explicitly into the model. Antenna and endpoint ground heights cross internal/cache
+boundaries as integer millimetres; public GUI/config values remain metres.
 Coverage calculation never scans this directory for obsolete cache formats; incompatible
 files are ignored and may be removed by manually clearing the cache.
 Generation logs report whole-zone reachability-result and per-path attenuation caches as
@@ -786,8 +791,8 @@ External candidates are evaluated by a bounded thread pool sized as
 consumed in nearest-boundary order to keep selection logs deterministic. Terrain math can
 run concurrently, while a synchronized elevation-source adapter protects Copernicus DEM's
 mutable decoded-tile LRU and filesystem-backed tile access.
-Per external repeater, support points are ordered by distance. The precheck combines the
-nearest point's distance with the lowest DEM elevation anywhere on the zone grid; the
+Per external repeater, H3 cell centers are ordered by distance. The precheck combines the
+nearest center's distance with the lowest DEM elevation anywhere on the zone grid; the
 repeater endpoint uses its own DEM elevation. Both configured antenna heights are added.
 If repeater terrain is below the grid minimum, the grid maximum replaces that minimum for
 the gate.
@@ -809,6 +814,10 @@ The same map also draws four client-side Leaflet circles centered on the selecte
 Python computes their radii with `geometric_radio_horizon_distance_m()` for effective
 repeater height differences of 500/1000/1500/2000 m; the circles are explanatory
 obstacle-free guides and do not alter candidate selection or propagation results.
+
+`cache_admin.py` reports the independent `radiohorizon-path-loss/` and
+`radiohorizon-zone-result/` file counts/sizes and deletes either exact directory's cache
+files on explicit request from Cache Management. Neither action touches Copernicus DEM.
 
 radiohorizon.py consumes CopernicusDem.elevation() along an interpolated path between two
 map points. It first reads only both endpoint elevations and compares distance with the

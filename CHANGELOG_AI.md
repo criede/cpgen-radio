@@ -10,6 +10,20 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Zone support points now use the global H3 grid.** Resolution-8 cell IDs replace
+zone-origin-dependent rounded latitude/longitude cache keys, making path-loss reuse stable
+across overlapping zones, computers, and architectures. Boundary cells are included and
+weighted by their actual overlap with the zone, so the configured minimum remains a true
+covered-area percentage. Repeater paths likewise start at the repeater's H3-cell center,
+while endpoint ground elevation is sampled at its exact reported coordinates. Antenna and
+endpoint terrain heights are normalized to integer millimetres internally and in cache
+identity, with metre values retained in the UI. Cache algorithm/result versions were
+advanced deliberately.
+
+**Radio Horizon caches can be invalidated independently in Cache Management.** The dialog
+shows file count and size for terrain attenuation and whole-zone membership, with a separate
+button for each cache so DEM tiles and live repeater-source caches remain untouched.
+
 **Codeplug zone coverage skips repeaters outside the target radio's RF capabilities.** The
 same central model-band and explicit frequency-range predicate now gates both channel
 creation and Radio Horizon candidates, preventing terrain attenuation work that cannot
@@ -94,7 +108,7 @@ use explicit pixel dimensions, while Leaflet's marker-scaling zoom animation is 
 zooming changes geography and zone outlines without enlarging or shrinking those symbols.
 
 **Zone coverage rejects impossible repeaters after one nearest-point horizon check.** If
-the closest 1 km support point is already beyond the geometric radio horizon,
+the closest H3 support-cell center is already beyond the geometric radio horizon,
 all farther points are treated as 0%/200 dB and the repeater is rejected immediately. The
 progress/result text reports how many terrain calculations were avoided.
 
@@ -120,14 +134,14 @@ distinguish geometric members, reachable external repeaters, and rejected extern
 repeaters; an always-visible legend explains all colors and outlines.
 
 **Zone-wide coverage thresholds are configurable for GEO, OV, and Distrikt zones.** The
-Zones tab exposes minimum reciprocal quality and minimum covered 1 km support-point area,
+Zones tab exposes minimum reciprocal quality and minimum H3-covered zone area,
 with global defaults and optional per-codeplug overrides; candidate distance is fixed at
 350 km.
-The expensive cache stores terrain path loss per repeater/support-point pair instead of a
+The expensive cache stores terrain path loss per repeater/H3-cell-center pair instead of a
 whole membership result, so threshold and link-budget changes are applied immediately.
 
 **Terrain-reachable external repeaters now enter generated GEO and OV zones.** The common
-`build_codeplug_channels()` path runs the cached one-kilometre-grid coverage calculation
+`build_codeplug_channels()` path runs the cached global-H3-grid coverage calculation
 before `generate_zones()` and passes accepted repeaters as explicit per-zone additions.
 CLI generation, GUI generation, and live previews therefore produce the same membership;
 the Radio Horizon list is no longer an isolated display-only result.
@@ -140,8 +154,8 @@ after the cooldown expires.
 
 **Radio Horizon can now calculate the repeaters usable across a GEO or OV zone.** Every
 repeater inside the exact zone polygon is included directly. External codeplug candidates
-are checked nearest-boundary-first up to 350 km against a 1 km grid and are added only when
-both directions reach at least 50% quality at at least 10% of the grid points. The dialog
+are checked nearest-boundary-first up to 350 km against a global H3 grid and are added only
+when both directions reach at least 50% quality across at least 10% of zone area. The dialog
 streams candidate/grid progress, lists the result alphabetically, and reuses an atomic,
 input-addressed cache on subsequent identical calculations.
 

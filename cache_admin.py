@@ -14,9 +14,15 @@ concept either - see copernicus_dem.py's own module docstring). See
 elevation_cache_status()/elevation_invalidate_all() below instead - config_gui.py's
 CacheManagerDialog gives it its own, simpler UI section rather than forcing it through the
 generic per-source loop.
+
+Radio Horizon's terrain-path and whole-zone membership caches are likewise independent of
+countries and live refresh. Their status and separate invalidation functions operate only
+on the two exact cache subdirectories owned by radiohorizon_zones.py.
 """
 
 from __future__ import annotations
+
+from pathlib import Path
 
 import brandmeister
 import copernicus_dem
@@ -228,6 +234,52 @@ def elevation_invalidate_all(config: "copernicus_dem.CopernicusDemConfig | None"
     country is) and no api_token gate (Copernicus DEM needs none) - always the whole cache.
     Returns how many files were deleted."""
     return copernicus_dem.invalidate_all(config)
+
+
+RADIOHORIZON_PATH_CACHE = "radiohorizon-path-loss"
+RADIOHORIZON_MEMBERSHIP_CACHE = "radiohorizon-zone-result"
+
+
+def _directory_cache_status(cache_dir: Path, name: str) -> dict:
+    directory = Path(cache_dir) / name
+    files = list(directory.glob("*.json")) if directory.is_dir() else []
+    sizes = []
+    for path in files:
+        try:
+            sizes.append(path.stat().st_size)
+        except FileNotFoundError:
+            pass
+    return {"file_count": len(sizes), "total_bytes": sum(sizes)}
+
+
+def radiohorizon_cache_status(cache_dir: Path) -> dict[str, dict]:
+    """Independent size/count status for attenuation and zone-membership caches."""
+    return {
+        "path_loss": _directory_cache_status(cache_dir, RADIOHORIZON_PATH_CACHE),
+        "membership": _directory_cache_status(cache_dir, RADIOHORIZON_MEMBERSHIP_CACHE),
+    }
+
+
+def _invalidate_directory_cache(cache_dir: Path, name: str) -> int:
+    directory = Path(cache_dir) / name
+    if not directory.is_dir():
+        return 0
+    deleted = 0
+    for path in directory.glob("*.json"):
+        try:
+            path.unlink()
+            deleted += 1
+        except FileNotFoundError:
+            pass
+    return deleted
+
+
+def invalidate_radiohorizon_path_loss(cache_dir: Path) -> int:
+    return _invalidate_directory_cache(cache_dir, RADIOHORIZON_PATH_CACHE)
+
+
+def invalidate_radiohorizon_membership(cache_dir: Path) -> int:
+    return _invalidate_directory_cache(cache_dir, RADIOHORIZON_MEMBERSHIP_CACHE)
 
 
 def last_heard_cache_entries(

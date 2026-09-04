@@ -32,6 +32,12 @@ new ones under the appropriate category, or create a new category when necessary
   repeaters or on talkgroups statically configured on those repeaters.
 
 ## Configuration GUI
+- [x] Replace zone-local 1 km support points with globally stable H3 resolution-8 cells,
+  cache by cell ID, and area-weight clipped boundary cells.
+- [x] Canonicalize repeater path positions to H3 centers while sampling their ground height
+  at the exact source coordinate; normalize internal/cache-key heights to integer millimetres.
+- [x] Show and separately invalidate Radio Horizon attenuation and membership caches in
+  Cache Management.
 - [x] Exclude repeaters outside the target device's supported bands/frequency ranges before
   calculating zone-coverage attenuation.
 - [x] Remove the automatic obsolete per-support-point cache scan from zone coverage startup.
@@ -79,8 +85,8 @@ new ones under the appropriate category, or create a new category when necessary
   profile, reciprocal link budgets, configurable ERP/EIRP/component assumptions, and
   repeater/handheld/mobile/fixed presets.
 - [x] Add the resulting repeaters to each generated GEO, OV-Voronoi, or Distrikt zone:
-  include geometric members, evaluate external candidates nearest-first against a 1 km
-  support grid, make reciprocal quality and covered area configurable globally/per codeplug,
+  include geometric members, evaluate external candidates nearest-first against a global
+  H3 support grid, make reciprocal quality and covered area configurable globally/per codeplug,
   use a fixed 350 km candidate distance, report progress, and cache per-path terrain attenuation.
 - [x] Fix the external zone-repeater candidate distance at 350 km and remove its global and
   per-codeplug configuration.

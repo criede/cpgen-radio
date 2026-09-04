@@ -1,7 +1,7 @@
 """Terrain-aware repeater selection for geographic and OV Voronoi zones.
 
 Zone membership itself remains geometric. Repeaters outside that geometry are optional
-radio-coverage additions evaluated against a deterministic one-kilometre support grid.
+radio-coverage additions evaluated against a deterministic global H3 support grid.
 The calculation is deliberately separate from the GUI so codeplug previews and other
 callers can use exactly the same cache and acceptance rule.
 """
@@ -21,8 +21,11 @@ from typing import Callable, Iterable, Sequence
 
 import radiohorizon
 
-ALGORITHM_VERSION = 4
-GRID_SPACING_M = 1_000.0
+ALGORITHM_VERSION = 5
+# H3's published resolution table gives resolution 8 an average 737,327.598 m² cell area,
+# the closest standard global level to the former 1 km² target without becoming five times
+# coarser (resolution 7): https://h3geo.org/docs/core-library/restable/
+H3_RESOLUTION = 8
 DEFAULT_MIN_DIRECTION_QUALITY_PERCENT = 50.0
 DEFAULT_MIN_COVERED_SUPPORT_PERCENT = 10.0
 MAX_CANDIDATE_DISTANCE_KM = 350.0
@@ -31,7 +34,7 @@ MAX_CANDIDATE_DISTANCE_KM = 350.0
 # accepted/rejected without necessarily changing ALGORITHM_VERSION's terrain/path-loss
 # model - kept separate so such a change doesn't also needlessly discard the far more
 # expensive per-repeater terrain cache.
-ZONE_RESULT_CACHE_VERSION = 1
+ZONE_RESULT_CACHE_VERSION = 2
 # Long-running loops report progress on a wall-clock cadence, not a fixed step count - a
 # step count silently drifts back into a multi-minute silent stretch the moment a workload
 # is bigger or slower than whoever picked that number expected (this is exactly how the
@@ -101,12 +104,38 @@ class ZoneRepeaterResult:
     rejected_outside_repeaters: tuple[object, ...] = ()
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class ZoneCoverageAssumptions:
     repeater_station: radiohorizon.RadioStation
     radio_station: radiohorizon.RadioStation
-    repeater_height_m: float
-    radio_height_m: float
+    repeater_height_mm: int
+    radio_height_mm: int
+
+    def __init__(
+        self, repeater_station: radiohorizon.RadioStation,
+        radio_station: radiohorizon.RadioStation,
+        repeater_height_m: float, radio_height_m: float,
+    ):
+        object.__setattr__(self, "repeater_station", repeater_station)
+        object.__setattr__(self, "radio_station", radio_station)
+        object.__setattr__(self, "repeater_height_mm", radiohorizon.meters_to_mm(repeater_height_m))
+        object.__setattr__(self, "radio_height_mm", radiohorizon.meters_to_mm(radio_height_m))
+
+    @property
+    def repeater_height_m(self) -> float:
+        return radiohorizon.mm_to_meters(self.repeater_height_mm)
+
+    @property
+    def radio_height_m(self) -> float:
+        return radiohorizon.mm_to_meters(self.radio_height_mm)
+
+
+@dataclass(frozen=True)
+class _SupportCell:
+    cell_id: str
+    lat: float
+    lon: float
+    covered_area_m2: float
 
 
 def _station_from_config(data: dict, default: radiohorizon.RadioStation) -> radiohorizon.RadioStation:
@@ -164,18 +193,29 @@ def coverage_assumptions(cpgen_config: object, codeplug: object) -> ZoneCoverage
 
 def _project(lat: float, lon: float, origin_lat: float, origin_lon: float) -> tuple[float, float]:
     radius = radiohorizon.EARTH_RADIUS_M
+    longitude_delta = (lon - origin_lon + 180.0) % 360.0 - 180.0
     return (
-        math.radians(lon - origin_lon) * radius * math.cos(math.radians(origin_lat)),
+        math.radians(longitude_delta) * radius * math.cos(math.radians(origin_lat)),
         math.radians(lat - origin_lat) * radius,
     )
 
 
 def _unproject(x: float, y: float, origin_lat: float, origin_lon: float) -> tuple[float, float]:
     radius = radiohorizon.EARTH_RADIUS_M
+    longitude = origin_lon + math.degrees(x / (radius * math.cos(math.radians(origin_lat))))
     return (
         origin_lat + math.degrees(y / radius),
-        origin_lon + math.degrees(x / (radius * math.cos(math.radians(origin_lat)))),
+        (longitude + 180.0) % 360.0 - 180.0,
     )
+
+
+def _mean_longitude(longitudes: Iterable[float]) -> float:
+    """Circular mean keeps a zone crossing ±180° local instead of spanning the world."""
+    radians = [math.radians(float(longitude)) for longitude in longitudes]
+    return math.degrees(math.atan2(
+        sum(math.sin(value) for value in radians),
+        sum(math.cos(value) for value in radians),
+    ))
 
 
 def _repeater_key(repeater: object) -> str:
@@ -203,15 +243,16 @@ def _normalized_polygons(
 
 
 def _repeater_cache_key(
-    repeater_lat: float, repeater_lon: float, frequency_mhz: float,
-    repeater_height_m: float, radio_height_m: float,
+    repeater_cell_id: str, repeater_ground_height_mm: int, frequency_mhz: float,
+    repeater_height_mm: int, radio_height_mm: int,
 ) -> str:
     payload = {
         "algorithm": ALGORITHM_VERSION,
-        "repeater": [round(repeater_lat, 7), round(repeater_lon, 7)],
+        "repeater_h3_cell": repeater_cell_id,
+        "repeater_ground_height_mm": int(repeater_ground_height_mm),
         "frequency_mhz": round(frequency_mhz, 5),
-        "repeater_height_m": repeater_height_m,
-        "radio_height_m": radio_height_m,
+        "repeater_height_mm": int(repeater_height_mm),
+        "radio_height_mm": int(radio_height_mm),
         "sample_spacing_m": 100.0,
         "effective_earth_radius_factor": radiohorizon.EFFECTIVE_EARTH_RADIUS_FACTOR,
     }
@@ -219,14 +260,10 @@ def _repeater_cache_key(
     return hashlib.sha256(encoded).hexdigest()
 
 
-def _point_cache_key(lat: float, lon: float) -> str:
-    return f"{round(lat, 7)},{round(lon, 7)}"
-
-
 class _RepeaterPathLossCache:
-    """Every support-point path loss computed against ONE repeater (for one antenna-height/
+    """Every H3-cell-center path loss computed against ONE repeater (for one antenna-height/
     algorithm combination), backed by a single on-disk JSON file instead of one file per
-    (repeater, support-point) pair. A repeater needing its full support-point set evaluated
+    (repeater, H3 cell) pair. A repeater needing its full support-cell set evaluated
     could previously cost hundreds of individual open+write+atomic-rename cycles (plus a
     redundant `mkdir` check on every one of them); this loads once per repeater (or costs
     one failed open the first time it's ever seen) and flush() is called periodically by the
@@ -246,11 +283,11 @@ class _RepeaterPathLossCache:
         except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
             pass
 
-    def get(self, lat: float, lon: float) -> float | None:
-        return self._values.get(_point_cache_key(lat, lon))
+    def get(self, cell_id: str) -> float | None:
+        return self._values.get(cell_id)
 
-    def put(self, lat: float, lon: float, path_loss_db: float) -> None:
-        self._values[_point_cache_key(lat, lon)] = path_loss_db
+    def put(self, cell_id: str, path_loss_db: float) -> None:
+        self._values[cell_id] = path_loss_db
         self._dirty = True
 
     def flush(self) -> None:
@@ -266,30 +303,34 @@ class _RepeaterPathLossCache:
 
 
 def _repeater_path_loss_cache(
-    repeater: object, repeater_height_m: float, radio_height_m: float, cache_dir: Path,
+    repeater: object, repeater_cell_id: str, repeater_ground_height_mm: int,
+    repeater_height_mm: int, radio_height_mm: int, cache_dir: Path,
 ) -> _RepeaterPathLossCache:
     digest = _repeater_cache_key(
-        float(repeater.latitude), float(repeater.longitude), float(repeater.rx_frequency),
-        repeater_height_m, radio_height_m,
+        repeater_cell_id, repeater_ground_height_mm, float(repeater.rx_frequency),
+        repeater_height_mm, radio_height_mm,
     )
     return _RepeaterPathLossCache(Path(cache_dir) / "radiohorizon-path-loss" / f"{digest}.json")
 
 
 def _path_loss_db(
-    repeater: object, lat: float, lon: float, repeater_height_m: float,
-    radio_height_m: float, elevations: radiohorizon.ElevationSource, cache: _RepeaterPathLossCache,
+    repeater: object, repeater_lat: float, repeater_lon: float,
+    repeater_ground_height_mm: int, cell: _SupportCell, repeater_height_mm: int,
+    radio_height_mm: int, elevations: radiohorizon.ElevationSource,
+    cache: _RepeaterPathLossCache,
 ) -> tuple[float, bool]:
-    cached = cache.get(lat, lon)
+    cached = cache.get(cell.cell_id)
     if cached is not None:
         return cached, True
     result = radiohorizon.calculate(
-        radiohorizon.GeoPoint(float(repeater.latitude), float(repeater.longitude), repeater_height_m),
-        radiohorizon.GeoPoint(lat, lon, radio_height_m),
+        radiohorizon.GeoPoint(repeater_lat, repeater_lon, radiohorizon.mm_to_meters(repeater_height_mm)),
+        radiohorizon.GeoPoint(cell.lat, cell.lon, radiohorizon.mm_to_meters(radio_height_mm)),
         radiohorizon.REPEATER_PRESET, radiohorizon.HANDHELD_PRESET,
         float(repeater.rx_frequency), elevations,
+        ground_a_m=radiohorizon.mm_to_meters(repeater_ground_height_mm),
     )
     path_loss_db = result.free_space_loss_db + result.diffraction_loss_db
-    cache.put(lat, lon, path_loss_db)
+    cache.put(cell.cell_id, path_loss_db)
     return path_loss_db, False
 
 
@@ -320,25 +361,54 @@ def _direction_quality_percent(
     return max(0.0, min(100.0, margin * 5.0))
 
 
-def _support_points(area, origin_lat: float, origin_lon: float) -> list[tuple[float, float]]:
-    from shapely.geometry import Point
+def _support_cells(
+    area, polygons: Sequence[Sequence[tuple[float, float]]],
+    origin_lat: float, origin_lon: float,
+) -> list[_SupportCell]:
+    """Cover a zone with stable global H3 cells and weight clipped boundary cells."""
+    try:
+        import h3
+        from shapely.geometry import Polygon
+    except ImportError as exc:
+        raise RuntimeError("Zone coverage needs the 'h3' dependency") from exc
 
-    min_x, min_y, max_x, max_y = area.bounds
-    first_x = math.floor(min_x / GRID_SPACING_M) * GRID_SPACING_M + GRID_SPACING_M / 2.0
-    first_y = math.floor(min_y / GRID_SPACING_M) * GRID_SPACING_M + GRID_SPACING_M / 2.0
-    points = []
-    x = first_x
-    while x <= max_x:
-        y = first_y
-        while y <= max_y:
-            if area.covers(Point(x, y)):
-                points.append(_unproject(x, y, origin_lat, origin_lon))
-            y += GRID_SPACING_M
-        x += GRID_SPACING_M
-    if not points:
+    cell_ids: set[str] = set()
+    for polygon in polygons:
+        shape = h3.LatLngPoly([(float(lat), float(lon)) for lat, lon in polygon])
+        cell_ids.update(
+            h3.h3shape_to_cells_experimental(shape, H3_RESOLUTION, contain="overlap")
+        )
+    cells = []
+    for cell_id in sorted(cell_ids):
+        boundary = h3.cell_to_boundary(cell_id)
+        cell_polygon = Polygon([
+            _project(lat, lon, origin_lat, origin_lon) for lat, lon in boundary
+        ])
+        intersection_area = float(area.intersection(cell_polygon).area)
+        if intersection_area <= 0.0 or cell_polygon.area <= 0.0:
+            continue
+        covered_area_m2 = float(h3.cell_area(cell_id, unit="m^2")) * (
+            intersection_area / float(cell_polygon.area)
+        )
+        lat, lon = h3.cell_to_latlng(cell_id)
+        cells.append(_SupportCell(str(cell_id), float(lat), float(lon), covered_area_m2))
+    if not cells:
         representative = area.representative_point()
-        points.append(_unproject(representative.x, representative.y, origin_lat, origin_lon))
-    return points
+        lat, lon = _unproject(representative.x, representative.y, origin_lat, origin_lon)
+        cell_id = str(h3.latlng_to_cell(lat, lon, H3_RESOLUTION))
+        center_lat, center_lon = h3.cell_to_latlng(cell_id)
+        cells.append(_SupportCell(cell_id, float(center_lat), float(center_lon), float(area.area)))
+    return cells
+
+
+def _h3_cell_and_center(lat: float, lon: float) -> tuple[str, float, float]:
+    try:
+        import h3
+    except ImportError as exc:
+        raise RuntimeError("Zone coverage needs the 'h3' dependency") from exc
+    cell_id = str(h3.latlng_to_cell(float(lat), float(lon), H3_RESOLUTION))
+    center_lat, center_lon = h3.cell_to_latlng(cell_id)
+    return cell_id, float(center_lat), float(center_lon)
 
 
 def geo_zone_polygons(spec: object) -> list[list[tuple[float, float]]]:
@@ -379,7 +449,7 @@ def zone_map_data(
     polygons = _normalized_polygons(polygons)
     coordinates = [point for polygon in polygons for point in polygon]
     origin_lat = sum(lat for lat, _lon in coordinates) / len(coordinates)
-    origin_lon = sum(lon for _lat, lon in coordinates) / len(coordinates)
+    origin_lon = _mean_longitude(lon for _lat, lon in coordinates)
     area = unary_union([
         Polygon([_project(lat, lon, origin_lat, origin_lon) for lat, lon in polygon])
         for polygon in polygons
@@ -431,13 +501,13 @@ def _zone_result_cache_key(
         "cache_version": ZONE_RESULT_CACHE_VERSION,
         "algorithm_version": ALGORITHM_VERSION,
         "max_candidate_distance_km": MAX_CANDIDATE_DISTANCE_KM,
-        "grid_spacing_m": GRID_SPACING_M,
+        "h3_resolution": H3_RESOLUTION,
         "polygons": polygons,
         "repeater_keys": sorted(_repeater_key(repeater) for repeater in repeaters),
         "repeater_station": _station_cache_payload(repeater_station),
         "radio_station": _station_cache_payload(radio_station),
-        "repeater_height_m": repeater_height_m,
-        "radio_height_m": radio_height_m,
+        "repeater_height_mm": radiohorizon.meters_to_mm(repeater_height_m),
+        "radio_height_mm": radiohorizon.meters_to_mm(radio_height_m),
         "minimum_quality_percent": minimum_quality_percent,
         "minimum_covered_support_percent": minimum_covered_support_percent,
     }
@@ -480,9 +550,9 @@ def select_repeaters_for_zone(
     """Return geometric members plus sufficiently reachable external repeaters.
 
     An external repeater is accepted only if both calculated directions reach the configured
-    minimum quality at the configured percentage of one-kilometre support points. External
+    minimum quality across the configured percentage of H3-covered zone area. External
     candidates are evaluated nearest-boundary first up to the configured distance.
-    Terrain-derived path loss per repeater/support-point pair is cached (see
+    Terrain-derived path loss per repeater/H3-cell-center pair is cached (see
     _RepeaterPathLossCache), and so is the overall membership decision for a given
     combination of zone geometry, candidate repeater set, and evaluation parameters (see
     _zone_result_cache_key() - identified by those, deliberately not by `zone_name`, so a
@@ -559,23 +629,28 @@ def select_repeaters_for_zone(
 
     all_coordinates = [point for polygon in polygons for point in polygon]
     origin_lat = sum(lat for lat, _lon in all_coordinates) / len(all_coordinates)
-    origin_lon = sum(lon for _lat, lon in all_coordinates) / len(all_coordinates)
+    origin_lon = _mean_longitude(lon for _lat, lon in all_coordinates)
     area = unary_union(
         [Polygon([_project(lat, lon, origin_lat, origin_lon) for lat, lon in polygon]) for polygon in polygons]
     )
     if area.is_empty or not area.is_valid:
         raise ValueError("The zone polygons do not form a valid geographic area")
 
-    report(f"Zone {zone_name}: erzeuge 1-km-Raster. Diese Berechnung kann lange dauern …")
-    support_points = _support_points(area, origin_lat, origin_lon)
-    support_elevations = [elevations.elevation(lat, lon) for lat, lon in support_points]
+    report(
+        f"Zone {zone_name}: erzeuge globales H3-Raster (Auflösung {H3_RESOLUTION}). "
+        "Diese Berechnung kann lange dauern …"
+    )
+    support_cells = _support_cells(area, polygons, origin_lat, origin_lon)
+    support_elevations = [
+        elevations.elevation(cell.lat, cell.lon) for cell in support_cells
+    ]
     available_support_elevations = [value for value in support_elevations if value is not None]
     if not available_support_elevations:
         raise ValueError("No terrain elevation is available for any zone support point")
     lowest_support_elevation_m = min(available_support_elevations)
     highest_support_elevation_m = max(available_support_elevations)
     report(
-        f"Zone {zone_name}: {len(support_points)} Stützstellen innerhalb der Grenzen; "
+        f"Zone {zone_name}: {len(support_cells)} H3-Stützzellen überdecken die Grenzen; "
         f"Geländehöhen {lowest_support_elevation_m:.0f}–{highest_support_elevation_m:.0f} m."
     )
 
@@ -601,24 +676,30 @@ def select_repeaters_for_zone(
     cached_link_count = 0
     calculated_link_count = 0
     assumed_unreachable_link_count = 0
-    required = max(1, math.ceil(len(support_points) * minimum_covered_support_percent / 100.0))
+    total_support_area_m2 = sum(cell.covered_area_m2 for cell in support_cells)
+    required_area_m2 = total_support_area_m2 * minimum_covered_support_percent / 100.0
+    repeater_height_mm = radiohorizon.meters_to_mm(repeater_height_m)
+    radio_height_mm = radiohorizon.meters_to_mm(radio_height_m)
     synchronized_elevations = _SynchronizedElevationSource(elevations)
 
     def evaluate_candidate(candidate):
         candidate_index, boundary_distance, repeater = candidate
-        path_loss_cache = _repeater_path_loss_cache(repeater, repeater_height_m, radio_height_m, cache_dir)
-        ordered_points = sorted(
-            support_points,
-            key=lambda point: radiohorizon.distance_m(
-                radiohorizon.GeoPoint(float(repeater.latitude), float(repeater.longitude)),
-                radiohorizon.GeoPoint(point[0], point[1]),
+        repeater_cell_id, repeater_lat, repeater_lon = _h3_cell_and_center(
+            float(repeater.latitude), float(repeater.longitude)
+        )
+        ordered_cells = sorted(
+            support_cells,
+            key=lambda cell: radiohorizon.distance_m(
+                radiohorizon.GeoPoint(repeater_lat, repeater_lon),
+                radiohorizon.GeoPoint(cell.lat, cell.lon),
             ),
         )
         successes = 0
-        nearest_lat, nearest_lon = ordered_points[0]
+        covered_area_m2 = 0.0
+        nearest_cell = ordered_cells[0]
         nearest_distance_m = radiohorizon.distance_m(
-            radiohorizon.GeoPoint(float(repeater.latitude), float(repeater.longitude)),
-            radiohorizon.GeoPoint(nearest_lat, nearest_lon),
+            radiohorizon.GeoPoint(repeater_lat, repeater_lon),
+            radiohorizon.GeoPoint(nearest_cell.lat, nearest_cell.lon),
         )
         repeater_ground_elevation_m = synchronized_elevations.elevation(
             float(repeater.latitude), float(repeater.longitude)
@@ -628,44 +709,56 @@ def select_repeaters_for_zone(
                 f"Zone {zone_name}: {repeater.callsign} übersprungen; keine Geländehöhe "
                 "am Relaisstandort verfügbar.",
             )
+        repeater_ground_height_mm = radiohorizon.meters_to_mm(repeater_ground_elevation_m)
+        path_loss_cache = _repeater_path_loss_cache(
+            repeater, repeater_cell_id, repeater_ground_height_mm,
+            repeater_height_mm, radio_height_mm, cache_dir,
+        )
+        repeater_ground_elevation_m = radiohorizon.mm_to_meters(repeater_ground_height_mm)
         support_reference_elevation_m = (
             highest_support_elevation_m
             if repeater_ground_elevation_m < lowest_support_elevation_m
             else lowest_support_elevation_m
         )
         geometric_horizon_m = radiohorizon.geometric_radio_horizon_distance_m(
-            repeater_ground_elevation_m + repeater_height_m,
-            support_reference_elevation_m + radio_height_m,
+            repeater_ground_elevation_m + radiohorizon.mm_to_meters(repeater_height_mm),
+            radiohorizon.mm_to_meters(radiohorizon.meters_to_mm(support_reference_elevation_m))
+            + radiohorizon.mm_to_meters(radio_height_mm),
         )
         if nearest_distance_m > geometric_horizon_m:
             # Persist the nearest pair's 200 dB result through the normal path cache. Every
             # other support point is farther away and therefore necessarily beyond the same
             # height-only horizon; no DEM lookup or per-point cache file is useful for them.
             _path_loss, cache_hit = _path_loss_db(
-                repeater, nearest_lat, nearest_lon, repeater_height_m, radio_height_m,
+                repeater, repeater_lat, repeater_lon, repeater_ground_height_mm,
+                nearest_cell, repeater_height_mm, radio_height_mm,
                 synchronized_elevations, path_loss_cache,
             )
             path_loss_cache.flush()
             return (
-                repeater, False, int(cache_hit), int(not cache_hit), len(ordered_points) - 1,
+                repeater, False, int(cache_hit), int(not cache_hit), len(ordered_cells) - 1,
                 (),
             )
         messages = [
             f"Zone {zone_name}: Kandidat {candidate_index}/{len(outside)} "
             f"{repeater.callsign} {float(repeater.rx_frequency):.5f} MHz "
             f"({boundary_distance / 1000.0:.1f} km zur Grenze), "
-            f"benötigt {required}/{len(ordered_points)} Stützstellen."
+            f"benötigt {required_area_m2 / 1_000_000.0:.2f}/"
+            f"{total_support_area_m2 / 1_000_000.0:.2f} km² abgedeckte Fläche."
         ]
         local_cached = 0
         local_calculated = 0
+        processed_area_m2 = 0.0
         progress_due = _time_gated()
-        for point_index, (lat, lon) in enumerate(ordered_points, start=1):
+        for point_index, cell in enumerate(ordered_cells, start=1):
             path_loss_db, cache_hit = _path_loss_db(
-                repeater, lat, lon, repeater_height_m, radio_height_m,
+                repeater, repeater_lat, repeater_lon, repeater_ground_height_mm,
+                cell, repeater_height_mm, radio_height_mm,
                 synchronized_elevations, path_loss_cache,
             )
             local_cached += int(cache_hit)
             local_calculated += int(not cache_hit)
+            processed_area_m2 += cell.covered_area_m2
             if (
                 _direction_quality_percent(path_loss_db, repeater_station, radio_station)
                 >= minimum_quality_percent
@@ -673,31 +766,38 @@ def select_repeaters_for_zone(
                 >= minimum_quality_percent
             ):
                 successes += 1
-                if successes >= required:
+                covered_area_m2 += cell.covered_area_m2
+                if covered_area_m2 >= required_area_m2:
                     messages.append(
                         f"Zone {zone_name}: {repeater.callsign} "
                         f"{float(repeater.rx_frequency):.5f} MHz aufgenommen "
-                        f"({successes} erfolgreiche Stützstellen)."
+                        f"({successes} H3-Zellen, {covered_area_m2 / 1_000_000.0:.2f} km²)."
                     )
                     break
-            remaining = len(ordered_points) - point_index
-            if successes + remaining < required:
+            remaining_area_m2 = total_support_area_m2 - processed_area_m2
+            if covered_area_m2 + remaining_area_m2 < required_area_m2:
                 messages.append(
                     f"Zone {zone_name}: {repeater.callsign} "
                     f"{float(repeater.rx_frequency):.5f} MHz abgelehnt; "
-                    f"{successes}/{required} Stützstellen erreichbar."
+                    f"nur {covered_area_m2 / 1_000_000.0:.2f}/"
+                    f"{required_area_m2 / 1_000_000.0:.2f} km² erreichbar."
                 )
                 break
             if progress_due():
                 report(
                     f"Zone {zone_name}: {repeater.callsign} "
                     f"{float(repeater.rx_frequency):.5f} MHz, Stützstelle "
-                    f"{point_index}/{len(ordered_points)}, Treffer {successes}/{required}; "
+                    f"{point_index}/{len(ordered_cells)}, erreichbar "
+                    f"{covered_area_m2 / 1_000_000.0:.2f}/"
+                    f"{required_area_m2 / 1_000_000.0:.2f} km²; "
                     "lokale Dämpfungswerte-Cache-Hitrate "
                     f"{cache_hit_summary(local_cached, local_calculated)}."
                 )
         path_loss_cache.flush()
-        return repeater, successes >= required, local_cached, local_calculated, 0, tuple(messages)
+        return (
+            repeater, covered_area_m2 >= required_area_m2,
+            local_cached, local_calculated, 0, tuple(messages),
+        )
 
     worker_count = _coverage_worker_count(len(outside)) if outside else 0
     if worker_count:
@@ -716,7 +816,7 @@ def select_repeaters_for_zone(
         report(
             f"Zone {zone_name}: Funkhorizont-Vorfilter sofort abgelehnt: "
             f"{', '.join(horizon_rejected)}; für {horizon_assumed_points} weitere "
-            "Stützstellen 0 %/200 dB ohne Geländerechnung angenommen; Dämpfungswerte-"
+            "H3-Stützzellen 0 %/200 dB ohne Geländerechnung angenommen; Dämpfungswerte-"
             f"Cache-Hitrate bisher {cache_hit_summary(cached_link_count, calculated_link_count)}."
         )
         horizon_rejected.clear()
@@ -769,7 +869,7 @@ def select_repeaters_for_zone(
         inside_count=len(inside),
         outside_candidate_count=len(outside),
         accepted_outside_count=len(accepted),
-        support_point_count=len(support_points),
+        support_point_count=len(support_cells),
         # This flag is exclusively the whole-zone reachability-result cache. Path-loss
         # cache hits have their own counters below and must not masquerade as a result hit.
         cache_hit=False,
@@ -785,7 +885,7 @@ def select_repeaters_for_zone(
         "inside_keys": [_repeater_key(repeater) for repeater in inside],
         "accepted_outside_keys": [_repeater_key(repeater) for repeater in accepted],
         "rejected_outside_keys": [_repeater_key(repeater) for repeater in rejected_outside],
-        "support_point_count": len(support_points),
+        "support_point_count": len(support_cells),
         "cached_link_count": cached_link_count,
         "calculated_link_count": calculated_link_count,
         "assumed_unreachable_link_count": assumed_unreachable_link_count,

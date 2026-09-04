@@ -154,8 +154,9 @@ opengd77: {}
 #   networks:  only include repeaters linked to these networks, e.g. ["BrandMeister"]
 #   coverage_min_quality_percent: minimum reciprocal FM quality for an external repeater;
 #     both uplink and downlink must reach it. Default: 50.
-#   coverage_min_area_percent: minimum share of the zone's deterministic 1 km support
-#     points that must meet the quality threshold. Default: 10.
+#   coverage_min_area_percent: minimum share of the zone area, weighted by overlap with
+#     deterministic global H3 resolution-8 support cells, that must meet the quality
+#     threshold. Default: 10.
 #   coverage_for_geo_zones: true (default) - false disables the whole external-repeater
 #     addition above for geo_zones entries specifically, regardless of the thresholds above.
 #   coverage_for_ov_zones: true (default) - same as coverage_for_geo_zones, but for

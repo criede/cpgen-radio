@@ -7,6 +7,8 @@ tifffile
 imagecodecs
 scipy
 shapely
+# h3shape_to_cells_experimental(..., contain="overlap") includes clipped boundary cells.
+h3>=4.1
 pywin32; sys_platform == "win32"
 pywinauto; sys_platform == "win32"
 openpyxl; sys_platform == "win32"
