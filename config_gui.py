@@ -8369,10 +8369,10 @@ class TerrainProfileWidget(QWidget):
 
         terrain = QPolygonF([point(sample.distance_m, sample.effective_terrain_m) for sample in profile])
         terrain_fill = QPolygonF(terrain)
-        terrain_fill.append(QPointF(left + width, top + height))
         terrain_fill.append(QPointF(left, top + height))
-        painter.setPen(QPen(QColor("#5d4037"), 2))
-        painter.setBrush(QColor("#a5d6a7"))
+        terrain_fill.append(QPointF(left + width, top + height))
+        painter.setPen(QPen(QColor("#4e342e"), 2))
+        painter.setBrush(QColor("#8d6e63"))
         painter.drawPolygon(terrain_fill)
 
         upper = QPolygonF([
@@ -8401,9 +8401,34 @@ class TerrainProfileWidget(QWidget):
             point(profile[0].distance_m, profile[0].line_of_sight_m),
             point(profile[-1].distance_m, profile[-1].line_of_sight_m),
         )
+
+        # Make the two configured antenna heights literal in the profile: terrain is the
+        # brown body below, the vertical mast starts at the local ground, and the red
+        # sightline meets its antenna tip. The profile samples run repeater -> radio,
+        # whereas the requested chart orientation is radio (left) -> repeater (right).
+        def draw_endpoint(sample, color: QColor, label: str, align_right: bool) -> None:
+            ground = point(sample.distance_m, sample.effective_terrain_m)
+            antenna = point(sample.distance_m, sample.line_of_sight_m)
+            painter.setPen(QPen(color, 4, Qt.SolidLine, Qt.RoundCap))
+            painter.drawLine(ground, antenna)
+            painter.setBrush(color)
+            painter.setPen(QPen(QColor("#ffffff"), 1))
+            painter.drawEllipse(antenna, 4, 4)
+            antenna_height = max(0.0, sample.line_of_sight_m - sample.effective_terrain_m)
+            text = f"{label} +{antenna_height:g} m"
+            text_width = painter.fontMetrics().horizontalAdvance(text)
+            text_x = antenna.x() - text_width - 7 if align_right else antenna.x() + 7
+            text_y = max(top + 28, antenna.y() - 5)
+            painter.setPen(color)
+            painter.drawText(int(text_x), int(text_y), text)
+
+        draw_endpoint(profile[-1], QColor("#1565c0"), "Funkgerät", False)
+        draw_endpoint(profile[0], QColor("#c62828"), "Relais", True)
+
         painter.setPen(QColor("#333333"))
         painter.drawText(4, int(top + 10), f"{high:.0f} m")
-        painter.drawText(4, int(top + height), f"{low:.0f} m")
+        baseline_label = "0 m N.N." if low == 0.0 else f"{low:.0f} m N.N."
+        painter.drawText(4, int(top + height), baseline_label)
         painter.drawText(int(left), self.height() - 8, "Funkgerät")
         painter.drawText(
             int(left + width - 65), self.height() - 8,

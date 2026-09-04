@@ -70,7 +70,9 @@ local GUI state and restored in both the coordinate fields and map on the next o
 the last selected repeater is restored as well when it remains in the loaded repeater lists.
 The selected repeater supplies its
 coordinates, output frequency, and band automatically. The tool draws the effective
-terrain profile, line of sight, and first Fresnel zone, and combines free-space loss,
+terrain as one brown body from N.N., with the radio on the left and repeater on the right,
+shows both configured antenna heights above their local ground, and overlays the first
+Fresnel zone transparently. It combines free-space loss,
 4/3-Earth curvature, first-Fresnel-zone clearance, and recursive Deygout multiple-knife-edge
 diffraction. Secondary terrain ridges therefore add loss instead of being ignored after only
 the dominant obstruction was evaluated.

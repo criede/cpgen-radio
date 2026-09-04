@@ -30,6 +30,9 @@ new ones under the appropriate category, or create a new category when necessary
   repeaters or on talkgroups statically configured on those repeaters.
 
 ## Configuration GUI
+- [x] Draw the Radio Horizon terrain profile as one brown body from N.N., with the radio
+  on the left, repeater on the right, both antennas above local ground, and a transparent
+  Fresnel overlay.
 - [x] Use the zone's highest grid elevation for the horizon gate when repeater terrain lies
   below the zone's lowest grid elevation; otherwise keep using the lowest elevation.
 - [x] Batch consecutive nearest-point geometric-horizon relay rejections into one log line

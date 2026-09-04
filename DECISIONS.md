@@ -3545,3 +3545,12 @@ the nearest support point; this changes only the synthetic zone-side endpoint he
 legitimate global/per-codeplug policy choices, but candidate discovery must consistently
 consider the same wide region. The setting and API parameter are removed; legacy YAML keys
 are discarded during config loading rather than breaking `generate_zones()` kwargs.
+
+189. **The terrain-profile plot is a physical cross-section from N.N., not a floating data
+range.** Effective terrain remains in the propagation model's curved-Earth coordinate
+system so Fresnel intersections match the calculation, but it is filled as one brown body
+down to the zero-elevation baseline. The display reverses calculation order only at its
+single x-coordinate transform (radio left, repeater right), and draws each configured
+antenna from local endpoint ground to the corresponding line-of-sight endpoint. This keeps
+terrain, antenna heights, sightline, and transparent Fresnel overlay in one coordinate
+system and prevents visually plausible but mathematically mismatched layers.

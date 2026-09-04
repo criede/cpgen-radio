@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Radio Horizon terrain profiles now represent the physical cross-section directly.** The
+radio is on the left and repeater on the right; one continuous brown terrain body rises
+from N.N., both configured antenna heights are drawn above their endpoint ground, and the
+blue Fresnel area remains transparent over the terrain.
+
 **Zone coverage now uses a fixed 350 km candidate radius.** The former global/per-codeplug
 maximum-distance control, YAML field, and calculation parameter are removed. Existing
 saved `coverage_max_distance_km` keys are ignored during config loading; quality and
@@ -70,14 +75,15 @@ distance fits the unobstructed geometric horizon derived from both antenna heigh
 only its endpoint elevations; only plausible paths run the detailed terrain calculation.
 
 **Radio Horizon visualizes zone candidate processing on its map.** Selecting a GEO, OV,
-or Distrikt zone draws its exact boundary, the configured maximum-distance search outline,
+or Distrikt zone draws its exact boundary, the fixed 350 km search outline,
 and every repeater in that search area as initially unprocessed. After calculation, markers
 distinguish geometric members, reachable external repeaters, and rejected external
 repeaters; an always-visible legend explains all colors and outlines.
 
 **Zone-wide coverage thresholds are configurable for GEO, OV, and Distrikt zones.** The
-Zones tab now exposes minimum reciprocal quality, minimum covered 1 km support-point area,
-and maximum candidate distance, with global defaults and optional per-codeplug overrides.
+Zones tab exposes minimum reciprocal quality and minimum covered 1 km support-point area,
+with global defaults and optional per-codeplug overrides; candidate distance is fixed at
+350 km.
 The expensive cache stores terrain path loss per repeater/support-point pair instead of a
 whole membership result, so threshold and link-budget changes are applied immediately.
 
