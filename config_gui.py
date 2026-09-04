@@ -689,14 +689,22 @@ def _build_map_html(
 {alphabetical_zones_box_html}
 {legend_box_html}
 <script>
-  var map = L.map('map', {{scrollWheelZoom: false}}).setView({json.dumps(list(center))}, {zoom});
+  // Declared up here (not just where fitAllBounds() itself uses it below) so the
+  // scrollWheelZoom setup right after can also see it - see initial_view's own docstring:
+  // its presence means this is a same-session re-render (e.g. a labels toggle), not a
+  // fresh first look, so scroll-to-zoom skips the click-to-enable step too, not just the
+  // view itself - a caller preserving state across setHtml()'s own full page reload this
+  // way means the user was already actively using this map, not passively scrolling past it.
+  var initialView = {json.dumps(list(initial_view) if initial_view else None)};
+  var map = L.map('map', {{scrollWheelZoom: !!initialView}}).setView({json.dumps(list(center))}, {zoom});
   L.tileLayer({json.dumps(provider["url"])}, {{
     attribution: {json.dumps(provider["attribution"])},
     subdomains: {json.dumps(provider["subdomains"])},
     maxZoom: 19
   }}).addTo(map);
   // Mouse-wheel zoom is off until the map is clicked, so scrolling the surrounding window
-  // doesn't accidentally zoom the map when the cursor happens to pass over it.
+  // doesn't accidentally zoom the map when the cursor happens to pass over it - unless
+  // initialView already turned it on above (see that declaration's own comment).
   map.on('click', function() {{ map.scrollWheelZoom.enable(); }});
   map.getContainer().addEventListener('mouseleave', function() {{ map.scrollWheelZoom.disable(); }});
   var bounds = [];
@@ -925,7 +933,7 @@ def _build_map_html(
   // more after a tick (once the view has definitely settled into its real Qt layout size,
   // invalidateSize() forcing Leaflet to re-read it) so "all zones visible by default"
   // holds even when that race happens, not just after some later manual refresh.
-  var initialView = {json.dumps(list(initial_view) if initial_view else None)};
+  // (initialView itself is declared up near the map's own construction - see there.)
   function fitAllBounds() {{
     // A caller re-rendering after a change that shouldn't move the view (see this
     // function's own docstring on initial_view) sets the exact previous center/zoom
