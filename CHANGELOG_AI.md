@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**External-repeater coverage checks now run concurrently.** Zone coverage uses a bounded
+thread pool sized from the machine's logical CPU count while leaving one CPU available and
+limiting simultaneous terrain profiles to eight. Mutable DEM-cache access remains
+synchronized, result/log order remains nearest-first, and the log reports the selected
+worker count.
+
 **Zone coverage logs separate cache hit rates for reachability results and attenuation
 values.** CLI generation reports cumulative hit/count ratios after every zone; live
 candidate decisions include the running path-loss ratio. A complete zone-cache hit is no

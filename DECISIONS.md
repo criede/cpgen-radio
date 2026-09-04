@@ -3585,3 +3585,12 @@ whose every attenuation value was cached is still a zone-result miss; previously
 that the complete reachability roster was loaded, while cached/calculated link counters
 measure attenuation reuse. CLI and GUI logs expose both ratios with numerator/denominator;
 candidate progress carries frequency to distinguish legitimate same-callsign records.
+
+194. **Zone coverage parallelizes by repeater with a bounded thread pool.** Repeater paths
+are independent and NumPy-heavy, so concurrent candidate evaluation reduces wall time
+without changing link math. Worker count is the smaller of candidate count, eight, and one
+less than the logical CPU count (minimum one): this leaves the GUI responsive and bounds
+simultaneous profile memory. Results are consumed in nearest-boundary order for deterministic
+logs and output. A synchronized adapter serializes elevation-source calls because
+`CopernicusDem` mutates an in-memory decoded-tile LRU; the remaining calculation runs in
+parallel, and each worker owns a distinct per-repeater path-loss cache file.

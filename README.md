@@ -126,6 +126,8 @@ cached per repeater/grid-point pair; changing a threshold or radio link budget t
 re-evaluates membership without recalculating unchanged terrain paths.
 Coverage progress logs separate hit rates, including hit/lookup counts, for complete relay
 reachability results and individual terrain-attenuation values.
+Independent external-repeater checks run concurrently. Worker count follows the available
+logical CPU count, leaves one CPU free, and is capped at eight concurrent terrain profiles.
 Selecting one of these zones in Radio Horizon draws the exact zone boundary and its
 maximum-distance search outline. All repeaters in that area start gray; after the zone
 calculation, blue marks geometric members, green reachable external repeaters, and red

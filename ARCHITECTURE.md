@@ -779,6 +779,11 @@ assumptions apply immediately without repeating expensive terrain calculations.
 Generation logs report whole-zone reachability-result and per-path attenuation caches as
 separate hit/count ratios after each zone. Candidate lines include output frequency because
 one callsign may identify multiple frequency records.
+External candidates are evaluated by a bounded thread pool sized as
+`min(candidate count, 8, logical CPUs - 1)`, with a minimum of one worker. Results are
+consumed in nearest-boundary order to keep selection logs deterministic. Terrain math can
+run concurrently, while a synchronized elevation-source adapter protects Copernicus DEM's
+mutable decoded-tile LRU and filesystem-backed tile access.
 Per external repeater, support points are ordered by distance. The precheck combines the
 nearest point's distance with the lowest DEM elevation anywhere on the zone grid; the
 repeater endpoint uses its own DEM elevation. Both configured antenna heights are added.

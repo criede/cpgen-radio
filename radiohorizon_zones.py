@@ -12,7 +12,9 @@ import hashlib
 import json
 import math
 import os
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable, Sequence
@@ -38,6 +40,31 @@ ZONE_RESULT_CACHE_VERSION = 1
 PROGRESS_REPORT_INTERVAL_S = 7.0
 
 ProgressCallback = Callable[[str], None]
+
+
+def _coverage_worker_count(candidate_count: int) -> int:
+    """Leave one logical CPU free and cap concurrent DEM profiles to bounded memory use."""
+    cpu_count = os.cpu_count() or 1
+    return min(candidate_count, 8, max(1, cpu_count - 1))
+
+
+class _SynchronizedElevationSource:
+    """Serialize access to an elevation source whose decoded-tile LRU is mutable."""
+
+    def __init__(self, source: radiohorizon.ElevationSource):
+        self._source = source
+        self._lock = threading.RLock()
+
+    def elevation(self, lat: float, lon: float, force_refresh: bool = False) -> float | None:
+        with self._lock:
+            return self._source.elevation(lat, lon, force_refresh=force_refresh)
+
+    def elevation_profile(self, points: Sequence[tuple[float, float]]) -> list[float | None]:
+        batch = getattr(self._source, "elevation_profile", None)
+        with self._lock:
+            if batch is not None:
+                return batch(points)
+            return [self._source.elevation(lat, lon) for lat, lon in points]
 
 
 def _time_gated(interval_s: float = PROGRESS_REPORT_INTERVAL_S) -> Callable[[], bool]:
@@ -523,7 +550,12 @@ def select_repeaters_for_zone(
         raise ValueError("Minimum quality must be between 1 and 100 percent")
     if not 1.0 <= minimum_covered_support_percent <= 100.0:
         raise ValueError("Minimum covered area must be between 1 and 100 percent")
-    report = progress or (lambda _message: None)
+    progress_callback = progress or (lambda _message: None)
+    progress_lock = threading.RLock()
+
+    def report(message: str) -> None:
+        with progress_lock:
+            progress_callback(message)
     legacy_removed = _cleanup_legacy_path_loss_cache(cache_dir, report)
     if legacy_removed:
         report(
@@ -626,23 +658,10 @@ def select_repeaters_for_zone(
     calculated_link_count = 0
     assumed_unreachable_link_count = 0
     required = max(1, math.ceil(len(support_points) * minimum_covered_support_percent / 100.0))
-    horizon_rejected_callsigns: list[str] = []
-    horizon_assumed_points = 0
+    synchronized_elevations = _SynchronizedElevationSource(elevations)
 
-    def report_horizon_rejections() -> None:
-        nonlocal horizon_assumed_points
-        if not horizon_rejected_callsigns:
-            return
-        report(
-            f"Zone {zone_name}: Funkhorizont-Vorfilter sofort abgelehnt: "
-            f"{', '.join(horizon_rejected_callsigns)}; für {horizon_assumed_points} weitere "
-            "Stützstellen 0 %/200 dB ohne Geländerechnung angenommen; Dämpfungswerte-"
-            f"Cache-Hitrate bisher {cache_hit_summary(cached_link_count, calculated_link_count)}."
-        )
-        horizon_rejected_callsigns.clear()
-        horizon_assumed_points = 0
-
-    for candidate_index, (boundary_distance, repeater) in enumerate(outside, start=1):
+    def evaluate_candidate(candidate):
+        candidate_index, boundary_distance, repeater = candidate
         path_loss_cache = _repeater_path_loss_cache(repeater, repeater_height_m, radio_height_m, cache_dir)
         ordered_points = sorted(
             support_points,
@@ -657,15 +676,14 @@ def select_repeaters_for_zone(
             radiohorizon.GeoPoint(float(repeater.latitude), float(repeater.longitude)),
             radiohorizon.GeoPoint(nearest_lat, nearest_lon),
         )
-        repeater_ground_elevation_m = elevations.elevation(
+        repeater_ground_elevation_m = synchronized_elevations.elevation(
             float(repeater.latitude), float(repeater.longitude)
         )
         if repeater_ground_elevation_m is None:
-            report(
+            return repeater, False, 0, 0, 0, (
                 f"Zone {zone_name}: {repeater.callsign} übersprungen; keine Geländehöhe "
-                "am Relaisstandort verfügbar."
+                "am Relaisstandort verfügbar.",
             )
-            continue
         support_reference_elevation_m = (
             highest_support_elevation_m
             if repeater_ground_elevation_m < lowest_support_elevation_m
@@ -681,31 +699,29 @@ def select_repeaters_for_zone(
             # height-only horizon; no DEM lookup or per-point cache file is useful for them.
             _path_loss, cache_hit = _path_loss_db(
                 repeater, nearest_lat, nearest_lon, repeater_height_m, radio_height_m,
-                elevations, path_loss_cache,
+                synchronized_elevations, path_loss_cache,
             )
             path_loss_cache.flush()
-            cached_link_count += int(cache_hit)
-            calculated_link_count += int(not cache_hit)
-            assumed_unreachable_link_count += len(ordered_points) - 1
-            horizon_rejected_callsigns.append(
-                f"{repeater.callsign} {float(repeater.rx_frequency):.5f} MHz"
+            return (
+                repeater, False, int(cache_hit), int(not cache_hit), len(ordered_points) - 1,
+                (),
             )
-            horizon_assumed_points += len(ordered_points) - 1
-            continue
-        report_horizon_rejections()
-        report(
+        messages = [
             f"Zone {zone_name}: Kandidat {candidate_index}/{len(outside)} "
             f"{repeater.callsign} {float(repeater.rx_frequency):.5f} MHz "
             f"({boundary_distance / 1000.0:.1f} km zur Grenze), "
             f"benötigt {required}/{len(ordered_points)} Stützstellen."
-        )
+        ]
+        local_cached = 0
+        local_calculated = 0
         progress_due = _time_gated()
         for point_index, (lat, lon) in enumerate(ordered_points, start=1):
             path_loss_db, cache_hit = _path_loss_db(
-                repeater, lat, lon, repeater_height_m, radio_height_m, elevations, path_loss_cache,
+                repeater, lat, lon, repeater_height_m, radio_height_m,
+                synchronized_elevations, path_loss_cache,
             )
-            cached_link_count += int(cache_hit)
-            calculated_link_count += int(not cache_hit)
+            local_cached += int(cache_hit)
+            local_calculated += int(not cache_hit)
             if (
                 _direction_quality_percent(path_loss_db, repeater_station, radio_station)
                 >= minimum_quality_percent
@@ -714,21 +730,18 @@ def select_repeaters_for_zone(
             ):
                 successes += 1
                 if successes >= required:
-                    accepted.append(repeater)
-                    report(
+                    messages.append(
                         f"Zone {zone_name}: {repeater.callsign} "
                         f"{float(repeater.rx_frequency):.5f} MHz aufgenommen "
-                        f"({successes} erfolgreiche Stützstellen); Dämpfungswerte-Cache-Hitrate "
-                        f"bisher {cache_hit_summary(cached_link_count, calculated_link_count)}."
+                        f"({successes} erfolgreiche Stützstellen)."
                     )
                     break
             remaining = len(ordered_points) - point_index
             if successes + remaining < required:
-                report(
+                messages.append(
                     f"Zone {zone_name}: {repeater.callsign} "
                     f"{float(repeater.rx_frequency):.5f} MHz abgelehnt; "
-                    f"{successes}/{required} Stützstellen erreichbar; Dämpfungswerte-"
-                    f"Cache-Hitrate bisher {cache_hit_summary(cached_link_count, calculated_link_count)}."
+                    f"{successes}/{required} Stützstellen erreichbar."
                 )
                 break
             if progress_due():
@@ -736,15 +749,71 @@ def select_repeaters_for_zone(
                     f"Zone {zone_name}: {repeater.callsign} "
                     f"{float(repeater.rx_frequency):.5f} MHz, Stützstelle "
                     f"{point_index}/{len(ordered_points)}, Treffer {successes}/{required}; "
-                    "Dämpfungswerte-Cache-Hitrate bisher "
+                    "lokale Dämpfungswerte-Cache-Hitrate "
+                    f"{cache_hit_summary(local_cached, local_calculated)}."
+                )
+        path_loss_cache.flush()
+        return repeater, successes >= required, local_cached, local_calculated, 0, tuple(messages)
+
+    worker_count = _coverage_worker_count(len(outside)) if outside else 0
+    if worker_count:
+        report(
+            f"Zone {zone_name}: Relaiserreichbarkeit wird parallel mit {worker_count} "
+            f"Worker{'n' if worker_count != 1 else ''} auf "
+            f"{os.cpu_count() or 1} logischen CPU-Kernen geprüft."
+        )
+    horizon_rejected: list[str] = []
+    horizon_assumed_points = 0
+
+    def flush_horizon_rejections() -> None:
+        nonlocal horizon_assumed_points
+        if not horizon_rejected:
+            return
+        report(
+            f"Zone {zone_name}: Funkhorizont-Vorfilter sofort abgelehnt: "
+            f"{', '.join(horizon_rejected)}; für {horizon_assumed_points} weitere "
+            "Stützstellen 0 %/200 dB ohne Geländerechnung angenommen; Dämpfungswerte-"
+            f"Cache-Hitrate bisher {cache_hit_summary(cached_link_count, calculated_link_count)}."
+        )
+        horizon_rejected.clear()
+        horizon_assumed_points = 0
+
+    candidates = [
+        (candidate_index, boundary_distance, repeater)
+        for candidate_index, (boundary_distance, repeater) in enumerate(outside, start=1)
+    ]
+    if candidates:
+        executor = ThreadPoolExecutor(
+            max_workers=worker_count, thread_name_prefix="radiohorizon-zone"
+        )
+        results = executor.map(evaluate_candidate, candidates)
+    else:
+        executor = None
+        results = ()
+    try:
+        for repeater, is_accepted, cache_hits, calculations, assumed, messages in results:
+            cached_link_count += cache_hits
+            calculated_link_count += calculations
+            assumed_unreachable_link_count += assumed
+            if assumed:
+                horizon_rejected.append(
+                    f"{repeater.callsign} {float(repeater.rx_frequency):.5f} MHz"
+                )
+                horizon_assumed_points += assumed
+            else:
+                flush_horizon_rejections()
+                for message in messages:
+                    report(message)
+                report(
+                    f"Zone {zone_name}: Dämpfungswerte-Cache-Hitrate bisher "
                     f"{cache_hit_summary(cached_link_count, calculated_link_count)}."
                 )
-        # Flushed once per repeater (accepted/rejected/exhausted), not per point or on a
-        # fixed point cadence - see _RepeaterPathLossCache's own docstring. An abort mid-
-        # evaluation loses at most this one repeater's not-yet-flushed points, never a
-        # previously-completed repeater's or the whole zone's prior work.
-        path_loss_cache.flush()
-    report_horizon_rejections()
+            if is_accepted:
+                accepted.append(repeater)
+    finally:
+        if executor is not None:
+            executor.shutdown(wait=True, cancel_futures=True)
+    flush_horizon_rejections()
 
     rejected_outside = [repeater for _distance, repeater in outside if repeater not in accepted]
     selected = sorted(

@@ -32,6 +32,8 @@ new ones under the appropriate category, or create a new category when necessary
   repeaters or on talkgroups statically configured on those repeaters.
 
 ## Configuration GUI
+- [x] Parallelize independent external-repeater reachability checks according to available
+  CPU cores while bounding memory use and preserving nearest-first results.
 - [x] Log separate cache hit rates for whole-zone relay reachability and per-path
   attenuation values, including cumulative generation progress and unambiguous candidate
   frequencies.
