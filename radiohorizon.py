@@ -11,10 +11,22 @@ evaluated because transmitter powers may differ.
 from __future__ import annotations
 
 import math
+import sys
 from dataclasses import dataclass
 from typing import Protocol
 
 import numpy as np
+
+try:
+    import numba as _numba
+except ImportError:  # Source checkouts may run before requirements are installed.
+    _numba = None
+
+
+def _nogil_jit(function):
+    if _numba is None:
+        return function
+    return _numba.njit(cache=not bool(getattr(sys, "frozen", False)), nogil=True)(function)
 
 EARTH_RADIUS_M = 6_371_000.0
 EFFECTIVE_EARTH_RADIUS_FACTOR = 4.0 / 3.0
@@ -221,14 +233,16 @@ def geometric_radio_horizon_distance_m(height_a_m: float, height_b_m: float) -> 
     )
 
 
+@_nogil_jit
 def _knife_edge_loss_db(v: float) -> float:
     if v <= -0.78:
         return 0.0
     return 6.9 + 20.0 * math.log10(math.sqrt((v - 0.1) ** 2 + 1.0) + v - 0.1)
 
 
+@_nogil_jit
 def _deygout_diffraction_loss_db(
-    distances_m: list[float], effective_heights_m: list[float], wavelength_m: float
+    distances_m: np.ndarray, effective_heights_m: np.ndarray, wavelength_m: float
 ) -> float:
     """Sum recursively dominant knife edges so secondary ridges are not ignored.
 
@@ -240,45 +254,48 @@ def _deygout_diffraction_loss_db(
     """
     if len(distances_m) != len(effective_heights_m) or len(distances_m) < 2:
         raise ValueError("Diffraction profile needs matching distance and height samples")
-    if wavelength_m <= 0 or any(
-        right <= left for left, right in zip(distances_m, distances_m[1:])
-    ):
+    if wavelength_m <= 0:
         raise ValueError("Diffraction wavelength and sample spacing must be positive")
+    for index in range(1, len(distances_m)):
+        if distances_m[index] <= distances_m[index - 1]:
+            raise ValueError("Diffraction wavelength and sample spacing must be positive")
     full_path_length = distances_m[-1] - distances_m[0]
-    excess_heights = [
-        height
-        - effective_heights_m[0]
-        - (effective_heights_m[-1] - effective_heights_m[0])
-        * (distance - distances_m[0])
-        / full_path_length
-        for distance, height in zip(distances_m, effective_heights_m)
-    ]
+    excess_heights = np.empty(len(distances_m), dtype=np.float64)
+    for index in range(len(distances_m)):
+        excess_heights[index] = (
+            effective_heights_m[index] - effective_heights_m[0]
+            - (effective_heights_m[-1] - effective_heights_m[0])
+            * (distances_m[index] - distances_m[0]) / full_path_length
+        )
     crest_indices = [0]
-    crest_indices.extend(
-        index
-        for index in range(1, len(effective_heights_m) - 1)
-        if excess_heights[index] > excess_heights[index - 1]
-        and excess_heights[index] >= excess_heights[index + 1]
-    )
+    for index in range(1, len(effective_heights_m) - 1):
+        if (
+            excess_heights[index] > excess_heights[index - 1]
+            and excess_heights[index] >= excess_heights[index + 1]
+        ):
+            crest_indices.append(index)
     crest_indices.append(len(effective_heights_m) - 1)
-    distances_m = [distances_m[index] for index in crest_indices]
-    effective_heights_m = [effective_heights_m[index] for index in crest_indices]
     total_loss_db = 0.0
-    pending = [(0, len(distances_m) - 1)]
-    while pending:
-        start, end = pending.pop()
+    pending_starts = [0]
+    pending_ends = [len(crest_indices) - 1]
+    while pending_starts:
+        start = pending_starts.pop()
+        end = pending_ends.pop()
         if end - start < 2:
             continue
-        path_length = distances_m[end] - distances_m[start]
+        source_start = crest_indices[start]
+        source_end = crest_indices[end]
+        path_length = distances_m[source_end] - distances_m[source_start]
         best_index = None
         best_v = -math.inf
         for index in range(start + 1, end):
-            d1 = distances_m[index] - distances_m[start]
-            d2 = distances_m[end] - distances_m[index]
-            line_height = effective_heights_m[start] + (
-                effective_heights_m[end] - effective_heights_m[start]
+            source_index = crest_indices[index]
+            d1 = distances_m[source_index] - distances_m[source_start]
+            d2 = distances_m[source_end] - distances_m[source_index]
+            line_height = effective_heights_m[source_start] + (
+                effective_heights_m[source_end] - effective_heights_m[source_start]
             ) * d1 / path_length
-            height = effective_heights_m[index] - line_height
+            height = effective_heights_m[source_index] - line_height
             v = height * math.sqrt(2.0 * path_length / (wavelength_m * d1 * d2))
             if v > best_v:
                 best_v = v
@@ -286,8 +303,10 @@ def _deygout_diffraction_loss_db(
         if best_index is None or best_v <= -0.78:
             continue
         total_loss_db += _knife_edge_loss_db(best_v)
-        pending.append((start, best_index))
-        pending.append((best_index, end))
+        pending_starts.append(start)
+        pending_ends.append(best_index)
+        pending_starts.append(best_index)
+        pending_ends.append(end)
     return total_loss_db
 
 
@@ -434,8 +453,8 @@ def calculate(
     ) if include_profile else ()
 
     diffraction_loss = _deygout_diffraction_loss_db(
-        d1.tolist(),
-        [antenna_a] + obstruction_height[1:-1].tolist() + [antenna_b],
+        d1,
+        np.concatenate(([antenna_a], obstruction_height[1:-1], [antenna_b])),
         wavelength,
     )
     def direction(tx: RadioStation, rx: RadioStation) -> DirectionResult:

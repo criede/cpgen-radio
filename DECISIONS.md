@@ -3668,3 +3668,13 @@ canonical amateur band: channel-level differences add cache fragmentation while 
 free-space loss by only a fraction of a decibel on supported VHF/UHF bands. The algorithm
 version changes so old exact-frequency entries cannot mix with this identity. Zone support
 elevations use the DEM batch API, and non-visual calculations omit profile objects.
+
+204. **The shared Deygout kernel is JIT-compiled instead of copied into worker processes.**
+Profiling identified recursive multiple-knife-edge diffraction as the remaining CPU-bound
+Python/GIL bottleneck for candidates that must examine most zone cells. NumPy vectorization
+and Windows process-pool prototypes increased runtime through temporary-array, startup, and
+serialization costs. Numba compiles the existing shared function and releases the GIL, so
+the established low-priority thread pool can use multiple cores without another propagation
+implementation or process protocol. A representative identical-function benchmark measured
+32x single-worker and 57x 15-worker kernel throughput; Numba is therefore a standard runtime
+dependency, with the undecorated function retained only as an installation fallback.

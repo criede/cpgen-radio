@@ -3,6 +3,7 @@ python-socketio[client]
 PySide6
 cryptography
 numpy
+numba
 tifffile
 imagecodecs
 scipy

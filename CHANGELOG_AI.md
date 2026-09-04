@@ -15,7 +15,9 @@ building any detailed profiles, a vectorized free-space/endpoint-horizon bound r
 candidate relays whose potentially reachable H3 area cannot meet the configured minimum.
 Zone support elevations are fetched in one DEM batch, scalar zone checks no longer build
 GUI terrain-sample objects, and colocated channels in the same amateur band share one
-band-centre attenuation cache.
+band-centre attenuation cache. The recursive Deygout diffraction kernel is now compiled
+with Numba while releasing the GIL; a representative benchmark measured 32x single-worker
+and 57x 15-worker throughput for that kernel.
 
 **Repository work now has mandatory reuse and clean-analysis rules.** `AGENTS.md` requires
 one shared implementation for identical or similar behavior and requires the complete

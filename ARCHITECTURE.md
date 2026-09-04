@@ -847,7 +847,10 @@ geometric horizon implied by their absolute antenna heights over the same 4/3-ef
 Earth. A path beyond that theoretical unobstructed limit returns 0%/200 dB immediately.
 Otherwise it adds 4/3-effective-Earth curvature to each terrain sample, measures line of
 sight and first-Fresnel clearance, applies recursive Deygout multiple-knife-edge diffraction
-to free-space path loss, and evaluates the link budget in both directions. The reciprocal
+to free-space path loss, and evaluates the link budget in both directions. The shared
+Deygout implementation is compiled by Numba with `nogil=True`, allowing zone-coverage
+threads to execute its CPU-heavy ridge search concurrently; source checkouts without Numba
+retain the same function as a slower pure-Python fallback. The reciprocal
 quality is the worse direction, mapped from 0% at receiver sensitivity to 100% at 20 dB
 margin as an FM voice-quality estimate. For DMR/C4FM/D-Star, each direction is instead
 classified by the digital cliff at that receiving endpoint's configured sensitivity:
