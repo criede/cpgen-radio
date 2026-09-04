@@ -3696,3 +3696,15 @@ resolution-8 children. Child areas remain the acceptance weights, so clipped zon
 boundaries retain their resolution-8 geometry. This is an explicit bounded approximation:
 terrain can vary inside a coarse cell, but the refinement band concentrates detailed work
 where the modeled link is closest to changing classification.
+
+207. **Vectorize terrain-profile rounding without changing the propagation model.**
+The geometry phase previously called two Python conversion functions for every DEM
+sample, adding GIL-bound work to each uncached link. NumPy now performs the same
+multiply-by-1000, ties-to-even rounding, and divide-by-1000 sequence in bulk. NaN,
+infinity, and multiplication overflow retain the scalar conversion's exceptions.
+Rounding boundary checks and complete link comparisons preserve existing results, so
+the attenuation cache needs no version change. Interior profile heights are not cache
+keys: their rounding preserves the current model, rather than being necessary for key
+identity. Removing that rounding would be a separate model change requiring cache
+versioning. Worker phase timings include scheduling/GIL waits and must not be read as
+CPU utilization.

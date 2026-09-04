@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Terrain-profile height rounding now runs in NumPy instead of a Python loop.**
+The geometry phase preserves the existing millimetre rounding and rejects invalid
+heights as before. Offline checks matched 700,002 rounding inputs and 16 complete
+link/profile results against the previous implementation; existing caches remain valid.
+
 **Zone reachability's per-candidate quality math is now vectorized and chunked.** The
 per-cell link-quality formula runs as one NumPy call per 64-cell chunk instead of once per
 cell in a Python loop, and candidate distance sorting uses a vectorized haversine batch

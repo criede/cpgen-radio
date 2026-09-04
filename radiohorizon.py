@@ -455,9 +455,17 @@ def calculate(
         if ground is None:
             raise ValueError(f"No terrain elevation is available near {lats[index]:.5f}, {lons[index]:.5f}")
     phase_started_ns = time.perf_counter_ns()
-    ground_array = np.asarray(
-        [mm_to_meters(meters_to_mm(ground)) for ground in grounds if ground is not None], dtype=float
-    )
+    ground_array = np.asarray(grounds, dtype=float)
+    with np.errstate(over="ignore", invalid="ignore"):
+        ground_mm = ground_array * 1000.0
+    invalid_heights = ~np.isfinite(ground_mm)
+    if invalid_heights.any():
+        # Preserve the scalar conversion's rejection of NaN, infinity and overflow.
+        meters_to_mm(float(ground_array[np.flatnonzero(invalid_heights)[0]]))
+    # Match round(float(height) * 1000), including ties to even; np.round(..., 3)
+    # need not follow the same intermediate multiplication at rounding boundaries.
+    np.rint(ground_mm, out=ground_mm)
+    ground_array = ground_mm / 1000.0
 
     d1 = total_distance * fractions
     d2 = total_distance - d1
