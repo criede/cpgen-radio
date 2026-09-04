@@ -327,12 +327,18 @@ def _repeater_path_loss_cache(
     return _RepeaterPathLossCache(Path(cache_dir) / "radiohorizon-path-loss" / f"{digest}.json")
 
 
-def _path_loss_db(
+def cached_path_loss_db(
     repeater: object, repeater_lat: float, repeater_lon: float,
     repeater_ground_height_mm: int, cell: _SupportCell, repeater_height_mm: int,
     radio_height_mm: int, elevations: radiohorizon.ElevationSource,
     cache: _RepeaterPathLossCache,
 ) -> tuple[float, bool]:
+    """Calculate or load one canonical repeater/H3-cell attenuation value.
+
+    This is the single cache-aware link primitive for interactive zone coverage, normal
+    codeplug generation, and the standalone precompute CLI. The uncached propagation model
+    remains radiohorizon.calculate(), which also powers the GUI's detailed terrain view.
+    """
     cached = cache.get(cell.cell_id)
     if cached is not None:
         return cached, True
@@ -490,7 +496,7 @@ def precompute_repeater_path_losses(
     """Fill the production path-loss cache for every supplied H3 cell.
 
     Returns ``(cache_hits, calculations)``. It intentionally delegates each link to the
-    same private primitive used by zone generation, preventing the standalone precomputer
+    same public primitive used by zone generation, preventing the standalone precomputer
     from developing a subtly incompatible cache key or propagation model.
     """
     if getattr(repeater, "latitude", None) is None or getattr(repeater, "longitude", None) is None:
@@ -513,7 +519,7 @@ def precompute_repeater_path_losses(
     hits = calculations = 0
     try:
         for cell in cells:
-            _loss, hit = _path_loss_db(
+            _loss, hit = cached_path_loss_db(
                 repeater, repeater_lat, repeater_lon, repeater_ground_height_mm,
                 cell, repeater_height_mm, radio_height_mm, elevations, path_cache,
             )
@@ -844,7 +850,7 @@ def select_repeaters_for_zone(
             # Persist the nearest pair's 200 dB result through the normal path cache. Every
             # other support point is farther away and therefore necessarily beyond the same
             # height-only horizon; no DEM lookup or per-point cache file is useful for them.
-            _path_loss, cache_hit = _path_loss_db(
+            _path_loss, cache_hit = cached_path_loss_db(
                 repeater, repeater_lat, repeater_lon, repeater_ground_height_mm,
                 nearest_cell, repeater_height_mm, radio_height_mm,
                 synchronized_elevations, path_loss_cache,
@@ -866,7 +872,7 @@ def select_repeaters_for_zone(
         processed_area_m2 = 0.0
         progress_due = _time_gated()
         for point_index, cell in enumerate(ordered_cells, start=1):
-            path_loss_db, cache_hit = _path_loss_db(
+            path_loss_db, cache_hit = cached_path_loss_db(
                 repeater, repeater_lat, repeater_lon, repeater_ground_height_mm,
                 cell, repeater_height_mm, radio_height_mm,
                 synchronized_elevations, path_loss_cache,

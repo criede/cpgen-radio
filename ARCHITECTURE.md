@@ -828,6 +828,11 @@ repeater/height; their count is limited by CPU count and available physical memo
 each worker owns an independent mutable DEM tile LRU while sharing the persistent DEM and
 path-loss directories. Cache writes merge under a per-path lock because colocated,
 same-frequency repeaters can intentionally resolve to one content-addressed cache file.
+Both this batch path and interactive/normal zone evaluation call
+`radiohorizon_zones.cached_path_loss_db()`; that function alone owns canonical endpoint
+handling, cache lookup/write, and delegation to `radiohorizon.calculate()`. The GUI's
+detailed single-link terrain profile calls the same latter propagation function directly
+because it needs the complete profile rather than only its scalar attenuation.
 
 radiohorizon.py consumes CopernicusDem.elevation() along an interpolated path between two
 map points. It first reads only both endpoint elevations and compares distance with the
