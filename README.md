@@ -114,8 +114,8 @@ plus cable loss and antenna gain. Presets cover a 15 W ERP repeater (default), 5
 handheld, 20 W mobile, and 50 W fixed station; cable-loss preset values are editable
 430 MHz approximations. Component-based input immediately displays the resulting ERP and
 EIRP. Repeater antenna height defaults to 20 m and remains directly
-editable. Radio-height choices are handheld 2 m (default), mobile 2 m, fixed station 8 m,
-or any custom numeric height.
+editable. Radio height is selected exclusively from handheld 2 m (default), mobile 2 m,
+balcony 4 m, roof 8 m, or mast 10/15/20/30/40 m; free numeric input is intentionally absent.
 
 Generated GEO, OV-Voronoi, and Distrikt zones can also add repeaters outside their exact
 geographic boundary when the modeled uplink and downlink cover enough of the zone. The

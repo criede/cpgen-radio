@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Radio antenna height is now preset-only.** Free numeric entry and the fixed-station
+height choice were removed. Available choices are handheld 2 m, mobile 2 m, balcony 4 m, roof 8 m,
+and mast 10/15/20/30/40 m. Existing fixed/custom configurations load as roof or the nearest
+available height, while the saved numeric metre value remains explicit.
+
 **Zone support points now use the global H3 grid.** Resolution-8 cell IDs replace
 zone-origin-dependent rounded latitude/longitude cache keys, making path-loss reuse stable
 across overlapping zones, computers, and architectures. Boundary cells are included and
@@ -203,9 +208,8 @@ preset button, fresh-config defaults, example configuration, and link-budget con
 all consistently use ERP.
 
 **Radio Horizon antenna-height assumptions are configurable and presettable.** Repeater
-height is a freely editable 20 m default. Radio height offers handheld 2 m, mobile 2 m,
-fixed-station 8 m, and custom numeric choices; manually changing the numeric value switches
-the selector to custom.
+height is a freely editable 20 m default. Radio height uses the closed preset list described
+above and has no independent numeric editor.
 
 **Radio Horizon now selects a known repeater and visualizes its terrain path.** The repeater
 picker uses cpgen's normal merged lists and shows callsign, location, output frequency,

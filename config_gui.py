@@ -8067,26 +8067,27 @@ class RadioHorizonDeviceSettingsEditor(QWidget):
         super().__init__(parent)
         import radiohorizon
 
-        self.height = QDoubleSpinBox()
-        self.height.setRange(0.1, 500.0)
-        self.height.setDecimals(1)
-        self.height.setSuffix(" m")
         self.height_preset = QComboBox()
-        self.height_preset.addItem("Handfunkgerät (2 m)", "handheld")
-        self.height_preset.addItem("Autofunkgerät (2 m)", "mobile")
-        self.height_preset.addItem("Feststation (8 m)", "fixed")
-        self.height_preset.addItem("Benutzerdefiniert", "custom")
-        self.height_preset.currentIndexChanged.connect(self._preset_changed)
-        self.height.valueChanged.connect(self._height_changed)
+        for label, key in (
+            ("Handfunkgerät (2 m)", "handheld"),
+            ("Autofunkgerät (2 m)", "mobile"),
+            ("Balkon (4 m)", "balcony"),
+            ("Dach (8 m)", "roof"),
+            ("Mast (10 m)", "mast_10"),
+            ("Mast (15 m)", "mast_15"),
+            ("Mast (20 m)", "mast_20"),
+            ("Mast (30 m)", "mast_30"),
+            ("Mast (40 m)", "mast_40"),
+        ):
+            self.height_preset.addItem(label, key)
         self.station_widget = RadioStationSettingsWidget("Funkgerät")
         self.station_widget.set_station(radiohorizon.HANDHELD_PRESET)
-        self.height.setValue(2.0)
 
         preset_row = QHBoxLayout()
         for label, preset, height_type in (
             ("Hand 5 W / 0 dB / 40 cm", radiohorizon.HANDHELD_PRESET, "handheld"),
             ("Auto 20 W / 3 m RG58 / 1 m", radiohorizon.MOBILE_PRESET, "mobile"),
-            ("Fest 50 W / 10 m Low Loss / 6 dBi", radiohorizon.FIXED_PRESET, "fixed"),
+            ("Fest 50 W / 10 m Low Loss / 6 dBi", radiohorizon.FIXED_PRESET, "roof"),
         ):
             button = QPushButton(label)
             button.clicked.connect(
@@ -8095,53 +8096,38 @@ class RadioHorizonDeviceSettingsEditor(QWidget):
             preset_row.addWidget(button)
 
         form = QFormLayout()
-        form.addRow("Höhenpreset:", self.height_preset)
-        form.addRow("Antennenhöhe über Grund:", self.height)
+        form.addRow("Antennenhöhe über Grund:", self.height_preset)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addLayout(form)
         layout.addWidget(self.station_widget)
         layout.addLayout(preset_row)
 
-    def _preset_changed(self) -> None:
-        import radiohorizon
-        preset = self.height_preset.currentData()
-        if preset in radiohorizon.RADIO_ANTENNA_HEIGHT_PRESETS_M:
-            self.height.blockSignals(True)
-            self.height.setValue(radiohorizon.RADIO_ANTENNA_HEIGHT_PRESETS_M[preset])
-            self.height.blockSignals(False)
-
-    def _height_changed(self, value: float) -> None:
-        import radiohorizon
-        expected = radiohorizon.RADIO_ANTENNA_HEIGHT_PRESETS_M.get(self.height_preset.currentData())
-        if expected is not None and abs(value - expected) < 0.05:
-            return
-        self.height_preset.blockSignals(True)
-        self.height_preset.setCurrentIndex(self.height_preset.findData("custom"))
-        self.height_preset.blockSignals(False)
-
     def _apply_preset(self, station, height_type: str) -> None:
         self.station_widget.set_station(station)
         self.height_preset.setCurrentIndex(self.height_preset.findData(height_type))
 
     def values(self) -> dict[str, Any]:
+        import radiohorizon
+        height_type = self.height_preset.currentData()
         return {
-            "antenna_height_preset": self.height_preset.currentData(),
-            "antenna_height_m": self.height.value(),
+            "antenna_height_preset": height_type,
+            "antenna_height_m": radiohorizon.RADIO_ANTENNA_HEIGHT_PRESETS_M[height_type],
             "station": self.station_widget.values(),
         }
 
     def set_values(self, data: dict[str, Any]) -> None:
         import radiohorizon
         height = float(data.get("antenna_height_m", 2.0))
-        height_type = str(
-            data.get("antenna_height_preset")
-            or ("handheld" if "antenna_height_m" not in data else "custom")
-        )
+        height_type = str(data.get("antenna_height_preset") or "handheld")
+        if height_type == "fixed":
+            height_type = "roof"
         expected = radiohorizon.RADIO_ANTENNA_HEIGHT_PRESETS_M.get(height_type)
         if expected is None or abs(height - expected) >= 0.05:
-            height_type = "custom"
-        self.height.setValue(height)
+            height_type = min(
+                radiohorizon.RADIO_ANTENNA_HEIGHT_PRESETS_M,
+                key=lambda key: abs(radiohorizon.RADIO_ANTENNA_HEIGHT_PRESETS_M[key] - height),
+            )
         self.height_preset.setCurrentIndex(self.height_preset.findData(height_type))
         self.station_widget.set_station(
             _radio_station_from_config(data.get("station") or {}, radiohorizon.HANDHELD_PRESET)

@@ -95,11 +95,16 @@ MOBILE_PRESET = RadioStation(
 FIXED_PRESET = RadioStation(
     power_mode="components", power_w=50.0, cable_loss_db=1.0, antenna_gain_dbi=6.0
 )
-
 RADIO_ANTENNA_HEIGHT_PRESETS_M = {
     "handheld": 2.0,
     "mobile": 2.0,
-    "fixed": 8.0,
+    "balcony": 4.0,
+    "roof": 8.0,
+    "mast_10": 10.0,
+    "mast_15": 15.0,
+    "mast_20": 20.0,
+    "mast_30": 30.0,
+    "mast_40": 40.0,
 }
 
 

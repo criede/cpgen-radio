@@ -46,6 +46,7 @@ radiohorizon:
 # Global radio-side assumptions, edited under Device Defaults. A codeplug can override
 # this block with its own radiohorizon_device section.
 radiohorizon_device:
+  # handheld/mobile, balcony, roof, mast_10, mast_15, mast_20, mast_30, or mast_40
   antenna_height_preset: handheld
   antenna_height_m: 2.0
   station:

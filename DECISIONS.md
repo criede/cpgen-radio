@@ -3624,3 +3624,10 @@ height fields normalize metres to integer millimetres; GUI/config boundaries con
 use metres. This removes architecture-dependent floating height identities without losing
 the real site's terrain elevation. Radio Horizon attenuation and whole-zone membership
 caches remain separate and therefore receive separate explicit invalidation controls.
+
+199. **Radio antenna height is a closed operational preset, not free numeric input.** The
+allowed choices are handheld/mobile 2 m, balcony 4 m, roof 8 m, and mast
+10/15/20/30/40 m. This removes arbitrary height identities from coverage/cache generation
+while keeping the repeater height independently editable. Legacy `fixed` maps to roof and
+other custom values to the nearest available preset; both preset key and resolved metre
+value remain saved. This supersedes #173's fixed-station/custom radio-height UI.

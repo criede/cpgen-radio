@@ -845,9 +845,9 @@ receiver sensitivity; a codeplug's same-named block deep-merges onto it while Ex
 is enabled. The global `radiohorizon` repeater assumptions similarly accept a per-codeplug
 `radiohorizon_repeater` override. RadioHorizonDialog exposes both endpoint editors beside
 the terrain profile and resolves both merged profiles at startup and whenever its codeplug
-selector changes. Radio height stores both its handheld/mobile/fixed/
-custom UI preset and resolved numeric value, so calculation never depends on interpreting
-the label. The last radio endpoint is machine-local presentation
+selector changes. Radio height stores one closed preset plus its resolved numeric metre
+value: handheld/mobile 2 m, balcony 4 m, roof 8 m, or mast 10/15/20/30/40 m. Legacy fixed
+or custom values map to roof or the nearest available height when loaded. The last radio endpoint is machine-local presentation
 state in `window-state.ini`, not portable codeplug configuration, and is restored into both
 the numeric fields and Leaflet marker. The selected repeater's callsign/frequency/coordinate
 identity is kept in the same local state and matched after the asynchronous lists load.

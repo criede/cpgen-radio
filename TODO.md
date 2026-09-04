@@ -32,6 +32,8 @@ new ones under the appropriate category, or create a new category when necessary
   repeaters or on talkgroups statically configured on those repeaters.
 
 ## Configuration GUI
+- [x] Restrict radio antenna height to handheld/mobile/balcony/roof and 10–40 m mast
+  presets; remove free numeric input and the fixed-station preset.
 - [x] Replace zone-local 1 km support points with globally stable H3 resolution-8 cells,
   cache by cell ID, and area-weight clipped boundary cells.
 - [x] Canonicalize repeater path positions to H3 centers while sampling their ground height
