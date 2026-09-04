@@ -812,7 +812,8 @@ endpoint from a Leaflet map click (or numeric coordinates). The repeater supplie
 coordinates, output frequency, and band. TerrainProfileWidget draws effective terrain
 (including Earth curvature) as a continuous brown body from N.N., oriented radio-left /
 repeater-right, with endpoint antenna heights, line of sight, and a transparent
-first-Fresnel overlay, while
+first-Fresnel overlay. Its reserved header contains the FM link-margin scale and the live
+digital sensitivity thresholds for both selected endpoints, while
 RadioHorizonWorker performs DEM downloads/profile work off the GUI thread. General-tab
 `radiohorizon` settings hold the repeater endpoint. The global Device Defaults tab owns
 `radiohorizon_device`, containing the radio endpoint's power model, antenna height, and

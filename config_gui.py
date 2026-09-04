@@ -8356,7 +8356,14 @@ class TerrainProfileWidget(QWidget):
         self._result = None
         self._station_a = None
         self._station_b = None
-        self.setMinimumHeight(240)
+        self._link_legend = QLabel(self)
+        self._link_legend.setWordWrap(True)
+        self._link_legend.setTextFormat(Qt.RichText)
+        self._link_legend.setStyleSheet(
+            "QLabel { background: rgba(255, 255, 255, 220); border: 1px solid #bdbdbd; "
+            "padding: 3px; color: #222222; }"
+        )
+        self.setMinimumHeight(300)
 
     def set_result(self, result, station_a=None, station_b=None) -> None:
         self._result = result
@@ -8364,7 +8371,42 @@ class TerrainProfileWidget(QWidget):
             self._station_a = station_a
         if station_b is not None:
             self._station_b = station_b
+        self._update_link_legend()
         self.update()
+
+    def set_endpoint_parameters(self, station_a, station_b) -> None:
+        self._station_a = station_a
+        self._station_b = station_b
+        self._update_link_legend()
+
+    def _update_link_legend(self) -> None:
+        radio_sensitivity = (
+            f"{self._station_b.receiver_sensitivity_dbm:g} dBm" if self._station_b else "–"
+        )
+        repeater_sensitivity = (
+            f"{self._station_a.receiver_sensitivity_dbm:g} dBm" if self._station_a else "–"
+        )
+        self._link_legend.setText(
+            "<b>FM-Skala (Linkreserve → Qualität):</b> ≤ 0 dB = 0 % keine Verbindung · "
+            "&gt;0–&lt;5 dB = 1–24 % sehr unsicher/kaum verständlich · "
+            "5–&lt;10 dB = 25–49 % schwach/stark verrauscht · "
+            "10–&lt;15 dB = 50–74 % brauchbar/deutliches Rauschen · "
+            "15–&lt;20 dB = 75–99 % gut/wenig Rauschen · "
+            "≥ 20 dB = 100 % modelliert rauschfrei (5 Prozentpunkte je dB)<br>"
+            "<b>Digitaler Grenzwert (DMR/C4FM/D-Star):</b> unter der jeweils konfigurierten "
+            f"Empfängerempfindlichkeit nicht nutzbar; hier Funkgerät {radio_sensitivity} und "
+            f"Relais {repeater_sensitivity}. Direkt am Grenzwert können Fading und Störungen "
+            "trotz rechnerisch ausreichendem Pegel zu Aussetzern führen."
+        )
+        self._layout_link_legend()
+
+    def _layout_link_legend(self) -> None:
+        width = max(100, self.width() - 10)
+        self._link_legend.setGeometry(5, 23, width, max(54, self._link_legend.heightForWidth(width)))
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._layout_link_legend()
 
     @staticmethod
     def _quality_color(quality_percent: float) -> QColor:
@@ -8397,7 +8439,7 @@ class TerrainProfileWidget(QWidget):
         import radiohorizon
 
         profile = result.profile
-        left, top, right, bottom = 55.0, 30.0, 15.0, 50.0
+        left, top, right, bottom = 55.0, float(self._link_legend.geometry().bottom() + 12), 15.0, 50.0
         width = max(1.0, self.width() - left - right)
         height = max(1.0, self.height() - top - bottom)
         all_heights = [
@@ -8720,7 +8762,7 @@ class RadioHorizonDialog(QDialog):
             "Relaisliste wird geladen. Danach ein Relais wählen und die Funkgerätposition anklicken."
         )
         self.profile_widget = TerrainProfileWidget()
-        self.profile_widget.setMinimumHeight(80)
+        self.profile_widget.set_endpoint_parameters(self._station_a, self._station_b)
         self.radio_parameters_btn = QPushButton()
         self.radio_parameters_btn.clicked.connect(lambda: self._edit_endpoint_parameters("radio"))
         self.repeater_parameters_btn = QPushButton()
@@ -8731,34 +8773,6 @@ class RadioHorizonDialog(QDialog):
         self._update_parameter_buttons()
 
         layout = QVBoxLayout(self)
-        # Everything from "Funkgerät/Codeplug" down through "GEO-/OV-/Distriktzone" (the
-        # info box and the controls row) is fixed-height, minimal space - only the map and
-        # terrain profile below stay user-resizable (via content_splitter) - explicitly
-        # requested. Added straight to `layout`, not into the splitter, with a matching
-        # setMaximumHeight() alongside each own setMinimumHeight() so there's no leftover,
-        # functionally-dead splitter handle above them either.
-        info_widget = QWidget()
-        info_layout = QVBoxLayout(info_widget)
-        info_layout.setContentsMargins(4, 4, 4, 4)
-        info_layout.addWidget(_wrapped_label(
-            "<b>FM-Skala (Linkreserve → Qualität):</b> ≤ 0 dB = 0 % keine Verbindung · "
-            "&gt;0–&lt;5 dB = 1–24 % sehr unsicher/kaum verständlich · "
-            "5–&lt;10 dB = 25–49 % schwach/stark verrauscht · "
-            "10–&lt;15 dB = 50–74 % brauchbar/deutliches Rauschen · "
-            "15–&lt;20 dB = 75–99 % gut/wenig Rauschen · "
-            "≥ 20 dB = 100 % modelliert rauschfrei (5 Prozentpunkte je dB)"
-        ))
-        self.digital_threshold_label = _wrapped_label("")
-        self._update_digital_threshold_label()
-        info_layout.addWidget(self.digital_threshold_label)
-        info_scroll = QScrollArea()
-        info_scroll.setWidgetResizable(True)
-        info_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        info_scroll.setWidget(info_widget)
-        info_scroll.setMinimumHeight(55)
-        info_scroll.setMaximumHeight(90)
-        layout.addWidget(info_scroll, 0)
-
         controls_widget = QWidget()
         controls_layout = QVBoxLayout(controls_widget)
         controls_layout.setContentsMargins(4, 4, 4, 4)
@@ -8876,7 +8890,7 @@ class RadioHorizonDialog(QDialog):
             repeater_settings.get("station") or {}, radiohorizon.REPEATER_PRESET
         )
         self._update_parameter_buttons()
-        self._update_digital_threshold_label()
+        self.profile_widget.set_endpoint_parameters(self._station_a, self._station_b)
         if self._selected_repeater is not None:
             self._repeater_selected(self.repeater_combo.currentIndex())
         if self._known_repeaters:
@@ -8925,21 +8939,10 @@ class RadioHorizonDialog(QDialog):
             self._repeater_height = float(values["antenna_height_m"])
             self._station_a = _radio_station_from_config(values["station"], self._station_a)
         self._update_parameter_buttons()
-        self._update_digital_threshold_label()
+        self.profile_widget.set_endpoint_parameters(self._station_a, self._station_b)
         self._update_horizon_rings()
         if self._selected_repeater is not None and self._has_saved_radio_position:
             self._calculate()
-
-    def _update_digital_threshold_label(self) -> None:
-        if not hasattr(self, "digital_threshold_label"):
-            return
-        self.digital_threshold_label.setText(
-            f"<b>Digitaler Grenzwert (DMR/C4FM/D-Star):</b> unter der jeweils konfigurierten "
-            f"Empfängerempfindlichkeit nicht nutzbar; hier Funkgerät "
-            f"{self._station_b.receiver_sensitivity_dbm:g} dBm und Relais "
-            f"{self._station_a.receiver_sensitivity_dbm:g} dBm. Direkt am Grenzwert können "
-            "Fading und Störungen trotz rechnerisch ausreichendem Pegel zu Aussetzern führen."
-        )
 
     def _map_title_changed(self, title: str) -> None:
         prefix = "cpgen-radiohorizon:"

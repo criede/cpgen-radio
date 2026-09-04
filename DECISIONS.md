@@ -3571,3 +3571,10 @@ defaults remain in `radiohorizon_device`; global repeater defaults remain in
 codeplug change, and places transient editors on the matching left/right sides of the
 terrain plot. This keeps the picture's endpoint semantics visible and prevents a codeplug
 switch from retaining either endpoint's previous assumptions.
+
+192. **FM and digital interpretation belong inside the terrain plot as its legend.** The
+former fixed information block duplicated space above the Radio Horizon controls and
+visually separated the scale from the result it explains. `TerrainProfileWidget` now owns
+a reserved header containing the complete FM link-margin mapping and both live endpoint
+sensitivity values. Reserving plot space, rather than simply painting over the graph, keeps
+terrain and Fresnel geometry readable at every supported widget size.

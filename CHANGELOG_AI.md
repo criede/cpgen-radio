@@ -10,10 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
-**Radio Horizon no longer repeats the selected-link summary above its controls.** Repeater,
+**Radio Horizon information is consolidated into the terrain profile.** Repeater,
 frequency, endpoint heights, and codeplug are already visible in the selectors, endpoint
-buttons, and profile; the redundant first information line is removed while the FM scale
-and digital threshold remain.
+buttons, and profile, so the redundant selected-link line remains removed. The FM quality
+scale and live endpoint-specific digital threshold now form a two-line legend inside the
+profile instead of consuming a separate information block above the controls.
 
 **Radio Horizon exposes both endpoint parameters beside the terrain profile.** The left
 button edits radio height/link-budget values and the right button edits repeater values.

@@ -79,6 +79,8 @@ the dominant obstruction was evaluated.
 Buttons directly to the left and right of the profile open the radio-side and repeater-side
 parameters. Both endpoint configurations can be overridden per codeplug; opening the tool
 and changing its codeplug selector reloads the merged values for both sides.
+The profile's own header legend contains the complete FM link-margin scale and the current
+digital sensitivity threshold for each endpoint.
 The model first reads only the two endpoint elevations and compares path distance with the
 geometric radio horizon from their absolute antenna heights and the 4/3-effective Earth
 radius. A path beyond that unobstructed limit stops immediately at 0% quality and 200 dB
