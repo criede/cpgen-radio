@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Roaming eligibility is now centralized and BrandMeister-only for every device.** The
+generic codeplug layer accepts only a concrete DMR channel whose network is BrandMeister.
+AnyTone and Hytera share that predicate, so DMR+, other digital networks, and FM cannot
+enter roaming output through different manufacturer-specific interpretations.
+
 **Radio Horizon terrain profiles now represent the physical cross-section directly.** The
 radio is on the left and repeater on the right; one continuous brown terrain body rises
 from N.N., both configured antenna heights are drawn above their endpoint ground, and the

@@ -3554,3 +3554,12 @@ single x-coordinate transform (radio left, repeater right), and draws each confi
 antenna from local endpoint ground to the corresponding line-of-sight endpoint. This keeps
 terrain, antenna heights, sightline, and transparent Fresnel overlay in one coordinate
 system and prevents visually plausible but mathematically mismatched layers.
+
+190. **DMR roaming eligibility is decided once from a concrete generated channel.** A
+channel is eligible only when its mode is DMR and its network is exactly BrandMeister;
+AnyTone's frequency/color-code roaming builder and Hytera's regular-channel RoamList
+renderer both call `codeplug.is_roaming_channel()`. Testing only the merged repeater's
+network set is too broad because one physical relay can expose separate BrandMeister and
+DMR+ channel representations. Such a relay remains eligible through its BrandMeister
+channel, but its DMR+ channel, every DMR+-only relay, other networks, and FM never authorize
+roaming. This supersedes #142's Hytera-local predicate without changing its policy.

@@ -102,6 +102,7 @@ from codeplug import (
     GeneratedChannel,
     GeneratedZone,
     build_receive_group_lists,
+    is_roaming_channel,
 )
 
 CHANNELS_CSV_HEADER = [
@@ -350,14 +351,15 @@ def build_roam_rows_from_zones(
     Roamingchannels." codeplug.roaming_channels/roaming_zones (still populated by
     Codeplug.generate_zones()'s own manufacturer-agnostic core, which runs before any
     manufacturer is even chosen) are deliberately never read here. `max_width` is the target
-    device's own real max_channels_per_roaming_zone (see _zone_member_rows()). DMR+, other
-    digital networks, and FM can remain in the normal zone but cannot roam through BrandMeister."""
+    device's own real max_channels_per_roaming_zone (see _zone_member_rows()). The shared
+    codeplug.is_roaming_channel() rule excludes DMR+, other digital networks, and FM from
+    every manufacturer's roaming output while leaving them in the normal zone."""
     entries = [
         (
             zone.name,
             [
                 display_names[id(c)] for c in zone.channels
-                if id(c) in display_names and c.mode == "DMR" and c.network == "BrandMeister"
+                if id(c) in display_names and is_roaming_channel(c)
             ],
         )
         for zone in codeplug.zones

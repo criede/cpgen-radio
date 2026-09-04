@@ -296,6 +296,13 @@ snapshots; deleting today's snapshot explicitly permits another live query that 
 
 ## Roaming zones
 
+`codeplug.is_roaming_channel()` is the single manufacturer-independent eligibility rule:
+only a generated DMR channel whose concrete network is `BrandMeister` may contribute to
+frequency roaming. AnyTone's deduplicated RoamingChannel/GeneratedRoamingZone builder and
+Hytera's normal-channel RoamList renderer both call it. Thus DMR+, other digital networks,
+and FM remain available in ordinary zones but cannot enter roaming output merely because a
+merged multi-network repeater record also mentions BrandMeister.
+
 `codeplug._build_roaming()` splits every `roaming_zone: true` geo-zone's own repeaters by
 country *first* - always, regardless of that geo-zone's own `split_by_country` setting
 (unlike the geo-zone-level split above, which normally goes size-then-country instead - see

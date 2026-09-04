@@ -10,6 +10,8 @@ new ones under the appropriate category, or create a new category when necessary
 
 ## Scan Lists & Roaming
 
+- [x] Centralize roaming eligibility for every device: only concrete BrandMeister DMR
+  channels may contribute; exclude DMR+, other networks, and FM for AnyTone and Hytera.
 - [x] Fix: the main-window scan-list display showed only a bare count rather than a fraction, bar graph, and percentage (now separate "Scan lists" / "Maximum channels per scan list" columns with bars).
 - [ ] Document how geo-zones are selected automatically as scan lists (see `cpgen-config.yaml.example` and the docstrings in `codeplug.py`).
 - [x] Visualize roaming zones on the map.

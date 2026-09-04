@@ -196,6 +196,25 @@ class GeneratedChannel:
     wide_band: bool = False
 
 
+ROAMING_NETWORK = "BrandMeister"
+
+
+def is_roaming_repeater(repeater: Repeater) -> bool:
+    """Whether source metadata can produce the BrandMeister DMR channel used for roaming."""
+    return "DMR" in repeater.modes and ROAMING_NETWORK in repeater.networks
+
+
+def is_roaming_channel(channel: GeneratedChannel) -> bool:
+    """The device-independent eligibility rule for DMR frequency roaming.
+
+    Roaming is deliberately limited to the concrete BrandMeister DMR channel, not merely
+    to a repeater whose merged metadata mentions BrandMeister somewhere. A physical relay
+    may expose both BrandMeister and DMR+ channels; only its BrandMeister representation
+    authorizes that relay for roaming. Every manufacturer renderer must use this predicate.
+    """
+    return channel.mode == "DMR" and channel.network == ROAMING_NETWORK
+
+
 @dataclass
 class GeneratedZone:
     """A named group of channels, sized to fit within one device zone."""
@@ -2314,7 +2333,10 @@ def _count_roaming_repeaters(spec: GeoZoneSpec, repeaters: list[Repeater]) -> in
     strictly required in that rare case is a fine trade for not duplicating that dedup
     bookkeeping here just for a size estimate."""
     matched = _repeaters_in_geo_zone(repeaters, spec)
-    return sum(1 for repeater in matched if "BrandMeister" in repeater.networks and repeater.color_code is not None)
+    return sum(
+        1 for repeater in matched
+        if is_roaming_repeater(repeater) and repeater.color_code is not None
+    )
 
 
 def _resolve_oversized_roaming_zone(
@@ -2838,14 +2860,14 @@ def _build_roaming(
             continue
         seen_repeaters: dict[int, Repeater] = {}
         for channel in zone.channels:
-            seen_repeaters.setdefault(id(channel.repeater), channel.repeater)
+            if is_roaming_channel(channel):
+                seen_repeaters.setdefault(id(channel.repeater), channel.repeater)
 
-        # Filtered to BrandMeister-networked repeaters before grouping by country, so a
-        # geo-zone's non-BrandMeister members (e.g. an FM-only CALL/APRS calling channel,
-        # appended to every geo-zone regardless of geography and carrying no country of its
-        # own - see _build_geo_zones()) never manufacture a bogus, always-empty country
-        # group of their own.
-        brandmeister_repeaters = [r for r in seen_repeaters.values() if "BrandMeister" in r.networks]
+        # Filtered through the concrete generated channel above before grouping by country,
+        # so neither DMR+ nor a non-DMR channel can qualify merely because merged repeater
+        # metadata also contains BrandMeister. This is the same central predicate Hytera's
+        # regular-channel RoamList renderer uses.
+        brandmeister_repeaters = list(seen_repeaters.values())
         if not brandmeister_repeaters:
             warnings.warn(f"Roaming zone {zone.name!r} matched no BrandMeister repeaters.")
             continue
