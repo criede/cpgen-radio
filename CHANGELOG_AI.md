@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Preparation and reachability progress now update every second while work completes,**
+matching Rust prewarm progress. Detailed preparation logs retain their quieter cadence.
+
 **The detailed-log switch also covers device-band exclusion counts and per-zone cache
 hit summaries.** These generation-level messages previously bypassed the zone logger's
 verbosity setting. Quiet runs now retain only the short zone-start status for normal

@@ -587,7 +587,8 @@ def _prewarm_via_rust(
                 return None
             return repeater, h3_cell_id, snapped_lat, snapped_lon, ground_m, plan
 
-        planning_progress_due = _time_gated()
+        planning_progress_due = _time_gated(interval_s=1.0)
+        planning_log_due = _time_gated()
         stage1_jobs: list[dict[str, Any]] = []
         # (repeater, h3_cell_id, snapped_lat, snapped_lon, ground_m, plan) for every
         # candidate whose plan needs the full coarse-then-fine treatment.
@@ -605,6 +606,7 @@ def _prewarm_via_rust(
                 planned_count += 1
                 if planning_progress_due() or planned_count == len(outside_repeaters):
                     emit("preparation", planned_count, len(outside_repeaters))
+                if planning_log_due() or planned_count == len(outside_repeaters):
                     report(
                         f"Zone {zone_name}: Rust-Prewarm-Vorbereitung: "
                         f"{planned_count}/{len(outside_repeaters)} Kandidaten geprüft."
@@ -1836,7 +1838,7 @@ def select_repeaters_for_zone(
     # per-candidate time in the tens of seconds on a slow run, a 7s gate could go a long
     # while between updates. 2s is still cheap: this report() call is far rarer than the
     # per-support-point one inside _evaluate_candidate_inner, which keeps its own 7s gate.
-    candidate_progress_due = _time_gated(interval_s=2.0)
+    candidate_progress_due = _time_gated(interval_s=1.0)
     completed_candidate_count = 0
     try:
         for repeater, is_accepted, cache_hits, calculations, assumed, messages, timings in results:
