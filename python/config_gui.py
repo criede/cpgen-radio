@@ -154,7 +154,7 @@ WINDOW_STATE_PATH = USER_CONFIG_PATH.parent / "window-state.ini"
 # dimensions (1024x384 = 16x64 by 6x64) both agree with the character order forced by
 # aprs-symbols.js's own getAPRSSymbolAddress() (the 94 printable ASCII characters from "!"
 # to "~", in order, wrapped 16 per row) - not a layout guessed or reverse-engineered here.
-_MEIPASS_OR_HERE = Path(getattr(sys, "_MEIPASS", Path(__file__).parent))
+_MEIPASS_OR_HERE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 APRS_SPRITE_PATHS = {
     "/": _MEIPASS_OR_HERE / "aprs-symbols-primary.png",
     "\\": _MEIPASS_OR_HERE / "aprs-symbols-alternate.png",

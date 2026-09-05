@@ -77,7 +77,7 @@ jobs:
       - name: Build portable distribution
         env:
           CPGEN_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '0.0.0' }}
-        run: python build_portable.py --zip
+        run: python python/build_portable.py --zip
       - name: Rename portable archive
         run: Rename-Item dist\cpgen.zip cpgen-windows-portable.zip
       - name: Build installer
@@ -122,7 +122,7 @@ jobs:
       - name: Build portable distribution
         env:
           CPGEN_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '0.0.0' }}
-        run: python build_portable.py --zip
+        run: python python/build_portable.py --zip
       - name: Rename portable archive
         run: mv dist/cpgen.zip dist/cpgen-linux-portable.zip
       - name: Build .deb package
@@ -155,7 +155,7 @@ jobs:
       - name: Build portable distribution
         env:
           CPGEN_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '0.0.0' }}
-        run: python build_portable.py --zip
+        run: python python/build_portable.py --zip
       - name: Rename portable archive
         run: mv dist/cpgen.zip dist/cpgen-macos-portable.zip
       # PyInstaller's own --onedir --windowed combination (build_portable.py) produces

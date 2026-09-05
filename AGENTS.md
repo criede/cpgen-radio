@@ -17,8 +17,9 @@ config file.
 
 ## Repo layout
 
-Flat module layout, no `src/` nesting, no packages - every `.py` file at the repo root is
-one module:
+Flat module layout, no packages - every `.py` file lives directly under `python/` (one
+module each, all importable as siblings since that's the entry scripts' own directory);
+YAML/JSON data files (`DARC-DOK.yaml`, `cpgen-config.yaml.example`) live under `data/`:
 
 - `cpgen.py` - CLI entry point; `main()` is the per-codeplug generation loop (fetch, build,
   device-limit check, write files/zip).
@@ -222,6 +223,6 @@ releases").
 
 ## Running it
 
-- GUI: `python config_gui.py`
-- CLI: `python cpgen.py` (reads `cpgen-config.yaml` from the platform config dir; writes
-  output to its configured `output_dir`, defaulting to `~/Documents/cpgen-Radio`)
+- GUI: `python python/config_gui.py`
+- CLI: `python python/cpgen.py` (reads `cpgen-config.yaml` from the platform config dir;
+  writes output to its configured `output_dir`, defaulting to `~/Documents/cpgen-Radio`)

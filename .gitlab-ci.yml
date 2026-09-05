@@ -49,7 +49,7 @@ build:windows:
     - python -m pip install --upgrade pip
     - python -m pip install -r requirements.txt pyinstaller
   script:
-    - python build_portable.py --zip
+    - python python/build_portable.py --zip
     - Rename-Item dist\cpgen.zip cpgen-windows-portable.zip
     - '& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging\windows\installer.iss'
     - Rename-Item dist\cpgen-setup.exe cpgen-windows-setup.exe
@@ -74,7 +74,7 @@ build:linux:
     - python -m pip install --upgrade pip
     - python -m pip install -r requirements.txt pyinstaller
   script:
-    - python build_portable.py --zip
+    - python python/build_portable.py --zip
     - mv dist/cpgen.zip dist/cpgen-linux-portable.zip
     - bash packaging/linux/build_deb.sh
   artifacts:
@@ -94,7 +94,7 @@ build:macos:
     - pip install -r requirements.txt pyinstaller
   script:
     - source .venv/bin/activate
-    - python build_portable.py --zip
+    - python python/build_portable.py --zip
     - mv dist/cpgen.zip dist/cpgen-macos-portable.zip
     - bash packaging/macos/build_dmg.sh
   artifacts:

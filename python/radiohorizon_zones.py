@@ -34,9 +34,9 @@ ALGORITHM_VERSION = 7
 # fresh install already has a few DOK zones' worth of terrain calculations done instead of
 # recomputing them on the user's own machine. sys._MEIPASS is set only inside a
 # PyInstaller-frozen build (see ov_frequenzen.DEFAULT_PATH/config_gui._MEIPASS_OR_HERE for
-# the same pattern); a plain dev checkout falls back to this file's own directory, where
-# the checked-in radiohorizon_preload/ directory already lives.
-PRELOAD_CACHE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "radiohorizon_preload"
+# the same pattern); a plain dev checkout falls back to the repo root (this module lives in
+# python/), where the checked-in radiohorizon_preload/ directory actually lives.
+PRELOAD_CACHE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent)) / "radiohorizon_preload"
 # H3's published resolution table gives resolution 8 an average 737,327.598 m² cell area,
 # the closest standard global level to the former 1 km² target without becoming five times
 # coarser (resolution 7): https://h3geo.org/docs/core-library/restable/

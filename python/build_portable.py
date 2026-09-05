@@ -17,8 +17,8 @@ network share, another machine) and the cpgen executable inside it just runs fro
 packaging/ for the separate installable-package builds (Windows: Inno Setup; Linux: .deb;
 macOS: .dmg), which start from this same PyInstaller output.
 
-Usage:
-    python build_portable.py [--zip]
+Usage (from the repo root):
+    python python/build_portable.py [--zip]
 
 Requires PyInstaller and Pillow (pip install pyinstaller Pillow) - neither is a runtime
 dependency of cpgen itself, so they're deliberately not in requirements.txt. Pillow is only
@@ -36,7 +36,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).parent
+ROOT = Path(__file__).resolve().parent.parent
+PYTHON_DIR = ROOT / "python"
 DIST_DIR = ROOT / "dist"
 BUILD_DIR = ROOT / "build"
 APP_NAME = "cpgen"
@@ -119,8 +120,8 @@ def build_exe() -> Path:
         "--workpath", str(BUILD_DIR),
         "--specpath", str(BUILD_DIR),
         "--add-data", f"{version_path}{';' if sys.platform == 'win32' else ':'}.",
-        "--add-data", f"{ROOT / 'cpgen-config.yaml.example'}{';' if sys.platform == 'win32' else ':'}.",
-        "--add-data", f"{ROOT / 'DARC-DOK.yaml'}{';' if sys.platform == 'win32' else ':'}.",
+        "--add-data", f"{ROOT / 'data' / 'cpgen-config.yaml.example'}{';' if sys.platform == 'win32' else ':'}.",
+        "--add-data", f"{ROOT / 'data' / 'DARC-DOK.yaml'}{';' if sys.platform == 'win32' else ':'}.",
         "--add-data", f"{ROOT / 'aprs-symbols-primary.png'}{';' if sys.platform == 'win32' else ':'}.",
         "--add-data", f"{ROOT / 'aprs-symbols-alternate.png'}{';' if sys.platform == 'win32' else ':'}.",
         "--add-data", f"{ICON_SOURCE}{';' if sys.platform == 'win32' else ':'}assets",
@@ -173,7 +174,7 @@ def build_exe() -> Path:
         args += ["--icon", str(icon_path)]
     for module in HIDDEN_IMPORTS:
         args += ["--hidden-import", module]
-    args.append(str(ROOT / "config_gui.py"))
+    args.append(str(PYTHON_DIR / "config_gui.py"))
 
     import PyInstaller.__main__
 

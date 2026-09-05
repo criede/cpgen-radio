@@ -1202,9 +1202,10 @@ _FAMILY_TEMPLATE_FILENAMES = {
 }
 
 # --add-data-bundled in a frozen build (see build_portable.py) as "anytone_templates" right
-# next to this module - Path(__file__).parent is the right fallback for a normal (non-frozen)
-# checkout, same convention ov_frequenzen.py's own DEFAULT_PATH already uses for DARC-DOK.yaml.
-_ANYTONE_TEMPLATES_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "anytone_templates"
+# next to the frozen executable - in a normal (non-frozen) checkout this module lives in
+# python/, one level below the repo root where anytone_templates/ actually sits, same
+# convention ov_frequenzen.py's own DEFAULT_PATH already uses for DARC-DOK.yaml.
+_ANYTONE_TEMPLATES_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent)) / "anytone_templates"
 
 
 @functools.lru_cache(maxsize=None)

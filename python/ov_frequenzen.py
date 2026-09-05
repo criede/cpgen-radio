@@ -39,9 +39,10 @@ import yaml
 from brandmeister import ascii_safe_name
 
 # sys._MEIPASS (set only by a PyInstaller-frozen build - see build_portable.py) is where
-# --add-data bundles this file; Path(__file__).parent is the right fallback for a normal
-# source checkout, where this file and DARC-DOK.yaml really do sit side by side.
-DEFAULT_PATH = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "DARC-DOK.yaml"
+# --add-data bundles this file at the bundle root; in a normal source checkout this module
+# lives in python/, so the fallback goes up to the repo root and into data/, where
+# DARC-DOK.yaml actually sits.
+DEFAULT_PATH = Path(getattr(sys, "_MEIPASS", None) or (Path(__file__).resolve().parent.parent / "data")) / "DARC-DOK.yaml"
 
 # The only bands repeaters.BANDS/AnytoneModel.bands/OpenGD77Model.bands actually recognize -
 # an entry naming any other band string (shouldn't happen, but the file is hand-curated) is
