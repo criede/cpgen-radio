@@ -30,8 +30,8 @@ ProgressSink = Callable[[ZoneProgress], None]
 # so the two can never drift apart into calling the same stage something different.
 PHASE_LABELS: dict[str, str] = {
     "preparation": "Relais im Umkreis bestimmen",
-    "prewarm1": "Ausbreitungsrechnung grob berechnen",
-    "prewarm2": "Ausbreitungsrechnung fein berechnen",
+    "prewarm1": "Ausbreitungsrechnung grob",
+    "prewarm2": "Ausbreitungsrechnung fein",
     "reachability": "Erreichbarkeitsprüfung",
 }
 
