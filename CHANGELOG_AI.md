@@ -10,9 +10,17 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Python no longer computes path loss for zone-coverage evaluation - only the Rust
+`radiohorizon_precompute` binary does.** A link missing from the cache (no build of the
+binary, a failed/cancelled Rust run, a genuine desync) now raises an error that skips just
+the affected repeater (reported, same as before), instead of Python silently falling back
+to its own copy of the same physics. That fallback (a second, independently-maintained
+port of the same model Rust already implements) is removed entirely; the GUI's own
+detailed single-link terrain view is untouched and still computes on demand.
+
 **Renamed the three zone-progress phase labels to describe what they do, not their
 internal stage name**: "Vorbereitung" -> "Relais im Umkreis bestimmen", "Prewarm 1"/"2" ->
-"Ausbreitungsrechnung grob/fein berechnen". Now one shared label lookup instead of two
+"Ausbreitungsrechnung grob/fein". Now one shared label lookup instead of two
 independent copies (the progress bars and the plain-text log lines, which previously
 leaked the raw internal stage key).
 

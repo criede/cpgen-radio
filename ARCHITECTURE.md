@@ -848,9 +848,14 @@ separates these events from human-readable output. No text-log parsing fallback 
 independently of progress signals; important cache/prewarm failures remain visible.
 
 **Rust cache prewarm.** `rust/radiohorizon_precompute` (a separate Cargo workspace; see
-`rust/copernicus_dem` for its own DEM-tile reader, ported from `copernicus_dem.py`) is an
-optional, much faster reimplementation of `radiohorizon.calculate()`'s free-space-loss and
-Deygout-diffraction math plus DEM sampling - nothing else. All H3/Voronoi/config/live-
+`rust/copernicus_dem` for its own DEM-tile reader, ported from `copernicus_dem.py`) is the
+only remaining implementation of the free-space-loss and Deygout-diffraction math plus DEM
+sampling `radiohorizon.calculate()` also implements (for the GUI's own uncached detailed
+single-link view) - nothing else. Zone-coverage evaluation no longer has its own Python
+fallback for this (see `radiohorizon_zones.MissingPathLossCacheError`'s own docstring), so
+a build of this binary is no longer purely a speed optimization for that path - without
+it, `select_repeaters_for_zone()` cannot evaluate ANY external candidate at all, only
+report geometric zone members. All H3/Voronoi/config/live-
 repeater-API logic stays in Python; the Rust binary only ever receives a JSON handoff of
 already-resolved coordinates and H3 index strings (see `rust/radiohorizon_precompute/src/
 handoff.rs`'s own docstring) and writes the exact same on-disk cache format
@@ -859,9 +864,14 @@ it, best-effort, right before the real per-candidate loop starts: two invocation
 that loop's own coarse-then-fine adaptive shape - `_plan_candidate_cells()`'s coarse cells
 (and gate-1 nearest cells) first, then only the fine children of whichever coarse cells come
 back "undecided" after reading stage 1's own results back, never every fine cell
-unconditionally. Missing Rust binary, a failed handoff, or any other error here is caught and
-logged, never fatal - a resulting cache miss is computed by Python exactly as if this had
-never run.
+unconditionally. Missing Rust binary, a failed handoff, or any other error here is caught
+and logged, never fatal to THIS function - but Python itself never computes a link's path
+loss (see `radiohorizon_zones.MissingPathLossCacheError`'s own docstring, and the git
+history for why the two independent physics implementations this used to allow were
+retired). A link this prewarm never ends up covering surfaces downstream as that
+exception when `select_repeaters_for_zone()`'s own per-candidate loop reaches it, skipping
+just that one repeater (reported, and counted toward `MAX_UNEXPECTED_CACHE_MISSES`) rather
+than crashing the whole zone check.
 After each live Rust invocation, including partial failure, the bridge refreshes existing
 Python attenuation-cache objects for that cache root in place. The live handoff also
 supplies the planner's canonical repeater ground height, so Rust can check fully cached
@@ -916,10 +926,14 @@ files on explicit request from Cache Management. Neither action touches Copernic
 
 Normal zone evaluation uses `radiohorizon_zones.RepeaterPathLossEvaluator`; it alone owns canonical repeater endpoint
 preparation, exact-site ground lookup, height normalization, cache lifecycle, and calls to
-`cached_path_loss_db()`. That scalar function owns cache lookup/write and delegation to
-`radiohorizon.calculate()`. The GUI's
-detailed single-link terrain profile calls the same latter propagation function directly
-because it needs the complete profile rather than only its scalar attenuation.
+`cached_path_loss_db()`. That scalar function only ever reads the cache now - a value, or a
+still-fresh Rust-recorded failure (see `FAILED_LINK_RETRY_AFTER_S`) - and raises
+`MissingPathLossCacheError` for anything else; it no longer calls `radiohorizon.calculate()`
+itself (see that exception's own docstring for why the two independent physics
+implementations this allowed were retired). The GUI's
+detailed single-link terrain profile calls `radiohorizon.calculate()` directly instead,
+uncached, because it needs the complete profile rather than only a cached scalar
+attenuation, and isn't part of this bulk zone-evaluation pipeline at all.
 
 radiohorizon.py consumes CopernicusDem.elevation() along an interpolated path between two
 map points. It first reads only both endpoint elevations and compares distance with the

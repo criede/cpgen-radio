@@ -4050,9 +4050,10 @@ rather than leaving the dialog looking blank with no explanation.
 
 229. **Renamed the three zone-progress phase labels to describe what each one actually
 does, not its internal stage name.** "Vorbereitung" -> "Relais im Umkreis bestimmen",
-"Prewarm 1" -> "Ausbreitungsrechnung grob berechnen", "Prewarm 2" -> "Ausbreitungsrechnung
-fein berechnen" (explicitly requested; an intermediate "Geländedämpfung ..." wording was
-replaced with "Ausbreitungsrechnung ..." in the same request). The internal stage keys
+"Prewarm 1" -> "Ausbreitungsrechnung grob", "Prewarm 2" -> "Ausbreitungsrechnung fein"
+(explicitly requested, iterated twice in the same request - an intermediate "Geländedämpfung
+grob/fein berechnen" wording was replaced with "Ausbreitungsrechnung grob/fein"). The
+internal stage keys
 ("preparation"/"prewarm1"/"prewarm2", used in `ZoneProgress.phase`/the handoff-adjacent
 Python code) are unchanged - only the human-readable label moved into one shared
 `PHASE_LABELS` dict in `generation_progress.py` (the module both `generation_progress_
@@ -4061,3 +4062,40 @@ widget.py`'s `ZoneProgressWidget` and `radiohorizon_zones.py` already imported
 `run_stage()` log lines (which previously leaked the raw stage key, e.g. "Zone X:
 prewarm1: ...") can never independently drift into calling the same stage something
 different again.
+
+230. **Python no longer computes path loss for zone-coverage evaluation at all - a
+missing cache entry is now an error that skips the affected repeater, not a live
+fallback.** Explicitly requested: "entferne den Code in Python komplett, der aktuell von
+Rust gerechnet wird. Wenn kein Cache -> Fehler, Meldung, Relais überspringen." Previously
+`cached_path_loss_db()` fell back to calling `radiohorizon.calculate()` (a second,
+independently-maintained Python port of the exact physics `rust/radiohorizon_precompute/
+src/radiohorizon.rs` already implements - the two were only ever correct by construction,
+and this whole session's #211-#227 chased regressions caused by exactly that kind of
+drift) whenever a link wasn't cached; it also duplicated Rust's own repeater-own-cell
+"distance zero -> 0 dB" shortcut inline. Both are removed. `cached_path_loss_db()` now
+only reads the cache - a value, or a still-fresh Rust-recorded failure (unchanged, still
+returns the 200 dB sentinel with `cache_hit=True`, still expires and clears a stale one
+the same way) - and raises the new `MissingPathLossCacheError` for anything else. Its
+signature dropped the now-unused `elevations` parameter, and `RepeaterPathLossEvaluator`
+no longer stores that dependency either (still needed in its own `__init__`, just not
+threaded further). `_evaluate_candidate_inner()`'s "full"-plan handling is now wrapped in
+a `try/except MissingPathLossCacheError` (alongside its existing `except ValueError` for
+a missing repeater-site elevation): the whole candidate is skipped - reported via
+`record_cache_miss()` (simplified to take a pre-built detail string, since the exception
+already carries repeater/cell/digest) and still counted toward
+`MAX_UNEXPECTED_CACHE_MISSES` - rather than partially scored on an incomplete cell set.
+The now-permanently-empty `radiohorizon.calculate()` timing breakdown (DEM/Deygout/
+Geometrie/Link-Setup, always zero since nothing calls it here anymore) was removed from
+`_ZonePerformanceTimings`/`_performance_summary()` rather than left showing dead zeros.
+Every docstring claiming a miss "falls back to Python computing it live" (`cached_path_
+loss_db()`, `_prewarm_via_rust()`, `run_rust_jobs()`, `select_repeaters_for_zone()`, and
+the matching ARCHITECTURE.md passages) was corrected - the Rust prewarm is no longer
+"purely a speed optimization, entirely transparent to the result": without it (or a
+build of the binary at all), external-candidate evaluation cannot proceed at all anymore.
+`radiohorizon.calculate()` itself is untouched and still used, uncached, by the GUI's own
+detailed single-link terrain view - an unrelated, non-bulk use this change never touches.
+Verified: a scripted zone check against a repeater with an entirely empty cache reports
+one "unerwarteter Cache-Miss"/"übersprungen" message pair and returns a valid
+`ZoneRepeaterResult` with that repeater excluded (no crash), while a direct unit test of
+`cached_path_loss_db()` confirms a fresh recorded failure still returns the sentinel
+without raising and a genuinely unknown cell still raises `MissingPathLossCacheError`.

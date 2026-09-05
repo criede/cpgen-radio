@@ -18,7 +18,7 @@ import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Iterable, Sequence
 
@@ -49,15 +49,18 @@ DEFAULT_MIN_DIRECTION_QUALITY_PERCENT = 50.0
 DEFAULT_MIN_COVERED_SUPPORT_PERCENT = 10.0
 MAX_CANDIDATE_DISTANCE_KM = 350.0
 # A correctly working Rust prewarm (_prewarm_via_rust()) should leave essentially zero
-# cache misses for select_repeaters_for_zone()'s own real evaluation below - it computes
-# exactly the same cells via the same shared _plan_candidate_cells() decision. A few
-# scattered misses can still legitimately happen (a link Rust's job list genuinely never
-# covered, e.g. the prewarm binary was simply unavailable, or a job failed) and are not
-# worth aborting a whole zone check over - but a LOT of misses means the prewarm and the
-# real evaluation have silently drifted apart again, which is worth stopping and
-# surfacing immediately rather than quietly falling back to a slow, fully-live zone check
-# that would mask the regression (see DECISIONS.md #212/#215's own history of exactly this
-# kind of drift). See _record_cache_miss().
+# cache misses for select_repeaters_for_zone()'s own real evaluation below - it plans
+# exactly the same cells via the same shared _plan_candidate_cells() decision. Every miss
+# is already immediately visible on its own (see MissingPathLossCacheError's own
+# docstring: Python no longer computes a link itself, so a miss always skips - and reports
+# - the one affected repeater, right then). A few scattered misses/skips can still
+# legitimately happen (a link Rust's job list genuinely never covered, e.g. the prewarm
+# binary was simply unavailable, or a job failed) and are not worth aborting a whole zone
+# check over - but a LOT of them means the prewarm and the real evaluation have silently
+# drifted apart again (or the whole prewarm failed outright), which is worth stopping and
+# surfacing loudly rather than quietly returning a zone with far fewer accepted repeaters
+# than it should have (see DECISIONS.md #212/#215's own history of exactly this kind of
+# drift). See record_cache_miss().
 MAX_UNEXPECTED_CACHE_MISSES = 20
 # A link Rust could not compute at all (main.rs's own per-cell error handling - typically
 # "No terrain elevation is available near ..." for a point genuinely outside DEM coverage,
@@ -66,12 +69,14 @@ MAX_UNEXPECTED_CACHE_MISSES = 20
 # _RepeaterPathLossCache.failed_at()/put_failed()/clear_failed() and cached_path_loss_db().
 # A record younger than this is treated as an already-settled non-miss (see
 # MAX_UNEXPECTED_CACHE_MISSES above - this must NOT count toward that threshold, since a
-# terrain-coverage gap is not a prewarm/live-eval sync bug); once older, it's dropped so a
-# later attempt (the next Rust prewarm run, or this same live lookup, right now) tries
-# again - the original failure might have been transient (a DEM tile fetch that failed over
-# a flaky connection), not a permanent terrain-coverage gap. Sent through the handoff JSON
-# (`failed_link_retry_after_s`) so this one value is the single source of truth for both
-# languages' identical skip-if-recently-failed check (main.rs's own process_job()).
+# terrain-coverage gap is not a prewarm/live-eval sync bug); once older, it's dropped so the
+# next Rust prewarm run retries it - the original failure might have been transient (a DEM
+# tile fetch that failed over a flaky connection), not a permanent terrain-coverage gap.
+# Python itself never retries a dropped record - see MissingPathLossCacheError's own
+# docstring on why Python no longer computes path loss live at all. Sent through the
+# handoff JSON (`failed_link_retry_after_s`) so this one value is the single source of
+# truth for both languages' identical skip-if-recently-failed check (main.rs's own
+# process_job()).
 FAILED_LINK_RETRY_AFTER_S = 24.0 * 3600.0
 # Same "assumed unreachable" sentinel already used for a gate-1 horizon rejection and a
 # beyond-geometric-horizon result (see _direction_quality_percent_batch()'s own 200.0
@@ -92,6 +97,34 @@ class ZoneCheckCancelled(Exception):
     dangerous even now that it's lock-protected - stopping it is still strictly better than
     relying on the lock alone). Caught by CodeplugChannelsWorker.run() to exit quietly,
     with no `failed` signal - this is an intentional stop, not an error."""
+
+
+class MissingPathLossCacheError(Exception):
+    """Raised by cached_path_loss_db() for a link with neither a cached value nor a fresh
+    recorded failure (see FAILED_LINK_RETRY_AFTER_S's own docstring).
+
+    Python does not compute path loss itself here - that used to duplicate
+    `rust/radiohorizon_precompute/src/radiohorizon.rs`'s own physics port, a second,
+    independently-maintained implementation of the exact same model that was only ever
+    correct by construction (see git history - it drifted more than once). Only the Rust
+    `radiohorizon_precompute` binary computes a link now; `_prewarm_via_rust()` fills this
+    cache before `select_repeaters_for_zone()`'s own per-candidate loop below ever reads
+    it. A cell reaching this point means that prewarm never covered it (missing binary,
+    a failed/cancelled Rust run, or a genuine desync - see MAX_UNEXPECTED_CACHE_MISSES'
+    own docstring). Caught by that per-candidate loop, which reports it and skips just this
+    one repeater - not the whole zone, and never a crash."""
+
+    def __init__(self, repeater: Any, cell_id: str, digest: str):
+        self.repeater = repeater
+        self.cell_id = cell_id
+        self.digest = digest
+        super().__init__(
+            f"{repeater.callsign} {float(repeater.rx_frequency):.5f} MHz: Zelle {cell_id} "
+            f"fehlt im Dämpfungswerte-Cache ({digest}.json) - Rust hat diese Verbindung "
+            "noch nicht berechnet."
+        )
+
+
 # Bumped when the SELECTION logic itself changes (horizon prefilter, break conditions, the
 # cache's own stored shape, ...) in a way that could change which repeaters end up
 # accepted/rejected without necessarily changing ALGORITHM_VERSION's terrain/path-loss
@@ -184,27 +217,23 @@ def _cross_process_file_lock(target_path: Path):
 
 @dataclass
 class _ZonePerformanceTimings:
-    """Summed worker CPU/wait phases; emitted to locate the next real bottleneck."""
+    """Summed worker CPU/wait phases; emitted to locate the next real bottleneck. No
+    propagation-math breakdown anymore - Python no longer computes path loss itself (see
+    MissingPathLossCacheError's own docstring), so that phase is now always zero."""
 
     candidate_ns: int = 0
     cache_lookup_ns: int = 0
-    propagation: radiohorizon.RadioHorizonTimings = field(
-        default_factory=radiohorizon.RadioHorizonTimings
-    )
 
     def add(self, other: "_ZonePerformanceTimings") -> None:
         self.candidate_ns += other.candidate_ns
         self.cache_lookup_ns += other.cache_lookup_ns
-        self.propagation.add(other.propagation)
 
 
 def _performance_summary(
     timings: _ZonePerformanceTimings, wall_ns: int, worker_count: int,
 ) -> str:
     worker_ns = max(1, timings.candidate_ns)
-    propagation = timings.propagation
-    known_ns = timings.cache_lookup_ns + propagation.total_ns
-    other_ns = max(0, timings.candidate_ns - known_ns)
+    other_ns = max(0, timings.candidate_ns - timings.cache_lookup_ns)
 
     def phase(name: str, duration_ns: int) -> str:
         return f"{name} {duration_ns / 1e9:.1f}s/{100.0 * duration_ns / worker_ns:.0f}%"
@@ -212,10 +241,6 @@ def _performance_summary(
     effective_parallelism = timings.candidate_ns / max(1, wall_ns)
     utilization = 100.0 * effective_parallelism / max(1, worker_count)
     return ", ".join((
-        phase("DEM", propagation.terrain_ns),
-        phase("Deygout", propagation.diffraction_ns),
-        phase("Geometrie", propagation.geometry_ns),
-        phase("Link-Setup", propagation.setup_ns + propagation.link_budget_ns),
         phase("Cache-Lookup", timings.cache_lookup_ns),
         phase("Sort/Vorfilter/Verwaltung", other_ns),
         f"Parallelität {effective_parallelism:.1f}x/{worker_count} Worker ({utilization:.0f}%)",
@@ -379,8 +404,8 @@ def _plan_candidate_cells(
     nearest_distance_m = float(distances_m[order[0]])
 
     # Gate 1: single conservative worst-case elevation reference (not per-cell) - cheaper
-    # and cruder than gate 2 below, so checked first; rejecting here means Python computes
-    # exactly nearest_cell's path loss and nothing else for this candidate.
+    # and cruder than gate 2 below, so checked first; rejecting here means only
+    # nearest_cell's own path loss is ever looked up for this candidate, nothing else.
     support_reference_elevation_m = (
         highest_support_elevation_m if repeater_ground_elevation_m < lowest_support_elevation_m
         else lowest_support_elevation_m
@@ -495,9 +520,13 @@ def _prewarm_via_rust(
     both this and that loop call, so the two can never silently disagree about what a
     candidate needs (see that function's own docstring for why that matters here).
 
-    Never required for correctness: any failure anywhere in here is caught and reported via
-    `report()`, never raised - a cache miss downstream just means Python computes it
-    itself, same as always. `cancel_event` (optional, see select_repeaters_for_zone()'s own
+    Any failure anywhere in here is caught and reported via `report()`, never raised - this
+    function itself never fails the zone check. It is, however, the ONLY thing that can
+    ever fill radiohorizon-path-loss now (Python no longer computes a link itself - see
+    MissingPathLossCacheError's own docstring): a link this best-effort pass never covers
+    (missing binary, a failed/cancelled Rust run, a genuine desync) surfaces downstream as
+    that exception, skipping the affected repeater rather than being computed live.
+    `cancel_event` (optional, see select_repeaters_for_zone()'s own
     docstring) stops the planning loop early and is forwarded into every
     `run_rust_jobs()` call so a long-running Rust subprocess gets killed promptly instead of
     finishing its whole job list first - the actual ZoneCheckCancelled is raised by the
@@ -1035,23 +1064,19 @@ def flush_shared_repeater_caches() -> None:
 def cached_path_loss_db(
     repeater: Any, repeater_lat: float, repeater_lon: float,
     repeater_ground_height_mm: int, cell: _SupportCell, repeater_height_mm: int,
-    radio_height_mm: int, elevations: radiohorizon.ElevationSource,
-    cache: _RepeaterPathLossCache,
+    radio_height_mm: int, cache: _RepeaterPathLossCache,
     timings: _ZonePerformanceTimings | None = None,
 ) -> tuple[float, bool]:
-    """Calculate or load one canonical repeater/H3-cell attenuation value.
+    """Load one canonical repeater/H3-cell attenuation value from the persistent cache -
+    never computes one itself (see MissingPathLossCacheError's own docstring for why).
 
-    This is the single cache-aware link primitive for interactive zone coverage, normal
-    codeplug generation, and the standalone precompute CLI. The uncached propagation model
-    remains radiohorizon.calculate(), which also powers the GUI's detailed terrain view.
-
-    A cell with a recorded failure (Rust's own per-cell error handling, or an earlier call
-    here - see FAILED_LINK_RETRY_AFTER_S's own module docstring) is treated as a settled,
-    non-miss result (`cache_hit=True`) while the record is still fresh - re-attempting a
-    computation terrain data genuinely cannot support would just fail again, and this must
-    not count as an unexpected cache miss either (a terrain-coverage gap is not a prewarm/
-    live-eval sync bug). Once stale, the record is dropped and this cell is attempted here
-    and now, exactly like any other genuine miss.
+    A cell with a recorded failure (Rust's own per-cell error handling - see
+    FAILED_LINK_RETRY_AFTER_S's own module docstring) is treated as a settled, non-miss
+    result (`cache_hit=True`) while the record is still fresh. Once stale, the record is
+    dropped so a future Rust prewarm run retries it, and this call raises
+    MissingPathLossCacheError exactly as if there had never been any record at all - the
+    caller's job, not this function's, to decide what "no cache entry" means for its own
+    candidate.
     """
     lookup_started_ns = time.perf_counter_ns()
     cached = cache.get(cell.cell_id)
@@ -1064,29 +1089,12 @@ def cached_path_loss_db(
         if time.time() - failed_at < FAILED_LINK_RETRY_AFTER_S:
             return FAILED_LINK_PATH_LOSS_DB, True
         cache.clear_failed(cell.cell_id)
-    if cell.cell_id == _h3_cell_and_center(repeater_lat, repeater_lon)[0]:
-        cache.put(cell.cell_id, 0.0)
-        return 0.0, False
-    try:
-        result = radiohorizon.calculate(
-            radiohorizon.GeoPoint(repeater_lat, repeater_lon, radiohorizon.mm_to_meters(repeater_height_mm)),
-            radiohorizon.GeoPoint(cell.lat, cell.lon, radiohorizon.mm_to_meters(radio_height_mm)),
-            radiohorizon.REPEATER_PRESET, radiohorizon.HANDHELD_PRESET,
-            repeaters_module.propagation_frequency_mhz(float(repeater.rx_frequency)), elevations,
-            ground_a_m=radiohorizon.mm_to_meters(repeater_ground_height_mm),
-            include_profile=False,
-            timings=timings.propagation if timings is not None else None,
-        )
-    except ValueError:
-        # Same "no terrain elevation available" failure main.rs's own per-cell handling
-        # records - durably remember it here too (in the identical "failed" map) so a
-        # later lookup, by this process or a future one, doesn't repeat the same doomed
-        # computation.
-        cache.put_failed(cell.cell_id, time.time())
-        return FAILED_LINK_PATH_LOSS_DB, True
-    path_loss_db = result.free_space_loss_db + result.diffraction_loss_db
-    cache.put(cell.cell_id, path_loss_db)
-    return path_loss_db, False
+    repeater_cell_id = _h3_cell_and_center(repeater_lat, repeater_lon)[0]
+    digest = _repeater_cache_key(
+        repeater_cell_id, repeater_ground_height_mm, float(repeater.rx_frequency),
+        repeater_height_mm, radio_height_mm,
+    )
+    raise MissingPathLossCacheError(repeater, cell.cell_id, digest)
 
 
 class RepeaterPathLossEvaluator:
@@ -1102,7 +1110,6 @@ class RepeaterPathLossEvaluator:
         if float(getattr(repeater, "rx_frequency", 0.0)) <= 0:
             raise ValueError("Repeater has no usable output frequency")
         self.repeater = repeater
-        self.elevations = elevations
         self.repeater_cell_id, self.repeater_lat, self.repeater_lon = _h3_cell_and_center(
             float(repeater.latitude), float(repeater.longitude)
         )
@@ -1126,7 +1133,7 @@ class RepeaterPathLossEvaluator:
         return cached_path_loss_db(
             self.repeater, self.repeater_lat, self.repeater_lon,
             self.repeater_ground_height_mm, cell, self.repeater_height_mm,
-            self.radio_height_mm, self.elevations, self.cache, self.timings,
+            self.radio_height_mm, self.cache, self.timings,
         )
 
     def flush(self) -> None:
@@ -1468,10 +1475,14 @@ def select_repeaters_for_zone(
     one global lock the way an earlier version of this function forced (confirmed live:
     visibly idle CPU cores on a 16-core machine despite several worker threads).
 
-    Before evaluating external candidates, this also best-effort pre-warms the same
+    Before evaluating external candidates, this also pre-warms the same
     radiohorizon-path-loss cache via the Rust `radiohorizon_precompute` binary (see
-    `radiohorizon_precompute.run_rust_jobs()`) if one happens to be built -
-    purely a speed optimization, entirely transparent to this function's own result.
+    `radiohorizon_precompute.run_rust_jobs()`) if one happens to be built. Not merely a
+    speed optimization: Python itself never computes a link's path loss (see
+    MissingPathLossCacheError's own docstring) - a candidate whose links this prewarm pass
+    doesn't end up covering (missing binary, a failed/cancelled Rust run, a genuine desync)
+    is skipped rather than accepted/rejected on an actually-evaluated basis, so this DOES
+    affect the result whenever it doesn't fully succeed.
 
     `cancel_event` (optional): checked before starting real work and periodically while it
     runs; raises ZoneCheckCancelled (see its own docstring) the moment it's set, instead of
@@ -1507,24 +1518,12 @@ def select_repeaters_for_zone(
     cache_miss_lock = threading.Lock()
     cache_miss_details: list[str] = []
 
-    def record_cache_miss(
-        repeater: Any, cell: "_SupportCell", phase_name: str,
-        repeater_cell_id: str, repeater_ground_height_mm: int,
-        repeater_height_mm: int, radio_height_mm: int,
-    ) -> None:
-        """Called by evaluate_cells() below for every cache MISS on the "full" plan path
-        (never for a gate-1/gate-2 candidate - those need no cache entry at all, or exactly
-        one that a miss there already surfaces on its own). See MAX_UNEXPECTED_CACHE_MISSES'
-        own module-level docstring for why exceeding it raises instead of just logging."""
-        digest = _repeater_cache_key(
-            repeater_cell_id, repeater_ground_height_mm, float(repeater.rx_frequency),
-            repeater_height_mm, radio_height_mm,
-        )
-        detail = (
-            f"{repeater.callsign} {float(repeater.rx_frequency):.5f} MHz, "
-            f"Radiohöhe {radiohorizon.mm_to_meters(radio_height_mm):g} m, "
-            f"Zelle {cell.cell_id} ({phase_name}), Cache-Datei {digest}.json"
-        )
+    def record_cache_miss(detail: str) -> None:
+        """Called by _evaluate_candidate_inner() below (once per skipped candidate, from
+        its own MissingPathLossCacheError catch - see that exception's own docstring for
+        why the candidate is skipped instead of Python computing the link itself). See
+        MAX_UNEXPECTED_CACHE_MISSES' own module-level docstring for why exceeding it raises
+        instead of just logging."""
         with cache_miss_lock:
             cache_miss_details.append(detail)
             report(f"Zone {zone_name}: unerwarteter Cache-Miss: {detail}.", important=True)
@@ -1730,142 +1729,151 @@ def select_repeaters_for_zone(
                 f"Zone {zone_name}: {repeater.callsign} übersprungen; keine Geländehöhe "
                 "am Relaisstandort verfügbar.",
             ), candidate_timings
-        # _plan_candidate_cells() is the single source of truth for gate 1/gate 2/coarse-
-        # cell decisions - also called by _prewarm_via_rust() above, so the two can never
-        # silently disagree about what a candidate needs (see that function's own
-        # docstring). Vectorized internally (see radiohorizon.distance_m_batch()'s own
-        # docstring): sorting every candidate's own full support-cell set (can be well over
-        # a thousand cells) by a per-cell Python-level haversine call was, with several
-        # hundred candidates, the dominant GIL-bound cost of this whole function - confirmed
-        # live, several worker threads all "active" but barely faster in aggregate than
-        # one, since they were really just taking turns for the GIL rather than running
-        # concurrently.
-        frequency_mhz = repeaters_module.propagation_frequency_mhz(float(repeater.rx_frequency))
-        plan = _plan_candidate_cells(
-            evaluator.repeater_lat, evaluator.repeater_lon, evaluator.repeater_ground_elevation_m,
-            repeater_height_mm, radio_height_mm,
-            support_cells, support_lats, support_lons, support_elevation_array, support_areas_m2,
-            lowest_support_elevation_m, highest_support_elevation_m,
-            frequency_mhz, maximum_path_loss_db, required_area_m2,
-        )
-        if plan.kind == "nearest":
-            # Persist the nearest pair's 200 dB result through the normal path cache. Every
-            # other support point is farther away and therefore necessarily beyond the same
-            # height-only horizon; no DEM lookup or per-point cache file is useful for them.
-            assert plan.nearest_cell is not None  # guaranteed by kind == "nearest"
-            _path_loss, cache_hit = evaluator.path_loss_db(plan.nearest_cell)
-            evaluator.flush()
-            candidate_timings.candidate_ns = time.perf_counter_ns() - candidate_started_ns
-            return (
-                repeater, False, int(cache_hit), int(not cache_hit), len(support_cells) - 1,
-                (), candidate_timings,
+        try:
+            # _plan_candidate_cells() is the single source of truth for gate 1/gate 2/
+            # coarse-cell decisions - also called by _prewarm_via_rust() above, so the two
+            # can never silently disagree about what a candidate needs (see that
+            # function's own docstring). Vectorized internally (see
+            # radiohorizon.distance_m_batch()'s own docstring): sorting every candidate's
+            # own full support-cell set (can be well over a thousand cells) by a per-cell
+            # Python-level haversine call was, with several hundred candidates, the
+            # dominant GIL-bound cost of this whole function - confirmed live, several
+            # worker threads all "active" but barely faster in aggregate than one, since
+            # they were really just taking turns for the GIL rather than running
+            # concurrently.
+            frequency_mhz = repeaters_module.propagation_frequency_mhz(float(repeater.rx_frequency))
+            plan = _plan_candidate_cells(
+                evaluator.repeater_lat, evaluator.repeater_lon, evaluator.repeater_ground_elevation_m,
+                repeater_height_mm, radio_height_mm,
+                support_cells, support_lats, support_lons, support_elevation_array, support_areas_m2,
+                lowest_support_elevation_m, highest_support_elevation_m,
+                frequency_mhz, maximum_path_loss_db, required_area_m2,
             )
-        if plan.kind == "none":
-            evaluator.flush()
-            candidate_timings.candidate_ns = time.perf_counter_ns() - candidate_started_ns
-            return (
-                repeater, False, 0, 0, len(support_cells),
-                (), candidate_timings,
-            )
-        coarse_cells = list(plan.coarse_cells)
-        assert plan.parent_children is not None  # guaranteed by kind == "full"
-        parent_children = plan.parent_children
-        messages = [
-            f"Zone {zone_name}: Kandidat {candidate_index}/{len(outside)} "
-            f"{repeater.callsign} {float(repeater.rx_frequency):.5f} MHz "
-            f"({boundary_distance / 1000.0:.1f} km zur Grenze), "
-            f"benötigt {required_area_m2 / 1_000_000.0:.2f}/"
-            f"{total_support_area_m2 / 1_000_000.0:.2f} km² abgedeckte Fläche."
-        ]
-        local_cached = 0
-        local_calculated = 0
-        progress_due = _time_gated()
+            if plan.kind == "nearest":
+                # Persist the nearest pair's 200 dB result through the normal path cache.
+                # Every other support point is farther away and therefore necessarily
+                # beyond the same height-only horizon; no DEM lookup or per-point cache
+                # file is useful for them.
+                assert plan.nearest_cell is not None  # guaranteed by kind == "nearest"
+                _path_loss, cache_hit = evaluator.path_loss_db(plan.nearest_cell)
+                evaluator.flush()
+                candidate_timings.candidate_ns = time.perf_counter_ns() - candidate_started_ns
+                return (
+                    repeater, False, int(cache_hit), int(not cache_hit), len(support_cells) - 1,
+                    (), candidate_timings,
+                )
+            if plan.kind == "none":
+                evaluator.flush()
+                candidate_timings.candidate_ns = time.perf_counter_ns() - candidate_started_ns
+                return (
+                    repeater, False, 0, 0, len(support_cells),
+                    (), candidate_timings,
+                )
+            coarse_cells = list(plan.coarse_cells)
+            assert plan.parent_children is not None  # guaranteed by kind == "full"
+            parent_children = plan.parent_children
+            messages = [
+                f"Zone {zone_name}: Kandidat {candidate_index}/{len(outside)} "
+                f"{repeater.callsign} {float(repeater.rx_frequency):.5f} MHz "
+                f"({boundary_distance / 1000.0:.1f} km zur Grenze), "
+                f"benötigt {required_area_m2 / 1_000_000.0:.2f}/"
+                f"{total_support_area_m2 / 1_000_000.0:.2f} km² abgedeckte Fläche."
+            ]
+            local_cached = 0
+            local_calculated = 0
+            progress_due = _time_gated()
 
-        def evaluate_cells(cells: list[_SupportCell], phase_name: str) -> list[float]:
-            nonlocal local_cached, local_calculated
-            qualities: list[float] = []
-            for chunk_start in range(0, len(cells), _CANDIDATE_CELL_BATCH_SIZE):
-                chunk = cells[chunk_start:chunk_start + _CANDIDATE_CELL_BATCH_SIZE]
-                chunk_path_loss = np.empty(len(chunk))
-                for i, cell in enumerate(chunk):
-                    path_loss_db, cache_hit = evaluator.path_loss_db(cell)
-                    chunk_path_loss[i] = path_loss_db
-                    local_cached += int(cache_hit)
-                    local_calculated += int(not cache_hit)
-                    if not cache_hit:
-                        record_cache_miss(
-                            repeater, cell, phase_name, evaluator.repeater_cell_id,
-                            evaluator.repeater_ground_height_mm, evaluator.repeater_height_mm,
-                            evaluator.radio_height_mm,
-                        )
-                quality_ab = _direction_quality_percent_batch(
-                    chunk_path_loss, repeater_tx_eirp_dbm, radio_rx_gain_db,
-                    radio_rx_sensitivity_dbm,
-                )
-                quality_ba = _direction_quality_percent_batch(
-                    chunk_path_loss, radio_tx_eirp_dbm, repeater_rx_gain_db,
-                    repeater_rx_sensitivity_dbm,
-                )
-                qualities.extend(np.minimum(quality_ab, quality_ba).tolist())
-                if progress_due():
-                    report(
-                        f"Zone {zone_name}: {repeater.callsign} "
-                        f"{float(repeater.rx_frequency):.5f} MHz, adaptiv {phase_name} "
-                        f"{min(chunk_start + len(chunk), len(cells))}/{len(cells)}; lokale "
-                        "Dämpfungswerte-Cache-Hitrate "
-                        f"{cache_hit_summary(local_cached, local_calculated)}."
+            def evaluate_cells(cells: list[_SupportCell], phase_name: str) -> list[float]:
+                nonlocal local_cached, local_calculated
+                qualities: list[float] = []
+                for chunk_start in range(0, len(cells), _CANDIDATE_CELL_BATCH_SIZE):
+                    chunk = cells[chunk_start:chunk_start + _CANDIDATE_CELL_BATCH_SIZE]
+                    chunk_path_loss = np.empty(len(chunk))
+                    for i, cell in enumerate(chunk):
+                        path_loss_db, cache_hit = evaluator.path_loss_db(cell)
+                        chunk_path_loss[i] = path_loss_db
+                        local_cached += int(cache_hit)
+                        local_calculated += int(not cache_hit)
+                    quality_ab = _direction_quality_percent_batch(
+                        chunk_path_loss, repeater_tx_eirp_dbm, radio_rx_gain_db,
+                        radio_rx_sensitivity_dbm,
                     )
-            return qualities
+                    quality_ba = _direction_quality_percent_batch(
+                        chunk_path_loss, radio_tx_eirp_dbm, repeater_rx_gain_db,
+                        repeater_rx_sensitivity_dbm,
+                    )
+                    qualities.extend(np.minimum(quality_ab, quality_ba).tolist())
+                    if progress_due():
+                        report(
+                            f"Zone {zone_name}: {repeater.callsign} "
+                            f"{float(repeater.rx_frequency):.5f} MHz, adaptiv {phase_name} "
+                            f"{min(chunk_start + len(chunk), len(cells))}/{len(cells)}; lokale "
+                            "Dämpfungswerte-Cache-Hitrate "
+                            f"{cache_hit_summary(local_cached, local_calculated)}."
+                        )
+                return qualities
 
-        successes = 0
-        covered_area_m2 = 0.0
-        coarse_qualities = evaluate_cells(coarse_cells, f"H3-{COARSE_H3_RESOLUTION}")
-        refine_cells: list[_SupportCell] = []
-        stable_high = min(100.0, minimum_quality_percent + ADAPTIVE_REFINEMENT_MARGIN_PERCENT)
-        stable_low = max(0.0, minimum_quality_percent - ADAPTIVE_REFINEMENT_MARGIN_PERCENT)
-        for coarse_cell, quality in zip(coarse_cells, coarse_qualities):
-            children = parent_children[coarse_cell.cell_id]
-            if quality >= stable_high:
-                covered_area_m2 += coarse_cell.covered_area_m2
-                successes += len(children)
-            elif quality >= stable_low:
-                refine_cells.extend(children)
+            successes = 0
+            covered_area_m2 = 0.0
+            coarse_qualities = evaluate_cells(coarse_cells, f"H3-{COARSE_H3_RESOLUTION}")
+            refine_cells: list[_SupportCell] = []
+            stable_high = min(100.0, minimum_quality_percent + ADAPTIVE_REFINEMENT_MARGIN_PERCENT)
+            stable_low = max(0.0, minimum_quality_percent - ADAPTIVE_REFINEMENT_MARGIN_PERCENT)
+            for coarse_cell, quality in zip(coarse_cells, coarse_qualities):
+                children = parent_children[coarse_cell.cell_id]
+                if quality >= stable_high:
+                    covered_area_m2 += coarse_cell.covered_area_m2
+                    successes += len(children)
+                elif quality >= stable_low:
+                    refine_cells.extend(children)
 
-        refinement_count = 0
-        undecided_area_m2 = sum(cell.covered_area_m2 for cell in refine_cells)
-        if covered_area_m2 < required_area_m2 <= covered_area_m2 + undecided_area_m2:
-            refine_qualities = evaluate_cells(refine_cells, f"H3-{H3_RESOLUTION}")
-            remaining_refinement_area_m2 = undecided_area_m2
-            for cell, quality in zip(refine_cells, refine_qualities):
-                refinement_count += 1
-                remaining_refinement_area_m2 -= cell.covered_area_m2
-                if quality >= minimum_quality_percent:
-                    covered_area_m2 += cell.covered_area_m2
-                    successes += 1
-                if (
-                    covered_area_m2 >= required_area_m2
-                    or covered_area_m2 + remaining_refinement_area_m2 < required_area_m2
-                ):
-                    break
-        messages.append(
-            f"Zone {zone_name}: {repeater.callsign} adaptiv geprüft: "
-            f"{len(coarse_cells)} H3-{COARSE_H3_RESOLUTION}-Zellen, "
-            f"{refinement_count}/{len(refine_cells)} H3-{H3_RESOLUTION}-Verfeinerungen."
-        )
-        if covered_area_m2 >= required_area_m2:
+            refinement_count = 0
+            undecided_area_m2 = sum(cell.covered_area_m2 for cell in refine_cells)
+            if covered_area_m2 < required_area_m2 <= covered_area_m2 + undecided_area_m2:
+                refine_qualities = evaluate_cells(refine_cells, f"H3-{H3_RESOLUTION}")
+                remaining_refinement_area_m2 = undecided_area_m2
+                for cell, quality in zip(refine_cells, refine_qualities):
+                    refinement_count += 1
+                    remaining_refinement_area_m2 -= cell.covered_area_m2
+                    if quality >= minimum_quality_percent:
+                        covered_area_m2 += cell.covered_area_m2
+                        successes += 1
+                    if (
+                        covered_area_m2 >= required_area_m2
+                        or covered_area_m2 + remaining_refinement_area_m2 < required_area_m2
+                    ):
+                        break
             messages.append(
-                f"Zone {zone_name}: {repeater.callsign} "
-                f"{float(repeater.rx_frequency):.5f} MHz aufgenommen "
-                f"({successes} gewichtete H3-Zellen, "
-                f"{covered_area_m2 / 1_000_000.0:.2f} km²)."
+                f"Zone {zone_name}: {repeater.callsign} adaptiv geprüft: "
+                f"{len(coarse_cells)} H3-{COARSE_H3_RESOLUTION}-Zellen, "
+                f"{refinement_count}/{len(refine_cells)} H3-{H3_RESOLUTION}-Verfeinerungen."
             )
-        else:
-            messages.append(
-                f"Zone {zone_name}: {repeater.callsign} "
-                f"{float(repeater.rx_frequency):.5f} MHz abgelehnt; "
-                f"nur {covered_area_m2 / 1_000_000.0:.2f}/"
-                f"{required_area_m2 / 1_000_000.0:.2f} km² erreichbar."
-            )
+            if covered_area_m2 >= required_area_m2:
+                messages.append(
+                    f"Zone {zone_name}: {repeater.callsign} "
+                    f"{float(repeater.rx_frequency):.5f} MHz aufgenommen "
+                    f"({successes} gewichtete H3-Zellen, "
+                    f"{covered_area_m2 / 1_000_000.0:.2f} km²)."
+                )
+            else:
+                messages.append(
+                    f"Zone {zone_name}: {repeater.callsign} "
+                    f"{float(repeater.rx_frequency):.5f} MHz abgelehnt; "
+                    f"nur {covered_area_m2 / 1_000_000.0:.2f}/"
+                    f"{required_area_m2 / 1_000_000.0:.2f} km² erreichbar."
+                )
+        except MissingPathLossCacheError as exc:
+            # Python never computes a link itself (see that exception's own docstring) -
+            # a candidate reaching this point is skipped outright, not partially scored,
+            # since an incomplete cell set can't honestly answer "is this repeater
+            # reachable enough". record_cache_miss() itself may raise (past
+            # MAX_UNEXPECTED_CACHE_MISSES), which is meant to propagate past this except.
+            record_cache_miss(str(exc))
+            evaluator.flush()
+            candidate_timings.candidate_ns = time.perf_counter_ns() - candidate_started_ns
+            return repeater, False, 0, 0, 0, (
+                f"Zone {zone_name}: {repeater.callsign} übersprungen ({exc})",
+            ), candidate_timings
         evaluator.flush()
         candidate_timings.candidate_ns = time.perf_counter_ns() - candidate_started_ns
         return (

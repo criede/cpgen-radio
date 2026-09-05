@@ -57,9 +57,12 @@ def run_rust_jobs(
     terminal would render it); without it, stdout/stderr are simply inherited (a CLI caller
     still sees them live in its own console).
 
-    Never required for correctness: if the Rust binary is missing, or anything about the
-    handoff fails, this quietly returns False and the caller proceeds exactly as before - a
-    cache miss downstream just means Python computes it itself, same as always. Returns
+    If the Rust binary is missing, or anything about the handoff fails, this quietly
+    returns False - the caller (`radiohorizon_zones._prewarm_via_rust()`) treats that the
+    same as any other best-effort failure, never raising itself. Python no longer computes
+    a link's path loss on its own, though (see `radiohorizon_zones.
+    MissingPathLossCacheError`'s own docstring): a link this call never ends up covering
+    surfaces downstream as that exception instead, skipping the affected repeater. Returns
     True only if the Rust binary completed successfully (including all-cache-hit runs).
 
     `failed_link_retry_after_s` in the payload is `radiohorizon_zones.FAILED_LINK_RETRY_AFTER_S`
