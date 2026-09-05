@@ -1,9 +1,0 @@
-[package]
-name = "copernicus_dem_probe"
-version = "0.1.0"
-edition = "2021"
-publish = false
-
-[dependencies]
-copernicus_dem = { path = "../copernicus_dem" }
-anyhow = "1"

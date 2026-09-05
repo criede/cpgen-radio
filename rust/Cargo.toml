@@ -2,6 +2,5 @@
 resolver = "2"
 members = [
     "copernicus_dem",
-    "copernicus_dem_probe",
     "radiohorizon_precompute",
 ]
