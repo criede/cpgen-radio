@@ -4239,3 +4239,14 @@ vorbereitet" instead of "wartet" the whole time), and a `report()` progress line
 existing wall-clock cadence in case a truly huge zone still takes a noticeable moment. A
 stale comment ("Rust never computed this one - Python will, live.") describing behavior
 already removed by #230 was corrected in the same edit.
+
+238. **`GenerationDialog`'s zone-progress bars now hide once the result view (map + per-
+codeplug tabs) is actually shown.** Explicitly requested: "wenn nach dem erzeugen des/der
+codeplugs die karte angezeigt wird dann oben den progressindicator weg." Previously
+`self.zone_bars` stayed visible above `self.stack` permanently, including after
+`_on_finished()` embedded a `CodeplugViewerWidget` and switched to it - redundant once
+there's an actual result (map, per-codeplug tabs) to look at instead. Now hidden right
+after that embed, but only in the `codeplug_dirs`-non-empty branch - the rare fallback
+case (nothing could be embedded at all, `self.stack` shows the plain log `text_edit`
+instead) leaves the bars visible, so the run's own final "Fertig"/"Fehler" state has
+somewhere to still show if there's no viewer to show it in its place.

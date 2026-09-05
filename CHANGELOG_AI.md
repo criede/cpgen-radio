@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**The zone-progress bars in the codeplug-generation dialog now hide once the map/result
+view is shown**, instead of staying visible above it for no reason.
+
 **Fixed "Ausbreitungsrechnung fein"'s progress bar sitting frozen for a long time before
 suddenly finishing fast.** The decision loop behind it (which coarse cells came back
 "undecided" and need fine-grained refinement) called a vectorized numpy function per

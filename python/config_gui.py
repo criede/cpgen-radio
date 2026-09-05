@@ -11538,6 +11538,12 @@ class GenerationDialog(QDialog):
             viewer = CodeplugViewerWidget(codeplug_dirs, config_path=self.config_path, parent=self)
             self.stack.addWidget(viewer)
             self.stack.setCurrentWidget(viewer)
+            # The zone-progress bars above are done their job once the result view (map +
+            # per-codeplug tabs) is actually shown - explicitly requested. Left visible in
+            # the codeplug_dirs-empty case just above (falls back to the plain text_edit,
+            # no map at all), so the run's own final "Fertig"/"Fehler" state stays visible
+            # there instead of disappearing with nothing to look at in its place.
+            self.zone_bars.setVisible(False)
         if platform.system() == "Windows":
             self.open_folder_btn.setVisible(True)
             self.close_btn.setVisible(True)
