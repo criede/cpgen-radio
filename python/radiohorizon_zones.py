@@ -419,35 +419,32 @@ def _prewarm_via_rust(
         # _plan_candidate_cells()'s own docstring) - for a large GEO zone's candidate list
         # (can be well over a thousand, unlike a DOK zone's tighter own candidate filter)
         # this alone can take a real while, especially the first time it touches DEM tiles
-        # for territory nothing has downloaded yet - report progress on it too, or the log
-        # falls silent for that whole stretch with nothing to show the prewarm is even
-        # running at all (confirmed live: looked indistinguishable from having hung).
+        # for territory nothing has downloaded yet. That cost is network-bound (fetching
+        # not-yet-cached DEM tiles), not CPU-bound, and different candidates typically need
+        # different, independent tiles - confirmed live: a sequential version of this loop
+        # measurably bottlenecked on exactly that, one tile fetch at a time, despite
+        # `elevations` (copernicus_dem.CopernicusDem) being explicitly designed to let many
+        # threads download/decode different tiles concurrently (see its own docstring and
+        # _evaluate_candidate_inner()'s identical reasoning for the real per-candidate
+        # loop below). A thread pool here - not Rust - is the right fix: Rust would decode
+        # a tile faster once downloaded, but cannot make a slow network fetch itself any
+        # faster, and moving this planning step's geometry/H3 logic to Rust would drag H3
+        # into it too (this codebase deliberately keeps that out of Rust, see
+        # rust/radiohorizon_precompute's own handoff.rs docstring).
         report(
             f"Zone {zone_name}: Rust-Prewarm wird für {len(outside_repeaters)} Kandidaten "
             "vorbereitet (Geländehöhen abfragen) …"
         )
-        planning_progress_due = _time_gated()
-        stage1_jobs: list[dict[str, Any]] = []
-        # (repeater, h3_cell_id, snapped_lat, snapped_lon, ground_m, plan) for every
-        # candidate whose plan needs the full coarse-then-fine treatment.
-        full_plans: list[tuple[Any, str, float, float, float, _CandidatePlan]] = []
-        for planned_count, repeater in enumerate(outside_repeaters, start=1):
-            if planning_progress_due():
-                report(
-                    f"Zone {zone_name}: Rust-Prewarm-Vorbereitung: "
-                    f"{planned_count}/{len(outside_repeaters)} Kandidaten geprüft."
-                )
+
+        def plan_one(repeater: Any) -> tuple[Any, str, float, float, float, _CandidatePlan] | None:
             # One candidate's own elevation()/plan failure (network hiccup fetching a new
             # DEM tile, a genuinely bad coordinate, ...) must not abort prewarming every
-            # OTHER candidate in this list - confirmed live: a wide, multi-country GEO zone
-            # candidate list is exactly where this fires, and unlike this sequential
-            # planning loop, the real per-candidate ThreadPoolExecutor loop below already
-            # isolates failures per future, so this loop must match that same robustness or
-            # it silently prewarms only a prefix of the list on any single bad candidate.
+            # OTHER candidate - confirmed live: a wide, multi-country GEO zone candidate
+            # list is exactly where this fires.
             try:
                 ground_m = elevations.elevation(float(repeater.latitude), float(repeater.longitude))
                 if ground_m is None:
-                    continue
+                    return None
                 h3_cell_id, snapped_lat, snapped_lon = _h3_cell_and_center(
                     float(repeater.latitude), float(repeater.longitude)
                 )
@@ -464,20 +461,45 @@ def _prewarm_via_rust(
                     f"Zone {zone_name}: Rust-Prewarm-Vorbereitung: {repeater.callsign} "
                     f"übersprungen ({exc})."
                 )
-                continue
-            if plan.kind == "nearest":
-                assert plan.nearest_cell is not None  # guaranteed by kind == "nearest"
-                stage1_jobs.append(_rust_prewarm_job(
-                    repeater, h3_cell_id, snapped_lat, snapped_lon,
-                    repeater_height_m, radio_height_m, [plan.nearest_cell],
-                ))
-            elif plan.kind == "full":
-                full_plans.append((repeater, h3_cell_id, snapped_lat, snapped_lon, ground_m, plan))
-                stage1_jobs.append(_rust_prewarm_job(
-                    repeater, h3_cell_id, snapped_lat, snapped_lon,
-                    repeater_height_m, radio_height_m, plan.coarse_cells,
-                ))
-            # plan.kind == "none" -> Python itself touches no cache entry either, nothing to do.
+                return None
+            return repeater, h3_cell_id, snapped_lat, snapped_lon, ground_m, plan
+
+        planning_progress_due = _time_gated()
+        stage1_jobs: list[dict[str, Any]] = []
+        # (repeater, h3_cell_id, snapped_lat, snapped_lon, ground_m, plan) for every
+        # candidate whose plan needs the full coarse-then-fine treatment.
+        full_plans: list[tuple[Any, str, float, float, float, _CandidatePlan]] = []
+        # Same 64 MiB/worker override _evaluate_candidate_inner()'s own pool uses (see
+        # _coverage_worker_count()'s own docstring) - these threads likewise share one
+        # CopernicusDem instance rather than each holding a full separate tile cache.
+        worker_count = _coverage_worker_count(len(outside_repeaters), bytes_per_worker=64 * 1024**2)
+        planned_count = 0
+        with ThreadPoolExecutor(max_workers=worker_count, thread_name_prefix="rust-prewarm-plan") as executor:
+            futures = [executor.submit(plan_one, repeater) for repeater in outside_repeaters]
+            for future in as_completed(futures):
+                planned_count += 1
+                if planning_progress_due():
+                    report(
+                        f"Zone {zone_name}: Rust-Prewarm-Vorbereitung: "
+                        f"{planned_count}/{len(outside_repeaters)} Kandidaten geprüft."
+                    )
+                result = future.result()
+                if result is None:
+                    continue
+                repeater, h3_cell_id, snapped_lat, snapped_lon, ground_m, plan = result
+                if plan.kind == "nearest":
+                    assert plan.nearest_cell is not None  # guaranteed by kind == "nearest"
+                    stage1_jobs.append(_rust_prewarm_job(
+                        repeater, h3_cell_id, snapped_lat, snapped_lon,
+                        repeater_height_m, radio_height_m, [plan.nearest_cell],
+                    ))
+                elif plan.kind == "full":
+                    full_plans.append((repeater, h3_cell_id, snapped_lat, snapped_lon, ground_m, plan))
+                    stage1_jobs.append(_rust_prewarm_job(
+                        repeater, h3_cell_id, snapped_lat, snapped_lon,
+                        repeater_height_m, radio_height_m, plan.coarse_cells,
+                    ))
+                # plan.kind == "none" -> Python itself touches no cache entry either, nothing to do.
 
         if not radiohorizon_precompute.run_rust_jobs(
             stage1_jobs, None, cache_dir, dem_cache_dir, user_agent, progress=progress,

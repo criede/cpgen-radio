@@ -40,23 +40,11 @@ class _Job:
         return self.cell_count
 
 
-# Exponential-moving-average factor for _Progress's own reported rate/ETA. Lower means
-# smoother/slower to react, higher means noisier/faster to react. 0.25 damps the swings a
-# raw last-second rate shows under real parallel load (worker scheduling jitter, a burst of
-# cheap cache hits vs. a burst of full DEM/diffraction work) down to something an ETA is
-# actually readable from, while still catching a real sustained rate change within a
-# handful of seconds. Mirrored in rust/radiohorizon_precompute/src/progress.rs's own
-# RATE_SMOOTHING - keep both in sync if this ever changes.
-_RATE_SMOOTHING = 0.25
-
-
 class _Progress:
     def __init__(self, total: int):
         self.total = total
         self.done = self.hits = self.calculations = self.failed = 0
         self.started = self.last_report = time.monotonic()
-        self.last_report_done = 0
-        self.smoothed_rate = 0.0
         self.lock = threading.Lock()
 
     def link(self, cache_hit: bool) -> None:
@@ -78,20 +66,19 @@ class _Progress:
             self.done += count
             self.failed += count
 
+    # Rate is always the cumulative average since self.started, never a short-window/EMA
+    # rate - confirmed live: even a smoothed (EMA) last-second-ish rate still visibly
+    # swung several-fold under real parallel load (worker scheduling jitter, a burst of
+    # cheap cache hits vs. a burst of full DEM/diffraction work), especially right after
+    # startup where the first interval's own noise dominates. A cumulative average can
+    # only ever move smoothly toward the true rate as more links complete (its divisor -
+    # total elapsed time - only grows), so it never swings back and forth the way a
+    # windowed estimate can; it reacts slower to a genuine sustained rate change (e.g. DEM
+    # tiles warming up), an acceptable trade for a readable ETA. Mirrored in
+    # rust/radiohorizon_precompute/src/progress.rs's own Progress::link().
     def _print(self, now: float, final: bool) -> None:
         elapsed = max(0.001, now - self.started)
-        if final:
-            rate = self.done / elapsed
-        else:
-            instantaneous_rate = (
-                (self.done - self.last_report_done) / max(0.001, now - self.last_report)
-            )
-            self.smoothed_rate = (
-                instantaneous_rate if self.smoothed_rate <= 0.0 else
-                _RATE_SMOOTHING * instantaneous_rate + (1.0 - _RATE_SMOOTHING) * self.smoothed_rate
-            )
-            self.last_report_done = self.done
-            rate = self.smoothed_rate
+        rate = self.done / elapsed
         percent = 100.0 if final else (100.0 * self.done / self.total if self.total else 100.0)
         remaining = max(0, self.total - self.done)
         eta = remaining / rate if rate else math.inf

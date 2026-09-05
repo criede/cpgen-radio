@@ -7,14 +7,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Instant;
 
-// Smoothing factor for the exponential moving average below - lower means smoother/
-// slower to react, higher means noisier/faster to react. 0.25 damps the swings a raw
-// last-second rate shows under real parallel load (worker scheduling jitter, a burst of
-// cheap cache hits vs. a burst of full DEM/diffraction work) down to something an ETA is
-// actually readable from, while still catching a real sustained rate change within a
-// handful of seconds.
-const RATE_SMOOTHING: f64 = 0.25;
-
 pub struct Progress {
     total: u64,
     done: AtomicU64,
@@ -22,9 +14,7 @@ pub struct Progress {
     calculations: AtomicU64,
     failed: AtomicU64,
     started: Instant,
-    // (timestamp, done-count, smoothed rate in links/s) as of the last printed report -
-    // the smoothed rate is itself an EMA, not just this interval's instantaneous rate.
-    last_report: Mutex<(Instant, u64, f64)>,
+    last_report: Mutex<Instant>,
 }
 
 impl Progress {
@@ -37,10 +27,19 @@ impl Progress {
             calculations: AtomicU64::new(0),
             failed: AtomicU64::new(0),
             started: now,
-            last_report: Mutex::new((now, 0, 0.0)),
+            last_report: Mutex::new(now),
         }
     }
 
+    // Rate is always the cumulative average since `started`, never a short-window/EMA
+    // rate - confirmed live: even a smoothed (EMA) last-second-ish rate still visibly
+    // swung several-fold under real parallel load (worker scheduling jitter, a burst of
+    // cheap cache hits vs. a burst of full DEM/diffraction work), especially right after
+    // startup where the first interval's own noise dominates. A cumulative average can
+    // only ever move smoothly toward the true rate as more links complete (its divisor -
+    // total elapsed time - only grows), so it never swings back and forth the way a
+    // windowed estimate can; it reacts slower to a genuine sustained rate change (e.g.
+    // DEM tiles warming up), which is an acceptable trade for a readable ETA.
     pub fn link(&self, cache_hit: bool) {
         let done = self.done.fetch_add(1, Ordering::Relaxed) + 1;
         if cache_hit {
@@ -50,16 +49,10 @@ impl Progress {
         }
         let now = Instant::now();
         let mut last = self.last_report.lock().unwrap();
-        if now.duration_since(last.0).as_secs_f64() >= 1.0 {
-            let interval = now.duration_since(last.0).as_secs_f64().max(0.001);
-            let instantaneous_rate = (done.saturating_sub(last.1)) as f64 / interval;
-            let smoothed_rate = if last.2 <= 0.0 {
-                instantaneous_rate
-            } else {
-                RATE_SMOOTHING * instantaneous_rate + (1.0 - RATE_SMOOTHING) * last.2
-            };
-            self.print(done, smoothed_rate, false);
-            *last = (now, done, smoothed_rate);
+        if now.duration_since(*last).as_secs_f64() >= 1.0 {
+            let elapsed = now.duration_since(self.started).as_secs_f64().max(0.001);
+            self.print(done, done as f64 / elapsed, false);
+            *last = now;
         }
     }
 

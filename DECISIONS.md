@@ -3821,3 +3821,22 @@ own - only one outer try/except around the whole function. The real per-candidat
 independently in `as_completed`); the sequential planning loop now does too, reporting and
 skipping just that one candidate instead of losing prewarm coverage for everything after it
 in iteration order.
+
+216. **The Rust-prewarm candidate-planning loop is parallelized; both progress reporters
+report a cumulative average rate, never a windowed one.** Confirmed live: a wide,
+multi-country GEO zone's planning loop (one `elevations.elevation()` DEM lookup per
+candidate, well over a thousand candidates) was a plain sequential `for` loop - each
+candidate's tile fetch waited for the previous one even though different candidates
+typically need different, independent tiles, and `copernicus_dem.CopernicusDem` is
+explicitly designed to let many threads download/decode different tiles concurrently (see
+its own docstring). Now uses the same `ThreadPoolExecutor`/`_coverage_worker_count()`
+pattern (64 MiB/worker override) `_evaluate_candidate_inner()`'s own pool already uses,
+sharing one `CopernicusDem` instance. Rust was deliberately not the fix here: the cost is
+network-bound (fetching a not-yet-cached tile), not CPU-bound, and moving this planning
+step to Rust would also drag H3 into it (see #211 on deliberately keeping H3 out of Rust).
+Separately, #214's exponential-moving-average rate smoothing still visibly swung several-
+fold under real parallel load, confirmed live - both Rust's and Python's progress reporters
+now use the cumulative average (`done / elapsed since start`) instead, superseding #214's
+own EMA: its divisor only grows, so it can only move smoothly toward the true rate, never
+swing back and forth, at the cost of reacting slower to a genuine sustained rate change
+(e.g. DEM tiles warming up).

@@ -10,6 +10,16 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**The Rust cache-prewarm's candidate-planning loop is now parallelized, and both its and
+Python's own progress reporters show a cumulative-average rate instead of a windowed one.**
+Confirmed live: a wide, multi-country GEO zone's planning loop (one DEM lookup per
+candidate) ran candidates strictly one at a time despite different candidates typically
+needing different, independently-fetchable DEM tiles - now uses the same thread-pool
+pattern the real per-candidate evaluation loop already does. The previously EMA-smoothed
+progress rate/ETA still visibly swung several-fold under real parallel load; both
+implementations now report the cumulative average since start instead, which can only ever
+move smoothly toward the true rate, never swing back and forth.
+
 **The Rust cache-prewarm's candidate-planning loop no longer aborts entirely on one bad
 candidate.** Confirmed live on a wide, multi-country GEO zone: a single candidate's DEM
 lookup failure (e.g. a network hiccup fetching a not-yet-cached tile) previously killed
