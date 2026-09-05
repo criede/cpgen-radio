@@ -113,7 +113,14 @@ from typing import Any
 import germany_border
 import license_free
 import ov_frequenzen
-from repeaters import NETWORK_MODES, NETWORK_REQUIRES_MODE, Repeater, country_prefix, normalize_country
+from repeaters import (
+    FM_NETWORK_ABBREVIATIONS,
+    NETWORK_MODES,
+    NETWORK_REQUIRES_MODE,
+    Repeater,
+    country_prefix,
+    normalize_country,
+)
 
 # A conservative default character set for channel/zone names on these 16-character-LCD
 # DMR handhelds. Neither AnyTone's nor OpenGD77's docs specify their firmware's exact
@@ -1318,6 +1325,14 @@ def _build_channels(
     """One channel per (repeater, mode); if the repeater is part of one or more networks
     for that mode (per repeaters.NETWORK_MODES), one channel per such network instead of
     a single mode-only channel - so a repeater on several networks gets several channels.
+    The one exception: an FM repeater (same frequency) on SEVERAL of its own link-node
+    networks (EchoLink/IRLP/AllStar/WIRES-X) gets a single combined channel instead - unlike
+    DMR's own networks (BrandMeister/DMR+/...), which normally differ in color code/talkgroup
+    structure and so still need their own channel each, FM's link-node networks are all the
+    same plain analog channel underneath, just bridged to a different backend - explicitly
+    requested: "wenn ein FM relais in mehreren Netzen mitglied ist, dann nur einen Kanal
+    erzeugen und die Netze abkürzen und ohne trennzeichen verketten, so dass sie in den
+    Kanalnamen passen" (see FM_NETWORK_ABBREVIATIONS/_combined_fm_network_label() below).
     A mode is only used if both the caller's own filter (if any) and the device itself
     (model.modes) support it - the device is a hard limit even with no filter configured,
     since generating e.g. a C4FM channel for an FM/DMR-only radio is never useful. A network
@@ -1342,7 +1357,14 @@ def _build_channels(
                 for n in repeater.networks
                 if NETWORK_MODES.get(n) == mode and NETWORK_REQUIRES_MODE.get(n, mode) in device_modes
             )
-            if mode_networks:
+            if mode == "FM" and len(mode_networks) > 1:
+                label = _combined_fm_network_label(mode_networks)
+                name = name_builder(repeater, mode, label, model)
+                channels.append(GeneratedChannel(
+                    name=name, repeater=repeater, mode=mode, network="+".join(mode_networks),
+                    wide_band=repeater.wide_band,
+                ))
+            elif mode_networks:
                 for network in mode_networks:
                     name = name_builder(repeater, mode, network, model)
                     channels.append(GeneratedChannel(
@@ -1352,6 +1374,13 @@ def _build_channels(
                 name = name_builder(repeater, mode, None, model)
                 channels.append(GeneratedChannel(name=name, repeater=repeater, mode=mode, wide_band=repeater.wide_band))
     return channels
+
+
+def _combined_fm_network_label(networks: list[str]) -> str:
+    """Abbreviate and concatenate (no separator) more than one FM link-node network onto a
+    single channel - see _build_channels()' own docstring. `networks` is already sorted, so
+    the result is stable regardless of Repeater.networks' own (unordered) set iteration."""
+    return "".join(FM_NETWORK_ABBREVIATIONS.get(network, network) for network in networks)
 
 
 def repeater_supported_by_model(model, repeater: Repeater) -> bool:

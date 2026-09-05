@@ -10,6 +10,15 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**An FM repeater that belongs to more than one of its own link-node networks (EchoLink/
+IRLP/AllStar/WIRES-X) now gets a single combined channel instead of one per network.**
+Scoped to FM only (not DMR, where different networks usually mean a genuinely different
+color code/talkgroup setup). The combined channel's name abbreviates each network
+(EchoLink->EL, IRLP->IRLP, AllStar->AS, WIRES-X->WX) and concatenates them with no
+separator, to leave more of the channel name's 16-character limit for the callsign/band
+prefix in front of it - e.g. a repeater on both EchoLink and IRLP now gets one
+"...-70ELIRLP" channel instead of two separate "...-70ECHOLIN"/"...-70IRLP" ones.
+
 **Removed the duplicate "default DMR contact" fields
 (`default_contact_id`/`default_contact_name`/`default_contact_call_type`) - both the GUI
 field and the underlying config field, entirely.** They duplicated the "Talkgroups" tab's

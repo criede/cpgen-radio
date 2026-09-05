@@ -4380,3 +4380,41 @@ silently drops out on the next save, same as any other removed field.
 Updated `data/cpgen-config.yaml.example`'s own `"generic:"` block and its `"anytone:"`
 comment to match (dropped the `default_contact_id: "8"` example line, added a note pointing
 at `default_talkgroup: 8` instead).
+
+241. **An FM repeater that's a member of more than one of its own link-node networks
+(EchoLink/IRLP/AllStar/WIRES-X) now gets a single combined channel instead of one per
+network.** Explicitly requested: "wenn ein FM relais in mehreren Netzen mitglied ist, dann
+nur einen Kanal erzeugen und die Netze abkürzen und ohne trennzeichen verketten, so dass sie
+in den Kanalnamen passen", clarified on request for scope: "also ein FM relais auf der
+gleichen frequenz" - confirming this is about one physical repeater/frequency carrying
+several link backends, not about genuinely different repeaters. Deliberately scoped to FM
+only, not DMR: DMR's own multi-network case (BrandMeister/DMR+/...) normally means a
+genuinely different color code/talkgroup structure per network, so those still get one
+channel each, unchanged - only FM's link-node networks are all the same plain analog channel
+underneath regardless of which backend bridges it.
+
+Implementation: `repeaters.py` gained `FM_NETWORK_ABBREVIATIONS` (EchoLink->EL, IRLP->IRLP,
+AllStar->AS, WIRES-X->WX) next to `NETWORK_MODES`/`NETWORK_REQUIRES_MODE`.
+`codeplug._build_channels()` - the shared, single fan-out function every manufacturer's
+`generate_zones()` already goes through - now special-cases `mode == "FM"` with more than one
+network: builds ONE `GeneratedChannel` instead of looping, using a new
+`_combined_fm_network_label()` (abbreviates each network via `FM_NETWORK_ABBREVIATIONS`,
+concatenates with no separator - explicitly requested "ohne trennzeichen", to leave more of
+the channel name's 16-char limit for the callsign/band prefix in front of it) as the
+`network` argument passed to the manufacturer's own `channel_name()` (identical shared shape
+across `anytone.py`/`opengd77.py`/`hytera.py` - no changes needed there, they already just
+take whatever string is passed as the name's own network-or-mode label). The resulting
+channel's own `.network` attribute (used for display/grouping only - "Netzwerk" GUI column,
+CSV export, `split_zones_by="network"`, Distrikt-zone oversized-group splitting - never for
+per-network configuration lookup on an FM channel, confirmed by grep) stores the full,
+unabbreviated names joined with "+" instead (e.g. "EchoLink+IRLP"), kept separate from the
+abbreviated, separator-free label used only for the channel name text itself.
+
+Verified via a scripted `_build_channels()` call across all three manufacturers: a
+single-network FM repeater is completely unaffected (still one channel, full unabbreviated
+network name, same truncation behavior as before); a two-network FM repeater
+(EchoLink+IRLP) collapses to one channel named e.g. "DB0XYZ-70ELIRLP" with
+`.network == "EchoLink+IRLP"`; a three-network repeater still collapses to one channel; a
+DMR repeater on two DMR networks still gets two separate channels, confirming the FM-only
+scoping; and a repeater with both FM (multi-network) and DMR modes gets exactly one combined
+FM channel plus its own separate DMR channel(s).

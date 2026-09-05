@@ -83,6 +83,23 @@ NETWORK_MODES = {
 # rather than mislabeling an ordinary FM channel as WIRES-X-specific.
 NETWORK_REQUIRES_MODE = {"WIRES-X": "C4FM"}
 
+# Short forms for an FM repeater's own link-node networks, used only when a single physical
+# FM repeater is a member of MORE than one of them at once - codeplug._build_channels() then
+# builds one combined channel instead of one per network (explicitly requested: "wenn ein FM
+# relais in mehreren Netzen mitglied ist, dann nur einen Kanal erzeugen und die Netze
+# abkürzen und ohne trennzeichen verketten, so dass sie in den Kanalnamen passen"), and
+# concatenates these abbreviations with no separator to leave more of the channel name's
+# limited length (16 chars on every current model) for the callsign/band prefix in front of
+# it. A repeater on only one such network still gets its full, unabbreviated name (e.g.
+# "DB0ABC-70ECHOLINK"), unaffected by this - see channel_name() in anytone.py/opengd77.py/
+# hytera.py, all three sharing this same shape.
+FM_NETWORK_ABBREVIATIONS = {
+    "EchoLink": "EL",
+    "IRLP": "IRLP",
+    "AllStar": "AS",
+    "WIRES-X": "WX",
+}
+
 # Each country's ISO 3166-1 alpha-2 code and conventional/primary IARU amateur-radio
 # callsign prefix - (iso_code, ham_prefix). The prefix is used to label zones more
 # compactly than the full country name (e.g. "DL" instead of "GERMANY" - matches how a
