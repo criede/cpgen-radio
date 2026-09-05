@@ -5988,10 +5988,29 @@ class CodeplugChannelsWorker(_LowPriorityThread):
         # _ChannelCalculationLogDialog's own docstrings on why a still-running build's Rust
         # subprocess must be killable from the Qt main thread.
         self.thread_ident: int | None = None
+        # Set by cancel() (see its own docstring) - checked cooperatively, deep inside
+        # radiohorizon_zones.select_repeaters_for_zone(), between (and within) zones. This
+        # thread itself is never hard-killed (see _start_worker()'s own docstring on the
+        # segfault that reproduced), so this is the only way a superseded build actually
+        # stops instead of continuing to run in the background.
+        self._cancel_event = threading.Event()
+
+    def cancel(self) -> None:
+        """Cooperative cancellation for a build superseded by a newer one (see
+        _start_worker()). This worker's own thread is deliberately never hard-killed, so it
+        keeps running until it next checks this flag - inside
+        radiohorizon_zones.select_repeaters_for_zone(), which raises ZoneCheckCancelled the
+        moment it notices, stopping this build promptly instead of it continuing to
+        read-merge-write shared cache files a newer build also touches."""
+        self._cancel_event.set()
 
     def run(self) -> None:
         self.thread_ident = threading.get_ident()
         import cpgen as cpgen_module
+        # Imported here, before the try below, not inside it: the except clause there
+        # references radiohorizon_zones.ZoneCheckCancelled, which must be resolvable even
+        # if something inside the try itself blows up before reaching its own imports.
+        import radiohorizon_zones
 
         # Captures every print()/warnings.warn() during this run (e.g. codeplug.py's own
         # "[label] zone generation failed: ..." from a raised CodeplugError, previously only
@@ -6031,6 +6050,7 @@ class CodeplugChannelsWorker(_LowPriorityThread):
                 geoapi_world_client, ov_channels, ov_sites, self.label,
                 collect_all_repeaters=all_repeaters,
                 coverage_cpgen_config=self.cpgen_config,
+                cancel_event=self._cancel_event,
             )
             if total_repeaters is None:
                 log_text = log_buffer.getvalue().strip()
@@ -6190,6 +6210,12 @@ class CodeplugChannelsWorker(_LowPriorityThread):
                 result, zones, geo_zone_channel_names, missing_geo_names, stats, geo_zone_counts, unused_repeaters,
                 alphabetical_zone_names, self.codeplug.geo_zone_channels,
             )
+        except radiohorizon_zones.ZoneCheckCancelled:
+            # An intentional stop (see cancel()'s own docstring), not a failure - no
+            # finished_build/failed signal at all, exactly as if this worker had simply
+            # never been started; _start_worker() already discards a superseded worker's
+            # own result regardless, this just stops the wasted work sooner.
+            pass
         except Exception:  # noqa: BLE001 - surfaced to the user, not swallowed
             # Full traceback, not just str(exc) - an unexpected exception here (as opposed
             # to the "expected", already-logged CodeplugError case above) usually needs the
@@ -6251,15 +6277,19 @@ class _ChannelCalculationLogDialog(QDialog):
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt override
         # The window's own close button/Escape/Alt+F4 all funnel through this too (QDialog's
         # default closeEvent() calls reject()) - not just the disabled-until-finished
-        # "Schließen" button above. Closing while the build is still running must kill any
-        # Rust prewarm subprocess it started (see kill_rust_processes_for_thread()'s own
-        # docstring on why an orphaned one left running is actively harmful, not just
-        # wasted work) - the underlying CodeplugChannelsWorker Python thread itself is
-        # still never hard-killed (see _start_worker()'s own docstring on the segfault that
-        # caused).
-        if not self._finished and self._worker.thread_ident is not None:
-            import radiohorizon_precompute
-            radiohorizon_precompute.kill_rust_processes_for_thread(self._worker.thread_ident)
+        # "Schließen" button above. Closing while the build is still running must both
+        # cancel() the worker (see its own docstring - stops it between/within zones instead
+        # of letting it run to completion in the background for nothing) and kill any Rust
+        # prewarm subprocess it started right now (see kill_rust_processes_for_thread()'s
+        # own docstring on why an orphaned one left running even briefly is worth killing
+        # explicitly rather than just waiting for cancel() to be noticed) - the underlying
+        # CodeplugChannelsWorker Python thread itself is still never hard-killed (see
+        # _start_worker()'s own docstring on the segfault that caused).
+        if not self._finished:
+            self._worker.cancel()
+            if self._worker.thread_ident is not None:
+                import radiohorizon_precompute
+                radiohorizon_precompute.kill_rust_processes_for_thread(self._worker.thread_ident)
         super().closeEvent(event)
 
 
@@ -6537,9 +6567,12 @@ class CodeplugChannelsMapPanel(QWidget):
         QThread.terminate() of whatever was already running: killing a thread genuinely
         mid-network-I/O turned out to corrupt process-wide state shared with completely
         unrelated background threads, reproduced as a real, hard-to-diagnose segfault while
-        testing this exact "cancel and restart" behavior - so an older, now-superseded
-        worker is simply left to finish harmlessly in the background instead, its eventual
-        result silently discarded).
+        testing this exact "cancel and restart" behavior. Instead, an older, now-superseded
+        worker is told to cancel() itself (see that method's own docstring) - it keeps
+        running until it next checks that flag, deep inside
+        radiohorizon_zones.select_repeaters_for_zone(), rather than being stopped
+        instantly, but it DOES stop there rather than continuing through its own remaining
+        zones. Its eventual (now-cancelled) result is silently discarded regardless.
 
         Also shows a live log view (_ChannelCalculationLogDialog, explicitly requested in
         place of a bare indeterminate "please wait" spinner - same reasoning as
@@ -6551,18 +6584,23 @@ class CodeplugChannelsMapPanel(QWidget):
         superseded worker is closed immediately here instead, rather than stacking a second
         one on top of it.
 
-        A superseded worker's own Rust prewarm subprocess (if one happened to be running)
-        is explicitly killed here too, via kill_rust_processes_for_thread() - unlike the
-        Python worker thread itself, a lingering Rust subprocess left running in the
-        background isn't just wasted work: it can still be mid-write to the very same
-        on-disk path-loss cache files THIS new worker's own prewarm is about to write to,
-        and two independent processes read-merge-writing the same file can lose either
-        one's values (see that function's own docstring)."""
+        A superseded worker's own Rust prewarm subprocess (if one happened to be running
+        right now) is explicitly killed here too, via kill_rust_processes_for_thread() -
+        cancel() alone would only stop it the next time it polls its own cancel_event (see
+        _run_rust_binary_streaming()'s own docstring on that cadence), and a lingering Rust
+        subprocess left running even briefly isn't just wasted work: it can still be
+        mid-write to the very same on-disk path-loss cache files THIS new worker's own
+        prewarm is about to write to. Both writers now take a cross-process lock around
+        that (see _cross_process_file_lock()'s own docstring), so an overlap like that no
+        longer loses data either way - killing it here is belt-and-suspenders on top of
+        that, not the only thing preventing corruption anymore."""
         if self._progress_dialog is not None:
             self._progress_dialog.close()
-        if self._worker is not None and self._worker.thread_ident is not None:
-            import radiohorizon_precompute
-            radiohorizon_precompute.kill_rust_processes_for_thread(self._worker.thread_ident)
+        if self._worker is not None:
+            self._worker.cancel()
+            if self._worker.thread_ident is not None:
+                import radiohorizon_precompute
+                radiohorizon_precompute.kill_rust_processes_for_thread(self._worker.thread_ident)
         self._generation += 1
         generation = self._generation
         self.build_btn.setEnabled(False)

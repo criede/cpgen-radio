@@ -849,10 +849,18 @@ Both writers of `radiohorizon-path-loss/*.json` (Python's `_RepeaterPathLossCach
 and Rust's `cache::flush_cache_merge()`) take a cross-process lockfile (`<cache file
 path>.lock`, exclusive-create, same naming scheme in both languages, stale-lock stealing
 after 60s) around their read-merge-write cycle, not just an in-process one - needed because
-`config_gui.py`'s `_start_worker()` deliberately leaves a superseded codeplug build's own
-worker thread running in the background (only its Rust subprocess gets killed; hard-killing
-the thread itself reproduced a real segfault), and that stale thread can still be writing to
-the same cache files a new build's own writers touch.
+`config_gui.py`'s `_start_worker()` cannot hard-kill a superseded codeplug build's own
+worker thread (`QThread.terminate()` reproduced a real segfault), so that thread could still
+be writing to the same cache files a new build's own writers touch. Separately,
+`select_repeaters_for_zone()` accepts an optional `cancel_event` (a `threading.Event`,
+threaded through `cpgen.build_codeplug_channels()` from `CodeplugChannelsWorker`) that a
+superseded build's own thread cooperatively checks between/within zones, raising
+`ZoneCheckCancelled` to actually stop early instead of running to completion in the
+background regardless - the cross-process lock above only stops that overlap from
+corrupting data, this stops the overlap (and the wasted work) itself. Forwarded into
+`_prewarm_via_rust()`/`run_rust_jobs()` too, so a Rust subprocess still running at
+cancellation time gets killed within about a second rather than finishing its whole job
+list.
 
 The Radio Horizon dialog independently calls `zone_map_data()` when its zone selector
 changes, drawing the exact polygon, buffered candidate-search outline, and all candidates

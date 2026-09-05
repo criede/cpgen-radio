@@ -58,6 +58,20 @@ MAX_CANDIDATE_DISTANCE_KM = 350.0
 # that would mask the regression (see DECISIONS.md #212/#215's own history of exactly this
 # kind of drift). See _record_cache_miss().
 MAX_UNEXPECTED_CACHE_MISSES = 20
+
+
+class ZoneCheckCancelled(Exception):
+    """Raised by select_repeaters_for_zone() when the caller's own `cancel_event` fires.
+
+    config_gui.py's `_start_worker()` deliberately leaves a superseded codeplug build's
+    worker THREAD running in the background instead of hard-killing it (a
+    `QThread.terminate()` reproduced a real segfault - see that function's own docstring),
+    but that thread cooperatively stops as soon as it notices `cancel_event` is set,
+    instead of continuing to read-merge-write the same on-disk cache files a newer build
+    also writes to (see _cross_process_file_lock()'s own docstring on why that overlap is
+    dangerous even now that it's lock-protected - stopping it is still strictly better than
+    relying on the lock alone). Caught by CodeplugChannelsWorker.run() to exit quietly,
+    with no `failed` signal - this is an intentional stop, not an error."""
 # Bumped when the SELECTION logic itself changes (horizon prefilter, break conditions, the
 # cache's own stored shape, ...) in a way that could change which repeaters end up
 # accepted/rejected without necessarily changing ALGORITHM_VERSION's terrain/path-loss
@@ -449,6 +463,7 @@ def _prewarm_via_rust(
     repeater_tx_eirp_dbm: float, radio_rx_gain_db: float, radio_rx_sensitivity_dbm: float,
     radio_tx_eirp_dbm: float, repeater_rx_gain_db: float, repeater_rx_sensitivity_dbm: float,
     elevations: Any, cache_dir: Path, report: Callable[[str], None],
+    cancel_event: threading.Event | None = None,
 ) -> None:
     """Best-effort: fills radiohorizon-path-loss with every link the real per-candidate
     loop below (`_evaluate_candidate_inner()`) is about to need, via the Rust
@@ -463,7 +478,11 @@ def _prewarm_via_rust(
 
     Never required for correctness: any failure anywhere in here is caught and reported via
     `report()`, never raised - a cache miss downstream just means Python computes it
-    itself, same as always."""
+    itself, same as always. `cancel_event` (optional, see select_repeaters_for_zone()'s own
+    docstring) stops the planning loop early and is forwarded into every
+    `run_rust_jobs()` call so a long-running Rust subprocess gets killed promptly instead of
+    finishing its whole job list first - the actual ZoneCheckCancelled is raised by the
+    caller after this returns, never here (this function itself never raises)."""
     try:
         import radiohorizon_precompute
     except Exception as exc:  # noqa: BLE001 - best-effort prewarm, never fatal
@@ -543,6 +562,8 @@ def _prewarm_via_rust(
         with ThreadPoolExecutor(max_workers=worker_count, thread_name_prefix="rust-prewarm-plan") as executor:
             futures = [executor.submit(plan_one, repeater) for repeater in outside_repeaters]
             for future in as_completed(futures):
+                if cancel_event is not None and cancel_event.is_set():
+                    break  # caller raises ZoneCheckCancelled once this function returns
                 planned_count += 1
                 if planning_progress_due():
                     report(
@@ -569,7 +590,10 @@ def _prewarm_via_rust(
 
         if not radiohorizon_precompute.run_rust_jobs(
             stage1_jobs, None, cache_dir, dem_cache_dir, user_agent, progress=progress,
+            cancel_event=cancel_event,
         ) or not full_plans:
+            return
+        if cancel_event is not None and cancel_event.is_set():
             return
 
         # Stage 2: read back what stage 1 just wrote for each coarse cell (straight from
@@ -611,6 +635,7 @@ def _prewarm_via_rust(
                 ))
         radiohorizon_precompute.run_rust_jobs(
             stage2_jobs, None, cache_dir, dem_cache_dir, user_agent, progress=progress,
+            cancel_event=cancel_event,
         )
     except Exception as exc:  # noqa: BLE001 - best-effort prewarm, never fatal
         report(f"Zone {zone_name}: Rust-Cache-Prewarm übersprungen ({exc}).")
@@ -1251,6 +1276,7 @@ def select_repeaters_for_zone(
     minimum_quality_percent: float = DEFAULT_MIN_DIRECTION_QUALITY_PERCENT,
     minimum_covered_support_percent: float = DEFAULT_MIN_COVERED_SUPPORT_PERCENT,
     progress: ProgressCallback | None = None,
+    cancel_event: threading.Event | None = None,
 ) -> ZoneRepeaterResult:
     """Return geometric members plus sufficiently reachable external repeaters.
 
@@ -1278,6 +1304,11 @@ def select_repeaters_for_zone(
     radiohorizon-path-loss cache via the Rust `radiohorizon_precompute` binary (see
     `radiohorizon_precompute.prewarm_zone_path_loss_cache()`) if one happens to be built -
     purely a speed optimization, entirely transparent to this function's own result.
+
+    `cancel_event` (optional): checked before starting real work and periodically while it
+    runs; raises ZoneCheckCancelled (see its own docstring) the moment it's set, instead of
+    continuing a now-superseded build. A full cache hit above is always returned regardless
+    - it does no new cache writes, so there is nothing for cancellation to protect against.
     """
     try:
         import h3
@@ -1296,6 +1327,12 @@ def select_repeaters_for_zone(
     def report(message: str) -> None:
         with progress_lock:
             progress_callback(message)
+
+    def _check_cancelled() -> None:
+        if cancel_event is not None and cancel_event.is_set():
+            raise ZoneCheckCancelled(
+                f"Zone {zone_name}: Build abgebrochen (durch neueren Build ersetzt)."
+            )
 
     cache_miss_lock = threading.Lock()
     cache_miss_details: list[str] = []
@@ -1373,6 +1410,7 @@ def select_repeaters_for_zone(
             rejected_outside_repeaters=tuple(rejected_outside),
         )
 
+    _check_cancelled()
     report(
         f"Zone {zone_name}: Erreichbarkeits-Cache verfehlt "
         f"(Hitrate {cache_hit_summary(0, 1)}); Relais werden geprüft."
@@ -1484,8 +1522,9 @@ def select_repeaters_for_zone(
         maximum_path_loss_db, required_area_m2, minimum_quality_percent,
         repeater_tx_eirp_dbm, radio_rx_gain_db, radio_rx_sensitivity_dbm,
         radio_tx_eirp_dbm, repeater_rx_gain_db, repeater_rx_sensitivity_dbm,
-        elevations, cache_dir, report,
+        elevations, cache_dir, report, cancel_event,
     )
+    _check_cancelled()
 
     active_worker_count = 0
     active_worker_lock = threading.Lock()
@@ -1716,6 +1755,7 @@ def select_repeaters_for_zone(
     completed_candidate_count = 0
     try:
         for repeater, is_accepted, cache_hits, calculations, assumed, messages, timings in results:
+            _check_cancelled()
             performance_timings.add(timings)
             cached_link_count += cache_hits
             calculated_link_count += calculations

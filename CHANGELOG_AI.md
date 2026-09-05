@@ -10,6 +10,13 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**A superseded codeplug build's worker thread now cooperatively stops itself instead of
+running to completion in the background regardless.** Only its Rust subprocess used to be
+killed; the Python thread kept going, silently touching shared cache files a newer build
+also wrote to. It now checks a cancel flag between (and within) zones and stops promptly
+- a still-running Rust subprocess gets killed within about a second of cancellation
+instead of finishing its whole job list first.
+
 **Path-loss cache writes now take a cross-process lock, not just an in-process one -
 found and fixed the root cause of the still-unexplained live cache-miss regression.**
 A superseded codeplug build's worker thread is deliberately left running in the background

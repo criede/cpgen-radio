@@ -359,6 +359,7 @@ def run_rust_jobs(
     user_agent: str,
     *,
     progress: Any = None,
+    cancel_event: threading.Event | None = None,
 ) -> bool:
     """Low-level: invokes the Rust `radiohorizon_precompute` binary on an already-decided
     job list - each entry either carries its own `"cells"` or relies on `shared_cells` (see
@@ -378,8 +379,15 @@ def run_rust_jobs(
     handoff fails, this quietly returns False and the caller proceeds exactly as before - a
     cache miss downstream just means Python computes it itself, same as always. Returns
     True only if the Rust binary actually ran (regardless of whether it found anything new
-    to compute or exited with an error)."""
+    to compute or exited with an error).
+
+    `cancel_event` (optional): checked before starting the subprocess at all, and again
+    while streaming its output - see _run_rust_binary_streaming()'s own docstring on why a
+    superseded build's own still-running Rust subprocess needs to be killed promptly rather
+    than left to finish its whole job list."""
     if not jobs:
+        return False
+    if cancel_event is not None and cancel_event.is_set():
         return False
     binary = _default_rust_binary()
     if not binary.is_file():
@@ -404,7 +412,7 @@ def run_rust_jobs(
         # Best-effort: a non-zero exit (or the binary being killed/broken) just means some
         # links never got prewarmed - the real evaluation computes those itself exactly as
         # if this had never run, so nothing here needs to raise.
-        returncode = _run_rust_binary_streaming([str(binary), handle.name], progress)
+        returncode = _run_rust_binary_streaming([str(binary), handle.name], progress, cancel_event)
         if returncode != 0:
             message = f"Rust cache prewarm exited with status {returncode} - continuing without it."
             (progress or print)(message)
@@ -498,7 +506,9 @@ def _assign_to_windows_job_object(pid: int) -> None:
         pass
 
 
-def _run_rust_binary_streaming(args: list[str], progress: Any) -> int:
+def _run_rust_binary_streaming(
+    args: list[str], progress: Any, cancel_event: threading.Event | None = None,
+) -> int:
     """Runs `args`, forwarding its stdout+stderr to `progress` (if given) one line at a
     time - split on both "\\r" and "\\n" like a terminal would, since the Rust binary's own
     `Progress` reports throttled status via "\\r" and only its final line via "\\n" (see
@@ -510,7 +520,17 @@ def _run_rust_binary_streaming(args: list[str], progress: Any) -> int:
     so kill_rust_processes_for_thread() can terminate it externally, and (Windows only)
     assigns it to a job object that kills it automatically if this whole process ever dies
     - see kill_rust_processes_for_thread()'s and _assign_to_windows_job_object()'s own
-    docstrings."""
+    docstrings.
+
+    `cancel_event` (optional, only meaningful together with `progress` - the CLI's plain
+    `subprocess.run()` path below has no output loop to check it in, and a maintainer-only
+    CLI run has nothing superseding it anyway): polled once per character read from the
+    child's output. The Rust binary's own progress reports at least once a second (see
+    progress.rs), so this notices a cancellation within about that long even while the
+    child is otherwise silent, and terminates it right away instead of waiting for its
+    whole job list to finish - the same subprocess kill_rust_processes_for_thread() does
+    for a supersede noticed from OUTSIDE this call; this is the same kill noticed from
+    INSIDE it, for a build cancelled while this specific call is still running."""
     if progress is None:
         return subprocess.run(args).returncode
     process = subprocess.Popen(
@@ -525,6 +545,9 @@ def _run_rust_binary_streaming(args: list[str], progress: Any) -> int:
         assert process.stdout is not None
         buffer = ""
         while True:
+            if cancel_event is not None and cancel_event.is_set():
+                process.terminate()
+                break
             char = process.stdout.read(1)
             if not char:
                 break

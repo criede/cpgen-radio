@@ -24,6 +24,7 @@ import io
 import json
 import shutil
 import sys
+import threading
 import time
 import zipfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -1165,6 +1166,7 @@ def build_codeplug_channels(
     label: str,
     collect_all_repeaters: list | None = None,
     coverage_cpgen_config: "config.CpgenConfig | None" = None,
+    cancel_event: threading.Event | None = None,
 ) -> int | None:
     """Fetch this codeplug's own configured countries'/hotspot repeaters, resolve any
     geo_zones place-name points, and call codeplug.generate_zones() - retrying with the
@@ -1199,7 +1201,14 @@ def build_codeplug_channels(
     GEO and per-OV zone before generation: geometric members remain unchanged, while
     external repeaters accepted by radiohorizon_zones.py are passed as explicit additional
     members. Both real generation and the GUI preview provide this config, so they share
-    progress output and the same persistent result cache."""
+    progress output and the same persistent result cache.
+
+    `cancel_event` (optional): forwarded into every coverage zone's own
+    `select_repeaters_for_zone()` call - config_gui.py's CodeplugChannelsWorker passes its
+    own so a superseded build's zone-by-zone loop below stops between (and within) zones
+    instead of continuing to touch cache files a newer build also writes to (see
+    radiohorizon_zones.ZoneCheckCancelled's own docstring). main()'s CLI path never passes
+    one, since nothing there ever supersedes a running build."""
     countries = codeplug.zone_filters.get("countries") or []
     if not countries:
         print(f"[{label}] no countries configured, skipping.", file=sys.stderr)
@@ -1308,6 +1317,7 @@ def build_codeplug_channels(
                     codeplug.zone_filters.get("coverage_min_area_percent", 10.0)
                 ),
                 progress=lambda message: print(f"[{label}] {message}"),
+                cancel_event=cancel_event,
             )
             reachability_cache_hits += int(result.cache_hit)
             reachability_cache_misses += int(not result.cache_hit)

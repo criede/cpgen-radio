@@ -3901,6 +3901,33 @@ it forever) and a timeout. Verified: a concurrent-thread test confirms the lock 
 serializes access with no interleaving and leaves no lock file behind afterward; Rust's own
 unit tests (digest/physics reference values) still pass unchanged.
 
+221. **A superseded codeplug build's worker thread now cooperatively cancels itself,
+instead of only having its Rust subprocess killed while the Python thread runs to
+completion in the background regardless.** `_start_worker()`'s own docstring already
+documented this gap - hard-killing the `QThread` reproduced a real segfault, so the thread
+was deliberately left running, "harmlessly" per that comment - but #220 found it was not
+harmless: that stale thread's own cache writes could race a newer build's writes with no
+synchronization (the actual root cause of the live cache-miss regression this whole
+session's DECISIONS.md #211-#220 chased). #220 closed the *data-loss* hole with a
+cross-process lock; this closes the *overlap* itself. `CodeplugChannelsWorker` now carries
+a `threading.Event`; `cancel()` sets it, called both from `_start_worker()` (superseding) and
+`_ChannelCalculationLogDialog.closeEvent()` (window closed early). The event threads through
+`cpgen.build_codeplug_channels()` -> its per-zone `coverage_for()` closure ->
+`select_repeaters_for_zone(cancel_event=...)`, which raises the new `ZoneCheckCancelled`
+(caught quietly in `CodeplugChannelsWorker.run()`, no `failed` signal - an intentional stop,
+not an error) at three points: before starting a zone's real work, right after
+`_prewarm_via_rust()` returns, and on every iteration of the per-candidate result loop
+(its existing `finally: executor.shutdown(wait=True, cancel_futures=True)` then cleans up).
+`_prewarm_via_rust()`/`run_rust_jobs()`/`_run_rust_binary_streaming()` all forward the same
+event so a Rust subprocess that's still running when cancellation fires gets
+`terminate()`d within about a second (polled once per character of its own throttled
+progress output) instead of being left to finish its whole job list first. Verified: a
+pre-set cancel_event makes `select_repeaters_for_zone()` raise `ZoneCheckCancelled`
+immediately (confirmed via a minimal zone/repeater-free call), a live-set one during a
+running dummy subprocess terminates it in ~0.14s instead of running to completion, and
+`run_rust_jobs()` skips starting the subprocess at all when already cancelled - all
+without changing behavior when no `cancel_event` is given at all (CLI path, unaffected).
+
 219. **`_save_zone_result()` now uses a thread-unique temp filename, matching
 `_RepeaterPathLossCache.flush()`'s own existing pattern.** Confirmed live: two threads
 concurrently evaluating the same zone-result identity (its cache key deliberately excludes
