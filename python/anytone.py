@@ -1056,6 +1056,9 @@ class Anytone:
         # alternative shape: it made a real AT-D890UV "Import from File List" run error out
         # and then hang the whole CPS application.
         files.update(_static_template_files(model.template_family, model.name))
+        files["OptionalSetting.CSV"] = _optional_settings_for_codeplug(
+            files["OptionalSetting.CSV"], codeplug.callsign, codeplug.device_id,
+        )
         files["Anytone.LST"] = _build_lst(list(files.keys()), model.lst_slot_index).encode("utf-8")
 
         codeplug.device_type = model.name
@@ -1221,6 +1224,21 @@ def _static_template_files(family: str, model_name: str = "") -> dict[str, bytes
         # Operator-supplied 878 preferences have not been verified for other models.
         files["OptionalSetting.CSV"] = (_ANYTONE_TEMPLATES_DIR / "d878uv" / "OptionalSetting.CSV").read_bytes()
     return files
+
+
+def _optional_settings_for_codeplug(template: bytes, callsign: str, device_id: str) -> bytes:
+    # Preserve the reference header verbatim: CPS exports contain unusual trailing
+    # column names. Never mutate the shared cached template between codeplugs.
+    header, body = template.split(b"\n", 1)
+    fields = next(csv.reader([header.decode("utf-8-sig")]))
+    rows = list(csv.reader(io.StringIO(body.decode("utf-8"))))
+    for field, value in (("Start_Char", callsign), ("Start_Char2", device_id)):
+        index = fields.index(field)
+        for row in rows:
+            row[index] = _csv_safe_value(value)
+    output = io.StringIO()
+    csv.writer(output, quoting=csv.QUOTE_ALL, lineterminator="\r\n").writerows(rows)
+    return header + b"\n" + output.getvalue().encode("utf-8")
 
 
 def _build_lst(filenames: list[str], lst_slot_index: dict[str, int]) -> str:

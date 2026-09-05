@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**AnyTone OptionalSetting startup text now uses the codeplug callsign and device ID**
+in `Start_Char` and `Start_Char2`, replacing reference-template operator text during export.
+Shared templates remain unchanged between codeplugs.
+
 **Overall zone ETA excludes zones without geographic support points or external
 repeater candidates**, in addition to whole-zone cache hits.
 

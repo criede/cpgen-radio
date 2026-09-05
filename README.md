@@ -188,6 +188,7 @@ the pieces fit together, and [DECISIONS.md](DECISIONS.md) for why they fit toget
 way. [CHANGELOG_AI.md](CHANGELOG_AI.md) tracks AI-assisted changes.
 
 The AT-D878UV family uses the operator-supplied `anytone_templates/d878uv/OptionalSetting.CSV`
-preferences (including startup text `PAUL` / `DH8VV`). Other models retain their existing
+preferences. During export, `Start_Char` and `Start_Char2` in every AnyTone OptionalSetting
+file receive the codeplug callsign and device ID, respectively. Other models retain their existing
 OptionalSetting templates; compatibility of these 878 preferences with the 868/578 is
 unverified, and the 890 has a separate format.
