@@ -4148,3 +4148,53 @@ Verified: a scripted run of the same `_dok_group_data()`/`_merge_distrikt_cells(
 own `zone_check` and nothing else; the "DOKs an"/"DOKs aus" per-row buttons and the
 simplified `selected_doks()`/`set_selected()` round-trip were re-verified against a
 headless Qt instance of the whole editor.
+
+233. **Fixed mouse-wheel-over-map scrolling the window behind it instead of zooming, on
+both DOK/Distrikt map pickers.** Explicitly reported: "wenn ich mit der Maus in der DOK
+Karte stehe und das Mausrad drehe, dann sollte die Karte zoomen. Stattdessen scrollt das
+Fenster dahinter... gleiches Problem bei der Distriktkarte?" - yes, same root cause in
+both. Both pickers' own Leaflet maps had copied the main channel map's own
+`scrollWheelZoom: false` + click-to-enable/mouseleave-to-disable dance verbatim - a
+deliberate choice THERE (see that map's own comment) so scrolling PAST an embedded map in
+a bigger scrollable page doesn't accidentally zoom it. Neither picker dialog has any such
+surrounding scrollable content, though - each one's entire content IS the map (plus a
+Close button) - so with scroll-zoom off by default, a wheel-over-the-map event had nothing
+in the map to consume it and fell through to whatever sat behind the (non-blocking, it
+turns out) modal dialog instead. Both `_build_dok_picker_map_html()` and
+`_build_distrikt_picker_map_html()` now construct their own Leaflet map with
+`scrollWheelZoom: true` unconditionally, with the click/mouseleave listeners removed
+entirely (nothing left for them to toggle). The main channel map and the RadioHorizon
+dialog's own map (both embedded alongside other content/controls, where the original
+concern is real) are untouched. Verified: both HTML builders' output contains
+`scrollWheelZoom: true` and no longer references `scrollWheelZoom.enable`.
+
+234. **`CodeplugWidget` reorganized: its own identity fields moved into a new
+"Codeplug-Einstellungen" tab, and "Zonen" is now the default shown sub-tab.** Explicitly
+requested: "im codeplug ein eigener reiter 'Codeplug-Einstellungen' mit Rufzeichen,
+Geräte-ID, Hersteller, Modell, DMR-ID, APRS-Settings und default-talkgroup" plus "Beim
+öffnen eines codeplugs per default den zonen-reiter aktivieren." `identity_form`
+(Rufzeichen/Geräte-ID/Hersteller/Modell/DMR-ID/Analog-APRS-SSID/APRS-Symbol row) and
+`default_talkgroup_edit` previously sat directly above `section_tabs` in the outer scroll
+body, ahead of every sub-tab regardless of which one was open. Both now live in a new
+`self.identity_page` widget, inserted as `section_tabs`' own first tab
+(`insertTab(0, ...)`, since `identity_page` isn't built until after the other tabs already
+are - no constructor reordering needed) labeled "Codeplug-Einstellungen" - the same
+QFormLayout/QLineEdit/QComboBox objects, just relocated, so nothing about DMR-ID lookup,
+APRS-symbol picking, manufacturer-dependent field visibility, or values()/set_values()
+needed to change. Separately, `self.section_tabs.setCurrentWidget(self.zones_container)`
+right after all tabs are added makes "Zonen" (not index 0's now-former "Geräte-
+Standardwerte", nor the new "Codeplug-Einstellungen" tab) the sub-tab shown whenever a
+codeplug's own editing widget is first created (`CodeplugsEditor._add_tab()`, once per
+codeplug on config load or "+ Neuer Codeplug") - opening/creating a codeplug's own tab is
+most often to look at or change its zones. Verified: a headless Qt `CodeplugWidget`
+instance shows "Codeplug-Einstellungen" as tab index 0 and `zones_container` as the
+current tab immediately after construction, with `callsign_edit` (and, by the same
+`identity_form` move, every other identity field) confirmed reachable inside
+`identity_page`.
+
+235. **Reordered `DokZonesEditor`'s two map-picker buttons.** Explicitly requested:
+"einzelne DOKs auf der Karte auswählen ganz rechts, und Distrikte auf der Karte auswählen
+links daneben." The bulk row's trailing `addStretch(1)` moved from after both map-picker
+buttons to before them, so they sit flush at the row's own right edge instead of
+left-aligned with the stretch trailing after; `distrikt_map_picker_btn` now comes right
+before `dok_map_picker_btn` in that row, putting the DOK picker last/rightmost as asked.

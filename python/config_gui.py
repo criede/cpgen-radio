@@ -4188,12 +4188,16 @@ def _build_dok_picker_map_html(
 <div id="map"></div>
 <div class="cpgen-dok-hint">Klick auf eine Zelle wählt das zugehörige DOK aus oder ab.</div>
 <script>
-  var map = L.map('map', {{scrollWheelZoom: false}}).setView({json.dumps(center)}, 7);
+  // Always on, unlike the click-to-enable dance the main channel map uses (see its own
+  // comment) - that pattern exists so scrolling PAST an embedded map in a bigger scrollable
+  // page doesn't accidentally zoom it; this dialog's only content IS the map (plus a Close
+  // button), so there is nothing else a wheel-over-the-map could be trying to scroll -
+  // confirmed live: with scrollWheelZoom off here, the wheel event fell through to
+  // whatever was behind this dialog instead of zooming, which is never what's wanted.
+  var map = L.map('map', {{scrollWheelZoom: true}}).setView({json.dumps(center)}, 7);
   L.tileLayer('https://{{s}}.tile.openstreetmap.org/{{z}}/{{x}}/{{y}}.png', {{
     maxZoom: 19, attribution: '© OpenStreetMap contributors'
   }}).addTo(map);
-  map.on('click', function() {{ map.scrollWheelZoom.enable(); }});
-  map.getContainer().addEventListener('mouseleave', function() {{ map.scrollWheelZoom.disable(); }});
 
   var selectedDoks = {json.dumps(sorted(selected_doks))};
   var cellLayers = {{}};
@@ -4332,12 +4336,13 @@ def _build_distrikt_picker_map_html(
 <div id="map"></div>
 <div class="cpgen-dok-hint">Klick auf ein Gebiet wählt das zugehörige Distrikt aus oder ab.</div>
 <script>
-  var map = L.map('map', {{scrollWheelZoom: false}}).setView({json.dumps(center)}, 6);
+  // Always on - see _build_dok_picker_map_html()'s identical comment on why the
+  // click-to-enable dance the main channel map uses doesn't apply to a dialog whose only
+  // content IS the map.
+  var map = L.map('map', {{scrollWheelZoom: true}}).setView({json.dumps(center)}, 6);
   L.tileLayer('https://{{s}}.tile.openstreetmap.org/{{z}}/{{x}}/{{y}}.png', {{
     maxZoom: 19, attribution: '© OpenStreetMap contributors'
   }}).addTo(map);
-  map.on('click', function() {{ map.scrollWheelZoom.enable(); }});
-  map.getContainer().addEventListener('mouseleave', function() {{ map.scrollWheelZoom.disable(); }});
 
   var selectedDistrikte = {json.dumps(sorted(selected_distrikte))};
   var cellLayers = {{}};
@@ -4571,10 +4576,12 @@ class DokZonesEditor(QWidget):
         bulk_row.addWidget(self.all_distrikte_off_btn)
         bulk_row.addSpacing(16)
         bulk_row.addWidget(self.all_dok_off_btn)
-        bulk_row.addSpacing(16)
-        bulk_row.addWidget(self.dok_map_picker_btn)
-        bulk_row.addWidget(self.distrikt_map_picker_btn)
+        # Stretch BEFORE the two map-picker buttons (not after, unlike the bulk toggles
+        # above) - explicitly requested: "einzelne DOKs auf der Karte auswählen" flush at
+        # the row's far right, "Distrikte auf der Karte auswählen" immediately to its left.
         bulk_row.addStretch(1)
+        bulk_row.addWidget(self.distrikt_map_picker_btn)
+        bulk_row.addWidget(self.dok_map_picker_btn)
         layout.addLayout(bulk_row)
 
         # One QWidget per Distrikt row (QHBoxLayout inside, stacked in this outer
@@ -7519,6 +7526,10 @@ class CodeplugWidget(QScrollArea):
         self.section_tabs.addTab(self.contacts_container, "Kontakte")
         self.section_tabs.addTab(self.talkgroups_override, "Talkgroups")
         self.section_tabs.addTab(self.aprs_talkgroups_override, "APRS-Talkgroups")
+        # "Zonen" as the default shown sub-tab (not index 0's "Geräte-Standardwerte") -
+        # explicitly requested: opening/creating a codeplug's own editing tab is most often
+        # to look at or change its zones, not its device-defaults overrides.
+        self.section_tabs.setCurrentWidget(self.zones_container)
         # Suffix each section tab's own label with "(globale Einstellungen übernommen)"
         # while its OverridableSection is unchecked, so it's visible at the tab bar itself -
         # without opening a tab - whether it's using the global default or a local override.
@@ -7554,11 +7565,24 @@ class CodeplugWidget(QScrollArea):
         self.default_talkgroup_edit = QLineEdit()
         self.default_talkgroup_edit.setPlaceholderText("leer = globaler Wert / Hersteller-Default")
 
+        # Its own "Codeplug-Einstellungen" tab (explicitly requested) rather than sitting
+        # directly above section_tabs where every other sub-tab needed scrolling past it
+        # first - identity_form (Rufzeichen/Geräte-ID/Hersteller/Modell/DMR-ID/APRS) plus
+        # default_talkgroup_edit, nothing else.
+        self.identity_page = QWidget()
+        identity_page_layout = QVBoxLayout(self.identity_page)
+        identity_page_layout.setContentsMargins(0, 0, 0, 0)
+        identity_page_layout.addLayout(identity_form)
+        identity_page_layout.addWidget(QLabel("Default-Talkgroup (ID oder Name, überschreibt global):"))
+        identity_page_layout.addWidget(self.default_talkgroup_edit)
+        identity_page_layout.addStretch(1)
+        # First tab, added here (not alongside the other addTab() calls above, which run
+        # before identity_page exists yet) via insertTab() rather than reordering this
+        # constructor just to construct it earlier.
+        self.section_tabs.insertTab(0, self.identity_page, "Codeplug-Einstellungen")
+
         layout = QVBoxLayout(body)
         layout.addWidget(channels_map_box)
-        layout.addLayout(identity_form)
-        layout.addWidget(QLabel("Default-Talkgroup (ID oder Name, überschreibt global):"))
-        layout.addWidget(self.default_talkgroup_edit)
         layout.addWidget(self.section_tabs)
 
         # Configured after this widget is actually added to CodeplugsEditor's tabs (see

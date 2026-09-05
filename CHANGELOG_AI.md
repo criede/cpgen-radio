@@ -10,11 +10,22 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Each codeplug now has its own "Codeplug-Einstellungen" tab** (Rufzeichen, Geräte-ID,
+Hersteller, Modell, DMR-ID, APRS-Einstellungen, Default-Talkgroup - previously sitting
+directly above every sub-tab regardless of which one was open), and **opening/creating a
+codeplug's own editing tab now shows "Zonen" by default** instead of "Geräte-Standardwerte".
+
+**Mouse-wheel zoom over the DOK/Distrikt map pickers no longer scrolls the window behind
+them instead of zooming the map** - both now always zoom on scroll, since (unlike the main
+channel map) neither picker dialog has any other scrollable content the old click-to-
+enable behavior was protecting.
+
 **The DOK-Zonen editor's "+ auch alle DOKs im Distrikt" checkbox is gone, replaced by a
 "DOKs an"/"DOKs aus" button pair on each Distrikt's own row** - "an" checks every one of
 that Distrikt's own individual OV checkboxes at once (the same effect the removed checkbox
 had), "aus" clears them again, both scoped to just that Distrikt. A new "🗺️ Distrikte auf
-der Karte auswählen" button opens a map picker for Distrikte (each one's own merged
+der Karte auswählen" button (placed just left of the existing per-OV map picker, both now
+flush at the row's own right edge) opens a map picker for Distrikte (each one's own merged
 territory, clickable, same idea as the existing per-OV map picker) that toggles a
 Distrikt's own "Zone erzeugen" checkbox directly.
 

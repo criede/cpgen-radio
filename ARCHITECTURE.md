@@ -177,18 +177,28 @@ that as "no site here" and simply excludes it, satisfying "wenn keine Koordinate
 Datei sind, dann lässt man die Zone weg" without any extra code.
 `codeplug.generate_zones()` takes both lists as separate `ov_sites`/`ov_channels`
 parameters, alongside the `dok_zones`/`dok_distrikt_zones` selection lists. `config_gui.py`'s
-`DokZonesEditor` is deliberately coarse: exactly two checkboxes per Distrikt (24 of them,
-from `ov_frequenzen.all_distrikte()`), no per-Ortsverband picker at all - "Zone erzeugen"
-(that Distrikt's own zone, feeding `dok_distrikt_zones`) and "+ auch alle DOKs im Distrikt"
-(only enabled while the first is checked, force-unchecked/disabled otherwise - it only ever
-makes sense as an addition to the Distrikt zone), which, when checked, expands to every one
-of that Distrikt's own DOKs in `dok_zones` - there is no way to select just some of a
-Distrikt's own Ortsverbände; they're all-or-nothing. Two bulk-toggle button rows sit above
-the grid: "Alle Distrikte an/aus" (every "Zone erzeugen" box at once) and "Alle DOKs aus"
-only - no matching "an" button, since turning on "+ auch alle DOKs im Distrikt" everywhere
-at once would always generate all 982 Ortsverbände's own zones, never a sensible bulk
-action. Distrikt/DOK names come from `ov_frequenzen.load()` directly - a local file read,
-no geocoding needed just to list names - cached process-wide via `_cached_ov_sites()` since
+`DokZonesEditor` has one "Zone erzeugen" checkbox per Distrikt (24 of them, from
+`ov_frequenzen.all_distrikte()`, feeding `dok_distrikt_zones`) plus one small checkbox per
+individual Ortsverband of that Distrikt (feeding `dok_zones`) - both additive, not
+exclusive; a Distrikt's own OVs can be selected individually, all at once, or not at all,
+independently of whether the Distrikt zone itself is generated. Two bulk-toggle button
+rows sit above the grid: "Alle Distrikte an/aus" (every "Zone erzeugen" box at once) and
+"Alle DOKs aus" only - no matching global "an" button, since turning on every Ortsverband
+of every Distrikt at once would always generate all 982 of their own zones, never a
+sensible bulk action. Each Distrikt's own row additionally has a "DOKs an"/"DOKs aus"
+button pair, scoped to just that Distrikt's own individual OV checkboxes. Two map-based
+pickers (`DokMapPickerDialog`/`DistriktMapPickerDialog`, both QWebEngineView/Leaflet,
+degrading to a plain unavailability label without PySide6-Addons) offer the same two
+selections by clicking a real territory instead of a checkbox: every Ortsverband's own
+Voronoi cell (`codeplug._dok_group_data()`'s `cell_by_dok`, computed once over every known
+site regardless of selection) toggles that one OV's own checkbox; every Distrikt's own
+merged territory (`codeplug._merge_distrikt_cells()`, the same union-of-member-cells shape
+its own zone ends up with - possibly more than one polygon for a genuinely disconnected
+Distrikt) toggles that Distrikt's own "Zone erzeugen" checkbox. Neither picker duplicates
+DokZonesEditor's own selection state - clicking a polygon flips the real checkbox
+directly, so `changed`/`selected_doks()`/`selected_distrikte()` all stay authoritative.
+Distrikt/DOK names come from `ov_frequenzen.load()` directly - a local file read, no
+geocoding needed just to list names - cached process-wide via `_cached_ov_sites()` since
 several `ZonesEditor` instances (global tab + one per per-codeplug override) would
 otherwise re-parse the same ~7500-line file each.
 
