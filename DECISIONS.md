@@ -4700,3 +4700,15 @@ correctly parses a roaming-toggle title and invokes the callback with the right
 (key, kind, value); and both real construction sites (`ZonesEditor`, `CodeplugWidget`) are
 confirmed to actually wire `dok_zones_editor._roaming_zones_editor` to their own respective
 `RoamingZonesEditor` instance.
+247. **Keep operator-supplied 878 preferences separate from other AnyTone templates.**
+The new OptionalSetting values are explicitly for the 878 family. The 868/578 historically
+share its base templates, but this does not establish compatibility with the new operator
+preferences; the 890 already uses a different format. Overlay only OptionalSetting for
+878 models and preserve the supplied/reference header byte-for-byte, including its
+unusual trailing columns, rather than guessing a corrected CPS schema.
+
+248. **Exclude geometry-free and inside-only zones from overall ETA samples.**
+Only completed uncached zones with geographic support points and external candidates
+contribute elapsed time and sample count. A zone that evaluated external candidates but
+accepted none still counts: it incurred actual coverage work. Completion counters remain
+independent of ETA sampling; zones without usable geometry never enter coverage jobs.

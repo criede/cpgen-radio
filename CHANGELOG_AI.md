@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Overall zone ETA excludes zones without geographic support points or external
+repeater candidates**, in addition to whole-zone cache hits.
+
+**AT-D878UV models use the supplied OptionalSetting preferences** from a dedicated
+878 template. The existing 868/578 and 890 templates remain separate.
+
 **The DOK-/Distrikt-Zonen map pickers now color each zone by its DMR-/GPS-Roaming status
 (Normal/DMR-Roaming/GPS-Roaming/both-as-a-two-color-hatch), with a corner legend, and a
 right-click context menu to toggle both flags directly on the map** - they used to show

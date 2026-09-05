@@ -868,7 +868,8 @@ derive from completed work and elapsed time, with unknown ETA before measurable 
 Preparation is separate from Prewarm 1: it starts during grid/DEM setup and reports
 completed candidate plans once their total is known. The overall ETA uses accumulated
 time and count of completed non-cache zones supplied by `cpgen`, excluding whole-zone
-cache-hit durations and counts. All successfully finished zones still advance completion.
+cache-hit durations and counts, plus zones without support points or external candidates.
+All successfully finished zones still advance completion.
 Cached/skipped phases are explicit, while failed zones never increment completion.
 Rust emits JSON Lines when the handoff requests structured progress; the Python bridge
 separates these events from human-readable output. No text-log parsing fallback exists.

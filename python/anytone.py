@@ -1055,7 +1055,7 @@ class Anytone:
         # list (only the handful of slots it had real content for) is NOT an accepted
         # alternative shape: it made a real AT-D890UV "Import from File List" run error out
         # and then hang the whole CPS application.
-        files.update(_static_template_files(model.template_family))
+        files.update(_static_template_files(model.template_family, model.name))
         files["Anytone.LST"] = _build_lst(list(files.keys()), model.lst_slot_index).encode("utf-8")
 
         codeplug.device_type = model.name
@@ -1171,7 +1171,7 @@ LST_SLOT_INDEX_DEFAULT = {
 # on why a PARTIAL list previously caused a real "Import from File List" hang/crash), rather
 # than trying to guess plausible content for each of them individually.
 #
-# Split into three groups, matching anytone_templates/'s own subdirectories:
+# Base templates are split into three groups, matching anytone_templates/'s own subdirectories:
 # - "shared" (anytone_templates/shared/): CONFIRMED BYTE-IDENTICAL between the AT-D890UV and
 #   AT-D878UV reference exports - used for every model regardless of family.
 # - "d890uv"/"default" (anytone_templates/d890uv/, anytone_templates/default/): everything
@@ -1209,14 +1209,17 @@ _ANYTONE_TEMPLATES_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().
 
 
 @functools.lru_cache(maxsize=None)
-def _static_template_files(family: str) -> dict[str, bytes]:
+def _static_template_files(family: str, model_name: str = "") -> dict[str, bytes]:
     """Every static template file for `family` ("d890uv" or "default" - see
     AnytoneModel.template_family), read once per family and cached (they never change at
-    runtime - there's nothing per-codeplug about any of them)."""
+    runtime). The 878 family overlays its explicitly supplied operator preferences."""
     files = {name: (_ANYTONE_TEMPLATES_DIR / "shared" / name).read_bytes() for name in _SHARED_TEMPLATE_FILENAMES}
     files.update(
         {name: (_ANYTONE_TEMPLATES_DIR / family / name).read_bytes() for name in _FAMILY_TEMPLATE_FILENAMES[family]}
     )
+    if model_name.startswith("AT-D878UV"):
+        # Operator-supplied 878 preferences have not been verified for other models.
+        files["OptionalSetting.CSV"] = (_ANYTONE_TEMPLATES_DIR / "d878uv" / "OptionalSetting.CSV").read_bytes()
     return files
 
 

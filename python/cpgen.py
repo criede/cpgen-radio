@@ -1399,7 +1399,8 @@ def build_codeplug_channels(
             except Exception:
                 publish(ZoneProgress("zone", zone=name, status="error"))
                 raise
-            if not result.cache_hit:
+            if (not result.cache_hit and result.support_point_count > 0
+                    and result.outside_candidate_count > 0):
                 calculated_zones += 1
                 calculation_seconds += time.monotonic() - zone_started
             completed_zones += 1

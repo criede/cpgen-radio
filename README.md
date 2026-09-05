@@ -49,7 +49,8 @@ coverage-zone progress, each with percentage and estimated remaining time. The o
 counter applies to the current codeplug's planned GEO/DOK/Distrikt coverage zones. ETA is
 unknown until measurable work completes; cached or skipped stages show 100% and zero remaining time.
 Overall ETA uses only completed zones that required evaluation, excluding the count and
-duration of whole-zone cache hits. Cache hits still advance the completed-zone counter.
+duration of whole-zone cache hits and zones without geographic support points or external
+repeater candidates. Finished zones still advance the completed-zone counter.
 General -> **Ausführliches Generierungsprotokoll** (`verbose_generation_log: false` by
 default) enables detailed zone/Rust messages. Progress bars, concise status and warnings/
 errors remain available with it off. Progress uses JSON Lines, not parsing of log text;
@@ -185,3 +186,8 @@ See [TODO.md](TODO.md) for the current roadmap/task list.
 See [AGENTS.md](AGENTS.md) for repo conventions, [ARCHITECTURE.md](ARCHITECTURE.md) for how
 the pieces fit together, and [DECISIONS.md](DECISIONS.md) for why they fit together that
 way. [CHANGELOG_AI.md](CHANGELOG_AI.md) tracks AI-assisted changes.
+
+The AT-D878UV family uses the operator-supplied `anytone_templates/d878uv/OptionalSetting.CSV`
+preferences (including startup text `PAUL` / `DH8VV`). Other models retain their existing
+OptionalSetting templates; compatibility of these 878 preferences with the 868/578 is
+unverified, and the 890 has a separate format.
