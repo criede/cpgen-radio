@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Fix AnyTone GPS-Roaming zone references being shifted by one.** GPS references now
+use zero-based zone positions; normal Zone.CSV row numbers remain one-based. The previous
+Neumarkt reference selected the following Freenet zone in the user's 878 CPS import.
+
 **AnyTone OptionalSetting startup text now uses the codeplug callsign and device ID**
 in `Start_Char` and `Start_Char2`, replacing reference-template operator text during export.
 Shared templates remain unchanged between codeplugs.

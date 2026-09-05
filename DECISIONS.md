@@ -4712,3 +4712,12 @@ Only completed uncached zones with geographic support points and external candid
 contribute elapsed time and sample count. A zone that evaluated external candidates but
 accepted none still counts: it incurred actual coverage work. Completion counters remain
 independent of ETA sampling; zones without usable geometry never enter coverage jobs.
+
+249. **GPS-Roaming zone references use zero-based positions, not Zone.CSV row numbers.**
+The actual DH8VV-878 export contains Neumarkt at No. 13, Freenet at 14, and Marine at 15.
+Its GPS circle (49 degrees 15 minutes 11 seconds N, 11 degrees 28 minutes 12 seconds E,
+18620 m) referenced 13, but CPS displayed Freenet. This establishes the one-position
+error in the earlier interpretation. Emit 12 for Neumarkt and retain one-based normal
+zone row numbers. Freenet/Marine have no generated GPS circles. A reported further shift
+on repeated import remains unverified; it needs a fresh CPS import to distinguish
+import-state behavior from the corrected export.

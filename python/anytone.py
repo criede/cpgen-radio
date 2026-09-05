@@ -259,8 +259,8 @@ RECEIVE_GROUP_CSV_HEADER = ["No.", "Group Name", "Contact", "Contact TG/DMR ID"]
 # first attempt at this header, which guessed at APRS.CSV's own degree/minute-hundredths
 # convention; the real file uses degree/minute/SECOND instead - see
 # _to_degrees_minutes_seconds()). Real, confirmed details:
-# - "Zone" is NOT a name - it's the referenced regular zone's own DMRZone.CSV "No." (1-based
-#   position in codeplug.zones) - GPS Roaming's real job is "when GPS enters this circle,
+# - "Zone" is NOT a name - it is the zero-based position in codeplug.zones
+#   (one less than the regular Zone.CSV/DMRZone.CSV "No.") - GPS Roaming's real job is "when GPS enters this circle,
 #   switch to zone #N", not carrying its own separate label at all.
 # - "North or South"/"East or West" are both "0" for every real (northern/eastern-hemisphere,
 #   i.e. real German OV/Distrikt) row in the sample - 0 = North / 0 = East (the opposite of
@@ -613,8 +613,8 @@ def build_gps_roaming_rows(codeplug: Codeplug, model: AnytoneModel) -> list[dict
     requested). A wholly separate feature from RoamingChannel.CSV/RoamingZone.CSV (DMR
     frequency roaming) despite the similar name - see GPS_ROAMING_CSV_HEADER's own header
     comment for everything CONFIRMED from a real export, most importantly: "Zone" is the
-    referenced regular zone's own DMRZone.CSV "No." (resolved here by name against
-    codeplug.zones, same 1-based enumeration build_zone_rows() itself uses - a GPS roaming
+    referenced regular zone's zero-based position (resolved here by name against
+    codeplug.zones, unlike build_zone_rows()'s one-based "No." - a GPS roaming
     zone with no matching codeplug.zones entry, which shouldn't be possible given how
     codeplug._build_gps_roaming_zones() builds its own name from the SAME already-deduped
     geo-/OV-/Distrikt zone, is skipped defensively rather than emitting a nonsense "Zone" value),
@@ -627,7 +627,9 @@ def build_gps_roaming_rows(codeplug: Codeplug, model: AnytoneModel) -> list[dict
     at that same count here as a defensive backstop (cpgen._check_device_limits() is the
     real enforcement - see AnytoneModel.max_gps_roaming_zones - so this should never
     actually need to trim anything in practice)."""
-    zone_numbers = {zone.name: index for index, zone in enumerate(codeplug.zones, start=1)}
+    # CPS interprets GPS references as zero-based: exported Zone=13 selected Freenet
+    # (Zone.CSV No. 14) instead of Neumarkt (No. 13) in the user's 878 import.
+    zone_numbers = {zone.name: index for index, zone in enumerate(codeplug.zones)}
     rows = []
     for zone in codeplug.gps_roaming_zones[: model.max_gps_roaming_zones]:
         zone_number = zone_numbers.get(zone.name)
