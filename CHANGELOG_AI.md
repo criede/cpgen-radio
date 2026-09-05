@@ -10,6 +10,14 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**"Manuelle Kanäle" is now overridable per codeplug, and each codeplug can opt into a
+dedicated zone holding all of its own manual channels.** A new "Manuelle Kanäle" tab on
+each codeplug lets it replace the global manual-channels list with its own (same
+override pattern as Contacts/Talkgroups). `ZonesEditor` (global and per-codeplug) gained
+a "Zone für alle manuellen Kanäle generieren" checkbox, greyed out unless that section
+actually has manual channels to build a zone from - the zone is never built at all when
+there are none, regardless of the checkbox.
+
 **The zone-progress bars in the codeplug-generation dialog now hide once the map/result
 view is shown**, instead of staying visible above it for no reason.
 

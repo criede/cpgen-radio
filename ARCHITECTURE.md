@@ -11,9 +11,9 @@ cpgen-config.yaml
       |
       v
   config.py            CpgenConfig.load()/.codeplugs() - merges global settings with each
-                        codeplug's own overrides (zones:/contacts:/talkgroups:/generic:/
-                        anytone:/opengd77:/aprs_talkgroups:), yielding one
-                        (backend_config, Codeplug) pair per "codeplugs:" entry
+                        codeplug's own overrides (zones:/contacts:/talkgroups:/
+                        manual_channels:/generic:/anytone:/opengd77:/aprs_talkgroups:),
+                        yielding one (backend_config, Codeplug) pair per "codeplugs:" entry
       |
       v
   repeaters.py          build_country_repeaters(country) per configured country - fetches
@@ -33,7 +33,8 @@ cpgen-config.yaml
       |                 the manufacturer-agnostic core: turns the filtered Repeater list
       |                 into channels + country/prefix zones + geo-zones (with auto-split/
       |                 shrink and automatic scan-list selection) + hotspot zones +
-      |                 license-free zones + the CALL/APRS zone + roaming channels/zones
+      |                 license-free zones + the CALL/APRS zone + an opt-in manual-channels
+      |                 zone + roaming channels/zones
       v
   anytone.Anytone.build_codeplug()  or  opengd77.OpenGD77.build_codeplug()
       |                 (or hytera.Hytera.build_codeplug(), which just calls
@@ -437,13 +438,18 @@ tab's own call keeps the compact, omit-if-empty form (`values()` with no argumen
 no parent to inherit from at that level, so omission and an explicit `[]` mean the same
 thing. Generic text fields also preserve a deliberate clear as an explicit empty value.
 `config_gui.py`'s `OverridableSection` widget is the GUI counterpart: Zones, Contacts,
-Talkgroups, APRS-Talkgroups and Generic settings use side-by-side per-codeplug tabs;
-unchecked Zones, Contacts, Talkgroups, and APRS-Talkgroups display their inherited global
-values in a disabled form, while checking reveals the remembered local override (initialized
-from global values the first time it is enabled). Normal and APRS talkgroups are separate
-global main-editor tabs, too. OpenGD77 has no manufacturer-specific settings block of its
-own any more (its one field, `include_gps_columns`, was removed - see below) - only
-"Generic" is shared across both manufacturers now.
+Talkgroups, APRS-Talkgroups, Manual Channels and Generic settings use side-by-side
+per-codeplug tabs; unchecked Zones, Contacts, Talkgroups, APRS-Talkgroups, and Manual
+Channels display their inherited global values in a disabled form, while checking reveals
+the remembered local override (initialized from global values the first time it is
+enabled). Normal and APRS talkgroups are separate global main-editor tabs, too. Manual
+Channels' own effective (local-or-inherited) values additionally drive `ZonesEditor`'s
+"Zone für alle manuellen Kanäle generieren" checkbox (both the global tab's and each
+per-codeplug override's own instance): greyed out unless that section currently has at
+least one manual channel to build a zone from (see `ManualChannelsEditor.changed`/
+`ZonesEditor.set_manual_channels_available()`). OpenGD77 has no manufacturer-specific
+settings block of its own any more (its one field, `include_gps_columns`, was removed - see
+below) - only "Generic" is shared across both manufacturers now.
 
 ## GUI architecture (`config_gui.py`)
 

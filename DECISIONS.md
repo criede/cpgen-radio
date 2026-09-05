@@ -4250,3 +4250,70 @@ after that embed, but only in the `codeplug_dirs`-non-empty branch - the rare fa
 case (nothing could be embedded at all, `self.stack` shows the plain log `text_edit`
 instead) leaves the bars visible, so the run's own final "Fertig"/"Fehler" state has
 somewhere to still show if there's no viewer to show it in its place.
+
+239. **"Manuelle Kanäle" (manual_channels) is now overridable per codeplug, and each
+codeplug can opt into a dedicated zone holding all of its own manual channels.**
+Explicitly requested: "Manuelle kanäle auch auf Codeplugebene konfigurierbar
+überschreibbar machen. im zoneneditor global und pro codeplug haken, ob eine zone für
+alle manuellen kanäle erzeugt werden soll. den haken grau machen, wenn es global bzw im
+codeplug keine manuellen Kanäle gibt" - plus a follow-up confirming the zone must only
+ever be built when there actually are manual channels, which the design already
+guaranteed (see below).
+
+Per-codeplug override: `Codeplug` gained a `manual_channels` field (raw config list, same
+shape/replace-not-merge lifecycle as `contacts`/`talkgroups` - see `config.CpgenConfig.
+codeplugs()`'s own docstring). `cpgen.build_codeplug_channels()` now builds each
+codeplug's own `manual_channels.ManualChannelsConfig` from `codeplug.manual_channels`
+internally instead of taking one shared instance as a parameter built once, globally, by
+the caller - the parameter was removed from its signature and all 2 real call sites
+(cpgen.py's own `main()`, config_gui.py's `CodeplugChannelsWorker`); two OTHER call sites
+that fetch repeaters directly by country with no codeplug context at all
+(`GeoZoneRepeaterFetchWorker`/`BrandmeisterClusterFetchWorker`-adjacent workers) correctly
+keep using the global config, since there's no per-codeplug identity to resolve against
+there. `config_gui.py` gained `ManualChannelsEditor.changed` (emitted on add/edit/remove/
+`set_values()`) and a new per-codeplug `manual_channels_override` (`OverridableSection`,
+same pattern as `contacts_override`/`talkgroups_override`) in its own new "Manuelle
+Kanäle" tab.
+
+Zone: `Codeplug.generate_zones()` gained a `manual_channels_zone` flag (default False,
+lives in `zone_filters` like `generate_country_zones` - no separate wiring needed since
+`cpgen.py` already unpacks the whole dict as `**codeplug.zone_filters`). When on,
+`_build_manual_channels_zone()` (marker "!", added to `DEFAULT_NAME_CHARS`/the marker
+constant list alongside `CALL_APRS_ZONE_NAME_MARKER` etc.) collects every channel whose
+`Repeater.sources` carries `{"manual": True}` (`manual_channels.ManualChannelSpec.
+to_repeater()`'s own existing marker - no new tagging needed) into one dedicated zone,
+pulled out of its normal country/prefix zone the same way hotspot/license-free/OV/CALL-
+APRS channels already are (see `excluded_from_country_zones`). Returns `None` - no zone
+built at all - the moment there are no manual channels, REGARDLESS of the flag: the
+follow-up request ("nur erzeugen, wenn es manuelle Kanäle gibt") was already exactly this
+existing behavior, confirmed by a dedicated test rather than needing a new code path.
+
+GUI checkbox: `ZonesEditor` gained `manual_channels_zone_check` ("Zone für alle manuellen
+Kanäle generieren", disabled by default) and `set_manual_channels_available(available)`
+(enables it, or force-unchecks+disables it - same enable-cascade pattern as
+`generate_country_zones_check`/`restrict_country_zones_check`). Since a `ZonesEditor` has
+no manual-channels list of its own to check, this is driven from outside: `MainWindow`
+wires the global "Zonen (global)" tab's checkbox to `manual_channels_tab.changed`;
+`CodeplugWidget` wires its own per-codeplug zones override's checkbox to
+`manual_channels_override.inner.changed` - `inner` always reflects whichever of the local
+override or the inherited global list `OverridableSection` is CURRENTLY showing (see its
+own docstring), so this one signal correctly covers both "checked" and "unchecked/
+inherited" states without needing to track which mode is active separately. `values()`/
+`set_values()` persist `manual_channels_zone` as a plain boolean alongside
+`restrict_country_zones_to_other_zones`/the marine/pmr/freenet/lpd flags.
+
+Found and fixed live while testing: `CodeplugWidget.set_values()` originally applied
+`manual_channels_override` AFTER `zones_override.inner.set_values(zones_entry)` (matching
+where `contacts`/`talkgroups` are applied) - but enabling `manual_channels_override`
+mid-load can itself momentarily call `_show_global_values()` with stale/empty data before
+the real saved list is applied a line later, force-unchecking `manual_channels_zone_check`
+via the availability signal and silently reverting a saved "manual_channels_zone: true"
+back to unchecked on every reload. Moved the `manual_channels_override` block to run
+BEFORE `zones_override.inner.set_values(...)` instead, so that call's own saved checked
+state is never clobbered by an intermediate availability update. Verified: a scripted
+`CodeplugWidget` round-trip (enable override, set an entry, check the zone box, call
+`values()`, feed that into a fresh widget's `set_values()`) failed before this reordering
+and passes after it; a backend-only test confirms `config.CpgenConfig.codeplugs()`
+correctly resolves inherited-vs-overridden `manual_channels` for two sibling codeplug
+entries, and a `Codeplug.generate_zones()` test confirms the flag builds the "!"-prefixed
+zone and excludes those channels from the country zone only when explicitly enabled.

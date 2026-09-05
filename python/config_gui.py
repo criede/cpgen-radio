@@ -3924,9 +3924,14 @@ class ManualChannelDialog(QDialog):
 
 
 class ManualChannelsEditor(QWidget):
-    """Global "manual_channels:" list - manually-defined repeaters/simplex frequencies with
-    no entry in any live source at all, merged into the same country repeater pool every
-    codeplug draws from (see manual_channels.py, repeaters.build_country_repeaters())."""
+    """"manual_channels:" list - manually-defined repeaters/simplex frequencies with no
+    entry in any live source at all, merged into the same country repeater pool every
+    codeplug draws from (see manual_channels.py, repeaters.build_country_repeaters()).
+    Global (MainWindow's own "Manuelle Kanäle" tab) or per-codeplug (CodeplugWidget's own
+    manual_channels_override, replace-not-merge onto the global list - see config.py's
+    own CpgenConfig.codeplugs() docstring)."""
+
+    changed = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -3978,6 +3983,7 @@ class ManualChannelsEditor(QWidget):
             row = self.table.rowCount()
             self.table.insertRow(row)
             self._refresh_row(row)
+            self.changed.emit()
 
     def _edit(self) -> None:
         row = self.table.currentRow()
@@ -3988,12 +3994,14 @@ class ManualChannelsEditor(QWidget):
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self._entries[row] = dialog.to_dict()
             self._refresh_row(row)
+            self.changed.emit()
 
     def _remove(self) -> None:
         row = self.table.currentRow()
         if row >= 0:
             self.table.removeRow(row)
             del self._entries[row]
+            self.changed.emit()
 
     def values(self) -> list[dict[str, Any]]:
         return list(self._entries)
@@ -4004,6 +4012,14 @@ class ManualChannelsEditor(QWidget):
         for row in range(len(self._entries)):
             self.table.insertRow(row)
             self._refresh_row(row)
+        # Unconditional, not just relying on _add()/_edit()/_remove()'s own emit calls - a
+        # fresh load (or OverridableSection's own _show_global_values()/_on_toggled()
+        # switching what this editor currently displays) sets every row without going
+        # through those, but ZonesEditor's own manual_channels_zone_check still needs to
+        # know this editor's newly-effective values changed (see
+        # ZonesEditor.set_manual_channels_available()'s own docstring on why it listens to
+        # this signal instead of tracking OverridableSection's local/inherited state itself).
+        self.changed.emit()
 
 
 @functools.lru_cache(maxsize=1)
@@ -5294,6 +5310,17 @@ class ZonesEditor(QWidget):
         self.generate_country_zones_check.toggled.connect(self.restrict_country_zones_check.setEnabled)
         self.restrict_country_zones_check.setEnabled(self.generate_country_zones_check.isChecked())
 
+        # Disabled/force-unchecked whenever there are no manual channels to put in it (see
+        # set_manual_channels_available(), called from outside this class - this editor has
+        # no manual-channels list of its own to check against, global or per-codeplug).
+        self.manual_channels_zone_check = QCheckBox("Zone für alle manuellen Kanäle generieren")
+        self.manual_channels_zone_check.setEnabled(False)
+        self.manual_channels_zone_check.setToolTip(
+            "Sammelt alle Kanäle aus \"Manuelle Kanäle\" in einer eigenen Zone, statt sie "
+            "nur in ihrer normalen Länder-/Präfix-Zone erscheinen zu lassen. Nur wählbar, "
+            "wenn es (global bzw. für dieses Codeplug) tatsächlich manuelle Kanäle gibt."
+        )
+
         self.marine_check = QCheckBox("Marine (VHF) Zone generieren")
         self.marine_scan_list_check = QCheckBox("Scanlist Marine (VHF)")
         self.marine_scan_list_check.setToolTip(
@@ -5449,6 +5476,7 @@ class ZonesEditor(QWidget):
         split_form = QFormLayout(split_box)
         split_form.addRow(self.generate_country_zones_check)
         split_form.addRow(self.restrict_country_zones_check)
+        split_form.addRow(self.manual_channels_zone_check)
         split_form.addRow("Zonen zusätzlich aufteilen nach:", self.split_zones_by_combo)
         split_form.addRow("Max. Kanäle je Zone:", self.max_channels_per_zone)
         split_form.addRow("Min. Kanäle, ab denen aufgeteilt wird:", self.min_channels_to_split)
@@ -5561,6 +5589,22 @@ class ZonesEditor(QWidget):
         self.generate_country_zones_check.setVisible(supported)
         self.restrict_country_zones_check.setVisible(supported)
 
+    def set_manual_channels_available(self, available: bool) -> None:
+        """Enables manual_channels_zone_check (disabled by default - see __init__) once
+        there are manual channels to actually put in it; force-unchecks it again the
+        moment that stops being true, same enable-cascade pattern as
+        generate_country_zones_check/restrict_country_zones_check above.
+
+        Called from outside this class, since a ZonesEditor has no manual-channels list of
+        its own: MainWindow wires the global "Zonen (global)" tab to `manual_channels_tab`'s
+        own `changed` signal; CodeplugWidget wires its per-codeplug zones override to
+        `manual_channels_override.inner`'s own `changed` signal, which already reflects
+        whichever of the local override or the inherited global list that section is
+        CURRENTLY showing (see OverridableSection's own docstring)."""
+        self.manual_channels_zone_check.setEnabled(available)
+        if not available:
+            self.manual_channels_zone_check.setChecked(False)
+
     def set_scan_list_capacity(self, max_channels: int | None, model_name: str = "") -> None:
         """Show a device-specific warning for an oversized selected license-free summary.
         The generator still performs the authoritative post-build hard-limit check."""
@@ -5605,6 +5649,7 @@ class ZonesEditor(QWidget):
             result["coverage_for_dok_distrikt_zones"] = self.coverage_for_dok_distrikt_zones_check.isChecked()
         boolean_controls = {
             "restrict_country_zones_to_other_zones": self.restrict_country_zones_check,
+            "manual_channels_zone": self.manual_channels_zone_check,
             "marine": self.marine_check,
             "marine_scan_list": self.marine_scan_list_check,
             "pmr": self.pmr_check,
@@ -5678,6 +5723,7 @@ class ZonesEditor(QWidget):
             bool(data.get("coverage_for_dok_distrikt_zones", True))
         )
         self.restrict_country_zones_check.setChecked(bool(data.get("restrict_country_zones_to_other_zones", False)))
+        self.manual_channels_zone_check.setChecked(bool(data.get("manual_channels_zone", False)))
         self.max_channels_per_zone.set_value(data.get("max_channels_per_zone"))
         self.min_channels_to_split.set_value(data.get("min_channels_to_split"))
         self.marine_check.setChecked(bool(data.get("marine", False)))
@@ -6246,7 +6292,6 @@ class CodeplugChannelsWorker(_LowPriorityThread):
             total_repeaters = cpgen_module.build_codeplug_channels(
                 self.codeplug, self.model, self.cpgen_config.repeaterbook_config(),
                 self.cpgen_config.brandmeister_config(), self.cpgen_config.repeatermap_config(),
-                self.cpgen_config.manual_channels_config(),
                 geoapi_world_client, ov_channels, ov_sites, self.label,
                 collect_all_repeaters=all_repeaters,
                 coverage_cpgen_config=self.cpgen_config,
@@ -7480,6 +7525,20 @@ class CodeplugWidget(QScrollArea):
                 self.zones_override.inner.dok_zones_editor, self.roaming_zones_editor
             )
         )
+        self.manual_channels_override = OverridableSection(
+            "Eigene manuelle Kanäle (statt der globalen)", ManualChannelsEditor(), show_inherited_values=True,
+        )
+        # Greys/enables zones_override's own "Zone für alle manuellen Kanäle generieren"
+        # checkbox as this section's CURRENTLY-effective values change (local override or
+        # inherited global, whichever manual_channels_override.inner is showing right now -
+        # see OverridableSection's own docstring and ZonesEditor.
+        # set_manual_channels_available()'s own docstring on why this listens to `inner`'s
+        # own `changed` rather than tracking the override's checkbox state itself).
+        self.manual_channels_override.inner.changed.connect(
+            lambda: self.zones_override.inner.set_manual_channels_available(
+                bool(self.manual_channels_override.inner.values())
+            )
+        )
         self.zones_container = QWidget()
         zones_container_layout = QVBoxLayout(self.zones_container)
         zones_container_layout.setContentsMargins(0, 0, 0, 0)
@@ -7526,6 +7585,7 @@ class CodeplugWidget(QScrollArea):
         self.section_tabs.addTab(self.contacts_container, "Kontakte")
         self.section_tabs.addTab(self.talkgroups_override, "Talkgroups")
         self.section_tabs.addTab(self.aprs_talkgroups_override, "APRS-Talkgroups")
+        self.section_tabs.addTab(self.manual_channels_override, "Manuelle Kanäle")
         # "Zonen" as the default shown sub-tab (not index 0's "Geräte-Standardwerte") -
         # explicitly requested: opening/creating a codeplug's own editing tab is most often
         # to look at or change its zones, not its device-defaults overrides.
@@ -7538,6 +7598,7 @@ class CodeplugWidget(QScrollArea):
             self.contacts_override: "Kontakte",
             self.talkgroups_override: "Talkgroups",
             self.aprs_talkgroups_override: "APRS-Talkgroups",
+            self.manual_channels_override: "Manuelle Kanäle",
         }
         # _update_section_tab_label() needs the TAB WIDGET itself (section_tabs.indexOf) -
         # every section here IS its own tab widget, except contacts_override, which is
@@ -7920,6 +7981,8 @@ class CodeplugWidget(QScrollArea):
             result["receive_group_list_enabled"] = receive_group_list_override
         if self.talkgroups_override.enabled():
             result["talkgroups"] = self.talkgroups_override.inner.values()
+        if self.manual_channels_override.enabled():
+            result["manual_channels"] = self.manual_channels_override.inner.values()
         return result
 
     def set_values(self, entry: dict[str, Any]) -> None:
@@ -7987,6 +8050,22 @@ class CodeplugWidget(QScrollArea):
 
         default_talkgroup = entry.get("default_talkgroup")
         self.default_talkgroup_edit.setText(str(default_talkgroup) if default_talkgroup is not None else "")
+
+        # Applied BEFORE zones_override below, not after (unlike contacts/talkgroups) -
+        # (re-)enabling manual_channels_override here can itself trigger
+        # zones_override.inner.set_manual_channels_available() (via manual_channels_
+        # override.inner's own `changed` signal - see CodeplugWidget's own __init__ wiring),
+        # which force-unchecks manual_channels_zone_check while manual channels are
+        # momentarily unavailable (e.g. between set_enabled(True)'s own
+        # _show_global_values() call and this line actually setting the real saved list).
+        # Settling that BEFORE zones_override.inner.set_values() applies zones_entry's own
+        # saved "manual_channels_zone" state means that later call is never clobbered by an
+        # intermediate, momentarily-wrong availability update - confirmed live: the reverse
+        # order silently reverted a saved "manual_channels_zone: true" back to unchecked on
+        # every reload.
+        if "manual_channels" in entry:
+            self.manual_channels_override.set_enabled(True)
+            self.manual_channels_override.inner.set_values(entry.get("manual_channels") or [])
 
         # "zones:" may contain a real override (geo_zones/countries/... - re-check the
         # override box) and/or just a local roaming-only selection on top of an otherwise
@@ -8146,6 +8225,7 @@ class CodeplugsEditor(QWidget):
         widget.zones_override.configure(lambda: self._global_section_values("zones"))
         widget.contacts_override.configure(lambda: self._global_section_values("contacts"))
         widget.talkgroups_override.configure(lambda: self._global_section_values("talkgroups"))
+        widget.manual_channels_override.configure(lambda: self._global_section_values("manual_channels"))
         if entry:
             widget.set_values(entry)
         else:
@@ -12719,9 +12799,18 @@ class MainWindow(QMainWindow):
             "zones": self.zones_tab,
             "contacts": self.contacts_tab.contacts_editor,
             "talkgroups": self.talkgroups_tab.talkgroups_editor,
+            "manual_channels": self.manual_channels_tab,
         }
         self.codeplugs_tab.set_expert_mode(self.general_tab.expert_mode_check.isChecked())
         self.general_tab.expert_mode_check.toggled.connect(self.codeplugs_tab.set_expert_mode)
+        # Greys/enables the global "Zone für alle manuellen Kanäle generieren" checkbox as
+        # the global manual-channels list changes - see ZonesEditor.
+        # set_manual_channels_available()'s own docstring. Not wired through OverridableSection
+        # at all: this is the global tab itself, no override/inheritance involved.
+        self.manual_channels_tab.changed.connect(
+            lambda: self.zones_tab.set_manual_channels_available(bool(self.manual_channels_tab.values()))
+        )
+        self.zones_tab.set_manual_channels_available(bool(self.manual_channels_tab.values()))
         # "Nur diesen Codeplug erzeugen" (a codeplug tab's own context menu) - see
         # _generate_codeplugs()'s own `only` parameter.
         self.codeplugs_tab.generate_requested.connect(self._generate_codeplugs)

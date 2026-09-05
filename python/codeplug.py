@@ -78,6 +78,13 @@ transmit-prohibited) and are subject to the normal model.bands filter. The two c
 channels (not the APRS ones) are also added to every geo_zones entry, regardless of
 whether any repeater actually matched it geographically - see _build_geo_zones().
 
+An opt-in zone (marker "!", off by default - see generate_zones()'s own
+`manual_channels_zone` flag) holds every channel sourced from this codeplug's own
+"manual_channels:" config entries (repeaters.py's own manual-repeater support, see
+manual_channels.py) - see _build_manual_channels_zone(). Like the zones above, its own
+channels are pulled out of whatever country/prefix zone they would otherwise have ended
+up in.
+
 codeplug.channels is sorted alphabetically by name, and so is each zone's own channels
 list - except that within a geo-zone, any OV channel (see ov_channels below) and the two
 calling-frequency channels are moved to the end of that zone's list instead of being
@@ -85,9 +92,11 @@ sorted in among the rest, so they consistently appear after a geo-zone's "real" 
 channels (see generate_zones()'s own tail_channel_ids handling).
 codeplug.zones lists every geo-zone (name prefixed "+"), then every hotspot zone (name
 prefixed "*"), then every license-free listen zone (name prefixed "_"), then the
-CALL/APRS zone (name prefixed "."), then every country/prefix zone (name prefixed "#") -
-each group alphabetical among itself - see GEO_ZONE_NAME_MARKER/HOTSPOT_ZONE_NAME_MARKER/
-LICENSE_FREE_ZONE_NAME_MARKER/CALL_APRS_ZONE_NAME_MARKER/COUNTRY_ZONE_NAME_MARKER.
+CALL/APRS zone (name prefixed "."), then the manual-channels zone (name prefixed "!", if
+enabled), then every country/prefix zone (name prefixed "#") - each group alphabetical
+among itself - see GEO_ZONE_NAME_MARKER/HOTSPOT_ZONE_NAME_MARKER/
+LICENSE_FREE_ZONE_NAME_MARKER/CALL_APRS_ZONE_NAME_MARKER/MANUAL_CHANNELS_ZONE_NAME_MARKER/
+COUNTRY_ZONE_NAME_MARKER.
 """
 
 from __future__ import annotations
@@ -114,7 +123,7 @@ from repeaters import NETWORK_MODES, NETWORK_REQUIRES_MODE, Repeater, country_pr
 # marker prefixes on special zone names (e.g. "+APRS", "*DL-Bad Bergzabe"); "#" has no
 # such confirmation but is included on the same basis to mark auto-generated country
 # zones (see _zone_name).
-DEFAULT_NAME_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -/_.+#*$~"
+DEFAULT_NAME_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -/_.+#*$~!"
 
 GEO_ZONE_NAME_MARKER = "+"  # prefix marking a geo-zone (see _build_geo_zones)
 HOTSPOT_ZONE_NAME_MARKER = "*"  # prefix marking a hotspot zone (see _build_hotspot_zones)
@@ -145,6 +154,10 @@ OV_ZONE_NAME_MARKER = ov_frequenzen.OV_NAME_MARKER
 # every marker below GEO_ZONE_NAME_MARKER/HOTSPOT_ZONE_NAME_MARKER; added to
 # DEFAULT_NAME_CHARS above since it wasn't already there.
 ROAMING_CLUSTER_ZONE_NAME_MARKER = "~"
+# Prefix marking the opt-in "all manual channels" zone (see _build_manual_channels_zone) -
+# "!", same unconfirmed-but-consistent reasoning as every marker below GEO_ZONE_NAME_MARKER/
+# HOTSPOT_ZONE_NAME_MARKER; added to DEFAULT_NAME_CHARS above since it wasn't already there.
+MANUAL_CHANNELS_ZONE_NAME_MARKER = "!"
 
 _CALLSIGN_PREFIX_RE = re.compile(r"^[A-Z]+[0-9]+[A-Z]?")
 _BAND_UNIT_RE = re.compile(r"(cm|m)$")
@@ -464,6 +477,15 @@ class Codeplug:
     # "receive_group_list_enabled" override if it has one - see config.py's
     # CpgenConfig.codeplugs() docstring.
     receive_group_list_enabled: bool = True
+    # Raw "manual_channels:" config entries (manual_channels.ManualChannelSpec.from_dict()) -
+    # repeaters/simplex frequencies with no entry in any live source, added to this
+    # codeplug's own country repeater pool (see manual_channels.py's own module docstring).
+    # Resolved from the global "manual_channels:" list, or this codeplug's own
+    # "manual_channels:" override if it has one - same replace-not-merge lifecycle as
+    # `contacts`/`talkgroups`. Turned into a manual_channels.ManualChannelsConfig by
+    # cpgen.build_codeplug_channels(), not here - this dataclass only ever holds the raw
+    # config shape, same as `contacts`/`talkgroups` above.
+    manual_channels: list[Any] = field(default_factory=list)
     # Zone-generation filter/grouping options (countries/bands/modes/networks/split_zones_by -
     # see generate_zones()), resolved from the global "zones:" config block merged with this
     # codeplug's own "zones:" override.
@@ -629,6 +651,7 @@ class Codeplug:
         roaming_clusters: list[Any] | None = None,
         roaming_dok_zones: list[str] | None = None,
         roaming_distrikt_zones: list[str] | None = None,
+        manual_channels_zone: bool = False,
     ) -> "Codeplug":
         """Filter `repeaters`, build one channel per (repeater, mode) pair named per this
         codeplug's manufacturer, group them into zones, and store the result on
@@ -767,6 +790,15 @@ class Codeplug:
         part of any country/prefix zone. The two calling channels are additionally added to
         every geo_zones entry, regardless of what matched geographically.
 
+        `manual_channels_zone` (default False): opt-in "!Manuelle Kanäle" zone holding every
+        channel sourced from this codeplug's own "manual_channels:" entries (see
+        manual_channels.py's own module docstring and _build_manual_channels_zone()), pulled
+        out of whatever country/prefix zone it would otherwise have ended up in - same
+        exclusive-membership treatment as hotspot/license-free/OV/CALL-APRS channels above.
+        While off (the default), a manual channel stays exactly where it always was: mixed
+        into its own country's normal repeater pool, with no zone of its own. No zone is
+        built at all if there are no manual channels, regardless of this flag.
+
         `generate_country_zones` (default True): False skips the automatic country/prefix
         zones entirely - only geo_zones/hotspot_zones/license-free/CALL-APRS zones are still
         built. A repeater channel that would only ever have ended up in a country/prefix
@@ -842,7 +874,12 @@ class Codeplug:
         hotspot_zone_list.sort(key=lambda z: z.name)
         license_free_zone_list.sort(key=lambda z: z.name)
         call_aprs_zone_list = [call_aprs_zone] if call_aprs_zone else []
-        excluded_from_country_zones = license_free_channel_ids | ov_channel_ids | call_aprs_channel_ids
+        manual_zone = _build_manual_channels_zone(channels, model) if manual_channels_zone else None
+        manual_channels_zone_list = [manual_zone] if manual_zone else []
+        manual_channels_zone_ids = {id(channel) for channel in manual_zone.channels} if manual_zone else set()
+        excluded_from_country_zones = (
+            license_free_channel_ids | ov_channel_ids | call_aprs_channel_ids | manual_channels_zone_ids
+        )
         country_channels = [
             channel
             for channel in channels
@@ -895,6 +932,7 @@ class Codeplug:
         other_zone_list = (
             geo_zone_list + hotspot_zone_list + license_free_zone_list
             + dok_voronoi_zone_list + dok_distrikt_zone_list + call_aprs_zone_list
+            + manual_channels_zone_list
         )
         if generate_country_zones:
             zone_source_channels = country_channels
@@ -3113,6 +3151,24 @@ def _build_call_aprs_zone(
         return None
     name = sanitize_channel_name(
         CALL_APRS_ZONE_NAME_MARKER + "CALL APRS", model.channel_name_allowed_chars, model.channel_name_max_length
+    )
+    return GeneratedZone(name=name, channels=zone_channels)
+
+
+def _build_manual_channels_zone(channels: list[GeneratedChannel], model) -> GeneratedZone | None:
+    """The opt-in "all manual channels" zone (see generate_zones()'s own
+    `manual_channels_zone` flag) - every channel whose repeater came from a
+    "manual_channels:" config entry (manual_channels.ManualChannelSpec.to_repeater()'s own
+    `sources={"manual": True}` marker), regardless of which country/prefix zone it would
+    otherwise have ended up in. None if there are no manual channels at all - nothing to
+    build a zone from, same "no channels survived, no zone" convention as
+    _build_call_aprs_zone() above."""
+    zone_channels = [channel for channel in channels if channel.repeater.sources.get("manual")]
+    if not zone_channels:
+        return None
+    name = sanitize_channel_name(
+        MANUAL_CHANNELS_ZONE_NAME_MARKER + "Manuelle Kanäle",
+        model.channel_name_allowed_chars, model.channel_name_max_length,
     )
     return GeneratedZone(name=name, channels=zone_channels)
 

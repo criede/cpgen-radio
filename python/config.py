@@ -398,6 +398,14 @@ class CpgenConfig:
         at the very start of the generated talkgroup list (see anytone.py's DMRTalkGroups.CSV) -
         resolved into Codeplug.resolved_talkgroups by cpgen.py before generate_zones().
 
+        An entry's own "manual_channels:" list (if present) replaces the global
+        "manual_channels:" list (self.manual_channel_definitions) entirely to become that
+        Codeplug's `manual_channels` - same replace-not-merge behavior as "contacts"/
+        "talkgroups". Each entry is a manual_channels.ManualChannelSpec (see that module's
+        own docstring) - turned into a manual_channels.ManualChannelsConfig by
+        cpgen.build_codeplug_channels(), per codeplug, right before it's added to that
+        codeplug's own country repeater pool.
+
         An entry's own "default_talkgroup" (if present, i.e. not None) overrides the global
         "default_talkgroup" (self.default_talkgroup) to become that Codeplug's
         `default_talkgroup` - a talkgroup ID or name every digital channel's Channel.CSV
@@ -448,6 +456,7 @@ class CpgenConfig:
             aprs_talkgroups_override = _normalize_aprs_talkgroups(raw.pop("aprs_talkgroups", None))
             contacts_override = raw.pop("contacts", None)
             talkgroups_override = raw.pop("talkgroups", None)
+            manual_channels_override = raw.pop("manual_channels", None)
             default_talkgroup_override = raw.pop("default_talkgroup", None)
             receive_group_list_override = raw.pop("receive_group_list_enabled", None)
             generic_override = raw.pop("generic", None) or {}
@@ -461,6 +470,7 @@ class CpgenConfig:
                 aprs_talkgroups_override = {}
                 contacts_override = None
                 talkgroups_override = None
+                manual_channels_override = None
                 default_talkgroup_override = None
                 receive_group_list_override = None
                 generic_override = {}
@@ -499,6 +509,10 @@ class CpgenConfig:
             )
             codeplug_fields["talkgroups"] = talkgroups_override if talkgroups_override is not None else list(
                 self.talkgroup_definitions
+            )
+            codeplug_fields["manual_channels"] = (
+                manual_channels_override if manual_channels_override is not None
+                else list(self.manual_channel_definitions)
             )
             codeplug_fields["default_talkgroup"] = (
                 default_talkgroup_override if default_talkgroup_override is not None else self.default_talkgroup

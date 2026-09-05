@@ -1162,7 +1162,6 @@ def build_codeplug_channels(
     repeaterbook_config: "repeaterbook.RepeaterBookConfig",
     brandmeister_config: "brandmeister.BrandmeisterConfig",
     repeatermap_config: "repeatermapde.RepeaterMapConfig",
-    manual_channels_config: "manual_channels.ManualChannelsConfig",
     geoapi_world_client: geoapi_world.GeoApiWorld,
     ov_channels: list[ov_frequenzen.OvChannelSpec],
     ov_sites: list[ov_frequenzen.OvSite],
@@ -1212,7 +1211,14 @@ def build_codeplug_channels(
     own so a superseded build's zone-by-zone loop below stops between (and within) zones
     instead of continuing to touch cache files a newer build also writes to (see
     radiohorizon_zones.ZoneCheckCancelled's own docstring). main()'s CLI path never passes
-    one, since nothing there ever supersedes a running build."""
+    one, since nothing there ever supersedes a running build.
+
+    `codeplug.manual_channels` (this codeplug's own resolved override, or the global
+    "manual_channels:" list if it has none - see config.CpgenConfig.codeplugs()) is turned
+    into a ManualChannelsConfig here, per codeplug, rather than being passed in from the
+    caller - each codeplug can now have its own manual channels, not just one config-wide
+    list shared by all of them."""
+    manual_channels_config = manual_channels.ManualChannelsConfig.from_list(codeplug.manual_channels)
     countries = codeplug.zone_filters.get("countries") or []
     if not countries:
         print(f"[{label}] no countries configured, skipping.", file=sys.stderr)
@@ -1534,7 +1540,6 @@ def main(
     repeaterbook_config = cpgen_config.repeaterbook_config()
     brandmeister_config = cpgen_config.brandmeister_config()
     repeatermap_config = cpgen_config.repeatermap_config()
-    manual_channels_config = cpgen_config.manual_channels_config()
     radioid_config = cpgen_config.radioid_config()
 
     brandmeister_client = brandmeister.Brandmeister(brandmeister_config)
@@ -1598,7 +1603,7 @@ def main(
 
             total_repeaters = build_codeplug_channels(
                 codeplug, model, repeaterbook_config, brandmeister_config, repeatermap_config,
-                manual_channels_config, geoapi_world_client, ov_channels, ov_sites, label,
+                geoapi_world_client, ov_channels, ov_sites, label,
                 coverage_cpgen_config=cpgen_config,
                 zone_progress=zone_progress,
             )
