@@ -882,6 +882,20 @@ corrupting data, this stops the overlap (and the wasted work) itself. Forwarded 
 cancellation time gets killed within about a second rather than finishing its whole job
 list.
 
+Each `radiohorizon-path-loss/*.json` file also carries a `failed` map (cell_id -> unix
+timestamp) alongside `values`, for a link neither language could compute at all (typically
+no DEM elevation near the target point, e.g. genuinely outside coverage). `main.rs`'s
+`process_job()` records a per-cell failure there and logs it instead of aborting the rest
+of that job's own cell list; Python's `cached_path_loss_db()` treats a record younger than
+`radiohorizon_zones.FAILED_LINK_RETRY_AFTER_S` (24h, sent to Rust via the handoff's
+`failed_link_retry_after_s`) as a settled non-miss (the existing 200 dB "assumed
+unreachable" sentinel, `cache_hit=True`), and drops a stale one so the next attempt (a
+later Rust run, or immediately, live) tries again - catching and re-recording the same
+`radiohorizon.calculate()` failure itself if it recurs. `flush()`/`refresh()` merge this
+map the same read-latest-then-apply way `values` already did, with an explicit removal set
+so a deliberately-cleared stale entry can't be silently reimported from a disk copy older
+than the removal.
+
 The Radio Horizon dialog independently calls `zone_map_data()` when its zone selector
 changes, drawing the exact polygon, buffered candidate-search outline, and all candidates
 before any terrain work starts. `ZoneRepeaterResult` retains the inside/accepted/rejected

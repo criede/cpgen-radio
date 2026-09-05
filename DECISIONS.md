@@ -3999,3 +3999,36 @@ request, along with their VS Code entries. The same Python module still serves n
 zone generation through `run_rust_jobs()` and owns subprocess cancellation and structured
 progress. Existing preload data remains readable; removing a maintainer tool must not
 break the application cache pipeline.
+
+227. **A link Rust cannot compute at all is now recorded in the cache, not silently
+dropped - Python honors that record instead of treating it as a cache miss, and expires it
+after 24h so a later run tries again.** Previously, a per-cell `path_loss_db()` failure
+(main.rs's own DEM-elevation lookup for the target point, typically "no terrain elevation
+available near ..." for a point genuinely outside DEM coverage, e.g. far offshore) simply
+stopped that job's loop early via `?` - every cell after the failing one in that job's own
+list never got a value written either, surfacing later as an "unerwarteter Cache-Miss" at
+live-eval time even though nothing was actually out of sync (see #218's own threshold).
+Each cache file now carries a second map alongside `values`: `failed` (cell_id -> unix
+timestamp). `main.rs`'s `process_job()` catches a per-cell `path_loss_db()` error instead
+of propagating it, records the cell into `failed` with the current time, logs it
+(`eprintln!`), and continues to the next cell - only the repeater's own ground-elevation
+lookup (needed just to compute the cache digest, unrecoverable per-cell) still fails the
+whole job. Python's `cached_path_loss_db()` checks the same map before computing
+anything: a record younger than `FAILED_LINK_RETRY_AFTER_S` (24h, the single source of
+truth, sent to Rust via the handoff JSON's new `failed_link_retry_after_s` field) returns
+the existing 200 dB "assumed unreachable" sentinel with `cache_hit=True` - explicitly not a
+miss, since a terrain-coverage gap is not a prewarm/live-eval desync. Once stale, the
+record is dropped (`_RepeaterPathLossCache.clear_failed()`) and the link is attempted
+again right then and there; if it fails again for the same reason (a genuinely permanent
+terrain gap, not merely a transient tile-fetch hiccup), Python re-records it itself the
+same way, so the previously-uncaught `ValueError` from `radiohorizon.calculate()` no
+longer crashes the whole zone check every ~24h either. `flush()`/`refresh()` merge
+`failed` the same read-latest-then-apply way `values` already did, with an explicit
+per-cache-object removal set (`_failed_removed`) so a deliberately-cleared stale entry
+can't be silently reimported from a disk copy that predates the removal - a plain
+`dict.update()` can only add/overwrite keys, never delete one. Verified: a scripted test
+confirms a fresh failure returns the sentinel without any computation attempted, a stale
+one gets cleared and recomputed (succeeding against a stub elevation source), and the
+on-disk file reflects exactly that after a flush; Rust's own new unit test round-trips
+both maps through `flush_cache_merge()`/`read_cache_body()`, including a cell present in
+both `values` and `failed` correctly keeping only the value.

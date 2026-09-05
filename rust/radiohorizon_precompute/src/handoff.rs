@@ -35,11 +35,24 @@ pub struct JobIn {
     pub cells: Option<Vec<Cell>>,
 }
 
+/// Matches `radiohorizon_zones.FAILED_LINK_RETRY_AFTER_S` (24h) - only used as a fallback
+/// if an older `run_rust_jobs()` handoff (from before this field existed) is ever fed to a
+/// newer binary; Python always sends its own value explicitly otherwise, so this default
+/// never actually diverges from the real source of truth in practice.
+fn default_failed_link_retry_after_s() -> f64 {
+    24.0 * 3600.0
+}
+
 #[derive(Deserialize)]
 pub struct HandoffFile {
     pub algorithm_version: i64,
     pub sample_spacing_m: f64,
     pub effective_earth_radius_factor: f64,
+    /// How long a cell already recorded as failed (see cache.rs's own "failed" map
+    /// docstring) is skipped before being attempted again - `radiohorizon_zones.
+    /// FAILED_LINK_RETRY_AFTER_S` is the single source of truth Python always sends here.
+    #[serde(default = "default_failed_link_retry_after_s")]
+    pub failed_link_retry_after_s: f64,
     pub cache_dir: String,
     pub dem_cache_dir: String,
     pub user_agent: String,

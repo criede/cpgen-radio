@@ -59,6 +59,25 @@ MAX_CANDIDATE_DISTANCE_KM = 350.0
 # that would mask the regression (see DECISIONS.md #212/#215's own history of exactly this
 # kind of drift). See _record_cache_miss().
 MAX_UNEXPECTED_CACHE_MISSES = 20
+# A link Rust could not compute at all (main.rs's own per-cell error handling - typically
+# "No terrain elevation is available near ..." for a point genuinely outside DEM coverage,
+# e.g. far offshore) is recorded in the cache file itself (a "failed" map alongside
+# "values", cell_id -> unix timestamp) instead of being silently dropped - see
+# _RepeaterPathLossCache.failed_at()/put_failed()/clear_failed() and cached_path_loss_db().
+# A record younger than this is treated as an already-settled non-miss (see
+# MAX_UNEXPECTED_CACHE_MISSES above - this must NOT count toward that threshold, since a
+# terrain-coverage gap is not a prewarm/live-eval sync bug); once older, it's dropped so a
+# later attempt (the next Rust prewarm run, or this same live lookup, right now) tries
+# again - the original failure might have been transient (a DEM tile fetch that failed over
+# a flaky connection), not a permanent terrain-coverage gap. Sent through the handoff JSON
+# (`failed_link_retry_after_s`) so this one value is the single source of truth for both
+# languages' identical skip-if-recently-failed check (main.rs's own process_job()).
+FAILED_LINK_RETRY_AFTER_S = 24.0 * 3600.0
+# Same "assumed unreachable" sentinel already used for a gate-1 horizon rejection and a
+# beyond-geometric-horizon result (see _direction_quality_percent_batch()'s own 200.0
+# cutoff) - a recorded failure means the link's quality can't be determined at all, and
+# "certainly no usable signal" is a safer assumption than silently treating it as reachable.
+FAILED_LINK_PATH_LOSS_DB = 200.0
 
 
 class ZoneCheckCancelled(Exception):
@@ -810,18 +829,31 @@ def _repeater_cache_key(
     return hashlib.sha256(encoded).hexdigest()
 
 
-def _read_cache_file(path: Path) -> dict[str, float]:
-    """One repeater path-loss cache file's own `values`, or {} for anything that isn't a
-    valid, current-algorithm cache file (missing, corrupt, or from an older
-    ALGORITHM_VERSION) - shared by _RepeaterPathLossCache's own initial load and its
-    flush()'s concurrent-write re-read."""
+def _read_cache_body(path: Path) -> tuple[dict[str, float], dict[str, float]]:
+    """One repeater path-loss cache file's own `values` and `failed` maps, or ({}, {}) for
+    anything that isn't a valid, current-algorithm cache file (missing, corrupt, or from an
+    older ALGORITHM_VERSION) - shared by _RepeaterPathLossCache's own initial load,
+    flush()'s concurrent-write re-read, and refresh(). `failed` maps a cell_id to the unix
+    timestamp Rust (or a previous call here) last recorded being unable to compute that
+    link (see FAILED_LINK_RETRY_AFTER_S's own docstring) - absent entirely in a cache file
+    written before this existed, which reads fine as {} via the `.get()` below."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         if int(data["algorithm"]) == ALGORITHM_VERSION:
-            return {str(key): float(value) for key, value in data["values"].items()}
+            values = {str(key): float(value) for key, value in data["values"].items()}
+            failed = {str(key): float(value) for key, value in (data.get("failed") or {}).items()}
+            return values, failed
     except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
         pass
-    return {}
+    return {}, {}
+
+
+def _read_cache_file(path: Path) -> dict[str, float]:
+    """Just the `values` half of _read_cache_body() - see its own docstring. Kept separate
+    since most callers (stage-2 coarse-cell readback, refresh()'s/flush()'s values half)
+    only ever need this half and needn't reason about failed-link bookkeeping."""
+    values, _failed = _read_cache_body(path)
+    return values
 
 
 class _RepeaterPathLossCache:
@@ -838,7 +870,11 @@ class _RepeaterPathLossCache:
 
     def __init__(self, path: Path, preload_path: Path | None = None):
         self._path = path
-        self._values: dict[str, float] = _read_cache_file(path)
+        self._values, self._failed = _read_cache_body(path)
+        # Cell ids clear_failed() has decided are stale - see its own docstring on why
+        # flush()/refresh() must apply these explicitly instead of relying on a plain dict
+        # merge (which can only ADD/overwrite keys, never remove one still present on disk).
+        self._failed_removed: set[str] = set()
         self._dirty = False
         self._last_flush_attempt = 0.0
         # Read-only baseline from the bundled preload cache (see PRELOAD_CACHE_DIR),
@@ -858,19 +894,45 @@ class _RepeaterPathLossCache:
         self._values[cell_id] = path_loss_db
         self._dirty = True
 
+    def failed_at(self, cell_id: str) -> float | None:
+        """Unix timestamp Rust (or a previous call to cached_path_loss_db()) last recorded
+        being unable to compute this cell's link, or None if it has no such record - see
+        FAILED_LINK_RETRY_AFTER_S's own module-level docstring."""
+        return self._failed.get(cell_id)
+
+    def put_failed(self, cell_id: str, timestamp: float) -> None:
+        self._failed[cell_id] = timestamp
+        self._failed_removed.discard(cell_id)
+        self._dirty = True
+
+    def clear_failed(self, cell_id: str) -> None:
+        """The recorded failure above is older than FAILED_LINK_RETRY_AFTER_S - drop it so
+        the next Rust prewarm run (main.rs's own identical recent-failure skip) treats this
+        cell as never-attempted and tries it again, instead of skipping it forever."""
+        if self._failed.pop(cell_id, None) is not None:
+            self._failed_removed.add(cell_id)
+            self._dirty = True
+
     def refresh(self) -> None:
         """Import external additions without losing unflushed Python results or references."""
         with _PATH_CACHE_LOCKS_GUARD:
             path_lock = _PATH_CACHE_LOCKS.setdefault(self._path, threading.Lock())
         with path_lock:
-            for cell_id, value in _read_cache_file(self._path).items():
+            values, failed = _read_cache_body(self._path)
+            for cell_id, value in values.items():
                 self._values.setdefault(cell_id, value)
+            for cell_id, timestamp in failed.items():
+                # Don't resurrect a failure this same cache object already decided is
+                # stale and is waiting to purge on its own next flush() - see that
+                # method's own tombstone handling.
+                if cell_id not in self._failed_removed:
+                    self._failed.setdefault(cell_id, timestamp)
 
     def flush(self, *, force: bool = False) -> None:
-        """Writes self._values to disk if dirty - unless a caller keeps calling this often
-        (e.g. once per candidate evaluated against this same repeater) and it's been under
-        MIN_CACHE_FLUSH_INTERVAL_S since the last actual write, in which case this is a
-        no-op (still dirty, so a later call - or `force=True`, which
+        """Writes self._values/self._failed to disk if dirty - unless a caller keeps
+        calling this often (e.g. once per candidate evaluated against this same repeater)
+        and it's been under MIN_CACHE_FLUSH_INTERVAL_S since the last actual write, in
+        which case this is a no-op (still dirty, so a later call - or `force=True`, which
         select_repeaters_for_zone() uses once at the end of its own run - still persists
         it). Explicitly requested: writing after every single candidate was needless disk
         I/O once _shared_repeater_caches started reusing one cache object across many
@@ -888,13 +950,27 @@ class _RepeaterPathLossCache:
             # can be precomputed concurrently. Preserve cells written by the other worker
             # (in this process, via path_lock above, or in another one entirely, via
             # _cross_process_file_lock() - see its own docstring).
-            latest = _read_cache_file(self._path)
-            latest.update(self._values)
-            self._values = latest
+            latest_values, latest_failed = _read_cache_body(self._path)
+            latest_values.update(self._values)
+            latest_failed.update(self._failed)
+            # A plain dict.update() above can only add/overwrite keys, never remove one a
+            # concurrent writer's own disk copy still has - apply our own removal
+            # decisions explicitly, after the merge, so a stale failure record actually
+            # disappears instead of being silently reimported from disk (see
+            # clear_failed()'s own docstring; this can in principle also drop a genuinely
+            # fresh re-failure another writer recorded in the same narrow window, an
+            # accepted, rare race given how far apart FAILED_LINK_RETRY_AFTER_S makes two
+            # such writes).
+            for cell_id in self._failed_removed:
+                latest_failed.pop(cell_id, None)
+            self._values = latest_values
+            self._failed = latest_failed
             self._path.parent.mkdir(parents=True, exist_ok=True)
             temporary = self._path.with_suffix(f".{threading.get_ident()}.tmp")
             temporary.write_text(
-                json.dumps({"algorithm": ALGORITHM_VERSION, "values": self._values}), encoding="utf-8",
+                json.dumps({
+                    "algorithm": ALGORITHM_VERSION, "values": self._values, "failed": self._failed,
+                }), encoding="utf-8",
             )
             os.replace(temporary, self._path)
             self._dirty = False
@@ -967,6 +1043,14 @@ def cached_path_loss_db(
     This is the single cache-aware link primitive for interactive zone coverage, normal
     codeplug generation, and the standalone precompute CLI. The uncached propagation model
     remains radiohorizon.calculate(), which also powers the GUI's detailed terrain view.
+
+    A cell with a recorded failure (Rust's own per-cell error handling, or an earlier call
+    here - see FAILED_LINK_RETRY_AFTER_S's own module docstring) is treated as a settled,
+    non-miss result (`cache_hit=True`) while the record is still fresh - re-attempting a
+    computation terrain data genuinely cannot support would just fail again, and this must
+    not count as an unexpected cache miss either (a terrain-coverage gap is not a prewarm/
+    live-eval sync bug). Once stale, the record is dropped and this cell is attempted here
+    and now, exactly like any other genuine miss.
     """
     lookup_started_ns = time.perf_counter_ns()
     cached = cache.get(cell.cell_id)
@@ -974,18 +1058,31 @@ def cached_path_loss_db(
         timings.cache_lookup_ns += time.perf_counter_ns() - lookup_started_ns
     if cached is not None:
         return cached, True
+    failed_at = cache.failed_at(cell.cell_id)
+    if failed_at is not None:
+        if time.time() - failed_at < FAILED_LINK_RETRY_AFTER_S:
+            return FAILED_LINK_PATH_LOSS_DB, True
+        cache.clear_failed(cell.cell_id)
     if cell.cell_id == _h3_cell_and_center(repeater_lat, repeater_lon)[0]:
         cache.put(cell.cell_id, 0.0)
         return 0.0, False
-    result = radiohorizon.calculate(
-        radiohorizon.GeoPoint(repeater_lat, repeater_lon, radiohorizon.mm_to_meters(repeater_height_mm)),
-        radiohorizon.GeoPoint(cell.lat, cell.lon, radiohorizon.mm_to_meters(radio_height_mm)),
-        radiohorizon.REPEATER_PRESET, radiohorizon.HANDHELD_PRESET,
-        repeaters_module.propagation_frequency_mhz(float(repeater.rx_frequency)), elevations,
-        ground_a_m=radiohorizon.mm_to_meters(repeater_ground_height_mm),
-        include_profile=False,
-        timings=timings.propagation if timings is not None else None,
-    )
+    try:
+        result = radiohorizon.calculate(
+            radiohorizon.GeoPoint(repeater_lat, repeater_lon, radiohorizon.mm_to_meters(repeater_height_mm)),
+            radiohorizon.GeoPoint(cell.lat, cell.lon, radiohorizon.mm_to_meters(radio_height_mm)),
+            radiohorizon.REPEATER_PRESET, radiohorizon.HANDHELD_PRESET,
+            repeaters_module.propagation_frequency_mhz(float(repeater.rx_frequency)), elevations,
+            ground_a_m=radiohorizon.mm_to_meters(repeater_ground_height_mm),
+            include_profile=False,
+            timings=timings.propagation if timings is not None else None,
+        )
+    except ValueError:
+        # Same "no terrain elevation available" failure main.rs's own per-cell handling
+        # records - durably remember it here too (in the identical "failed" map) so a
+        # later lookup, by this process or a future one, doesn't repeat the same doomed
+        # computation.
+        cache.put_failed(cell.cell_id, time.time())
+        return FAILED_LINK_PATH_LOSS_DB, True
     path_loss_db = result.free_space_loss_db + result.diffraction_loss_db
     cache.put(cell.cell_id, path_loss_db)
     return path_loss_db, False

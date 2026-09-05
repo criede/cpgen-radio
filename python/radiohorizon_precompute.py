@@ -62,6 +62,10 @@ def run_rust_jobs(
     cache miss downstream just means Python computes it itself, same as always. Returns
     True only if the Rust binary completed successfully (including all-cache-hit runs).
 
+    `failed_link_retry_after_s` in the payload is `radiohorizon_zones.FAILED_LINK_RETRY_AFTER_S`
+    - the single source of truth for how long Rust skips a cell it already recorded being
+    unable to compute (see that constant's own docstring and main.rs's identical check).
+
     `cancel_event` (optional): checked before starting the subprocess at all, and again
     while streaming its output - see _run_rust_binary_streaming()'s own docstring on why a
     superseded build's own still-running Rust subprocess needs to be killed promptly rather
@@ -77,6 +81,7 @@ def run_rust_jobs(
         "algorithm_version": radiohorizon_zones.ALGORITHM_VERSION,
         "sample_spacing_m": 100.0,
         "effective_earth_radius_factor": radiohorizon.EFFECTIVE_EARTH_RADIUS_FACTOR,
+        "failed_link_retry_after_s": radiohorizon_zones.FAILED_LINK_RETRY_AFTER_S,
         "jobs": list(jobs),
         "structured_progress": phase_progress is not None,
         "cache_dir": str(cache_dir),

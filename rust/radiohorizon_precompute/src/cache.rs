@@ -66,19 +66,27 @@ pub fn repeater_cache_key(
 struct CacheFileBody {
     algorithm: i64,
     values: HashMap<String, f64>,
+    /// cell_id -> unix timestamp (seconds) this cell's link was last recorded as
+    /// impossible to compute - see main.rs's own process_job() docstring on why (and
+    /// Python's radiohorizon_zones.FAILED_LINK_RETRY_AFTER_S, the single source of truth
+    /// for the retry threshold both languages apply to this). `#[serde(default)]` so a
+    /// cache file written before this existed still parses (as an empty map).
+    #[serde(default)]
+    failed: HashMap<String, f64>,
 }
 
-/// Entspricht Python's `_read_cache_file()`: ein fehlendes, kaputtes, oder Algorithmus-
-/// veraltetes File zaehlt einfach als leer, nie als Fehler.
-pub fn read_cache_values(path: &Path, algorithm_version: i64) -> HashMap<String, f64> {
+/// Entspricht Python's `_read_cache_body()`: ein fehlendes, kaputtes, oder Algorithmus-
+/// veraltetes File zaehlt einfach als leer (in beiden Haelften), nie als Fehler.
+pub fn read_cache_body(path: &Path, algorithm_version: i64) -> (HashMap<String, f64>, HashMap<String, f64>) {
     let Ok(text) = fs::read_to_string(path) else {
-        return HashMap::new();
+        return (HashMap::new(), HashMap::new());
     };
     match serde_json::from_str::<CacheFileBody>(&text) {
-        Ok(body) if body.algorithm == algorithm_version => body.values,
-        _ => HashMap::new(),
+        Ok(body) if body.algorithm == algorithm_version => (body.values, body.failed),
+        _ => (HashMap::new(), HashMap::new()),
     }
 }
+
 
 // Grob genug: eine einzelne globale Sperre fuer JEDEN Cache-Datei-Flush, nicht pro Pfad
 // wie Python's `_shared_repeater_caches`/`_PATH_CACHE_LOCKS`. Cache-Schreiben passiert nur
@@ -146,19 +154,31 @@ impl Drop for CrossProcessFileLock {
 
 /// Entspricht Python's `_RepeaterPathLossCache.flush()`: read-merge-write, atomar per
 /// temp-file-plus-rename, damit ein gleichzeitiger Schreiber (oder ein spaeterer Python-
-/// Prozess) nie eine halbgeschriebene Datei sieht.
+/// Prozess) nie eine halbgeschriebene Datei sieht. `new_failed` merges the same way as
+/// `new_values` into the file's own "failed" map - a cell in both is treated as resolved
+/// (the real value wins, its stale failure record is dropped), which should not normally
+/// happen but is handled defensively.
 pub fn flush_cache_merge(
     path: &Path,
     algorithm_version: i64,
     new_values: &HashMap<String, f64>,
+    new_failed: &HashMap<String, f64>,
 ) -> Result<()> {
     let _guard = CACHE_WRITE_LOCK.lock().unwrap();
     let _cross_process_guard = CrossProcessFileLock::acquire(path)?;
-    let mut merged = read_cache_values(path, algorithm_version);
+    let (mut merged_values, mut merged_failed) = read_cache_body(path, algorithm_version);
     for (key, value) in new_values {
-        merged.insert(key.clone(), *value);
+        merged_values.insert(key.clone(), *value);
+        merged_failed.remove(key);
     }
-    let body = serde_json::to_string(&CacheFileBody { algorithm: algorithm_version, values: merged })?;
+    for (key, value) in new_failed {
+        if !merged_values.contains_key(key) {
+            merged_failed.insert(key.clone(), *value);
+        }
+    }
+    let body = serde_json::to_string(&CacheFileBody {
+        algorithm: algorithm_version, values: merged_values, failed: merged_failed,
+    })?;
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -199,5 +219,49 @@ mod tests {
         assert_eq!(python_float(146.0), "146.0");
         assert_eq!(python_float(4.0 / 3.0), "1.3333333333333333");
         assert_eq!(python_float(18.118), "18.118");
+    }
+
+    /// flush_cache_merge() must round-trip both halves - a value AND a failed-link record
+    /// for two different cells in the same file - and a cell present in both `new_values`
+    /// and `new_failed` (shouldn't normally happen, but process_job() never guarantees a
+    /// cell appears in at most one) must end up in `values` only, its stale failure
+    /// dropped (see flush_cache_merge()'s own docstring).
+    #[test]
+    fn flush_cache_merge_round_trips_values_and_failed() {
+        let dir = std::env::temp_dir().join(format!("cpgen-cache-test-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("test.json");
+        let _ = fs::remove_file(&path);
+
+        let mut values = HashMap::new();
+        values.insert("cellA".to_string(), 123.4);
+        values.insert("cellBoth".to_string(), 55.5);
+        let mut failed = HashMap::new();
+        failed.insert("cellB".to_string(), 1_700_000_000.0);
+        failed.insert("cellBoth".to_string(), 1_700_000_000.0);
+        flush_cache_merge(&path, 7, &values, &failed).unwrap();
+
+        let (read_values, read_failed) = read_cache_body(&path, 7);
+        assert_eq!(read_values.get("cellA"), Some(&123.4));
+        assert_eq!(read_values.get("cellBoth"), Some(&55.5));
+        assert_eq!(read_failed.get("cellB"), Some(&1_700_000_000.0));
+        assert_eq!(
+            read_failed.get("cellBoth"), None,
+            "a cell with a real value must not also keep a stale failure record",
+        );
+
+        // A second flush with a NEW value for the previously-failed cell must clear it
+        // from `failed` too, merging into what's already on disk (not just this call's
+        // own two maps).
+        let mut more_values = HashMap::new();
+        more_values.insert("cellB".to_string(), 77.7);
+        flush_cache_merge(&path, 7, &more_values, &HashMap::new()).unwrap();
+        let (read_values, read_failed) = read_cache_body(&path, 7);
+        assert_eq!(read_values.get("cellB"), Some(&77.7));
+        assert_eq!(read_failed.get("cellB"), None);
+        assert_eq!(read_values.get("cellA"), Some(&123.4), "earlier values must survive the merge");
+
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_dir(&dir);
     }
 }

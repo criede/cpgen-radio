@@ -10,6 +10,14 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**A link Rust cannot compute at all (e.g. a target point genuinely outside DEM coverage)
+is now recorded in the cache instead of silently dropped, and Python honors that record
+instead of reporting it as an unexpected cache miss.** The record expires after 24h, so a
+later run retries it in case the original failure was transient. Rust logs every such
+event. Previously such a failure aborted the rest of that job's own cell list too, and a
+live re-attempt of the same terrain-coverage gap could crash the whole zone check with an
+uncaught exception every time it recurred.
+
 **Removed the standalone Python/preload batch precompute tools and their three VS Code
 launch entries.** Normal zone generation retains its Rust prewarm bridge and existing
 preload-cache reading support.
