@@ -343,11 +343,17 @@ def _default_rust_binary() -> Path:
 
 def prewarm_zone_path_loss_cache(
     support_cells: Sequence[Any],
+    support_elevation_array: np.ndarray,
+    support_areas_m2: np.ndarray,
     candidates: Sequence[Any],
     repeater_height_m: float,
     radio_height_m: float,
+    maximum_path_loss_db: float,
+    required_area_m2: float,
     elevations: Any,
     cache_dir: Path,
+    *,
+    progress: Any = None,
 ) -> bool:
     """Best-effort speed optimization for `radiohorizon_zones.select_repeaters_for_zone()`:
     fills the exact same on-disk radiohorizon-path-loss cache it is about to read from, via
@@ -356,12 +362,27 @@ def prewarm_zone_path_loss_cache(
     height, not every configured preset (unlike `_run_jobs`/`_run_jobs_rust`, which precompute
     every preset for a maintainer's bundled radiohorizon_preload/ build).
 
+    `maximum_path_loss_db`/`required_area_m2` must be exactly what the caller itself just
+    computed (see select_repeaters_for_zone()'s own call site) - the candidate pre-filter
+    below reproduces _evaluate_candidate_inner()'s "possible_area_m2 >= required_area_m2"
+    cheap rejection formula verbatim, so this prewarms exactly the candidates that check
+    would let through to a real per-cell evaluation, not a looser or tighter set. An
+    earlier version used a flat antenna-height-only horizon distance instead - confirmed
+    live to both waste time prewarming candidates Python's own cheap filter rejects, AND
+    miss candidates that filter (link-budget-based, not just geometric) still accepts.
+
     Deliberately uses every fine H3 support cell, even ones select_repeaters_for_zone()'s
     own adaptive coarse-to-fine refinement would ultimately skip (see that function's own
     coarse_cells/refine_cells split - which cells actually get queried depends on the
     coarse pass's own result, so it cannot be known ahead of time without replicating that
     decision tree here too). Rust computes an individual link fast enough that some surplus
     cells are cheaper than matching the adaptive subset exactly.
+
+    `progress`, if given, is called with each line the Rust binary itself prints (its own
+    throttled link-count/rate/ETA progress, split on both "\\r" and "\\n" the way a
+    terminal would render it) - purely for visibility (e.g. forwarding into the same GUI
+    log select_repeaters_for_zone()'s own `report()` writes to); the prewarm itself does
+    not depend on anything being done with these lines.
 
     Never required for correctness, or even for select_repeaters_for_zone() to run at all:
     if the Rust binary is missing, `elevations` isn't a real CopernicusDem (no `.config`),
@@ -378,25 +399,44 @@ def prewarm_zone_path_loss_cache(
     if not binary.is_file():
         return False
 
-    # select_repeaters_for_zone() itself only pre-filters candidates by a flat 350 km
-    # boundary distance (MAX_CANDIDATE_DISTANCE_KM) - its own per-candidate loop then cheaply
-    # rejects most of those via a real geometric-radio-horizon check before ever touching a
-    # cell (see _evaluate_candidate_inner()'s own "nearest_distance_m > geometric_horizon_m"
-    # early return). Skipping that same cheap filter here would mean prewarming full
-    # per-cell terrain profiles for candidates Python would have rejected almost for free -
-    # confirmed live: without this filter, prewarming was slower overall than not prewarming
-    # at all. Same antenna-height-only horizon formula _dok_jobs() already uses for its own
-    # candidate filtering (no ground elevation - a cheap, slightly generous approximation is
-    # fine, this only ever decides what to prewarm, never what Python itself evaluates).
-    horizon_m = radiohorizon.geometric_radio_horizon_distance_m(repeater_height_m, radio_height_m)
+    # Reproduces _evaluate_candidate_inner()'s own cheap "conservative upper bound before
+    # any terrain profiles" filter verbatim (radiohorizon_zones.py): a cell cannot meet the
+    # required quality once its own antenna-height-only horizon is exceeded or once
+    # free-space loss alone already exceeds the link budget - diffraction only adds loss,
+    # so excluding cells/candidates that already fail this can never change Python's own
+    # acceptance decision. Needs one real elevation() lookup per candidate (its own ground
+    # height), same as RepeaterPathLossEvaluator.__init__() already does for the real
+    # evaluation - this filter cannot be any cheaper than that without also being wrong.
+    effective_radius = radiohorizon.EARTH_RADIUS_M * radiohorizon.EFFECTIVE_EARTH_RADIUS_FACTOR
+    cell_absolute_heights_m = support_elevation_array + radio_height_m
     support_lats = np.array([cell.lat for cell in support_cells])
     support_lons = np.array([cell.lon for cell in support_cells])
-    candidates = [
-        repeater for repeater in candidates
-        if radiohorizon.distance_m_batch(
+    filtered_candidates = []
+    for repeater in candidates:
+        ground_m = elevations.elevation(float(repeater.latitude), float(repeater.longitude))
+        if ground_m is None:
+            continue
+        repeater_absolute_height_m = ground_m + repeater_height_m
+        distances_m = radiohorizon.distance_m_batch(
             float(repeater.latitude), float(repeater.longitude), support_lats, support_lons,
-        ).min() <= horizon_m
-    ]
+        )
+        cell_horizons_m = math.sqrt(
+            2.0 * effective_radius * max(0.0, repeater_absolute_height_m)
+        ) + np.sqrt(2.0 * effective_radius * np.maximum(0.0, cell_absolute_heights_m))
+        frequency_mhz = repeaters.propagation_frequency_mhz(float(repeater.rx_frequency))
+        safe_distances_km = np.maximum(distances_m / 1000.0, 0.001)
+        free_space_losses_db = (
+            32.44 + 20.0 * np.log10(safe_distances_km) + 20.0 * math.log10(frequency_mhz)
+        )
+        potentially_reachable = (
+            np.isfinite(cell_absolute_heights_m)
+            & (distances_m <= cell_horizons_m)
+            & (free_space_losses_db <= maximum_path_loss_db)
+        )
+        possible_area_m2 = float(support_areas_m2[potentially_reachable].sum())
+        if possible_area_m2 >= required_area_m2:
+            filtered_candidates.append(repeater)
+    candidates = filtered_candidates
     if not candidates:
         return False
 
@@ -446,17 +486,46 @@ def prewarm_zone_path_loss_cache(
         # Best-effort: a non-zero exit (or the binary being killed/broken) just means some
         # links never got prewarmed - select_repeaters_for_zone() computes those itself
         # exactly as if this had never run, so nothing here needs to raise.
-        completed = subprocess.run([str(binary), handle.name])
-        if completed.returncode != 0:
-            print(
-                f"Rust cache prewarm exited with status {completed.returncode} - "
-                "continuing without it.",
-            )
+        returncode = _run_rust_binary_streaming([str(binary), handle.name], progress)
+        if returncode != 0:
+            message = f"Rust cache prewarm exited with status {returncode} - continuing without it."
+            (progress or print)(message)
     except OSError as exc:
-        print(f"Rust cache prewarm failed to start ({exc}) - continuing without it.")
+        message = f"Rust cache prewarm failed to start ({exc}) - continuing without it."
+        (progress or print)(message)
     finally:
         Path(handle.name).unlink(missing_ok=True)
     return True
+
+
+def _run_rust_binary_streaming(args: list[str], progress: Any) -> int:
+    """Runs `args`, forwarding its stdout+stderr to `progress` (if given) one line at a
+    time - split on both "\\r" and "\\n" like a terminal would, since the Rust binary's own
+    `Progress` reports throttled status via "\\r" and only its final line via "\\n" (see
+    rust/radiohorizon_precompute/src/progress.rs). Without `progress`, stdout/stderr are
+    simply inherited (same as a plain `subprocess.run()`), so a CLI caller (e.g.
+    `_run_jobs_rust()` below) still sees them live in its own console."""
+    if progress is None:
+        return subprocess.run(args).returncode
+    process = subprocess.Popen(
+        args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        text=True, encoding="utf-8", errors="replace", bufsize=1,
+    )
+    assert process.stdout is not None
+    buffer = ""
+    while True:
+        char = process.stdout.read(1)
+        if not char:
+            break
+        if char in ("\r", "\n"):
+            if buffer.strip():
+                progress(buffer)
+            buffer = ""
+        else:
+            buffer += char
+    if buffer.strip():
+        progress(buffer)
+    return process.wait()
 
 
 def _serialize_jobs_for_rust(

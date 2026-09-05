@@ -1025,21 +1025,6 @@ def select_repeaters_for_zone(
         f"bis {MAX_CANDIDATE_DISTANCE_KM:g} km werden nach Entfernung geprüft."
     )
 
-    # Best-effort: fills radiohorizon-path-loss with every (candidate x support cell) link
-    # the evaluation loop below is about to need, via the (much faster) Rust
-    # radiohorizon_precompute binary if one happens to be built - see that function's own
-    # docstring for why this is always safe to skip (missing binary, import failure, ...)
-    # and never changes the result, only how much of it is already cached once the real
-    # per-candidate loop below starts.
-    try:
-        import radiohorizon_precompute
-        radiohorizon_precompute.prewarm_zone_path_loss_cache(
-            support_cells, [repeater for _distance, repeater in outside],
-            repeater_height_m, radio_height_m, elevations, cache_dir,
-        )
-    except Exception as exc:  # noqa: BLE001 - best-effort prewarm, never fatal
-        report(f"Zone {zone_name}: Rust-Cache-Prewarm übersprungen ({exc}).")
-
     accepted = []
     cached_link_count = 0
     calculated_link_count = 0
@@ -1057,6 +1042,36 @@ def select_repeaters_for_zone(
     radio_tx_eirp_dbm = radio_station.eirp_dbm()
     repeater_rx_gain_db = repeater_station.receive_system_gain_db()
     repeater_rx_sensitivity_dbm = repeater_station.receiver_sensitivity_dbm
+    # Same link-budget-vs-free-space-loss "conservative upper bound" every candidate is
+    # cheaply rejected against below (see _evaluate_candidate_inner()) - constant for the
+    # whole zone check, so computed once here instead of once per candidate down there too.
+    maximum_path_loss_db = min(
+        repeater_tx_eirp_dbm + radio_rx_gain_db - radio_rx_sensitivity_dbm
+        - minimum_quality_percent / 5.0,
+        radio_tx_eirp_dbm + repeater_rx_gain_db - repeater_rx_sensitivity_dbm
+        - minimum_quality_percent / 5.0,
+    )
+
+    # Best-effort: fills radiohorizon-path-loss with every (candidate x support cell) link
+    # the evaluation loop below is about to need, via the (much faster) Rust
+    # radiohorizon_precompute binary if one happens to be built - see that function's own
+    # docstring for why this is always safe to skip (missing binary, import failure, ...)
+    # and never changes the result, only how much of it is already cached once the real
+    # per-candidate loop below starts. Uses the exact same cheap "possible_area_m2 >=
+    # required_area_m2" pre-filter as _evaluate_candidate_inner() below, so it prewarms
+    # exactly the candidates that filter would let through, not a looser or tighter set.
+    try:
+        import radiohorizon_precompute
+        radiohorizon_precompute.prewarm_zone_path_loss_cache(
+            support_cells, support_elevation_array, support_areas_m2,
+            [repeater for _distance, repeater in outside],
+            repeater_height_m, radio_height_m, maximum_path_loss_db, required_area_m2,
+            elevations, cache_dir,
+            progress=lambda line: report(f"Zone {zone_name}: Rust-Prewarm: {line}"),
+        )
+    except Exception as exc:  # noqa: BLE001 - best-effort prewarm, never fatal
+        report(f"Zone {zone_name}: Rust-Cache-Prewarm übersprungen ({exc}).")
+
     active_worker_count = 0
     active_worker_lock = threading.Lock()
 
