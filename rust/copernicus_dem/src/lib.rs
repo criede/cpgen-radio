@@ -1,0 +1,231 @@
+//! Ground elevation lookup via Copernicus DEM GLO-30, ported from `python/copernicus_dem.py`.
+//! See that module's own docstring for the AWS Open Data source, tile-naming scheme,
+//! caching policy (downloaded tiles never go stale, so cached forever), and vertical
+//! datum (EGM2008) - all unchanged here, only the implementation language differs.
+//!
+//! Deliberately simpler than the Python original in one respect: no bounded LRU eviction
+//! of decoded tile arrays. That existed there to cap memory in a long-lived GUI process;
+//! this is a short-lived batch CLI (see `radiohorizon_precompute`), so decoded tiles just
+//! accumulate in memory for the process's lifetime and get freed on exit.
+
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::Duration;
+
+use anyhow::{bail, Context, Result};
+use tiff::decoder::{Decoder, DecodingResult};
+use tiff::tags::Tag;
+
+const TILE_HOST: &str = "https://copernicus-dem-30m.s3.amazonaws.com";
+const MISSING_MARKER_SUFFIX: &str = ".missing";
+
+pub struct CopernicusDemConfig {
+    pub cache_dir: PathBuf,
+    pub request_timeout: Duration,
+    pub user_agent: String,
+}
+
+impl Default for CopernicusDemConfig {
+    fn default() -> Self {
+        Self {
+            cache_dir: PathBuf::from("cache/copernicus_dem"),
+            request_timeout: Duration::from_secs(120),
+            user_agent: "cpgen-rust-precompute/0.1".to_string(),
+        }
+    }
+}
+
+struct Tile {
+    samples: Vec<f32>,
+    width: usize,
+    geo: GeoTransform,
+}
+
+struct GeoTransform {
+    origin_lon: f64,
+    origin_lat: f64,
+    pixel_width: f64,
+    pixel_height: f64,
+    nodata: Option<f64>,
+}
+
+pub struct CopernicusDem {
+    config: CopernicusDemConfig,
+    client: reqwest::blocking::Client,
+    tiles: Mutex<HashMap<String, Option<std::sync::Arc<Tile>>>>,
+}
+
+/// Entspricht Python's `_tile_name()`.
+fn tile_name(lat_deg: i32, lon_deg: i32) -> String {
+    let ns = if lat_deg >= 0 { 'N' } else { 'S' };
+    let ew = if lon_deg >= 0 { 'E' } else { 'W' };
+    format!(
+        "Copernicus_DSM_COG_10_{ns}{:02}_00_{ew}{:03}_00_DEM",
+        lat_deg.abs(),
+        lon_deg.abs()
+    )
+}
+
+fn tile_url(name: &str) -> String {
+    format!("{TILE_HOST}/{name}/{name}.tif")
+}
+
+/// Entspricht Python's `_tile_cell()`.
+fn tile_cell(lat: f64, lon: f64) -> (i32, i32) {
+    (lat.floor() as i32, lon.floor() as i32)
+}
+
+fn read_geotransform(decoder: &mut Decoder<fs::File>) -> Result<GeoTransform> {
+    let scale = decoder
+        .get_tag_f64_vec(Tag::ModelPixelScaleTag)
+        .context("ModelPixelScaleTag fehlt - kein GeoTIFF?")?;
+    let tiepoint = decoder
+        .get_tag_f64_vec(Tag::ModelTiepointTag)
+        .context("ModelTiepointTag fehlt - kein GeoTIFF?")?;
+    let origin_lon = tiepoint[3] - tiepoint[0] * scale[0];
+    let origin_lat = tiepoint[4] + tiepoint[1] * scale[1];
+    let nodata = decoder
+        .get_tag_ascii_string(Tag::GdalNodata)
+        .ok()
+        .and_then(|text| text.trim().parse::<f64>().ok());
+    Ok(GeoTransform {
+        origin_lon,
+        origin_lat,
+        pixel_width: scale[0],
+        pixel_height: scale[1],
+        nodata,
+    })
+}
+
+impl CopernicusDem {
+    pub fn new(config: CopernicusDemConfig) -> Result<Self> {
+        fs::create_dir_all(&config.cache_dir)?;
+        Ok(Self {
+            config,
+            client: reqwest::blocking::Client::new(),
+            tiles: Mutex::new(HashMap::new()),
+        })
+    }
+
+    /// Elevation in Metern (EGM2008) bei (lat, lon), oder `None` ohne Copernicus-DEM-
+    /// Abdeckung - siehe `python/copernicus_dem.py`'s `elevation()` fuer die volle
+    /// Semantik (nodata-Pixel innerhalb einer sonst abgedeckten Kachel zaehlen ebenfalls
+    /// als `None`).
+    pub fn elevation(&self, lat: f64, lon: f64) -> Result<Option<f64>> {
+        let (lat_deg, lon_deg) = tile_cell(lat, lon);
+        let name = tile_name(lat_deg, lon_deg);
+        let Some(tile) = self.load_tile(&name)? else {
+            return Ok(None);
+        };
+        let row = ((tile.geo.origin_lat - lat) / tile.geo.pixel_height) as i64;
+        let col = ((lon - tile.geo.origin_lon) / tile.geo.pixel_width) as i64;
+        let height = tile.samples.len() / tile.width;
+        let row = row.clamp(0, height as i64 - 1) as usize;
+        let col = col.clamp(0, tile.width as i64 - 1) as usize;
+        let value = tile.samples[row * tile.width + col] as f64;
+        if let Some(nodata) = tile.geo.nodata {
+            if value == nodata {
+                return Ok(None);
+            }
+        }
+        Ok(Some(value))
+    }
+
+    /// Batched Aequivalent zu wiederholtem `elevation()` - da bereits geladene Kacheln in
+    /// `self.tiles` gecacht sind, ist ein einfacher Pro-Punkt-Loop hier (anders als in
+    /// Python, wo `elevation_profile()` extra nach Kachel gruppiert, um numpy-Vektorisierung
+    /// zu nutzen) genauso schnell: jeder Lookup nach dem ersten pro Kachel ist ein simpler
+    /// HashMap-Treffer plus Array-Index, kein erneuter Tile-Load.
+    pub fn elevation_profile(&self, points: &[(f64, f64)]) -> Result<Vec<Option<f64>>> {
+        points
+            .iter()
+            .map(|&(lat, lon)| self.elevation(lat, lon))
+            .collect()
+    }
+
+    fn tile_path(&self, name: &str) -> PathBuf {
+        self.config.cache_dir.join(format!("{name}.tif"))
+    }
+
+    fn missing_marker_path(&self, name: &str) -> PathBuf {
+        self.config
+            .cache_dir
+            .join(format!("{name}{MISSING_MARKER_SUFFIX}"))
+    }
+
+    fn load_tile(&self, name: &str) -> Result<Option<std::sync::Arc<Tile>>> {
+        {
+            let tiles = self.tiles.lock().unwrap();
+            if let Some(cached) = tiles.get(name) {
+                return Ok(cached.clone());
+            }
+        }
+        if self.missing_marker_path(name).exists() {
+            let mut tiles = self.tiles.lock().unwrap();
+            tiles.insert(name.to_string(), None);
+            return Ok(None);
+        }
+        let path = self.tile_path(name);
+        if !path.exists() {
+            if !self.download_tile(name, &path)? {
+                let mut tiles = self.tiles.lock().unwrap();
+                tiles.insert(name.to_string(), None);
+                return Ok(None);
+            }
+        }
+        let tile = std::sync::Arc::new(self.read_tile(&path)?);
+        let mut tiles = self.tiles.lock().unwrap();
+        tiles.insert(name.to_string(), Some(tile.clone()));
+        Ok(Some(tile))
+    }
+
+    fn read_tile(&self, path: &Path) -> Result<Tile> {
+        let file = fs::File::open(path).with_context(|| format!("cannot open {path:?}"))?;
+        let mut decoder = Decoder::new(file).context("not a valid TIFF")?;
+        let (width, _height) = decoder.dimensions().context("no dimensions")?;
+        let geo = read_geotransform(&mut decoder)?;
+        let image = decoder
+            .read_image()
+            .context("decode_image failed (predictor 3?)")?;
+        let samples = match image {
+            DecodingResult::F32(data) => data,
+            other => bail!("unexpected sample type: {other:?}"),
+        };
+        Ok(Tile {
+            samples,
+            width: width as usize,
+            geo,
+        })
+    }
+
+    /// Returns `Ok(true)` on success, `Ok(false)` on a confirmed 404 (writes the
+    /// ".missing" marker, matching Python's `_download_tile()`).
+    fn download_tile(&self, name: &str, path: &Path) -> Result<bool> {
+        let url = tile_url(name);
+        let response = self
+            .client
+            .get(&url)
+            .header("User-Agent", &self.config.user_agent)
+            .timeout(self.config.request_timeout)
+            .send()
+            .with_context(|| format!("HTTP request to {url} failed"))?;
+        if response.status() == reqwest::StatusCode::NOT_FOUND {
+            fs::write(self.missing_marker_path(name), b"")?;
+            return Ok(false);
+        }
+        if !response.status().is_success() {
+            bail!("HTTP {} for {url}", response.status());
+        }
+        let bytes = response.bytes().context("failed to read response body")?;
+        // Auf einen temporaeren Namen schreiben und erst dann umbenennen - ein Abbruch
+        // mitten im Download hinterlaesst nur eine verwaiste ".part"-Datei, nie eine
+        // abgeschnittene ".tif", die ein spaeterer Lauf faelschlich als vollstaendig werten
+        // wuerde (siehe Python's `_download_tile()`-Docstring).
+        let partial = path.with_extension("tif.part");
+        fs::write(&partial, &bytes)?;
+        fs::rename(&partial, path)?;
+        Ok(true)
+    }
+}

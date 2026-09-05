@@ -1,0 +1,10 @@
+[package]
+name = "copernicus_dem"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+tiff = "0.11"
+reqwest = { version = "0.12", features = ["blocking"] }
+anyhow = "1"

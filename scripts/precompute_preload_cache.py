@@ -21,12 +21,17 @@ the given --config's own cache_dir, reusing whatever's already locally cached th
 of re-fetching it.
 
 Usage:
-    python scripts/precompute_preload_cache.py [--dok DOK] [--config PATH]
-    python scripts/precompute_preload_cache.py --repeater CALLSIGN [--lookup-country COUNTRY] [--config PATH]
+    python scripts/precompute_preload_cache.py [--dok DOK] [--config PATH] [--rust]
+    python scripts/precompute_preload_cache.py --repeater CALLSIGN [--lookup-country COUNTRY] [--config PATH] [--rust]
 
 --repeater precomputes every one of that callsign's own repeater entries (e.g. a 2m/70cm
 cross-band pair, or several historical entries at different frequencies) - _repeater_jobs()
 already matches by callsign alone, not callsign+frequency.
+
+--rust hands the CPU-heavy DEM-sampling/terrain-propagation inner loop to the Rust
+rust/radiohorizon_precompute binary instead of running it in pure Python - same cache
+files, same DOK/repeater job resolution (still Python), just faster for a large run. Build
+it first: cargo build --manifest-path rust/Cargo.toml -p radiohorizon_precompute
 """
 
 from __future__ import annotations
@@ -62,6 +67,13 @@ def main(argv: list[str] | None = None) -> int:
         "cache_dir (so an already-warm local cache is reused instead of re-fetched); only "
         "the resulting path-loss values go to radiohorizon_preload/ instead.",
     )
+    parser.add_argument(
+        "--rust", action="store_true",
+        help="Run the CPU-heavy DEM-sampling/terrain-propagation inner loop via the Rust "
+        f"radiohorizon_precompute binary instead of pure Python (see "
+        f"rust/radiohorizon_precompute; needs a build first, or set "
+        f"{radiohorizon_precompute.RUST_BINARY_ENV}).",
+    )
     args = parser.parse_args(argv)
     if not args.dok and not args.repeater:
         args.dok = "B06"
@@ -77,9 +89,14 @@ def main(argv: list[str] | None = None) -> int:
             )
         else:
             jobs = radiohorizon_precompute._dok_jobs(cpgen_config, args.dok)
-        radiohorizon_precompute._run_jobs(
-            jobs, cpgen_config, repeater_height_m, path_loss_cache_dir=PRELOAD_DIR,
-        )
+        if args.rust:
+            radiohorizon_precompute._run_jobs_rust(
+                jobs, cpgen_config, repeater_height_m, path_loss_cache_dir=PRELOAD_DIR,
+            )
+        else:
+            radiohorizon_precompute._run_jobs(
+                jobs, cpgen_config, repeater_height_m, path_loss_cache_dir=PRELOAD_DIR,
+            )
     except (OSError, RuntimeError, ValueError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1

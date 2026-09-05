@@ -885,6 +885,11 @@ def select_repeaters_for_zone(
     needing different tiles can actually decode them in parallel instead of queuing behind
     one global lock the way an earlier version of this function forced (confirmed live:
     visibly idle CPU cores on a 16-core machine despite several worker threads).
+
+    Before evaluating external candidates, this also best-effort pre-warms the same
+    radiohorizon-path-loss cache via the Rust `radiohorizon_precompute` binary (see
+    `radiohorizon_precompute.prewarm_zone_path_loss_cache()`) if one happens to be built -
+    purely a speed optimization, entirely transparent to this function's own result.
     """
     try:
         import h3
@@ -1019,6 +1024,21 @@ def select_repeaters_for_zone(
         f"Zone {zone_name}: {len(inside)} Relais innerhalb; {len(outside)} externe Kandidaten "
         f"bis {MAX_CANDIDATE_DISTANCE_KM:g} km werden nach Entfernung geprüft."
     )
+
+    # Best-effort: fills radiohorizon-path-loss with every (candidate x support cell) link
+    # the evaluation loop below is about to need, via the (much faster) Rust
+    # radiohorizon_precompute binary if one happens to be built - see that function's own
+    # docstring for why this is always safe to skip (missing binary, import failure, ...)
+    # and never changes the result, only how much of it is already cached once the real
+    # per-candidate loop below starts.
+    try:
+        import radiohorizon_precompute
+        radiohorizon_precompute.prewarm_zone_path_loss_cache(
+            support_cells, [repeater for _distance, repeater in outside],
+            repeater_height_m, radio_height_m, elevations, cache_dir,
+        )
+    except Exception as exc:  # noqa: BLE001 - best-effort prewarm, never fatal
+        report(f"Zone {zone_name}: Rust-Cache-Prewarm übersprungen ({exc}).")
 
     accepted = []
     cached_link_count = 0

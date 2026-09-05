@@ -1,0 +1,29 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "cargo build (radiohorizon_precompute, debug)",
+            "type": "shell",
+            "command": "cargo",
+            "args": ["build", "-p", "radiohorizon_precompute"],
+            "options": {
+                "cwd": "${workspaceFolder}/rust",
+                "env": { "PATH": "C:\\msys64\\mingw64\\bin;${env:PATH}" }
+            },
+            "problemMatcher": "$rustc",
+            "group": "build"
+        },
+        {
+            "label": "cargo build (radiohorizon_precompute, release)",
+            "type": "shell",
+            "command": "cargo",
+            "args": ["build", "--release", "-p", "radiohorizon_precompute"],
+            "options": {
+                "cwd": "${workspaceFolder}/rust",
+                "env": { "PATH": "C:\\msys64\\mingw64\\bin;${env:PATH}" }
+            },
+            "problemMatcher": "$rustc",
+            "group": "build"
+        }
+    ]
+}
