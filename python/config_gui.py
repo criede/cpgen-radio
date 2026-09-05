@@ -4988,6 +4988,15 @@ class RoamingZonesEditor(QWidget):
         super().__init__(parent)
         self._pending_cluster_selection: list[int] | None = None
         self._fetch_worker: BrandmeisterClusterFetchWorker | None = None
+        # Cached by set_device_limits() (called once, whenever the resolved device model
+        # changes) and re-read every time _refresh_device_limits_label() recomputes the
+        # label from scratch (whenever any checklist's checked state changes) - see that
+        # method's own docstring.
+        self._device_model_name = ""
+        self._max_roaming_channels: int | None = None
+        self._max_roaming_channels_per_zone: int | None = None
+        self._max_roaming_zones: int | None = None
+        self._max_gps_roaming_zones: int | None = None
 
         # Two INDEPENDENT selections per zone kind - explicitly requested, correcting an
         # earlier design that reused one shared "roaming_zone" flag for both: "dagehts um DMR
@@ -5043,6 +5052,15 @@ class RoamingZonesEditor(QWidget):
         self.device_limits_label.setStyleSheet("color: gray;")
         self.device_limits_label.setWordWrap(True)
         self.device_limits_label.setVisible(False)
+        # Recompute the "X von max. Y ausgewählt" counts live whenever any of the six
+        # checklists' own checked state changes - explicitly requested: "Bei beiden limits
+        # den aktuellen stand aufgrund der weiter unten gesetzten Haken darstellen".
+        for checklist in (
+            self.geo_zones_list, self.gps_geo_zones_list,
+            self.dok_zones_list, self.gps_dok_zones_list,
+            self.distrikt_zones_list, self.gps_distrikt_zones_list,
+        ):
+            checklist.itemChanged.connect(lambda _item: self._refresh_device_limits_label())
 
         self.cluster_status_label = QLabel("Lade BrandMeister-Cluster ...")
         self.cluster_status_label.setStyleSheet("color: gray;")
@@ -5072,8 +5090,8 @@ class RoamingZonesEditor(QWidget):
         self.cluster_columns_container.setMinimumHeight(260)
 
         cluster_box = QGroupBox(
-            "BrandMeister-Cluster nach Land (Katalog - Zuordnung zu konkreten Relais folgt "
-            "als separater Schritt)"
+            "BrandMeister-Cluster nach Land (DMR-Roaming - Katalog, Zuordnung zu konkreten "
+            "Relais folgt als separater Schritt)"
         )
         cluster_layout = QVBoxLayout(cluster_box)
         cluster_layout.addLayout(cluster_header)
@@ -5128,36 +5146,80 @@ class RoamingZonesEditor(QWidget):
 
     def set_device_limits(
         self, model_name: str, max_roaming_channels: int | None, max_roaming_channels_per_zone: int | None,
-        max_roaming_zones: int | None,
+        max_roaming_zones: int | None, max_gps_roaming_zones: int | None = None,
     ) -> None:
-        """Shows the CURRENTLY SELECTED device's own real roaming capacity as informational
-        text right above the Geo-Zonen checklist - explicitly requested: state the limits
-        at CONFIGURATION time (here), not just warn about them after a full generation run
-        (cpgen._check_device_limits() already does that, unaffected by this - this is purely
-        an additional, earlier heads-up). Called from CodeplugWidget only (the global "Zonen
-        (global)" tab has no single device to show limits for - see ZonesEditor's own
-        include_roaming_zones_editor docstring on why that instance never gets this call at
-        all, staying hidden). All three arguments None (e.g. a manufacturer the resolved
-        model has none of these fields for at all) hides the label outright rather than
-        showing an empty "Gerätelimits ():" line.
+        """Caches the CURRENTLY SELECTED device's own real DMR-roaming/GPS-Roaming capacity
+        and (re)draws the informational label above the checklists from it - explicitly
+        requested: state the limits at CONFIGURATION time (here), not just warn about them
+        after a full generation run (cpgen._check_device_limits() already does that,
+        unaffected by this - this is purely an additional, earlier heads-up). Called from
+        CodeplugWidget only (the global "Zonen (global)" tab has no single device to show
+        limits for - see ZonesEditor's own include_roaming_zones_editor docstring on why
+        that instance never gets this call at all, staying hidden). Every argument None
+        (e.g. a manufacturer the resolved model has none of these fields for at all) hides
+        the label outright rather than showing an empty "(...): " line.
 
         `max_roaming_channels` (AnyTone only - the device-wide RoamingChannel.CSV total,
         after deduplication by frequency+color code) is the one true "hard ceiling" of the
-        three that a caller can't reason about from THIS section alone (it depends on every
-        selected geo-zone AND cluster's own combined, deduplicated repeater count - not
-        computable live here without a full generation pass), so it's stated but not
-        counted against; `max_roaming_channels_per_zone`/`max_roaming_zones` are shown for
-        the same "know the ceiling upfront" reason."""
-        parts = []
-        if max_roaming_zones is not None:
-            parts.append(f"max. {max_roaming_zones} Roamingzonen")
-        if max_roaming_channels_per_zone is not None:
-            parts.append(f"max. {max_roaming_channels_per_zone} Relais je Roamingzone")
-        if max_roaming_channels is not None:
-            parts.append(f"max. {max_roaming_channels} Roamingkanäle insgesamt (nach Dedup)")
-        if parts:
-            self.device_limits_label.setText(f"Gerätelimits ({model_name}): " + ", ".join(parts) + ".")
-        self.device_limits_label.setVisible(bool(parts))
+        DMR-roaming trio that a caller can't reason about from THIS section alone (it
+        depends on every selected geo-zone AND cluster's own combined, deduplicated
+        repeater count - not computable live here without a full generation pass), so it's
+        stated but not counted against; `max_roaming_channels_per_zone`/`max_roaming_zones`
+        are shown for the same "know the ceiling upfront" reason. `max_gps_roaming_zones`
+        (AnyTone only - AnytoneModel.max_gps_roaming_zones, the hard cap
+        codeplug._build_gps_roaming_zones()'s own results get checked against, see
+        cpgen._check_device_limits()) is the entirely independent GPS-Roaming counterpart -
+        explicitly requested, correcting an earlier version of this label that only ever
+        described DMR-roaming limits even after DMR-roaming/GPS-Roaming became independent
+        selections (see RoamingZonesEditor's own docstring): "Der Text bezieht sich auf
+        DMR-Roamingzonen. Information für GPS-Roamingzonen ergänzen."
+
+        Actually drawing the label is `_refresh_device_limits_label()`'s own job - this
+        method only caches these five arguments (`_device_model_name`/`_max_roaming_*`/
+        `_max_gps_roaming_zones`) and calls it once; every checklist's own `itemChanged`
+        (see __init__) calls it again on every checkbox toggle, re-reading these SAME cached
+        values against the checklists' own CURRENT selection - explicitly requested: "Bei
+        beiden limits den aktuellen stand aufgrund der weiter unten gesetzten Haken
+        darstellen"."""
+        self._device_model_name = model_name
+        self._max_roaming_channels = max_roaming_channels
+        self._max_roaming_channels_per_zone = max_roaming_channels_per_zone
+        self._max_roaming_zones = max_roaming_zones
+        self._max_gps_roaming_zones = max_gps_roaming_zones
+        self._refresh_device_limits_label()
+
+    def _refresh_device_limits_label(self) -> None:
+        """(Re)draws device_limits_label from the model limits set_device_limits() last
+        cached, plus a live count of how many zones are CURRENTLY checked across all three
+        checklists of the matching kind (Geo-/DOK-/Distrikt-Zonen) - see set_device_limits()'s
+        own docstring on why both live here together. This live count is a plain sum of
+        checked checklist ITEMS, not the true post-generation RoamingZone.CSV/GPSRoaming.CSV
+        entry count (a single checked geo-zone can still expand into several real entries
+        after a country/capacity split, e.g.) - same "state it at configuration time, not
+        after a full generation run" approximation set_device_limits() already documents for
+        max_roaming_channels."""
+        dmr_count = len(self.roaming_zone_names()) + len(self.roaming_dok_zones()) + len(self.roaming_distrikt_zones())
+        gps_count = (
+            len(self.gps_roaming_zone_names()) + len(self.gps_roaming_dok_zones())
+            + len(self.gps_roaming_distrikt_zones())
+        )
+        lines = []
+        dmr_parts = []
+        if self._max_roaming_zones is not None:
+            dmr_parts.append(f"{dmr_count} von max. {self._max_roaming_zones} Roamingzonen ausgewählt")
+        if self._max_roaming_channels_per_zone is not None:
+            dmr_parts.append(f"max. {self._max_roaming_channels_per_zone} Relais je Roamingzone")
+        if self._max_roaming_channels is not None:
+            dmr_parts.append(f"max. {self._max_roaming_channels} Roamingkanäle insgesamt (nach Dedup)")
+        if dmr_parts:
+            lines.append(f"DMR-Roamingzonen ({self._device_model_name}): " + ", ".join(dmr_parts) + ".")
+        if self._max_gps_roaming_zones is not None:
+            lines.append(
+                f"GPS-Roamingzonen ({self._device_model_name}): {gps_count} von max. "
+                f"{self._max_gps_roaming_zones} ausgewählt."
+            )
+        self.device_limits_label.setText("\n".join(lines))
+        self.device_limits_label.setVisible(bool(lines))
 
     def set_geo_zone_names(self, names: list[str]) -> None:
         items = [(name, name) for name in names]
@@ -5662,7 +5724,7 @@ class ZonesEditor(QWidget):
         layout.addWidget(geo_zones_box)
         layout.addWidget(hotspot_zones_box)
         if self.roaming_zones_editor is not None:
-            roaming_zones_box = QGroupBox("Roamingzonen")
+            roaming_zones_box = QGroupBox("DMR- und GPS-Roamingzonen")
             roaming_zones_layout = QVBoxLayout(roaming_zones_box)
             roaming_zones_layout.addWidget(self.roaming_zones_editor)
             layout.addWidget(roaming_zones_box)
@@ -7677,7 +7739,7 @@ class CodeplugWidget(QScrollArea):
         zones_container_layout = QVBoxLayout(self.zones_container)
         zones_container_layout.setContentsMargins(0, 0, 0, 0)
         zones_container_layout.addWidget(self.zones_override)
-        self.roaming_zones_box = QGroupBox("Roamingzonen")
+        self.roaming_zones_box = QGroupBox("DMR- und GPS-Roamingzonen")
         roaming_zones_box_layout = QVBoxLayout(self.roaming_zones_box)
         roaming_zones_box_layout.addWidget(self.roaming_zones_editor)
         zones_container_layout.addWidget(self.roaming_zones_box)
@@ -7875,8 +7937,8 @@ class CodeplugWidget(QScrollArea):
         self.set_analog_aprs_supported(manufacturer != "Hytera")
         # OpenGD77 has no roaming concept at all, native or via cpsprogrammer.py's bonus
         # export (grep confirms zero "roaming" mentions anywhere in opengd77.py) - explicitly
-        # requested: hide the whole "Roamingzonen" section rather than show a picker that
-        # would silently do nothing for this manufacturer.
+        # requested: hide the whole "DMR- und GPS-Roamingzonen" section rather than show a
+        # picker that would silently do nothing for this manufacturer.
         self.roaming_zones_box.setVisible(manufacturer != "OpenGD77")
         self._refresh_scan_list_capacity(self.model_combo.currentText())
         self._update_device_defaults_tab_label()
@@ -7918,14 +7980,16 @@ class CodeplugWidget(QScrollArea):
         # cpgen._check_device_limits() already does, unaffected by this - see
         # RoamingZonesEditor.set_device_limits()'s own docstring). getattr() everywhere
         # since Hytera only ever has max_roaming_channels_per_zone (via
-        # max_channels_per_roaming_zone) of the three - no separate roaming-channel-dedup
-        # or roaming-zone-count concept the way AnyTone's own RoamingChannel.CSV/
-        # RoamingZone.CSV have (see hytera.py's own module docstring).
+        # max_channels_per_roaming_zone) of the DMR-roaming trio - no separate roaming-
+        # channel-dedup or roaming-zone-count concept the way AnyTone's own RoamingChannel.CSV/
+        # RoamingZone.CSV have (see hytera.py's own module docstring), and no GPS Roaming
+        # concept at all (max_gps_roaming_zones is AnyTone-only, same getattr() fallback).
         self.roaming_zones_editor.set_device_limits(
             model.name if model is not None else "",
             getattr(model, "max_roaming_channels", None),
             getattr(model, "max_roaming_channels_per_zone", None) or getattr(model, "max_channels_per_roaming_zone", None),
             getattr(model, "max_roaming_zones", None),
+            getattr(model, "max_gps_roaming_zones", None),
         )
 
     def set_expert_mode(self, enabled: bool) -> None:

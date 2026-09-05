@@ -4582,3 +4582,46 @@ DMR-only-flagged/multiple-distinct-circles cases); and a headless Qt smoke test 
 `RoamingZonesEditor`'s six checklists populate/select/round-trip independently, and that
 `ZonesEditor`/`CodeplugWidget`'s own `values()`/`set_values()` correctly carry all six
 roaming keys end-to-end through a fresh instance.
+
+245. **`RoamingZonesEditor`'s device-limits label now separately covers DMR-Roaming and
+GPS-Roaming, each with a live "X von max. Y ausgewählt" count read from the checklists
+below it - not just the static device maximums #244 left it showing (still DMR-only, even
+after DMR-roaming/GPS-Roaming became independent selections there).** Explicitly reported:
+"Oben: DMR- unr GPS roamingzonen." (the surrounding "Roamingzonen" group box title, both in
+`ZonesEditor` and `CodeplugWidget`, renamed to "DMR- und GPS-Roamingzonen"), "Unten: Der
+Text bezieht sich auf DMR-Roamingzonen. Information für GPS-Roamingzonen ergänzen." and
+"Bei beiden limits den aktuellen stand aufgrund der weiter unten gesetzten Haken
+darstellen." Also explicitly requested in the same exchange: the BrandMeister-cluster
+catalog box (feeds only DMR-roaming, per #243's own docstring - GPS-Roaming has no cluster
+concept at all) renamed to "BrandMeister-Cluster nach Land (DMR-Roaming - Katalog, ...)" so
+it doesn't read as applying to both - "hier gehts auch um DMR-Roamingzonen. Kenntlich
+machen."
+
+`set_device_limits()` gained a fifth parameter, `max_gps_roaming_zones` (from
+`AnytoneModel.max_gps_roaming_zones`, `None` via `getattr()` for every other manufacturer,
+same as the three DMR-roaming limits already were), and now only CACHES its five arguments
+(`_device_model_name`/`_max_roaming_channels`/`_max_roaming_channels_per_zone`/
+`_max_roaming_zones`/`_max_gps_roaming_zones`) rather than drawing the label directly - a
+new `_refresh_device_limits_label()` does the actual drawing, reading those cached values
+together with a fresh count of currently-checked items across `roaming_zone_names()` +
+`roaming_dok_zones()` + `roaming_distrikt_zones()` (DMR) and the three `gps_roaming_*()`
+equivalents (GPS). Every one of the six checklists' own `itemChanged` signal (fired by
+`_RoamingNameChecklist`'s underlying `QListWidgetItem.setCheckState()`, whether from a
+direct click, `set_selected_keys()`, or `select_all()`/`deselect_all()`) is connected to
+`_refresh_device_limits_label()` in `__init__`, so the label recomputes on every toggle
+without `CodeplugWidget` needing to re-push anything - `set_device_limits()` itself is
+still only called once per resolved-model change, exactly as before.
+
+This live count is explicitly documented as an approximation, not the true post-generation
+RoamingZone.CSV/GPSRoaming.CSV entry count (a single checked geo-zone can still expand into
+several real entries after a country/capacity split) - same "state it at configuration
+time, not after a full generation run" reasoning `max_roaming_channels` already carried
+before this change.
+
+Verified with a headless Qt smoke test: the initial label (before any checkbox is touched)
+shows "0 von max. N" for both DMR and GPS; checking one DMR geo-zone entry and two GPS
+entries (one geo-zone, one DOK) updates both counts live to "1 von max. 64"/"2 von max. 32"
+purely from the `itemChanged` wiring, with no explicit re-call to `set_device_limits()`; a
+Hytera-like model (`max_gps_roaming_zones=None`) omits the GPS-Roaming line entirely,
+keeping only its own (partial) DMR-Roaming line; and every argument `None` still hides the
+label outright, unchanged from before.

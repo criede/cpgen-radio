@@ -10,6 +10,13 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**The Roamingzonen device-limits label now covers GPS-Roaming too, with a live "X von
+max. Y ausgewählt" count for both DMR-Roaming and GPS-Roaming, updating as you check
+boxes** - it used to show only static DMR-roaming device maximums with no live count and
+no mention of GPS-Roaming at all. The surrounding group box is now titled "DMR- und
+GPS-Roamingzonen", and the BrandMeister-cluster catalog box (DMR-roaming only) is now
+labeled as such.
+
 **DMR (frequency-)roaming and GPS Roaming are now two entirely independent selections,
 for Geo-/DOK-/Distrikt-Zonen alike, and GPS Roaming now also covers geo-zones (it never
 did before at all).** A group of DMR repeaters a radio auto-switches between by signal
