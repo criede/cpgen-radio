@@ -1290,7 +1290,7 @@ def build_codeplug_channels(
             if repeater_supported_by_model(model, repeater)
         ]
         unsupported_count = len(all_country_repeaters) - len(supported_country_repeaters)
-        if unsupported_count:
+        if unsupported_count and coverage_cpgen_config.verbose_generation_log:
             print(
                 f"[{label}] Radiohorizont: {unsupported_count} Relais außerhalb der "
                 "unterstützten Gerätebänder/-frequenzbereiche werden nicht berechnet."
@@ -1340,12 +1340,13 @@ def build_codeplug_channels(
             reachability_cache_misses += int(not result.cache_hit)
             attenuation_cache_hits += result.cached_link_count
             attenuation_cache_misses += result.calculated_link_count
-            print(
-                f"[{label}] Cache-Hitrate nach Zone {name}: Relaiserreichbarkeit "
-                f"{radiohorizon_zones.cache_hit_summary(reachability_cache_hits, reachability_cache_misses)}; "
-                f"Dämpfungswerte "
-                f"{radiohorizon_zones.cache_hit_summary(attenuation_cache_hits, attenuation_cache_misses)}."
-            )
+            if coverage_cpgen_config.verbose_generation_log:
+                print(
+                    f"[{label}] Cache-Hitrate nach Zone {name}: Relaiserreichbarkeit "
+                    f"{radiohorizon_zones.cache_hit_summary(reachability_cache_hits, reachability_cache_misses)}; "
+                    f"Dämpfungswerte "
+                    f"{radiohorizon_zones.cache_hit_summary(attenuation_cache_hits, attenuation_cache_misses)}."
+                )
             return result
 
         if codeplug.zone_filters.get("coverage_for_geo_zones", True):

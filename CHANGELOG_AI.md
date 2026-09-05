@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**The detailed-log switch also covers device-band exclusion counts and per-zone cache
+hit summaries.** These generation-level messages previously bypassed the zone logger's
+verbosity setting. Quiet runs now retain only the short zone-start status for normal
+coverage work; JSON progress and important warnings/errors remain independent.
+
 **Zone generation and channel previews now show five progress bars with percentages and ETA.**
 The current zone has preparation, Prewarm 1, Prewarm 2 and reachability bars; the overall bar
 counts completed coverage zones for the current codeplug. Cached/skipped stages are
