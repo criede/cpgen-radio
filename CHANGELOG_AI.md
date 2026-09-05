@@ -10,6 +10,13 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Fixed "Ausbreitungsrechnung fein"'s progress bar sitting frozen for a long time before
+suddenly finishing fast.** The decision loop behind it (which coarse cells came back
+"undecided" and need fine-grained refinement) called a vectorized numpy function per
+single cell instead of batching a whole candidate's cells at once - confirmed 35x faster
+in a synthetic benchmark with identical results. The bar also now shows "wird vorbereitet"
+instead of "wartet" while this decision is running.
+
 **Each codeplug now has its own "Codeplug-Einstellungen" tab** (Rufzeichen, Geräte-ID,
 Hersteller, Modell, DMR-ID, APRS-Einstellungen, Default-Talkgroup - previously sitting
 directly above every sub-tab regardless of which one was open). Opening an existing

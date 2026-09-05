@@ -4215,3 +4215,27 @@ clone still lands on "Zonen" like any other already-configured codeplug, only a 
 blank one jumps to "Codeplug-Einstellungen" first. Verified: a headless Qt test confirms
 `_add_tab({})` ends up on `identity_page` while `_add_tab({"callsign": ..., "device_id":
 ...})` still ends up on `zones_container`.
+
+237. **Vectorized `_prewarm_via_rust()`'s stage-2 "which coarse cells need refining"
+decision loop, fixing "Ausbreitungsrechnung fein"'s progress bar sitting frozen for a long
+time before suddenly finishing fast.** Reported: "bei der ausbreitungsrechnung fein dauert
+es im progress indicator sehr lange bis der erste balken kommt, dann geht es sehr schnell
+weiter." Root cause: this loop (deciding, per "full"-plan candidate, which of stage 1's own
+coarse cells came back "undecided" and need their fine children prewarmed) ran ENTIRELY
+before `run_stage("prewarm2", ...)` - and therefore this phase's own progress bar, whose
+`total` is only known once `stage2_jobs` is fully built - could show anything at all. Its
+own per-cell body called `_direction_quality_percent_batch()` (a vectorized numpy function)
+TWICE per single coarse cell, each wrapped in its own freshly-allocated length-one
+`np.array([path_loss_db])` - for a large zone's coarse-cell count (potentially in the
+thousands per candidate, times hundreds of candidates), that's overwhelmingly numpy
+per-call/array-allocation overhead, not real work. Now batches all of one candidate's own
+known coarse-cell path-loss values into a single array and calls the quality function
+exactly twice per CANDIDATE instead of twice per CELL - confirmed via a synthetic
+benchmark (500 candidates x 80 cells) to produce byte-identical refine-cell selections
+35x faster (0.975s -> 0.028s); a real zone with more candidates/cells scales the same way,
+so a wait that previously ran into real seconds should now be near-instant. Also: `emit
+("prewarm2", status="running")` right as this loop starts (so the bar shows "wird
+vorbereitet" instead of "wartet" the whole time), and a `report()` progress line on the
+existing wall-clock cadence in case a truly huge zone still takes a noticeable moment. A
+stale comment ("Rust never computed this one - Python will, live.") describing behavior
+already removed by #230 was corrected in the same edit.

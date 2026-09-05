@@ -690,34 +690,57 @@ def _prewarm_via_rust(
         # their fine children prewarmed too.
         stable_high = min(100.0, minimum_quality_percent + ADAPTIVE_REFINEMENT_MARGIN_PERCENT)
         stable_low = max(0.0, minimum_quality_percent - ADAPTIVE_REFINEMENT_MARGIN_PERCENT)
+        # Shown as "wird vorbereitet" (see generation_progress_widget.py's own _set_phase())
+        # instead of "wartet" for the whole, potentially slow, decision loop right below -
+        # its own real total (stage2_jobs' cell count) isn't known until that loop finishes,
+        # but the bar can at least stop looking frozen the moment this actually starts.
+        emit("prewarm2", status="running")
         stage2_jobs: list[dict[str, Any]] = []
-        for repeater, h3_cell_id, snapped_lat, snapped_lon, ground_m, plan in full_plans:
+        undecided_progress_due = _time_gated()
+        for index, (repeater, h3_cell_id, snapped_lat, snapped_lon, ground_m, plan) in enumerate(full_plans):
             assert plan.parent_children is not None  # guaranteed by kind == "full"
             digest = _repeater_cache_key(
                 h3_cell_id, radiohorizon.meters_to_mm(ground_m), float(repeater.rx_frequency),
                 repeater_height_mm, radio_height_mm,
             )
             values = _read_cache_file(Path(cache_dir) / "radiohorizon-path-loss" / f"{digest}.json")
+            # Batched once per candidate, not once per coarse cell (that used to wrap a
+            # single float in its own length-1 numpy array and call the vectorized quality
+            # function on it twice per cell) - with a large zone's coarse-cell count in the
+            # thousands, that was almost entirely numpy per-call overhead, not real work,
+            # confirmed live as the dominant cost of this whole decision pass - which
+            # otherwise runs to completion before "Ausbreitungsrechnung fein"'s own progress
+            # bar has anything to show at all (see run_stage()'s own total, computed only
+            # from stage2_jobs, which this loop is still busy deciding).
+            known_cells = [cell for cell in plan.coarse_cells if cell.cell_id in values]
             refine_cells: list[_SupportCell] = []
-            for coarse_cell in plan.coarse_cells:
-                path_loss_db = values.get(coarse_cell.cell_id)
-                if path_loss_db is None:
-                    continue  # Rust never computed this one - Python will, live.
-                quality_ab = float(_direction_quality_percent_batch(
-                    np.array([path_loss_db]), repeater_tx_eirp_dbm, radio_rx_gain_db,
-                    radio_rx_sensitivity_dbm,
-                )[0])
-                quality_ba = float(_direction_quality_percent_batch(
-                    np.array([path_loss_db]), radio_tx_eirp_dbm, repeater_rx_gain_db,
-                    repeater_rx_sensitivity_dbm,
-                )[0])
-                if stable_low <= min(quality_ab, quality_ba) < stable_high:
-                    refine_cells.extend(plan.parent_children[coarse_cell.cell_id])
+            if known_cells:
+                path_loss_array = np.array([values[cell.cell_id] for cell in known_cells])
+                quality_ab = _direction_quality_percent_batch(
+                    path_loss_array, repeater_tx_eirp_dbm, radio_rx_gain_db, radio_rx_sensitivity_dbm,
+                )
+                quality_ba = _direction_quality_percent_batch(
+                    path_loss_array, radio_tx_eirp_dbm, repeater_rx_gain_db, repeater_rx_sensitivity_dbm,
+                )
+                min_quality = np.minimum(quality_ab, quality_ba)
+                for coarse_cell, quality in zip(known_cells, min_quality.tolist()):
+                    if stable_low <= quality < stable_high:
+                        refine_cells.extend(plan.parent_children[coarse_cell.cell_id])
+            # A coarse cell missing from `values` (Rust's own stage-1 job never covered it)
+            # is simply left undecided here, neither stable nor queued for refinement -
+            # Python itself no longer computes it (see MissingPathLossCacheError's own
+            # docstring); the real per-candidate loop raises that exception for it later and
+            # skips this whole repeater, same as any other missing cache entry.
             if refine_cells:
                 stage2_jobs.append(_rust_prewarm_job(
                     repeater, h3_cell_id, snapped_lat, snapped_lon,
                     repeater_height_m, radio_height_m, refine_cells, ground_m,
                 ))
+            if undecided_progress_due():
+                report(
+                    f"Zone {zone_name}: Verfeinerungsbedarf ermittelt: "
+                    f"{index + 1}/{len(full_plans)} Kandidaten geprüft."
+                )
         run_stage("prewarm2", stage2_jobs)
     except Exception as exc:  # noqa: BLE001 - best-effort prewarm, never fatal
         preparation_failed = True
