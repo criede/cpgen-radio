@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Warm Rust prewarm skips redundant repeater DEM lookup.** Live prewarm passes the exact
+site height already sampled by Python, in canonical integer millimetres. Rust can check
+existing attenuation values without opening DEM tiles and batches cache-hit progress
+updates per job. Older handoffs still resolve the height through DEM. Cache keys and
+propagation results are unchanged; rebuild the Rust binary to enable the fast path.
+
 **Rust prewarm now refreshes already-loaded Python attenuation caches.** Rust could finish
 successfully and write all coarse/fine links while live evaluation still read a snapshot
 from an earlier zone, reporting unexpected H3 cache misses. After each Rust invocation,

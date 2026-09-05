@@ -431,6 +431,7 @@ def _plan_candidate_cells(
 def _rust_prewarm_job(
     repeater: Any, h3_cell_id: str, snapped_lat: float, snapped_lon: float,
     repeater_height_m: float, radio_height_m: float, cells: Sequence[_SupportCell],
+    ground_m: float,
 ) -> dict[str, Any]:
     return {
         "label": (
@@ -443,6 +444,7 @@ def _rust_prewarm_job(
         "repeater_snapped_lon": snapped_lon,
         "repeater_raw_lat": float(repeater.latitude),
         "repeater_raw_lon": float(repeater.longitude),
+        "repeater_ground_height_mm": radiohorizon.meters_to_mm(ground_m),
         "repeater_height_m": repeater_height_m,
         "radio_height_m": radio_height_m,
         "cells": [{"cell_id": cell.cell_id, "lat": cell.lat, "lon": cell.lon} for cell in cells],
@@ -578,13 +580,13 @@ def _prewarm_via_rust(
                     assert plan.nearest_cell is not None  # guaranteed by kind == "nearest"
                     stage1_jobs.append(_rust_prewarm_job(
                         repeater, h3_cell_id, snapped_lat, snapped_lon,
-                        repeater_height_m, radio_height_m, [plan.nearest_cell],
+                        repeater_height_m, radio_height_m, [plan.nearest_cell], ground_m,
                     ))
                 elif plan.kind == "full":
                     full_plans.append((repeater, h3_cell_id, snapped_lat, snapped_lon, ground_m, plan))
                     stage1_jobs.append(_rust_prewarm_job(
                         repeater, h3_cell_id, snapped_lat, snapped_lon,
-                        repeater_height_m, radio_height_m, plan.coarse_cells,
+                        repeater_height_m, radio_height_m, plan.coarse_cells, ground_m,
                     ))
                 # plan.kind == "none" -> Python itself touches no cache entry either, nothing to do.
 
@@ -631,7 +633,7 @@ def _prewarm_via_rust(
             if refine_cells:
                 stage2_jobs.append(_rust_prewarm_job(
                     repeater, h3_cell_id, snapped_lat, snapped_lon,
-                    repeater_height_m, radio_height_m, refine_cells,
+                    repeater_height_m, radio_height_m, refine_cells, ground_m,
                 ))
         radiohorizon_precompute.run_rust_jobs(
             stage2_jobs, None, cache_dir, dem_cache_dir, user_agent, progress=progress,

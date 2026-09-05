@@ -23,6 +23,9 @@ pub struct JobIn {
     pub repeater_snapped_lon: f64,
     pub repeater_raw_lat: f64,
     pub repeater_raw_lon: f64,
+    /// Python's planner already sampled the exact site; reuse its canonical cache input.
+    #[serde(default)]
+    pub repeater_ground_height_mm: Option<i64>,
     pub repeater_height_m: f64,
     pub radio_height_m: f64,
     /// Present for repeater/country jobs (each has its own horizon-limited cell set);

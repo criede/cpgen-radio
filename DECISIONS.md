@@ -3954,3 +3954,16 @@ preserving local values and dirty state. This avoids filesystem checks on every 
 lookup. Synthetic regression checks reproduce the stale hit/miss discrepancy and verify
 in-place visibility, pending values, separate cache roots and partial writes. Cache keys,
 the propagation model and the unexpected-miss guard remain unchanged.
+
+223. **Reuse the planner's exact-site height for warm Rust cache lookup.**
+Rust previously loaded the repeater's DEM tile before it could build the attenuation
+cache key, even for jobs whose every requested cell already existed. Python's live
+planner already has that same exact-site ground elevation. Its handoff now includes
+optional `repeater_ground_height_mm`; Rust uses it directly and retains the original
+DEM fallback for older/standalone handoffs. No key or model version changes. Cached
+cells are counted in one progress update per job, avoiding a global progress mutex per
+hit; missing cells retain the existing propagation and persistence path. Offline checks
+verify full-cache operation with an unreadable DEM tile, mixed cached/missing cells,
+legacy handoffs and repeated all-hit runs. A synthetic debug-build comparison of 50,000
+hits measured 0.82 s with supplied heights versus 1.00 s with repeated DEM lookup; this
+is not a live-zone or release-build speedup claim.

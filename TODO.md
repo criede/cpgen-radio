@@ -39,6 +39,8 @@ new ones under the appropriate category, or create a new category when necessary
   adapts parallelism to CPU and available memory, and reports rate, percentage, and ETA.
 
 ## Configuration GUI
+- [x] Pass already-sampled repeater ground heights into Rust prewarm and batch cached-link
+  progress, avoiding DEM tile reads for fully cached live-prewarm jobs.
 - [x] Refresh retained Python attenuation-cache objects after Rust prewarm so disk
   additions are visible across zones without losing unflushed Python results.
 - [x] Vectorize DEM batch tile grouping, pixel lookup, and result placement while

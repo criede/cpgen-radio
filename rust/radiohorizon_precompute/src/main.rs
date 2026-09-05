@@ -35,10 +35,14 @@ fn process_job(
     effective_earth_radius_factor: f64,
     progress: &Progress,
 ) -> Result<()> {
-    let repeater_ground_m = dem
-        .elevation(job.repeater_raw_lat, job.repeater_raw_lon)?
-        .with_context(|| format!("No terrain elevation is available at the repeater ({})", job.label))?;
-    let repeater_ground_mm = radiohorizon::meters_to_mm(repeater_ground_m);
+    let repeater_ground_mm = match job.repeater_ground_height_mm {
+        Some(height) => height,
+        None => {
+            let height = dem.elevation(job.repeater_raw_lat, job.repeater_raw_lon)?
+                .with_context(|| format!("No terrain elevation is available at the repeater ({})", job.label))?;
+            radiohorizon::meters_to_mm(height)
+        }
+    };
     let repeater_height_mm = radiohorizon::meters_to_mm(job.repeater_height_m);
     let radio_height_mm = radiohorizon::meters_to_mm(job.radio_height_m);
 
@@ -54,17 +58,16 @@ fn process_job(
     );
     let cache_path = cache_root.join("radiohorizon-path-loss").join(format!("{digest}.json"));
     let existing = cache::read_cache_values(&cache_path, algorithm_version);
+    let missing: Vec<&Cell> = cells.iter()
+        .filter(|cell| !existing.contains_key(&cell.cell_id)).collect();
+    let cached_count = (cells.len() - missing.len()) as u64;
+    progress.links(true, cached_count);
 
     let point_a = (job.repeater_snapped_lat, job.repeater_snapped_lon, radiohorizon::mm_to_meters(repeater_height_mm));
     let mut new_values: HashMap<String, f64> = HashMap::new();
-    let mut local_done: u64 = 0;
+    let mut local_done = cached_count;
     let result: Result<()> = (|| {
-        for cell in cells {
-            if existing.contains_key(&cell.cell_id) {
-                progress.link(true);
-                local_done += 1;
-                continue;
-            }
+        for cell in missing {
             let path_loss_db = if cell.cell_id == job.repeater_h3_cell {
                 0.0
             } else {

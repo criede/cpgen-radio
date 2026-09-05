@@ -41,11 +41,18 @@ impl Progress {
     // windowed estimate can; it reacts slower to a genuine sustained rate change (e.g.
     // DEM tiles warming up), which is an acceptable trade for a readable ETA.
     pub fn link(&self, cache_hit: bool) {
-        let done = self.done.fetch_add(1, Ordering::Relaxed) + 1;
+        self.links(cache_hit, 1);
+    }
+
+    pub fn links(&self, cache_hit: bool, count: u64) {
+        if count == 0 {
+            return;
+        }
+        let done = self.done.fetch_add(count, Ordering::Relaxed) + count;
         if cache_hit {
-            self.hits.fetch_add(1, Ordering::Relaxed);
+            self.hits.fetch_add(count, Ordering::Relaxed);
         } else {
-            self.calculations.fetch_add(1, Ordering::Relaxed);
+            self.calculations.fetch_add(count, Ordering::Relaxed);
         }
         let now = Instant::now();
         let mut last = self.last_report.lock().unwrap();
