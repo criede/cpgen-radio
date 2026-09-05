@@ -235,6 +235,269 @@ class _SupportCell:
     covered_area_m2: float
 
 
+@dataclass(frozen=True)
+class _CandidatePlan:
+    """Which support cells _evaluate_candidate_inner() would ever touch for one candidate -
+    "nearest" (only `nearest_cell`, gate 1 rejected it), "none" (nothing at all, gate 2
+    rejected it - a pure analytic rejection with zero DEM/cache lookups), or "full"
+    (`coarse_cells` always, plus whichever of `fine_cells` gate 2's own cheap filter left
+    as potentially reachable - adaptive refinement only ever touches a subset of those,
+    decided by the coarse pass's own result, so `fine_cells` is a safe superset, not the
+    exact set that will end up queried)."""
+
+    kind: str  # "nearest", "none", or "full"
+    nearest_cell: _SupportCell | None = None
+    coarse_cells: tuple[_SupportCell, ...] = ()
+    fine_cells: tuple[_SupportCell, ...] = ()
+    parent_children: dict[str, list[_SupportCell]] | None = None
+
+
+def _plan_candidate_cells(
+    repeater_lat: float, repeater_lon: float, repeater_ground_elevation_m: float,
+    repeater_height_mm: int, radio_height_mm: int,
+    support_cells: Sequence[_SupportCell], support_lats: np.ndarray, support_lons: np.ndarray,
+    support_elevation_array: np.ndarray, support_areas_m2: np.ndarray,
+    lowest_support_elevation_m: float, highest_support_elevation_m: float,
+    frequency_mhz: float, maximum_path_loss_db: float, required_area_m2: float,
+) -> _CandidatePlan:
+    """Computes purely from geometry/link-budget thresholds - NEVER an actual path-loss
+    calculation - exactly which support cells a candidate at (repeater_lat, repeater_lon)
+    (its own H3-snapped position, i.e. `RepeaterPathLossEvaluator.repeater_lat/.repeater_lon`,
+    not its raw database lat/lon) would need evaluated. This is the single source of truth
+    both `_evaluate_candidate_inner()` below (the real per-candidate loop) and
+    `radiohorizon_precompute.prewarm_zone_path_loss_cache()` (the Rust cache-prewarm bridge)
+    call - previously the latter carried its own hand-maintained reimplementation of this
+    same logic, which repeatedly drifted out of sync (missed gate 1 entirely, then missed
+    that gate 2's own coarse-cell aggregation is a THIRD cache-relevant step) - see git
+    history. Callers must pass every other argument exactly as `select_repeaters_for_zone()`
+    itself computes it (support_lats/support_lons/support_elevation_array/support_areas_m2
+    parallel-indexed to `support_cells`, `maximum_path_loss_db` from the same
+    repeater_station/radio_station/minimum_quality_percent, ...) - this function does not
+    recompute any of those itself, only the per-candidate decision on top of them."""
+    import h3
+
+    distances_m = radiohorizon.distance_m_batch(
+        repeater_lat, repeater_lon, support_lats, support_lons,
+    )
+    order = np.argsort(distances_m)
+    nearest_cell = support_cells[int(order[0])]
+    nearest_distance_m = float(distances_m[order[0]])
+
+    # Gate 1: single conservative worst-case elevation reference (not per-cell) - cheaper
+    # and cruder than gate 2 below, so checked first; rejecting here means Python computes
+    # exactly nearest_cell's path loss and nothing else for this candidate.
+    support_reference_elevation_m = (
+        highest_support_elevation_m if repeater_ground_elevation_m < lowest_support_elevation_m
+        else lowest_support_elevation_m
+    )
+    geometric_horizon_m = radiohorizon.geometric_radio_horizon_distance_m(
+        repeater_ground_elevation_m + radiohorizon.mm_to_meters(repeater_height_mm),
+        radiohorizon.mm_to_meters(radiohorizon.meters_to_mm(support_reference_elevation_m))
+        + radiohorizon.mm_to_meters(radio_height_mm),
+    )
+    if nearest_distance_m > geometric_horizon_m:
+        return _CandidatePlan("nearest", nearest_cell=nearest_cell)
+
+    # Gate 2: per-cell free-space-loss-vs-link-budget conservative upper bound. Rejecting
+    # here needs NO cache entry at all - a pure analytic rejection, Python touches zero
+    # cells (diffraction only adds loss, so excluding cells failing this can never change
+    # the real acceptance decision).
+    effective_radius = radiohorizon.EARTH_RADIUS_M * radiohorizon.EFFECTIVE_EARTH_RADIUS_FACTOR
+    repeater_absolute_height_m = (
+        repeater_ground_elevation_m + radiohorizon.mm_to_meters(repeater_height_mm)
+    )
+    cell_absolute_heights_m = support_elevation_array + radiohorizon.mm_to_meters(radio_height_mm)
+    cell_horizons_m = math.sqrt(
+        2.0 * effective_radius * max(0.0, repeater_absolute_height_m)
+    ) + np.sqrt(2.0 * effective_radius * np.maximum(0.0, cell_absolute_heights_m))
+    safe_distances_km = np.maximum(distances_m / 1000.0, 0.001)
+    free_space_losses_db = (
+        32.44 + 20.0 * np.log10(safe_distances_km) + 20.0 * math.log10(frequency_mhz)
+    )
+    potentially_reachable = (
+        np.isfinite(cell_absolute_heights_m)
+        & (distances_m <= cell_horizons_m)
+        & (free_space_losses_db <= maximum_path_loss_db)
+    )
+    possible_area_m2 = float(support_areas_m2[potentially_reachable].sum())
+    if possible_area_m2 < required_area_m2:
+        return _CandidatePlan("none")
+
+    # Both gates passed: the real per-candidate loop always evaluates every coarse cell
+    # unconditionally, then adaptively refines an undecided subset of their fine children -
+    # which subset depends on the coarse pass's own computed quality, so fine_cells here is
+    # every fine cell that COULD be refined (a safe superset), not the exact subset that
+    # will end up queried.
+    possible_indices = np.flatnonzero(potentially_reachable)
+    possible_order = possible_indices[np.argsort(distances_m[possible_indices])]
+    ordered_cells = [support_cells[int(i)] for i in possible_order]
+    parent_children: dict[str, list[_SupportCell]] = {}
+    for cell in ordered_cells:
+        parent_id = str(h3.cell_to_parent(cell.cell_id, COARSE_H3_RESOLUTION))
+        parent_children.setdefault(parent_id, []).append(cell)
+    coarse_cells = []
+    for parent_id, children in parent_children.items():
+        parent_lat, parent_lon = h3.cell_to_latlng(parent_id)
+        coarse_cells.append(_SupportCell(
+            parent_id, float(parent_lat), float(parent_lon),
+            sum(child.covered_area_m2 for child in children),
+        ))
+    return _CandidatePlan(
+        "full", coarse_cells=tuple(coarse_cells), fine_cells=tuple(ordered_cells),
+        parent_children=parent_children,
+    )
+
+
+def _rust_prewarm_job(
+    repeater: Any, h3_cell_id: str, snapped_lat: float, snapped_lon: float,
+    repeater_height_m: float, radio_height_m: float, cells: Sequence[_SupportCell],
+) -> dict[str, Any]:
+    return {
+        "label": (
+            f"{repeater.callsign} {float(repeater.rx_frequency):.5f} MHz "
+            f"at {radio_height_m:g} m (prewarm)"
+        ),
+        "frequency_mhz": repeaters_module.propagation_frequency_mhz(float(repeater.rx_frequency)),
+        "repeater_h3_cell": h3_cell_id,
+        "repeater_snapped_lat": snapped_lat,
+        "repeater_snapped_lon": snapped_lon,
+        "repeater_raw_lat": float(repeater.latitude),
+        "repeater_raw_lon": float(repeater.longitude),
+        "repeater_height_m": repeater_height_m,
+        "radio_height_m": radio_height_m,
+        "cells": [{"cell_id": cell.cell_id, "lat": cell.lat, "lon": cell.lon} for cell in cells],
+    }
+
+
+def _prewarm_via_rust(
+    zone_name: str,
+    outside_repeaters: Sequence[Any],
+    support_cells: Sequence[_SupportCell],
+    support_lats: np.ndarray, support_lons: np.ndarray,
+    support_elevation_array: np.ndarray, support_areas_m2: np.ndarray,
+    lowest_support_elevation_m: float, highest_support_elevation_m: float,
+    repeater_height_m: float, radio_height_m: float,
+    repeater_height_mm: int, radio_height_mm: int,
+    maximum_path_loss_db: float, required_area_m2: float,
+    minimum_quality_percent: float,
+    repeater_tx_eirp_dbm: float, radio_rx_gain_db: float, radio_rx_sensitivity_dbm: float,
+    radio_tx_eirp_dbm: float, repeater_rx_gain_db: float, repeater_rx_sensitivity_dbm: float,
+    elevations: Any, cache_dir: Path, report: Callable[[str], None],
+) -> None:
+    """Best-effort: fills radiohorizon-path-loss with every link the real per-candidate
+    loop below (`_evaluate_candidate_inner()`) is about to need, via the Rust
+    `radiohorizon_precompute` binary if one happens to be built - mirroring that loop's own
+    coarse-then-fine adaptive shape with TWO Rust invocations instead of computing every
+    fine cell unconditionally in one: gate-1/gate-2 candidates and every gate-2-survivor's
+    coarse cells first, then (after reading those results back) only the fine children of
+    whichever coarse cells came back "undecided" - exactly `_evaluate_candidate_inner()`'s
+    own stable_high/stable_low split, via `_plan_candidate_cells()`, the single function
+    both this and that loop call, so the two can never silently disagree about what a
+    candidate needs (see that function's own docstring for why that matters here).
+
+    Never required for correctness: any failure anywhere in here is caught and reported via
+    `report()`, never raised - a cache miss downstream just means Python computes it
+    itself, same as always."""
+    try:
+        import radiohorizon_precompute
+    except Exception as exc:  # noqa: BLE001 - best-effort prewarm, never fatal
+        report(f"Zone {zone_name}: Rust-Cache-Prewarm übersprungen ({exc}).")
+        return
+    try:
+        if not outside_repeaters or not radiohorizon_precompute.rust_binary_available():
+            return
+        dem_config = getattr(elevations, "config", None)
+        if dem_config is None:
+            return  # only copernicus_dem.CopernicusDem exposes this
+        dem_cache_dir = dem_config.cache_dir
+        user_agent = dem_config.user_agent()
+
+        def progress(line: str) -> None:
+            report(f"Zone {zone_name}: Rust-Prewarm: {line}")
+
+        stage1_jobs: list[dict[str, Any]] = []
+        # (repeater, h3_cell_id, snapped_lat, snapped_lon, ground_m, plan) for every
+        # candidate whose plan needs the full coarse-then-fine treatment.
+        full_plans: list[tuple[Any, str, float, float, float, _CandidatePlan]] = []
+        for repeater in outside_repeaters:
+            ground_m = elevations.elevation(float(repeater.latitude), float(repeater.longitude))
+            if ground_m is None:
+                continue
+            try:
+                h3_cell_id, snapped_lat, snapped_lon = _h3_cell_and_center(
+                    float(repeater.latitude), float(repeater.longitude)
+                )
+            except (TypeError, ValueError):
+                continue
+            frequency_mhz = repeaters_module.propagation_frequency_mhz(float(repeater.rx_frequency))
+            plan = _plan_candidate_cells(
+                snapped_lat, snapped_lon, ground_m, repeater_height_mm, radio_height_mm,
+                support_cells, support_lats, support_lons,
+                support_elevation_array, support_areas_m2,
+                lowest_support_elevation_m, highest_support_elevation_m,
+                frequency_mhz, maximum_path_loss_db, required_area_m2,
+            )
+            if plan.kind == "nearest":
+                stage1_jobs.append(_rust_prewarm_job(
+                    repeater, h3_cell_id, snapped_lat, snapped_lon,
+                    repeater_height_m, radio_height_m, [plan.nearest_cell],
+                ))
+            elif plan.kind == "full":
+                full_plans.append((repeater, h3_cell_id, snapped_lat, snapped_lon, ground_m, plan))
+                stage1_jobs.append(_rust_prewarm_job(
+                    repeater, h3_cell_id, snapped_lat, snapped_lon,
+                    repeater_height_m, radio_height_m, plan.coarse_cells,
+                ))
+            # plan.kind == "none" -> Python itself touches no cache entry either, nothing to do.
+
+        if not radiohorizon_precompute.run_rust_jobs(
+            stage1_jobs, None, cache_dir, dem_cache_dir, user_agent, progress=progress,
+        ) or not full_plans:
+            return
+
+        # Stage 2: read back what stage 1 just wrote for each coarse cell (straight from
+        # disk, deliberately bypassing _repeater_path_loss_cache()'s own shared in-memory
+        # cache - a repeater this same long-lived process already touched for an earlier
+        # zone would otherwise return a stale in-memory copy predating this run's writes),
+        # and replicate _evaluate_candidate_inner()'s own stable_high/stable_low split to
+        # find exactly which coarse cells are "undecided" - those, and only those, need
+        # their fine children prewarmed too.
+        stable_high = min(100.0, minimum_quality_percent + ADAPTIVE_REFINEMENT_MARGIN_PERCENT)
+        stable_low = max(0.0, minimum_quality_percent - ADAPTIVE_REFINEMENT_MARGIN_PERCENT)
+        stage2_jobs: list[dict[str, Any]] = []
+        for repeater, h3_cell_id, snapped_lat, snapped_lon, ground_m, plan in full_plans:
+            digest = _repeater_cache_key(
+                h3_cell_id, radiohorizon.meters_to_mm(ground_m), float(repeater.rx_frequency),
+                repeater_height_mm, radio_height_mm,
+            )
+            values = _read_cache_file(Path(cache_dir) / "radiohorizon-path-loss" / f"{digest}.json")
+            refine_cells: list[_SupportCell] = []
+            for coarse_cell in plan.coarse_cells:
+                path_loss_db = values.get(coarse_cell.cell_id)
+                if path_loss_db is None:
+                    continue  # Rust never computed this one - Python will, live.
+                quality_ab = float(_direction_quality_percent_batch(
+                    np.array([path_loss_db]), repeater_tx_eirp_dbm, radio_rx_gain_db,
+                    radio_rx_sensitivity_dbm,
+                )[0])
+                quality_ba = float(_direction_quality_percent_batch(
+                    np.array([path_loss_db]), radio_tx_eirp_dbm, repeater_rx_gain_db,
+                    repeater_rx_sensitivity_dbm,
+                )[0])
+                if stable_low <= min(quality_ab, quality_ba) < stable_high:
+                    refine_cells.extend(plan.parent_children[coarse_cell.cell_id])
+            if refine_cells:
+                stage2_jobs.append(_rust_prewarm_job(
+                    repeater, h3_cell_id, snapped_lat, snapped_lon,
+                    repeater_height_m, radio_height_m, refine_cells,
+                ))
+        radiohorizon_precompute.run_rust_jobs(
+            stage2_jobs, None, cache_dir, dem_cache_dir, user_agent, progress=progress,
+        )
+    except Exception as exc:  # noqa: BLE001 - best-effort prewarm, never fatal
+        report(f"Zone {zone_name}: Rust-Cache-Prewarm übersprungen ({exc}).")
+
+
 def _station_from_config(data: dict, default: radiohorizon.RadioStation) -> radiohorizon.RadioStation:
     return radiohorizon.RadioStation(
         power_mode=data.get("power_mode", default.power_mode),
@@ -1052,25 +1315,21 @@ def select_repeaters_for_zone(
         - minimum_quality_percent / 5.0,
     )
 
-    # Best-effort: fills radiohorizon-path-loss with every (candidate x support cell) link
-    # the evaluation loop below is about to need, via the (much faster) Rust
-    # radiohorizon_precompute binary if one happens to be built - see that function's own
-    # docstring for why this is always safe to skip (missing binary, import failure, ...)
-    # and never changes the result, only how much of it is already cached once the real
-    # per-candidate loop below starts. Uses the exact same cheap "possible_area_m2 >=
-    # required_area_m2" pre-filter as _evaluate_candidate_inner() below, so it prewarms
-    # exactly the candidates that filter would let through, not a looser or tighter set.
-    try:
-        import radiohorizon_precompute
-        radiohorizon_precompute.prewarm_zone_path_loss_cache(
-            support_cells, support_elevation_array, support_areas_m2,
-            [repeater for _distance, repeater in outside],
-            repeater_height_m, radio_height_m, maximum_path_loss_db, required_area_m2,
-            elevations, cache_dir,
-            progress=lambda line: report(f"Zone {zone_name}: Rust-Prewarm: {line}"),
-        )
-    except Exception as exc:  # noqa: BLE001 - best-effort prewarm, never fatal
-        report(f"Zone {zone_name}: Rust-Cache-Prewarm übersprungen ({exc}).")
+    # Best-effort: fills radiohorizon-path-loss with every link the evaluation loop below
+    # is about to need, via the (much faster) Rust radiohorizon_precompute binary if one
+    # happens to be built - see _prewarm_via_rust()'s own docstring for why this is always
+    # safe to skip and never changes the result, only how much of it is already cached once
+    # the real per-candidate loop below starts.
+    _prewarm_via_rust(
+        zone_name, [repeater for _distance, repeater in outside],
+        support_cells, support_lats, support_lons, support_elevation_array, support_areas_m2,
+        lowest_support_elevation_m, highest_support_elevation_m,
+        repeater_height_m, radio_height_m, repeater_height_mm, radio_height_mm,
+        maximum_path_loss_db, required_area_m2, minimum_quality_percent,
+        repeater_tx_eirp_dbm, radio_rx_gain_db, radio_rx_sensitivity_dbm,
+        radio_tx_eirp_dbm, repeater_rx_gain_db, repeater_rx_sensitivity_dbm,
+        elevations, cache_dir, report,
+    )
 
     active_worker_count = 0
     active_worker_lock = threading.Lock()
@@ -1100,84 +1359,44 @@ def select_repeaters_for_zone(
                 f"Zone {zone_name}: {repeater.callsign} übersprungen; keine Geländehöhe "
                 "am Relaisstandort verfügbar.",
             ), candidate_timings
-        # Vectorized (see radiohorizon.distance_m_batch()'s own docstring): sorting every
-        # candidate's own full support-cell set (can be well over a thousand cells) by a
-        # per-cell Python-level haversine call was, with several hundred candidates, the
-        # dominant GIL-bound cost of this whole function - confirmed live, several worker
-        # threads all "active" but barely faster in aggregate than one, since they were
-        # really just taking turns for the GIL rather than running concurrently.
-        distances_m = radiohorizon.distance_m_batch(
-            evaluator.repeater_lat, evaluator.repeater_lon, support_lats, support_lons,
+        # _plan_candidate_cells() is the single source of truth for gate 1/gate 2/coarse-
+        # cell decisions - also called by _prewarm_via_rust() above, so the two can never
+        # silently disagree about what a candidate needs (see that function's own
+        # docstring). Vectorized internally (see radiohorizon.distance_m_batch()'s own
+        # docstring): sorting every candidate's own full support-cell set (can be well over
+        # a thousand cells) by a per-cell Python-level haversine call was, with several
+        # hundred candidates, the dominant GIL-bound cost of this whole function - confirmed
+        # live, several worker threads all "active" but barely faster in aggregate than
+        # one, since they were really just taking turns for the GIL rather than running
+        # concurrently.
+        frequency_mhz = repeaters_module.propagation_frequency_mhz(float(repeater.rx_frequency))
+        plan = _plan_candidate_cells(
+            evaluator.repeater_lat, evaluator.repeater_lon, evaluator.repeater_ground_elevation_m,
+            repeater_height_mm, radio_height_mm,
+            support_cells, support_lats, support_lons, support_elevation_array, support_areas_m2,
+            lowest_support_elevation_m, highest_support_elevation_m,
+            frequency_mhz, maximum_path_loss_db, required_area_m2,
         )
-        order = np.argsort(distances_m)
-        ordered_cells = [support_cells[i] for i in order]
-        successes = 0
-        covered_area_m2 = 0.0
-        nearest_cell = ordered_cells[0]
-        nearest_distance_m = float(distances_m[order[0]])
-        repeater_ground_elevation_m = evaluator.repeater_ground_elevation_m
-        support_reference_elevation_m = (
-            highest_support_elevation_m
-            if repeater_ground_elevation_m < lowest_support_elevation_m
-            else lowest_support_elevation_m
-        )
-        geometric_horizon_m = radiohorizon.geometric_radio_horizon_distance_m(
-            repeater_ground_elevation_m + radiohorizon.mm_to_meters(repeater_height_mm),
-            radiohorizon.mm_to_meters(radiohorizon.meters_to_mm(support_reference_elevation_m))
-            + radiohorizon.mm_to_meters(radio_height_mm),
-        )
-        if nearest_distance_m > geometric_horizon_m:
+        if plan.kind == "nearest":
             # Persist the nearest pair's 200 dB result through the normal path cache. Every
             # other support point is farther away and therefore necessarily beyond the same
             # height-only horizon; no DEM lookup or per-point cache file is useful for them.
-            _path_loss, cache_hit = evaluator.path_loss_db(nearest_cell)
+            _path_loss, cache_hit = evaluator.path_loss_db(plan.nearest_cell)
             evaluator.flush()
             candidate_timings.candidate_ns = time.perf_counter_ns() - candidate_started_ns
             return (
-                repeater, False, int(cache_hit), int(not cache_hit), len(ordered_cells) - 1,
+                repeater, False, int(cache_hit), int(not cache_hit), len(support_cells) - 1,
                 (), candidate_timings,
             )
-
-        # Cheap, conservative upper bound before any terrain profiles. A cell cannot meet
-        # the requested quality when it lies beyond its own endpoint-height horizon or
-        # when free-space loss alone already exceeds either direction's link budget.
-        # Diffraction only adds loss, so excluding these cells cannot change acceptance.
-        effective_radius = radiohorizon.EARTH_RADIUS_M * radiohorizon.EFFECTIVE_EARTH_RADIUS_FACTOR
-        repeater_absolute_height_m = repeater_ground_elevation_m + repeater_height_m
-        cell_absolute_heights_m = support_elevation_array + radio_height_m
-        cell_horizons_m = math.sqrt(
-            2.0 * effective_radius * max(0.0, repeater_absolute_height_m)
-        ) + np.sqrt(2.0 * effective_radius * np.maximum(0.0, cell_absolute_heights_m))
-        frequency_mhz = repeaters_module.propagation_frequency_mhz(
-            float(repeater.rx_frequency)
-        )
-        safe_distances_km = np.maximum(distances_m / 1000.0, 0.001)
-        free_space_losses_db = (
-            32.44 + 20.0 * np.log10(safe_distances_km) + 20.0 * math.log10(frequency_mhz)
-        )
-        required_margin_db = minimum_quality_percent / 5.0
-        maximum_path_loss_db = min(
-            repeater_tx_eirp_dbm + radio_rx_gain_db
-            - radio_rx_sensitivity_dbm - required_margin_db,
-            radio_tx_eirp_dbm + repeater_rx_gain_db
-            - repeater_rx_sensitivity_dbm - required_margin_db,
-        )
-        potentially_reachable = (
-            np.isfinite(cell_absolute_heights_m)
-            & (distances_m <= cell_horizons_m)
-            & (free_space_losses_db <= maximum_path_loss_db)
-        )
-        possible_area_m2 = float(support_areas_m2[potentially_reachable].sum())
-        if possible_area_m2 < required_area_m2:
+        if plan.kind == "none":
             evaluator.flush()
             candidate_timings.candidate_ns = time.perf_counter_ns() - candidate_started_ns
             return (
                 repeater, False, 0, 0, len(support_cells),
                 (), candidate_timings,
             )
-        possible_indices = np.flatnonzero(potentially_reachable)
-        possible_order = possible_indices[np.argsort(distances_m[possible_indices])]
-        ordered_cells = [support_cells[int(i)] for i in possible_order]
+        coarse_cells = list(plan.coarse_cells)
+        parent_children = plan.parent_children
         messages = [
             f"Zone {zone_name}: Kandidat {candidate_index}/{len(outside)} "
             f"{repeater.callsign} {float(repeater.rx_frequency):.5f} MHz "
@@ -1188,17 +1407,6 @@ def select_repeaters_for_zone(
         local_cached = 0
         local_calculated = 0
         progress_due = _time_gated()
-        parent_children: dict[str, list[_SupportCell]] = {}
-        for cell in ordered_cells:
-            parent_id = str(h3.cell_to_parent(cell.cell_id, COARSE_H3_RESOLUTION))
-            parent_children.setdefault(parent_id, []).append(cell)
-        coarse_cells = []
-        for parent_id, children in parent_children.items():
-            parent_lat, parent_lon = h3.cell_to_latlng(parent_id)
-            coarse_cells.append(_SupportCell(
-                parent_id, float(parent_lat), float(parent_lon),
-                sum(child.covered_area_m2 for child in children),
-            ))
 
         def evaluate_cells(cells: list[_SupportCell], phase_name: str) -> list[float]:
             nonlocal local_cached, local_calculated
@@ -1230,6 +1438,8 @@ def select_repeaters_for_zone(
                     )
             return qualities
 
+        successes = 0
+        covered_area_m2 = 0.0
         coarse_qualities = evaluate_cells(coarse_cells, f"H3-{COARSE_H3_RESOLUTION}")
         refine_cells: list[_SupportCell] = []
         stable_high = min(100.0, minimum_quality_percent + ADAPTIVE_REFINEMENT_MARGIN_PERCENT)

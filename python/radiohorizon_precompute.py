@@ -17,8 +17,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable, Sequence
 
-import numpy as np
-
 import codeplug
 import config
 import copernicus_dem
@@ -42,12 +40,23 @@ class _Job:
         return self.cell_count
 
 
+# Exponential-moving-average factor for _Progress's own reported rate/ETA. Lower means
+# smoother/slower to react, higher means noisier/faster to react. 0.25 damps the swings a
+# raw last-second rate shows under real parallel load (worker scheduling jitter, a burst of
+# cheap cache hits vs. a burst of full DEM/diffraction work) down to something an ETA is
+# actually readable from, while still catching a real sustained rate change within a
+# handful of seconds. Mirrored in rust/radiohorizon_precompute/src/progress.rs's own
+# RATE_SMOOTHING - keep both in sync if this ever changes.
+_RATE_SMOOTHING = 0.25
+
+
 class _Progress:
     def __init__(self, total: int):
         self.total = total
         self.done = self.hits = self.calculations = self.failed = 0
         self.started = self.last_report = time.monotonic()
         self.last_report_done = 0
+        self.smoothed_rate = 0.0
         self.lock = threading.Lock()
 
     def link(self, cache_hit: bool) -> None:
@@ -74,8 +83,15 @@ class _Progress:
         if final:
             rate = self.done / elapsed
         else:
-            rate = (self.done - self.last_report_done) / max(0.001, now - self.last_report)
+            instantaneous_rate = (
+                (self.done - self.last_report_done) / max(0.001, now - self.last_report)
+            )
+            self.smoothed_rate = (
+                instantaneous_rate if self.smoothed_rate <= 0.0 else
+                _RATE_SMOOTHING * instantaneous_rate + (1.0 - _RATE_SMOOTHING) * self.smoothed_rate
+            )
             self.last_report_done = self.done
+            rate = self.smoothed_rate
         percent = 100.0 if final else (100.0 * self.done / self.total if self.total else 100.0)
         remaining = max(0, self.total - self.done)
         eta = remaining / rate if rate else math.inf
@@ -341,142 +357,57 @@ def _default_rust_binary() -> Path:
     return release if release.is_file() else debug
 
 
-def prewarm_zone_path_loss_cache(
-    support_cells: Sequence[Any],
-    support_elevation_array: np.ndarray,
-    support_areas_m2: np.ndarray,
-    candidates: Sequence[Any],
-    repeater_height_m: float,
-    radio_height_m: float,
-    maximum_path_loss_db: float,
-    required_area_m2: float,
-    elevations: Any,
+def rust_binary_available() -> bool:
+    """Whether a Rust radiohorizon_precompute binary is available at all - callers that
+    want to build a job list only when it's actually worth the trouble (e.g.
+    radiohorizon_zones._prewarm_via_rust()) can check this first."""
+    return _default_rust_binary().is_file()
+
+
+def run_rust_jobs(
+    jobs: Sequence[dict[str, Any]],
+    shared_cells: Sequence[dict[str, Any]] | None,
     cache_dir: Path,
+    dem_cache_dir: Path,
+    user_agent: str,
     *,
     progress: Any = None,
 ) -> bool:
-    """Best-effort speed optimization for `radiohorizon_zones.select_repeaters_for_zone()`:
-    fills the exact same on-disk radiohorizon-path-loss cache it is about to read from, via
-    the Rust `radiohorizon_precompute` binary, for the (support_cells x candidates x this
-    one radio_height_m/repeater_height_m) combination it is about to need - one specific
-    height, not every configured preset (unlike `_run_jobs`/`_run_jobs_rust`, which precompute
-    every preset for a maintainer's bundled radiohorizon_preload/ build).
-
-    `maximum_path_loss_db`/`required_area_m2` must be exactly what the caller itself just
-    computed (see select_repeaters_for_zone()'s own call site) - the candidate pre-filter
-    below reproduces _evaluate_candidate_inner()'s "possible_area_m2 >= required_area_m2"
-    cheap rejection formula verbatim, so this prewarms exactly the candidates that check
-    would let through to a real per-cell evaluation, not a looser or tighter set. An
-    earlier version used a flat antenna-height-only horizon distance instead - confirmed
-    live to both waste time prewarming candidates Python's own cheap filter rejects, AND
-    miss candidates that filter (link-budget-based, not just geometric) still accepts.
-
-    Deliberately uses every fine H3 support cell, even ones select_repeaters_for_zone()'s
-    own adaptive coarse-to-fine refinement would ultimately skip (see that function's own
-    coarse_cells/refine_cells split - which cells actually get queried depends on the
-    coarse pass's own result, so it cannot be known ahead of time without replicating that
-    decision tree here too). Rust computes an individual link fast enough that some surplus
-    cells are cheaper than matching the adaptive subset exactly.
+    """Low-level: invokes the Rust `radiohorizon_precompute` binary on an already-decided
+    job list - each entry either carries its own `"cells"` or relies on `shared_cells` (see
+    `handoff.rs`'s own docstring for that schema). No candidate/cell-selection logic of its
+    own; that lives in whichever caller decided what needs prewarming (see
+    `radiohorizon_zones._prewarm_via_rust()`, which mirrors `_evaluate_candidate_inner()`'s
+    own two-gate-plus-adaptive-coarse/fine decision via `_plan_candidate_cells()` - the
+    single source of truth both share, precisely so this function never needs to know
+    anything about that decision itself).
 
     `progress`, if given, is called with each line the Rust binary itself prints (its own
     throttled link-count/rate/ETA progress, split on both "\\r" and "\\n" the way a
-    terminal would render it) - purely for visibility (e.g. forwarding into the same GUI
-    log select_repeaters_for_zone()'s own `report()` writes to); the prewarm itself does
-    not depend on anything being done with these lines.
+    terminal would render it); without it, stdout/stderr are simply inherited (a CLI caller
+    still sees them live in its own console).
 
-    Never required for correctness, or even for select_repeaters_for_zone() to run at all:
-    if the Rust binary is missing, `elevations` isn't a real CopernicusDem (no `.config`),
-    or anything about the handoff fails, this quietly returns False and the caller proceeds
-    exactly as before - a cache miss there just means Python computes it itself, same as
-    always. Returns True only if the Rust binary actually ran (regardless of whether it
-    found anything new to compute)."""
-    if not support_cells or not candidates:
+    Never required for correctness: if the Rust binary is missing, or anything about the
+    handoff fails, this quietly returns False and the caller proceeds exactly as before - a
+    cache miss downstream just means Python computes it itself, same as always. Returns
+    True only if the Rust binary actually ran (regardless of whether it found anything new
+    to compute or exited with an error)."""
+    if not jobs:
         return False
-    dem_config = getattr(elevations, "config", None)
-    if dem_config is None:
-        return False  # only copernicus_dem.CopernicusDem exposes this
     binary = _default_rust_binary()
     if not binary.is_file():
         return False
-
-    # Reproduces _evaluate_candidate_inner()'s own cheap "conservative upper bound before
-    # any terrain profiles" filter verbatim (radiohorizon_zones.py): a cell cannot meet the
-    # required quality once its own antenna-height-only horizon is exceeded or once
-    # free-space loss alone already exceeds the link budget - diffraction only adds loss,
-    # so excluding cells/candidates that already fail this can never change Python's own
-    # acceptance decision. Needs one real elevation() lookup per candidate (its own ground
-    # height), same as RepeaterPathLossEvaluator.__init__() already does for the real
-    # evaluation - this filter cannot be any cheaper than that without also being wrong.
-    effective_radius = radiohorizon.EARTH_RADIUS_M * radiohorizon.EFFECTIVE_EARTH_RADIUS_FACTOR
-    cell_absolute_heights_m = support_elevation_array + radio_height_m
-    support_lats = np.array([cell.lat for cell in support_cells])
-    support_lons = np.array([cell.lon for cell in support_cells])
-    filtered_candidates = []
-    for repeater in candidates:
-        ground_m = elevations.elevation(float(repeater.latitude), float(repeater.longitude))
-        if ground_m is None:
-            continue
-        repeater_absolute_height_m = ground_m + repeater_height_m
-        distances_m = radiohorizon.distance_m_batch(
-            float(repeater.latitude), float(repeater.longitude), support_lats, support_lons,
-        )
-        cell_horizons_m = math.sqrt(
-            2.0 * effective_radius * max(0.0, repeater_absolute_height_m)
-        ) + np.sqrt(2.0 * effective_radius * np.maximum(0.0, cell_absolute_heights_m))
-        frequency_mhz = repeaters.propagation_frequency_mhz(float(repeater.rx_frequency))
-        safe_distances_km = np.maximum(distances_m / 1000.0, 0.001)
-        free_space_losses_db = (
-            32.44 + 20.0 * np.log10(safe_distances_km) + 20.0 * math.log10(frequency_mhz)
-        )
-        potentially_reachable = (
-            np.isfinite(cell_absolute_heights_m)
-            & (distances_m <= cell_horizons_m)
-            & (free_space_losses_db <= maximum_path_loss_db)
-        )
-        possible_area_m2 = float(support_areas_m2[potentially_reachable].sum())
-        if possible_area_m2 >= required_area_m2:
-            filtered_candidates.append(repeater)
-    candidates = filtered_candidates
-    if not candidates:
-        return False
-
-    jobs: list[dict[str, Any]] = []
-    for repeater in candidates:
-        try:
-            cell_id, snapped_lat, snapped_lon = radiohorizon_zones._h3_cell_and_center(
-                float(repeater.latitude), float(repeater.longitude)
-            )
-        except (TypeError, ValueError):
-            continue
-        jobs.append({
-            "label": (
-                f"{repeater.callsign} {float(repeater.rx_frequency):.5f} MHz "
-                f"at {radio_height_m:g} m (prewarm)"
-            ),
-            "frequency_mhz": repeaters.propagation_frequency_mhz(float(repeater.rx_frequency)),
-            "repeater_h3_cell": cell_id,
-            "repeater_snapped_lat": snapped_lat,
-            "repeater_snapped_lon": snapped_lon,
-            "repeater_raw_lat": float(repeater.latitude),
-            "repeater_raw_lon": float(repeater.longitude),
-            "repeater_height_m": repeater_height_m,
-            "radio_height_m": radio_height_m,
-        })
-    if not jobs:
-        return False
-
     payload: dict[str, Any] = {
         "algorithm_version": radiohorizon_zones.ALGORITHM_VERSION,
         "sample_spacing_m": 100.0,
         "effective_earth_radius_factor": radiohorizon.EFFECTIVE_EARTH_RADIUS_FACTOR,
-        "shared_cells": [
-            {"cell_id": cell.cell_id, "lat": cell.lat, "lon": cell.lon} for cell in support_cells
-        ],
-        "jobs": jobs,
+        "jobs": list(jobs),
         "cache_dir": str(cache_dir),
-        "dem_cache_dir": str(dem_config.cache_dir),
-        "user_agent": dem_config.user_agent(),
+        "dem_cache_dir": str(dem_cache_dir),
+        "user_agent": user_agent,
     }
+    if shared_cells is not None:
+        payload["shared_cells"] = list(shared_cells)
     handle = tempfile.NamedTemporaryFile(
         "w", suffix=".json", delete=False, encoding="utf-8", prefix="cpgen-rust-prewarm-",
     )
@@ -484,8 +415,8 @@ def prewarm_zone_path_loss_cache(
         json.dump(payload, handle)
         handle.close()
         # Best-effort: a non-zero exit (or the binary being killed/broken) just means some
-        # links never got prewarmed - select_repeaters_for_zone() computes those itself
-        # exactly as if this had never run, so nothing here needs to raise.
+        # links never got prewarmed - the real evaluation computes those itself exactly as
+        # if this had never run, so nothing here needs to raise.
         returncode = _run_rust_binary_streaming([str(binary), handle.name], progress)
         if returncode != 0:
             message = f"Rust cache prewarm exited with status {returncode} - continuing without it."

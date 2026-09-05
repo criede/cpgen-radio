@@ -7,6 +7,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Instant;
 
+// Smoothing factor for the exponential moving average below - lower means smoother/
+// slower to react, higher means noisier/faster to react. 0.25 damps the swings a raw
+// last-second rate shows under real parallel load (worker scheduling jitter, a burst of
+// cheap cache hits vs. a burst of full DEM/diffraction work) down to something an ETA is
+// actually readable from, while still catching a real sustained rate change within a
+// handful of seconds.
+const RATE_SMOOTHING: f64 = 0.25;
+
 pub struct Progress {
     total: u64,
     done: AtomicU64,
@@ -14,7 +22,9 @@ pub struct Progress {
     calculations: AtomicU64,
     failed: AtomicU64,
     started: Instant,
-    last_report: Mutex<(Instant, u64)>,
+    // (timestamp, done-count, smoothed rate in links/s) as of the last printed report -
+    // the smoothed rate is itself an EMA, not just this interval's instantaneous rate.
+    last_report: Mutex<(Instant, u64, f64)>,
 }
 
 impl Progress {
@@ -27,7 +37,7 @@ impl Progress {
             calculations: AtomicU64::new(0),
             failed: AtomicU64::new(0),
             started: now,
-            last_report: Mutex::new((now, 0)),
+            last_report: Mutex::new((now, 0, 0.0)),
         }
     }
 
@@ -41,8 +51,15 @@ impl Progress {
         let now = Instant::now();
         let mut last = self.last_report.lock().unwrap();
         if now.duration_since(last.0).as_secs_f64() >= 1.0 {
-            self.print(now, done, *last, false);
-            *last = (now, done);
+            let interval = now.duration_since(last.0).as_secs_f64().max(0.001);
+            let instantaneous_rate = (done.saturating_sub(last.1)) as f64 / interval;
+            let smoothed_rate = if last.2 <= 0.0 {
+                instantaneous_rate
+            } else {
+                RATE_SMOOTHING * instantaneous_rate + (1.0 - RATE_SMOOTHING) * last.2
+            };
+            self.print(done, smoothed_rate, false);
+            *last = (now, done, smoothed_rate);
         }
     }
 
@@ -52,19 +69,12 @@ impl Progress {
     }
 
     pub fn finish(&self) {
-        let now = Instant::now();
-        let last = *self.last_report.lock().unwrap();
-        self.print(now, self.done.load(Ordering::Relaxed), last, true);
+        let elapsed = self.started.elapsed().as_secs_f64().max(0.001);
+        let done = self.done.load(Ordering::Relaxed);
+        self.print(done, done as f64 / elapsed, true);
     }
 
-    fn print(&self, now: Instant, done: u64, last_report: (Instant, u64), final_line: bool) {
-        let elapsed = self.started.elapsed().as_secs_f64().max(0.001);
-        let rate = if final_line {
-            done as f64 / elapsed
-        } else {
-            let interval = now.duration_since(last_report.0).as_secs_f64().max(0.001);
-            (done.saturating_sub(last_report.1)) as f64 / interval
-        };
+    fn print(&self, done: u64, rate: f64, final_line: bool) {
         let percent = if final_line {
             100.0
         } else if self.total > 0 {
