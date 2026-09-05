@@ -4032,3 +4032,18 @@ one gets cleared and recomputed (succeeding against a stub elevation source), an
 on-disk file reflects exactly that after a flush; Rust's own new unit test round-trips
 both maps through `flush_cache_merge()`/`read_cache_body()`, including a cell present in
 both `values` and `failed` correctly keeping only the value.
+
+228. **GenerationDialog's live log box is hidden for the duration of a non-verbose
+codeplug generation run.** With "Ausführliches Generierungsprotokoll" off,
+`radiohorizon_zones.py`'s own `verbose_log` gate already suppresses everything but a rare
+"important" message (see #212's `report()`), leaving the box empty and pointless to show
+while running - explicitly requested. `self.stack` (holding the log `QPlainTextEdit` until
+`_on_finished()` embeds the result viewer) is now hidden in `__init__()` when the caller's
+new `verbose_log` argument is False; `self.zone_bars` (the per-zone progress bars) is
+untouched, staying visible either way per its own tooltip ("Fortschrittsbalken bleiben
+immer aktiv"). `_on_finished()` now unconditionally makes `self.stack` visible again once
+the run ends, regardless of that setting - normally to show the embedded result view (a
+failure's own red, log-only tab lives there, matching where the user expects to find it),
+or, in the rare case nothing could be embedded at all (e.g. a single-codeplug run whose
+target directory was never created), to fall back to showing whatever the log did capture
+rather than leaving the dialog looking blank with no explanation.

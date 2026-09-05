@@ -11204,7 +11204,7 @@ class GenerationDialog(QDialog):
 
     def __init__(
         self, output_dir: Path, ignore_codeplug_overrides: bool = False, config_path: Path | None = None,
-        parent=None, only: str | None = None,
+        parent=None, only: str | None = None, verbose_log: bool = True,
     ):
         super().__init__(parent)
         self.setWindowTitle(f"Codeplug {only!r} wird erzeugt…" if only else "Codeplugs werden erzeugt…")
@@ -11224,9 +11224,17 @@ class GenerationDialog(QDialog):
         self.text_edit.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
 
         # Holds self.text_edit (index 0) until _on_finished() embeds a CodeplugViewerWidget
-        # and switches to it automatically - see that method.
+        # and switches to it automatically - see that method. Hidden for the DURATION of a
+        # non-verbose run (self.zone_bars below covers live progress on its own - see
+        # verbose_log_check's own tooltip, "Fortschrittsbalken bleiben immer aktiv") since
+        # radiohorizon_zones.py's own verbose_log gate (see its report()) then suppresses
+        # everything but the rare "important" message, leaving this box empty and pointless
+        # to show - explicitly requested, a failure still surfaces via _on_finished()'s own
+        # embedded result view instead (see there for why this becomes visible again
+        # unconditionally once the run ends, even if that view itself has nothing to embed).
         self.stack = QStackedWidget()
         self.stack.addWidget(self.text_edit)
+        self.stack.setVisible(verbose_log)
 
         self.cancel_btn = QPushButton("Abbrechen")
         self.cancel_btn.clicked.connect(self.reject)
@@ -11283,6 +11291,12 @@ class GenerationDialog(QDialog):
         self.zone_bars.finish("Fertig" if exit_code == 0 else "Fehler")
         self._append_text(f"\n--- Fertig (Exit-Code {exit_code}) ---\n")
         self.cancel_btn.setVisible(False)
+        # Unconditionally, regardless of __init__'s own verbose_log-gated visibility above -
+        # once the run is over there's always something worth looking at here: normally the
+        # embedded result view added below, or, in the rare case nothing could be embedded
+        # at all (see the empty-codeplug_dirs edge case just below), whatever this dialog's
+        # own text_edit did capture instead of leaving it hidden with no explanation at all.
+        self.stack.setVisible(True)
         # Switched to whenever there's anything to look at, not just on a fully clean
         # exit_code 0 run - a partial failure still leaves every SUCCEEDED codeplug's own
         # files there, plus a red, log-only tab for each one that failed (see
@@ -13072,7 +13086,10 @@ class MainWindow(QMainWindow):
 
         output_dir = self.general_tab.output_dir()
         ignore_overrides = not self.general_tab.expert_mode_check.isChecked()
-        dialog = GenerationDialog(output_dir, ignore_overrides, self.current_path, self, only=only)
+        dialog = GenerationDialog(
+            output_dir, ignore_overrides, self.current_path, self, only=only,
+            verbose_log=self.general_tab.verbose_log_check.isChecked(),
+        )
         dialog.exec()
 
     def _open_other(self) -> None:

@@ -734,7 +734,12 @@ own any more (its one field, `include_gps_columns`, was removed - see below) - o
   via `CodeplugViewerWidget.current_codeplug_dir()`) / "Schließen" button row.
   `GenerationDialog` (the live log shown while `cpgen.main()` runs) embeds a
   `CodeplugViewerWidget` directly in its own `QStackedWidget` once the run finishes, swapping
-  away from the log view automatically - no button, no separate window; `MainWindow`'s own
+  away from the log view automatically - no button, no separate window. That `QStackedWidget`
+  itself stays hidden for the duration of a run started with "Ausführliches
+  Generierungsprotokoll" off (the log box would otherwise just sit empty, since
+  `radiohorizon_zones.py`'s own `verbose_log` gate suppresses everything but a rare important
+  message; the per-zone progress bars stay visible either way), and is unconditionally shown
+  again once the run ends regardless of that setting. `MainWindow`'s own
   Tools-menu/toolbar "Codeplugs anzeigen" still opens a standalone `CodeplugViewerDialog`
   instead, and the toolbar (like the Tools menu already did) also has a "📂 Codeplug-Ordner
   öffnen" action next to it, opening `output_dir` as a whole

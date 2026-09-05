@@ -10,6 +10,13 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**The codeplug generator's live log box is now hidden while a non-verbose run is in
+progress**, since it stayed empty anyway ("Ausführliches Generierungsprotokoll" off
+suppresses everything but rare important messages) - the per-zone progress bars stay
+visible regardless. It reappears automatically once the run ends, showing the embedded
+result view (a failed codeplug's own log tab lives there) or, if nothing could be
+embedded, whatever the log did capture.
+
 **A link Rust cannot compute at all (e.g. a target point genuinely outside DEM coverage)
 is now recorded in the cache instead of silently dropped, and Python honors that record
 instead of reporting it as an unexpected cache miss.** The record expires after 24h, so a
