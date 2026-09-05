@@ -40,6 +40,7 @@ import os
 import platform
 import shutil
 import sys
+import threading
 import time
 import traceback
 from pathlib import Path
@@ -5979,8 +5980,17 @@ class CodeplugChannelsWorker(_LowPriorityThread):
         self.model = model
         self.codeplug = codeplug
         self.label = label
+        # Set at the very start of run() (on this worker's own thread) to
+        # threading.get_ident() - NOT a Qt-level thread handle, which is a different value
+        # radiohorizon_precompute.kill_rust_processes_for_thread() couldn't use. None until
+        # then (a build superseded/window closed before run() even started this early has
+        # no Rust subprocess to kill yet either way) - see _start_worker()'s and
+        # _ChannelCalculationLogDialog's own docstrings on why a still-running build's Rust
+        # subprocess must be killable from the Qt main thread.
+        self.thread_ident: int | None = None
 
     def run(self) -> None:
+        self.thread_ident = threading.get_ident()
         import cpgen as cpgen_module
 
         # Captures every print()/warnings.warn() during this run (e.g. codeplug.py's own
@@ -6203,11 +6213,13 @@ class _ChannelCalculationLogDialog(QDialog):
     (see that method's own docstring on "an outdated/superseded worker's own dialog still
     needs to disappear") - an exec()'d modal dialog would block that caller entirely."""
 
-    def __init__(self, title: str, parent=None):
+    def __init__(self, title: str, worker: "CodeplugChannelsWorker", parent=None):
         super().__init__(parent)
         self.setWindowTitle(title)
         self.setWindowModality(Qt.WindowModality.WindowModal)
         self.resize(760, 480)
+        self._worker = worker
+        self._finished = False
         layout = QVBoxLayout(self)
         self.text_edit = QPlainTextEdit()
         self.text_edit.setReadOnly(True)
@@ -6232,8 +6244,23 @@ class _ChannelCalculationLogDialog(QDialog):
             self.text_edit.ensureCursorVisible()
 
     def mark_finished(self, message: str) -> None:
+        self._finished = True
         self.append_text(f"\n--- {message} ---\n")
         self.close_btn.setEnabled(True)
+
+    def closeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        # The window's own close button/Escape/Alt+F4 all funnel through this too (QDialog's
+        # default closeEvent() calls reject()) - not just the disabled-until-finished
+        # "Schließen" button above. Closing while the build is still running must kill any
+        # Rust prewarm subprocess it started (see kill_rust_processes_for_thread()'s own
+        # docstring on why an orphaned one left running is actively harmful, not just
+        # wasted work) - the underlying CodeplugChannelsWorker Python thread itself is
+        # still never hard-killed (see _start_worker()'s own docstring on the segfault that
+        # caused).
+        if not self._finished and self._worker.thread_ident is not None:
+            import radiohorizon_precompute
+            radiohorizon_precompute.kill_rust_processes_for_thread(self._worker.thread_ident)
+        super().closeEvent(event)
 
 
 def _zone_kind(zone: dict[str, Any]) -> str:
@@ -6522,9 +6549,20 @@ class CodeplugChannelsMapPanel(QWidget):
         right away; on failure it's closed immediately since _on_failed() already pops up
         _ErrorLogDialog with the full text. Any still-open dialog from an EARLIER, now-
         superseded worker is closed immediately here instead, rather than stacking a second
-        one on top of it."""
+        one on top of it.
+
+        A superseded worker's own Rust prewarm subprocess (if one happened to be running)
+        is explicitly killed here too, via kill_rust_processes_for_thread() - unlike the
+        Python worker thread itself, a lingering Rust subprocess left running in the
+        background isn't just wasted work: it can still be mid-write to the very same
+        on-disk path-loss cache files THIS new worker's own prewarm is about to write to,
+        and two independent processes read-merge-writing the same file can lose either
+        one's values (see that function's own docstring)."""
         if self._progress_dialog is not None:
             self._progress_dialog.close()
+        if self._worker is not None and self._worker.thread_ident is not None:
+            import radiohorizon_precompute
+            radiohorizon_precompute.kill_rust_processes_for_thread(self._worker.thread_ident)
         self._generation += 1
         generation = self._generation
         self.build_btn.setEnabled(False)
@@ -6534,7 +6572,7 @@ class CodeplugChannelsMapPanel(QWidget):
             lambda *args, gen=generation: self._on_built_if_current(gen, *args)
         )
         self._worker.failed.connect(lambda message, gen=generation: self._on_failed_if_current(gen, message))
-        log_dialog = _ChannelCalculationLogDialog(f"Kanäle berechnen - {label}", self)
+        log_dialog = _ChannelCalculationLogDialog(f"Kanäle berechnen - {label}", self._worker, self)
         log_dialog.show()
         self._progress_dialog = log_dialog
         self._worker.progress.connect(log_dialog.append_text)

@@ -3840,3 +3840,28 @@ now use the cumulative average (`done / elapsed since start`) instead, supersedi
 own EMA: its divisor only grows, so it can only move smoothly toward the true rate, never
 swing back and forth, at the cost of reacting slower to a genuine sustained rate change
 (e.g. DEM tiles warming up).
+
+217. **Rust prewarm subprocesses are tracked per Python thread and killed on window-close/
+build-supersede, plus (Windows) auto-killed if the whole app dies via a Windows Job Object.**
+Confirmed live: the user ends the GUI process via Task Manager "End Task" (not a graceful
+close) while a build's own Rust prewarm subprocess is still running. `subprocess.Popen`
+does not link a child's lifetime to its parent's on Windows at all, so that subprocess kept
+running fully orphaned, independently writing to the same on-disk path-loss cache files a
+later, unrelated run then also wrote to concurrently - two processes read-merge-writing the
+same file with no cross-process lock can lose either one's own values (cache.rs's own
+CACHE_WRITE_LOCK only guards concurrent writers within one process). Two independent fixes,
+covering different failure modes:
+- `radiohorizon_precompute.kill_rust_processes_for_thread()` terminates every Rust
+  subprocess a given Python thread (`threading.get_ident()`, not a Qt thread handle)
+  currently has running; `config_gui.py` calls it both when `_start_worker()` supersedes an
+  older still-running build and when `_ChannelCalculationLogDialog.closeEvent()` fires
+  before the build it belongs to finished - covers a graceful close/new-build-supersedes-
+  old-one on every platform. The underlying Python worker thread itself is still never
+  hard-killed (unchanged from the existing QThread.terminate()-segfault policy) - only its
+  Rust subprocess, which has no such risk.
+- `_assign_to_windows_job_object()` (Windows only, no-op elsewhere or if pywin32 is
+  missing) assigns every spawned Rust subprocess to one shared Win32 Job Object configured
+  with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, so Windows itself kills it the moment this
+  process's own last handle to the job closes - which happens on ANY exit of this process,
+  including TerminateProcess from Task Manager, closing the gap the graceful-close handling
+  above cannot reach.

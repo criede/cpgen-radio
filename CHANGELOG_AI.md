@@ -10,6 +10,15 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Rust prewarm subprocesses no longer outlive a closed/superseded build, and (Windows)
+can no longer survive the whole app being killed via Task Manager either.** Confirmed
+live: ending the GUI via Task Manager "End Task" while a build's own Rust prewarm was
+still running left it orphaned, independently writing to the same on-disk cache files a
+later run also wrote to - two processes racing on one file can lose either one's values.
+A superseded/closed build's own subprocess is now explicitly terminated; on Windows, every
+such subprocess is additionally assigned to a Job Object that Windows itself kills the
+subprocess through the moment this process exits, by any means.
+
 **The Rust cache-prewarm's candidate-planning loop is now parallelized, and both its and
 Python's own progress reporters show a cumulative-average rate instead of a windowed one.**
 Confirmed live: a wide, multi-country GEO zone's planning loop (one DEM lookup per
