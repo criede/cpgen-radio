@@ -39,6 +39,15 @@ All available sources are used. API keys might be nessary, see above. Accessible
 
 ## Zone generation
 
+Generation and channel-preview dialogs show Prewarm 1, Prewarm 2, reachability and completed
+coverage-zone progress, each with percentage and estimated remaining time. The overall
+counter applies to the current codeplug's planned GEO/DOK/Distrikt coverage zones. ETA is
+unknown until work completes; cached or skipped stages show 100% and zero remaining time.
+General -> **Ausführliches Generierungsprotokoll** (`verbose_generation_log: false` by
+default) enables detailed zone/Rust messages. Progress bars, concise status and warnings/
+errors remain available with it off. Progress uses JSON Lines, not parsing of log text;
+after updating, rebuild the Rust binary and restart the GUI.
+
 ## Contacts and talkgroups
 
 A geo-zone's `read_static_talkgroups` option pins both the talkgroups currently configured

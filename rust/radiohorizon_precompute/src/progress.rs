@@ -9,6 +9,7 @@ use std::time::Instant;
 
 pub struct Progress {
     total: u64,
+    structured: bool,
     done: AtomicU64,
     hits: AtomicU64,
     calculations: AtomicU64,
@@ -18,10 +19,11 @@ pub struct Progress {
 }
 
 impl Progress {
-    pub fn new(total: u64) -> Self {
+    pub fn new(total: u64, structured: bool) -> Self {
         let now = Instant::now();
         Self {
             total,
+            structured,
             done: AtomicU64::new(0),
             hits: AtomicU64::new(0),
             calculations: AtomicU64::new(0),
@@ -97,6 +99,12 @@ impl Progress {
             "{percent:6.2}%  {done}/{total} links  {rate:.1} links/s  ETA {eta_text}  cache hits {hits}/{attempted}  failed {failed}{ending}",
             total = self.total,
         );
+        if self.structured {
+            println!("{}", serde_json::json!({
+                "event": "zone_progress", "done": done, "total": self.total,
+                "status": if failed > 0 { "partial" } else if final_line { "done" } else { "running" }
+            }));
+        }
         let _ = std::io::stdout().flush();
     }
 }

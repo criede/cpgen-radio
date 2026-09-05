@@ -118,7 +118,7 @@ fn run(handoff_path: &Path) -> Result<()> {
         "Precomputing {total_links} links in {} repeater/height jobs (Rust core).",
         handoff.jobs.len()
     );
-    let progress = Progress::new(total_links);
+    let progress = Progress::new(total_links, handoff.structured_progress);
 
     let errors: Mutex<Vec<String>> = Mutex::new(Vec::new());
     handoff.jobs.par_iter().for_each(|job| {

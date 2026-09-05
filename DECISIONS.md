@@ -3967,3 +3967,16 @@ verify full-cache operation with an unreadable DEM tile, mixed cached/missing ce
 legacy handoffs and repeated all-hit runs. A synthetic debug-build comparison of 50,000
 hits measured 0.82 s with supplied heights versus 1.00 s with repeated DEM lookup; this
 is not a live-zone or release-build speedup claim.
+
+224. **Progress is a JSON event stream independent of optional verbose logging.**
+Generation and preview workers emit one shared event shape; both dialogs use the same
+four-bar widget. Coverage jobs are collected before evaluation so totals count actual
+enabled jobs, including zone-cache hits, rather than guessed configuration entries.
+Rust opts into JSON Lines through the handoff; Python forwards counts/status without
+parsing human log wording. The user explicitly rejected a text parsing fallback, so
+updated Rust binaries are required for intermediate prewarm progress. Percentages use
+counts and ETA uses elapsed average throughput; unknown estimates display a dash.
+General's `verbose_generation_log` defaults false and suppresses detailed zone/Rust
+messages independently of progress, retaining concise status and important failures.
+Offline tests cover phase transitions, ETA, cached/skipped/error states, configuration
+roundtrip, real JSON subprocess transport and exact completed-zone counts.

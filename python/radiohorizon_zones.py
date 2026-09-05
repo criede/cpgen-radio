@@ -24,6 +24,8 @@ from typing import Any, Callable, Iterable, Sequence
 
 import numpy as np
 
+from generation_progress import ProgressSink, ZoneProgress
+
 import radiohorizon
 import repeaters as repeaters_module
 
@@ -466,6 +468,8 @@ def _prewarm_via_rust(
     radio_tx_eirp_dbm: float, repeater_rx_gain_db: float, repeater_rx_sensitivity_dbm: float,
     elevations: Any, cache_dir: Path, report: Callable[[str], None],
     cancel_event: threading.Event | None = None,
+    phase_progress: ProgressSink | None = None,
+    warning: Callable[[str], None] | None = None,
 ) -> None:
     """Best-effort: fills radiohorizon-path-loss with every link the real per-candidate
     loop below (`_evaluate_candidate_inner()`) is about to need, via the Rust
@@ -485,10 +489,19 @@ def _prewarm_via_rust(
     `run_rust_jobs()` call so a long-running Rust subprocess gets killed promptly instead of
     finishing its whole job list first - the actual ZoneCheckCancelled is raised by the
     caller after this returns, never here (this function itself never raises)."""
+    warn = warning or report
+    stages: set[str] = set()
+
+    def emit(stage: str, done: int = 0, total: int = 0, status: str = "running") -> None:
+        if phase_progress is not None:
+            phase_progress(ZoneProgress(stage, done, total, status))
+
     try:
         import radiohorizon_precompute
     except Exception as exc:  # noqa: BLE001 - best-effort prewarm, never fatal
-        report(f"Zone {zone_name}: Rust-Cache-Prewarm übersprungen ({exc}).")
+        warn(f"Zone {zone_name}: Rust-Cache-Prewarm übersprungen ({exc}).")
+        emit("prewarm1", status="skipped")
+        emit("prewarm2", status="skipped")
         return
     try:
         if not outside_repeaters or not radiohorizon_precompute.rust_binary_available():
@@ -499,8 +512,26 @@ def _prewarm_via_rust(
         dem_cache_dir = dem_config.cache_dir
         user_agent = dem_config.user_agent()
 
-        def progress(line: str) -> None:
-            report(f"Zone {zone_name}: Rust-Prewarm: {line}")
+        def run_stage(stage: str, jobs: list[dict[str, Any]]) -> bool:
+            stages.add(stage)
+            total = sum(len(job["cells"]) for job in jobs)
+            emit(stage, total=total, status="running" if jobs else "skipped")
+            if not jobs:
+                return True
+            success = radiohorizon_precompute.run_rust_jobs(
+                jobs, None, cache_dir, dem_cache_dir, user_agent,
+                progress=lambda line: report(f"Zone {zone_name}: {stage}: {line}"),
+                cancel_event=cancel_event,
+                phase_progress=lambda done, count, status: emit(stage, done, count, status),
+            )
+            if success:
+                emit(stage, total, total, "done")
+            else:
+                warn(f"Zone {zone_name}: {stage} unvollständig; Python übernimmt fehlende Werte.")
+                emit(stage, total=total, status="partial")
+            return success
+
+        emit("prewarm1")
 
         # This planning loop itself needs one real elevation() lookup per candidate (see
         # _plan_candidate_cells()'s own docstring) - for a large GEO zone's candidate list
@@ -544,7 +575,7 @@ def _prewarm_via_rust(
                     frequency_mhz, maximum_path_loss_db, required_area_m2,
                 )
             except Exception as exc:  # noqa: BLE001 - one bad candidate must not sink the rest
-                report(
+                warn(
                     f"Zone {zone_name}: Rust-Prewarm-Vorbereitung: {repeater.callsign} "
                     f"übersprungen ({exc})."
                 )
@@ -590,10 +621,7 @@ def _prewarm_via_rust(
                     ))
                 # plan.kind == "none" -> Python itself touches no cache entry either, nothing to do.
 
-        if not radiohorizon_precompute.run_rust_jobs(
-            stage1_jobs, None, cache_dir, dem_cache_dir, user_agent, progress=progress,
-            cancel_event=cancel_event,
-        ) or not full_plans:
+        if not run_stage("prewarm1", stage1_jobs) or not full_plans:
             return
         if cancel_event is not None and cancel_event.is_set():
             return
@@ -635,12 +663,14 @@ def _prewarm_via_rust(
                     repeater, h3_cell_id, snapped_lat, snapped_lon,
                     repeater_height_m, radio_height_m, refine_cells, ground_m,
                 ))
-        radiohorizon_precompute.run_rust_jobs(
-            stage2_jobs, None, cache_dir, dem_cache_dir, user_agent, progress=progress,
-            cancel_event=cancel_event,
-        )
+        run_stage("prewarm2", stage2_jobs)
     except Exception as exc:  # noqa: BLE001 - best-effort prewarm, never fatal
-        report(f"Zone {zone_name}: Rust-Cache-Prewarm übersprungen ({exc}).")
+        warn(f"Zone {zone_name}: Rust-Cache-Prewarm übersprungen ({exc}).")
+
+    finally:
+        for stage in ("prewarm1", "prewarm2"):
+            if stage not in stages:
+                emit(stage, status="skipped")
 
 
 def _station_from_config(data: dict, default: radiohorizon.RadioStation) -> radiohorizon.RadioStation:
@@ -1303,6 +1333,8 @@ def select_repeaters_for_zone(
     minimum_quality_percent: float = DEFAULT_MIN_DIRECTION_QUALITY_PERCENT,
     minimum_covered_support_percent: float = DEFAULT_MIN_COVERED_SUPPORT_PERCENT,
     progress: ProgressCallback | None = None,
+    phase_progress: ProgressSink | None = None,
+    verbose_log: bool = True,
     cancel_event: threading.Event | None = None,
 ) -> ZoneRepeaterResult:
     """Return geometric members plus sufficiently reachable external repeaters.
@@ -1351,7 +1383,9 @@ def select_repeaters_for_zone(
     progress_callback = progress or (lambda _message: None)
     progress_lock = threading.RLock()
 
-    def report(message: str) -> None:
+    def report(message: str, *, important: bool = False) -> None:
+        if not verbose_log and not important:
+            return
         with progress_lock:
             progress_callback(message)
 
@@ -1384,7 +1418,7 @@ def select_repeaters_for_zone(
         )
         with cache_miss_lock:
             cache_miss_details.append(detail)
-            report(f"Zone {zone_name}: unerwarteter Cache-Miss: {detail}.")
+            report(f"Zone {zone_name}: unerwarteter Cache-Miss: {detail}.", important=True)
             if len(cache_miss_details) > MAX_UNEXPECTED_CACHE_MISSES:
                 raise RuntimeError(
                     f"Zone {zone_name}: mehr als {MAX_UNEXPECTED_CACHE_MISSES} unerwartete "
@@ -1425,6 +1459,9 @@ def select_repeaters_for_zone(
             f"({_cache_hit_percent(cached_zone_result['cached_link_count'], cached_zone_result['calculated_link_count'])} "
             f"Cache-Trefferquote), {cached_zone_result['assumed_unreachable_link_count']} als 0 %/200 dB übernommen."
         )
+        if phase_progress is not None:
+            for stage in ("prewarm1", "prewarm2", "reachability"):
+                phase_progress(ZoneProgress(stage, status="cached"))
         return ZoneRepeaterResult(
             repeaters=tuple(selected),
             inside_count=len(inside),
@@ -1549,7 +1586,8 @@ def select_repeaters_for_zone(
         maximum_path_loss_db, required_area_m2, minimum_quality_percent,
         repeater_tx_eirp_dbm, radio_rx_gain_db, radio_rx_sensitivity_dbm,
         radio_tx_eirp_dbm, repeater_rx_gain_db, repeater_rx_sensitivity_dbm,
-        elevations, cache_dir, report, cancel_event,
+        elevations, cache_dir, report, cancel_event, phase_progress,
+        lambda message: report(message, important=True),
     )
     _check_cancelled()
 
@@ -1755,6 +1793,8 @@ def select_repeaters_for_zone(
         (candidate_index, boundary_distance, repeater)
         for candidate_index, (boundary_distance, repeater) in enumerate(outside, start=1)
     ]
+    if phase_progress is not None:
+        phase_progress(ZoneProgress("reachability", total=len(candidates)))
     candidate_phase_started = time.monotonic()
     performance_timings = _ZonePerformanceTimings()
     if candidates:
@@ -1807,6 +1847,8 @@ def select_repeaters_for_zone(
             # became the dominant, noisiest line in the log once many candidates started
             # completing quickly.
             if candidate_progress_due() or remaining_candidate_count == 0:
+                if phase_progress is not None:
+                    phase_progress(ZoneProgress("reachability", completed_candidate_count, len(candidates)))
                 with active_worker_lock:
                     currently_active = active_worker_count
                 elapsed_s = max(0.001, time.monotonic() - candidate_phase_started)
@@ -1826,6 +1868,8 @@ def select_repeaters_for_zone(
         flush_shared_repeater_caches()
     flush_horizon_rejections()
 
+    if phase_progress is not None:
+        phase_progress(ZoneProgress("reachability", len(candidates), len(candidates), "done"))
     rejected_outside = [repeater for _distance, repeater in outside if repeater not in accepted]
     selected = sorted(
         inside + accepted,

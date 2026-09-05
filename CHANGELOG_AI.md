@@ -10,6 +10,15 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Zone generation and channel previews now show four progress bars with percentages and ETA.**
+The current zone has separate Prewarm 1, Prewarm 2 and reachability bars; the overall bar
+counts completed coverage zones for the current codeplug. Cached/skipped stages are
+explicit, and failures do not advance the completed-zone count. Rust and Python exchange
+single-line JSON progress independently of the human-readable log. Under General,
+`verbose_generation_log` enables detailed zone/Rust diagnostics (default off); concise
+status, warnings and errors remain. Rebuild Rust and restart the GUI for JSON progress;
+there is deliberately no text-log parsing fallback.
+
 **Warm Rust prewarm skips redundant repeater DEM lookup.** Live prewarm passes the exact
 site height already sampled by Python, in canonical integer millimetres. Rust can check
 existing attenuation values without opening DEM tiles and batches cache-hit progress

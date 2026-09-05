@@ -44,6 +44,8 @@ pub struct HandoffFile {
     pub dem_cache_dir: String,
     pub user_agent: String,
     #[serde(default)]
+    pub structured_progress: bool,
+    #[serde(default)]
     pub shared_cells: Option<Vec<Cell>>,
     pub jobs: Vec<JobIn>,
 }

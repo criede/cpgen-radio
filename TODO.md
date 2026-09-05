@@ -39,6 +39,8 @@ new ones under the appropriate category, or create a new category when necessary
   adapts parallelism to CPU and available memory, and reports rate, percentage, and ETA.
 
 ## Configuration GUI
+- [x] Show per-zone Prewarm 1/2 and reachability bars plus completed coverage-zone progress,
+  with percentages and ETA, using JSON events independently of optional detailed logging.
 - [x] Pass already-sampled repeater ground heights into Rust prewarm and batch cached-link
   progress, avoiding DEM tile reads for fully cached live-prewarm jobs.
 - [x] Refresh retained Python attenuation-cache objects after Rust prewarm so disk

@@ -15,7 +15,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable, Sequence
+from typing import Any, Callable, Iterable, Sequence
 
 import codeplug
 import config
@@ -360,6 +360,7 @@ def run_rust_jobs(
     *,
     progress: Any = None,
     cancel_event: threading.Event | None = None,
+    phase_progress: Callable[[int, int, str], None] | None = None,
 ) -> bool:
     """Low-level: invokes the Rust `radiohorizon_precompute` binary on an already-decided
     job list - each entry either carries its own `"cells"` or relies on `shared_cells` (see
@@ -378,8 +379,7 @@ def run_rust_jobs(
     Never required for correctness: if the Rust binary is missing, or anything about the
     handoff fails, this quietly returns False and the caller proceeds exactly as before - a
     cache miss downstream just means Python computes it itself, same as always. Returns
-    True only if the Rust binary actually ran (regardless of whether it found anything new
-    to compute or exited with an error).
+    True only if the Rust binary completed successfully (including all-cache-hit runs).
 
     `cancel_event` (optional): checked before starting the subprocess at all, and again
     while streaming its output - see _run_rust_binary_streaming()'s own docstring on why a
@@ -397,6 +397,7 @@ def run_rust_jobs(
         "sample_spacing_m": 100.0,
         "effective_earth_radius_factor": radiohorizon.EFFECTIVE_EARTH_RADIUS_FACTOR,
         "jobs": list(jobs),
+        "structured_progress": phase_progress is not None,
         "cache_dir": str(cache_dir),
         "dem_cache_dir": str(dem_cache_dir),
         "user_agent": user_agent,
@@ -406,13 +407,26 @@ def run_rust_jobs(
     handle = tempfile.NamedTemporaryFile(
         "w", suffix=".json", delete=False, encoding="utf-8", prefix="cpgen-rust-prewarm-",
     )
+    def receive(line: str) -> None:
+        if phase_progress is not None and line.startswith("{"):
+            try:
+                event = json.loads(line)
+                if event.get("event") == "zone_progress":
+                    phase_progress(int(event["done"]), int(event["total"]), str(event["status"]))
+                    return
+            except (ValueError, KeyError, TypeError, AttributeError):
+                pass
+        (progress or print)(line)
+
+    succeeded = False
     try:
         json.dump(payload, handle)
         handle.close()
         # Best-effort: a non-zero exit (or the binary being killed/broken) just means some
         # links never got prewarmed - the real evaluation computes those itself exactly as
         # if this had never run, so nothing here needs to raise.
-        returncode = _run_rust_binary_streaming([str(binary), handle.name], progress, cancel_event)
+        returncode = _run_rust_binary_streaming([str(binary), handle.name], receive, cancel_event)
+        succeeded = returncode == 0
         if returncode != 0:
             message = f"Rust cache prewarm exited with status {returncode} - continuing without it."
             (progress or print)(message)
@@ -424,7 +438,7 @@ def run_rust_jobs(
         # Also import partial writes after cancellation/failure. Existing evaluators
         # retain their cache object, so clearing the registry would leave them stale.
         radiohorizon_zones.refresh_shared_repeater_caches(cache_dir, progress or print)
-    return True
+    return succeeded
 
 
 # Which Rust subprocesses are currently running, keyed by the Python thread (identified by

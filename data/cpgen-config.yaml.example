@@ -32,6 +32,8 @@ request_timeout: 30
 # below existed - a plain CLI run of this same file honors it too, not just the GUI's own
 # "Codeplugs generieren" button.
 expert_mode: false
+# Detailed zone/Rust diagnostics; progress bars, warnings and errors remain available.
+verbose_generation_log: false
 
 # Terrain-aware reciprocal link estimate defaults used by the GUI's Radio Horizon tool.
 radiohorizon:

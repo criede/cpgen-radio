@@ -52,6 +52,8 @@ YAML/JSON data files (`DARC-DOK.yaml`, `cpgen-config.yaml.example`) live under `
   point-to-point propagation, cached zone-wide repeater selection, and its elevation source.
 - `cache_admin.py` - the GUI's cache-management dialog (invalidate/refresh per country).
 - `build_portable.py` - PyInstaller packaging (`--onedir --windowed`).
+- `generation_progress.py` / `generation_progress_widget.py` - structured JSON progress
+  events and the shared generation/preview progress bars; never parse human logs in the GUI.
 
 There is no `tests/` directory and no pytest suite - see "Testing" below.
 

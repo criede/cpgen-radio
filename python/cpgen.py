@@ -28,8 +28,11 @@ import threading
 import time
 import zipfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
+
+from generation_progress import ProgressSink, ZoneProgress
 
 import anytone
 import brandmeister
@@ -1167,6 +1170,7 @@ def build_codeplug_channels(
     collect_all_repeaters: list | None = None,
     coverage_cpgen_config: "config.CpgenConfig | None" = None,
     cancel_event: threading.Event | None = None,
+    zone_progress: ProgressSink | None = None,
 ) -> int | None:
     """Fetch this codeplug's own configured countries'/hotspot repeaters, resolve any
     geo_zones place-name points, and call codeplug.generate_zones() - retrying with the
@@ -1302,6 +1306,14 @@ def build_codeplug_channels(
         attenuation_cache_hits = 0
         attenuation_cache_misses = 0
 
+        coverage_jobs: list[tuple[dict, str, str, Any, list]] = []
+        completed_zones = 0
+
+        def publish(event: ZoneProgress) -> None:
+            if zone_progress is not None:
+                zone_progress(replace(event, codeplug=label, zones_done=completed_zones,
+                                      zones_total=len(coverage_jobs)))
+
         def coverage_for(name: str, polygons, candidates: list) -> list:
             nonlocal reachability_cache_hits, reachability_cache_misses
             nonlocal attenuation_cache_hits, attenuation_cache_misses
@@ -1317,6 +1329,8 @@ def build_codeplug_channels(
                     codeplug.zone_filters.get("coverage_min_area_percent", 10.0)
                 ),
                 progress=lambda message: print(f"[{label}] {message}"),
+                verbose_log=coverage_cpgen_config.verbose_generation_log,
+                phase_progress=lambda event: publish(replace(event, zone=name)),
                 cancel_event=cancel_event,
             )
             reachability_cache_hits += int(result.cache_hit)
@@ -1338,9 +1352,8 @@ def build_codeplug_channels(
                 scoped = _filter_repeaters(
                     globally_scoped, None, spec.bands, spec.modes, spec.networks
                 )
-                geo_zone_extra_repeaters[spec.name] = coverage_for(
-                    f"GEO: {spec.name}", radiohorizon_zones.geo_zone_polygons(spec), scoped
-                )
+                coverage_jobs.append((geo_zone_extra_repeaters, spec.name,
+                    f"GEO: {spec.name}", radiohorizon_zones.geo_zone_polygons(spec), scoped))
 
         selected_ov_doks = set(codeplug.zone_filters.get("dok_zones") or ())
         selected_distrikte = set(codeplug.zone_filters.get("dok_distrikt_zones") or ())
@@ -1350,9 +1363,8 @@ def build_codeplug_channels(
                 for dok in sorted(selected_ov_doks):
                     cell = cells.get(dok)
                     if cell:
-                        dok_zone_extra_repeaters[dok] = coverage_for(
-                            f"DOK: {dok} {names.get(dok, '')}".strip(), [cell], globally_scoped
-                        )
+                        coverage_jobs.append((dok_zone_extra_repeaters, dok,
+                            f"DOK: {dok} {names.get(dok, '')}".strip(), [cell], globally_scoped))
             if selected_distrikte and codeplug.zone_filters.get("coverage_for_dok_distrikt_zones", True):
                 for distrikt in sorted(selected_distrikte):
                     district_cells = [
@@ -1361,9 +1373,22 @@ def build_codeplug_channels(
                     ]
                     polygons = _merge_distrikt_cells(district_cells)
                     if polygons:
-                        dok_distrikt_zone_extra_repeaters[distrikt] = coverage_for(
-                            f"Distrikt: {distrikt}", polygons, globally_scoped
-                        )
+                        coverage_jobs.append((dok_distrikt_zone_extra_repeaters, distrikt,
+                            f"Distrikt: {distrikt}", polygons, globally_scoped))
+
+        publish(ZoneProgress("zones", status="waiting"))
+        for target, key, name, polygons, candidates in coverage_jobs:
+            publish(ZoneProgress("zone", zone=name))
+            print(f"[{label}] Zone {completed_zones + 1}/{len(coverage_jobs)}: {name}")
+            try:
+                target[key] = coverage_for(name, polygons, candidates)
+            except Exception:
+                publish(ZoneProgress("zone", zone=name, status="error"))
+                raise
+            completed_zones += 1
+            publish(ZoneProgress("zone", zone=name, status="done"))
+    elif zone_progress is not None:
+        zone_progress(ZoneProgress("zones", codeplug=label, status="done"))
 
     # A country dropped for capacity (see the retry loop below) whose own geo-zone-matched
     # repeaters are kept anyway - separate from country_repeaters since it must never be
@@ -1447,6 +1472,7 @@ def build_codeplug_channels(
 def main(
     output_dir: Path | None = None, ignore_codeplug_overrides: bool | None = None,
     config_path: Path | None = None, only: str | None = None,
+    zone_progress: ProgressSink | None = None,
 ) -> int:
     """Build every configured codeplug. `output_dir` defaults to the configured
     `output_dir:` (or `~/Documents/cpgen-Radio` when absent) and is the base for each
@@ -1564,6 +1590,7 @@ def main(
                 codeplug, model, repeaterbook_config, brandmeister_config, repeatermap_config,
                 manual_channels_config, geoapi_world_client, ov_channels, ov_sites, label,
                 coverage_cpgen_config=cpgen_config,
+                zone_progress=zone_progress,
             )
             if total_repeaters is None:
                 exit_code = 1

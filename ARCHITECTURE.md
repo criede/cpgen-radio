@@ -827,6 +827,17 @@ per-candidate loop) and the Rust cache-prewarm bridge below call it, so they can
 independently drift out of sync about what a candidate needs (an earlier version
 reimplemented this twice and repeatedly did exactly that - see DECISIONS.md #212).
 
+**Structured progress.** `generation_progress.ZoneProgress` carries phase/count/status,
+codeplug/zone identity and completed/total coverage-zone counts. `cpgen` plans the real
+coverage jobs before running them, then forwards callbacks through both GUI workers as
+one JSON object per signal. Both dialogs use `ZoneProgressWidget`; percentages and ETA
+derive from completed work and elapsed time, with unknown ETA before measurable progress.
+Cached/skipped phases are explicit, while failed zones never increment completion.
+Rust emits JSON Lines when the handoff requests structured progress; the Python bridge
+separates these events from human-readable output. No text-log parsing fallback exists.
+`verbose_generation_log` (General, default false) controls detailed zone/Rust messages
+independently of progress signals; important cache/prewarm failures remain visible.
+
 **Rust cache prewarm.** `rust/radiohorizon_precompute` (a separate Cargo workspace; see
 `rust/copernicus_dem` for its own DEM-tile reader, ported from `copernicus_dem.py`) is an
 optional, much faster reimplementation of `radiohorizon.calculate()`'s free-space-loss and

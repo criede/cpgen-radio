@@ -46,6 +46,8 @@ import traceback
 from pathlib import Path
 from typing import TYPE_CHECKING, AbstractSet, Any, Callable, Sequence, cast
 
+from generation_progress_widget import ZoneProgressWidget
+
 import yaml
 from PySide6.QtCore import QEvent, QEventLoop, QObject, QPoint, QPointF, QRect, QSettings, QSize, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import (
@@ -1335,7 +1337,7 @@ KNOWN_TOP_LEVEL_KEYS = {
     "user_agent_override",
     "repeaterbook", "repeatermap", "radioid", "geoapi_world", "anytone", "opengd77", "generic", "zones",
     "contacts", "talkgroups", "aprs_talkgroups", "default_talkgroup", "receive_group_list_enabled",
-    "manual_channels", "codeplugs", "expert_mode", "radiohorizon", "radiohorizon_device",
+    "manual_channels", "codeplugs", "verbose_generation_log", "expert_mode", "radiohorizon", "radiohorizon_device",
 }
 
 
@@ -5972,6 +5974,7 @@ class CodeplugChannelsWorker(_LowPriorityThread):
     # count as "in geo-zones" depends on which zones are actually selected there)
     finished_build = Signal(list, list, list, list, dict, dict, list, list, dict)
     failed = Signal(str)
+    zone_progress = Signal(str)
     progress = Signal(str)
 
     def __init__(self, cpgen_config, model, codeplug, label: str, parent=None):
@@ -6051,6 +6054,7 @@ class CodeplugChannelsWorker(_LowPriorityThread):
                 collect_all_repeaters=all_repeaters,
                 coverage_cpgen_config=self.cpgen_config,
                 cancel_event=self._cancel_event,
+                zone_progress=lambda event: self.zone_progress.emit(event.to_json()),
             )
             if total_repeaters is None:
                 log_text = log_buffer.getvalue().strip()
@@ -6247,6 +6251,9 @@ class _ChannelCalculationLogDialog(QDialog):
         self._worker = worker
         self._finished = False
         layout = QVBoxLayout(self)
+        self.zone_bars = ZoneProgressWidget()
+        layout.addWidget(self.zone_bars)
+        worker.zone_progress.connect(self.zone_bars.on_event)
         self.text_edit = QPlainTextEdit()
         self.text_edit.setReadOnly(True)
         self.text_edit.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
@@ -6271,6 +6278,7 @@ class _ChannelCalculationLogDialog(QDialog):
 
     def mark_finished(self, message: str) -> None:
         self._finished = True
+        self.zone_bars.finish(message)
         self.append_text(f"\n--- {message} ---\n")
         self.close_btn.setEnabled(True)
 
@@ -9526,6 +9534,8 @@ class GeneralTab(QWidget):
             "Expert-Modus (zeigt Codeplug-eigene Überschreibungen der globalen Einstellungen "
             "und macht sie bei der Codeplug-Generierung nutzbar)"
         )
+        self.verbose_log_check = QCheckBox("Ausführliches Generierungsprotokoll")
+        self.verbose_log_check.setToolTip("Detaillierte Zonen- und Rust-Meldungen. Fortschrittsbalken bleiben immer aktiv.")
         self.expert_mode_check.setChecked(True)
         self.expert_mode_check.setToolTip(
             "Aus: blendet auf Codeplug-Ebene alle Bereiche aus, in denen globale "
@@ -9639,6 +9649,7 @@ class GeneralTab(QWidget):
         self._geoapi_header = QLabel("<b>geoapi.world</b> (Ortsnamen in geo_zones/OV-Frequenzen)")
 
         self._form.addRow(self.expert_mode_check)
+        self._form.addRow(self.verbose_log_check)
         self._form.addRow("Rufzeichen (für API-Zugriffe):", self.callsign_edit)
         self._form.addRow("Codeplug-Ausgabeverzeichnis:", output_dir_row)
         self._form.addRow("Cache-Verzeichnis:", cache_dir_row)
@@ -9790,6 +9801,7 @@ class GeneralTab(QWidget):
             "max_cache_age_days": self.max_cache_age_spin.value(),
             "request_timeout": self.request_timeout_spin.value(),
             "expert_mode": self.expert_mode_check.isChecked(),
+            "verbose_generation_log": self.verbose_log_check.isChecked(),
             "radiohorizon": {
                 "repeater_antenna_height_m": self.radiohorizon_repeater_editor.height_spin.value(),
                 "repeater": self.radiohorizon_repeater_editor.station_widget.values(),
@@ -9822,6 +9834,7 @@ class GeneralTab(QWidget):
         # config.CpgenConfig.expert_mode's own default - keeps every existing config's
         # generation behavior exactly as it was before this field existed.
         self.expert_mode_check.setChecked(bool(data.get("expert_mode", True)))
+        self.verbose_log_check.setChecked(bool(data.get("verbose_generation_log", False)))
         horizon = data.get("radiohorizon") or {}
         import radiohorizon
         self._radio_height_presets = radiohorizon.radio_antenna_height_presets(horizon)
@@ -10580,6 +10593,7 @@ class GenerationWorker(_LowPriorityThread):
     cpgen.main()'s own `only` parameter - see its docstring."""
 
     output_written = Signal(str)
+    zone_progress = Signal(str)
     finished_generation = Signal(int)  # cpgen.main()'s own exit code
 
     def __init__(
@@ -10603,6 +10617,7 @@ class GenerationWorker(_LowPriorityThread):
             exit_code = cpgen.main(
                 output_dir=self.output_dir, ignore_codeplug_overrides=self.ignore_codeplug_overrides,
                 config_path=self.config_path, only=self.only,
+                zone_progress=lambda event: self.zone_progress.emit(event.to_json()),
             )
         except Exception as exc:  # noqa: BLE001 - reported in the dialog, not a crash
             stream.write(f"\nFehler: {exc}\n")
@@ -11243,11 +11258,14 @@ class GenerationDialog(QDialog):
         bottom.addWidget(self.ok_btn)
 
         layout = QVBoxLayout(self)
+        self.zone_bars = ZoneProgressWidget()
+        layout.addWidget(self.zone_bars)
         layout.addWidget(self.stack)
         layout.addLayout(bottom)
 
         self.worker = GenerationWorker(output_dir, ignore_codeplug_overrides, config_path, self, only)
         self.worker.output_written.connect(self._append_text)
+        self.worker.zone_progress.connect(self.zone_bars.on_event)
         self.worker.finished_generation.connect(self._on_finished)
         self.worker.start()
 
@@ -11262,6 +11280,7 @@ class GenerationDialog(QDialog):
             self.text_edit.ensureCursorVisible()
 
     def _on_finished(self, exit_code: int) -> None:
+        self.zone_bars.finish("Fertig" if exit_code == 0 else "Fehler")
         self._append_text(f"\n--- Fertig (Exit-Code {exit_code}) ---\n")
         self.cancel_btn.setVisible(False)
         # Switched to whenever there's anything to look at, not just on a fully clean
