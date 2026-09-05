@@ -10,10 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
-**Zone generation and channel previews now show four progress bars with percentages and ETA.**
-The current zone has separate Prewarm 1, Prewarm 2 and reachability bars; the overall bar
+**Zone generation and channel previews now show five progress bars with percentages and ETA.**
+The current zone has preparation, Prewarm 1, Prewarm 2 and reachability bars; the overall bar
 counts completed coverage zones for the current codeplug. Cached/skipped stages are
-explicit, and failures do not advance the completed-zone count. Rust and Python exchange
+explicit, and failures do not advance the completed-zone count. Overall ETA samples only
+completed non-cache zones, excluding both the duration and count of whole-zone cache hits.
+Preparation reports candidate-planning progress before Prewarm 1. Rust and Python exchange
 single-line JSON progress independently of the human-readable log. Under General,
 `verbose_generation_log` enables detailed zone/Rust diagnostics (default off); concise
 status, warnings and errors remain. Rebuild Rust and restart the GUI for JSON progress;

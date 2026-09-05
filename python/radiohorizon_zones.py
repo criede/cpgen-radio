@@ -491,6 +491,9 @@ def _prewarm_via_rust(
     caller after this returns, never here (this function itself never raises)."""
     warn = warning or report
     stages: set[str] = set()
+    preparation_finished = False
+    preparation_failed = False
+    planned_count = 0
 
     def emit(stage: str, done: int = 0, total: int = 0, status: str = "running") -> None:
         if phase_progress is not None:
@@ -499,7 +502,9 @@ def _prewarm_via_rust(
     try:
         import radiohorizon_precompute
     except Exception as exc:  # noqa: BLE001 - best-effort prewarm, never fatal
+        preparation_failed = True
         warn(f"Zone {zone_name}: Rust-Cache-Prewarm übersprungen ({exc}).")
+        emit("preparation", status="done")
         emit("prewarm1", status="skipped")
         emit("prewarm2", status="skipped")
         return
@@ -531,7 +536,7 @@ def _prewarm_via_rust(
                 emit(stage, total=total, status="partial")
             return success
 
-        emit("prewarm1")
+        emit("preparation", total=len(outside_repeaters))
 
         # This planning loop itself needs one real elevation() lookup per candidate (see
         # _plan_candidate_cells()'s own docstring) - for a large GEO zone's candidate list
@@ -598,7 +603,8 @@ def _prewarm_via_rust(
                 if cancel_event is not None and cancel_event.is_set():
                     break  # caller raises ZoneCheckCancelled once this function returns
                 planned_count += 1
-                if planning_progress_due():
+                if planning_progress_due() or planned_count == len(outside_repeaters):
+                    emit("preparation", planned_count, len(outside_repeaters))
                     report(
                         f"Zone {zone_name}: Rust-Prewarm-Vorbereitung: "
                         f"{planned_count}/{len(outside_repeaters)} Kandidaten geprüft."
@@ -620,6 +626,10 @@ def _prewarm_via_rust(
                         repeater_height_m, radio_height_m, plan.coarse_cells, ground_m,
                     ))
                 # plan.kind == "none" -> Python itself touches no cache entry either, nothing to do.
+
+        preparation_finished = True
+        emit("preparation", planned_count, len(outside_repeaters),
+             "done" if planned_count == len(outside_repeaters) else "partial")
 
         if not run_stage("prewarm1", stage1_jobs) or not full_plans:
             return
@@ -665,9 +675,15 @@ def _prewarm_via_rust(
                 ))
         run_stage("prewarm2", stage2_jobs)
     except Exception as exc:  # noqa: BLE001 - best-effort prewarm, never fatal
+        preparation_failed = True
         warn(f"Zone {zone_name}: Rust-Cache-Prewarm übersprungen ({exc}).")
 
     finally:
+        if not preparation_finished:
+            emit("preparation", planned_count, len(outside_repeaters) if planned_count else 0,
+                 "partial" if planned_count or preparation_failed or (
+                     cancel_event is not None and cancel_event.is_set()
+                 ) else "done")
         for stage in ("prewarm1", "prewarm2"):
             if stage not in stages:
                 emit(stage, status="skipped")
@@ -1460,7 +1476,7 @@ def select_repeaters_for_zone(
             f"Cache-Trefferquote), {cached_zone_result['assumed_unreachable_link_count']} als 0 %/200 dB übernommen."
         )
         if phase_progress is not None:
-            for stage in ("prewarm1", "prewarm2", "reachability"):
+            for stage in ("preparation", "prewarm1", "prewarm2", "reachability"):
                 phase_progress(ZoneProgress(stage, status="cached"))
         return ZoneRepeaterResult(
             repeaters=tuple(selected),
@@ -1479,6 +1495,8 @@ def select_repeaters_for_zone(
         f"Zone {zone_name}: Erreichbarkeits-Cache verfehlt "
         f"(Hitrate {cache_hit_summary(0, 1)}); Relais werden geprüft."
     )
+    if phase_progress is not None:
+        phase_progress(ZoneProgress("preparation"))
     uncached_started_ns = time.perf_counter_ns()
 
     all_coordinates = [point for polygon in polygons for point in polygon]

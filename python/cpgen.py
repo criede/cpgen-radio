@@ -1308,13 +1308,16 @@ def build_codeplug_channels(
 
         coverage_jobs: list[tuple[dict, str, str, Any, list]] = []
         completed_zones = 0
+        calculated_zones = 0
+        calculation_seconds = 0.0
 
         def publish(event: ZoneProgress) -> None:
             if zone_progress is not None:
                 zone_progress(replace(event, codeplug=label, zones_done=completed_zones,
-                                      zones_total=len(coverage_jobs)))
+                                      zones_total=len(coverage_jobs), zones_calculated=calculated_zones,
+                                      zone_calculation_seconds=calculation_seconds))
 
-        def coverage_for(name: str, polygons, candidates: list) -> list:
+        def coverage_for(name: str, polygons, candidates: list) -> radiohorizon_zones.ZoneRepeaterResult:
             nonlocal reachability_cache_hits, reachability_cache_misses
             nonlocal attenuation_cache_hits, attenuation_cache_misses
             result = radiohorizon_zones.select_repeaters_for_zone(
@@ -1343,7 +1346,7 @@ def build_codeplug_channels(
                 f"Dämpfungswerte "
                 f"{radiohorizon_zones.cache_hit_summary(attenuation_cache_hits, attenuation_cache_misses)}."
             )
-            return list(result.repeaters)
+            return result
 
         if codeplug.zone_filters.get("coverage_for_geo_zones", True):
             for spec in geo_zone_specs:
@@ -1380,11 +1383,16 @@ def build_codeplug_channels(
         for target, key, name, polygons, candidates in coverage_jobs:
             publish(ZoneProgress("zone", zone=name))
             print(f"[{label}] Zone {completed_zones + 1}/{len(coverage_jobs)}: {name}")
+            zone_started = time.monotonic()
             try:
-                target[key] = coverage_for(name, polygons, candidates)
+                result = coverage_for(name, polygons, candidates)
+                target[key] = list(result.repeaters)
             except Exception:
                 publish(ZoneProgress("zone", zone=name, status="error"))
                 raise
+            if not result.cache_hit:
+                calculated_zones += 1
+                calculation_seconds += time.monotonic() - zone_started
             completed_zones += 1
             publish(ZoneProgress("zone", zone=name, status="done"))
     elif zone_progress is not None:

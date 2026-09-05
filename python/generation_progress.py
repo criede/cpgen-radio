@@ -16,6 +16,8 @@ class ZoneProgress:
     zone: str = ""
     zones_done: int = 0
     zones_total: int = 0
+    zones_calculated: int = 0
+    zone_calculation_seconds: float = 0.0
 
     def to_json(self) -> str:
         return json.dumps(vars(self), ensure_ascii=False, separators=(",", ":"))

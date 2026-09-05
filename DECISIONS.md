@@ -3980,3 +3980,15 @@ General's `verbose_generation_log` defaults false and suppresses detailed zone/R
 messages independently of progress, retaining concise status and important failures.
 Offline tests cover phase transitions, ETA, cached/skipped/error states, configuration
 roundtrip, real JSON subprocess transport and exact completed-zone counts.
+
+225. **Preparation has its own bar; whole-zone cache hits never train overall ETA.**
+Candidate planning and endpoint DEM lookup happen before Rust starts and previously
+looked like Prewarm 1 stuck at zero. The preparation phase now spans initial grid/DEM
+setup and exposes completed/total candidate plans on a wall-clock cadence. The GUI has
+four per-zone bars plus the completed-zone bar. Overall ETA now divides accumulated
+completed non-cache zone time by the count of those zones, rather than wall time by all
+completed zones as in #224. Whole-zone cache hits contribute neither time nor samples,
+but still reduce the remaining-zone count. Until a non-cache zone completes, ETA is
+unknown. Future cache hits are not known in advance, so remaining zones are provisionally
+estimated using the non-cache mean. Backend events carry these timing/count aggregates,
+making the estimate independent of GUI scheduling and discarded cached-zone durations.

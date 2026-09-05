@@ -18,7 +18,8 @@ class ZoneProgressWidget(QWidget):
         self.title.setWordWrap(True)
         layout.addWidget(self.title)
         self.bars: dict[str, QProgressBar] = {}
-        for key, label in (("zones", "Zonen abgeschlossen"), ("prewarm1", "Prewarm 1"),
+        for key, label in (("zones", "Zonen abgeschlossen"), ("preparation", "Vorbereitung"),
+                           ("prewarm1", "Prewarm 1"),
                            ("prewarm2", "Prewarm 2"), ("reachability", "Erreichbarkeitsprüfung")):
             layout.addWidget(QLabel(label))
             bar = QProgressBar()
@@ -36,10 +37,22 @@ class ZoneProgressWidget(QWidget):
         if done <= 0 or total <= 0:
             return "—"
         elapsed = time.monotonic() - self.started.setdefault(phase, time.monotonic())
-        seconds = math.ceil(elapsed * (total - done) / done)
+        return self._duration(elapsed * (total - done) / done)
+
+    @staticmethod
+    def _duration(remaining: float) -> str:
+        seconds = math.ceil(max(0.0, remaining))
         hours, remainder = divmod(seconds, 3600)
         minutes, seconds = divmod(remainder, 60)
         return f"{hours}:{minutes:02}:{seconds:02}" if hours else f"{minutes}:{seconds:02}"
+
+    def _overall_eta(self, event: ZoneProgress) -> str:
+        remaining = max(0, event.zones_total - event.zones_done)
+        if not remaining:
+            return "0:00"
+        if not event.zones_calculated:
+            return "—"
+        return self._duration(event.zone_calculation_seconds / event.zones_calculated * remaining)
 
     def on_event(self, text: str) -> None:
         event = ZoneProgress(**json.loads(text))
@@ -49,16 +62,16 @@ class ZoneProgressWidget(QWidget):
         overall.setRange(0, max(1, event.zones_total))
         overall.setValue(event.zones_done if event.zones_total else 1)
         overall.setFormat(f"{event.zones_done}/{event.zones_total} · %p % · ETA "
-                          f"{self._eta('zones', event.zones_done, event.zones_total)}"
+                          f"{self._overall_eta(event)}"
                           if event.zones_total else "0/0 · 100 % · ETA 0:00 · Keine Funkabdeckungsprüfung")
         if event.phase == "zones" and not event.zones_total:
             self.title.setText(event.codeplug)
-            for phase in ("prewarm1", "prewarm2", "reachability"):
+            for phase in ("preparation", "prewarm1", "prewarm2", "reachability"):
                 self._set_phase(phase, 0, 0, "skipped")
         if event.phase == "zone":
             self.title.setText(f"{event.codeplug} · {event.zone}")
             if event.status == "running":
-                for phase in ("prewarm1", "prewarm2", "reachability"):
+                for phase in ("preparation", "prewarm1", "prewarm2", "reachability"):
                     self._set_phase(phase, 0, 0, "waiting")
             elif event.status == "error":
                 self.finish("Fehler / Abgebrochen")
@@ -90,7 +103,7 @@ class ZoneProgressWidget(QWidget):
             bar.setRange(0, total if total else (1 if status == "done" else 100))
             bar.setValue(done if total else (1 if status == "done" else 0))
             bar.setFormat(f"{done}/{total} · %p % · ETA {self._eta(phase, done, total)}" if total else
-                          ("100 % · ETA 0:00 · Keine Prüfung nötig" if status == "done" else
+                          ("100 % · ETA 0:00 · Fertig" if status == "done" else
                            "0 % · ETA — · Wird vorbereitet …"))
 
     def finish(self, status: str) -> None:
