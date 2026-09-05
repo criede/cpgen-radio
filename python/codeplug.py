@@ -270,13 +270,47 @@ class GeneratedZone:
     # License-free zones retain their concise DMRZone.CSV name while ScanList.CSV appends
     # the fixed channel count. None means both outputs use `name`.
     scan_list_name: str | None = None
-    # True if this zone should also become a roaming zone (e.g. AnyTone's RoamingZone.CSV -
-    # see _build_roaming()) alongside its normal zone entry. Set for geo-zones (via
-    # GeoZoneSpec.roaming_zone below) and for every selected Distrikt zone (unconditionally -
-    # see _build_dok_distrikt_zones(), "generiere eine Roamingzone pro Distrikt, sobald der
-    # Distrikt aktiviert ist", explicitly requested) - country/prefix, hotspot and per-OV
-    # zones never are.
+    # True if this zone should also become a DMR (frequency-)roaming zone (e.g. AnyTone's
+    # RoamingZone.CSV - see _build_roaming()) alongside its normal zone entry - a group of
+    # DMR repeaters the device auto-switches between purely by signal strength, no GPS
+    # involved at all. Set for a geo-zone individually selected via "roaming_zone_names"
+    # (GeoZoneSpec.roaming_zone below) and for an OV/Distrikt zone individually selected via
+    # "roaming_dok_zones"/"roaming_distrikt_zones" (see _build_dok_voronoi_zones()/
+    # _build_dok_distrikt_zones()'s own "roaming_keys") - country/prefix and hotspot zones
+    # never are. Deliberately a DIFFERENT, independent flag from gps_roaming_zone below -
+    # explicitly corrected after an earlier version conflated the two into one shared flag:
+    # "dagehts um DMR roamingzonen, nicht um GPS-Roaming."
     roaming_zone: bool = False
+    # True if this zone should also become an entry in AnyTone's separate "GPS Ranging" /
+    # GPS Roaming table (see _build_gps_roaming_zones()) - the device watches its own GPS
+    # position and auto-ACTIVATES this zone once it enters `gps_roaming_circle`'s own geo-
+    # fence, unrelated to which repeater within the zone it then talks to (that part is
+    # `roaming_zone` above, if also set - the two are independent and either, both, or
+    # neither can apply to the same zone). Set for a geo-zone individually selected via
+    # "gps_roaming_zone_names" and for an OV/Distrikt zone individually selected via
+    # "gps_roaming_dok_zones"/"gps_roaming_distrikt_zones" - same selection mechanism as
+    # `roaming_zone`, just a separate, independent config list. Explicitly requested,
+    # replacing an earlier design that built one GPS Roaming entry per DMR-roaming-flagged
+    # OV/Distrikt zone instead of its own independent selection.
+    gps_roaming_zone: bool = False
+    # (center_lat, center_lon, radius_km) of the real geo-fence circle _build_gps_roaming_zones()
+    # turns into a GPSRoamingZone whenever `gps_roaming_zone` above is set - None if this
+    # zone's own kind has no such circle at all (country/prefix, hotspot, license-free,
+    # CALL-APRS, manual-channels zones: gps_roaming_zone is always False for these, so this
+    # is always None for them too) or (an OV/Distrikt zone only) if a real Voronoi cell
+    # genuinely couldn't be computed for it. For a geo-zone, this is the exact circle used to
+    # MATCH repeaters into it in the first place (a single point + its own radius_km for
+    # "area"/single-point "waypoints" mode; the minimal circle enclosing every "waypoints"
+    # route point, expanded by radius_km, for a real >= 2-point route) - see _build_geo_zones().
+    # For an OV/Distrikt zone, this is the minimal circle enclosing that key's own real
+    # Voronoi cell polygon(s) - see _zones_from_groups(). Deliberately the SAME object
+    # (shared by reference, not merely equal by value) across every GeneratedZone chunk one
+    # oversized key/spec was split into for device capacity or by-country reasons -
+    # _build_gps_roaming_zones() relies on that shared identity to detect such a split and
+    # emit only ONE GPS Roaming entry for it (or, for an OV split by channel-capacity into
+    # several alphabetical zones sharing one physical area, explicitly NONE at all - "keine
+    # gps roaming zones anlegen" - rather than one duplicate per chunk).
+    gps_roaming_circle: tuple[float, float, float] | None = None
     # True if cpgen.py should read this zone's own BrandMeister repeaters' statically-
     # subscribed talkgroups live (Brandmeister.get_static_talkgroups()) and pin them in
     # DMRTalkGroups.CSV - see cpgen.py's _collect_geo_zone_static_talkgroups(). Only ever
@@ -307,7 +341,11 @@ class GeoZoneSpec:
     # by _determine_geo_zone_scan_lists() - there used to be a manual "scan_list" option
     # here; removed in favor of that automatic decision, so GeoZoneSpec no longer carries an
     # opinion of its own about it.
-    roaming_zone: bool = False  # also generate roaming channels for this zone's BrandMeister repeaters
+    roaming_zone: bool = False  # also generate DMR roaming channels for this zone's BrandMeister repeaters
+    # Also become an AnyTone GPS Roaming entry - independent of roaming_zone above, see
+    # GeneratedZone.gps_roaming_zone's own docstring on the DMR-roaming/GPS-roaming
+    # distinction.
+    gps_roaming_zone: bool = False
     # Also read this zone's own BrandMeister repeaters' statically-subscribed talkgroups
     # live via the BrandMeister API and pin them in DMRTalkGroups.CSV - see cpgen.py's
     # _collect_geo_zone_static_talkgroups(). Opt-in (default false): costs one live API
@@ -671,6 +709,9 @@ class Codeplug:
         roaming_clusters: list[Any] | None = None,
         roaming_dok_zones: list[str] | None = None,
         roaming_distrikt_zones: list[str] | None = None,
+        gps_roaming_zone_names: list[str] | None = None,
+        gps_roaming_dok_zones: list[str] | None = None,
+        gps_roaming_distrikt_zones: list[str] | None = None,
         manual_channels_zone: bool = False,
     ) -> "Codeplug":
         """Filter `repeaters`, build one channel per (repeater, mode) pair named per this
@@ -697,12 +738,14 @@ class Codeplug:
         automatically instead.
 
         `roaming_zone_names` (default None/none): geo_zones entries whose own "name" appears
-        here ALSO become a roaming zone, in addition to (not instead of) any entry with its
-        own inline "roaming_zone": true - see _parse_geo_zone(). Lets a per-codeplug "zones:"
-        override activate roaming for a GLOBALLY-defined geo-zone without needing to fork the
-        whole geo_zones list locally just for that one flag - explicitly requested: geo_zones
-        can live at the global config level while which of them roam stays a per-codeplug
-        choice (config_gui.py's own RoamingZonesEditor is the only place this gets set from).
+        here ALSO become a DMR (frequency-)roaming zone, in addition to (not instead of) any
+        entry with its own inline "roaming_zone": true - see _parse_geo_zone(). Lets a
+        per-codeplug "zones:" override activate roaming for a GLOBALLY-defined geo-zone
+        without needing to fork the whole geo_zones list locally just for that one flag -
+        explicitly requested: geo_zones can live at the global config level while which of
+        them roam stays a per-codeplug choice (config_gui.py's own RoamingZonesEditor is the
+        only place this gets set from). See GeneratedZone.roaming_zone's own docstring on
+        the DMR-roaming/GPS-roaming distinction - this is DMR roaming specifically.
 
         `roaming_clusters` (default None/none): BrandMeister cluster IDs (brandmeister.py's
         own get_clusters()) selected in config_gui.py's own RoamingZonesEditor - accepted
@@ -715,16 +758,31 @@ class Codeplug:
         not-yet-designed piece of work). The selection is still captured/persisted so it's
         ready whenever that follow-up lands.
 
-        `roaming_dok_zones`/`roaming_distrikt_zones` (default None/none): same
-        "activate roaming individually, on top of an otherwise-independent selection"
-        mechanism as `roaming_zone_names`, for OV-Voronoi/Distrikt zones instead of
-        geo-zones - see _build_dok_voronoi_zones()/_build_dok_distrikt_zones()'s own
-        "roaming_doks"/"roaming_distrikte" docstrings. Explicitly requested: previously
-        every selected Distrikt became a roaming zone unconditionally and no OV ever
-        could - now both are individually, per-zone choosable, same as a geo-zone already
-        was. Only an OV/Distrikt that's ALSO in `dok_zones`/`dok_distrikt_zones` (its own
-        regular selection) can actually end up a roaming zone - this can't activate roaming
-        for one that isn't otherwise being generated at all.
+        `roaming_dok_zones`/`roaming_distrikt_zones` (default None/none): same "activate DMR
+        roaming individually, on top of an otherwise-independent selection" mechanism as
+        `roaming_zone_names`, for OV-Voronoi/Distrikt zones instead of geo-zones - see
+        _build_dok_voronoi_zones()/_build_dok_distrikt_zones()'s own "roaming_doks"/
+        "roaming_distrikte" docstrings. Explicitly requested: previously every selected
+        Distrikt became a roaming zone unconditionally and no OV ever could - now both are
+        individually, per-zone choosable, same as a geo-zone already was. Only an
+        OV/Distrikt that's ALSO in `dok_zones`/`dok_distrikt_zones` (its own regular
+        selection) can actually end up a roaming zone - this can't activate roaming for one
+        that isn't otherwise being generated at all.
+
+        `gps_roaming_zone_names`/`gps_roaming_dok_zones`/`gps_roaming_distrikt_zones`
+        (default None/none): the entirely INDEPENDENT GPS-Roaming counterpart to the three
+        DMR-roaming parameters above - same per-zone-kind selection mechanism (geo-zone name
+        / raw DOK code / raw Distrikt name), same "only a zone ALSO otherwise being
+        generated can be selected here" rule, but driving AnyTone's separate "GPS Ranging"
+        table (_build_gps_roaming_zones()) instead of RoamingChannel.CSV/RoamingZone.CSV.
+        Explicitly requested, correcting an earlier design that built one GPS Roaming entry
+        per DMR-roaming-flagged zone instead of its own selection: "dagehts um DMR
+        roamingzonen, nicht um GPS-Roaming... Kennzeiche die aktuellen Roaminzonen als
+        DMR-Roaminzonen. Wir brauchen dann noch ein widget, das analog zu geo-zonen als
+        roaming-zone (dann DMR-Roamingzone) aktivieren eine geo-zone als GPS-Roamingzone
+        aktivierbar mancht. Dito mit DOK-Zonen ... und auch für distrikt-zonen." A zone
+        can be flagged for DMR roaming, GPS roaming, both, or neither, independently of each
+        other - see GeneratedZone.roaming_zone/gps_roaming_zone's own docstrings.
 
         `max_channels_per_zone` caps how large an auto-generated country/prefix zone is
         allowed to get - it can only make that cap smaller than model.max_channels_per_zone,
@@ -887,7 +945,7 @@ class Codeplug:
 
         geo_zone_list, geo_zone_adjustments, geo_zone_scan_lists, geo_zone_channels = _build_geo_zones(
             channels, geo_zones or [], model, call_channels, roaming_zone_names=roaming_zone_names,
-            extra_repeaters=geo_zone_extra_repeaters,
+            gps_roaming_zone_names=gps_roaming_zone_names, extra_repeaters=geo_zone_extra_repeaters,
         )
         geo_zone_list.sort(key=lambda z: z.name)
         hotspot_zone_list = _build_hotspot_zones(channels, hotspot_zones or [], model)
@@ -939,6 +997,7 @@ class Codeplug:
         dok_voronoi_zone_list, dok_voronoi_zone_cells_by_id, dok_voronoi_zone_label_anchors_by_id = _build_dok_voronoi_zones(
             dok_groups, cell_by_dok, ortsverband_by_dok, site_by_dok, set(dok_zones or []), model,
             roaming_doks=frozenset(roaming_dok_zones or ()),
+            gps_roaming_doks=frozenset(gps_roaming_dok_zones or ()),
         )
         dok_voronoi_zone_list.sort(key=lambda z: z.name)
         dok_distrikt_zone_list, dok_distrikt_zone_cells_by_id, dok_distrikt_zone_label_anchors_by_id = _build_dok_distrikt_zones(
@@ -947,6 +1006,7 @@ class Codeplug:
             extra_repeaters=dok_distrikt_zone_extra_repeaters,
             candidate_channels=country_channels,
             roaming_distrikte=frozenset(roaming_distrikt_zones or ()),
+            gps_roaming_distrikte=frozenset(gps_roaming_distrikt_zones or ()),
         )
         dok_distrikt_zone_list.sort(key=lambda z: z.name)
         other_zone_list = (
@@ -1062,9 +1122,7 @@ class Codeplug:
         }
 
         roaming_channels, roaming_zones, roaming_zone_points = _build_roaming(zones, model)
-        gps_roaming_zones = _build_gps_roaming_zones(
-            dok_voronoi_zone_list, dok_voronoi_zone_cells, dok_distrikt_zone_list, dok_distrikt_zone_cells
-        )
+        gps_roaming_zones = _build_gps_roaming_zones(zones)
 
         extra_scan_lists = []
         if license_free_scan_list and len(combined_license_free_scan_zones) >= 2:
@@ -1670,20 +1728,28 @@ _KM_PER_DEGREE_LAT = 111.32  # equirectangular approximation - fine at the regio
 _CIRCLE_SAMPLES = 24  # boundary points approximating each circle, for the convex-hull computation
 
 
-def _parse_geo_zone(entry: dict[str, Any], roaming_zone_names: frozenset[str] = frozenset()) -> GeoZoneSpec:
+def _parse_geo_zone(
+    entry: dict[str, Any],
+    roaming_zone_names: frozenset[str] = frozenset(),
+    gps_roaming_zone_names: frozenset[str] = frozenset(),
+) -> GeoZoneSpec:
     """`roaming_zone_names` (default empty - every existing caller before this parameter
     existed effectively passed this) is the resolved, deep-merged "zones: roaming_zone_names"
     list (see Codeplug.generate_zones()'s own docstring) - a zone becomes roaming_zone=True
-    either because ITS OWN name is in there, OR because its raw entry still carries the
-    older inline "roaming_zone": true (kept for backward compatibility with an
+    (DMR roaming) either because ITS OWN name is in there, OR because its raw entry still
+    carries the older inline "roaming_zone": true (kept for backward compatibility with an
     already-saved config; config_gui.py's own editor no longer writes it - see
-    RoamingZonesEditor)."""
+    RoamingZonesEditor). `gps_roaming_zone_names` is the same idea for the entirely separate
+    "zones: gps_roaming_zone_names" list (GPS Roaming - see GeneratedZone.gps_roaming_zone's
+    own docstring on the distinction) - no legacy inline flag exists for this one, since GPS
+    Roaming for geo-zones didn't exist before this second list was introduced."""
     try:
         name = str(entry["name"])
         mode = str(entry["mode"])
         radius_km = float(entry["radius_km"])
         points = [(float(point[0]), float(point[1])) for point in entry["points"]]
         roaming_zone = bool(entry.get("roaming_zone", False)) or name in roaming_zone_names
+        gps_roaming_zone = name in gps_roaming_zone_names
         read_static_talkgroups = bool(entry.get("read_static_talkgroups", False))
         collect_heard_contacts = bool(entry.get("collect_heard_contacts", False))
         sort_by_distance = bool(entry.get("sort_by_distance", False))
@@ -1707,6 +1773,7 @@ def _parse_geo_zone(entry: dict[str, Any], roaming_zone_names: frozenset[str] = 
         radius_km=radius_km,
         points=points,
         roaming_zone=roaming_zone,
+        gps_roaming_zone=gps_roaming_zone,
         read_static_talkgroups=read_static_talkgroups,
         collect_heard_contacts=collect_heard_contacts,
         sort_by_distance=sort_by_distance,
@@ -1816,81 +1883,63 @@ def _min_enclosing_circle(points: list[tuple[float, float]]) -> tuple[tuple[floa
     return center, radius
 
 
-def _build_gps_roaming_zones(
-    dok_voronoi_zone_list: list[GeneratedZone], dok_voronoi_zone_cells: dict[str, list[list[tuple[float, float]]]],
-    dok_distrikt_zone_list: list[GeneratedZone], dok_distrikt_zone_cells: dict[str, list[list[tuple[float, float]]]],
-) -> list[GPSRoamingZone]:
-    """One GPSRoamingZone per generated OV-Voronoi/Distrikt zone flagged roaming_zone=True
-    (i.e. also selected in "roaming_dok_zones"/"roaming_distrikt_zones" - see
-    _build_dok_voronoi_zones()/_build_dok_distrikt_zones()) - AnyTone's own "GPS Roaming"
-    feature, a separate, GPS-position-triggered table wholly unrelated to DMR roaming
-    (RoamingChannel.CSV/RoamingZone.CSV, _build_roaming()) despite the similar name and the
-    same underlying selection.
+def _build_gps_roaming_zones(zones: list[GeneratedZone]) -> list[GPSRoamingZone]:
+    """One GPSRoamingZone per zone (of ANY kind - geo-zone, OV-Voronoi, or Distrikt; never
+    country/prefix, hotspot, license-free, CALL-APRS, or manual-channels, which never set
+    gps_roaming_zone at all) flagged gps_roaming_zone=True (i.e. individually selected in
+    "gps_roaming_zone_names"/"gps_roaming_dok_zones"/"gps_roaming_distrikt_zones") - AnyTone's
+    own "GPS Roaming" feature, a separate, GPS-position-triggered table wholly unrelated to
+    DMR (frequency-)roaming (RoamingChannel.CSV/RoamingZone.CSV, _build_roaming(), gated on
+    the entirely independent `roaming_zone` flag instead) despite the similar name - see
+    GeneratedZone.gps_roaming_zone's own docstring on that distinction. Explicitly corrected
+    from an earlier design that reused the DMR-roaming selection for this too: "dagehts um
+    DMR roamingzonen, nicht um GPS-Roaming."
 
-    CONFIRMED LIVE, the hard way, why this is gated on roaming_zone at all rather than
-    building one for EVERY generated OV/Distrikt zone unconditionally (this function's own
-    first version, before this): AnyTone's own real GPS Roaming table caps out at
-    AnytoneModel.max_gps_roaming_zones (32) - a real config with 173 selected OV/Distrikt
-    zones generated exactly 173 GPS roaming zones and refused to generate outright. Every
-    generated OV/Distrikt zone becoming its own regular, selectable DMRZone.CSV entry was
-    always the point of selecting it in the first place, and stays completely unaffected
-    here - only the (much narrower, and hard-capped-by-hardware-to-32) SUBSET also flagged
-    for roaming gets a GPS Roaming entry, reusing the exact same "activate this specific
-    zone for roaming" choice an operator already makes once, for both DMR and GPS roaming
-    together, rather than needing an unrelated third selection just for this.
+    Each flagged zone's own `gps_roaming_circle` (center_lat, center_lon, radius_km) -
+    already computed once, by whichever builder created the zone (_build_geo_zones()/
+    _zones_from_groups()) - becomes that zone's GPSRoamingZone directly; a flagged zone with
+    no circle at all (an OV/Distrikt zone whose own Voronoi cell genuinely couldn't be
+    computed) is skipped, not zero-radius-defaulted.
 
-    The circle is the smallest one enclosing that zone's own REAL Voronoi cell polygon
-    (every vertex across every disjoint piece, for a Distrikt that merged into more than
-    one - see Codeplug.dok_distrikt_zone_cells' own docstring), not just a circle around
-    wherever its member repeaters happen to sit - explicitly requested ("den minimalen
-    geographischen Umkreis um den Distrikt oder OV", i.e. around the AREA, not around a
-    sparser point set that could leave part of the zone's own territory outside the
-    circle). A roaming zone with no cell at all (couldn't be computed - see that same
-    docstring on when that happens) is skipped, not zero-radius-defaulted.
-
-    Computed in local-xy km-offsets from each zone's own vertex centroid (_local_xy(),
-    same equirectangular projection every other geometry helper in this module already
-    uses - accurate at the regional scale one Voronoi cell spans), converted back to
-    (lat, lon) only for the final returned center.
+    CONFIRMED LIVE, the hard way, why this only ever covers a narrow, individually-selected
+    SUBSET rather than every generated OV/Distrikt zone unconditionally (this function's own
+    first version, before the individual-selection mechanism existed at all): AnyTone's own
+    real GPS Roaming table caps out at AnytoneModel.max_gps_roaming_zones (32) - a real
+    config with 173 selected OV/Distrikt zones generated exactly 173 GPS roaming zones and
+    refused to generate outright.
 
     Returns every zone sorted ascending by radius_km - explicitly requested ("sortiere die
     GPS-Roamingzonen... nach radius aufsteigend").
 
-    An oversized, roaming-flagged OV zone that _zones_from_groups() had to split by device
-    channel capacity into several alphabetical "<base> <first>-<last>" prefix-range chunks
-    (a Distrikt zone never does - it raises instead, see _build_dok_distrikt_zones()'s own
-    allow_split=False) gets NO GPS Roaming zone at all, for any of its chunks - explicitly
-    requested: "alphabetische zonen nicht fürs GPS-Roaming verwenden. keine gps roaming
-    zones anlegen". Every such chunk still shares that key's exact same cell polygon object
-    (see _zones_from_groups()'s own docstring), so this is detected purely by identity - no
-    separate "was this split" flag needed - by first counting how many roaming zones in this
-    zone_list resolve to each distinct cell object; a count above 1 means a split key, and
-    every chunk sharing it is skipped."""
-    zones: list[GPSRoamingZone] = []
-    for zone_list, cells_by_name in ((dok_voronoi_zone_list, dok_voronoi_zone_cells), (dok_distrikt_zone_list, dok_distrikt_zone_cells)):
-        roaming_zones = [zone for zone in zone_list if zone.roaming_zone]
-        cell_use_counts: dict[int, int] = {}
-        for zone in roaming_zones:
-            polygons = cells_by_name.get(zone.name)
-            if polygons:
-                cell_use_counts[id(polygons)] = cell_use_counts.get(id(polygons), 0) + 1
-        for zone in roaming_zones:
-            polygons = cells_by_name.get(zone.name)
-            if not polygons or cell_use_counts[id(polygons)] > 1:
-                continue
-            vertices = [point for polygon in polygons for point in polygon]
-            if not vertices:
-                continue
-            origin_lat = sum(lat for lat, _lon in vertices) / len(vertices)
-            origin_lon = sum(lon for _lat, lon in vertices) / len(vertices)
-            xy_points = [_local_xy(lat, lon, origin_lat, origin_lon) for lat, lon in vertices]
-            center_xy, radius_km = _min_enclosing_circle(xy_points)
-            center_lat, center_lon = _xy_to_latlon(center_xy[0], center_xy[1], origin_lat, origin_lon)
-            zones.append(
-                GPSRoamingZone(name=zone.name, center_lat=center_lat, center_lon=center_lon, radius_km=radius_km)
-            )
-    zones.sort(key=lambda zone: zone.radius_km)
-    return zones
+    An oversized, GPS-roaming-flagged OV zone that _zones_from_groups() had to split by
+    device channel capacity into several alphabetical "<base> <first>-<last>" prefix-range
+    chunks (a Distrikt zone never does - it raises instead, see
+    _build_dok_distrikt_zones()'s own allow_split=False) gets NO GPS Roaming zone at all,
+    for any of its chunks - explicitly requested: "alphabetische zonen nicht fürs
+    GPS-Roaming verwenden. keine gps roaming zones anlegen". Every such chunk still shares
+    that key's exact same `gps_roaming_circle` object (see _zones_from_groups()'s own
+    docstring), so this is detected purely by identity - no separate "was this split" flag
+    needed - by first counting how many flagged zones resolve to each distinct circle
+    object; a count above 1 means a split key, and every chunk sharing it is skipped. A
+    geo-zone split by country or by route never has this problem in the first place - each
+    resulting piece computes its OWN circle from its own (different) matched
+    points/repeaters, see _build_geo_zones() - EXCEPT a single "area"/single-point geo-zone
+    that happens to match repeaters in more than one country, which still shares one
+    circle object across its own by-country split pieces (see _build_geo_zones()' own
+    comment on why), and is skipped here the same way for the same reason."""
+    flagged = [zone for zone in zones if zone.gps_roaming_zone and zone.gps_roaming_circle is not None]
+    circle_use_counts: dict[int, int] = {}
+    for zone in flagged:
+        circle_use_counts[id(zone.gps_roaming_circle)] = circle_use_counts.get(id(zone.gps_roaming_circle), 0) + 1
+    result = []
+    for zone in flagged:
+        if circle_use_counts[id(zone.gps_roaming_circle)] > 1:
+            continue
+        assert zone.gps_roaming_circle is not None  # narrowed by the `flagged` filter above
+        center_lat, center_lon, radius_km = zone.gps_roaming_circle
+        result.append(GPSRoamingZone(name=zone.name, center_lat=center_lat, center_lon=center_lon, radius_km=radius_km))
+    result.sort(key=lambda zone: zone.radius_km)
+    return result
 
 
 def _clip_polygon(
@@ -2241,7 +2290,7 @@ def _split_waypoints_into(spec: GeoZoneSpec, pieces: int) -> list[GeoZoneSpec]:
         sub_specs.append(
             GeoZoneSpec(
                 name=f"{spec.name} {i + 1}", mode=spec.mode, radius_km=spec.radius_km, points=segment_points,
-                roaming_zone=spec.roaming_zone,
+                roaming_zone=spec.roaming_zone, gps_roaming_zone=spec.gps_roaming_zone,
                 read_static_talkgroups=spec.read_static_talkgroups,
                 collect_heard_contacts=spec.collect_heard_contacts, sort_by_distance=spec.sort_by_distance,
                 bands=spec.bands, modes=spec.modes, networks=spec.networks,
@@ -2400,7 +2449,7 @@ def _resolve_oversized_geo_zone(
         radius = max(0.0, radius - _GEO_ZONE_RADIUS_STEP_KM)
         shrunk = GeoZoneSpec(
             name=spec.name, mode=spec.mode, radius_km=radius, points=spec.points,
-            roaming_zone=spec.roaming_zone,
+            roaming_zone=spec.roaming_zone, gps_roaming_zone=spec.gps_roaming_zone,
             read_static_talkgroups=spec.read_static_talkgroups,
             collect_heard_contacts=spec.collect_heard_contacts, sort_by_distance=spec.sort_by_distance,
             bands=spec.bands, modes=spec.modes, networks=spec.networks,
@@ -2492,7 +2541,7 @@ def _resolve_oversized_roaming_zone(
         radius = max(0.0, radius - _GEO_ZONE_RADIUS_STEP_KM)
         shrunk = GeoZoneSpec(
             name=spec.name, mode=spec.mode, radius_km=radius, points=spec.points,
-            roaming_zone=spec.roaming_zone,
+            roaming_zone=spec.roaming_zone, gps_roaming_zone=spec.gps_roaming_zone,
             read_static_talkgroups=spec.read_static_talkgroups,
             collect_heard_contacts=spec.collect_heard_contacts, sort_by_distance=spec.sort_by_distance,
             bands=spec.bands, modes=spec.modes, networks=spec.networks,
@@ -2559,7 +2608,8 @@ def _resolve_geo_zone_by_country(
         return GeoZoneSpec(
             name=name, mode=spec.mode, radius_km=spec.radius_km,
             points=spec.points if points is None else points,
-            roaming_zone=spec.roaming_zone, read_static_talkgroups=spec.read_static_talkgroups,
+            roaming_zone=spec.roaming_zone, gps_roaming_zone=spec.gps_roaming_zone,
+            read_static_talkgroups=spec.read_static_talkgroups,
             collect_heard_contacts=spec.collect_heard_contacts,
             sort_by_distance=spec.sort_by_distance,
             bands=spec.bands, modes=spec.modes, networks=spec.networks,
@@ -2596,7 +2646,8 @@ def _resolve_geo_zone_by_country(
                 radius = max(0.0, radius - _GEO_ZONE_RADIUS_STEP_KM)
                 shrunk = GeoZoneSpec(
                     name=spec.name, mode=spec.mode, radius_km=radius, points=spec.points,
-                    roaming_zone=spec.roaming_zone, read_static_talkgroups=spec.read_static_talkgroups,
+                    roaming_zone=spec.roaming_zone, gps_roaming_zone=spec.gps_roaming_zone,
+                    read_static_talkgroups=spec.read_static_talkgroups,
                     collect_heard_contacts=spec.collect_heard_contacts,
                     sort_by_distance=spec.sort_by_distance,
                     bands=spec.bands, modes=spec.modes, networks=spec.networks,
@@ -2709,17 +2760,40 @@ def _determine_geo_zone_scan_lists(count: int, size_ok: list[bool] | None = None
     return list(size_ok)
 
 
+def _geo_zone_circle(spec: GeoZoneSpec) -> tuple[float, float, float]:
+    """The real geo-fence circle (center_lat, center_lon, radius_km) a GPS-Roaming-flagged
+    geo-zone's own GPSRoamingZone entry should use - see GeneratedZone.gps_roaming_circle's
+    own docstring. For "area" mode or a single-point "waypoints" zone (both are already just
+    one point + radius_km - see _repeaters_in_geo_zone()), that point/radius IS the circle,
+    directly. For a real, >= 2-point "waypoints" route, there's no single point to use - this
+    takes the minimal circle enclosing every route point (_min_enclosing_circle(), same
+    Welzl's-algorithm helper _build_gps_roaming_zones() uses for a DOK/Distrikt zone's own
+    Voronoi cell vertices) and expands it by `radius_km`, since the real corridor an
+    operator drew extends that far beyond each point, not just to the points themselves."""
+    if spec.mode == "waypoints" and len(spec.points) >= 2:
+        origin_lat = sum(lat for lat, _lon in spec.points) / len(spec.points)
+        origin_lon = sum(lon for _lat, lon in spec.points) / len(spec.points)
+        xy_points = [_local_xy(lat, lon, origin_lat, origin_lon) for lat, lon in spec.points]
+        center_xy, enclosing_radius_km = _min_enclosing_circle(xy_points)
+        center_lat, center_lon = _xy_to_latlon(center_xy[0], center_xy[1], origin_lat, origin_lon)
+        return (center_lat, center_lon, enclosing_radius_km + spec.radius_km)
+    lat, lon = spec.points[0]
+    return (lat, lon, spec.radius_km)
+
+
 def _build_geo_zones(
     channels: list[GeneratedChannel],
     geo_zone_entries: list[dict[str, Any]],
     model,
     call_channels: list[GeneratedChannel],
     roaming_zone_names: list[str] | None = None,
+    gps_roaming_zone_names: list[str] | None = None,
     extra_repeaters: dict[str, list[Repeater]] | None = None,
 ) -> tuple[list[GeneratedZone], list[GeoZoneAdjustment], dict[str, bool], dict[str, list[str]]]:
     if not geo_zone_entries:
         return [], [], {}, {}
     roaming_zone_name_set = frozenset(roaming_zone_names or ())
+    gps_roaming_zone_name_set = frozenset(gps_roaming_zone_names or ())
 
     unique_repeaters = list({id(channel.repeater): channel.repeater for channel in channels}.values())
     adjustments: list[GeoZoneAdjustment] = []
@@ -2737,7 +2811,7 @@ def _build_geo_zones(
     # before any size-split suffix - see Phase 3's own comment on this.
     pieces: list[tuple[GeoZoneSpec, list[GeneratedChannel], str]] = []
     for entry in geo_zone_entries:
-        spec = _parse_geo_zone(entry, roaming_zone_name_set)
+        spec = _parse_geo_zone(entry, roaming_zone_name_set, gps_roaming_zone_name_set)
         if not spec.enabled:
             continue
 
@@ -2847,6 +2921,15 @@ def _build_geo_zones(
         channels_by_piece[sub_spec.name] = [c.name for c in zone_channels] + [c.name for c in call_channels]
         marker = (SCAN_LIST_NAME_MARKER if is_scan_list else "") + GEO_ZONE_NAME_MARKER
 
+        # Computed once per PIECE (not per country below) and shared by reference across
+        # every country-split GeneratedZone this one piece produces - _build_gps_roaming_zones()
+        # relies on that shared identity to emit only ONE GPS Roaming entry for a piece that's
+        # split across countries, not one duplicate per country (same "keine gps roaming
+        # zones anlegen" reasoning as the analogous OV channel-capacity split - see
+        # GeneratedZone.gps_roaming_circle's own docstring). None whenever this piece isn't
+        # GPS-roaming-flagged at all, so a real circle is never computed for nothing.
+        gps_roaming_circle = _geo_zone_circle(sub_spec) if sub_spec.gps_roaming_zone else None
+
         # A size-split piece's own sub_spec.name already has its own " 1"/" 2"/... suffix
         # baked in (by _split_waypoints_into()/_resolve_oversized_geo_zone(), or already
         # " DL 1"-shaped for a split_by_country piece - see _resolve_geo_zone_by_country()).
@@ -2894,6 +2977,8 @@ def _build_geo_zones(
                     channels=country_channels + call_channels,
                     scan_list=is_scan_list,
                     roaming_zone=sub_spec.roaming_zone,
+                    gps_roaming_zone=sub_spec.gps_roaming_zone,
+                    gps_roaming_circle=gps_roaming_circle,
                     read_static_talkgroups=sub_spec.read_static_talkgroups,
                     collect_heard_contacts=sub_spec.collect_heard_contacts,
                     # Only a real, >= 2-point "waypoints" route can be further split along
@@ -3298,6 +3383,29 @@ def _assign_nearest_site(
     return groups
 
 
+def _cell_circle(cell: list[list[tuple[float, float]]]) -> tuple[float, float, float] | None:
+    """The minimal circle (center_lat, center_lon, radius_km) enclosing every vertex across
+    every polygon in `cell` (a Voronoi cell - a single-entry list for a per-OV zone, one
+    polygon per member Ortsverband for a Distrikt zone's own union, see
+    _build_dok_voronoi_zones()/_build_dok_distrikt_zones()) - the real geo-fence circle a
+    GPS-Roaming-flagged OV/Distrikt zone's own GPSRoamingZone entry should use (see
+    GeneratedZone.gps_roaming_circle's own docstring). Around the AREA, not a sparser point
+    set that could leave part of the zone's own territory outside the circle - explicitly
+    requested for this exact computation before it moved here from
+    _build_gps_roaming_zones(): "den minimalen geographischen Umkreis um den Distrikt oder
+    OV". None if `cell` has no vertices at all (shouldn't happen for a non-empty `cell`, but
+    matches _build_gps_roaming_zones()'s own prior defensive skip)."""
+    vertices = [point for polygon in cell for point in polygon]
+    if not vertices:
+        return None
+    origin_lat = sum(lat for lat, _lon in vertices) / len(vertices)
+    origin_lon = sum(lon for _lat, lon in vertices) / len(vertices)
+    xy_points = [_local_xy(lat, lon, origin_lat, origin_lon) for lat, lon in vertices]
+    center_xy, radius_km = _min_enclosing_circle(xy_points)
+    center_lat, center_lon = _xy_to_latlon(center_xy[0], center_xy[1], origin_lat, origin_lon)
+    return (center_lat, center_lon, radius_km)
+
+
 def _zones_from_groups(
     groups: dict[str, list[GeneratedChannel]],
     cell_by_key: dict[str, list[list[tuple[float, float]]]],
@@ -3307,6 +3415,7 @@ def _zones_from_groups(
     model,
     *,
     roaming_keys: frozenset[str] = frozenset(),
+    gps_roaming_keys: frozenset[str] = frozenset(),
     allow_split: bool = True,
 ) -> tuple[list[GeneratedZone], dict[int, list[list[tuple[float, float]]]], dict[int, tuple[float, float]]]:
     """Turns `groups` (site key -> member channels, from _assign_nearest_site(), already
@@ -3320,9 +3429,9 @@ def _zones_from_groups(
     actually becomes a real zone does. `name_for_key(key)` builds each zone's own base name
     (marker + label); a chunked key's own zones get a "<base> <first>-<last>" DOK/prefix
     range suffix, same convention as a country/prefix zone's own callsign-prefix range.
-    `roaming_keys` (default empty): a zone built from `key` gets roaming_zone=True (see
-    GeneratedZone.roaming_zone) whenever `key in roaming_keys` - explicitly requested,
-    individually per OV/Distrikt ("mach ... auch die OV- und Distrikt Zonen als
+    `roaming_keys` (default empty): a zone built from `key` gets roaming_zone=True (DMR
+    roaming - see GeneratedZone.roaming_zone) whenever `key in roaming_keys` - explicitly
+    requested, individually per OV/Distrikt ("mach ... auch die OV- und Distrikt Zonen als
     Roamingzonen einzeln aktivierbar"), replacing an earlier, coarser design where every
     selected Distrikt became a roaming zone unconditionally and no OV ever could. Both
     callers pass whichever of their own selected_keys should ALSO roam - see
@@ -3330,6 +3439,17 @@ def _zones_from_groups(
     config-level selection (roaming_dok_zones/roaming_distrikt_zones) into this same `key`
     space (a Distrikt's own synthetic oversized-split sub-keys included, so splitting a
     roaming Distrikt for capacity never silently drops the flag from some of its pieces).
+
+    `gps_roaming_keys` (default empty): the entirely independent GPS-Roaming counterpart
+    (see GeneratedZone.gps_roaming_zone's own docstring on the DMR-roaming/GPS-roaming
+    distinction) - a zone built from `key` gets gps_roaming_zone=True whenever `key in
+    gps_roaming_keys`, and (if `cell` resolves to a real circle - see _cell_circle())
+    gps_roaming_circle set to that circle, computed ONCE per key and shared by reference
+    across every chunk an oversized key's own zone gets split into - _build_gps_roaming_zones()
+    relies on that shared identity to emit only ONE GPS Roaming entry per key regardless of
+    how many chunks it became (or, for a channel-capacity split, explicitly NONE at all,
+    since every chunk would otherwise duplicate the exact same physical area - "keine gps
+    roaming zones anlegen").
 
     Returns (zones, cells, label_anchors):
     - `cells` is {id(zone) -> cell_by_key[key]} (a LIST of polygons - a single-entry list
@@ -3378,14 +3498,18 @@ def _zones_from_groups(
         if key not in selected_keys or not member_channels:
             continue
         key_roams = key in roaming_keys
+        key_gps_roams = key in gps_roaming_keys
         base_name = name_for_key(key)
         cell = cell_by_key.get(key)
         anchor = label_anchor_by_key.get(key)
+        # Computed once per key, shared by reference across every chunk this key's own zone
+        # gets split into below - see this function's own "gps_roaming_keys" docstring.
+        gps_roaming_circle = _cell_circle(cell) if key_gps_roams and cell else None
         if len(member_channels) <= model.max_channels_per_zone:
             name = sanitize_channel_name(base_name, model.channel_name_allowed_chars, model.channel_name_max_length)
             zone = GeneratedZone(
                 name=name, channels=list(member_channels), scan_list=_fits_scan_list(len(member_channels), model),
-                roaming_zone=key_roams,
+                roaming_zone=key_roams, gps_roaming_zone=key_gps_roams, gps_roaming_circle=gps_roaming_circle,
             )
             zones.append(zone)
             if cell:
@@ -3411,6 +3535,7 @@ def _zones_from_groups(
             )
             zone = GeneratedZone(
                 name=name, channels=chunk, scan_list=_fits_scan_list(len(chunk), model), roaming_zone=key_roams,
+                gps_roaming_zone=key_gps_roams, gps_roaming_circle=gps_roaming_circle,
             )
             zones.append(zone)
             if cell:
@@ -3493,7 +3618,7 @@ def _dok_group_data(
 def _build_dok_voronoi_zones(
     groups: dict[str, list[GeneratedChannel]], cell_by_dok: dict[str, list[tuple[float, float]] | None],
     ortsverband_by_dok: dict[str, str], site_by_dok: dict[str, tuple[float, float]], selected_doks: set[str], model,
-    *, roaming_doks: frozenset[str] = frozenset(),
+    *, roaming_doks: frozenset[str] = frozenset(), gps_roaming_doks: frozenset[str] = frozenset(),
 ) -> tuple[list[GeneratedZone], dict[int, list[list[tuple[float, float]]]], dict[int, tuple[float, float]]]:
     """One zone per Ortsverband in `selected_doks`, from the shared `groups`/`cell_by_dok`
     (see _dok_group_data()) - this is what makes a selected OV's own round-table channel
@@ -3503,12 +3628,14 @@ def _build_dok_voronoi_zones(
     Distrikt zones, same multi-zone-membership pattern already used throughout this module.
     Also becomes an AnyTone scan list (see _fits_scan_list()) unless too big for the
     device's own max_scan_list_channels. `roaming_doks` (default empty - see
-    _zones_from_groups()'s own "roaming_keys" docstring): any OV in here ALSO becomes a
+    _zones_from_groups()'s own "roaming_keys" docstring): any OV in here ALSO becomes a DMR
     roaming zone (config's own "roaming_dok_zones") - same "can only activate roaming for a
     zone that's already otherwise being generated" rule geo_zones' own roaming_zone_names
     already follows: an OV not also in `selected_doks` never gets a zone here at all
     (regular or roaming), same "key not in selected_keys" skip _zones_from_groups() already
-    applies before it ever looks at roaming_keys.
+    applies before it ever looks at roaming_keys. `gps_roaming_doks` (default empty - see
+    _zones_from_groups()'s own "gps_roaming_keys" docstring) is the entirely independent GPS-
+    Roaming counterpart (config's own "gps_roaming_dok_zones").
 
     Returns (zones, cells, label_anchors):
     - `cells` is {id(zone) -> [that Ortsverband's own real Voronoi cell polygon]} (a
@@ -3526,7 +3653,7 @@ def _build_dok_voronoi_zones(
         groups, cells_wrapped, site_by_dok, selected_doks,
         lambda dok: OV_ZONE_NAME_MARKER + ov_frequenzen.zone_label(dok, ortsverband_by_dok[dok]),
         model,
-        roaming_keys=roaming_doks,
+        roaming_keys=roaming_doks, gps_roaming_keys=gps_roaming_doks,
     )
 
 
@@ -3669,6 +3796,7 @@ def _build_dok_distrikt_zones(
     *, extra_repeaters: dict[str, list[Repeater]] | None = None,
     candidate_channels: list[GeneratedChannel] | None = None,
     roaming_distrikte: frozenset[str] = frozenset(),
+    gps_roaming_distrikte: frozenset[str] = frozenset(),
 ) -> tuple[list[GeneratedZone], dict[int, list[list[tuple[float, float]]]], dict[int, tuple[float, float]]]:
     """One zone per DARC-Distrikt in `selected_distrikte` (e.g. "Baden") - the UNION of
     every one of that Distrikt's own Ortsverbände's `groups`/`cell_by_dok` entries (see
@@ -3705,11 +3833,11 @@ def _build_dok_distrikt_zones(
       is used at all.
 
     A Distrikt in `roaming_distrikte` (default empty - config's own "roaming_distrikt_zones")
-    ALSO gets every one of its own emitted zones flagged `roaming_zone=True` (see
-    GeneratedZone.roaming_zone) - individually, per Distrikt (superseding an earlier design
-    where every selected Distrikt roamed unconditionally; now, like a geo-zone or OV, a
-    Distrikt can only roam if it's ALSO selected here, but selection alone no longer implies
-    it). `_build_roaming()` already handles any roaming_zone-flagged GeneratedZone
+    ALSO gets every one of its own emitted zones flagged `roaming_zone=True` (DMR roaming -
+    see GeneratedZone.roaming_zone) - individually, per Distrikt (superseding an earlier
+    design where every selected Distrikt roamed unconditionally; now, like a geo-zone or OV,
+    a Distrikt can only roam if it's ALSO selected here, but selection alone no longer
+    implies it). `_build_roaming()` already handles any roaming_zone-flagged GeneratedZone
     generically regardless of its origin, filtering down to that zone's own
     BrandMeister-networked member repeaters (a Distrikt zone's own folded-in OV round-table
     channels aren't BrandMeister repeaters, so they're silently excluded from the derived
@@ -3717,6 +3845,8 @@ def _build_dok_distrikt_zones(
     country if needed. Resolved from the RAW Distrikt name, not per expanded_keys sub-key
     below - see the expansion loop's own comment on why an oversized Distrikt's own split
     pieces all inherit the same roaming flag together, never just some of them.
+    `gps_roaming_distrikte` (default empty - config's own "gps_roaming_distrikt_zones") is
+    the entirely independent GPS-Roaming counterpart, resolved the exact same way.
 
     An oversized Distrikt (more real member channels than `model.max_channels_per_zone`
     allows) is first offered to `_split_oversized_distrikt_group()` - split by mode, or by
@@ -3796,12 +3926,16 @@ def _build_dok_distrikt_zones(
     # inherits the flag together (splitting is only ever about device channel capacity,
     # never geography - see this function's own docstring), never just the unsuffixed one.
     expanded_roaming_keys = {key for key in expanded_keys if key.split("\x00", 1)[0] in roaming_distrikte}
+    expanded_gps_roaming_keys = {
+        key for key in expanded_keys if key.split("\x00", 1)[0] in gps_roaming_distrikte
+    }
 
     return _zones_from_groups(
         expanded_groups, expanded_cells, expanded_label_anchors, expanded_keys,
         lambda key: key_to_name[key],
         model,
         roaming_keys=frozenset(expanded_roaming_keys),
+        gps_roaming_keys=frozenset(expanded_gps_roaming_keys),
         allow_split=False,
     )
 

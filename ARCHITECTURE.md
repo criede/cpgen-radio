@@ -146,15 +146,27 @@ displays that exact output without a second repeater-data fetch or channel build
   entirely - see `generate_zones()`'s own orphan-channel check. A selected Ortsverband with
   zero real member channels and no round-table channel of its own gets no real zone here
   either (nothing for a device to show) - but see `_add_empty_dok_zone_map_entries()` below,
-  which still makes it appear, empty, on the map. Every selected Distrikt zone (never a
-  per-OV zone) is additionally flagged `GeneratedZone.roaming_zone=True`, so `_build_roaming()`
-  automatically also builds it a RoamingZone.CSV entry from its own BrandMeister-networked
-  members, exactly like a geo-zone's own "roaming_zone" flag already does - no Distrikt-
-  specific logic in `_build_roaming()` itself, the existing generic per-zone flag check
-  covers it. Since that derived roaming zone almost always shares its Distrikt's own exact
-  name (no country-split ever happens for a Germany-only Distrikt), `config_gui.py`'s own
-  map checkbox for the two is disambiguated by `(name, _zone_kind(zone))`, not name alone -
-  see "OV/Distrikt-Voronoi map rendering" below. A selected Distrikt is also never chunked
+  which still makes it appear, empty, on the map. An OV or Distrikt zone individually
+  selected in "roaming_dok_zones"/"roaming_distrikt_zones" (config_gui.py's
+  RoamingZonesEditor) is additionally flagged `GeneratedZone.roaming_zone=True`, so
+  `_build_roaming()` automatically also builds it a RoamingZone.CSV entry from its own
+  BrandMeister-networked members, exactly like a geo-zone's own "roaming_zone" flag already
+  does - no OV/Distrikt-specific logic in `_build_roaming()` itself, the existing generic
+  per-zone flag check covers it. A completely independent selection,
+  "gps_roaming_dok_zones"/"gps_roaming_distrikt_zones", similarly flags
+  `GeneratedZone.gps_roaming_zone=True` for AnyTone's separate "GPS Ranging"/GPS Roaming
+  feature (`_build_gps_roaming_zones()`, `Codeplug.gps_roaming_zones`/GPSRoaming.CSV) - a
+  GPS-position-triggered auto-zone-activation, unrelated to DMR frequency-roaming despite
+  the name, gated on its own `gps_roaming_circle` (center/radius, computed once per zone by
+  whichever builder created it and shared across a capacity-split zone's own chunks so only
+  one GPS Roaming entry - never a duplicate per chunk - is ever built for it). A zone can be
+  flagged for DMR roaming, GPS roaming, both, or neither, independently; this GPS-Roaming
+  selection is also available for a geo-zone via "gps_roaming_zone_names", the same way
+  "roaming_zone_names" already activates DMR roaming for one. Since a DMR-roaming Distrikt zone's derived roaming zone almost
+  always shares its Distrikt's own exact name (no country-split ever happens for a
+  Germany-only Distrikt), `config_gui.py`'s own map checkbox for the two is disambiguated by
+  `(name, _zone_kind(zone))`, not name alone - see "OV/Distrikt-Voronoi map rendering"
+  below. A selected Distrikt is also never chunked
   the way an oversized OV group can be: `_zones_from_groups()`'s `allow_split=False` (passed
   only by `_build_dok_distrikt_zones()`) makes an oversized Distrikt raise `CodeplugError`
   (aborting generation with a clear message) instead of silently splitting into several

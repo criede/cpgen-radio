@@ -10,6 +10,15 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**DMR (frequency-)roaming and GPS Roaming are now two entirely independent selections,
+for Geo-/DOK-/Distrikt-Zonen alike, and GPS Roaming now also covers geo-zones (it never
+did before at all).** A group of DMR repeaters a radio auto-switches between by signal
+strength (DMR roaming) and a GPS-triggered zone auto-activation (GPS Roaming) are two
+different AnyTone features that used to share one selection - now each zone kind gets its
+own "... als DMR-Roamingzone aktivieren" and "... als GPS-Roamingzone aktivieren"
+checklist, side by side, each with "Alle aktivieren"/"Alle deaktivieren" buttons and a
+space-saving multi-column layout.
+
 **Fixed a roaming OV zone that's too big and gets split into alphabetical prefix-range
 chunks generating one duplicate GPS Roaming entry per chunk.** It now generates none at
 all for that OV, instead of several identical (same center/radius) GPS Roaming zones that

@@ -4821,6 +4821,17 @@ class _RoamingNameChecklist(QListWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        # Space-saving multi-column layout via native Qt list-flow wrapping - column count
+        # follows the widget's own width automatically (Adjust), no resize handling needed,
+        # unlike RoamingZonesEditor's own BrandMeister-cluster columns (a hand-rolled
+        # multi-QTreeWidget split, needed there only because each country keeps its own
+        # native collapse/expand - these items are flat, nothing to preserve per-item that a
+        # plain wrapping QListWidget can't already do on its own). Explicitly requested: "die
+        # geo-zonen, dok-zonen und distrik-zonen bei DMR-Roaming und GPS-Roaming platzsparend
+        # mehrspaltig".
+        self.setFlow(QListView.Flow.LeftToRight)
+        self.setWrapping(True)
+        self.setResizeMode(QListView.ResizeMode.Adjust)
         self._pending_selection: set[str] = set()
 
     def set_items(self, items: list[tuple[str, str]]) -> None:
@@ -4859,34 +4870,91 @@ class _RoamingNameChecklist(QListWidget):
         # call meant to uncheck.
         self._pending_selection = wanted - known
 
+    def select_all(self) -> None:
+        """"Alle aktivieren" button - explicitly requested alongside the multi-column
+        layout above, once these lists could hold enough entries (many OVs/Distrikte) that
+        checking each individually became tedious."""
+        for i in range(self.count()):
+            self.item(i).setCheckState(Qt.CheckState.Checked)
+
+    def deselect_all(self) -> None:
+        """"Alle deaktivieren" button - counterpart to select_all() above."""
+        for i in range(self.count()):
+            self.item(i).setCheckState(Qt.CheckState.Unchecked)
+        self._pending_selection.clear()
+
+
+def _build_roaming_checklist_box(title: str, checklist: _RoamingNameChecklist) -> QGroupBox:
+    """One RoamingZonesEditor checklist's own group box: title, "Alle aktivieren"/"Alle
+    deaktivieren" buttons, then the (already multi-column, see _RoamingNameChecklist's own
+    __init__) checklist itself - shared by all six DMR-/GPS-Roamingzone checklists
+    (Geo-/DOK-/Distrikt-Zonen x DMR/GPS) so the button wiring isn't repeated six times."""
+    box = QGroupBox(title)
+    layout = QVBoxLayout(box)
+    buttons_row = QHBoxLayout()
+    select_all_btn = QPushButton("Alle aktivieren")
+    select_all_btn.clicked.connect(checklist.select_all)
+    deselect_all_btn = QPushButton("Alle deaktivieren")
+    deselect_all_btn.clicked.connect(checklist.deselect_all)
+    buttons_row.addWidget(select_all_btn)
+    buttons_row.addWidget(deselect_all_btn)
+    buttons_row.addStretch(1)
+    layout.addLayout(buttons_row)
+    layout.addWidget(checklist)
+    return box
+
 
 class RoamingZonesEditor(QWidget):
     """The "Roamingzonen" section at the very bottom of every "Zonen" block (the global
     "Zonen (global)" tab AND each codeplug's own per-operator zones override - see
-    ZonesEditor, which owns one of these) - four independent pickers:
+    ZonesEditor, which owns one of these) - seven independent pickers, three zone kinds
+    (Geo-/DOK-/Distrikt-Zonen) each with its own TWO independent checklists (DMR-Roaming and
+    GPS-Roaming, side by side - see _build_roaming_checklist_box()), plus the BrandMeister
+    cluster catalog.
 
-    - "DOK-Zonen als Roamingzone aktivieren"/"Distrikt-Zonen als Roamingzone aktivieren":
-      same idea as the Geo-Zonen checklist right below, for OV-Voronoi/Distrikt zones
-      instead (codeplug._build_dok_voronoi_zones()/_build_dok_distrikt_zones()'s own
-      "roaming_doks"/"roaming_distrikte" - explicitly requested, superseding an earlier
-      design where every selected Distrikt roamed unconditionally and no OV ever could).
-      Fed by _refresh_roaming_dok_distrikt_names() (see its own docstring) whenever the
-      relevant DokZonesEditor's own selection changes - keyed by RAW DOK code/Distrikt name
-      (DokZonesEditor.selected_doks()/selected_distrikte()' own values), NOT a predicted
-      final sanitized zone name - codeplug.py's own roaming_doks/roaming_distrikte checks
-      compare against that exact same raw key space, so no name-prediction is needed here
-      at all, unlike a naive port of the Geo-Zonen mechanism below would have required. Only
-      an OV/Distrikt that's ALSO selected as a regular zone can be checked here at all - see
-      set_dok_zone_names()/set_distrikt_zone_names().
+    DMR-Roaming ("... als DMR-Roamingzone aktivieren") vs. GPS-Roaming ("... als GPS-
+    Roamingzone aktivieren") are two ENTIRELY DIFFERENT AnyTone features that both happen to
+    be named "roaming" and both reuse the very same zone-selection UI pattern here -
+    explicitly corrected, since an earlier version conflated them (one shared "roaming_zone"
+    flag drove both at once): "dagehts um DMR roamingzonen, nicht um GPS-Roaming. Eine DMR-
+    Roamingzone ist eine gruppe von DMR-Relais, zwischen denen unabhängig von GPS gerroamt
+    wird, wenn das aktive relais nicht miehr erreichbar ist. GPS-Roaming bedeutet, dass per
+    GPS-Position eine normale ZONE automatisch aktiviert wird, wenn das Gerät in den geo-
+    fence der zone kommt." DMR-Roaming is RoamingChannel.CSV/RoamingZone.CSV
+    (codeplug._build_roaming()) - a device auto-switches BETWEEN a roaming zone's own member
+    repeaters purely by signal strength, no GPS involved at all. GPS-Roaming is AnyTone's
+    separate "GPS Ranging" table (codeplug._build_gps_roaming_zones()) - the device watches
+    its own GPS position and auto-ACTIVATES a specific zone once it enters that zone's own
+    geo-fence circle; unrelated to which repeater within that zone it then talks to.
 
-    - "Geo-Zonen als Roamingzone aktivieren": one checkbox per CURRENTLY CONFIGURED geo-zone
-      name (see set_geo_zone_names(), called by ZonesEditor whenever its own geo_zones_editor
-      changes). Checking one is exactly the "roaming_zone: true" flag a geo-zone used to
-      carry inline, edited from its own GeoZoneDialog popup - explicitly requested to
-      consolidate that here instead ("hierher verlagern"), so every zone's own roaming
-      status is visible/editable at a glance in one place instead of needing to open each
-      zone's own dialog separately (codeplug._parse_geo_zone() still also honors the old
-      inline flag, for an already-saved config - see its own docstring).
+    - "DOK-Zonen als DMR-/GPS-Roamingzone aktivieren"/"Distrikt-Zonen als DMR-/GPS-
+      Roamingzone aktivieren": same idea as the Geo-Zonen checklists right below, for
+      OV-Voronoi/Distrikt zones instead (codeplug._build_dok_voronoi_zones()/
+      _build_dok_distrikt_zones()'s own "roaming_doks"/"gps_roaming_doks" and
+      "roaming_distrikte"/"gps_roaming_distrikte" - explicitly requested, superseding an
+      earlier design where every selected Distrikt roamed unconditionally and no OV ever
+      could). Fed by _refresh_roaming_dok_distrikt_names() (see its own docstring) whenever
+      the relevant DokZonesEditor's own selection changes - keyed by RAW DOK code/Distrikt
+      name (DokZonesEditor.selected_doks()/selected_distrikte()' own values), NOT a
+      predicted final sanitized zone name - codeplug.py's own roaming_doks/roaming_distrikte
+      (and their gps_ counterparts) checks compare against that exact same raw key space, so
+      no name-prediction is needed here at all, unlike a naive port of the Geo-Zonen
+      mechanism below would have required. Only an OV/Distrikt that's ALSO selected as a
+      regular zone can be checked here at all - see set_dok_zone_names()/
+      set_distrikt_zone_names(), which populate BOTH the DMR and GPS checklist from the same
+      one catalog (an independent selection each, not a shared one).
+
+    - "Geo-Zonen als DMR-/GPS-Roamingzone aktivieren": one checkbox per CURRENTLY CONFIGURED
+      geo-zone name (see set_geo_zone_names(), called by ZonesEditor whenever its own
+      geo_zones_editor changes, populating both checklists at once). Checking the DMR one is
+      exactly the "roaming_zone: true" flag a geo-zone used to carry inline, edited from its
+      own GeoZoneDialog popup - explicitly requested to consolidate that here instead
+      ("hierher verlagern"), so every zone's own roaming status is visible/editable at a
+      glance in one place instead of needing to open each zone's own dialog separately
+      (codeplug._parse_geo_zone() still also honors the old inline flag, for an already-
+      saved config - see its own docstring). The GPS one has no such inline-flag legacy
+      (GPS-Roaming for geo-zones didn't exist before this split at all) - it's purely a
+      config-level "gps_roaming_zone_names" list.
 
       CRITICAL, explicitly requested distinction from the plain "does this whole widget's
       values() get written at all" question every other OverridableSection-wrapped section
@@ -4898,10 +4966,11 @@ class RoamingZonesEditor(QWidget):
       itself has no opinion on global vs. local at all - it just always shows/edits whatever
       geo-zone name list it was last given via set_geo_zone_names() (which ZonesEditor keeps
       current regardless of whether ITS OWN geo_zones_editor is showing local or
-      global-inherited data) and reports back which of those are checked.
-      CodeplugWidget.values()/set_values() is what actually implements the global/local
-      split, by writing/reading "zones: roaming_zone_names" independently of whether the
-      rest of "zones:" is locally overridden.
+      global-inherited data) and reports back which of those are checked, independently for
+      the DMR and GPS checklist. CodeplugWidget.values()/set_values() is what actually
+      implements the global/local split, by writing/reading "zones: roaming_zone_names"/
+      "zones: gps_roaming_zone_names" independently of whether the rest of "zones:" is
+      locally overridden.
 
     - "BrandMeister-Cluster nach Land": every BrandMeister regional cluster
       (brandmeister.py's own get_roaming_clusters(), fetched live once per widget instance
@@ -4920,30 +4989,55 @@ class RoamingZonesEditor(QWidget):
         self._pending_cluster_selection: list[int] | None = None
         self._fetch_worker: BrandmeisterClusterFetchWorker | None = None
 
-        self.geo_zones_list = _RoamingNameChecklist()
-        self.geo_zones_list.setMinimumHeight(100)
-        geo_zones_box = QGroupBox("Geo-Zonen als Roamingzone aktivieren")
-        geo_zones_layout = QVBoxLayout(geo_zones_box)
-        geo_zones_layout.addWidget(self.geo_zones_list)
-
+        # Two INDEPENDENT selections per zone kind - explicitly requested, correcting an
+        # earlier design that reused one shared "roaming_zone" flag for both: "dagehts um DMR
+        # roamingzonen, nicht um GPS-Roaming. Eine DMR-Roamingzone ist eine gruppe von DMR-
+        # Relais, zwischen denen unabhängig von GPS gerroamt wird, wenn das aktive relais
+        # nicht miehr erreichbar ist. GPS-Roaming bedeutet, dass per GPS-Position eine normale
+        # ZONE automatisch aktiviert wird, wenn das Gerät in den geo-fence der zone kommt."
+        # DMR-Roaming (codeplug._build_roaming(), RoamingChannel.CSV/RoamingZone.CSV) keeps
+        # the original "roaming_zone"/roaming_dok_zones/roaming_distrikt_zones config keys;
+        # GPS-Roaming (AnyTone's own "GPS Ranging" feature, codeplug._build_gps_roaming_zones())
+        # gets all-new gps_roaming_zone_names/gps_roaming_dok_zones/gps_roaming_distrikt_zones
+        # keys and its own checklists below, fed the exact same name catalog as their DMR
+        # counterpart (see set_geo_zone_names()/set_dok_zone_names()/set_distrikt_zone_names())
+        # but an entirely independent selection.
+        #
         # Keyed by raw DOK code / raw Distrikt name (DokZonesEditor.selected_doks()/
         # selected_distrikte()'s own values), NOT the final sanitized zone name codeplug.py
         # itself ends up using - codeplug._build_dok_voronoi_zones()/_build_dok_distrikt_zones()
-        # compare roaming_doks/roaming_distrikte against that SAME raw key space (see their
-        # own "roaming_keys" docstring on _zones_from_groups()), so this widget never needs
-        # to predict/replicate any sanitization logic at all, unlike a naive port of the
-        # geo-zone checklist's own "final name" approach would have needed.
+        # compare roaming_doks/roaming_distrikte (or gps_roaming_doks/gps_roaming_distrikte)
+        # against that SAME raw key space (see their own "roaming_keys" docstring on
+        # _zones_from_groups()), so these widgets never need to predict/replicate any
+        # sanitization logic at all, unlike a naive port of the geo-zone checklist's own
+        # "final name" approach would have needed.
+        self.geo_zones_list = _RoamingNameChecklist()
+        self.geo_zones_list.setMinimumHeight(100)
+        self.gps_geo_zones_list = _RoamingNameChecklist()
+        self.gps_geo_zones_list.setMinimumHeight(100)
+        geo_zones_row = QHBoxLayout()
+        geo_zones_row.addWidget(_build_roaming_checklist_box("Geo-Zonen: DMR-Roamingzone aktivieren", self.geo_zones_list))
+        geo_zones_row.addWidget(_build_roaming_checklist_box("Geo-Zonen: GPS-Roamingzone aktivieren", self.gps_geo_zones_list))
+
         self.dok_zones_list = _RoamingNameChecklist()
         self.dok_zones_list.setMinimumHeight(100)
-        dok_zones_box = QGroupBox("DOK-Zonen als Roamingzone aktivieren")
-        dok_zones_layout = QVBoxLayout(dok_zones_box)
-        dok_zones_layout.addWidget(self.dok_zones_list)
+        self.gps_dok_zones_list = _RoamingNameChecklist()
+        self.gps_dok_zones_list.setMinimumHeight(100)
+        dok_zones_row = QHBoxLayout()
+        dok_zones_row.addWidget(_build_roaming_checklist_box("DOK-Zonen: DMR-Roamingzone aktivieren", self.dok_zones_list))
+        dok_zones_row.addWidget(_build_roaming_checklist_box("DOK-Zonen: GPS-Roamingzone aktivieren", self.gps_dok_zones_list))
 
         self.distrikt_zones_list = _RoamingNameChecklist()
         self.distrikt_zones_list.setMinimumHeight(100)
-        distrikt_zones_box = QGroupBox("Distrikt-Zonen als Roamingzone aktivieren")
-        distrikt_zones_layout = QVBoxLayout(distrikt_zones_box)
-        distrikt_zones_layout.addWidget(self.distrikt_zones_list)
+        self.gps_distrikt_zones_list = _RoamingNameChecklist()
+        self.gps_distrikt_zones_list.setMinimumHeight(100)
+        distrikt_zones_row = QHBoxLayout()
+        distrikt_zones_row.addWidget(
+            _build_roaming_checklist_box("Distrikt-Zonen: DMR-Roamingzone aktivieren", self.distrikt_zones_list)
+        )
+        distrikt_zones_row.addWidget(
+            _build_roaming_checklist_box("Distrikt-Zonen: GPS-Roamingzone aktivieren", self.gps_distrikt_zones_list)
+        )
 
         self.device_limits_label = QLabel()
         self.device_limits_label.setStyleSheet("color: gray;")
@@ -4992,9 +5086,9 @@ class RoamingZonesEditor(QWidget):
         # für Roamingzonen"); everything else (Geo-/DOK-/Distrikt-Zonen) unaffected by this,
         # just pushed below it.
         layout.addWidget(cluster_box)
-        layout.addWidget(geo_zones_box)
-        layout.addWidget(dok_zones_box)
-        layout.addWidget(distrikt_zones_box)
+        layout.addLayout(geo_zones_row)
+        layout.addLayout(dok_zones_row)
+        layout.addLayout(distrikt_zones_row)
 
         self._set_cluster_column_count(1)
         self._fetch_clusters(force_refresh=False)
@@ -5066,7 +5160,9 @@ class RoamingZonesEditor(QWidget):
         self.device_limits_label.setVisible(bool(parts))
 
     def set_geo_zone_names(self, names: list[str]) -> None:
-        self.geo_zones_list.set_items([(name, name) for name in names])
+        items = [(name, name) for name in names]
+        self.geo_zones_list.set_items(items)
+        self.gps_geo_zones_list.set_items(items)
 
     def roaming_zone_names(self) -> list[str]:
         return self.geo_zones_list.selected_keys()
@@ -5074,12 +5170,19 @@ class RoamingZonesEditor(QWidget):
     def set_roaming_zone_names(self, names: list[str]) -> None:
         self.geo_zones_list.set_selected_keys(names)
 
+    def gps_roaming_zone_names(self) -> list[str]:
+        return self.gps_geo_zones_list.selected_keys()
+
+    def set_gps_roaming_zone_names(self, names: list[str]) -> None:
+        self.gps_geo_zones_list.set_selected_keys(names)
+
     def set_dok_zone_names(self, doks: list[tuple[str, str]]) -> None:
         """`doks`: (dok_code, display_label) pairs - see ZonesEditor's own wiring for where
         the label comes from (OvSite.ortsverband, not codeplug._build_ov_channels()' own
         Kfz-Kennzeichen-aware channel_label() - this is just a human-readable list entry,
         it never has to match any real generated name)."""
         self.dok_zones_list.set_items(doks)
+        self.gps_dok_zones_list.set_items(doks)
 
     def roaming_dok_zones(self) -> list[str]:
         return self.dok_zones_list.selected_keys()
@@ -5087,14 +5190,28 @@ class RoamingZonesEditor(QWidget):
     def set_roaming_dok_zones(self, doks: list[str]) -> None:
         self.dok_zones_list.set_selected_keys(doks)
 
+    def gps_roaming_dok_zones(self) -> list[str]:
+        return self.gps_dok_zones_list.selected_keys()
+
+    def set_gps_roaming_dok_zones(self, doks: list[str]) -> None:
+        self.gps_dok_zones_list.set_selected_keys(doks)
+
     def set_distrikt_zone_names(self, distrikte: list[str]) -> None:
-        self.distrikt_zones_list.set_items([(name, name) for name in distrikte])
+        items = [(name, name) for name in distrikte]
+        self.distrikt_zones_list.set_items(items)
+        self.gps_distrikt_zones_list.set_items(items)
 
     def roaming_distrikt_zones(self) -> list[str]:
         return self.distrikt_zones_list.selected_keys()
 
     def set_roaming_distrikt_zones(self, distrikte: list[str]) -> None:
         self.distrikt_zones_list.set_selected_keys(distrikte)
+
+    def gps_roaming_distrikt_zones(self) -> list[str]:
+        return self.gps_distrikt_zones_list.selected_keys()
+
+    def set_gps_roaming_distrikt_zones(self, distrikte: list[str]) -> None:
+        self.gps_distrikt_zones_list.set_selected_keys(distrikte)
 
     def _fetch_clusters(self, force_refresh: bool) -> None:
         self.cluster_status_label.setText(
@@ -5197,6 +5314,9 @@ class RoamingZonesEditor(QWidget):
             "roaming_zone_names": self.roaming_zone_names(),
             "roaming_dok_zones": self.roaming_dok_zones(),
             "roaming_distrikt_zones": self.roaming_distrikt_zones(),
+            "gps_roaming_zone_names": self.gps_roaming_zone_names(),
+            "gps_roaming_dok_zones": self.gps_roaming_dok_zones(),
+            "gps_roaming_distrikt_zones": self.gps_roaming_distrikt_zones(),
             "roaming_clusters": self.roaming_clusters(),
         }
 
@@ -5204,6 +5324,9 @@ class RoamingZonesEditor(QWidget):
         self.set_roaming_zone_names(list(data.get("roaming_zone_names") or []))
         self.set_roaming_dok_zones(list(data.get("roaming_dok_zones") or []))
         self.set_roaming_distrikt_zones(list(data.get("roaming_distrikt_zones") or []))
+        self.set_gps_roaming_zone_names(list(data.get("gps_roaming_zone_names") or []))
+        self.set_gps_roaming_dok_zones(list(data.get("gps_roaming_dok_zones") or []))
+        self.set_gps_roaming_distrikt_zones(list(data.get("gps_roaming_distrikt_zones") or []))
         self.set_roaming_clusters(list(data.get("roaming_clusters") or []))
 
 
@@ -5702,6 +5825,15 @@ class ZonesEditor(QWidget):
             roaming_distrikt_zones = self.roaming_zones_editor.roaming_distrikt_zones()
             if roaming_distrikt_zones or include_empty_lists:
                 result["roaming_distrikt_zones"] = roaming_distrikt_zones
+            gps_roaming_zone_names = self.roaming_zones_editor.gps_roaming_zone_names()
+            if gps_roaming_zone_names or include_empty_lists:
+                result["gps_roaming_zone_names"] = gps_roaming_zone_names
+            gps_roaming_dok_zones = self.roaming_zones_editor.gps_roaming_dok_zones()
+            if gps_roaming_dok_zones or include_empty_lists:
+                result["gps_roaming_dok_zones"] = gps_roaming_dok_zones
+            gps_roaming_distrikt_zones = self.roaming_zones_editor.gps_roaming_distrikt_zones()
+            if gps_roaming_distrikt_zones or include_empty_lists:
+                result["gps_roaming_distrikt_zones"] = gps_roaming_distrikt_zones
             roaming_clusters = self.roaming_zones_editor.roaming_clusters()
             if roaming_clusters or include_empty_lists:
                 result["roaming_clusters"] = roaming_clusters
@@ -5756,6 +5888,9 @@ class ZonesEditor(QWidget):
                     ),
                     "roaming_dok_zones": data.get("roaming_dok_zones") or [],
                     "roaming_distrikt_zones": data.get("roaming_distrikt_zones") or [],
+                    "gps_roaming_zone_names": data.get("gps_roaming_zone_names") or [],
+                    "gps_roaming_dok_zones": data.get("gps_roaming_dok_zones") or [],
+                    "gps_roaming_distrikt_zones": data.get("gps_roaming_distrikt_zones") or [],
                     "roaming_clusters": data.get("roaming_clusters") or [],
                 }
             )
@@ -8072,7 +8207,9 @@ class CodeplugWidget(QScrollArea):
         # own docstring) - only the former should visibly re-check "Eigene Zonen-Einstellung".
         zones_entry = _migrate_dok_zone_keys(entry.get("zones") or {})
         _roaming_only_zone_keys = {
-            "roaming_zone_names", "roaming_dok_zones", "roaming_distrikt_zones", "roaming_clusters",
+            "roaming_zone_names", "roaming_dok_zones", "roaming_distrikt_zones",
+            "gps_roaming_zone_names", "gps_roaming_dok_zones", "gps_roaming_distrikt_zones",
+            "roaming_clusters",
         }
         has_real_zones_override = bool(set(zones_entry) - _roaming_only_zone_keys)
         if has_real_zones_override:
@@ -8099,6 +8236,9 @@ class CodeplugWidget(QScrollArea):
                 ),
                 "roaming_dok_zones": zones_entry.get("roaming_dok_zones") or [],
                 "roaming_distrikt_zones": zones_entry.get("roaming_distrikt_zones") or [],
+                "gps_roaming_zone_names": zones_entry.get("gps_roaming_zone_names") or [],
+                "gps_roaming_dok_zones": zones_entry.get("gps_roaming_dok_zones") or [],
+                "gps_roaming_distrikt_zones": zones_entry.get("gps_roaming_distrikt_zones") or [],
                 "roaming_clusters": zones_entry.get("roaming_clusters") or [],
             }
         )

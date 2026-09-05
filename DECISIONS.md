@@ -4470,3 +4470,115 @@ roaming OVs whose cells merely happen to have equal content but are different ob
 both unaffected - verified via a scripted `_build_gps_roaming_zones()` call covering all
 four cases (split roaming OV -> zero entries, single roaming OV -> one entry, non-roaming
 zone -> zero entries regardless, two distinct-object equal-content cells -> two entries).
+
+244. **DMR (frequency-)roaming and GPS Roaming are now two entirely independent
+selections, for all three zone kinds (Geo-/DOK-/Distrikt-Zonen), instead of GPS Roaming
+reusing the DMR-roaming selection (#243's own mechanism) - and GPS Roaming now also covers
+geo-zones, which it never did before at all.** Explicitly corrected: "dagehts um DMR
+roamingzonen, nicht um GPS-Roaming. Eine DMR-Roamingzone ist eine gruppe von DMR-Relais,
+zwischen denen unabhängig von GPS gerroamt wird, wenn das aktive relais nicht miehr
+erreichbar ist. GPS-Roaming bedeutet, dass per GPS-Position eine normale ZONE automatisch
+aktiviert wird, wenn das Gerät in den geo-fence der zone kommt. Kennzeiche die aktuellen
+Roaminzonen als DMR-Roaminzonen. Wir brauchen dann noch ein widget, das analog zu
+geo-zonen als roaming-zone (dann DMR-Roamingzone) aktivieren eine geo-zone als
+GPS-Roamingzone aktivierbar mancht. Dito mit DOK-Zonen ... und auch für distrikt-zonen."
+Also explicitly requested in the same exchange, once the two were separated and each
+needed its own checklist: "die geo-zonen, dok-zonen und distrik-zonen bei DMR-Roaming und
+GPS-Roaming platzsparend mehrspaltig und mit knöpfen alle aktivieren und alle
+deaktivieren" - and, confirmed already satisfied without any change needed:
+"gos-roamingzones dem radius nach sortiert in den codeplug schreiben, beginnend beim
+kleinsten" (`_build_gps_roaming_zones()` already sorted its result ascending by
+`radius_km`, unaffected by this rework).
+
+Backend (`codeplug.py`): `GeneratedZone.roaming_zone` is now explicitly documented as
+DMR-only; a new, independent `GeneratedZone.gps_roaming_zone: bool` plus
+`gps_roaming_circle: tuple[float, float, float] | None` (center_lat, center_lon, radius_km)
+carry the GPS-Roaming flag/geo-fence. `GeoZoneSpec` gained its own `gps_roaming_zone: bool`
+field, threaded through `_parse_geo_zone()`'s new `gps_roaming_zone_names` parameter and
+every place a `GeoZoneSpec` gets reconstructed for a size/country/route split
+(`_split_waypoints_into()`, `_resolve_oversized_geo_zone()`,
+`_resolve_oversized_roaming_zone()`, `_resolve_geo_zone_by_country()`'s own `_spec_like()`
+and its oversized-shrink branch) - all six construction sites now copy it across, same as
+`roaming_zone` already did. New `_geo_zone_circle(spec)`: for "area"/single-point
+"waypoints" mode, the circle IS just that one point + `radius_km`, directly; for a real
+`>= 2`-point "waypoints" route, the minimal circle enclosing every route point
+(`_min_enclosing_circle()`), expanded by `radius_km` (the real corridor an operator drew
+extends that far beyond each point). `_build_geo_zones()` computes this once per PIECE
+(before its own by-country split loop) and shares the SAME object across every country-split
+`GeneratedZone` that piece produces - letting `_build_gps_roaming_zones()` detect (and
+skip, same "keine gps roaming zones anlegen" policy as #243) the one remaining case where a
+single circle-shaped geo-zone piece happens to span more than one country, exactly
+mirroring how an oversized OV's own capacity-split chunks already shared one cell.
+
+New `_cell_circle(cell)` factors the enclosing-circle computation `_build_gps_roaming_zones()`
+used to do inline out into its own function, now called from `_zones_from_groups()` itself
+(new `gps_roaming_keys` parameter, parallel to and fully independent from the existing
+`roaming_keys`) - computed once per key and shared by reference across every capacity-split
+chunk, same mechanism #243 already relied on, just moved one level down so the circle lives
+on the zone itself rather than in a side dict. `_build_dok_voronoi_zones()`/
+`_build_dok_distrikt_zones()` each gained their own `gps_roaming_doks`/
+`gps_roaming_distrikte` parameter, resolved and passed through exactly like
+`roaming_doks`/`roaming_distrikte` already were (a Distrikt's own synthetic oversized-split
+sub-keys included, same as the DMR-roaming resolution).
+
+`_build_gps_roaming_zones()` itself is now dramatically simpler as a result: takes the
+FULL, already-assembled `zones` list (self.zones - the same list `_build_roaming()` already
+consumes) instead of separate DOK-Voronoi/Distrikt lists-plus-cell-dicts, filters to
+`zone.gps_roaming_zone and zone.gps_roaming_circle is not None`, dedupes by
+`id(gps_roaming_circle)` (count > 1 means a shared/split circle, skipped entirely), builds
+one `GPSRoamingZone` per surviving zone directly from its own already-computed circle, and
+sorts ascending by radius - the enclosing-circle math itself moved out to `_cell_circle()`/
+`_geo_zone_circle()`, called once each by whichever builder actually creates the zone,
+rather than being recomputed inline here from raw cell/name lookups.
+
+`Codeplug.generate_zones()` gained three new parameters, `gps_roaming_zone_names`/
+`gps_roaming_dok_zones`/`gps_roaming_distrikt_zones`, wired straight through to
+`_build_geo_zones()`/`_build_dok_voronoi_zones()`/`_build_dok_distrikt_zones()` - no
+`config.py` changes needed at all, since `zone_filters`/the per-codeplug "zones:" override
+both already deep-merge generically and pass every key straight through
+`generate_zones(**codeplug.zone_filters)`'s own `**kwargs`.
+
+GUI (`config_gui.py`): `RoamingZonesEditor` now has SIX checklists instead of three - each
+of Geo-/DOK-/Distrikt-Zonen gets its own DMR-Roaming checklist (renamed "... als
+DMR-Roamingzone aktivieren", same underlying mechanism as before) AND its own,
+independently-selectable GPS-Roaming checklist ("... als GPS-Roamingzone aktivieren"),
+fed the exact same name catalog by `set_geo_zone_names()`/`set_dok_zone_names()`/
+`set_distrikt_zone_names()` (each now populates both lists at once, one call site each -
+`_refresh_roaming_dok_distrikt_names()` needed no changes at all as a result). Laid out as
+three side-by-side (DMR | GPS) row pairs via a new `_build_roaming_checklist_box(title,
+checklist)` helper, avoiding six near-identical blocks of button-wiring boilerplate.
+`_RoamingNameChecklist` (the shared `QListWidget` subclass all six checklists already used)
+gained `setFlow(LeftToRight)`/`setWrapping(True)`/`setResizeMode(Adjust)` in its own
+`__init__` - native Qt list-flow wrapping, automatically multi-column at whatever width is
+available, no manual resize handling needed (unlike this same editor's own BrandMeister-
+cluster columns, a hand-rolled multi-QTreeWidget split needed there only because each
+country keeps its own native collapse/expand - these items are flat, nothing per-item to
+preserve that a plain wrapping list can't already do) - plus new `select_all()`/
+`deselect_all()` methods, wired to "Alle aktivieren"/"Alle deaktivieren" buttons in the new
+helper. `values()`/`set_values()` (on `RoamingZonesEditor` itself, and both places that
+build/apply its dict manually - `ZonesEditor.set_values()`'s legacy-inline-roaming-name
+migration, and `CodeplugWidget.set_values()`'s own equivalent, both of which construct the
+dict by hand rather than passing `values()`/`set_values()` straight through) now carry the
+three new `gps_roaming_*` keys alongside the three existing `roaming_*` ones;
+`ZonesEditor.values()`'s explicit per-key `include_empty_lists`-gated block gained three
+more matching entries; `CodeplugWidget`'s own `_roaming_only_zone_keys` set (deciding
+whether a "zones:" mapping is JUST a roaming-only local override, leaving the rest
+inherited) gained the three new keys too, so a codeplug that ONLY locally overrides its GPS
+Roaming selection (geo_zones/dok_zones themselves still fully inherited) doesn't spuriously
+re-check "Eigene Zonen-Einstellung", same treatment the DMR-roaming keys already had.
+`CodeplugWidget.values()`'s own wholesale `zones_result.update(self.roaming_zones_editor.
+values())` needed no changes at all - it already just spreads whatever keys `values()`
+returns.
+
+Verified: a scripted `generate_zones()` call confirms a geo-zone flagged ONLY for DMR
+roaming produces a DMR roaming zone and no GPS roaming zone, ONLY for GPS roaming produces
+the reverse, BOTH flags produce both independently, and NEITHER produces neither; a
+GPS-roaming-flagged "area" geo-zone's own `GPSRoamingZone` has exactly that zone's own
+point/radius; a GPS-roaming-flagged multi-point "waypoints" route zone's own circle
+encloses every route point plus its `radius_km` buffer; the OV/Distrikt split-chunk dedup
+from #243 still holds after moving the circle computation into `_zones_from_groups()`
+itself (a scripted `_build_gps_roaming_zones()` call across split/unsplit/unflagged/
+DMR-only-flagged/multiple-distinct-circles cases); and a headless Qt smoke test confirms
+`RoamingZonesEditor`'s six checklists populate/select/round-trip independently, and that
+`ZonesEditor`/`CodeplugWidget`'s own `values()`/`set_values()` correctly carry all six
+roaming keys end-to-end through a fresh instance.

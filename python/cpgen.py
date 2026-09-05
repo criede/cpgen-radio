@@ -240,8 +240,9 @@ def _check_device_limits(codeplug, model, label: str) -> None:
     if max_gps_roaming_zones is not None and len(codeplug.gps_roaming_zones) > max_gps_roaming_zones:
         violations.append(
             f"{model.name} supports at most {max_gps_roaming_zones} GPS roaming zones, but "
-            f"{len(codeplug.gps_roaming_zones)} were generated (one per generated DOK/Distrikt "
-            f"zone). Affects: the whole codeplug. Fix: select fewer 'dok_zones'/'dok_distrikt_zones'."
+            f"{len(codeplug.gps_roaming_zones)} were generated (one per zone selected as a "
+            f"GPS roaming zone). Affects: the whole codeplug. Fix: select fewer "
+            f"'gps_roaming_zone_names'/'gps_roaming_dok_zones'/'gps_roaming_distrikt_zones'."
         )
 
     # Hytera only (via getattr - AnyTone/OpenGD77 don't define this attribute at all): its own

@@ -617,7 +617,7 @@ def build_gps_roaming_rows(codeplug: Codeplug, model: AnytoneModel) -> list[dict
     codeplug.zones, same 1-based enumeration build_zone_rows() itself uses - a GPS roaming
     zone with no matching codeplug.zones entry, which shouldn't be possible given how
     codeplug._build_gps_roaming_zones() builds its own name from the SAME already-deduped
-    OV/Distrikt zone, is skipped defensively rather than emitting a nonsense "Zone" value),
+    geo-/OV-/Distrikt zone, is skipped defensively rather than emitting a nonsense "Zone" value),
     not a free-text name of its own. Coordinates are degree/minute/second
     (_to_degrees_minutes_seconds() - confirmed; NOT APRS.CSV's own degree/minute/hundredths
     convention). Radius is written in meters, rounded to the nearest whole meter -
