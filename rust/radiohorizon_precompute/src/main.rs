@@ -1,7 +1,7 @@
 //! Rust half of cpgen's terrain path-loss precompute pipeline (see AGENTS.md/ARCHITECTURE.md
-//! for the split): `python/radiohorizon_precompute.py` resolves config, repeater data, and
-//! H3/Voronoi zone geometry (unchanged, still pure Python), serializes the fully-resolved
-//! jobs to a JSON handoff file, and invokes this binary on it. This binary does only the
+//! for the split): `python/radiohorizon_zones.py` resolves repeater data and
+//! H3/Voronoi zone geometry. `python/radiohorizon_precompute.py` serializes its resolved
+//! jobs to a JSON handoff file and invokes this binary on it. This binary does only the
 //! CPU-heavy inner loop: DEM sampling + terrain-propagation path-loss per (repeater, target
 //! H3 cell, antenna-height) link, writing results into the same
 //! `radiohorizon-path-loss/<sha256>.json` cache files the Python app already reads.

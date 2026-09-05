@@ -1,5 +1,5 @@
 //! JSON handoff schema written by `python/radiohorizon_precompute.py`'s
-//! `_run_jobs_rust()`/`_serialize_jobs_for_rust()` and read here. Python resolves
+//! `run_rust_jobs()` and read here. Python resolves
 //! everything H3/Voronoi/config/repeater-data-related (it already has correct, tested code
 //! for all of that); this binary only ever sees plain coordinates, H3 index strings, and
 //! already-canonicalized numbers - no H3, geometry, or band-table logic lives in Rust.

@@ -3992,3 +3992,10 @@ but still reduce the remaining-zone count. Until a non-cache zone completes, ETA
 unknown. Future cache hits are not known in advance, so remaining zones are provisionally
 estimated using the non-cache mean. Backend events carry these timing/count aggregates,
 making the estimate independent of GUI scheduling and discarded cached-zone durations.
+
+226. **Remove standalone batch precompute, retain the live Rust bridge.** The DOK,
+repeater and country CLI job planners and preload-writing script are removed at user
+request, along with their VS Code entries. The same Python module still serves normal
+zone generation through `run_rust_jobs()` and owns subprocess cancellation and structured
+progress. Existing preload data remains readable; removing a maintainer tool must not
+break the application cache pipeline.

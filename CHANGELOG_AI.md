@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Removed the standalone Python/preload batch precompute tools and their three VS Code
+launch entries.** Normal zone generation retains its Rust prewarm bridge and existing
+preload-cache reading support.
+
 **ETA displays now include explicit time units** (`h`, `min`, `s`) in zone progress
 bars and Python/Rust precompute logs, including completed and cached phases (`0 s`).
 

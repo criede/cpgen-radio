@@ -9,7 +9,7 @@ location.
 In VS Code, select the Python interpreter containing the project's dependencies, then
 choose `cpgen: GUI` or `cpgen: CLI` under Run and Debug and press F5. These launch
 configurations require the Python Debugger extension and build the Rust release with
-Cargo before starting. Existing precompute/debug configurations remain available.
+Cargo before starting. The Rust sample debug configuration remains available.
 
 ## Information Sources
 ### Hardcoded
@@ -137,18 +137,6 @@ configuration. GUI selection, codeplug generation, and cache precomputation reso
 same mapping. Changing its names or heights is supported but discouraged: prepared
 path-loss entries are keyed by height, so a changed height can trigger expensive terrain
 recalculation during later codeplug generation.
-
-The separate `radiohorizon_precompute.py` command fills the same persistent attenuation
-cache ahead of normal generation. Exactly one target is required: `--dok A01` computes all
-links between the DOK's Voronoi cells and repeaters whose maximum-preset unobstructed
-horizon intersects that zone;
-`--repeater DB0XYZ` computes every H3 cell in that repeater's unobstructed antenna-height
-horizon; and `--country Germany` does the latter for every repeater in the country. All
-radio-height presets are included (the two 2 m presets share one cache identity). Use
-`--config path/to/cpgen-config.yaml` when the default config is not wanted, and optionally
-`--lookup-country Germany` to restrict callsign lookup. The command adapts its parallel
-worker count to logical CPUs and currently available memory and continuously shows rate,
-completion percentage, cache hits, and estimated remaining time.
 
 Generated GEO, DOK-Voronoi, and Distrikt zones can also add repeaters outside their exact
 geographic boundary when the modeled uplink and downlink cover enough of the zone. The

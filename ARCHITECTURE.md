@@ -856,10 +856,7 @@ that loop's own coarse-then-fine adaptive shape - `_plan_candidate_cells()`'s co
 back "undecided" after reading stage 1's own results back, never every fine cell
 unconditionally. Missing Rust binary, a failed handoff, or any other error here is caught and
 logged, never fatal - a resulting cache miss is computed by Python exactly as if this had
-never run. `radiohorizon_precompute.py`'s own `_run_jobs`/`_run_jobs_rust`/`--rust` flag is a
-separate, maintainer-only path (`scripts/precompute_preload_cache.py`) that builds the
-bundled `radiohorizon_preload/` cache every preset height at once - unrelated to this live
-per-zone prewarm beyond sharing the same Rust binary and cache format.
+never run.
 After each live Rust invocation, including partial failure, the bridge refreshes existing
 Python attenuation-cache objects for that cache root in place. The live handoff also
 supplies the planner's canonical repeater ground height, so Rust can check fully cached
@@ -898,17 +895,7 @@ obstacle-free guides and do not alter candidate selection or propagation results
 `radiohorizon-zone-result/` file counts/sizes and deletes either exact directory's cache
 files on explicit request from Cache Management. Neither action touches Copernicus DEM.
 
-`radiohorizon_precompute.py` is a separate CLI producer for the same
-`radiohorizon-path-loss/` files. DOK mode pairs every H3 support cell of the selected OV
-Voronoi polygon with every repeater whose maximum-preset height-only horizon intersects it. Repeater and
-country modes enumerate resolution-8 H3 centers inside the unobstructed horizon implied by
-the configured repeater height and each distinct radio-height preset. Jobs are parallel by
-repeater/height; their count is limited by CPU count and available physical memory, and
-each worker owns an independent mutable DEM tile LRU while sharing the persistent DEM and
-path-loss directories. Cache writes merge under a per-path lock because colocated,
-same-frequency repeaters can intentionally resolve to one content-addressed cache file.
-Both this batch path and interactive/normal zone evaluation construct the same
-`radiohorizon_zones.RepeaterPathLossEvaluator`; it alone owns canonical repeater endpoint
+Normal zone evaluation uses `radiohorizon_zones.RepeaterPathLossEvaluator`; it alone owns canonical repeater endpoint
 preparation, exact-site ground lookup, height normalization, cache lifecycle, and calls to
 `cached_path_loss_db()`. That scalar function owns cache lookup/write and delegation to
 `radiohorizon.calculate()`. The GUI's

@@ -1,5 +1,4 @@
-//! Throttled console progress, ported from `python/radiohorizon_precompute.py`'s
-//! `_Progress` - reports on a wall-clock cadence (at most once per second), never a fixed
+//! Throttled console progress reports on a wall-clock cadence (at most once per second), never a fixed
 //! link-count step, so a huge country-wide run does not spam the console.
 
 use std::io::Write;

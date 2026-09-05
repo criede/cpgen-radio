@@ -5,7 +5,7 @@ window - plus every DLL/shared-library/Qt resource PyInstaller finds it needs, t
 config, DARC-DOK.yaml, the bundled APRS symbol sprite sheets, anytone_templates/ (static
 AnyTone CPS CSVs bundled verbatim - see anytone.py's own comment on why), and
 radiohorizon_preload/ (precomputed terrain path-loss data for a few DOK zones - see
-scripts/precompute_preload_cache.py and radiohorizon_zones.PRELOAD_CACHE_DIR). Runs on
+radiohorizon_zones.PRELOAD_CACHE_DIR). Runs on
 Windows, Linux and macOS alike (see .github/workflows/release.yml, which runs this on all three) -
 on macOS, PyInstaller's own --windowed/--onedir combination still produces a single
 dist/cpgen/ folder (not a .app bundle; packaging/macos/build_dmg.sh wraps it into one for
@@ -130,10 +130,9 @@ def build_exe() -> Path:
     ]
     preload_dir = ROOT / "radiohorizon_preload"
     if preload_dir.is_dir():
-        # Precomputed terrain path-loss data for a few DOK zones (see
-        # scripts/precompute_preload_cache.py) - checked into git like DARC-DOK.yaml/
+        # Optional precomputed terrain path-loss data, bundled like DARC-DOK.yaml/
         # anytone_templates/ above. Guarded (unlike those two) since it's the one bundled
-        # asset a checkout could plausibly be missing (before ever running that script),
+        # asset a checkout could plausibly be missing (when no preload data is supplied),
         # and a build without it should still succeed - radiohorizon_zones.PRELOAD_CACHE_DIR
         # just finds nothing there, same as any user's own not-yet-warm cache.
         args += [

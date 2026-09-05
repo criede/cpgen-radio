@@ -31,7 +31,6 @@ import repeaters as repeaters_module
 
 ALGORITHM_VERSION = 7
 # Read-only, bundled path-loss cache shipped with the application itself (see
-# scripts/precompute_preload_cache.py, which produces this directory, and
 # build_portable.py, which bundles it the same way it already bundles DARC-DOK.yaml/
 # anytone_templates/) - checked first, underneath the user's own writable cache_dir, so a
 # fresh install already has a few DOK zones' worth of terrain calculations done instead of
@@ -205,10 +204,7 @@ def _performance_summary(
 
 
 def available_memory_bytes() -> int | None:
-    """Best-effort available physical memory without adding a psutil dependency. Shared by
-    _coverage_worker_count() (the interactive per-zone reachability check) and
-    radiohorizon_precompute.py's own bulk CLI precompute - one implementation instead of
-    two copies that could drift apart."""
+    """Read available physical memory without adding a psutil dependency."""
     if sys.platform == "win32":
         class MemoryStatus(ctypes.Structure):
             _fields_ = [
@@ -233,10 +229,8 @@ def _coverage_worker_count(candidate_count: int, *, bytes_per_worker: int = 768 
     """Leaves one logical CPU free and caps concurrent workers to a memory-safe count
     instead of an arbitrary fixed number (an earlier version capped at a flat 8 regardless
     of real CPU/memory headroom - confirmed live: visibly idle cores on a 16-core machine).
-    `bytes_per_worker` defaults to 768 MiB, matching radiohorizon_precompute.py's own
-    _worker_count() call (unchanged, no override) - each of ITS worker threads holds a
-    fully separate CopernicusDem instance (its own decoded-tile cache), so that reservation
-    is real. select_repeaters_for_zone() passes a much smaller override instead: its own
+    The conservative default reserves memory for independent DEM tile caches.
+    select_repeaters_for_zone() passes a smaller override instead: its own
     worker threads share ONE CopernicusDem instance (see that function's own docstring on
     why that's safe to do concurrently), so a worker only transiently needs a small
     2001-sample numpy profile buffer, not another tile cache's worth of memory. Reserving
@@ -347,7 +341,7 @@ def _plan_candidate_cells(
     (its own H3-snapped position, i.e. `RepeaterPathLossEvaluator.repeater_lat/.repeater_lon`,
     not its raw database lat/lon) would need evaluated. This is the single source of truth
     both `_evaluate_candidate_inner()` below (the real per-candidate loop) and
-    `radiohorizon_precompute.prewarm_zone_path_loss_cache()` (the Rust cache-prewarm bridge)
+    `radiohorizon_precompute.run_rust_jobs()` (the Rust cache-prewarm bridge)
     call - previously the latter carried its own hand-maintained reimplementation of this
     same logic, which repeatedly drifted out of sync (missed gate 1 entirely, then missed
     that gate 2's own coarse-cell aggregation is a THIRD cache-relevant step) - see git
@@ -918,8 +912,7 @@ def _repeater_path_loss_cache(
     cache_dir = Path(cache_dir)
     preload_path = PRELOAD_CACHE_DIR / "radiohorizon-path-loss" / filename
     # Skip the preload lookup when cache_dir already IS the preload directory - that's
-    # scripts/precompute_preload_cache.py writing the preload data itself, not a normal
-    # caller reading it, and merging a file with itself would just be redundant work.
+    # a caller writing preload data, and merging a file with itself would be redundant.
     if cache_dir.resolve() == PRELOAD_CACHE_DIR.resolve():
         preload_path = None
     path = cache_dir / "radiohorizon-path-loss" / filename
@@ -1379,7 +1372,7 @@ def select_repeaters_for_zone(
 
     Before evaluating external candidates, this also best-effort pre-warms the same
     radiohorizon-path-loss cache via the Rust `radiohorizon_precompute` binary (see
-    `radiohorizon_precompute.prewarm_zone_path_loss_cache()`) if one happens to be built -
+    `radiohorizon_precompute.run_rust_jobs()`) if one happens to be built -
     purely a speed optimization, entirely transparent to this function's own result.
 
     `cancel_event` (optional): checked before starting real work and periodically while it

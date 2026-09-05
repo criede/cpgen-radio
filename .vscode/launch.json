@@ -22,61 +22,19 @@
             "preLaunchTask": "cargo build (radiohorizon_precompute, release)"
         },
         {
-            "name": "Python: Precompute --dok (pure Python)",
-            "type": "debugpy",
-            "request": "launch",
-            "program": "${workspaceFolder}/scripts/precompute_preload_cache.py",
-            "args": ["--dok", "${input:dokCode}"],
-            "cwd": "${workspaceFolder}",
-            "console": "integratedTerminal",
-            "justMyCode": false
-        },
-        {
-            "name": "Python: Precompute --repeater (pure Python)",
-            "type": "debugpy",
-            "request": "launch",
-            "program": "${workspaceFolder}/scripts/precompute_preload_cache.py",
-            "args": ["--repeater", "${input:repeaterCallsign}"],
-            "cwd": "${workspaceFolder}",
-            "console": "integratedTerminal",
-            "justMyCode": false
-        },
-        {
-            "name": "Python: Precompute --dok --rust (delegates to Rust binary)",
-            "type": "debugpy",
-            "request": "launch",
-            "program": "${workspaceFolder}/scripts/precompute_preload_cache.py",
-            "args": ["--dok", "${input:dokCode}", "--rust"],
-            "cwd": "${workspaceFolder}",
-            "console": "integratedTerminal",
-            "justMyCode": false
-        },
-        {
             "name": "Rust: radiohorizon_precompute (debug, sample fixture)",
             "type": "cppdbg",
             "request": "launch",
             "program": "${workspaceFolder}/rust/target/debug/radiohorizon_precompute.exe",
-            "args": ["sample_handoff.json"],
+            "args": [
+                "sample_handoff.json"
+            ],
             "cwd": "${workspaceFolder}/rust/radiohorizon_precompute",
             "stopAtEntry": false,
             "externalConsole": false,
             "MIMode": "gdb",
             "miDebuggerPath": "C:\\msys64\\mingw64\\bin\\gdb.exe",
             "preLaunchTask": "cargo build (radiohorizon_precompute, debug)"
-        }
-    ],
-    "inputs": [
-        {
-            "id": "dokCode",
-            "type": "promptString",
-            "description": "DOK code to precompute (e.g. B06)",
-            "default": "B06"
-        },
-        {
-            "id": "repeaterCallsign",
-            "type": "promptString",
-            "description": "Repeater callsign to precompute (e.g. DB0XYZ)",
-            "default": "DB0XYZ"
         }
     ]
 }
