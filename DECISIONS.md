@@ -4625,3 +4625,78 @@ purely from the `itemChanged` wiring, with no explicit re-call to `set_device_li
 Hytera-like model (`max_gps_roaming_zones=None`) omits the GPS-Roaming line entirely,
 keeping only its own (partial) DMR-Roaming line; and every argument `None` still hides the
 label outright, unchanged from before.
+
+246. **The DOK-/Distrikt-Zonen map pickers (`DokMapPickerDialog`/`DistriktMapPickerDialog`)
+now color each polygon by its own DMR-/GPS-Roaming status (Normal/DMR-Roaming/GPS-Roaming/
+both, the last as a two-color diagonal hatch) instead of just selected-vs-not, with a
+corner legend, and a right-click context menu to toggle both flags per zone directly on the
+map.** Explicitly requested: "in der kartenauswahl für distrikt und dok die zonen färben:
+Normal, DMR-Roaming, GPS-Roaming. Wenn DMR- und GPS-Roaming, zweifarbig in farbe von
+DMR-Roaming und GPS-Roaming schraffieren. per rechtsklick auf dok oder distrik zone in der
+karte DMR- und GPS-Roaming per Kontextmenü ein- und ausschalten per checkbox", plus
+"Legende für dei Färbung an den Kartenrand".
+
+Colors: Normal keeps the existing selected-green (`#2e7d32`, unchanged from before this
+feature existed at all); DMR-Roaming reuses `ROAMING_MEMBER_OUTLINE_COLOR`'s own red
+(`#e3342f`) - keeping "red = DMR roaming" consistent with the main channel map's own
+roaming-member marker outline; GPS-Roaming gets its own, otherwise-unused blue (`#1e6fff`).
+A zone flagged for both renders as a diagonal two-color hatch, built as a raw SVG
+`<pattern>` def (`_dok_roaming_map_script()`'s own `ensureHatchPattern()`) injected once
+into the map's SVG root, referenced as a plain `fillColor: 'url(#...)'` - Leaflet itself has
+no pattern-fill support and no such plugin is loaded here (confirmed: no
+"leaflet.pattern"/`fillPattern` anywhere in this file), but its SVG renderer happily accepts
+any valid SVG paint-server string as `fillColor`, so no lower-level DOM bypass was needed -
+just `L.svg().addTo(map)` called immediately after map creation, forcing the root `<svg>` to
+exist up front so even the very FIRST cell can safely reference the pattern (Leaflet would
+otherwise only create it lazily, on the first polygon's own `addTo()`). A fixed top-right
+corner legend (`_DOK_ROAMING_LEGEND_HTML`/`_DOK_ROAMING_LEGEND_CSS`, matching this codebase's
+established `#cpgen-legend`/`.cpgen-dok-hint` corner-box convention) lists all four states
+unconditionally (unlike the main channel map's own "only combinations actually present"
+legend - only four fixed states exist here, no need for that dynamism).
+
+Both HTML builders (`_build_dok_picker_map_html()`/`_build_distrikt_picker_map_html()`)
+share one new JS block, `_dok_roaming_map_script()`, parameterized only by which
+`document.title` message prefix to use ("cpgen-dok-roaming"/"cpgen-distrikt-roaming", same
+"never confused for one another" reasoning the existing selection-toggle prefixes already
+follow) - covering the hatch-pattern setup, the 4-state `cellStyle()`, `refreshCellStyle()`/
+`setCellSelected()`/`setCellRoaming()` (recomputing a cell's fill from its current
+selection+roaming state; `asLayerArray()` transparently handles a DOK cell's single layer
+vs. a Distrikt cell's array of layers, since a Distrikt can be more than one disjoint
+polygon), and the context menu itself (`openRoamingContextMenu()` - refuses to open at all
+for an unselected cell, showing an explanatory message instead, since only an
+already-selected DOK/Distrikt can be roaming-flagged at the backend level either;
+`toggleRoaming()` applies the new state to the JS-side `Set`s and repaints immediately
+BEFORE sending its own `document.title` message, so there's no visible round-trip lag
+waiting on Python). Right-click is captured via Leaflet's own `layer.on('contextmenu', ...)`
+with `L.DomEvent.preventDefault()` (confirmed: no existing context-menu mechanism anywhere
+in this file to reuse - this is new infrastructure, alongside `L.popup()` for the menu's own
+rendering, also not used elsewhere in this file before now).
+
+Python side: `DokZonesEditor` gained `set_roaming_zones_editor(editor)`, called by
+`ZonesEditor`/`CodeplugWidget` right next to their own existing
+`_refresh_roaming_dok_distrikt_names()` wiring (same "which RoamingZonesEditor instance
+goes with this DokZonesEditor instance" bridge, just for writing a toggle back instead of
+only reading the selection catalog). `_open_dok_map_picker()`/`_open_distrikt_map_picker()`
+read the currently wired editor's own `roaming_dok_zones()`/`gps_roaming_dok_zones()` (or
+Distrikt equivalents) to pass into the dialog, and build a small closure calling a new
+shared helper, `_toggle_roaming_selection(get_current, set_current, key, value)`, which
+flips exactly one key's own membership while preserving every other already-selected one
+(`set_roaming_dok_zones()` etc. REPLACE the whole selection with whatever they're given, so
+naively passing just the one toggled key would have wiped out every other DOK/Distrikt's
+own roaming flag). Toggling on the map immediately updates the SAME live
+`RoamingZonesEditor` instance's own checklist widget (not a copy), so its checkbox state
+and #245's own live device-limits count both reflect the change the moment the context menu
+checkbox is ticked - no separate sync mechanism needed, confirmed reasonable since neither
+picker dialog needs to reflect changes made elsewhere WHILE it's still open (both are
+rebuilt fresh, reading current state, every time their own picker button is clicked).
+
+Verified: a scripted headless Qt test loads both map builders' actual HTML into a real
+(offscreen) `QWebEngineView`, confirming zero JavaScript console errors and successfully
+calling `toggleRoaming()` (including the "both flags -> hatch fill" code path) and
+`openRoamingContextMenu()` directly; `_toggle_roaming_selection()` is verified to add/remove
+exactly one key while preserving the rest; `DokMapPickerDialog`/`DistriktMapPickerDialog`
+constructed directly (bypassing their own blocking `.exec()`) confirm `_on_title_changed()`
+correctly parses a roaming-toggle title and invokes the callback with the right
+(key, kind, value); and both real construction sites (`ZonesEditor`, `CodeplugWidget`) are
+confirmed to actually wire `dok_zones_editor._roaming_zones_editor` to their own respective
+`RoamingZonesEditor` instance.

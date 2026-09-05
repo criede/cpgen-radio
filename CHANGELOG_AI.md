@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**The DOK-/Distrikt-Zonen map pickers now color each zone by its DMR-/GPS-Roaming status
+(Normal/DMR-Roaming/GPS-Roaming/both-as-a-two-color-hatch), with a corner legend, and a
+right-click context menu to toggle both flags directly on the map** - they used to show
+only a plain selected/not-selected color.
+
 **The Roamingzonen device-limits label now covers GPS-Roaming too, with a live "X von
 max. Y ausgewählt" count for both DMR-Roaming and GPS-Roaming, updating as you check
 boxes** - it used to show only static DMR-roaming device maximums with no live count and

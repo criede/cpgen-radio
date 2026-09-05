@@ -4168,21 +4168,161 @@ class _FlowContainer(QWidget):
                 self.setMinimumHeight(needed_height)
 
 
+# DOK-/Distrikt-picker map polygon fill colors, one per roaming-status combination -
+# explicitly requested: "in der kartenauswahl für distrikt und dok die zonen färben:
+# Normal, DMR-Roaming, GPS-Roaming. Wenn DMR- und GPS-Roaming, zweifarbig in farbe von
+# DMR-Roaming und GPS-Roaming schraffieren." DMR-Roaming reuses ROAMING_MEMBER_OUTLINE_COLOR's
+# own red, keeping "red = DMR roaming" consistent with the main channel map's own roaming-
+# member outline; GPS-Roaming gets its own, otherwise-unused blue. Both together render as a
+# diagonal two-color hatch (an SVG <pattern>, injected once per map - see
+# _dok_roaming_hatch_defs_js() - since Leaflet itself has no pattern-fill support and no
+# such plugin is loaded here) instead of either flat color alone.
+_DOK_ZONE_UNSELECTED_COLOR = "#9e9e9e"
+_DOK_ZONE_NORMAL_COLOR = "#2e7d32"
+_DOK_ZONE_DMR_ROAMING_COLOR = ROAMING_MEMBER_OUTLINE_COLOR
+_DOK_ZONE_GPS_ROAMING_COLOR = "#1e6fff"
+_DOK_ZONE_HATCH_PATTERN_ID = "cpgen-dok-roaming-hatch"
+
+
+def _dok_roaming_map_script(message_prefix: str) -> str:
+    """Shared JS for both DokMapPickerDialog's and DistriktMapPickerDialog's own map: the
+    4-state fill (unselected/normal/DMR-roaming/GPS-roaming-or-both), the one-time hatch
+    <pattern> definition for the "both" case, and the right-click context menu toggling a
+    cell's own DMR-/GPS-roaming flags - explicitly requested: "per rechtsklick auf dok oder
+    distrik zone in der karte DMR- und GPS-Roaming per Kontextmenü ein- und ausschalten per
+    checkbox". `message_prefix` ("cpgen-dok-roaming" or "cpgen-distrikt-roaming") keeps the
+    two pickers' own document.title messages from ever being confused for one another, same
+    reasoning as their existing "cpgen-dok-picker:"/"cpgen-distrikt-picker:" selection
+    messages. Assumes the embedding page already defines `map`, `selectedKeys` (a JS `Set`),
+    `dmrRoaming`/`gpsRoaming` (JS `Set`s), and `cellLayers` (key -> a single layer OR an
+    array of layers, both handled - see `asLayerArray()` below) before this script runs."""
+    return f"""
+  // Forces Leaflet to create its SVG renderer/root <svg> immediately, before any polygon
+  // is added - needed so the hatch <pattern> def below always has a real <svg> to attach
+  // to, even for the very first cell that might already need it (a lazily-created renderer,
+  // Leaflet's own default, would only exist AFTER the first polygon's own addTo(map) call).
+  var svgRenderer = L.svg().addTo(map);
+
+  function ensureHatchPattern() {{
+    var svg = map.getPanes().overlayPane.querySelector('svg');
+    if (!svg || svg.querySelector('#{_DOK_ZONE_HATCH_PATTERN_ID}')) {{ return; }}
+    var defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+    defs.innerHTML =
+      '<pattern id="{_DOK_ZONE_HATCH_PATTERN_ID}" patternUnits="userSpaceOnUse" ' +
+      'width="10" height="10" patternTransform="rotate(45)">' +
+      '<rect width="10" height="10" fill="{_DOK_ZONE_DMR_ROAMING_COLOR}"></rect>' +
+      '<rect width="5" height="10" fill="{_DOK_ZONE_GPS_ROAMING_COLOR}"></rect>' +
+      '</pattern>';
+    svg.appendChild(defs);
+  }}
+  ensureHatchPattern();
+
+  function asLayerArray(layerOrLayers) {{
+    return Array.isArray(layerOrLayers) ? layerOrLayers : [layerOrLayers];
+  }}
+
+  function cellStyle(selected, dmr, gps) {{
+    var fillColor = '{_DOK_ZONE_UNSELECTED_COLOR}';
+    var fillOpacity = 0.15;
+    if (selected) {{
+      fillOpacity = 0.6;
+      if (dmr && gps) {{ fillColor = 'url(#{_DOK_ZONE_HATCH_PATTERN_ID})'; }}
+      else if (dmr) {{ fillColor = '{_DOK_ZONE_DMR_ROAMING_COLOR}'; }}
+      else if (gps) {{ fillColor = '{_DOK_ZONE_GPS_ROAMING_COLOR}'; }}
+      else {{ fillColor = '{_DOK_ZONE_NORMAL_COLOR}'; }}
+    }}
+    return {{color: '#333333', weight: 1, fillColor: fillColor, fillOpacity: fillOpacity}};
+  }}
+
+  function refreshCellStyle(key) {{
+    var layers = cellLayers[key];
+    if (!layers) {{ return; }}
+    var style = cellStyle(selectedKeys.has(key), dmrRoaming.has(key), gpsRoaming.has(key));
+    asLayerArray(layers).forEach(function(layer) {{ layer.setStyle(style); }});
+  }}
+
+  function setCellSelected(key, selected) {{
+    if (selected) {{ selectedKeys.add(key); }} else {{ selectedKeys.delete(key); }}
+    refreshCellStyle(key);
+  }}
+
+  function setCellRoaming(key, kind, value) {{
+    var set = kind === 'dmr' ? dmrRoaming : gpsRoaming;
+    if (value) {{ set.add(key); }} else {{ set.delete(key); }}
+    refreshCellStyle(key);
+  }}
+
+  function toggleRoaming(key, kind, checked) {{
+    setCellRoaming(key, kind, checked);
+    document.title = '{message_prefix}:' + kind + ':' + key + ':' + (checked ? '1' : '0') + ':' + Date.now();
+  }}
+
+  function openRoamingContextMenu(key, label, latlng) {{
+    if (!selectedKeys.has(key)) {{
+      L.popup().setLatLng(latlng).setContent(
+        '<i>Erst per Klick als Zone auswählen, bevor DMR-/GPS-Roaming aktivierbar ist.</i>'
+      ).openOn(map);
+      return;
+    }}
+    var dmrChecked = dmrRoaming.has(key) ? 'checked' : '';
+    var gpsChecked = gpsRoaming.has(key) ? 'checked' : '';
+    var html = '<div style="font-size:13px;min-width:170px">' +
+      '<div style="font-weight:bold;margin-bottom:6px">' + label + '</div>' +
+      '<label style="display:block;margin-bottom:4px">' +
+      '<input type="checkbox" ' + dmrChecked + ' onchange="toggleRoaming(' +
+      JSON.stringify(key) + ', \\'dmr\\', this.checked)"> DMR-Roaming</label>' +
+      '<label style="display:block">' +
+      '<input type="checkbox" ' + gpsChecked + ' onchange="toggleRoaming(' +
+      JSON.stringify(key) + ', \\'gps\\', this.checked)"> GPS-Roaming</label>' +
+      '</div>';
+    L.popup({{closeButton: true}}).setLatLng(latlng).setContent(html).openOn(map);
+  }}
+"""
+
+
+_DOK_ROAMING_LEGEND_HTML = f"""<div class="cpgen-roaming-legend">
+  <div><span class="cpgen-swatch" style="background:{_DOK_ZONE_NORMAL_COLOR}"></span>Normal</div>
+  <div><span class="cpgen-swatch" style="background:{_DOK_ZONE_DMR_ROAMING_COLOR}"></span>DMR-Roaming</div>
+  <div><span class="cpgen-swatch" style="background:{_DOK_ZONE_GPS_ROAMING_COLOR}"></span>GPS-Roaming</div>
+  <div><span class="cpgen-swatch" style="background:repeating-linear-gradient(45deg, {_DOK_ZONE_DMR_ROAMING_COLOR}, {_DOK_ZONE_DMR_ROAMING_COLOR} 4px, {_DOK_ZONE_GPS_ROAMING_COLOR} 4px, {_DOK_ZONE_GPS_ROAMING_COLOR} 8px)"></span>DMR- + GPS-Roaming</div>
+</div>"""
+
+_DOK_ROAMING_LEGEND_CSS = """
+  .cpgen-roaming-legend {
+    position: fixed; right: 8px; top: 8px; z-index: 1000; background: rgba(255, 255, 255, 0.92);
+    border: 1px solid #888; border-radius: 4px; padding: 6px 8px; font-size: 12px; color: #222;
+  }
+  .cpgen-roaming-legend div { white-space: nowrap; margin: 2px 0; }
+  .cpgen-swatch {
+    display: inline-block; width: 14px; height: 14px; margin-right: 6px; vertical-align: middle;
+    border: 1px solid #333;
+  }
+"""
+
+
 def _build_dok_picker_map_html(
     cells: list[tuple[str, str, list[tuple[float, float]]]], selected_doks: set[str],
+    dmr_roaming: set[str], gps_roaming: set[str],
 ) -> str:
     """A dedicated Leaflet map for DokMapPickerDialog - one clickable polygon per known
     Ortsverband's own real Voronoi cell (`cells`: (dok, label, polygon) triples, from
     codeplug._dok_group_data()'s own cell_by_dok - computed once over EVERY known site
     regardless of selection, see that function's own docstring), colored by whether it's
-    currently individually selected. Clicking a cell toggles it, reported back to Python
-    via the same document.title trick RadioHorizonDialog's own map already uses (a
+    currently individually selected, and (if selected) by its own DMR-/GPS-roaming status
+    (`dmr_roaming`/`gps_roaming` - see _dok_roaming_map_script()'s own docstring) - a legend
+    for all four fill states sits in the map's own top-right corner
+    (_DOK_ROAMING_LEGEND_HTML). Left-clicking a cell toggles its SELECTION, reported back to
+    Python via the same document.title trick RadioHorizonDialog's own map already uses (a
     QWebEngineView has no other JS->Python call channel): encodes
     "cpgen-dok-picker:<dok>:<timestamp>" so even a second click on the SAME cell (nothing
-    else changing the title in between) still fires its own titleChanged. The Python side
-    then calls setCellSelected() back in to update just that one cell's fill, rather than
-    reloading this whole page for every click - no scroll/zoom/click-to-enable state lost
-    that way, unlike a full re-render would cause."""
+    else changing the title in between) still fires its own titleChanged. Right-clicking an
+    already-selected cell opens a small popup with two checkboxes toggling that cell's own
+    DMR-/GPS-roaming flags instead (see _dok_roaming_map_script()'s own
+    openRoamingContextMenu()/toggleRoaming()), reported back via a
+    "cpgen-dok-roaming:<kind>:<dok>:<0-or-1>:<timestamp>" message on the SAME channel. The
+    Python side then calls setCellSelected()/setCellRoaming() back in to update just that
+    one cell's fill, rather than reloading this whole page for every click - no scroll/zoom/
+    click-to-enable state lost that way, unlike a full re-render would cause."""
     payload = [
         {"dok": dok, "label": label, "points": [[lat, lon] for lat, lon in polygon]}
         for dok, label, polygon in cells
@@ -4199,10 +4339,12 @@ def _build_dok_picker_map_html(
     position: fixed; left: 8px; bottom: 8px; z-index: 1000; background: rgba(255, 255, 255, 0.92);
     border: 1px solid #888; border-radius: 4px; padding: 6px 8px; font-size: 12px; color: #222;
   }}
+{_DOK_ROAMING_LEGEND_CSS}
 </style>
 </head><body>
 <div id="map"></div>
-<div class="cpgen-dok-hint">Klick auf eine Zelle wählt das zugehörige DOK aus oder ab.</div>
+<div class="cpgen-dok-hint">Klick auf eine Zelle wählt das zugehörige DOK aus oder ab. Rechtsklick auf eine ausgewählte Zelle schaltet DMR-/GPS-Roaming um.</div>
+{_DOK_ROAMING_LEGEND_HTML}
 <script>
   // Always on, unlike the click-to-enable dance the main channel map uses (see its own
   // comment) - that pattern exists so scrolling PAST an embedded map in a bigger scrollable
@@ -4215,33 +4357,27 @@ def _build_dok_picker_map_html(
     maxZoom: 19, attribution: '© OpenStreetMap contributors'
   }}).addTo(map);
 
-  var selectedDoks = {json.dumps(sorted(selected_doks))};
+  var selectedKeys = new Set({json.dumps(sorted(selected_doks))});
+  var dmrRoaming = new Set({json.dumps(sorted(dmr_roaming))});
+  var gpsRoaming = new Set({json.dumps(sorted(gps_roaming))});
   var cellLayers = {{}};
   var bounds = [];
-
-  function cellStyle(selected) {{
-    return {{
-      color: '#333333', weight: 1,
-      fillColor: selected ? '#2e7d32' : '#9e9e9e', fillOpacity: selected ? 0.55 : 0.15
-    }};
-  }}
-
+{_dok_roaming_map_script("cpgen-dok-roaming")}
   var cells = {json.dumps(payload)};
   cells.forEach(function(c) {{
-    var selected = selectedDoks.indexOf(c.dok) !== -1;
-    var layer = L.polygon(c.points, cellStyle(selected)).addTo(map);
+    var selected = selectedKeys.has(c.dok);
+    var layer = L.polygon(c.points, cellStyle(selected, dmrRoaming.has(c.dok), gpsRoaming.has(c.dok))).addTo(map);
     layer.bindTooltip(c.label);
     layer.on('click', function() {{
       document.title = 'cpgen-dok-picker:' + c.dok + ':' + Date.now();
     }});
+    layer.on('contextmenu', function(e) {{
+      L.DomEvent.preventDefault(e);
+      openRoamingContextMenu(c.dok, c.label, e.latlng);
+    }});
     cellLayers[c.dok] = layer;
     c.points.forEach(function(p) {{ bounds.push(p); }});
   }});
-
-  function setCellSelected(dok, selected) {{
-    var layer = cellLayers[dok];
-    if (layer) {{ layer.setStyle(cellStyle(selected)); }}
-  }}
 
   function fitAllBounds() {{
     if (bounds.length > 0) {{
@@ -4263,31 +4399,42 @@ class DokMapPickerDialog(QDialog):
     """Map-based alternative to DokZonesEditor's own individual-OV checkboxes, explicitly
     requested: every known Ortsverband's real Voronoi cell (codeplug._dok_group_data(),
     computed once over ALL sites, not just selected ones) drawn as a clickable polygon,
-    colored by whether it's currently individually selected. Clicking toggles ONLY that
-    one OV's own individual checkbox (via `check_by_dok`, the owning DokZonesEditor's own
-    self._check_by_dok) - deliberately not "+ auch alle DOKs im Distrikt" or the Distrikt
-    zone itself, matching the same "three independent, additive mechanisms" model
-    DokZonesEditor's own docstring already describes; this is just another way to operate
-    the third one. Not a separate data model of its own - toggling here immediately flips
-    the real checkbox, so DokZonesEditor's own changed signal, selected_doks(), etc. all
-    stay authoritative and in sync without this dialog needing to duplicate any of it."""
+    colored by whether it's currently individually selected, and (if selected) by its own
+    DMR-/GPS-roaming status. Left-clicking toggles ONLY that one OV's own individual
+    checkbox (via `check_by_dok`, the owning DokZonesEditor's own self._check_by_dok) -
+    deliberately not "+ auch alle DOKs im Distrikt" or the Distrikt zone itself, matching
+    the same "three independent, additive mechanisms" model DokZonesEditor's own docstring
+    already describes; this is just another way to operate the third one. Not a separate
+    data model of its own - toggling here immediately flips the real checkbox, so
+    DokZonesEditor's own changed signal, selected_doks(), etc. all stay authoritative and in
+    sync without this dialog needing to duplicate any of it.
+
+    Right-clicking an already-selected cell's own DMR-/GPS-roaming checkboxes (see
+    _dok_roaming_map_script()) calls `on_roaming_toggle(dok, "dmr"-or-"gps", checked)` -
+    same "immediately flips the real, live RoamingZonesEditor checklist, never a separate
+    copy" design as the selection checkboxes above, just one level removed (DokZonesEditor
+    owns the callback, since it's the one holding the RoamingZonesEditor reference - see its
+    own set_roaming_zones_editor())."""
 
     def __init__(
         self, cells: list[tuple[str, str, list[tuple[float, float]]]],
-        check_by_dok: dict[str, QCheckBox], parent=None,
+        check_by_dok: dict[str, QCheckBox], dmr_roaming: set[str], gps_roaming: set[str],
+        on_roaming_toggle: Callable[[str, str, bool], None], parent=None,
     ):
         super().__init__(parent)
         self.setWindowTitle("DOK-Auswahl auf der Karte")
         self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint, True)
         self.resize(1000, 750)
         self._check_by_dok = check_by_dok
+        self._on_roaming_toggle = on_roaming_toggle
         layout = QVBoxLayout(self)
         if QWebEngineView is not None:
             self.map_view = QWebEngineView()
             self.map_view.titleChanged.connect(self._on_title_changed)
             selected = {dok for dok, check in check_by_dok.items() if check.isChecked()}
             self.map_view.setHtml(
-                _build_dok_picker_map_html(cells, selected), baseUrl=QUrl("https://cpgen.local/")
+                _build_dok_picker_map_html(cells, selected, dmr_roaming, gps_roaming),
+                baseUrl=QUrl("https://cpgen.local/"),
             )
             layout.addWidget(self.map_view)
         else:
@@ -4301,33 +4448,42 @@ class DokMapPickerDialog(QDialog):
         layout.addWidget(buttons)
 
     def _on_title_changed(self, title: str) -> None:
-        if not title.startswith("cpgen-dok-picker:"):
-            return
-        _prefix, dok, _timestamp = title.split(":", 2)
-        check = self._check_by_dok.get(dok)
-        if check is None:
-            return
-        check.setChecked(not check.isChecked())
-        if self.map_view is not None:
-            selected_js = "true" if check.isChecked() else "false"
-            self.map_view.page().runJavaScript(f"setCellSelected({json.dumps(dok)}, {selected_js});")
+        if title.startswith("cpgen-dok-picker:"):
+            _prefix, dok, _timestamp = title.split(":", 2)
+            check = self._check_by_dok.get(dok)
+            if check is None:
+                return
+            check.setChecked(not check.isChecked())
+            if self.map_view is not None:
+                selected_js = "true" if check.isChecked() else "false"
+                self.map_view.page().runJavaScript(f"setCellSelected({json.dumps(dok)}, {selected_js});")
+        elif title.startswith("cpgen-dok-roaming:"):
+            _prefix, kind, dok, flag, _timestamp = title.split(":", 4)
+            self._on_roaming_toggle(dok, kind, flag == "1")
 
 
 def _build_distrikt_picker_map_html(
     cells: list[tuple[str, str, list[list[tuple[float, float]]]]], selected_distrikte: set[str],
+    dmr_roaming: set[str], gps_roaming: set[str],
 ) -> str:
     """A dedicated Leaflet map for DistriktMapPickerDialog - one clickable territory per
     DARC-Distrikt (`cells`: (distrikt, label, polygons) triples, `polygons` a LIST since
     codeplug._merge_distrikt_cells() can return more than one piece for a genuinely
     disconnected Distrikt - see its own docstring), colored by whether its own "Zone
-    erzeugen" checkbox is currently checked. Clicking any one of a Distrikt's own polygons
-    toggles that Distrikt, reported back to Python via the same document.title trick
+    erzeugen" checkbox is currently checked, and (if checked) by its own DMR-/GPS-roaming
+    status (`dmr_roaming`/`gps_roaming` - see _dok_roaming_map_script()'s own docstring,
+    shared with _build_dok_picker_map_html()) - same legend, top-right corner
+    (_DOK_ROAMING_LEGEND_HTML). Left-clicking any one of a Distrikt's own polygons toggles
+    that Distrikt's own SELECTION, reported back to Python via the same document.title trick
     _build_dok_picker_map_html() already uses (a QWebEngineView has no other JS->Python call
-    channel), just with its own "cpgen-distrikt-picker:" prefix so the two pickers, if ever
-    open at once, can never be confused for one another. The Python side then calls
-    setCellSelected() back in to update every one of that Distrikt's own polygons' fill,
-    rather than reloading this whole page for every click - no scroll/zoom/click-to-enable
-    state lost that way, unlike a full re-render would cause."""
+    channel), just with its own "cpgen-distrikt-picker:"/"cpgen-distrikt-roaming:" prefixes
+    so the two pickers, if ever open at once, can never be confused for one another.
+    Right-clicking an already-selected Distrikt's polygon opens the same DMR-/GPS-roaming
+    popup the DOK picker offers, toggling that Distrikt's own flags instead of one OV's. The
+    Python side then calls setCellSelected()/setCellRoaming() back in to update every one of
+    that Distrikt's own polygons' fill, rather than reloading this whole page for every
+    click - no scroll/zoom/click-to-enable state lost that way, unlike a full re-render
+    would cause."""
     payload = [
         {
             "distrikt": distrikt, "label": label,
@@ -4347,10 +4503,12 @@ def _build_distrikt_picker_map_html(
     position: fixed; left: 8px; bottom: 8px; z-index: 1000; background: rgba(255, 255, 255, 0.92);
     border: 1px solid #888; border-radius: 4px; padding: 6px 8px; font-size: 12px; color: #222;
   }}
+{_DOK_ROAMING_LEGEND_CSS}
 </style>
 </head><body>
 <div id="map"></div>
-<div class="cpgen-dok-hint">Klick auf ein Gebiet wählt das zugehörige Distrikt aus oder ab.</div>
+<div class="cpgen-dok-hint">Klick auf ein Gebiet wählt das zugehörige Distrikt aus oder ab. Rechtsklick auf ein ausgewähltes Gebiet schaltet DMR-/GPS-Roaming um.</div>
+{_DOK_ROAMING_LEGEND_HTML}
 <script>
   // Always on - see _build_dok_picker_map_html()'s identical comment on why the
   // click-to-enable dance the main channel map uses doesn't apply to a dialog whose only
@@ -4360,36 +4518,31 @@ def _build_distrikt_picker_map_html(
     maxZoom: 19, attribution: '© OpenStreetMap contributors'
   }}).addTo(map);
 
-  var selectedDistrikte = {json.dumps(sorted(selected_distrikte))};
+  var selectedKeys = new Set({json.dumps(sorted(selected_distrikte))});
+  var dmrRoaming = new Set({json.dumps(sorted(dmr_roaming))});
+  var gpsRoaming = new Set({json.dumps(sorted(gps_roaming))});
   var cellLayers = {{}};
   var bounds = [];
-
-  function cellStyle(selected) {{
-    return {{
-      color: '#333333', weight: 1,
-      fillColor: selected ? '#2e7d32' : '#9e9e9e', fillOpacity: selected ? 0.55 : 0.15
-    }};
-  }}
-
+{_dok_roaming_map_script("cpgen-distrikt-roaming")}
   var cells = {json.dumps(payload)};
   cells.forEach(function(c) {{
-    var selected = selectedDistrikte.indexOf(c.distrikt) !== -1;
+    var selected = selectedKeys.has(c.distrikt);
+    var style = cellStyle(selected, dmrRoaming.has(c.distrikt), gpsRoaming.has(c.distrikt));
     var layers = c.polygons.map(function(points) {{
-      var layer = L.polygon(points, cellStyle(selected)).addTo(map);
+      var layer = L.polygon(points, style).addTo(map);
       layer.bindTooltip(c.label);
       layer.on('click', function() {{
         document.title = 'cpgen-distrikt-picker:' + c.distrikt + ':' + Date.now();
+      }});
+      layer.on('contextmenu', function(e) {{
+        L.DomEvent.preventDefault(e);
+        openRoamingContextMenu(c.distrikt, c.label, e.latlng);
       }});
       points.forEach(function(p) {{ bounds.push(p); }});
       return layer;
     }});
     cellLayers[c.distrikt] = layers;
   }});
-
-  function setCellSelected(distrikt, selected) {{
-    var layers = cellLayers[distrikt];
-    if (layers) {{ layers.forEach(function(layer) {{ layer.setStyle(cellStyle(selected)); }}); }}
-  }}
 
   function fitAllBounds() {{
     if (bounds.length > 0) {{
@@ -4413,30 +4566,39 @@ class DistriktMapPickerDialog(QDialog):
     Distrikt's own real territory (the union of its member OVs' Voronoi cells -
     codeplug._merge_distrikt_cells(), the same shape its own zone ends up with, computed
     once over ALL Distrikte regardless of selection) drawn as one or more clickable
-    polygons, colored by whether that Distrikt is currently selected. Clicking any one of a
-    Distrikt's own polygons toggles ONLY that Distrikt's own `zone_check` (via
-    `check_by_distrikt`, the owning DokZonesEditor's own self._zone_checks) - never any
-    individual OV checkbox, matching DokMapPickerDialog's own "not a separate data model of
-    its own" design: toggling here immediately flips the real checkbox, so DokZonesEditor's
-    own changed signal, selected_distrikte(), etc. all stay authoritative and in sync
-    without this dialog needing to duplicate any of it."""
+    polygons, colored by whether that Distrikt is currently selected, and (if selected) by
+    its own DMR-/GPS-roaming status. Left-clicking any one of a Distrikt's own polygons
+    toggles ONLY that Distrikt's own `zone_check` (via `check_by_distrikt`, the owning
+    DokZonesEditor's own self._zone_checks) - never any individual OV checkbox, matching
+    DokMapPickerDialog's own "not a separate data model of its own" design: toggling here
+    immediately flips the real checkbox, so DokZonesEditor's own changed signal,
+    selected_distrikte(), etc. all stay authoritative and in sync without this dialog
+    needing to duplicate any of it.
+
+    Right-clicking an already-selected Distrikt's own DMR-/GPS-roaming checkboxes calls
+    `on_roaming_toggle(distrikt, "dmr"-or-"gps", checked)` - same design as
+    DokMapPickerDialog's own identical callback, just for Distrikt names instead of DOK
+    codes (see its own docstring)."""
 
     def __init__(
         self, cells: list[tuple[str, str, list[list[tuple[float, float]]]]],
-        check_by_distrikt: dict[str, QCheckBox], parent=None,
+        check_by_distrikt: dict[str, QCheckBox], dmr_roaming: set[str], gps_roaming: set[str],
+        on_roaming_toggle: Callable[[str, str, bool], None], parent=None,
     ):
         super().__init__(parent)
         self.setWindowTitle("Distrikt-Auswahl auf der Karte")
         self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint, True)
         self.resize(1000, 750)
         self._check_by_distrikt = check_by_distrikt
+        self._on_roaming_toggle = on_roaming_toggle
         layout = QVBoxLayout(self)
         if QWebEngineView is not None:
             self.map_view = QWebEngineView()
             self.map_view.titleChanged.connect(self._on_title_changed)
             selected = {distrikt for distrikt, check in check_by_distrikt.items() if check.isChecked()}
             self.map_view.setHtml(
-                _build_distrikt_picker_map_html(cells, selected), baseUrl=QUrl("https://cpgen.local/")
+                _build_distrikt_picker_map_html(cells, selected, dmr_roaming, gps_roaming),
+                baseUrl=QUrl("https://cpgen.local/"),
             )
             layout.addWidget(self.map_view)
         else:
@@ -4450,16 +4612,18 @@ class DistriktMapPickerDialog(QDialog):
         layout.addWidget(buttons)
 
     def _on_title_changed(self, title: str) -> None:
-        if not title.startswith("cpgen-distrikt-picker:"):
-            return
-        _prefix, distrikt, _timestamp = title.split(":", 2)
-        check = self._check_by_distrikt.get(distrikt)
-        if check is None:
-            return
-        check.setChecked(not check.isChecked())
-        if self.map_view is not None:
-            selected_js = "true" if check.isChecked() else "false"
-            self.map_view.page().runJavaScript(f"setCellSelected({json.dumps(distrikt)}, {selected_js});")
+        if title.startswith("cpgen-distrikt-picker:"):
+            _prefix, distrikt, _timestamp = title.split(":", 2)
+            check = self._check_by_distrikt.get(distrikt)
+            if check is None:
+                return
+            check.setChecked(not check.isChecked())
+            if self.map_view is not None:
+                selected_js = "true" if check.isChecked() else "false"
+                self.map_view.page().runJavaScript(f"setCellSelected({json.dumps(distrikt)}, {selected_js});")
+        elif title.startswith("cpgen-distrikt-roaming:"):
+            _prefix, kind, distrikt, flag, _timestamp = title.split(":", 4)
+            self._on_roaming_toggle(distrikt, kind, flag == "1")
 
 
 class DokZonesEditor(QWidget):
@@ -4537,6 +4701,12 @@ class DokZonesEditor(QWidget):
         # `polygons` is a LIST since codeplug._merge_distrikt_cells() can return more than
         # one piece for a genuinely disconnected Distrikt (see its own docstring).
         self._distrikt_picker_cells: list[tuple[str, str, list[list[tuple[float, float]]]]] | None = None
+        # Set by set_roaming_zones_editor() (called by ZonesEditor/CodeplugWidget right next
+        # to their own _refresh_roaming_dok_distrikt_names() wiring) - lets the map pickers
+        # below color by, and toggle, DMR-/GPS-roaming selection. None (the default, e.g. a
+        # standalone DokZonesEditor never wired up) just means the map pickers show every
+        # zone as un-roaming-flagged and their context menu can't actually change anything.
+        self._roaming_zones_editor: "RoamingZonesEditor | None" = None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
 
@@ -4719,6 +4889,20 @@ class DokZonesEditor(QWidget):
             for dok_check in dok_checks.values():
                 dok_check.setChecked(False)
 
+    def set_roaming_zones_editor(self, roaming_zones_editor: "RoamingZonesEditor | None") -> None:
+        """Lets the map pickers below read the CURRENT DMR-/GPS-roaming selection (to color
+        their polygons) and write a context-menu toggle straight back into this SAME live
+        `roaming_zones_editor` instance (to actually change it) - explicitly requested: "per
+        rechtsklick auf dok oder distrik zone in der karte DMR- und GPS-Roaming per
+        Kontextmenü ein- und ausschalten per checkbox". Called by ZonesEditor/CodeplugWidget
+        right next to their own _refresh_roaming_dok_distrikt_names() wiring (same "which
+        RoamingZonesEditor instance goes with this DokZonesEditor instance" bridge, just for
+        writing instead of only reading the name catalog). `None` (never wired, e.g. a
+        standalone DokZonesEditor with no roaming concept at all) leaves the map pickers
+        showing every zone as un-roaming-flagged, with a context menu that can't change
+        anything - see DokMapPickerDialog/DistriktMapPickerDialog's own docstrings."""
+        self._roaming_zones_editor = roaming_zones_editor
+
     def _open_dok_map_picker(self) -> None:
         if self._dok_picker_cells is None:
             # Computed once, cached for the rest of this editor's own lifetime - a fresh
@@ -4734,7 +4918,23 @@ class DokZonesEditor(QWidget):
                 for dok, cell in cell_by_dok.items()
                 if cell
             ]
-        dialog = DokMapPickerDialog(self._dok_picker_cells, self._check_by_dok, self)
+        roaming_editor = self._roaming_zones_editor
+        dmr_roaming = set(roaming_editor.roaming_dok_zones()) if roaming_editor else set()
+        gps_roaming = set(roaming_editor.gps_roaming_dok_zones()) if roaming_editor else set()
+
+        def _on_roaming_toggle(dok: str, kind: str, value: bool) -> None:
+            if roaming_editor is None:
+                return
+            if kind == "dmr":
+                _toggle_roaming_selection(roaming_editor.roaming_dok_zones, roaming_editor.set_roaming_dok_zones, dok, value)
+            else:
+                _toggle_roaming_selection(
+                    roaming_editor.gps_roaming_dok_zones, roaming_editor.set_gps_roaming_dok_zones, dok, value
+                )
+
+        dialog = DokMapPickerDialog(
+            self._dok_picker_cells, self._check_by_dok, dmr_roaming, gps_roaming, _on_roaming_toggle, self
+        )
         dialog.exec()
 
     def _open_distrikt_map_picker(self) -> None:
@@ -4758,7 +4958,26 @@ class DokZonesEditor(QWidget):
                 for distrikt, cells in cells_by_distrikt.items()
                 if cells
             ]
-        dialog = DistriktMapPickerDialog(self._distrikt_picker_cells, self._zone_checks, self)
+        roaming_editor = self._roaming_zones_editor
+        dmr_roaming = set(roaming_editor.roaming_distrikt_zones()) if roaming_editor else set()
+        gps_roaming = set(roaming_editor.gps_roaming_distrikt_zones()) if roaming_editor else set()
+
+        def _on_roaming_toggle(distrikt: str, kind: str, value: bool) -> None:
+            if roaming_editor is None:
+                return
+            if kind == "dmr":
+                _toggle_roaming_selection(
+                    roaming_editor.roaming_distrikt_zones, roaming_editor.set_roaming_distrikt_zones, distrikt, value
+                )
+            else:
+                _toggle_roaming_selection(
+                    roaming_editor.gps_roaming_distrikt_zones, roaming_editor.set_gps_roaming_distrikt_zones,
+                    distrikt, value,
+                )
+
+        dialog = DistriktMapPickerDialog(
+            self._distrikt_picker_cells, self._zone_checks, dmr_roaming, gps_roaming, _on_roaming_toggle, self
+        )
         dialog.exec()
 
     def selected_distrikte(self) -> list[str]:
@@ -4805,6 +5024,24 @@ def _refresh_roaming_dok_distrikt_names(dok_zones_editor: "DokZonesEditor", roam
         [(dok, f"{dok} {ortsverband_by_dok.get(dok, '')}".strip()) for dok in selected_doks]
     )
     roaming_zones_editor.set_distrikt_zone_names(dok_zones_editor.selected_distrikte())
+
+
+def _toggle_roaming_selection(
+    get_current: Callable[[], list[str]], set_current: Callable[[list[str]], None], key: str, value: bool,
+) -> None:
+    """Flips `key`'s own membership in a RoamingZonesEditor checklist (DMR or GPS, DOK or
+    Distrikt - `get_current`/`set_current` are whichever pair of its accessor methods
+    applies) to `value`, preserving every other already-selected key - used by
+    DokMapPickerDialog/DistriktMapPickerDialog's own context-menu checkboxes (see
+    DokZonesEditor.set_roaming_zones_editor()) to toggle ONE key without clobbering the
+    rest, since `set_current()` (backed by _RoamingNameChecklist.set_selected_keys())
+    replaces the WHOLE selection with exactly what it's given, not just one key."""
+    current = set(get_current())
+    if value:
+        current.add(key)
+    else:
+        current.discard(key)
+    set_current(sorted(current))
 
 
 class _RoamingNameChecklist(QListWidget):
@@ -5633,6 +5870,11 @@ class ZonesEditor(QWidget):
             self.dok_zones_editor.changed.connect(
                 lambda: _refresh_roaming_dok_distrikt_names(self.dok_zones_editor, roaming_zones_editor)
             )
+            # Lets DokZonesEditor's own map pickers (DokMapPickerDialog/DistriktMapPickerDialog)
+            # read the CURRENT DMR-/GPS-roaming selection to color their polygons, and write
+            # a context-menu toggle straight back into this same live RoamingZonesEditor
+            # instance - see DokZonesEditor.set_roaming_zones_editor()'s own docstring.
+            self.dok_zones_editor.set_roaming_zones_editor(roaming_zones_editor)
 
         countries_box = QGroupBox(
             "Länder (Positivliste - nur diese werden überhaupt berücksichtigt; darf nicht leer sein, "
@@ -7721,6 +7963,12 @@ class CodeplugWidget(QScrollArea):
                 self.zones_override.inner.dok_zones_editor, self.roaming_zones_editor
             )
         )
+        # Same reasoning as ZonesEditor's own identical wiring - lets this codeplug's own
+        # DOK-/Distrikt-Zonen map pickers color by, and toggle, this codeplug's own
+        # RoamingZonesEditor instance (never the global one, since this is CodeplugWidget's
+        # own always-enabled instance, not nested inside zones_override - see its own
+        # construction comment).
+        self.zones_override.inner.dok_zones_editor.set_roaming_zones_editor(self.roaming_zones_editor)
         self.manual_channels_override = OverridableSection(
             "Eigene manuelle Kanäle (statt der globalen)", ManualChannelsEditor(), show_inherited_values=True,
         )
