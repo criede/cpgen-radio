@@ -3809,3 +3809,15 @@ parallel-worker load (thread scheduling jitter, a burst of cache hits vs. a burs
 DEM/diffraction work), making the reported ETA jump distractingly. Both now smooth that rate
 with an exponential moving average (factor 0.25, kept identical in both implementations so
 they behave the same way regardless of which one is running).
+
+215. **The Rust-prewarm planning loop isolates each candidate's own failure, matching the
+real per-candidate loop's own fault tolerance.** Confirmed live on a wide, multi-country GEO
+zone (1742 candidates spanning several countries): one candidate's `elevations.elevation()`
+call throwing (a network hiccup fetching a not-yet-cached DEM tile, in territory a
+tighter-filtered DOK zone's own candidate list rarely reaches) silently aborted planning for
+every remaining candidate in the list, since the loop had no per-candidate try/except of its
+own - only one outer try/except around the whole function. The real per-candidate
+`ThreadPoolExecutor` loop already tolerates exactly this (each future's exception is caught
+independently in `as_completed`); the sequential planning loop now does too, reporting and
+skipping just that one candidate instead of losing prewarm coverage for everything after it
+in iteration order.

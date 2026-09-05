@@ -437,23 +437,34 @@ def _prewarm_via_rust(
                     f"Zone {zone_name}: Rust-Prewarm-Vorbereitung: "
                     f"{planned_count}/{len(outside_repeaters)} Kandidaten geprüft."
                 )
-            ground_m = elevations.elevation(float(repeater.latitude), float(repeater.longitude))
-            if ground_m is None:
-                continue
+            # One candidate's own elevation()/plan failure (network hiccup fetching a new
+            # DEM tile, a genuinely bad coordinate, ...) must not abort prewarming every
+            # OTHER candidate in this list - confirmed live: a wide, multi-country GEO zone
+            # candidate list is exactly where this fires, and unlike this sequential
+            # planning loop, the real per-candidate ThreadPoolExecutor loop below already
+            # isolates failures per future, so this loop must match that same robustness or
+            # it silently prewarms only a prefix of the list on any single bad candidate.
             try:
+                ground_m = elevations.elevation(float(repeater.latitude), float(repeater.longitude))
+                if ground_m is None:
+                    continue
                 h3_cell_id, snapped_lat, snapped_lon = _h3_cell_and_center(
                     float(repeater.latitude), float(repeater.longitude)
                 )
-            except (TypeError, ValueError):
+                frequency_mhz = repeaters_module.propagation_frequency_mhz(float(repeater.rx_frequency))
+                plan = _plan_candidate_cells(
+                    snapped_lat, snapped_lon, ground_m, repeater_height_mm, radio_height_mm,
+                    support_cells, support_lats, support_lons,
+                    support_elevation_array, support_areas_m2,
+                    lowest_support_elevation_m, highest_support_elevation_m,
+                    frequency_mhz, maximum_path_loss_db, required_area_m2,
+                )
+            except Exception as exc:  # noqa: BLE001 - one bad candidate must not sink the rest
+                report(
+                    f"Zone {zone_name}: Rust-Prewarm-Vorbereitung: {repeater.callsign} "
+                    f"übersprungen ({exc})."
+                )
                 continue
-            frequency_mhz = repeaters_module.propagation_frequency_mhz(float(repeater.rx_frequency))
-            plan = _plan_candidate_cells(
-                snapped_lat, snapped_lon, ground_m, repeater_height_mm, radio_height_mm,
-                support_cells, support_lats, support_lons,
-                support_elevation_array, support_areas_m2,
-                lowest_support_elevation_m, highest_support_elevation_m,
-                frequency_mhz, maximum_path_loss_db, required_area_m2,
-            )
             if plan.kind == "nearest":
                 assert plan.nearest_cell is not None  # guaranteed by kind == "nearest"
                 stage1_jobs.append(_rust_prewarm_job(

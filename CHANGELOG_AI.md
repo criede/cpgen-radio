@@ -10,6 +10,13 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**The Rust cache-prewarm's candidate-planning loop no longer aborts entirely on one bad
+candidate.** Confirmed live on a wide, multi-country GEO zone: a single candidate's DEM
+lookup failure (e.g. a network hiccup fetching a not-yet-cached tile) previously killed
+prewarming for every remaining candidate, since only the real per-candidate evaluation loop
+(not this one) already isolated failures per candidate. Now matches that same fault
+tolerance - one bad candidate is skipped and reported, the rest still get prewarmed.
+
 **Terrain path-loss precompute has an optional Rust core (`rust/radiohorizon_precompute`,
 `rust/copernicus_dem`).** Ports only the DEM-sampling/Deygout-diffraction math - H3, Voronoi
 zone geometry, config, and live repeater APIs all stay in Python, unchanged. Cache-key
