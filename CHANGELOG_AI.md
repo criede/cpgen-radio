@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**A zone check now aborts with a detailed error if the Rust prewarm and the real
+evaluation drift out of sync (more than 20 unexpected cache misses), instead of silently
+falling back to a slow, fully-live computation that would mask the regression.** Each miss
+is logged with the repeater, frequency, radio height, the specific H3 cell (and whether
+it's coarse or fine), and the exact cache filename it should have been in.
+
 **Rust prewarm subprocesses no longer outlive a closed/superseded build, and (Windows)
 can no longer survive the whole app being killed via Task Manager either.** Confirmed
 live: ending the GUI via Task Manager "End Task" while a build's own Rust prewarm was

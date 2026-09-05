@@ -3865,3 +3865,18 @@ covering different failure modes:
   process's own last handle to the job closes - which happens on ANY exit of this process,
   including TerminateProcess from Task Manager, closing the gap the graceful-close handling
   above cannot reach.
+
+218. **More than 20 unexpected cache misses during a zone's real evaluation now abort the
+whole zone check with a detailed error, instead of silently falling back to full live
+computation.** A correctly working Rust prewarm should leave essentially zero cache misses
+on the "full" plan path (it computes exactly the same links via the same shared
+`_plan_candidate_cells()` decision, see #212) - a handful can still legitimately happen
+(the prewarm binary genuinely unavailable, one Rust job failing) and are not worth aborting
+over, but many misses means the prewarm and the real evaluation have silently drifted apart
+again (exactly the kind of regression #212/#215 each already happened once), which is worth
+surfacing immediately with concrete detail rather than quietly masking it behind a slow
+live fallback. Each miss is logged with the repeater/frequency/radio height, the specific
+H3 cell and whether it's a coarse or fine one, and the exact cache filename it should have
+been in - directly checkable against what's actually on disk. Verified: forcing every link
+to miss (Rust binary hidden) raises with that detail after the threshold; a normal run
+against a real DOK zone with Rust available produces zero miss log lines.

@@ -46,6 +46,17 @@ ADAPTIVE_REFINEMENT_MARGIN_PERCENT = 10.0
 DEFAULT_MIN_DIRECTION_QUALITY_PERCENT = 50.0
 DEFAULT_MIN_COVERED_SUPPORT_PERCENT = 10.0
 MAX_CANDIDATE_DISTANCE_KM = 350.0
+# A correctly working Rust prewarm (_prewarm_via_rust()) should leave essentially zero
+# cache misses for select_repeaters_for_zone()'s own real evaluation below - it computes
+# exactly the same cells via the same shared _plan_candidate_cells() decision. A few
+# scattered misses can still legitimately happen (a link Rust's job list genuinely never
+# covered, e.g. the prewarm binary was simply unavailable, or a job failed) and are not
+# worth aborting a whole zone check over - but a LOT of misses means the prewarm and the
+# real evaluation have silently drifted apart again, which is worth stopping and
+# surfacing immediately rather than quietly falling back to a slow, fully-live zone check
+# that would mask the regression (see DECISIONS.md #212/#215's own history of exactly this
+# kind of drift). See _record_cache_miss().
+MAX_UNEXPECTED_CACHE_MISSES = 20
 # Bumped when the SELECTION logic itself changes (horizon prefilter, break conditions, the
 # cache's own stored shape, ...) in a way that could change which repeaters end up
 # accepted/rejected without necessarily changing ALGORITHM_VERSION's terrain/path-loss
@@ -1223,6 +1234,37 @@ def select_repeaters_for_zone(
     def report(message: str) -> None:
         with progress_lock:
             progress_callback(message)
+
+    cache_miss_lock = threading.Lock()
+    cache_miss_details: list[str] = []
+
+    def record_cache_miss(
+        repeater: Any, cell: "_SupportCell", phase_name: str,
+        repeater_cell_id: str, repeater_ground_height_mm: int,
+        repeater_height_mm: int, radio_height_mm: int,
+    ) -> None:
+        """Called by evaluate_cells() below for every cache MISS on the "full" plan path
+        (never for a gate-1/gate-2 candidate - those need no cache entry at all, or exactly
+        one that a miss there already surfaces on its own). See MAX_UNEXPECTED_CACHE_MISSES'
+        own module-level docstring for why exceeding it raises instead of just logging."""
+        digest = _repeater_cache_key(
+            repeater_cell_id, repeater_ground_height_mm, float(repeater.rx_frequency),
+            repeater_height_mm, radio_height_mm,
+        )
+        detail = (
+            f"{repeater.callsign} {float(repeater.rx_frequency):.5f} MHz, "
+            f"Radiohöhe {radiohorizon.mm_to_meters(radio_height_mm):g} m, "
+            f"Zelle {cell.cell_id} ({phase_name}), Cache-Datei {digest}.json"
+        )
+        with cache_miss_lock:
+            cache_miss_details.append(detail)
+            report(f"Zone {zone_name}: unerwarteter Cache-Miss: {detail}.")
+            if len(cache_miss_details) > MAX_UNEXPECTED_CACHE_MISSES:
+                raise RuntimeError(
+                    f"Zone {zone_name}: mehr als {MAX_UNEXPECTED_CACHE_MISSES} unerwartete "
+                    "Cache-Misses - Rust-Prewarm und echte Auswertung sind nicht mehr "
+                    "synchron. Details:\n" + "\n".join(cache_miss_details)
+                )
     polygons = _normalized_polygons(polygons)
     repeaters = [
         repeater
@@ -1473,6 +1515,12 @@ def select_repeaters_for_zone(
                     chunk_path_loss[i] = path_loss_db
                     local_cached += int(cache_hit)
                     local_calculated += int(not cache_hit)
+                    if not cache_hit:
+                        record_cache_miss(
+                            repeater, cell, phase_name, evaluator.repeater_cell_id,
+                            evaluator.repeater_ground_height_mm, evaluator.repeater_height_mm,
+                            evaluator.radio_height_mm,
+                        )
                 quality_ab = _direction_quality_percent_batch(
                     chunk_path_loss, repeater_tx_eirp_dbm, radio_rx_gain_db,
                     radio_rx_sensitivity_dbm,
