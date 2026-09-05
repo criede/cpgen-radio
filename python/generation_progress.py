@@ -25,6 +25,16 @@ class ZoneProgress:
 
 ProgressSink = Callable[[ZoneProgress], None]
 
+# Human-readable label for each ZoneProgress.phase/emit() stage key - the single source of
+# truth for both ZoneProgressWidget's own bar labels and radiohorizon_zones.py's log text,
+# so the two can never drift apart into calling the same stage something different.
+PHASE_LABELS: dict[str, str] = {
+    "preparation": "Relais im Umkreis bestimmen",
+    "prewarm1": "Ausbreitungsrechnung grob berechnen",
+    "prewarm2": "Ausbreitungsrechnung fein berechnen",
+    "reachability": "Erreichbarkeitsprüfung",
+}
+
 
 def format_eta_duration(total_seconds: int) -> str:
     hours, remainder = divmod(max(0, total_seconds), 3600)

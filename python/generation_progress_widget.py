@@ -6,7 +6,7 @@ import time
 
 from PySide6.QtWidgets import QLabel, QProgressBar, QVBoxLayout, QWidget
 
-from generation_progress import ZoneProgress, format_eta_duration
+from generation_progress import PHASE_LABELS, ZoneProgress, format_eta_duration
 
 
 class ZoneProgressWidget(QWidget):
@@ -18,9 +18,7 @@ class ZoneProgressWidget(QWidget):
         self.title.setWordWrap(True)
         layout.addWidget(self.title)
         self.bars: dict[str, QProgressBar] = {}
-        for key, label in (("zones", "Zonen abgeschlossen"), ("preparation", "Vorbereitung"),
-                           ("prewarm1", "Prewarm 1"),
-                           ("prewarm2", "Prewarm 2"), ("reachability", "Erreichbarkeitsprüfung")):
+        for key, label in (("zones", "Zonen abgeschlossen"), *PHASE_LABELS.items()):
             layout.addWidget(QLabel(label))
             bar = QProgressBar()
             bar.setRange(0, 100)

@@ -4047,3 +4047,17 @@ failure's own red, log-only tab lives there, matching where the user expects to 
 or, in the rare case nothing could be embedded at all (e.g. a single-codeplug run whose
 target directory was never created), to fall back to showing whatever the log did capture
 rather than leaving the dialog looking blank with no explanation.
+
+229. **Renamed the three zone-progress phase labels to describe what each one actually
+does, not its internal stage name.** "Vorbereitung" -> "Relais im Umkreis bestimmen",
+"Prewarm 1" -> "Ausbreitungsrechnung grob berechnen", "Prewarm 2" -> "Ausbreitungsrechnung
+fein berechnen" (explicitly requested; an intermediate "Geländedämpfung ..." wording was
+replaced with "Ausbreitungsrechnung ..." in the same request). The internal stage keys
+("preparation"/"prewarm1"/"prewarm2", used in `ZoneProgress.phase`/the handoff-adjacent
+Python code) are unchanged - only the human-readable label moved into one shared
+`PHASE_LABELS` dict in `generation_progress.py` (the module both `generation_progress_
+widget.py`'s `ZoneProgressWidget` and `radiohorizon_zones.py` already imported
+`ZoneProgress`/`ProgressSink` from), so the progress bars and the plain-text
+`run_stage()` log lines (which previously leaked the raw stage key, e.g. "Zone X:
+prewarm1: ...") can never independently drift into calling the same stage something
+different again.

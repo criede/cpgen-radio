@@ -24,7 +24,7 @@ from typing import Any, Callable, Iterable, Sequence
 
 import numpy as np
 
-from generation_progress import ProgressSink, ZoneProgress
+from generation_progress import PHASE_LABELS, ProgressSink, ZoneProgress
 
 import radiohorizon
 import repeaters as repeaters_module
@@ -536,16 +536,17 @@ def _prewarm_via_rust(
             emit(stage, total=total, status="running" if jobs else "skipped")
             if not jobs:
                 return True
+            stage_label = PHASE_LABELS.get(stage, stage)
             success = radiohorizon_precompute.run_rust_jobs(
                 jobs, None, cache_dir, dem_cache_dir, user_agent,
-                progress=lambda line: report(f"Zone {zone_name}: {stage}: {line}"),
+                progress=lambda line: report(f"Zone {zone_name}: {stage_label}: {line}"),
                 cancel_event=cancel_event,
                 phase_progress=lambda done, count, status: emit(stage, done, count, status),
             )
             if success:
                 emit(stage, total, total, "done")
             else:
-                warn(f"Zone {zone_name}: {stage} unvollständig; Python übernimmt fehlende Werte.")
+                warn(f"Zone {zone_name}: {stage_label} unvollständig; Python übernimmt fehlende Werte.")
                 emit(stage, total=total, status="partial")
             return success
 

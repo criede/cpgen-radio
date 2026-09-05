@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Renamed the three zone-progress phase labels to describe what they do, not their
+internal stage name**: "Vorbereitung" -> "Relais im Umkreis bestimmen", "Prewarm 1"/"2" ->
+"Ausbreitungsrechnung grob/fein berechnen". Now one shared label lookup instead of two
+independent copies (the progress bars and the plain-text log lines, which previously
+leaked the raw internal stage key).
+
 **The codeplug generator's live log box is now hidden while a non-verbose run is in
 progress**, since it stayed empty anyway ("Ausführliches Generierungsprotokoll" off
 suppresses everything but rare important messages) - the per-zone progress bars stay
