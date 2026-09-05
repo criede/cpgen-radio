@@ -845,6 +845,15 @@ never run. `radiohorizon_precompute.py`'s own `_run_jobs`/`_run_jobs_rust`/`--ru
 separate, maintainer-only path (`scripts/precompute_preload_cache.py`) that builds the
 bundled `radiohorizon_preload/` cache every preset height at once - unrelated to this live
 per-zone prewarm beyond sharing the same Rust binary and cache format.
+Both writers of `radiohorizon-path-loss/*.json` (Python's `_RepeaterPathLossCache.flush()`
+and Rust's `cache::flush_cache_merge()`) take a cross-process lockfile (`<cache file
+path>.lock`, exclusive-create, same naming scheme in both languages, stale-lock stealing
+after 60s) around their read-merge-write cycle, not just an in-process one - needed because
+`config_gui.py`'s `_start_worker()` deliberately leaves a superseded codeplug build's own
+worker thread running in the background (only its Rust subprocess gets killed; hard-killing
+the thread itself reproduced a real segfault), and that stale thread can still be writing to
+the same cache files a new build's own writers touch.
+
 The Radio Horizon dialog independently calls `zone_map_data()` when its zone selector
 changes, drawing the exact polygon, buffered candidate-search outline, and all candidates
 before any terrain work starts. `ZoneRepeaterResult` retains the inside/accepted/rejected

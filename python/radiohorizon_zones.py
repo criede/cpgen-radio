@@ -8,6 +8,7 @@ callers can use exactly the same cache and acceptance rule.
 
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import hashlib
 import json
@@ -91,6 +92,60 @@ MIN_CACHE_FLUSH_INTERVAL_S = 5.0
 # JSON parsing is slower than retaining these dictionaries; the process ends after the run.
 _shared_repeater_caches: dict[Path, "_RepeaterPathLossCache"] = {}
 _shared_repeater_caches_lock = threading.Lock()
+# _cross_process_file_lock()'s own tuning - see its docstring for why a SECOND, file-based
+# lock exists at all on top of _PATH_CACHE_LOCKS above.
+_CROSS_PROCESS_LOCK_STALE_AFTER_S = 60.0
+_CROSS_PROCESS_LOCK_POLL_INTERVAL_S = 0.05
+_CROSS_PROCESS_LOCK_TIMEOUT_S = 30.0
+
+
+@contextlib.contextmanager
+def _cross_process_file_lock(target_path: Path):
+    """Exclusive-create lockfile mutex around target_path's own read-merge-write cycle.
+
+    _PATH_CACHE_LOCKS (and _RepeaterPathLossCache.flush()'s own per-path threading.Lock)
+    only serializes writers within THIS process. That is not enough: _start_worker() in
+    config_gui.py deliberately leaves a superseded codeplug build's worker THREAD running
+    in the background instead of hard-killing it (a QThread.terminate() reproduced a real
+    segfault) - only its Rust prewarm subprocess gets killed. That stale worker thread can
+    keep calling flush() on the very same repeater cache files a NEW build's own Rust
+    subprocess or worker thread is writing to, and two independent writers doing their own
+    unsynchronized read-merge-write on one file lose whichever one wrote first (confirmed:
+    a live build showed repeated "unerwarteter Cache-Miss" entries for specific H3 cells in
+    a cache file Rust had just reported writing successfully, with 0 failures). Rust's
+    cache.rs::flush_cache_merge() takes the identical lock via the same
+    "<cache file path>.lock" naming scheme, so either language's writer waits for the
+    other's - this is the one thing both implementations must keep byte-for-byte
+    consistent about (see that function's own docstring).
+
+    A lock file older than _CROSS_PROCESS_LOCK_STALE_AFTER_S is treated as orphaned (its
+    owning process crashed or was killed mid-write) and stolen rather than waited on
+    forever; exceeding _CROSS_PROCESS_LOCK_TIMEOUT_S raises instead of deadlocking a whole
+    build on one wedged lock file."""
+    lock_path = Path(f"{target_path}.lock")
+    deadline = time.monotonic() + _CROSS_PROCESS_LOCK_TIMEOUT_S
+    fd: int | None = None
+    while fd is None:
+        try:
+            fd = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            try:
+                age_s = time.time() - lock_path.stat().st_mtime
+            except OSError:
+                continue  # vanished between our failed open and this stat - just retry
+            if age_s > _CROSS_PROCESS_LOCK_STALE_AFTER_S:
+                lock_path.unlink(missing_ok=True)
+                continue
+            if time.monotonic() >= deadline:
+                raise TimeoutError(
+                    f"Timed out waiting for cross-process cache lock {lock_path}"
+                )
+            time.sleep(_CROSS_PROCESS_LOCK_POLL_INTERVAL_S)
+    try:
+        os.close(fd)
+        yield
+    finally:
+        lock_path.unlink(missing_ok=True)
 
 
 @dataclass
@@ -751,9 +806,11 @@ class _RepeaterPathLossCache:
         self._last_flush_attempt = now
         with _PATH_CACHE_LOCKS_GUARD:
             path_lock = _PATH_CACHE_LOCKS.setdefault(self._path, threading.Lock())
-        with path_lock:
+        with path_lock, _cross_process_file_lock(self._path):
             # Colocated repeaters on the same frequency legitimately share a cache key and
-            # can be precomputed concurrently. Preserve cells written by the other worker.
+            # can be precomputed concurrently. Preserve cells written by the other worker
+            # (in this process, via path_lock above, or in another one entirely, via
+            # _cross_process_file_lock() - see its own docstring).
             latest = _read_cache_file(self._path)
             latest.update(self._values)
             self._values = latest
@@ -1169,8 +1226,13 @@ def _load_zone_result(path: Path) -> dict | None:
 
 
 def _save_zone_result(path: Path, data: dict) -> None:
+    # Thread-unique temp name (same pattern as _RepeaterPathLossCache.flush()) - a fixed
+    # ".tmp" suffix here let two threads racing to save the SAME zone-result identity
+    # (possible even under different zone_name values: the cache key deliberately excludes
+    # it, see ZONE_RESULT_CACHE_VERSION's own comment) collide on one shared temp file,
+    # confirmed live as a real WinError 32 sharing violation on os.replace().
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(".tmp")
+    temporary = path.with_suffix(f".{threading.get_ident()}.tmp")
     temporary.write_text(json.dumps(data), encoding="utf-8")
     os.replace(temporary, path)
 

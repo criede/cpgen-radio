@@ -3880,3 +3880,37 @@ H3 cell and whether it's a coarse or fine one, and the exact cache filename it s
 been in - directly checkable against what's actually on disk. Verified: forcing every link
 to miss (Rust binary hidden) raises with that detail after the threshold; a normal run
 against a real DOK zone with Rust available produces zero miss log lines.
+
+220. **Path-loss cache writes (Python's `_RepeaterPathLossCache.flush()` and Rust's
+`cache::flush_cache_merge()`) now take a cross-process lockfile around their read-merge-
+write cycle, not just an in-process one.** Root cause of the still-unexplained #218-style
+live cache-miss regression, finally found: `config_gui.py`'s `_start_worker()` deliberately
+leaves a superseded codeplug build's worker THREAD running in the background instead of
+hard-killing it (a `QThread.terminate()` reproduced a real segfault when tried, see that
+function's own docstring) - only its Rust prewarm subprocess gets killed. That stale thread
+keeps calling `flush()` on the same repeater cache files a new build's own Rust subprocess
+or worker thread writes to, and two independent writers each doing their own
+unsynchronized read-merge-write on one file lose whichever one wrote first - exactly
+matching what was observed: Rust reporting 100%/0 failed, yet specific H3 cells missing
+from the very file it just finished writing. `_PATH_CACHE_LOCKS`/Rust's `CACHE_WRITE_LOCK`
+only ever serialized writers within one process; neither said anything about a second,
+independent OS process. Now both languages take an exclusive-create `<cache file
+path>.lock` file (same naming scheme in both, so either language's writer waits for the
+other's) around the cycle, with staleness-based lock-stealing (a crashed owner can't wedge
+it forever) and a timeout. Verified: a concurrent-thread test confirms the lock fully
+serializes access with no interleaving and leaves no lock file behind afterward; Rust's own
+unit tests (digest/physics reference values) still pass unchanged.
+
+219. **`_save_zone_result()` now uses a thread-unique temp filename, matching
+`_RepeaterPathLossCache.flush()`'s own existing pattern.** Confirmed live: two threads
+concurrently evaluating the same zone-result identity (its cache key deliberately excludes
+`zone_name`, so even differently-NAMED zone checks can collide - see
+ZONE_RESULT_CACHE_VERSION's own comment) both wrote to the same shared `<digest>.tmp` file,
+and `os.replace()` on Windows raised a sharing-violation WinError 32 when both tried to
+rename it at nearly the same moment. Now `<digest>.<thread_ident>.tmp`, one per thread, so
+concurrent saves of the same identity can never collide on the temp file itself - whichever
+finishes last simply wins the final `os.replace()`, same last-writer-wins semantics as
+before, just without the temp-file collision. Does not by itself explain a separately
+reported live cache-miss regression on the path-loss cache (unrelated file, already using a
+thread-unique temp name) - confirmed via a direct concurrent-access test that still shows
+zero misses after this fix.

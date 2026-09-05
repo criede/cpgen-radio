@@ -10,6 +10,17 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Path-loss cache writes now take a cross-process lock, not just an in-process one -
+found and fixed the root cause of the still-unexplained live cache-miss regression.**
+A superseded codeplug build's worker thread is deliberately left running in the background
+(only its Rust subprocess gets killed - hard-killing the thread itself reproduced a real
+segfault); that stale thread's own cache-file writes could race an independent process's
+writes to the same file with no synchronization between them, silently dropping entries -
+matching exactly what was observed (Rust reporting full success, yet specific cells
+missing from the file it just wrote). Both `_RepeaterPathLossCache.flush()` (Python) and
+`flush_cache_merge()` (Rust) now take a shared exclusive-create lockfile around their
+read-merge-write cycle, with stale-lock stealing so a crashed writer can't wedge it forever.
+
 **A zone check now aborts with a detailed error if the Rust prewarm and the real
 evaluation drift out of sync (more than 20 unexpected cache misses), instead of silently
 falling back to a slow, fully-live computation that would mask the regression.** Each miss
