@@ -104,15 +104,17 @@ geoapi_world:
 
 # Manufacturer-independent generation settings, shared by both AnyTone and OpenGD77 (see
 # config.CpgenConfig.generic_settings/codeplugs()'s own "generic:" handling - both
-# AnytoneConfig and OpenGD77Config declare these same 3 field names). Any field here can be
+# AnytoneConfig and OpenGD77Config declare these same 2 field names). Any field here can be
 # overridden per codeplug via that codeplug's own "generic:" sub-block, regardless of its
 # manufacturer - a manufacturer-specific "anytone:"/"opengd77:" value (below) would still
 # win over this on an (unlikely) name collision, but there normally isn't one.
+#
+# Used to also have a "default_contact_id" field here - removed, it duplicated
+# "default_talkgroup" (below, near "talkgroups:"), which every digital channel's
+# "Contact/Talk Group"/"Contact" now falls back to instead. If "default_talkgroup" itself is
+# unset, every builder falls back to one shared hardcoded default, TG 8 ("Regional" in
+# TGIF/BrandMeister's own naming) - see codeplug.DEFAULT_CONTACT_TALKGROUP_ID.
 generic:
-  # Default DMR contact ID every digital channel's "Contact/Talk Group"/"Contact" falls
-  # back to unless "default_talkgroup:" (below) or a per-codeplug override says otherwise -
-  # "8" is TGIF/BrandMeister's "Regional" talkgroup, a reasonable generic default.
-  default_contact_id: "8"
   # APRS digipeater path for every analog APRS beacon - "WIDE1-1WIDE2-1" is the
   # conventional default (matches AnytoneConfig's/OpenGD77Config's own dataclass default),
   # shown explicitly here so it's easy to find and override. AnyTone's own APRS.CSV takes
@@ -131,9 +133,9 @@ generic:
 # be set per codeplug entry below, since they're specific to the operator/device a codeplug
 # is built for and have no sensible shared default. "aprs_talkgroups" is the exception: it
 # DOES have a global default - see "aprs_talkgroups:" below, near "talkgroups:".
-# default_contact_id/aprs_digipeater_path/aprs_comment used to live here - see "generic:"
-# above instead; still accepted here too (for backward compatibility, migrated
-# automatically in the GUI), but a manufacturer-independent "generic:" value is preferred.
+# aprs_digipeater_path/aprs_comment used to live here - see "generic:" above instead; still
+# accepted here too (for backward compatibility, migrated automatically in the GUI), but a
+# manufacturer-independent "generic:" value is preferred.
 anytone: {}
 
 # OpenGD77-firmware-specific generation settings (see opengd77.py and cpgen.py). Shared

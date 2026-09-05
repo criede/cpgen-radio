@@ -699,9 +699,9 @@ def _resolve_default_talkgroup(
 ) -> tuple[int, str] | None:
     """Resolve a raw "default_talkgroup" config value into a (talkgroup_id, "<id>/<name>")
     pair - every digital channel's Channel.CSV "Contact/Talk Group"/"Contact/Talk Group
-    TG/DMR ID" then uses that pair instead of the manufacturer's own built-in default (e.g.
-    AnyTone's "XLX"/7 - see AnytoneConfig.default_contact_name/_id). None (unset, or a value
-    that can't be resolved) leaves that manufacturer default in place. The "<id>/<name>"
+    TG/DMR ID" then uses that pair instead of the shared hardcoded fallback every builder
+    otherwise falls back to (see codeplug.DEFAULT_CONTACT_TALKGROUP_ID). None (unset, or a
+    value that can't be resolved) leaves that hardcoded fallback in place. The "<id>/<name>"
     format matches DMRTalkGroups.CSV's own Name column exactly (see _resolve_talkgroups()),
     since Channel.CSV's "Contact/Talk Group" must reference that same name.
 

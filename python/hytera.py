@@ -161,21 +161,19 @@ def resolve_model_name(name: str) -> str:
 class HyteraConfig:
     """Configuration for one Hytera codeplug build.
 
-    default_contact_id/default_contact_name/aprs_digipeater_path/aprs_comment exist only so
-    this dataclass accepts the same "generic:" config block AnytoneConfig/OpenGD77Config both
-    do (see config.py's own CpgenConfig.codeplugs(), which merges "generic:" into every
-    manufacturer's own backend config unconditionally - without these fields, a config with a
-    global "generic:" block set would raise a TypeError building a Hytera entry) - none of
-    them are actually read anywhere in this module. cpsprogrammer.py's own channel/contact
-    rendering has no manufacturer config object to consult at all (see its
-    _default_contact()'s own docstring), and this format has no APRS.csv equivalent."""
+    aprs_digipeater_path/aprs_comment exist only so this dataclass accepts the same
+    "generic:" config block AnytoneConfig/OpenGD77Config both do (see config.py's own
+    CpgenConfig.codeplugs(), which merges "generic:" into every manufacturer's own backend
+    config unconditionally - without these fields, a config with a global "generic:" block
+    set would raise a TypeError building a Hytera entry) - neither is actually read
+    anywhere in this module. cpsprogrammer.py's own channel/contact rendering has no
+    manufacturer config object to consult at all (see its _default_contact()'s own
+    docstring, which uses the same shared codeplug.DEFAULT_CONTACT_TALKGROUP_ID/_NAME
+    fallback every other builder does), and this format has no APRS.csv equivalent."""
 
     model: str
     callsign: str = ""
     device_id: str = ""
-    default_contact_name: str = "XLX"
-    default_contact_call_type: str = "Group Call"
-    default_contact_id: str = "7"
     aprs_digipeater_path: str = "WIDE1-1WIDE2-1"
     aprs_comment: str = ""
 

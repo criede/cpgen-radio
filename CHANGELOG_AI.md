@@ -10,6 +10,17 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Removed the duplicate "default DMR contact" fields
+(`default_contact_id`/`default_contact_name`/`default_contact_call_type`) - both the GUI
+field and the underlying config field, entirely.** They duplicated the "Talkgroups" tab's
+own `default_talkgroup` (already global-and-per-codeplug-overridable). Every builder
+(AnyTone, OpenGD77, Hytera) now falls back to one shared hardcoded constant, TG 8
+("Regional"), whenever no `default_talkgroup` is set - unifying four previously
+independent fallback mechanisms (AnyTone's and OpenGD77's own GUI-editable fields, Hytera's
+inert placeholders, and `cpsprogrammer.py`'s own separate hardcoded `(7, "XLX")`) into one.
+An old saved config that still has one of the removed fields keeps loading fine - they're
+now silently discarded on load, same as other removed legacy fields.
+
 **"Manuelle Kanäle" is now overridable per codeplug, and each codeplug can opt into a
 dedicated zone holding all of its own manual channels.** A new "Manuelle Kanäle" tab on
 each codeplug lets it replace the global manual-channels list with its own (same

@@ -159,6 +159,20 @@ ROAMING_CLUSTER_ZONE_NAME_MARKER = "~"
 # HOTSPOT_ZONE_NAME_MARKER; added to DEFAULT_NAME_CHARS above since it wasn't already there.
 MANUAL_CHANNELS_ZONE_NAME_MARKER = "!"
 
+# The one hardcoded fallback contact/talkgroup every digital channel builder (anytone.py's
+# _digital_channel(), opengd77.py's own equivalent, cpsprogrammer.py's _default_contact() for
+# Hytera) uses when Codeplug.resolved_default_talkgroup is None (no "default_talkgroup:"
+# configured, globally or for this codeplug - see that field's own docstring) - BrandMeister's
+# own talkgroup 8 ("Regional"), explicitly requested. Previously each manufacturer's own
+# config class (AnytoneConfig/HyteraConfig/OpenGD77Config) declared its own independent
+# default_contact_id/-name/-call_type fields for this (AnyTone's own GUI-editable "Default-
+# DMR-Kontakt-ID" in Geräte-Standardwerte duplicated "default_talkgroup" itself, explicitly
+# reported) - removed in favor of this single shared constant, so every builder agrees on
+# exactly one fallback instead of three independently configurable (and driftable) ones.
+DEFAULT_CONTACT_TALKGROUP_ID = 8
+DEFAULT_CONTACT_TALKGROUP_NAME = "Regional"
+DEFAULT_CONTACT_CALL_TYPE = "Group Call"
+
 _CALLSIGN_PREFIX_RE = re.compile(r"^[A-Z]+[0-9]+[A-Z]?")
 _BAND_UNIT_RE = re.compile(r"(cm|m)$")
 
@@ -455,12 +469,11 @@ class Codeplug:
     # build_receive_group_lists() below for the "BM manual" receive-group list.
     manual_talkgroup_ids: set[int] = field(default_factory=set)
     # Raw "default_talkgroup" config value - the talkgroup (by ID or by name) every digital
-    # channel's Channel.CSV "Contact/Talk Group" ends up set to, in place of the
-    # manufacturer's own built-in default (e.g. AnyTone's "XLX"/7 - see
-    # AnytoneConfig.default_contact_name/_id). None (the default) leaves that manufacturer
-    # default in place. Resolved from the global "default_talkgroup" config value, or this
-    # codeplug's own "default_talkgroup" override if it has one - same replace-not-merge
-    # lifecycle as `contacts`/`talkgroups`.
+    # channel's Channel.CSV "Contact/Talk Group" ends up set to, in place of the shared
+    # hardcoded fallback (DEFAULT_CONTACT_TALKGROUP_ID/_NAME above) every builder otherwise
+    # uses. None (the default) leaves that fallback in place. Resolved from the global
+    # "default_talkgroup" config value, or this codeplug's own "default_talkgroup" override
+    # if it has one - same replace-not-merge lifecycle as `contacts`/`talkgroups`.
     default_talkgroup: Any = None
     # (talkgroup_id, "<id>/<name>") pair resolved from `default_talkgroup`, matching
     # DMRTalkGroups.CSV's own Name column format - populated by cpgen.py, same lifecycle as

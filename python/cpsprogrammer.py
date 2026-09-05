@@ -99,6 +99,8 @@ from codeplug import (
     MAX_RECEIVE_GROUP_LIST_MEMBERS,
     RX_GROUP_PINNED_TS2,
     Codeplug,
+    DEFAULT_CONTACT_TALKGROUP_ID,
+    DEFAULT_CONTACT_TALKGROUP_NAME,
     GeneratedChannel,
     GeneratedZone,
     build_receive_group_lists,
@@ -129,13 +131,12 @@ RX_GROUPS_MEMBER_PREFIX = "tg"
 def _default_contact(codeplug: Codeplug) -> tuple[int, str]:
     """The one contact every DMR channel in this codeplug shares - see the module docstring.
     codeplug.resolved_default_talkgroup if "default_talkgroup" was configured; otherwise
-    AnyTone's own built-in default (7/XLX - AnytoneConfig.default_contact_id/_name) even for
-    an OpenGD77-sourced codeplug, since this module only ever sees the already-built
-    Codeplug, not the manufacturer-specific config object either build_codeplug() actually
-    used to pick its own default in this same unconfigured case."""
+    the same shared hardcoded fallback (DEFAULT_CONTACT_TALKGROUP_ID/_NAME) anytone.py/
+    opengd77.py also use, even for an OpenGD77-sourced codeplug - this module only ever
+    sees the already-built Codeplug, not any manufacturer-specific config object."""
     if codeplug.resolved_default_talkgroup is not None:
         return codeplug.resolved_default_talkgroup
-    return 7, "7/XLX"
+    return DEFAULT_CONTACT_TALKGROUP_ID, f"{DEFAULT_CONTACT_TALKGROUP_ID}/{DEFAULT_CONTACT_TALKGROUP_NAME}"
 
 
 def _channel_display_name(generated: GeneratedChannel, callext: str) -> str:

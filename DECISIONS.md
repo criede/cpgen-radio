@@ -4317,3 +4317,66 @@ and passes after it; a backend-only test confirms `config.CpgenConfig.codeplugs(
 correctly resolves inherited-vs-overridden `manual_channels` for two sibling codeplug
 entries, and a `Codeplug.generate_zones()` test confirms the flag builds the "!"-prefixed
 zone and excludes those channels from the country zone only when explicitly enabled.
+
+240. **Removed the duplicate "default DMR contact" fallback fields
+(`default_contact_id`/`default_contact_name`/`default_contact_call_type`) entirely -
+GUI field and underlying config field both gone - in favor of the "Talkgroups" tab's own
+`default_talkgroup`.** Explicitly reported: "eine default talkgroup wrd aktuell im reiter
+talkgroups und im reiter geráte-standardwerte gesetzt. denin geräte-Standardwerte entfernen
+und in allen funktionen den aus dem reiter talkgroups nehmen" (confirmed in scope for both
+"global und pro codeplug"). Before this: `AnytoneConfig` had a GUI-editable
+`default_contact_id` (rendered by `GenericSettingsEditor` as "Default-DMR-Kontakt-ID:",
+shared generic/per-codeplug like `aprs_digipeater_path`/`aprs_comment`) plus two
+YAML-only, no-GUI-field siblings `default_contact_name`/`default_contact_call_type`;
+`OpenGD77Config` had its own separate GUI-editable `default_contact_id` plus a
+`_resolve_default_contact()` helper; `HyteraConfig` had all three as inert
+generic-kwarg-only placeholders never read by `_digital_channel()`; and
+`cpsprogrammer.py`'s own Hytera `_default_contact()` already had a *fourth*, independent
+hardcoded fallback `(7, "7/XLX")` unrelated to any of the above. All of these existed
+alongside, and largely duplicated the purpose of, `codeplug.Codeplug.default_talkgroup`
+("Talkgroups" tab, resolved via `cpgen._resolve_default_talkgroup()` into
+`resolved_default_talkgroup: tuple[int, str] | None`, already both a global AND
+per-codeplug-overridable setting).
+
+Asked via `AskUserQuestion` whether to keep the removed fields' underlying config support
+for backward compatibility or drop them outright - explicit answer: "GUI-Feld UND
+Fallback-Feld komplett entfernen". Also asked what numeric fallback the one remaining,
+now-unified hardcoded constant should use when `resolved_default_talkgroup` is `None` (no
+"Talkgroups" tab default set at all) - after an initial typo'd "9", corrected explicitly:
+"die default talkgroup soll nicht 7, nicht 9, sondern 8 sein. 8 ist richtig" (TG 8 is
+"Regional" in this codebase's own established BrandMeister talkgroup naming, same
+convention `_resolve_talkgroups()`/`DMRTalkGroups.CSV` generation already uses elsewhere).
+
+Implementation: added `codeplug.DEFAULT_CONTACT_TALKGROUP_ID = 8`,
+`DEFAULT_CONTACT_TALKGROUP_NAME = "Regional"`, `DEFAULT_CONTACT_CALL_TYPE = "Group Call"` -
+the one shared, hardcoded, non-configurable fallback every builder now uses whenever
+`resolved_default_talkgroup` is `None`. Removed `default_contact_id`/`default_contact_name`/
+`default_contact_call_type` entirely from `AnytoneConfig`, `default_contact_id` from
+`OpenGD77Config` (and its now-unused `_resolve_default_contact()` helper), and all three
+placeholder fields from `HyteraConfig`. `anytone.py`'s and `opengd77.py`'s own
+`_digital_channel()` functions now fall straight through to the shared constants in their
+`else:` branch (no `resolved_default_talkgroup`), dropping their now-unused `config`
+parameter along the way since nothing else on it was still read there.
+`cpsprogrammer.py`'s `_default_contact()` now uses the same shared constants instead of its
+own independent `(7, "7/XLX")` literal, unifying Hytera's fallback with every other
+manufacturer's for the first time. `config.CpgenConfig.codeplugs()` gained three
+`backend_merged.pop("default_contact_id"/"default_contact_name"/"default_contact_call_type",
+None)` calls (same "discard a removed field so an old saved config keeps loading" pattern
+already used for `zone_filters`' own legacy pops) so a config saved before this change never
+raises a `TypeError` constructing the backend dataclass.
+
+GUI: removed `GenericSettingsEditor.default_contact_id_edit` (the `QLineEdit`, its
+`textChanged` wiring, its "Default-DMR-Kontakt-ID:" form row, its `values()`/`set_values()`
+handling, and its slot in `_explicitly_cleared`) - the class now only edits
+`aprs_digipeater_path`/`aprs_comment`. Removed `"default_contact_id"` from
+`_GENERIC_FIELD_NAMES` and from `_create_default_config()`'s own seeded `"generic:"` dict
+(the seeded config's `default_talkgroup: 8` already covers the same intent). Removed
+`"default_contact_name"`/`"default_contact_call_type"` from `CodeplugWidget`'s
+`_orphaned_anytone_fields` preservation tuple (kept `latitude`/`longitude`, which are
+unrelated AnyTone-only YAML fields for its "Fixed Location Beacon" feature) - a codeplug
+entry that still happens to have one of the two removed field names sitting on it now just
+silently drops out on the next save, same as any other removed field.
+
+Updated `data/cpgen-config.yaml.example`'s own `"generic:"` block and its `"anytone:"`
+comment to match (dropped the `default_contact_id: "8"` example line, added a note pointing
+at `default_talkgroup: 8` instead).

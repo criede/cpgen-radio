@@ -5881,12 +5881,18 @@ class OverridableSection(QWidget):
 
 
 class GenericSettingsEditor(QWidget):
-    """The manufacturer-independent backend fields (default_contact_id/aprs_digipeater_path/
-    aprs_comment - both AnytoneConfig and OpenGD77Config declare these same field names,
-    see config.CpgenConfig.generic_settings/codeplugs()'s own "generic:" handling) - used
-    both as the shared "Geraete-Standardwerte" defaults and, wrapped in an
-    OverridableSection, as a codeplug's own override of them, regardless of that codeplug's
-    manufacturer."""
+    """The manufacturer-independent backend fields (aprs_digipeater_path/aprs_comment -
+    both AnytoneConfig and OpenGD77Config declare these same field names, see
+    config.CpgenConfig.generic_settings/codeplugs()'s own "generic:" handling) - used both
+    as the shared "Geraete-Standardwerte" defaults and, wrapped in an OverridableSection, as
+    a codeplug's own override of them, regardless of that codeplug's manufacturer.
+
+    Used to also have a "Default-DMR-Kontakt-ID" field (default_contact_id) here -
+    removed, explicitly requested: it duplicated the "Talkgroups" tab's own
+    "default_talkgroup" (both effectively set "the default contact/talkgroup a digital
+    channel falls back to"). Every builder now uses one shared hardcoded fallback
+    (codeplug.DEFAULT_CONTACT_TALKGROUP_ID/_NAME) instead when "default_talkgroup" itself
+    is unset - see that constant's own docstring."""
 
     # AnyTone's own "Digipeater Path" CSV field takes this literally, with no separator
     # between hops (verified against anytone.py's build_channels(), which writes
@@ -5904,7 +5910,6 @@ class GenericSettingsEditor(QWidget):
         # clear separately so a local generic override can instead replace an inherited
         # non-empty value with an explicit empty string.
         self._explicitly_cleared: set[str] = set()
-        self.default_contact_id_edit = QLineEdit()
         self.aprs_digipeater_path_combo = NoWheelComboBox()
         self.aprs_digipeater_path_combo.addItems(self.DIGIPEATER_PATH_OPTIONS)
         self.aprs_digipeater_path_combo.setToolTip(
@@ -5914,9 +5919,6 @@ class GenericSettingsEditor(QWidget):
         )
         self.aprs_comment_edit = QLineEdit()
 
-        self.default_contact_id_edit.textChanged.connect(
-            lambda value: self._track_explicit_clear("default_contact_id", value)
-        )
         self.aprs_digipeater_path_combo.currentTextChanged.connect(
             lambda value: self._track_explicit_clear("aprs_digipeater_path", value)
         )
@@ -5925,7 +5927,6 @@ class GenericSettingsEditor(QWidget):
         )
 
         form = QFormLayout(self)
-        form.addRow("Default-DMR-Kontakt-ID:", self.default_contact_id_edit)
         form.addRow("APRS-Digipeater-Pfad:", self.aprs_digipeater_path_combo)
         form.addRow("APRS-Kommentar:", self.aprs_comment_edit)
 
@@ -5938,7 +5939,6 @@ class GenericSettingsEditor(QWidget):
     def values(self) -> dict[str, Any]:
         result: dict[str, Any] = {}
         fields = {
-            "default_contact_id": self.default_contact_id_edit.text().strip(),
             "aprs_digipeater_path": self.aprs_digipeater_path_combo.currentText().strip(),
             "aprs_comment": self.aprs_comment_edit.text().strip(),
         }
@@ -5948,10 +5948,9 @@ class GenericSettingsEditor(QWidget):
         return result
 
     def set_values(self, data: dict[str, Any]) -> None:
-        controls = (self.default_contact_id_edit, self.aprs_digipeater_path_combo, self.aprs_comment_edit)
+        controls = (self.aprs_digipeater_path_combo, self.aprs_comment_edit)
         for control in controls:
             control.blockSignals(True)
-        self.default_contact_id_edit.setText(str(data.get("default_contact_id", "")))
         path = str(data.get("aprs_digipeater_path", "") or "")
         if path and self.aprs_digipeater_path_combo.findText(path) < 0:
             # An older/custom value not among the two conventional options - keep it
@@ -5965,7 +5964,7 @@ class GenericSettingsEditor(QWidget):
         for control in controls:
             control.blockSignals(False)
         self._explicitly_cleared = {key for key in (
-            "default_contact_id", "aprs_digipeater_path", "aprs_comment"
+            "aprs_digipeater_path", "aprs_comment"
         ) if key in data and not str(data[key] or "").strip()}
 
 
@@ -7371,10 +7370,10 @@ class CodeplugWidget(QScrollArea):
         channels_map_layout = QVBoxLayout(channels_map_box)
         channels_map_layout.addWidget(self.channels_map_panel)
 
-        # default_contact_name/default_contact_call_type/latitude/longitude (AnyTone-only,
-        # YAML-only - no GUI field for any of them) preserved verbatim by set_values() and
-        # re-included by values(), so a save never silently drops one already set on this
-        # entry - see set_values()'s own migration comment.
+        # latitude/longitude (AnyTone-only, YAML-only - no GUI field for either, used for
+        # its "Fixed Location Beacon") preserved verbatim by set_values() and re-included by
+        # values(), so a save never silently drops one already set on this entry - see
+        # set_values()'s own migration comment.
         self._orphaned_anytone_fields: dict[str, Any] = {}
 
         # Read by _refresh_models() (also called from set_expert_mode() itself) - must
@@ -8039,12 +8038,12 @@ class CodeplugWidget(QScrollArea):
         if radiohorizon_repeater_entry:
             self.radiohorizon_repeater_override.set_enabled(True)
             self.radiohorizon_repeater_override.inner.set_values(radiohorizon_repeater_entry)
-        # default_contact_name/default_contact_call_type/latitude/longitude have no GUI
-        # field at all (AnyTone-only, YAML-only) - preserved as-is so a save doesn't
-        # silently drop them if this specific codeplug entry happens to still set one.
+        # latitude/longitude have no GUI field at all (AnyTone-only, YAML-only) - preserved
+        # as-is so a save doesn't silently drop them if this specific codeplug entry
+        # happens to still set one.
         self._orphaned_anytone_fields = {
             key: entry[key]
-            for key in ("default_contact_name", "default_contact_call_type", "latitude", "longitude")
+            for key in ("latitude", "longitude")
             if key in entry
         }
 
@@ -10178,7 +10177,7 @@ class GeneralTab(QWidget):
 # loaded, rather than leaving them stuck under "anytone:" where AnytoneConfig would still
 # happen to accept them (see config.py's own AnytoneConfig/OpenGD77Config field lists) but
 # GenericSettingsEditor's own OverridableSection would never show them as set.
-_GENERIC_FIELD_NAMES = ("default_contact_id", "aprs_digipeater_path", "aprs_comment")
+_GENERIC_FIELD_NAMES = ("aprs_digipeater_path", "aprs_comment")
 
 
 class DeviceDefaultsTab(QWidget):
@@ -10219,7 +10218,9 @@ class DeviceDefaultsTab(QWidget):
         # Nothing left in the GUI writes AnyTone-specific shared settings (the only fields
         # AnytoneBackendSettingsEditor ever edited were the 3 now-generic ones) - this just
         # passes through whatever wasn't recognized/migrated on load (e.g. a hand-edited
-        # default_contact_name/latitude/longitude), so a save never silently drops it.
+        # latitude/longitude, or a stale default_contact_name/default_contact_call_type from
+        # before those were removed - config.py's own codeplugs() pops the latter two on
+        # load, so they don't linger), so a save never silently drops something meaningful.
         return dict(self._anytone_passthrough)
 
     def opengd77_values(self) -> dict[str, Any]:
@@ -12727,7 +12728,7 @@ def build_default_cpgen_config(callsign: str) -> dict[str, Any]:
         },
         "talkgroups": [91, 92],
         "default_talkgroup": 8,
-        "generic": {"default_contact_id": "8", "aprs_digipeater_path": "WIDE1-1WIDE2-1"},
+        "generic": {"aprs_digipeater_path": "WIDE1-1WIDE2-1"},
         "codeplugs": [
             {
                 "callsign": callsign,

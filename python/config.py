@@ -154,8 +154,8 @@ class CpgenConfig:
     opengd77_settings: dict[str, Any] = field(default_factory=dict)
     hytera_settings: dict[str, Any] = field(default_factory=dict)
     # Manufacturer-independent defaults - AnytoneConfig/OpenGD77Config's own
-    # default_contact_id/aprs_digipeater_path/aprs_comment fields (both dataclasses declare
-    # them; see codeplugs() below for how this layers under a manufacturer's own "anytone:"/
+    # aprs_digipeater_path/aprs_comment fields (both dataclasses declare them; see
+    # codeplugs() below for how this layers under a manufacturer's own "anytone:"/
     # "opengd77:" block). A codeplug's own "generic:" override deep-merges onto this exactly
     # like "zones:" does onto zone_settings.
     generic_settings: dict[str, Any] = field(default_factory=dict)
@@ -424,8 +424,8 @@ class CpgenConfig:
         An entry's own "generic:" sub-block (if present) deep-merges onto the global
         "generic:" block (self.generic_settings) - same override-a-shared-default pattern as
         "zones:"/"anytone:"/"opengd77:". Holds manufacturer-independent defaults
-        (default_contact_id/aprs_digipeater_path/aprs_comment - both AnytoneConfig and
-        OpenGD77Config declare these same field names) that layer UNDER the manufacturer's
+        (aprs_digipeater_path/aprs_comment - both AnytoneConfig and OpenGD77Config declare
+        these same field names) that layer UNDER the manufacturer's
         own "anytone:"/"opengd77:" block below, so a manufacturer-specific value (unusual,
         but not forbidden) still wins over the generic default on a name collision.
 
@@ -536,6 +536,17 @@ class CpgenConfig:
 
             resolved_generic = _deep_merge(self.generic_settings, generic_override)
             backend_merged = {**resolved_generic, **_deep_merge(shared_settings or {}, backend_overrides)}
+            # Removed backend fields discarded here so an older saved configuration remains
+            # loadable even though backend_merged is passed straight through as **kwargs -
+            # same reasoning as zone_filters' own pops above. default_contact_id/-name/
+            # -call_type (AnyTone's/Hytera's own GUI-editable "Default-DMR-Kontakt-ID" plus
+            # two YAML-only fields) duplicated codeplug.default_talkgroup ("Talkgroups"
+            # tab) itself - removed in favor of one shared hardcoded fallback every builder
+            # now uses unconditionally (see codeplug.DEFAULT_CONTACT_TALKGROUP_ID), not a
+            # per-manufacturer config field anymore.
+            backend_merged.pop("default_contact_id", None)
+            backend_merged.pop("default_contact_name", None)
+            backend_merged.pop("default_contact_call_type", None)
             backend_merged.setdefault("model", "")
             backend_merged["callsign"] = codeplug.callsign
             backend_merged["device_id"] = codeplug.device_id
