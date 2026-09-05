@@ -1383,7 +1383,8 @@ def build_codeplug_channels(
         publish(ZoneProgress("zones", status="waiting"))
         for target, key, name, polygons, candidates in coverage_jobs:
             publish(ZoneProgress("zone", zone=name))
-            print(f"[{label}] Zone {completed_zones + 1}/{len(coverage_jobs)}: {name}")
+            if coverage_cpgen_config.verbose_generation_log:
+                print(f"[{label}] Zone {completed_zones + 1}/{len(coverage_jobs)}: {name}")
             zone_started = time.monotonic()
             try:
                 result = coverage_for(name, polygons, candidates)

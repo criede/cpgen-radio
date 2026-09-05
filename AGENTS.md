@@ -68,6 +68,11 @@ There is no `tests/` directory and no pytest suite - see "Testing" below.
 
 ## Hard rules
 
+- **Rebuild compiled binaries before finishing an action.** After completing changes,
+  rebuild the project's compiled binaries so local executables match the current source.
+  If a running application locks an executable, report the build as unfinished; do not
+  silently leave an outdated binary or terminate the user's running application.
+
 - **Never duplicate code for the same or a materially similar operation.** Put shared
   behavior in one appropriately named function, class, or module and make every caller use
   it. Before implementing new behavior, search the repository for an existing equivalent
