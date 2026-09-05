@@ -4115,3 +4115,36 @@ idiom `_on_zone_toggled` already uses in this same loop) - leaves that Distrikt'
 smoke test pre-selects DOKs in two different Distrikte, clicks the first Distrikt's own
 button, and confirms only that Distrikt's `all_dok_check` and individual checkboxes
 cleared while the second Distrikt's own selections survived unchanged.
+
+232. **Removed `DokZonesEditor`'s "+ auch alle DOKs im Distrikt" checkbox (`all_dok_check`
+from #231); added a matching per-Distrikt "DOKs an" button next to "DOKs aus", and a
+map-based Distrikt picker analogous to the existing per-OV one.** Explicitly requested:
+"bau mir wie den dok karteneditor auch einen editor für distrikte, auswahl auf der karte.
+neben DOKs aus auch ein knopf DOKs an. Den Knopf +auch alle DOKs im Distrikt weg." The
+removed checkbox was a persistent per-Distrikt "select every one of this Distrikt's own
+OVs" flag, additive with (but otherwise redundant next to) the individual per-OV
+checkboxes it now folds into: "DOKs an" (new) checks every one of a Distrikt's own
+individual OV checkboxes at once - the same practical effect as `all_dok_check`, but as a
+one-shot bulk action instead of a separate, always-present flag - "DOKs aus" (from #231)
+unchecks them all again. `selected_doks()`/`set_selected()` simplified accordingly (no more
+union-with-`all_dok_checks`/"only the individually-picked subset" bookkeeping - every DOK
+selection is now tracked by exactly one checkbox). A new "🗺️ Distrikte auf der Karte
+auswählen" button opens `DistriktMapPickerDialog` (modeled directly on the existing
+`DokMapPickerDialog`/`_build_dok_picker_map_html()`): every Distrikt's own real territory -
+the SAME union-of-member-OV-cells shape its own zone ends up with
+(`codeplug._merge_distrikt_cells()`, computed once over all 24 Distrikte via
+`codeplug._dok_group_data()`'s own `cell_by_dok`/`dok_to_distrikt`, grouped and merged
+lazily on first open, cached like `_dok_picker_cells`) - drawn as one or more clickable
+polygons (a `list` per Distrikt, not a single polygon, since a genuinely disconnected
+Distrikt's own merge can come back as more than one piece), colored by whether its "Zone
+erzeugen" checkbox is checked. Clicking any of a Distrikt's own polygons toggles that one
+checkbox directly (via `self._zone_checks`, no separate data model), using the identical
+`document.title` JS->Python signaling trick as the DOK picker, just with its own
+"cpgen-distrikt-picker:" prefix so the two pickers can never be confused for one another.
+Verified: a scripted run of the same `_dok_group_data()`/`_merge_distrikt_cells()` pipeline
+`_open_distrikt_map_picker()` uses confirms all 24 Distrikte get at least one merged piece;
+`DistriktMapPickerDialog` constructs without error and a simulated
+`cpgen-distrikt-picker:<name>:<ts>` title change correctly toggles exactly that Distrikt's
+own `zone_check` and nothing else; the "DOKs an"/"DOKs aus" per-row buttons and the
+simplified `selected_doks()`/`set_selected()` round-trip were re-verified against a
+headless Qt instance of the whole editor.

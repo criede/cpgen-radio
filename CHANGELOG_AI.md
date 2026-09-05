@@ -10,9 +10,13 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
-**The DOK-Zonen editor now has a "DOKs aus" button on each Distrikt's own row**, clearing
-just that Distrikt's "+ auch alle DOKs im Distrikt" and individually-picked OVs - the
-existing bulk button above the grid still clears every Distrikt at once.
+**The DOK-Zonen editor's "+ auch alle DOKs im Distrikt" checkbox is gone, replaced by a
+"DOKs an"/"DOKs aus" button pair on each Distrikt's own row** - "an" checks every one of
+that Distrikt's own individual OV checkboxes at once (the same effect the removed checkbox
+had), "aus" clears them again, both scoped to just that Distrikt. A new "🗺️ Distrikte auf
+der Karte auswählen" button opens a map picker for Distrikte (each one's own merged
+territory, clickable, same idea as the existing per-OV map picker) that toggles a
+Distrikt's own "Zone erzeugen" checkbox directly.
 
 **Python no longer computes path loss for zone-coverage evaluation - only the Rust
 `radiohorizon_precompute` binary does.** A link missing from the cache (no build of the

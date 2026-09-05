@@ -4293,41 +4293,193 @@ class DokMapPickerDialog(QDialog):
             self.map_view.page().runJavaScript(f"setCellSelected({json.dumps(dok)}, {selected_js});")
 
 
+def _build_distrikt_picker_map_html(
+    cells: list[tuple[str, str, list[list[tuple[float, float]]]]], selected_distrikte: set[str],
+) -> str:
+    """A dedicated Leaflet map for DistriktMapPickerDialog - one clickable territory per
+    DARC-Distrikt (`cells`: (distrikt, label, polygons) triples, `polygons` a LIST since
+    codeplug._merge_distrikt_cells() can return more than one piece for a genuinely
+    disconnected Distrikt - see its own docstring), colored by whether its own "Zone
+    erzeugen" checkbox is currently checked. Clicking any one of a Distrikt's own polygons
+    toggles that Distrikt, reported back to Python via the same document.title trick
+    _build_dok_picker_map_html() already uses (a QWebEngineView has no other JS->Python call
+    channel), just with its own "cpgen-distrikt-picker:" prefix so the two pickers, if ever
+    open at once, can never be confused for one another. The Python side then calls
+    setCellSelected() back in to update every one of that Distrikt's own polygons' fill,
+    rather than reloading this whole page for every click - no scroll/zoom/click-to-enable
+    state lost that way, unlike a full re-render would cause."""
+    payload = [
+        {
+            "distrikt": distrikt, "label": label,
+            "polygons": [[[lat, lon] for lat, lon in polygon] for polygon in polygons if len(polygon) >= 3],
+        }
+        for distrikt, label, polygons in cells
+        if any(len(polygon) >= 3 for polygon in polygons)
+    ]
+    all_points = [point for entry in payload for polygon in entry["polygons"] for point in polygon]
+    center = all_points[0] if all_points else [51.1657, 10.4515]
+    return f"""<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  html, body, #map {{ height: 100%; margin: 0; }}
+  .cpgen-dok-hint {{
+    position: fixed; left: 8px; bottom: 8px; z-index: 1000; background: rgba(255, 255, 255, 0.92);
+    border: 1px solid #888; border-radius: 4px; padding: 6px 8px; font-size: 12px; color: #222;
+  }}
+</style>
+</head><body>
+<div id="map"></div>
+<div class="cpgen-dok-hint">Klick auf ein Gebiet wählt das zugehörige Distrikt aus oder ab.</div>
+<script>
+  var map = L.map('map', {{scrollWheelZoom: false}}).setView({json.dumps(center)}, 6);
+  L.tileLayer('https://{{s}}.tile.openstreetmap.org/{{z}}/{{x}}/{{y}}.png', {{
+    maxZoom: 19, attribution: '© OpenStreetMap contributors'
+  }}).addTo(map);
+  map.on('click', function() {{ map.scrollWheelZoom.enable(); }});
+  map.getContainer().addEventListener('mouseleave', function() {{ map.scrollWheelZoom.disable(); }});
+
+  var selectedDistrikte = {json.dumps(sorted(selected_distrikte))};
+  var cellLayers = {{}};
+  var bounds = [];
+
+  function cellStyle(selected) {{
+    return {{
+      color: '#333333', weight: 1,
+      fillColor: selected ? '#2e7d32' : '#9e9e9e', fillOpacity: selected ? 0.55 : 0.15
+    }};
+  }}
+
+  var cells = {json.dumps(payload)};
+  cells.forEach(function(c) {{
+    var selected = selectedDistrikte.indexOf(c.distrikt) !== -1;
+    var layers = c.polygons.map(function(points) {{
+      var layer = L.polygon(points, cellStyle(selected)).addTo(map);
+      layer.bindTooltip(c.label);
+      layer.on('click', function() {{
+        document.title = 'cpgen-distrikt-picker:' + c.distrikt + ':' + Date.now();
+      }});
+      points.forEach(function(p) {{ bounds.push(p); }});
+      return layer;
+    }});
+    cellLayers[c.distrikt] = layers;
+  }});
+
+  function setCellSelected(distrikt, selected) {{
+    var layers = cellLayers[distrikt];
+    if (layers) {{ layers.forEach(function(layer) {{ layer.setStyle(cellStyle(selected)); }}); }}
+  }}
+
+  function fitAllBounds() {{
+    if (bounds.length > 0) {{
+      map.invalidateSize();
+      map.fitBounds(bounds, {{padding: [20, 20]}});
+    }}
+  }}
+  fitAllBounds();
+  map.whenReady(function() {{
+    setTimeout(fitAllBounds, 0);
+    setTimeout(fitAllBounds, 200);
+  }});
+  map.on('resize', fitAllBounds);
+</script>
+</body></html>"""
+
+
+class DistriktMapPickerDialog(QDialog):
+    """Map-based alternative to DokZonesEditor's own "Zone erzeugen" checkboxes, explicitly
+    requested ("wie den DOK Karteneditor auch einen Editor für Distrikte"): every DARC-
+    Distrikt's own real territory (the union of its member OVs' Voronoi cells -
+    codeplug._merge_distrikt_cells(), the same shape its own zone ends up with, computed
+    once over ALL Distrikte regardless of selection) drawn as one or more clickable
+    polygons, colored by whether that Distrikt is currently selected. Clicking any one of a
+    Distrikt's own polygons toggles ONLY that Distrikt's own `zone_check` (via
+    `check_by_distrikt`, the owning DokZonesEditor's own self._zone_checks) - never any
+    individual OV checkbox, matching DokMapPickerDialog's own "not a separate data model of
+    its own" design: toggling here immediately flips the real checkbox, so DokZonesEditor's
+    own changed signal, selected_distrikte(), etc. all stay authoritative and in sync
+    without this dialog needing to duplicate any of it."""
+
+    def __init__(
+        self, cells: list[tuple[str, str, list[list[tuple[float, float]]]]],
+        check_by_distrikt: dict[str, QCheckBox], parent=None,
+    ):
+        super().__init__(parent)
+        self.setWindowTitle("Distrikt-Auswahl auf der Karte")
+        self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint, True)
+        self.resize(1000, 750)
+        self._check_by_distrikt = check_by_distrikt
+        layout = QVBoxLayout(self)
+        if QWebEngineView is not None:
+            self.map_view = QWebEngineView()
+            self.map_view.titleChanged.connect(self._on_title_changed)
+            selected = {distrikt for distrikt, check in check_by_distrikt.items() if check.isChecked()}
+            self.map_view.setHtml(
+                _build_distrikt_picker_map_html(cells, selected), baseUrl=QUrl("https://cpgen.local/")
+            )
+            layout.addWidget(self.map_view)
+        else:
+            self.map_view = None
+            layout.addWidget(_wrapped_label(
+                "Kartenauswahl nicht verfügbar - PySide6-Addons (QtWebEngineWidgets) ist "
+                "nicht installiert."
+            ))
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(self.accept)
+        layout.addWidget(buttons)
+
+    def _on_title_changed(self, title: str) -> None:
+        if not title.startswith("cpgen-distrikt-picker:"):
+            return
+        _prefix, distrikt, _timestamp = title.split(":", 2)
+        check = self._check_by_distrikt.get(distrikt)
+        if check is None:
+            return
+        check.setChecked(not check.isChecked())
+        if self.map_view is not None:
+            selected_js = "true" if check.isChecked() else "false"
+            self.map_view.page().runJavaScript(f"setCellSelected({json.dumps(distrikt)}, {selected_js});")
+
+
 class DokZonesEditor(QWidget):
     """Replaces every earlier OV-zone selection UI (the original blanket "ov_zone"/
     "ov_voronoi_zones" booleans, then a since-removed ~980-checkbox per-Ortsverband picker
-    with its own filter box/bulk buttons) with exactly two checkboxes per DARC-Distrikt
-    (24 of them), nothing else - explicitly requested, replacing the fine-grained per-OV
-    picker entirely:
+    with its own filter box/bulk buttons) with exactly one checkbox per DARC-Distrikt (24 of
+    them) plus one small checkbox per individual Ortsverband - explicitly requested,
+    replacing the fine-grained per-OV picker entirely:
 
     - "Zone erzeugen": whether this Distrikt's own zone (the UNION of its member
       Ortsverbände's own Voronoi territories - see codeplug._build_dok_distrikt_zones()) is
       generated at all.
-    - "+ auch alle DOKs im Distrikt": only enabled while the first is checked (force-
-      unchecked and disabled otherwise - it only ever makes sense as an ADDITION to the
-      Distrikt zone, "zusätzlich zum Gesamtdistrikt", never on its own). When checked, every
-      Ortsverband belonging to this Distrikt additionally gets its own per-OV Voronoi zone
-      too (codeplug._build_dok_voronoi_zones()), as if every one of that Distrikt's own DOKs
-      had been individually selected.
     - One small checkbox per individual Ortsverband of this Distrikt, wrapped into its own
       compact grid right under the Distrikt's own row (inline, not a separate popup,
-      explicitly requested). Unlike "+ auch alle DOKs im Distrikt" above, these are always
-      enabled regardless of "Zone erzeugen"'s own state - explicitly requested: an
-      individual OV zone must be buildable without also building the whole Distrikt zone.
-      Lets the user pick SOME of a Distrikt's own OVs without turning on every one via the
-      blanket checkbox, and without needing the Distrikt zone itself at all - all three
-      mechanisms are additive (see selected_doks()'s own union), not exclusive; an OV
-      already covered by "+ auch alle DOKs im Distrikt" doesn't need its own extra checkmark
-      here too.
+      explicitly requested). Always enabled regardless of "Zone erzeugen"'s own state -
+      explicitly requested: an individual OV zone must be buildable without also building
+      the whole Distrikt zone. Both mechanisms are additive (see selected_doks()'s own
+      union), not exclusive.
+
+    (An earlier "+ auch alle DOKs im Distrikt" checkbox - a persistent per-Distrikt "all
+    OVs" flag, additive with the individual checkboxes above - was removed, explicitly
+    requested: its own effect (every one of a Distrikt's OVs individually selected) is now a
+    one-shot action via the per-row "DOKs an" button below instead of a separate, always-
+    present flag.)
 
     Two bulk-toggle rows sit above the grid: "Alle Distrikte an/aus" (all 24 "Zone
-    erzeugen" boxes at once) and "Alle DOKs aus" only - deliberately no matching "an" button,
-    since turning on "+ auch alle DOKs im Distrikt" for every Distrikt at once would always
-    generate far too many zones (every one of the 982 Ortsverbände) to ever be a sensible
-    bulk action, explicitly requested. Each Distrikt's own row additionally has its own
-    "DOKs aus" button (explicitly requested) - the same clear-both-mechanisms action as the
-    bulk one above, scoped to just that one Distrikt, leaving its own "Zone erzeugen" and
-    every other Distrikt untouched.
+    erzeugen" boxes at once) and "Alle DOKs aus" only - deliberately no matching global "an"
+    button, since turning on every Ortsverband of every Distrikt at once would always
+    generate far too many zones (all 982 of them) to ever be a sensible bulk action,
+    explicitly requested. Each Distrikt's own row additionally has its own "DOKs an"/"DOKs
+    aus" button pair (explicitly requested) - "DOKs an" checks every one of that Distrikt's
+    own individual OV checkboxes at once (replacing what the removed "+ auch alle DOKs im
+    Distrikt" checkbox used to do, as a one-shot action instead of a persistent flag); "DOKs
+    aus" unchecks them all again. Both are scoped to just that one Distrikt, leaving its own
+    "Zone erzeugen" and every other Distrikt untouched.
+
+    A "🗺️ Distrikte auf der Karte auswählen" button (next to the existing per-OV map
+    picker, same QWebEngineView-based approach - see DistriktMapPickerDialog) shows every
+    Distrikt's own merged territory (codeplug._merge_distrikt_cells(), the same union used
+    for its real zone shape) as clickable polygons, toggling that Distrikt's own "Zone
+    erzeugen" checkbox.
 
     The per-Ortsverband Voronoi tessellation is always computed in full regardless of
     selection - checking a box only decides whether that Distrikt's own zone (and/or its
@@ -4349,7 +4501,6 @@ class DokZonesEditor(QWidget):
         distrikte = ov_frequenzen.all_distrikte(list(_cached_ov_sites()))
 
         self._zone_checks: dict[str, QCheckBox] = {}
-        self._all_dok_checks: dict[str, QCheckBox] = {}
         self._individual_dok_checks: dict[str, dict[str, QCheckBox]] = {}
         # Flat DOK -> checkbox, same checkboxes as self._individual_dok_checks (nested by
         # Distrikt there) - a map-based picker's own click callback only ever has a bare
@@ -4360,6 +4511,11 @@ class DokZonesEditor(QWidget):
         # actually clicked once, since building the full Voronoi tessellation for every
         # known site isn't needed at all for anyone who never opens that dialog.
         self._dok_picker_cells: list[tuple[str, str, list[tuple[float, float]]]] | None = None
+        # Lazily computed/cached by _open_distrikt_map_picker() - same reasoning as
+        # _dok_picker_cells above. One entry per Distrikt: (distrikt, label, polygons) -
+        # `polygons` is a LIST since codeplug._merge_distrikt_cells() can return more than
+        # one piece for a genuinely disconnected Distrikt (see its own docstring).
+        self._distrikt_picker_cells: list[tuple[str, str, list[list[tuple[float, float]]]]] | None = None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
 
@@ -4385,9 +4541,8 @@ class DokZonesEditor(QWidget):
         self.dok_map_picker_btn = QPushButton("🗺️ Einzelne DOKs auf der Karte auswählen")
         self.dok_map_picker_btn.setToolTip(
             "Zeigt jedes bekannte OV als eigene, anklickbare Voronoi-Zelle - Klick wählt "
-            "genau dieses DOK einzeln aus oder ab (dieselbe dritte, additive Auswahl wie die "
-            "Einzel-Checkboxen oben, nicht \"+ auch alle DOKs im Distrikt\" oder die "
-            "Distrikt-Zone selbst)."
+            "genau dieses DOK einzeln aus oder ab (dieselbe additive Auswahl wie die "
+            "Einzel-Checkboxen oben, nicht die Distrikt-Zone selbst)."
         )
         self.dok_map_picker_btn.setEnabled(QWebEngineView is not None)
         if QWebEngineView is None:
@@ -4397,6 +4552,20 @@ class DokZonesEditor(QWidget):
             )
         self.dok_map_picker_btn.clicked.connect(self._open_dok_map_picker)
 
+        self.distrikt_map_picker_btn = QPushButton("🗺️ Distrikte auf der Karte auswählen")
+        self.distrikt_map_picker_btn.setToolTip(
+            "Zeigt jedes Distrikt als sein eigenes, anklickbares Gebiet (Vereinigung seiner "
+            "OV-Zellen, dieselbe Form wie seine echte Zone) - Klick schaltet dessen \"Zone "
+            "erzeugen\" an oder aus."
+        )
+        self.distrikt_map_picker_btn.setEnabled(QWebEngineView is not None)
+        if QWebEngineView is None:
+            self.distrikt_map_picker_btn.setToolTip(
+                "Kartenauswahl nicht verfügbar - PySide6-Addons (QtWebEngineWidgets) ist "
+                "nicht installiert."
+            )
+        self.distrikt_map_picker_btn.clicked.connect(self._open_distrikt_map_picker)
+
         bulk_row = QHBoxLayout()
         bulk_row.addWidget(self.all_distrikte_on_btn)
         bulk_row.addWidget(self.all_distrikte_off_btn)
@@ -4404,6 +4573,7 @@ class DokZonesEditor(QWidget):
         bulk_row.addWidget(self.all_dok_off_btn)
         bulk_row.addSpacing(16)
         bulk_row.addWidget(self.dok_map_picker_btn)
+        bulk_row.addWidget(self.distrikt_map_picker_btn)
         bulk_row.addStretch(1)
         layout.addLayout(bulk_row)
 
@@ -4418,26 +4588,25 @@ class DokZonesEditor(QWidget):
         # look "missing" even though they were never actually removed from the layout.
         _DISTRIKT_LABEL_WIDTH = 170
         _ZONE_CHECK_WIDTH = 110
-        _ALL_OV_CHECK_WIDTH = 190
-        _DOK_OFF_BTN_WIDTH = 90
+        _DOK_BULK_BTN_WIDTH = 90
 
         header_row = QHBoxLayout()
         header_distrikt = QLabel("Distrikt")
         header_zone = QLabel("Zone erzeugen")
-        header_all_dok = QLabel("+ auch alle DOKs im Distrikt")
+        header_dok_on = QLabel("")
         header_dok_off = QLabel("")
         header_individual_dok = QLabel("Einzelne DOKs")
-        for header in (header_distrikt, header_zone, header_all_dok, header_individual_dok):
+        for header in (header_distrikt, header_zone, header_individual_dok):
             header_font = header.font()
             header_font.setBold(True)
             header.setFont(header_font)
         header_distrikt.setFixedWidth(_DISTRIKT_LABEL_WIDTH)
         header_zone.setFixedWidth(_ZONE_CHECK_WIDTH)
-        header_all_dok.setFixedWidth(_ALL_OV_CHECK_WIDTH)
-        header_dok_off.setFixedWidth(_DOK_OFF_BTN_WIDTH)
+        header_dok_on.setFixedWidth(_DOK_BULK_BTN_WIDTH)
+        header_dok_off.setFixedWidth(_DOK_BULK_BTN_WIDTH)
         header_row.addWidget(header_distrikt)
         header_row.addWidget(header_zone)
-        header_row.addWidget(header_all_dok)
+        header_row.addWidget(header_dok_on)
         header_row.addWidget(header_dok_off)
         header_row.addWidget(header_individual_dok, 1)
         layout.addLayout(header_row)
@@ -4455,35 +4624,35 @@ class DokZonesEditor(QWidget):
             zone_check.setFixedWidth(_ZONE_CHECK_WIDTH)
             row_layout.addWidget(zone_check)
 
-            all_dok_check = QCheckBox()
-            all_dok_check.setFixedWidth(_ALL_OV_CHECK_WIDTH)
-            all_dok_check.setEnabled(False)
-            row_layout.addWidget(all_dok_check)
+            # Per-Distrikt bulk actions on its own individual OV checkboxes below -
+            # explicitly requested, replacing the removed "+ auch alle DOKs im Distrikt"
+            # checkbox's own effect with a one-shot action instead of a persistent flag.
+            # Scoped to just this one row; leave zone_check (the Distrikt zone itself) and
+            # every other Distrikt untouched.
+            dok_on_btn = QPushButton("DOKs an")
+            dok_on_btn.setFixedWidth(_DOK_BULK_BTN_WIDTH)
+            dok_on_btn.setToolTip(
+                f"Wählt alle einzelnen DOKs von {distrikt} aus - die Distrikt-Zone selbst "
+                "und andere Distrikte bleiben unverändert."
+            )
+            row_layout.addWidget(dok_on_btn)
 
-            # Per-Distrikt equivalent of the bulk "Alle DOKs aus" button above, scoped to
-            # just this one row - explicitly requested. Clears BOTH OV-selecting
-            # mechanisms for this Distrikt only (all_dok_check and every individual
-            # dok_check below), same as _turn_off_all_dok_zones() does for every Distrikt
-            # at once; leaves zone_check (the Distrikt zone itself) and every other
-            # Distrikt untouched.
             dok_off_btn = QPushButton("DOKs aus")
-            dok_off_btn.setFixedWidth(_DOK_OFF_BTN_WIDTH)
+            dok_off_btn.setFixedWidth(_DOK_BULK_BTN_WIDTH)
             dok_off_btn.setToolTip(
-                f"Schaltet nur für {distrikt} \"+ auch alle DOKs im Distrikt\" und alle "
-                "einzeln ausgewählten DOKs aus - die Distrikt-Zone selbst und andere "
-                "Distrikte bleiben unverändert."
+                f"Schaltet alle einzeln ausgewählten DOKs von {distrikt} aus - die "
+                "Distrikt-Zone selbst und andere Distrikte bleiben unverändert."
             )
             row_layout.addWidget(dok_off_btn)
 
-            # To the right of all_dok_check, in the SAME row - not a separate popup, not a
-            # row of its own below - explicitly requested. _FlowLayout wraps to as many
-            # lines as this column's own available width needs, adapting to a window resize
-            # instead of a column count picked once (e.g. Hessen's 70 OVs need several lines
-            # at a typical window width; a wider window fits more per line automatically).
-            # Always enabled, regardless of zone_check's own state - explicitly requested:
-            # an individual OV zone must be selectable without also building the Distrikt
-            # zone itself (unlike all_dok_check below, which only ever makes sense as an
-            # addition to the Distrikt zone and stays gated on it).
+            # To the right of the two buttons above, in the SAME row - not a separate
+            # popup, not a row of its own below - explicitly requested. _FlowLayout wraps
+            # to as many lines as this column's own available width needs, adapting to a
+            # window resize instead of a column count picked once (e.g. Hessen's 70 OVs
+            # need several lines at a typical window width; a wider window fits more per
+            # line automatically). Always enabled, regardless of zone_check's own state -
+            # explicitly requested: an individual OV zone must be selectable without also
+            # building the Distrikt zone itself.
             dok_container = _FlowContainer()
             dok_flow = _FlowLayout(dok_container, margin=0, h_spacing=14, v_spacing=2)
             dok_checks: dict[str, QCheckBox] = {}
@@ -4497,36 +4666,22 @@ class DokZonesEditor(QWidget):
                 dok_checks[dok] = dok_check
             row_layout.addWidget(dok_container, 1)
 
-            def _on_zone_toggled(
-                checked: bool, all_dok_check: QCheckBox = all_dok_check,
+            def _on_dok_on_clicked(
+                _checked: bool = False, dok_checks: dict[str, QCheckBox] = dok_checks,
             ) -> None:
-                # Only all_dok_check is gated on the Distrikt zone - the individual OV
-                # checkboxes (dok_checks) are deliberately left alone here, see this
-                # method's own docstring on why an individual OV zone must survive the
-                # Distrikt zone being switched off.
-                all_dok_check.setEnabled(checked)
-                if not checked:
-                    all_dok_check.setChecked(False)
+                for dok_check in dok_checks.values():
+                    dok_check.setChecked(True)
 
             def _on_dok_off_clicked(
-                _checked: bool = False,
-                all_dok_check: QCheckBox = all_dok_check, dok_checks: dict[str, QCheckBox] = dok_checks,
+                _checked: bool = False, dok_checks: dict[str, QCheckBox] = dok_checks,
             ) -> None:
-                all_dok_check.setChecked(False)
                 for dok_check in dok_checks.values():
                     dok_check.setChecked(False)
 
+            dok_on_btn.clicked.connect(_on_dok_on_clicked)
             dok_off_btn.clicked.connect(_on_dok_off_clicked)
-            zone_check.toggled.connect(_on_zone_toggled)
-            # changed (see the class's own docstring on why RoamingZonesEditor needs it) -
-            # zone_check's own toggle already runs _on_zone_toggled() above, which can ALSO
-            # force-uncheck all_dok_check/dok_checks programmatically; connecting changed to
-            # every checkbox's own toggled signal (not just wrapping _on_zone_toggled)
-            # catches every real state change regardless of which one triggered it.
             zone_check.toggled.connect(lambda _checked: self.changed.emit())
-            all_dok_check.toggled.connect(lambda _checked: self.changed.emit())
             self._zone_checks[distrikt] = zone_check
-            self._all_dok_checks[distrikt] = all_dok_check
             self._individual_dok_checks[distrikt] = dok_checks
             self._check_by_dok.update(dok_checks)
 
@@ -4537,11 +4692,6 @@ class DokZonesEditor(QWidget):
             check.setChecked(checked)
 
     def _turn_off_all_dok_zones(self) -> None:
-        # Clears BOTH OV-selecting mechanisms - a button named "Alle DOKs aus" that only
-        # cleared the blanket checkbox while leaving individually-picked OVs active would be
-        # surprising given its name.
-        for check in self._all_dok_checks.values():
-            check.setChecked(False)
         for dok_checks in self._individual_dok_checks.values():
             for dok_check in dok_checks.values():
                 dok_check.setChecked(False)
@@ -4564,16 +4714,35 @@ class DokZonesEditor(QWidget):
         dialog = DokMapPickerDialog(self._dok_picker_cells, self._check_by_dok, self)
         dialog.exec()
 
+    def _open_distrikt_map_picker(self) -> None:
+        if self._distrikt_picker_cells is None:
+            # Computed once, cached for the rest of this editor's own lifetime - same
+            # reasoning as _dok_picker_cells above, plus the per-Distrikt union merge
+            # (codeplug._merge_distrikt_cells()) on top, the same real shape a Distrikt's
+            # own zone ends up with (see codeplug._build_dok_distrikt_zones()).
+            import codeplug as codeplug_module
+
+            _groups, cell_by_dok, _ortsverband_by_dok, dok_to_distrikt, _site_by_dok = (
+                codeplug_module._dok_group_data([], list(_cached_ov_sites()), [])
+            )
+            cells_by_distrikt: dict[str, list[list[tuple[float, float]]]] = {}
+            for dok, cell in cell_by_dok.items():
+                distrikt = dok_to_distrikt.get(dok)
+                if distrikt and cell:
+                    cells_by_distrikt.setdefault(distrikt, []).append(cell)
+            self._distrikt_picker_cells = [
+                (distrikt, distrikt, codeplug_module._merge_distrikt_cells(cells))
+                for distrikt, cells in cells_by_distrikt.items()
+                if cells
+            ]
+        dialog = DistriktMapPickerDialog(self._distrikt_picker_cells, self._zone_checks, self)
+        dialog.exec()
+
     def selected_distrikte(self) -> list[str]:
         return [distrikt for distrikt, check in self._zone_checks.items() if check.isChecked()]
 
     def selected_doks(self) -> list[str]:
-        # Union of both mechanisms - see the class's own docstring on "+ auch alle OVs im
-        # Distrikt" vs. the individual per-OV checkboxes being additive, not exclusive.
         doks: set[str] = set()
-        for distrikt, check in self._all_dok_checks.items():
-            if check.isChecked():
-                doks.update(self._doks_by_distrikt.get(distrikt, []))
         for dok_checks in self._individual_dok_checks.values():
             doks.update(dok for dok, check in dok_checks.items() if check.isChecked())
         return sorted(doks)
@@ -4583,19 +4752,9 @@ class DokZonesEditor(QWidget):
         distrikte_set = set(distrikte)
         for distrikt, check in self._zone_checks.items():
             check.setChecked(distrikt in distrikte_set)
-        for distrikt, check in self._all_dok_checks.items():
-            distrikt_doks = set(self._doks_by_distrikt.get(distrikt, []))
-            all_selected = (
-                distrikt in distrikte_set and bool(distrikt_doks) and distrikt_doks.issubset(doks_set)
-            )
-            check.setChecked(all_selected)
-            dok_checks = self._individual_dok_checks.get(distrikt, {})
-            # Only the individually-picked subset - never re-showing every one of the
-            # Distrikt's own OVs as checked here too just because "+ auch alle OVs im
-            # Distrikt" already covers them (selected_doks() unions both regardless, so
-            # this is purely about keeping the two mechanisms visually distinct).
+        for dok_checks in self._individual_dok_checks.values():
             for dok, dok_check in dok_checks.items():
-                dok_check.setChecked(not all_selected and dok in doks_set)
+                dok_check.setChecked(dok in doks_set)
         # Unconditional, not just relying on the individual setChecked() calls above's own
         # toggled signal - a fresh load setting every checkbox to a state it already had
         # (e.g. reloading the same config) fires no toggled signal at all, but
