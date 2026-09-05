@@ -3743,3 +3743,69 @@ removing files and decoded data, preventing a late result from undoing refresh. 
 coordination covers workers sharing one CopernicusDem instance, not separate instances
 or processes. Offline tests covered 15 same-tile readers, independent-tile overlap,
 immediate eviction, failure propagation/retry, missing markers, and concurrent refresh.
+
+211. **Terrain path-loss precompute gets an optional Rust core; H3/Voronoi/config/live-API
+logic all stays in Python.** DEM sampling and Deygout diffraction dominate precompute
+wall-clock time; H3/Voronoi zone geometry and live repeater APIs are comparatively cheap
+and already correct/tested in Python. `rust/radiohorizon_precompute` (workspace also
+containing `rust/copernicus_dem`, a from-scratch DEM tile reader) therefore ports only
+`radiohorizon.calculate()`'s free-space-loss/diffraction math and DEM sampling; it receives
+a JSON handoff of already-resolved coordinates and H3 index strings and knows nothing about
+H3, Voronoi, or band tables itself. The pure-Rust `tiff` crate decodes Copernicus DEM's
+floating-point TIFF predictor natively - no GDAL dependency needed, confirmed via a throwaway
+feasibility probe before committing to the port. Cache-key hashing and the on-disk cache file
+format are byte-compatible with the existing Python implementation, verified against real
+reference values, not assumed: identical sha256 digests for identical inputs, and path-loss
+values matching a real `radiohorizon.calculate()` call to within 1e-6 dB. `radiohorizon_precompute.py`
+gained `--rust`/`_run_jobs_rust()` for the maintainer's own `scripts/precompute_preload_cache.py`
+build; the Rust binary is optional at both build and run time - its absence just means the
+existing pure-Python path runs, same as before this decision.
+
+212. **Candidate-cell selection for the Rust cache prewarm is not a second implementation of
+`_evaluate_candidate_inner()`'s own two gates - it calls the same one.** An initial version of
+the live-zone Rust prewarm (see #211) hand-reimplemented `_evaluate_candidate_inner()`'s
+gate 1 (nearest-cell-vs-single-reference-elevation horizon check) and gate 2 (per-cell
+free-space-loss-vs-link-budget bound) to decide what to prewarm. Confirmed live on real DOK
+zones, this repeatedly drifted out of sync as subtleties surfaced one at a time: missing
+gate 1 entirely (real cache-hit rate ~1%), then using the repeater's raw position instead of
+its H3-snapped one for distance math (~29%), then missing that the adaptive evaluation's
+coarse H3 resolution-7 cells are a third, separately-cached step neither gate replicates.
+`radiohorizon_zones._plan_candidate_cells()` now holds this whole decision (purely from
+geometry/link-budget thresholds, never an actual path-loss calculation) as the single
+function both `_evaluate_candidate_inner()` and the new `_prewarm_via_rust()` call, so the
+two can never again independently disagree about what a candidate needs. `_prewarm_via_rust()`
+also mirrors the real loop's coarse-then-fine adaptive shape with two Rust invocations
+(coarse cells first, then only the fine children of whichever coarse cells come back
+"undecided" after reading stage 1's results back) instead of computing every fine cell
+unconditionally. Verified against a real DOK zone (A02 Bruchsal): 100% cache-hit rate
+(20438/20438, 0 newly calculated) on the live evaluation immediately following the prewarm,
+versus ~1% before this fix - DEM/Deygout/geometry time in the zone's own performance profile
+dropped to 0.0s/0% correspondingly. A long-running GUI process must be restarted to pick up
+this fix - Python does not hot-reload already-imported modules.
+
+213. **The zone-type UI label is "DOK", never "OV", everywhere it names the Voronoi-zone
+feature.** `config_gui.py` had both spellings live at once: internal names already said
+"dok" (`dok_zones_box`, `is_dok_voronoi`, `coverage_for_dok_zones_check`) while several
+user-facing strings (the "Kanäle anzeigen" filter checkbox, two GroupBox titles, a
+zone-list section header, two warning messages in `anytone.py`/`cpgen.py`) still said "OV" -
+a leftover from before the codebase settled on "DOK" as the zone-type abbreviation
+throughout. Fixed every confirmed zone-type-label occurrence. Left alone every place "OV"
+correctly means the real-world Ortsverband entity (distinct from "DOK", its code) or the
+unrelated `ov_frequenzen.py`/"OV-Frequenzen" round-table-channel feature - e.g. "Zeigt jedes
+bekannte OV als eigene, anklickbare Voronoi-Zelle - Klick wählt genau dieses DOK aus"
+deliberately keeps both words, since it's naming the club and its code in the same sentence.
+
+214. **The live Rust-prewarm candidate-planning loop, and both Rust's and Python's own
+progress reporters, must never go silent for a real stretch of wall-clock time.** A GEO
+zone's own candidate list (not filtered as tightly as a DOK zone's own maximum-horizon
+check) can run well past a thousand repeaters; planning each one's prewarm job needs a real
+DEM elevation lookup, so this loop alone measured minutes on a real machine with zero
+progress output - confirmed live, indistinguishable from a hang. `_prewarm_via_rust()` now
+reports an initial "N Kandidaten vorbereitet" line plus `_time_gated()`-throttled progress
+during that loop, matching the wall-clock-cadence hard rule (see AGENTS.md) already applied
+elsewhere. Separately, both the Rust and Python progress reporters computed their displayed
+rate from only the last ~1-second interval - confirmed live to swing several-fold under real
+parallel-worker load (thread scheduling jitter, a burst of cache hits vs. a burst of full
+DEM/diffraction work), making the reported ETA jump distractingly. Both now smooth that rate
+with an exponential moving average (factor 0.25, kept identical in both implementations so
+they behave the same way regardless of which one is running).

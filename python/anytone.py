@@ -1005,7 +1005,7 @@ class Anytone:
         if len(codeplug.gps_roaming_zones) > model.max_gps_roaming_zones:
             warnings.warn(
                 f"{self.config.model} supports at most {model.max_gps_roaming_zones} GPS roaming zones; "
-                f"{len(codeplug.gps_roaming_zones)} were generated (one per OV/Distrikt zone) - select "
+                f"{len(codeplug.gps_roaming_zones)} were generated (one per DOK/Distrikt zone) - select "
                 f"fewer 'dok_zones'/'dok_distrikt_zones'."
             )
 

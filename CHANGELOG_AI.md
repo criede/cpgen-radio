@@ -10,6 +10,41 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Terrain path-loss precompute has an optional Rust core (`rust/radiohorizon_precompute`,
+`rust/copernicus_dem`).** Ports only the DEM-sampling/Deygout-diffraction math - H3, Voronoi
+zone geometry, config, and live repeater APIs all stay in Python, unchanged. Cache-key
+hashing and the on-disk cache format are byte-compatible with the existing Python
+implementation, verified against real reference values (identical digests, path-loss within
+1e-6 dB of a real `radiohorizon.calculate()` call), not assumed. `scripts/precompute_preload_cache.py --rust`
+uses it for the maintainer's own bundled-cache build; it's entirely optional, at both build
+and run time.
+
+**Live codeplug generation now best-effort pre-warms the terrain path-loss cache via that
+same Rust core before evaluating external zone candidates.** `radiohorizon_zones._prewarm_via_rust()`
+mirrors the real per-candidate evaluation's own coarse-then-fine adaptive shape (two Rust
+invocations: coarse H3 cells first, then only the fine children of whichever come back
+"undecided"), sharing its candidate/cell-selection decision with the real evaluator via one
+function (`_plan_candidate_cells()`) so the two can never disagree about what a candidate
+needs. Verified against a real DOK zone: cache-hit rate on the real evaluation immediately
+following the prewarm went from ~1% to 100%, with DEM/diffraction/geometry time in the
+zone's own performance profile dropping to 0.0s/0% correspondingly. Missing Rust binary or
+any handoff failure is caught and logged, never fatal - Python computes a resulting cache
+miss itself exactly as before this change.
+
+**Zone-type UI labels consistently say "DOK", never "OV", for the Voronoi-zone feature.**
+Several checkbox/GroupBox labels and two warning messages still said "OV" (a leftover from
+before the codebase settled on "DOK" as the abbreviation) while the internal code already
+said "dok" throughout. Left untouched every place "OV" correctly names the real-world
+Ortsverband entity or the separate `ov_frequenzen.py` round-table-channel feature.
+
+**The Rust cache-prewarm's own candidate-planning loop, and both Rust's and Python's
+progress reporters, now report on a wall-clock cadence instead of going silent or
+jumping around.** A large GEO zone's candidate-planning loop (one DEM lookup per candidate)
+could previously run for minutes with zero output, indistinguishable from a hang. Both
+progress reporters' displayed rate/ETA also swung several-fold under real parallel-worker
+load from being computed off only the last ~1-second interval; both now smooth it with a
+matching exponential moving average.
+
 **Concurrent DEM requests now share one tile download/decode per DEM instance.**
 Workers waiting for the same tile receive the same result or failure, while different
 tiles continue loading in parallel. Failed loads remain retryable, and tile refresh

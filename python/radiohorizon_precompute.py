@@ -476,8 +476,10 @@ def _serialize_jobs_for_rust(
         "jobs": [],
     }
     if dok_mode:
+        shared_cells = jobs[0].cells
+        assert shared_cells is not None  # dok_mode already confirmed this above
         payload["shared_cells"] = [
-            {"cell_id": cell.cell_id, "lat": cell.lat, "lon": cell.lon} for cell in jobs[0].cells
+            {"cell_id": cell.cell_id, "lat": cell.lat, "lon": cell.lon} for cell in shared_cells
         ]
     for job in jobs:
         repeater = job.repeater

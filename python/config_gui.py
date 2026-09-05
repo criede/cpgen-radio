@@ -4649,7 +4649,7 @@ class RoamingZonesEditor(QWidget):
     "Zonen (global)" tab AND each codeplug's own per-operator zones override - see
     ZonesEditor, which owns one of these) - four independent pickers:
 
-    - "OV-Zonen als Roamingzone aktivieren"/"Distrikt-Zonen als Roamingzone aktivieren":
+    - "DOK-Zonen als Roamingzone aktivieren"/"Distrikt-Zonen als Roamingzone aktivieren":
       same idea as the Geo-Zonen checklist right below, for OV-Voronoi/Distrikt zones
       instead (codeplug._build_dok_voronoi_zones()/_build_dok_distrikt_zones()'s own
       "roaming_doks"/"roaming_distrikte" - explicitly requested, superseding an earlier
@@ -4719,7 +4719,7 @@ class RoamingZonesEditor(QWidget):
         # geo-zone checklist's own "final name" approach would have needed.
         self.dok_zones_list = _RoamingNameChecklist()
         self.dok_zones_list.setMinimumHeight(100)
-        dok_zones_box = QGroupBox("OV-Zonen als Roamingzone aktivieren")
+        dok_zones_box = QGroupBox("DOK-Zonen als Roamingzone aktivieren")
         dok_zones_layout = QVBoxLayout(dok_zones_box)
         dok_zones_layout.addWidget(self.dok_zones_list)
 
@@ -5034,7 +5034,7 @@ class ZonesEditor(QWidget):
             "Aus: Geo-Zonen erhalten keine per Funkhorizont ermittelten externen Relais "
             "außerhalb ihrer eigenen Grenze - unabhängig von den Schwellwerten unten."
         )
-        self.coverage_for_dok_zones_check = QCheckBox("Für OV-Zonen anwenden")
+        self.coverage_for_dok_zones_check = QCheckBox("Für DOK-Zonen anwenden")
         self.coverage_for_dok_zones_check.setChecked(True)
         self.coverage_for_dok_zones_check.setToolTip(
             "Aus: Ortsverband-Zonen erhalten keine per Funkhorizont ermittelten externen "
@@ -5287,7 +5287,7 @@ class ZonesEditor(QWidget):
         license_free_layout.addWidget(self._license_free_scan_warning, 5, 0, 1, 2)
         license_free_layout.setColumnStretch(2, 1)
 
-        dok_box = QGroupBox("OV-Zonen (Voronoi)")
+        dok_box = QGroupBox("DOK-Zonen (Voronoi)")
         dok_layout = QVBoxLayout(dok_box)
         dok_layout.addWidget(self.dok_zones_editor)
 
@@ -6315,7 +6315,7 @@ class CodeplugChannelsMapPanel(QWidget):
     # on its own, since none of them ever include a non-codeplug repeater.
     FILTER_GEO_ZONE = "Geo-Zone"
     FILTER_ROAMING_ZONE = "Roaming-Zone"
-    FILTER_OV = "OV"
+    FILTER_OV = "DOK"
     FILTER_CODEPLUG = "Codeplug"
     FILTER_ALL = "Alle"
     FILTER_OPTIONS = [FILTER_GEO_ZONE, FILTER_ROAMING_ZONE, FILTER_OV, FILTER_CODEPLUG, FILTER_ALL]
@@ -6401,7 +6401,7 @@ class CodeplugChannelsMapPanel(QWidget):
         self.channel_filter_button = MultiSelectFilterButton(self.FILTER_OPTIONS)
         self.channel_filter_button.setToolTip(
             "Mehrfachauswahl. \"Geo-Zone\": Kanäle, deren Relais in einer ausgewählten "
-            "Geo-Zone landen. \"Roaming-Zone\"/\"OV\" (nur verfügbar, wenn diese Karte "
+            "Geo-Zone landen. \"Roaming-Zone\"/\"DOK\" (nur verfügbar, wenn diese Karte "
             "mindestens eine solche Zone zeigt): dasselbe für eine ausgewählte Roaming-Zone "
             "bzw. die Voronoi-Zone eines Ortsverbands. \"Codeplug\": jeder generierte Kanal, "
             "auch weit außerhalb jeder Zone (z.B. andere Länder). \"Alle\": zusätzlich jedes "
@@ -6727,7 +6727,7 @@ class CodeplugChannelsMapPanel(QWidget):
         state rather than resetting the user's selection on every rebuild - including the
         frequent background ones a 2s staleness poll can trigger with nothing the user
         actually cares about having changed. A newly-appeared zone defaults to checked for
-        every group EXCEPT "OV-Zonen" - explicitly requested: "wenn in der karte ein
+        every group EXCEPT "DOK-Zonen" - explicitly requested: "wenn in der karte ein
         distrikt aktiviert wird, dann nur die distrikt-umrisse zeichnen, nicht die ovs
         innerhalb des distrikts" - a Distrikt's own real, merged outline
         (_build_dok_distrikt_zones()/_merge_distrikt_cells()) is what shows by default; the
@@ -6761,7 +6761,7 @@ class CodeplugChannelsMapPanel(QWidget):
                 True,
             ),
             ("Roaming-Zonen", [zone for zone in self._zones if zone.get("is_roaming")], True),
-            ("OV-Zonen", [zone for zone in self._zones if zone.get("is_dok_voronoi")], False),
+            ("DOK-Zonen", [zone for zone in self._zones if zone.get("is_dok_voronoi")], False),
             ("Distrikt-Zonen", [zone for zone in self._zones if zone.get("is_dok_distrikt")], True),
         )
         for heading, zones, default_checked in zone_groups:

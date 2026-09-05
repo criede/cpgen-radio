@@ -497,7 +497,7 @@ class Codeplug:
     # Final OV-Voronoi GeneratedZone.name -> its own member repeaters' (latitude,
     # longitude) - same role roaming_zone_points plays above, used by config_gui.py's own
     # _ov_voronoi_zone_coords() to match a channel against a selected OV Voronoi zone by
-    # coordinate for the map's "OV" channel-filter tier. NOT used for that zone's own
+    # coordinate for the map's "DOK" channel-filter tier. NOT used for that zone's own
     # visual shape any more - see dok_voronoi_zone_cells below for that.
     dok_voronoi_zone_points: dict[str, list[tuple[float, float]]] = field(default_factory=dict)
     # Final OV-Voronoi GeneratedZone.name -> [that Ortsverband's own REAL Voronoi cell
@@ -3430,7 +3430,7 @@ def _add_empty_dok_zone_map_entries(
     nearest it, and it has no round-table channel of its own). Explicitly requested: "im
     Falle von OVs die Zone auf der Karte zeigen, auch wenn sie keine Kanäle beinhaltet" - an
     OV like K38 (Schifferstadt), which has neither, was previously invisible everywhere (no
-    GeneratedZone at all, so absent even from config_gui.py's own "OV-Zonen" selection list),
+    GeneratedZone at all, so absent even from config_gui.py's own "DOK-Zonen" selection list),
     even though a user had deliberately selected it and its own territory/label are both
     perfectly well-defined.
 
@@ -3714,7 +3714,7 @@ def _dok_voronoi_zones_to_map_payload(
 
     "points" (that zone's own member repeaters' coordinates) is kept ONLY for
     config_gui._zone_coords_for() to match a channel against a selected zone by coordinate
-    (the map's own "OV" channel-filter tier - see CodeplugChannelsMapPanel); it's never
+    (the map's own "DOK" channel-filter tier - see CodeplugChannelsMapPanel); it's never
     drawn as a marker or fed into a hull computation, since "cell_polygon" already IS this
     zone's own real Voronoi cell polygon(s), computed over every known site (Ortsverband, or
     every Ortsverband in a Distrikt), not just this one's own member repeaters. Tells
@@ -3734,7 +3734,7 @@ def _dok_voronoi_zones_to_map_payload(
     selected OV/Distrikt zone gets its own payload entry this way even in the defensive edge
     case its own cell couldn't be computed at all (scipy/numpy/shapely missing, or too few
     sites overall): it still appears as a normal, selectable zone in config_gui.py's own
-    per-zone list, and its member points still need to be available for the map's "OV"
+    per-zone list, and its member points still need to be available for the map's "DOK"
     channel-filter tier - it just draws no shape at all in that case (`"cell_polygon": []` is
     falsy, so _build_map_html() skips both the hull AND, since `flag` still marks it
     hull-only, the per-point markers/circles a real geo-zone would otherwise get - its member

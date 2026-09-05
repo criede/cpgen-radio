@@ -819,6 +819,32 @@ Before calling the coverage engine it applies `codeplug.repeater_supported_by_mo
 same band and explicit frequency-range predicate used by `_build_channels()`. Unsupported RF
 records therefore never trigger terrain attenuation work for a codeplug that cannot use them.
 These mappings alter membership only, never the stored or displayed zone polygons.
+
+The two cheap gates above (nearest-cell horizon check, per-cell free-space-loss-vs-link-
+budget bound) and the coarse-cell H3 parent aggregation are one shared function,
+`radiohorizon_zones._plan_candidate_cells()` - both `_evaluate_candidate_inner()` (the real
+per-candidate loop) and the Rust cache-prewarm bridge below call it, so they can never
+independently drift out of sync about what a candidate needs (an earlier version
+reimplemented this twice and repeatedly did exactly that - see DECISIONS.md #212).
+
+**Rust cache prewarm.** `rust/radiohorizon_precompute` (a separate Cargo workspace; see
+`rust/copernicus_dem` for its own DEM-tile reader, ported from `copernicus_dem.py`) is an
+optional, much faster reimplementation of `radiohorizon.calculate()`'s free-space-loss and
+Deygout-diffraction math plus DEM sampling - nothing else. All H3/Voronoi/config/live-
+repeater-API logic stays in Python; the Rust binary only ever receives a JSON handoff of
+already-resolved coordinates and H3 index strings (see `rust/radiohorizon_precompute/src/
+handoff.rs`'s own docstring) and writes the exact same on-disk cache format
+`select_repeaters_for_zone()` already reads. `radiohorizon_zones._prewarm_via_rust()` calls
+it, best-effort, right before the real per-candidate loop starts: two invocations, mirroring
+that loop's own coarse-then-fine adaptive shape - `_plan_candidate_cells()`'s coarse cells
+(and gate-1 nearest cells) first, then only the fine children of whichever coarse cells come
+back "undecided" after reading stage 1's own results back, never every fine cell
+unconditionally. Missing Rust binary, a failed handoff, or any other error here is caught and
+logged, never fatal - a resulting cache miss is computed by Python exactly as if this had
+never run. `radiohorizon_precompute.py`'s own `_run_jobs`/`_run_jobs_rust`/`--rust` flag is a
+separate, maintainer-only path (`scripts/precompute_preload_cache.py`) that builds the
+bundled `radiohorizon_preload/` cache every preset height at once - unrelated to this live
+per-zone prewarm beyond sharing the same Rust binary and cache format.
 The Radio Horizon dialog independently calls `zone_map_data()` when its zone selector
 changes, drawing the exact polygon, buffered candidate-search outline, and all candidates
 before any terrain work starts. `ZoneRepeaterResult` retains the inside/accepted/rejected

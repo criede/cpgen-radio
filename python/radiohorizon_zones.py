@@ -415,11 +415,28 @@ def _prewarm_via_rust(
         def progress(line: str) -> None:
             report(f"Zone {zone_name}: Rust-Prewarm: {line}")
 
+        # This planning loop itself needs one real elevation() lookup per candidate (see
+        # _plan_candidate_cells()'s own docstring) - for a large GEO zone's candidate list
+        # (can be well over a thousand, unlike a DOK zone's tighter own candidate filter)
+        # this alone can take a real while, especially the first time it touches DEM tiles
+        # for territory nothing has downloaded yet - report progress on it too, or the log
+        # falls silent for that whole stretch with nothing to show the prewarm is even
+        # running at all (confirmed live: looked indistinguishable from having hung).
+        report(
+            f"Zone {zone_name}: Rust-Prewarm wird für {len(outside_repeaters)} Kandidaten "
+            "vorbereitet (Geländehöhen abfragen) …"
+        )
+        planning_progress_due = _time_gated()
         stage1_jobs: list[dict[str, Any]] = []
         # (repeater, h3_cell_id, snapped_lat, snapped_lon, ground_m, plan) for every
         # candidate whose plan needs the full coarse-then-fine treatment.
         full_plans: list[tuple[Any, str, float, float, float, _CandidatePlan]] = []
-        for repeater in outside_repeaters:
+        for planned_count, repeater in enumerate(outside_repeaters, start=1):
+            if planning_progress_due():
+                report(
+                    f"Zone {zone_name}: Rust-Prewarm-Vorbereitung: "
+                    f"{planned_count}/{len(outside_repeaters)} Kandidaten geprüft."
+                )
             ground_m = elevations.elevation(float(repeater.latitude), float(repeater.longitude))
             if ground_m is None:
                 continue
@@ -438,6 +455,7 @@ def _prewarm_via_rust(
                 frequency_mhz, maximum_path_loss_db, required_area_m2,
             )
             if plan.kind == "nearest":
+                assert plan.nearest_cell is not None  # guaranteed by kind == "nearest"
                 stage1_jobs.append(_rust_prewarm_job(
                     repeater, h3_cell_id, snapped_lat, snapped_lon,
                     repeater_height_m, radio_height_m, [plan.nearest_cell],
@@ -466,6 +484,7 @@ def _prewarm_via_rust(
         stable_low = max(0.0, minimum_quality_percent - ADAPTIVE_REFINEMENT_MARGIN_PERCENT)
         stage2_jobs: list[dict[str, Any]] = []
         for repeater, h3_cell_id, snapped_lat, snapped_lon, ground_m, plan in full_plans:
+            assert plan.parent_children is not None  # guaranteed by kind == "full"
             digest = _repeater_cache_key(
                 h3_cell_id, radiohorizon.meters_to_mm(ground_m), float(repeater.rx_frequency),
                 repeater_height_mm, radio_height_mm,
@@ -1381,6 +1400,7 @@ def select_repeaters_for_zone(
             # Persist the nearest pair's 200 dB result through the normal path cache. Every
             # other support point is farther away and therefore necessarily beyond the same
             # height-only horizon; no DEM lookup or per-point cache file is useful for them.
+            assert plan.nearest_cell is not None  # guaranteed by kind == "nearest"
             _path_loss, cache_hit = evaluator.path_loss_db(plan.nearest_cell)
             evaluator.flush()
             candidate_timings.candidate_ns = time.perf_counter_ns() - candidate_started_ns
@@ -1396,6 +1416,7 @@ def select_repeaters_for_zone(
                 (), candidate_timings,
             )
         coarse_cells = list(plan.coarse_cells)
+        assert plan.parent_children is not None  # guaranteed by kind == "full"
         parent_children = plan.parent_children
         messages = [
             f"Zone {zone_name}: Kandidat {candidate_index}/{len(outside)} "
