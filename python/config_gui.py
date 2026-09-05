@@ -8148,6 +8148,13 @@ class CodeplugsEditor(QWidget):
         widget.talkgroups_override.configure(lambda: self._global_section_values("talkgroups"))
         if entry:
             widget.set_values(entry)
+        else:
+            # A brand-new codeplug ("+ Neuer Codeplug", not a config load or _clone_tab()'s
+            # own already-configured copy - both pass a non-empty entry) has nothing set
+            # yet - explicitly requested to jump straight to "Codeplug-Einstellungen"
+            # instead of CodeplugWidget's own "Zonen" default, which assumes there's
+            # already something to look at there.
+            widget.section_tabs.setCurrentWidget(widget.identity_page)
         if insert_at is None:
             self.tabs.addTab(widget, self._tab_title(entry))
         else:

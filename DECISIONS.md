@@ -4198,3 +4198,20 @@ links daneben." The bulk row's trailing `addStretch(1)` moved from after both ma
 buttons to before them, so they sit flush at the row's own right edge instead of
 left-aligned with the stretch trailing after; `distrikt_map_picker_btn` now comes right
 before `dok_map_picker_btn` in that row, putting the DOK picker last/rightmost as asked.
+
+236. **A brand-new codeplug ("+ Neuer Codeplug") now jumps straight to its own
+"Codeplug-Einstellungen" tab, not "Zonen".** Explicitly requested: "wenn ein codeplug neu
+erstellt wird, dann zuerst in die codeplug einstellungen springen." #234 made "Zonen"
+`CodeplugWidget`'s own unconditional default sub-tab, reasonable for an existing/loaded
+codeplug (there's already something to look at there) but not for one with nothing set
+yet - there's nothing useful to see in "Zonen" before even a callsign exists.
+`CodeplugsEditor._add_tab(entry, ...)` already distinguishes the two cases via its own
+`entry` argument: empty (`{}`) only for "+ Neuer Codeplug" itself, never for a config load
+or `_clone_tab()`'s own already-populated copy (which both call `widget.set_values(entry)`
+instead). The new `else` branch there calls
+`widget.section_tabs.setCurrentWidget(widget.identity_page)` for exactly that empty-entry
+case, overriding `CodeplugWidget.__init__`'s own "Zonen" default after construction - a
+clone still lands on "Zonen" like any other already-configured codeplug, only a truly
+blank one jumps to "Codeplug-Einstellungen" first. Verified: a headless Qt test confirms
+`_add_tab({})` ends up on `identity_page` while `_add_tab({"callsign": ..., "device_id":
+...})` still ends up on `zones_container`.

@@ -12,8 +12,10 @@ before the tag is pushed, not after.
 
 **Each codeplug now has its own "Codeplug-Einstellungen" tab** (Rufzeichen, Geräte-ID,
 Hersteller, Modell, DMR-ID, APRS-Einstellungen, Default-Talkgroup - previously sitting
-directly above every sub-tab regardless of which one was open), and **opening/creating a
-codeplug's own editing tab now shows "Zonen" by default** instead of "Geräte-Standardwerte".
+directly above every sub-tab regardless of which one was open). Opening an existing
+codeplug now shows "Zonen" by default instead of "Geräte-Standardwerte"; creating a brand-
+new one ("+ Neuer Codeplug") jumps straight to the new "Codeplug-Einstellungen" tab
+instead, since there's nothing to look at in "Zonen" yet.
 
 **Mouse-wheel zoom over the DOK/Distrikt map pickers no longer scrolls the window behind
 them instead of zooming the map** - both now always zoom on scroll, since (unlike the main
