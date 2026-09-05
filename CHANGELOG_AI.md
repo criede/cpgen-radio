@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**DOK zones (per-OV and per-Distrikt) now appear directly under the geo-zones in a
+generated codeplug's zone list, ahead of the marine/PMR446/Freenet/LPD433 zones** - they
+used to sit after all of those instead.
+
 **An FM repeater that belongs to more than one of its own link-node networks (EchoLink/
 IRLP/AllStar/WIRES-X) now gets a single combined channel instead of one per network.**
 Scoped to FM only (not DMR, where different networks usually mean a genuinely different

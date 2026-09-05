@@ -950,8 +950,8 @@ class Codeplug:
         )
         dok_distrikt_zone_list.sort(key=lambda z: z.name)
         other_zone_list = (
-            geo_zone_list + hotspot_zone_list + license_free_zone_list
-            + dok_voronoi_zone_list + dok_distrikt_zone_list + call_aprs_zone_list
+            geo_zone_list + dok_voronoi_zone_list + dok_distrikt_zone_list
+            + hotspot_zone_list + license_free_zone_list + call_aprs_zone_list
             + manual_channels_zone_list
         )
         if generate_country_zones:
@@ -973,9 +973,14 @@ class Codeplug:
             country_zone_list.sort(key=lambda z: z.name)
         else:
             country_zone_list = []
-        # Geo-zones, then hotspot zones, then license-free listen zones, then the selected
-        # per-OV and per-Distrikt Voronoi zones (if any), then the CALL/APRS zone, then the
-        # auto-generated country/prefix zones - each group alphabetical within itself.
+        # Geo-zones, then the selected per-OV and per-Distrikt Voronoi zones (if any), then
+        # hotspot zones, then license-free listen zones (marine/PMR446/Freenet/LPD433), then
+        # the CALL/APRS zone, then the auto-generated country/prefix zones - each group
+        # alphabetical within itself. DOK zones explicitly moved right under geo-zones,
+        # ahead of hotspot/license-free zones - explicitly requested: "im codeplug die dok
+        # zonen ganz oben direkt unter den geo-zonen einsortieren, vor den marine zonen",
+        # confirmed to apply the same way to every license-free zone, not just marine:
+        # "und für freenet/pmr/..".
         zones = other_zone_list + country_zone_list
         # A country_channels entry not covered by any zone that actually made it into
         # `zones` - either because generate_country_zones is off, or because

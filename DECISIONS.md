@@ -4418,3 +4418,22 @@ network name, same truncation behavior as before); a two-network FM repeater
 DMR repeater on two DMR networks still gets two separate channels, confirming the FM-only
 scoping; and a repeater with both FM (multi-network) and DMR modes gets exactly one combined
 FM channel plus its own separate DMR channel(s).
+
+242. **Reordered `Codeplug.generate_zones()`'s own zone list: DOK zones (per-OV Voronoi and
+per-Distrikt) now sit directly under the geo-zones, ahead of hotspot/license-free
+(marine/PMR446/Freenet/LPD433) zones - instead of after them.** Explicitly requested: "im
+codeplug die dok zonen ganz oben direkt unter den geo-zonen einsortieren, vor den marine
+zonen", confirmed to mean every license-free zone, not just marine: "und für
+freenet/pmr/..". `other_zone_list`'s own concatenation order changed from `geo_zone_list +
+hotspot_zone_list + license_free_zone_list + dok_voronoi_zone_list + dok_distrikt_zone_list
++ call_aprs_zone_list + manual_channels_zone_list` to `geo_zone_list + dok_voronoi_zone_list
++ dok_distrikt_zone_list + hotspot_zone_list + license_free_zone_list + call_aprs_zone_list
++ manual_channels_zone_list` - a pure list-concatenation reorder, no zone-membership logic
+touched. `self.zones` is never re-sorted as a whole afterwards (each group is only sorted
+alphabetically within itself beforehand), and every manufacturer's own Zone.CSV writer
+(`build_zone_rows()`) iterates `codeplug.zones` in that exact order to assign zone numbers,
+so this list order is what actually determines the zone order on the radio. Verified with a
+scripted `generate_zones()` call (one geo-zone, one selected OV zone, one selected Distrikt
+zone, marine/PMR446/Freenet/LPD433 all enabled): the resulting `codeplug.zones` order is
+geo-zone, then the OV zone, then the Distrikt zone, then every license-free zone, then
+CALL/APRS, then the auto-generated country zone.
