@@ -814,6 +814,14 @@ class _RepeaterPathLossCache:
         self._values[cell_id] = path_loss_db
         self._dirty = True
 
+    def refresh(self) -> None:
+        """Import external additions without losing unflushed Python results or references."""
+        with _PATH_CACHE_LOCKS_GUARD:
+            path_lock = _PATH_CACHE_LOCKS.setdefault(self._path, threading.Lock())
+        with path_lock:
+            for cell_id, value in _read_cache_file(self._path).items():
+                self._values.setdefault(cell_id, value)
+
     def flush(self, *, force: bool = False) -> None:
         """Writes self._values to disk if dirty - unless a caller keeps calling this often
         (e.g. once per candidate evaluated against this same repeater) and it's been under
@@ -873,6 +881,23 @@ def _repeater_path_loss_cache(
             cache = _RepeaterPathLossCache(path, preload_path)
             _shared_repeater_caches[path] = cache
         return cache
+
+
+def refresh_shared_repeater_caches(
+    cache_dir: Path, report: Callable[[str], None] = print,
+) -> None:
+    """Rust writes bypass Python objects; refresh those already loaded in this cache root."""
+    directory = (Path(cache_dir) / "radiohorizon-path-loss").resolve()
+    with _shared_repeater_caches_lock:
+        caches = [
+            cache for path, cache in _shared_repeater_caches.items()
+            if path.parent.resolve() == directory
+        ]
+    progress_due = _time_gated()
+    for index, cache in enumerate(caches):
+        cache.refresh()
+        if progress_due():
+            report(f"Dämpfungswerte-Speichercache aktualisieren: {index + 1}/{len(caches)}.")
 
 
 def flush_shared_repeater_caches() -> None:

@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Rust prewarm now refreshes already-loaded Python attenuation caches.** Rust could finish
+successfully and write all coarse/fine links while live evaluation still read a snapshot
+from an earlier zone, reporting unexpected H3 cache misses. After each Rust invocation,
+including partial failure, existing cache objects import new disk entries without losing
+pending Python results. No cache deletion or propagation-version change is needed.
+
 **A superseded codeplug build's worker thread now cooperatively stops itself instead of
 running to completion in the background regardless.** Only its Rust subprocess used to be
 killed; the Python thread kept going, silently touching shared cache files a newer build

@@ -3941,3 +3941,16 @@ before, just without the temp-file collision. Does not by itself explain a separ
 reported live cache-miss regression on the path-loss cache (unrelated file, already using a
 thread-unique temp name) - confirmed via a direct concurrent-access test that still shows
 zero misses after this fix.
+
+222. **Refresh existing Python cache objects after Rust prewarm writes.**
+The shared per-repeater cache reads disk only at construction. Rust writes outside those
+objects, so a cache retained from a previous zone could miss coarse H3 links already
+present on disk even after both prewarm stages completed successfully. Each invocation
+now imports disk additions into existing objects in its cache directory, including
+partial writes after failure/cancellation. Clearing the registry would leave evaluators
+holding stale references, and replacing the contents would risk losing unflushed Python
+values. Refresh therefore merges missing entries under the same per-path lock as flush,
+preserving local values and dirty state. This avoids filesystem checks on every hot cache
+lookup. Synthetic regression checks reproduce the stale hit/miss discrepancy and verify
+in-place visibility, pending values, separate cache roots and partial writes. Cache keys,
+the propagation model and the unexpected-miss guard remain unchanged.

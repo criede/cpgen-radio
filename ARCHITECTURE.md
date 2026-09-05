@@ -845,6 +845,10 @@ never run. `radiohorizon_precompute.py`'s own `_run_jobs`/`_run_jobs_rust`/`--ru
 separate, maintainer-only path (`scripts/precompute_preload_cache.py`) that builds the
 bundled `radiohorizon_preload/` cache every preset height at once - unrelated to this live
 per-zone prewarm beyond sharing the same Rust binary and cache format.
+After each live Rust invocation, including partial failure, the bridge refreshes existing
+Python attenuation-cache objects for that cache root in place. Disk additions become
+visible to retained evaluators without discarding unflushed Python values or adding disk
+checks to hot lookups. This prevents false misses from snapshots retained across zones.
 Both writers of `radiohorizon-path-loss/*.json` (Python's `_RepeaterPathLossCache.flush()`
 and Rust's `cache::flush_cache_merge()`) take a cross-process lockfile (`<cache file
 path>.lock`, exclusive-create, same naming scheme in both languages, stale-lock stealing

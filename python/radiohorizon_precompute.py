@@ -421,6 +421,9 @@ def run_rust_jobs(
         (progress or print)(message)
     finally:
         Path(handle.name).unlink(missing_ok=True)
+        # Also import partial writes after cancellation/failure. Existing evaluators
+        # retain their cache object, so clearing the registry would leave them stale.
+        radiohorizon_zones.refresh_shared_repeater_caches(cache_dir, progress or print)
     return True
 
 
