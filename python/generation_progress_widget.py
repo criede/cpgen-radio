@@ -6,7 +6,7 @@ import time
 
 from PySide6.QtWidgets import QLabel, QProgressBar, QVBoxLayout, QWidget
 
-from generation_progress import ZoneProgress
+from generation_progress import ZoneProgress, format_eta_duration
 
 
 class ZoneProgressWidget(QWidget):
@@ -33,7 +33,7 @@ class ZoneProgressWidget(QWidget):
 
     def _eta(self, phase: str, done: int, total: int) -> str:
         if done >= total and total > 0:
-            return "0:00"
+            return format_eta_duration(0)
         if done <= 0 or total <= 0:
             return "—"
         elapsed = time.monotonic() - self.started.setdefault(phase, time.monotonic())
@@ -42,14 +42,12 @@ class ZoneProgressWidget(QWidget):
     @staticmethod
     def _duration(remaining: float) -> str:
         seconds = math.ceil(max(0.0, remaining))
-        hours, remainder = divmod(seconds, 3600)
-        minutes, seconds = divmod(remainder, 60)
-        return f"{hours}:{minutes:02}:{seconds:02}" if hours else f"{minutes}:{seconds:02}"
+        return format_eta_duration(seconds)
 
     def _overall_eta(self, event: ZoneProgress) -> str:
         remaining = max(0, event.zones_total - event.zones_done)
         if not remaining:
-            return "0:00"
+            return format_eta_duration(0)
         if not event.zones_calculated:
             return "—"
         return self._duration(event.zone_calculation_seconds / event.zones_calculated * remaining)
@@ -63,7 +61,7 @@ class ZoneProgressWidget(QWidget):
         overall.setValue(event.zones_done if event.zones_total else 1)
         overall.setFormat(f"{event.zones_done}/{event.zones_total} · %p % · ETA "
                           f"{self._overall_eta(event)}"
-                          if event.zones_total else "0/0 · 100 % · ETA 0:00 · Keine Funkabdeckungsprüfung")
+                          if event.zones_total else "0/0 · 100 % · ETA 0 s · Keine Funkabdeckungsprüfung")
         if event.phase == "zones" and not event.zones_total:
             self.title.setText(event.codeplug)
             for phase in ("preparation", "prewarm1", "prewarm2", "reachability"):
@@ -89,7 +87,7 @@ class ZoneProgressWidget(QWidget):
         if status in ("cached", "skipped"):
             bar.setRange(0, 1)
             bar.setValue(1)
-            bar.setFormat("100 % · ETA 0:00 · " + ("Aus Cache" if status == "cached" else "Übersprungen"))
+            bar.setFormat("100 % · ETA 0 s · " + ("Aus Cache" if status == "cached" else "Übersprungen"))
         elif status == "waiting":
             bar.setRange(0, 100)
             bar.setValue(0)
@@ -103,7 +101,7 @@ class ZoneProgressWidget(QWidget):
             bar.setRange(0, total if total else (1 if status == "done" else 100))
             bar.setValue(done if total else (1 if status == "done" else 0))
             bar.setFormat(f"{done}/{total} · %p % · ETA {self._eta(phase, done, total)}" if total else
-                          ("100 % · ETA 0:00 · Fertig" if status == "done" else
+                          ("100 % · ETA 0 s · Fertig" if status == "done" else
                            "0 % · ETA — · Wird vorbereitet …"))
 
     def finish(self, status: str) -> None:

@@ -24,6 +24,7 @@ import ov_frequenzen
 import radiohorizon
 import radiohorizon_zones
 import repeaters
+from generation_progress import format_eta_duration
 
 
 @dataclass(frozen=True)
@@ -93,10 +94,7 @@ class _Progress:
 
 
 def _duration(seconds: float) -> str:
-    seconds = max(0, round(seconds))
-    hours, rest = divmod(seconds, 3600)
-    minutes, seconds = divmod(rest, 60)
-    return f"{hours:d}:{minutes:02d}:{seconds:02d}"
+    return format_eta_duration(round(seconds))
 
 
 def _worker_count(job_count: int) -> tuple[int, int | None]:

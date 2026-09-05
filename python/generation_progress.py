@@ -24,3 +24,13 @@ class ZoneProgress:
 
 
 ProgressSink = Callable[[ZoneProgress], None]
+
+
+def format_eta_duration(total_seconds: int) -> str:
+    hours, remainder = divmod(max(0, total_seconds), 3600)
+    minutes, seconds = divmod(remainder, 60)
+    if hours:
+        return f"{hours} h {minutes:02} min {seconds:02} s"
+    if minutes:
+        return f"{minutes} min {seconds:02} s"
+    return f"{seconds} s"

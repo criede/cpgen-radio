@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**ETA displays now include explicit time units** (`h`, `min`, `s`) in zone progress
+bars and Python/Rust precompute logs, including completed and cached phases (`0 s`).
+
 **VS Code now offers GUI and CLI launch configurations**, alongside the existing
 precompute configurations. Both build the Rust release before launching and use the
 selected Python interpreter. Windows build tasks resolve Cargo from the rustup directory.

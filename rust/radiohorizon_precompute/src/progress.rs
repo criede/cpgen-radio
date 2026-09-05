@@ -113,5 +113,11 @@ fn duration_text(total_seconds: u64) -> String {
     let hours = total_seconds / 3600;
     let minutes = (total_seconds % 3600) / 60;
     let seconds = total_seconds % 60;
-    format!("{hours}:{minutes:02}:{seconds:02}")
+    if hours > 0 {
+        format!("{hours} h {minutes:02} min {seconds:02} s")
+    } else if minutes > 0 {
+        format!("{minutes} min {seconds:02} s")
+    } else {
+        format!("{seconds} s")
+    }
 }
