@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**Fixed a roaming OV zone that's too big and gets split into alphabetical prefix-range
+chunks generating one duplicate GPS Roaming entry per chunk.** It now generates none at
+all for that OV, instead of several identical (same center/radius) GPS Roaming zones that
+could burn through AnyTone's hard 32-zone GPS Roaming cap and abort generation entirely.
+
 **DOK zones (per-OV and per-Distrikt) now appear directly under the geo-zones in a
 generated codeplug's zone list, ahead of the marine/PMR446/Freenet/LPD433 zones** - they
 used to sit after all of those instead.

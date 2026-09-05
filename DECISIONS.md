@@ -4437,3 +4437,36 @@ scripted `generate_zones()` call (one geo-zone, one selected OV zone, one select
 zone, marine/PMR446/Freenet/LPD433 all enabled): the resulting `codeplug.zones` order is
 geo-zone, then the OV zone, then the Distrikt zone, then every license-free zone, then
 CALL/APRS, then the auto-generated country zone.
+
+243. **An oversized, roaming-flagged OV zone that had to be split by device channel
+capacity into several alphabetical "<base> \<first\>-\<last\>" prefix-range chunks now gets
+NO GPS Roaming zone at all for any of its chunks, instead of one duplicate GPS Roaming entry
+per chunk.** Explicitly requested: "alphabetische zonen nicht fürs GPS-Roaming verwenden.
+keine gps roaming zones anlegen" - explicitly chosen over the alternative (deduping down to
+one representative GPS Roaming entry per split OV instead) via `AskUserQuestion`: "Skip
+entirely (0 entries)".
+
+Root cause: `_zones_from_groups()`'s own splitting (only ever for an oversized OV - a
+Distrikt zone raises instead of splitting, see its own `allow_split=False`) gives every
+resulting chunk zone `roaming_zone=key_roams` - the SAME flag, computed once per key, not
+per chunk - and every chunk shares that key's exact same cell polygon list OBJECT (not
+just equal content - the same object reference; see that function's own docstring: "every
+chunk of one oversized key's zone still shares that exact same key's own polygon(s)").
+`_build_gps_roaming_zones()` used to build one `GPSRoamingZone` per roaming-flagged zone
+unconditionally, so 2 alphabetical chunks of one oversized roaming OV meant 2 duplicate
+GPS Roaming entries (identical center/radius, only the name differing) - burning through
+AnyTone's hard 32-zone GPS Roaming cap (`AnytoneModel.max_gps_roaming_zones`) on redundant
+copies of the very same physical area. Exceeding that cap doesn't get silently trimmed -
+`cpgen._check_device_limits()` raises `CodeplugLimitError` and aborts generation entirely
+until fewer zones are selected for roaming or a bigger-capacity device is chosen.
+
+Fix: `_build_gps_roaming_zones()` now first counts, per zone_list (OV list and Distrikt
+list separately), how many roaming-flagged zones resolve to each distinct cell object
+(`id(polygons)`) - a count above 1 identifies a split key, and every zone sharing that cell
+is skipped entirely, contributing no GPS Roaming zone at all. Detected purely by object
+identity, matching how `_zones_from_groups()` already documents the sharing - no separate
+"was this split" flag needed. A single (unsplit) roaming OV/Distrikt zone, or two distinct
+roaming OVs whose cells merely happen to have equal content but are different objects, are
+both unaffected - verified via a scripted `_build_gps_roaming_zones()` call covering all
+four cases (split roaming OV -> zero entries, single roaming OV -> one entry, non-roaming
+zone -> zero entries regardless, two distinct-object equal-content cells -> two entries).

@@ -1854,14 +1854,29 @@ def _build_gps_roaming_zones(
     (lat, lon) only for the final returned center.
 
     Returns every zone sorted ascending by radius_km - explicitly requested ("sortiere die
-    GPS-Roamingzonen... nach radius aufsteigend")."""
+    GPS-Roamingzonen... nach radius aufsteigend").
+
+    An oversized, roaming-flagged OV zone that _zones_from_groups() had to split by device
+    channel capacity into several alphabetical "<base> <first>-<last>" prefix-range chunks
+    (a Distrikt zone never does - it raises instead, see _build_dok_distrikt_zones()'s own
+    allow_split=False) gets NO GPS Roaming zone at all, for any of its chunks - explicitly
+    requested: "alphabetische zonen nicht fürs GPS-Roaming verwenden. keine gps roaming
+    zones anlegen". Every such chunk still shares that key's exact same cell polygon object
+    (see _zones_from_groups()'s own docstring), so this is detected purely by identity - no
+    separate "was this split" flag needed - by first counting how many roaming zones in this
+    zone_list resolve to each distinct cell object; a count above 1 means a split key, and
+    every chunk sharing it is skipped."""
     zones: list[GPSRoamingZone] = []
     for zone_list, cells_by_name in ((dok_voronoi_zone_list, dok_voronoi_zone_cells), (dok_distrikt_zone_list, dok_distrikt_zone_cells)):
-        for zone in zone_list:
-            if not zone.roaming_zone:
-                continue
+        roaming_zones = [zone for zone in zone_list if zone.roaming_zone]
+        cell_use_counts: dict[int, int] = {}
+        for zone in roaming_zones:
             polygons = cells_by_name.get(zone.name)
-            if not polygons:
+            if polygons:
+                cell_use_counts[id(polygons)] = cell_use_counts.get(id(polygons), 0) + 1
+        for zone in roaming_zones:
+            polygons = cells_by_name.get(zone.name)
+            if not polygons or cell_use_counts[id(polygons)] > 1:
                 continue
             vertices = [point for polygon in polygons for point in polygon]
             if not vertices:
