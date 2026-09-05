@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**The DOK-Zonen editor now has a "DOKs aus" button on each Distrikt's own row**, clearing
+just that Distrikt's "+ auch alle DOKs im Distrikt" and individually-picked OVs - the
+existing bulk button above the grid still clears every Distrikt at once.
+
 **Python no longer computes path loss for zone-coverage evaluation - only the Rust
 `radiohorizon_precompute` binary does.** A link missing from the cache (no build of the
 binary, a failed/cancelled Rust run, a genuine desync) now raises an error that skips just

@@ -4324,7 +4324,10 @@ class DokZonesEditor(QWidget):
     erzeugen" boxes at once) and "Alle DOKs aus" only - deliberately no matching "an" button,
     since turning on "+ auch alle DOKs im Distrikt" for every Distrikt at once would always
     generate far too many zones (every one of the 982 Ortsverbände) to ever be a sensible
-    bulk action, explicitly requested.
+    bulk action, explicitly requested. Each Distrikt's own row additionally has its own
+    "DOKs aus" button (explicitly requested) - the same clear-both-mechanisms action as the
+    bulk one above, scoped to just that one Distrikt, leaving its own "Zone erzeugen" and
+    every other Distrikt untouched.
 
     The per-Ortsverband Voronoi tessellation is always computed in full regardless of
     selection - checking a box only decides whether that Distrikt's own zone (and/or its
@@ -4416,11 +4419,13 @@ class DokZonesEditor(QWidget):
         _DISTRIKT_LABEL_WIDTH = 170
         _ZONE_CHECK_WIDTH = 110
         _ALL_OV_CHECK_WIDTH = 190
+        _DOK_OFF_BTN_WIDTH = 90
 
         header_row = QHBoxLayout()
         header_distrikt = QLabel("Distrikt")
         header_zone = QLabel("Zone erzeugen")
         header_all_dok = QLabel("+ auch alle DOKs im Distrikt")
+        header_dok_off = QLabel("")
         header_individual_dok = QLabel("Einzelne DOKs")
         for header in (header_distrikt, header_zone, header_all_dok, header_individual_dok):
             header_font = header.font()
@@ -4429,9 +4434,11 @@ class DokZonesEditor(QWidget):
         header_distrikt.setFixedWidth(_DISTRIKT_LABEL_WIDTH)
         header_zone.setFixedWidth(_ZONE_CHECK_WIDTH)
         header_all_dok.setFixedWidth(_ALL_OV_CHECK_WIDTH)
+        header_dok_off.setFixedWidth(_DOK_OFF_BTN_WIDTH)
         header_row.addWidget(header_distrikt)
         header_row.addWidget(header_zone)
         header_row.addWidget(header_all_dok)
+        header_row.addWidget(header_dok_off)
         header_row.addWidget(header_individual_dok, 1)
         layout.addLayout(header_row)
 
@@ -4452,6 +4459,21 @@ class DokZonesEditor(QWidget):
             all_dok_check.setFixedWidth(_ALL_OV_CHECK_WIDTH)
             all_dok_check.setEnabled(False)
             row_layout.addWidget(all_dok_check)
+
+            # Per-Distrikt equivalent of the bulk "Alle DOKs aus" button above, scoped to
+            # just this one row - explicitly requested. Clears BOTH OV-selecting
+            # mechanisms for this Distrikt only (all_dok_check and every individual
+            # dok_check below), same as _turn_off_all_dok_zones() does for every Distrikt
+            # at once; leaves zone_check (the Distrikt zone itself) and every other
+            # Distrikt untouched.
+            dok_off_btn = QPushButton("DOKs aus")
+            dok_off_btn.setFixedWidth(_DOK_OFF_BTN_WIDTH)
+            dok_off_btn.setToolTip(
+                f"Schaltet nur für {distrikt} \"+ auch alle DOKs im Distrikt\" und alle "
+                "einzeln ausgewählten DOKs aus - die Distrikt-Zone selbst und andere "
+                "Distrikte bleiben unverändert."
+            )
+            row_layout.addWidget(dok_off_btn)
 
             # To the right of all_dok_check, in the SAME row - not a separate popup, not a
             # row of its own below - explicitly requested. _FlowLayout wraps to as many
@@ -4486,6 +4508,15 @@ class DokZonesEditor(QWidget):
                 if not checked:
                     all_dok_check.setChecked(False)
 
+            def _on_dok_off_clicked(
+                _checked: bool = False,
+                all_dok_check: QCheckBox = all_dok_check, dok_checks: dict[str, QCheckBox] = dok_checks,
+            ) -> None:
+                all_dok_check.setChecked(False)
+                for dok_check in dok_checks.values():
+                    dok_check.setChecked(False)
+
+            dok_off_btn.clicked.connect(_on_dok_off_clicked)
             zone_check.toggled.connect(_on_zone_toggled)
             # changed (see the class's own docstring on why RoamingZonesEditor needs it) -
             # zone_check's own toggle already runs _on_zone_toggled() above, which can ALSO

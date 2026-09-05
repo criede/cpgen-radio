@@ -4099,3 +4099,19 @@ one "unerwarteter Cache-Miss"/"übersprungen" message pair and returns a valid
 `ZoneRepeaterResult` with that repeater excluded (no crash), while a direct unit test of
 `cached_path_loss_db()` confirms a fresh recorded failure still returns the sentinel
 without raising and a genuinely unknown cell still raises `MissingPathLossCacheError`.
+
+231. **`DokZonesEditor` gained a per-Distrikt "DOKs aus" button.** Explicitly requested:
+"Knopf im Zoneneditor um pro Distrikt alle DOKs auszuschalten." Each Distrikt's own row
+already had "+ auch alle DOKs im Distrikt" (`all_dok_check`) and a flow of individual
+per-Ortsverband checkboxes (`dok_checks`) as two independent, additive OV-selecting
+mechanisms (see this class's own docstring); the existing bulk "Alle DOKs aus" button
+above the grid already cleared both for every Distrikt at once
+(`_turn_off_all_dok_zones()`), but nothing did it for just one row. The new button
+(`dok_off_btn`, placed between `all_dok_check` and the individual-DOK flow container, one
+per Distrikt row) does the identical clear scoped to that Distrikt only, via a closure
+capturing `all_dok_check`/`dok_checks` as default arguments (the same late-binding-safe
+idiom `_on_zone_toggled` already uses in this same loop) - leaves that Distrikt's own
+"Zone erzeugen" and every other Distrikt's selections untouched. Verified: a headless Qt
+smoke test pre-selects DOKs in two different Distrikte, clicks the first Distrikt's own
+button, and confirms only that Distrikt's `all_dok_check` and individual checkboxes
+cleared while the second Distrikt's own selections survived unchanged.
