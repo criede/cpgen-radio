@@ -2,6 +2,26 @@
     "version": "0.2.0",
     "configurations": [
         {
+            "name": "cpgen: GUI",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/python/config_gui.py",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "justMyCode": true,
+            "preLaunchTask": "cargo build (radiohorizon_precompute, release)"
+        },
+        {
+            "name": "cpgen: CLI",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/python/cpgen.py",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "justMyCode": true,
+            "preLaunchTask": "cargo build (radiohorizon_precompute, release)"
+        },
+        {
             "name": "Python: Precompute --dok (pure Python)",
             "type": "debugpy",
             "request": "launch",

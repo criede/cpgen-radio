@@ -6,6 +6,11 @@ Generated codeplugs are written to `~/Documents/cpgen-Radio` by default. Change 
 `output_dir:` setting in `cpgen-config.yaml` (or the General tab in the GUI) to use another
 location.
 
+In VS Code, select the Python interpreter containing the project's dependencies, then
+choose `cpgen: GUI` or `cpgen: CLI` under Run and Debug and press F5. These launch
+configurations require the Python Debugger extension and build the Rust release with
+Cargo before starting. Existing precompute/debug configurations remain available.
+
 ## Information Sources
 ### Hardcoded
 * List of all DARC DOKs and districts with OV Frequencies and locators

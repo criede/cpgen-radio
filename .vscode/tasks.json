@@ -5,6 +5,7 @@
             "label": "cargo build (radiohorizon_precompute, debug)",
             "type": "shell",
             "command": "cargo",
+            "windows": { "command": "${env:USERPROFILE}/.cargo/bin/cargo.exe" },
             "args": ["build", "-p", "radiohorizon_precompute"],
             "options": {
                 "cwd": "${workspaceFolder}/rust",
@@ -17,6 +18,7 @@
             "label": "cargo build (radiohorizon_precompute, release)",
             "type": "shell",
             "command": "cargo",
+            "windows": { "command": "${env:USERPROFILE}/.cargo/bin/cargo.exe" },
             "args": ["build", "--release", "-p", "radiohorizon_precompute"],
             "options": {
                 "cwd": "${workspaceFolder}/rust",

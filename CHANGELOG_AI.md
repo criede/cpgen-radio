@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**VS Code now offers GUI and CLI launch configurations**, alongside the existing
+precompute configurations. Both build the Rust release before launching and use the
+selected Python interpreter. Windows build tasks resolve Cargo from the rustup directory.
+
 **Preparation and reachability progress now update every second while work completes,**
 matching Rust prewarm progress. Detailed preparation logs retain their quieter cadence.
 
