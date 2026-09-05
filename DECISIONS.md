@@ -4721,3 +4721,10 @@ error in the earlier interpretation. Emit 12 for Neumarkt and retain one-based n
 zone row numbers. Freenet/Marine have no generated GPS circles. A reported further shift
 on repeated import remains unverified; it needs a fresh CPS import to distinguish
 import-state behavior from the corrected export.
+
+250. **OptionalSetting is a verified exception to importing the complete AnyTone LST.**
+The eimer5/eimer6 exports were byte-identical despite a PF1 assignment change. Importing
+the CPS-generated export cleared all keys; removing only OptionalSetting from the LST
+and decrementing its count preserved them. Keep the personalized CSV available, but
+make its LST inclusion a default-off AnyTone device setting with an explicit warning.
+This avoids silently sacrificing key assignments to apply a startup banner.

@@ -1034,3 +1034,9 @@ auto-generated commit list/compare-link appended below it - see the `release` jo
 "Extract release notes from CHANGELOG_AI.md" step. A tag with no matching section still
 releases, just with a placeholder body and a workflow warning - update CHANGELOG_AI.md
 before tagging so this doesn't happen.
+
+AnyTone device defaults include `import_optional_settings` (false by default), using
+the existing manufacturer-settings merge. The builder always personalizes and exports
+OptionalSetting.CSV, but includes it in the LST only when enabled; the LST count is derived
+from that filtered list. This is a verified exception to complete template import: CPS
+resets programmable keys when importing this file, although its CSV export omits them.

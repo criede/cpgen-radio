@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**AnyTone Optional Settings import is now opt-in under Device defaults.** By default
+its CSV is generated but excluded from the LST, preserving existing CPS key assignments.
+A visible warning explains that enabling import sets the banner but resets all
+programmable keys to Off. The LST count adjusts automatically.
+
 **Fix AnyTone GPS-Roaming zone references being shifted by one.** GPS references now
 use zero-based zone positions; normal Zone.CSV row numbers remain one-based. The previous
 Neumarkt reference selected the following Freenet zone in the user's 878 CPS import.

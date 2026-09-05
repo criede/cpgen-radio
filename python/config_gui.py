@@ -10648,6 +10648,14 @@ class DeviceDefaultsTab(QWidget):
         super().__init__(parent)
         self._anytone_passthrough: dict[str, Any] = {}
 
+        from anytone import OPTIONAL_SETTINGS_IMPORT_WARNING
+        self.import_optional_settings_check = QCheckBox("Optional Settings mit importieren")
+        self.import_optional_settings_check.setToolTip(OPTIONAL_SETTINGS_IMPORT_WARNING)
+        anytone_box = QGroupBox("AnyTone")
+        anytone_layout = QVBoxLayout(anytone_box)
+        anytone_layout.addWidget(self.import_optional_settings_check)
+        anytone_layout.addWidget(_wrapped_label("Warnung: " + OPTIONAL_SETTINGS_IMPORT_WARNING))
+
         self.generic_editor = GenericSettingsEditor()
         generic_box = QGroupBox("Generisch (gemeinsame Standardwerte, herstellerübergreifend)")
         QVBoxLayout(generic_box).addWidget(self.generic_editor)
@@ -10657,6 +10665,7 @@ class DeviceDefaultsTab(QWidget):
 
         layout = QVBoxLayout(self)
         layout.addWidget(generic_box)
+        layout.addWidget(anytone_box)
         layout.addWidget(radiohorizon_box)
         layout.addStretch(1)
 
@@ -10667,13 +10676,11 @@ class DeviceDefaultsTab(QWidget):
         return self.radiohorizon_device_editor.values()
 
     def anytone_values(self) -> dict[str, Any]:
-        # Nothing left in the GUI writes AnyTone-specific shared settings (the only fields
-        # AnytoneBackendSettingsEditor ever edited were the 3 now-generic ones) - this just
-        # passes through whatever wasn't recognized/migrated on load (e.g. a hand-edited
-        # latitude/longitude, or a stale default_contact_name/default_contact_call_type from
-        # before those were removed - config.py's own codeplugs() pops the latter two on
-        # load, so they don't linger), so a save never silently drops something meaningful.
-        return dict(self._anytone_passthrough)
+        # Preserve unedited backend settings while updating the explicit import choice.
+        return {
+            **self._anytone_passthrough,
+            "import_optional_settings": self.import_optional_settings_check.isChecked(),
+        }
 
     def opengd77_values(self) -> dict[str, Any]:
         return {}
@@ -10693,6 +10700,7 @@ class DeviceDefaultsTab(QWidget):
             self.radiohorizon_device_editor.set_height_presets(radio_height_presets)
         self.radiohorizon_device_editor.set_values(radiohorizon_device or {})
         self._anytone_passthrough = {key: value for key, value in anytone.items() if key not in _GENERIC_FIELD_NAMES}
+        self.import_optional_settings_check.setChecked(bool(anytone.get("import_optional_settings", False)))
 
 
 class TalkgroupsTab(QWidget):

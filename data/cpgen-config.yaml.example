@@ -136,7 +136,9 @@ generic:
 # aprs_digipeater_path/aprs_comment used to live here - see "generic:" above instead; still
 # accepted here too (for backward compatibility, migrated automatically in the GUI), but a
 # manufacturer-independent "generic:" value is preferred.
-anytone: {}
+anytone:
+  # Enables the startup banner but CPS resets all programmable keys to Off on import.
+  import_optional_settings: false
 
 # OpenGD77-firmware-specific generation settings (see opengd77.py and cpgen.py). Shared
 # defaults for every "manufacturer: OpenGD77" codeplug below, same override rules as

@@ -192,3 +192,9 @@ preferences. During export, `Start_Char` and `Start_Char2` in every AnyTone Opti
 file receive the codeplug callsign and device ID, respectively. Other models retain their existing
 OptionalSetting templates; compatibility of these 878 preferences with the 868/578 is
 unverified, and the 890 has a separate format.
+
+Under **Device defaults -> AnyTone**, **Import Optional Settings** defaults to off
+(`anytone.import_optional_settings: false`). `OptionalSetting.CSV` is still generated,
+but omitted from `Anytone.LST` unless enabled. Importing it can set the startup banner
+with callsign/device ID, but resets all programmable key assignments to Off in CPS.
+The GUI and enabled generation runs show this warning.
