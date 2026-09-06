@@ -185,4 +185,152 @@ _CATALOG_EN: dict[str, str] = {
     "API-Key (optional):": "API Key (optional):",
     "Token anfordern": "Request Token",
     "🗑 Löschen": "🗑 Delete",
+
+    # --- Zones (ZonesEditor) ---
+    "Für Geo-Zonen anwenden": "Apply to geo-zones",
+    "Aus: Geo-Zonen erhalten keine per Funkhorizont ermittelten externen Relais "
+    "außerhalb ihrer eigenen Grenze - unabhängig von den Schwellwerten unten.":
+        "Off: geo-zones receive no radio-horizon-derived external repeaters outside "
+        "their own boundary - regardless of the thresholds below.",
+    "Für DOK-Zonen anwenden": "Apply to DOK zones",
+    "Aus: Ortsverband-Zonen erhalten keine per Funkhorizont ermittelten externen "
+    "Relais außerhalb ihrer eigenen Grenze - unabhängig von den Schwellwerten unten.":
+        "Off: Ortsverband zones receive no radio-horizon-derived external repeaters "
+        "outside their own boundary - regardless of the thresholds below.",
+    "Für Distrikt-Zonen anwenden": "Apply to Distrikt zones",
+    "Aus: Distrikt-Zonen erhalten keine per Funkhorizont ermittelten externen "
+    "Relais außerhalb ihrer eigenen Grenze - unabhängig von den Schwellwerten unten.":
+        "Off: Distrikt zones receive no radio-horizon-derived external repeaters "
+        "outside their own boundary - regardless of the thresholds below.",
+    "Mindestqualität, die ein externes Relais im Up- und Downlink erreichen muss.\n\n"
+    "Ein Relais gilt als erreichbar, sobald mindestens eine H3-Zelle der Zone diese "
+    "Qualität in beiden Richtungen erreicht - es gibt keine Mindestfläche mehr. Zuerst "
+    "wird pro Relais grob geprüft (große H3-Zellen); reicht keine davon aus, werden "
+    "deren kleinere Teilzellen einzeln nachgeprüft, bis eine reicht oder alle "
+    "geprüft wurden.":
+        "Minimum quality an external repeater must reach on both uplink and downlink.\n\n"
+        "A repeater counts as reachable the moment at least one H3 cell of the zone "
+        "reaches this quality in both directions - there is no minimum area anymore. "
+        "Every repeater is first checked coarsely (large H3 cells); if none of those "
+        "suffice, their smaller sub-cells are checked individually until one suffices "
+        "or all have been checked.",
+    "Funkabdeckung außerhalb der Zonengrenzen": "Radio coverage outside zone boundaries",
+    "Mindestqualität Up-/Downlink:": "Minimum quality up-/downlink:",
+    "Alphabetische Länder-/Präfix-Zonen generieren": "Generate alphabetical country/prefix zones",
+    "Aus: die automatischen Länder-/Rufzeichenpräfix-Zonen (\"#\"-Zonen) werden "
+    "nicht erzeugt - nur die anderen Zonen (Geo-Zonen, Hotspot-Zonen, lizenzfreie "
+    "Zonen, ...) bleiben bestehen. Ein Relais, das dabei in keiner anderen Zone "
+    "landet, wird dann gar nicht erst als Kanal erzeugt - kein verschwendeter "
+    "Kanalspeicher für nirgends sichtbare Kanäle.":
+        "Off: the automatic country/callsign-prefix zones (\"#\" zones) are not "
+        "generated - only the other zones (geo-zones, hotspot zones, license-free "
+        "zones, ...) remain. A repeater that then lands in no other zone is not "
+        "generated as a channel at all - no wasted channel memory for channels "
+        "visible nowhere.",
+    "Länderzonen auf Kanäle beschränken, die auch in einer anderen Zone sind":
+        "Restrict country zones to channels also in another zone",
+    "Nur wählbar, wenn alphabetische Länder-/Präfix-Zonen oben aktiviert sind. Ein "
+    "Relais landet dann nur noch in seiner Länderzone, wenn es zusätzlich auch in "
+    "einer anderen Zone liegt (in der Praxis: einer Geo-Zone - Hotspot-/lizenzfreie/"
+    "OV-/CALL-APRS-Kanäle sind ohnehin nie Teil von Länderzonen). Ein dadurch "
+    "ausgeschlossenes Relais, das auch sonst in keiner Zone landet, wird gar nicht "
+    "erst als Kanal erzeugt - kein verschwendeter Kanalspeicher für nirgends "
+    "sichtbare Kanäle.":
+        "Only selectable when alphabetical country/prefix zones above are enabled. "
+        "A repeater then only lands in its country zone if it's also in another zone "
+        "(in practice: a geo-zone - hotspot/license-free/OV/CALL-APRS channels are "
+        "never part of country zones anyway). A repeater excluded this way that also "
+        "lands in no other zone is not generated as a channel at all - no wasted "
+        "channel memory for channels visible nowhere.",
+    "Zone für alle manuellen Kanäle generieren": "Generate a zone for all manual channels",
+    "Sammelt alle Kanäle aus \"Manuelle Kanäle\" in einer eigenen Zone, statt sie "
+    "nur in ihrer normalen Länder-/Präfix-Zone erscheinen zu lassen. Nur wählbar, "
+    "wenn es (global bzw. für dieses Codeplug) tatsächlich manuelle Kanäle gibt.":
+        "Collects every channel from \"Manual Channels\" into its own zone, instead "
+        "of only appearing in its normal country/prefix zone. Only selectable when "
+        "there actually are manual channels (globally or for this codeplug).",
+    "Marine (VHF) Zone generieren": "Generate Marine (VHF) zone",
+    "Scanlist Marine (VHF)": "Scan list Marine (VHF)",
+    "Nur wählbar, wenn die Marine-Zone oben aktiviert ist. Erzeugt eine eigene "
+    "ScanList.CSV-Scanliste mit den Marine-Kanälen.":
+        "Only selectable when the Marine zone above is enabled. Generates its own "
+        "ScanList.CSV scan list with the Marine channels.",
+    "Nur wählbar, wenn die PMR446-Zone aktiviert ist. Erzeugt eine eigene "
+    "ScanList.CSV-Scanliste mit den PMR446-Kanälen.":
+        "Only selectable when the PMR446 zone is enabled. Generates its own "
+        "ScanList.CSV scan list with the PMR446 channels.",
+    "Freenet": "Freenet",
+    "Nur wählbar, wenn die Freenet-Zone aktiviert ist. Erzeugt eine eigene "
+    "ScanList.CSV-Scanliste mit den Freenet-Kanälen.":
+        "Only selectable when the Freenet zone is enabled. Generates its own "
+        "ScanList.CSV scan list with the Freenet channels.",
+    "Nur wählbar, wenn die LPD433-Zone aktiviert ist. Erzeugt eine eigene "
+    "ScanList.CSV-Scanliste mit den LPD433-Kanälen.":
+        "Only selectable when the LPD433 zone is enabled. Generates its own "
+        "ScanList.CSV scan list with the LPD433 channels.",
+    "Fasst die mindestens zwei ausgewählten Einzel-Scanlisten für PMR446, Freenet "
+    "und/oder LPD433 zusätzlich in einer ScanList.CSV-Scanliste zusammen. Der Name "
+    "der Liste wird aus den Namen der ausgewählten Zonen gebildet. Marine (VHF) ist "
+    "nie enthalten, da es - anders als PMR446/Freenet/LPD433 - in den meisten "
+    "Ländern nicht wirklich lizenzfrei ist.":
+        "Additionally combines the at least two selected individual scan lists for "
+        "PMR446, Freenet and/or LPD433 into one ScanList.CSV scan list. The list's "
+        "name is built from the names of the selected zones. Marine (VHF) is never "
+        "included, since - unlike PMR446/Freenet/LPD433 - it isn't really "
+        "license-free in most countries.",
+    "Scanlist PMR446 ({count})": "Scan list PMR446 ({count})",
+    "Scanlist Freenet ({count})": "Scan list Freenet ({count})",
+    "Scanlist LPD433 ({count})": "Scan list LPD433 ({count})",
+    "Scanlisten zusammenfassen ({count})": "Combine scan lists ({count})",
+    "⚠ {model}: {count} Kanäle in der zusammengefassten Scanliste, maximal {limit}.":
+        "⚠ {model}: {count} channels in the combined scan list, maximum {limit}.",
+    "Jede Ortsverband- und Distrikt-Zone basiert auf einer echten Voronoi-Zerlegung "
+    "(Relais gehören zum geographisch nächsten OV bzw. Distrikt, ohne Entfernungs-"
+    "grenze) - unabhängig von der Auswahl hier, die nur entscheidet, ob für diesen "
+    "OV/Distrikt tatsächlich eine eigene Zone erzeugt wird. Eine OV-Rundenfrequenz "
+    "(aus DARC-DOK.yaml, falls vorhanden) landet automatisch in der Zone ihres "
+    "eigenen OVs bzw. Distrikts, sofern diese ausgewählt ist - sonst nur, wenn sie "
+    "zusätzlich in einer Geo-Zone liegt.":
+        "Every Ortsverband and Distrikt zone is based on a real Voronoi decomposition "
+        "(repeaters belong to the geographically nearest OV or Distrikt, with no "
+        "distance limit) - independent of the selection here, which only decides "
+        "whether an actual zone is generated for that OV/Distrikt. An OV round-table "
+        "frequency (from DARC-DOK.yaml, if present) automatically lands in its own "
+        "OV's or Distrikt's zone whenever that one is selected - otherwise only if "
+        "it's also in a geo-zone.",
+    "Länder (Positivliste - nur diese werden überhaupt berücksichtigt; darf nicht leer sein, "
+    "mindestens ein Land muss aktiv sein)":
+        "Countries (allowlist - only these are considered at all; must not be empty, "
+        "at least one country must be active)",
+    "Filter - nur Relais einschließen, die hierauf passen (leer = alle) - gilt "
+    "pauschal für ALLE gebildeten Zonen (alphabetische Länder-/Präfix-Zonen UND Geo-Zonen)":
+        "Filter - only include repeaters matching this (empty = all) - applies "
+        "uniformly to ALL generated zones (alphabetical country/prefix zones AND geo-zones)",
+    "Wirkt VOR jeder Zonenbildung, direkt auf den Relais-Pool: ein Relais, das hier "
+    "nicht durchkommt, taucht in keiner Zone auf - weder in einer alphabetischen "
+    "Länder-/Präfix-Zone noch in einer Geo-Zone. Für einen zusätzlichen Filter nur "
+    "innerhalb einer einzelnen Geo-Zone (kann diesen globalen Filter weiter "
+    "einschränken, aber nie aufweiten) siehe deren eigenes Filter-Feld.":
+        "Applies BEFORE any zone formation, directly to the repeater pool: a "
+        "repeater that doesn't pass this appears in no zone at all - neither an "
+        "alphabetical country/prefix zone nor a geo-zone. For an additional filter "
+        "within just one single geo-zone (can further restrict this global filter, "
+        "but never widen it) see that zone's own filter field.",
+    "Bänder:": "Bands:",
+    "Modi:": "Modes:",
+    "Netzwerke:": "Networks:",
+    "Aufteilung der Zonen": "Zone splitting",
+    "Zonen zusätzlich aufteilen nach:": "Additionally split zones by:",
+    "Max. Kanäle je Zone:": "Max. channels per zone:",
+    "Min. Kanäle, ab denen aufgeteilt wird:": "Min. channels before splitting:",
+    "OpenGD77 scannt immer zonenweise (keine scanlisten notwendig)":
+        "OpenGD77 always scans zone-by-zone (no scan lists needed)",
+    "Marine (VHF) (Listen-Only)": "Marine (VHF) (listen-only)",
+    "Lizenzfreie Zonen (Listen-only)": "License-free zones (listen-only)",
+    "Zonen erzeugen": "Generate zones",
+    "Scanlists erzeugen": "Generate scan lists",
+    "DOK-Zonen (Voronoi)": "DOK zones (Voronoi)",
+    "Geo-Zonen": "Geo-zones",
+    "Hotspot-Zonen": "Hotspot zones",
+    "DMR- und GPS-Roamingzonen": "DMR and GPS roaming zones",
 }

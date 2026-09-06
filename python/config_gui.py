@@ -5709,57 +5709,57 @@ class ZonesEditor(QWidget):
         self.max_channels_per_zone = OptionalInt(1, 100000)
         self.min_channels_to_split = OptionalInt(0, 100000)
 
-        self.coverage_for_geo_zones_check = QCheckBox("Für Geo-Zonen anwenden")
+        self.coverage_for_geo_zones_check = QCheckBox(tr("Für Geo-Zonen anwenden"))
         self.coverage_for_geo_zones_check.setChecked(True)
-        self.coverage_for_geo_zones_check.setToolTip(
+        self.coverage_for_geo_zones_check.setToolTip(tr(
             "Aus: Geo-Zonen erhalten keine per Funkhorizont ermittelten externen Relais "
             "außerhalb ihrer eigenen Grenze - unabhängig von den Schwellwerten unten."
-        )
-        self.coverage_for_dok_zones_check = QCheckBox("Für DOK-Zonen anwenden")
+        ))
+        self.coverage_for_dok_zones_check = QCheckBox(tr("Für DOK-Zonen anwenden"))
         self.coverage_for_dok_zones_check.setChecked(True)
-        self.coverage_for_dok_zones_check.setToolTip(
+        self.coverage_for_dok_zones_check.setToolTip(tr(
             "Aus: Ortsverband-Zonen erhalten keine per Funkhorizont ermittelten externen "
             "Relais außerhalb ihrer eigenen Grenze - unabhängig von den Schwellwerten unten."
-        )
-        self.coverage_for_dok_distrikt_zones_check = QCheckBox("Für Distrikt-Zonen anwenden")
+        ))
+        self.coverage_for_dok_distrikt_zones_check = QCheckBox(tr("Für Distrikt-Zonen anwenden"))
         self.coverage_for_dok_distrikt_zones_check.setChecked(True)
-        self.coverage_for_dok_distrikt_zones_check.setToolTip(
+        self.coverage_for_dok_distrikt_zones_check.setToolTip(tr(
             "Aus: Distrikt-Zonen erhalten keine per Funkhorizont ermittelten externen "
             "Relais außerhalb ihrer eigenen Grenze - unabhängig von den Schwellwerten unten."
-        )
+        ))
         self.coverage_min_quality_percent = QSpinBox()
         self.coverage_min_quality_percent.setRange(1, 100)
         self.coverage_min_quality_percent.setValue(50)
         self.coverage_min_quality_percent.setSuffix(" %")
-        self.coverage_min_quality_percent.setToolTip(
+        self.coverage_min_quality_percent.setToolTip(tr(
             "Mindestqualität, die ein externes Relais im Up- und Downlink erreichen muss.\n\n"
             "Ein Relais gilt als erreichbar, sobald mindestens eine H3-Zelle der Zone diese "
             "Qualität in beiden Richtungen erreicht - es gibt keine Mindestfläche mehr. Zuerst "
             "wird pro Relais grob geprüft (große H3-Zellen); reicht keine davon aus, werden "
             "deren kleinere Teilzellen einzeln nachgeprüft, bis eine reicht oder alle "
             "geprüft wurden."
-        )
-        coverage_box = QGroupBox("Funkabdeckung außerhalb der Zonengrenzen")
+        ))
+        coverage_box = QGroupBox(tr("Funkabdeckung außerhalb der Zonengrenzen"))
         coverage_layout = QFormLayout(coverage_box)
         coverage_layout.addRow(self.coverage_for_geo_zones_check)
         coverage_layout.addRow(self.coverage_for_dok_zones_check)
         coverage_layout.addRow(self.coverage_for_dok_distrikt_zones_check)
-        coverage_layout.addRow("Mindestqualität Up-/Downlink:", self.coverage_min_quality_percent)
+        coverage_layout.addRow(tr("Mindestqualität Up-/Downlink:"), self.coverage_min_quality_percent)
 
-        self.generate_country_zones_check = QCheckBox("Alphabetische Länder-/Präfix-Zonen generieren")
+        self.generate_country_zones_check = QCheckBox(tr("Alphabetische Länder-/Präfix-Zonen generieren"))
         self.generate_country_zones_check.setChecked(True)
-        self.generate_country_zones_check.setToolTip(
+        self.generate_country_zones_check.setToolTip(tr(
             "Aus: die automatischen Länder-/Rufzeichenpräfix-Zonen (\"#\"-Zonen) werden "
             "nicht erzeugt - nur die anderen Zonen (Geo-Zonen, Hotspot-Zonen, lizenzfreie "
             "Zonen, ...) bleiben bestehen. Ein Relais, das dabei in keiner anderen Zone "
             "landet, wird dann gar nicht erst als Kanal erzeugt - kein verschwendeter "
             "Kanalspeicher für nirgends sichtbare Kanäle."
-        )
+        ))
 
         self.restrict_country_zones_check = QCheckBox(
-            "Länderzonen auf Kanäle beschränken, die auch in einer anderen Zone sind"
+            tr("Länderzonen auf Kanäle beschränken, die auch in einer anderen Zone sind")
         )
-        self.restrict_country_zones_check.setToolTip(
+        self.restrict_country_zones_check.setToolTip(tr(
             "Nur wählbar, wenn alphabetische Länder-/Präfix-Zonen oben aktiviert sind. Ein "
             "Relais landet dann nur noch in seiner Länderzone, wenn es zusätzlich auch in "
             "einer anderen Zone liegt (in der Praxis: einer Geo-Zone - Hotspot-/lizenzfreie/"
@@ -5767,27 +5767,27 @@ class ZonesEditor(QWidget):
             "ausgeschlossenes Relais, das auch sonst in keiner Zone landet, wird gar nicht "
             "erst als Kanal erzeugt - kein verschwendeter Kanalspeicher für nirgends "
             "sichtbare Kanäle."
-        )
+        ))
         self.generate_country_zones_check.toggled.connect(self.restrict_country_zones_check.setEnabled)
         self.restrict_country_zones_check.setEnabled(self.generate_country_zones_check.isChecked())
 
         # Disabled/force-unchecked whenever there are no manual channels to put in it (see
         # set_manual_channels_available(), called from outside this class - this editor has
         # no manual-channels list of its own to check against, global or per-codeplug).
-        self.manual_channels_zone_check = QCheckBox("Zone für alle manuellen Kanäle generieren")
+        self.manual_channels_zone_check = QCheckBox(tr("Zone für alle manuellen Kanäle generieren"))
         self.manual_channels_zone_check.setEnabled(False)
-        self.manual_channels_zone_check.setToolTip(
+        self.manual_channels_zone_check.setToolTip(tr(
             "Sammelt alle Kanäle aus \"Manuelle Kanäle\" in einer eigenen Zone, statt sie "
             "nur in ihrer normalen Länder-/Präfix-Zone erscheinen zu lassen. Nur wählbar, "
             "wenn es (global bzw. für dieses Codeplug) tatsächlich manuelle Kanäle gibt."
-        )
+        ))
 
-        self.marine_check = QCheckBox("Marine (VHF) Zone generieren")
-        self.marine_scan_list_check = QCheckBox("Scanlist Marine (VHF)")
-        self.marine_scan_list_check.setToolTip(
+        self.marine_check = QCheckBox(tr("Marine (VHF) Zone generieren"))
+        self.marine_scan_list_check = QCheckBox(tr("Scanlist Marine (VHF)"))
+        self.marine_scan_list_check.setToolTip(tr(
             "Nur wählbar, wenn die Marine-Zone oben aktiviert ist. Erzeugt eine eigene "
             "ScanList.CSV-Scanliste mit den Marine-Kanälen."
-        )
+        ))
         self.marine_check.toggled.connect(self.marine_scan_list_check.setEnabled)
         self.marine_scan_list_check.setEnabled(self.marine_check.isChecked())
 
@@ -5802,33 +5802,33 @@ class ZonesEditor(QWidget):
 
         self.pmr_check = QCheckBox("PMR446")
         self.pmr_scan_list_check = QCheckBox()
-        self.pmr_scan_list_check.setToolTip(
+        self.pmr_scan_list_check.setToolTip(tr(
             "Nur wählbar, wenn die PMR446-Zone aktiviert ist. Erzeugt eine eigene "
             "ScanList.CSV-Scanliste mit den PMR446-Kanälen."
-        )
+        ))
 
-        self.freenet_check = QCheckBox("Freenet")
+        self.freenet_check = QCheckBox(tr("Freenet"))
         self.freenet_scan_list_check = QCheckBox()
-        self.freenet_scan_list_check.setToolTip(
+        self.freenet_scan_list_check.setToolTip(tr(
             "Nur wählbar, wenn die Freenet-Zone aktiviert ist. Erzeugt eine eigene "
             "ScanList.CSV-Scanliste mit den Freenet-Kanälen."
-        )
+        ))
 
         self.lpd_check = QCheckBox("LPD433")
         self.lpd_scan_list_check = QCheckBox()
-        self.lpd_scan_list_check.setToolTip(
+        self.lpd_scan_list_check.setToolTip(tr(
             "Nur wählbar, wenn die LPD433-Zone aktiviert ist. Erzeugt eine eigene "
             "ScanList.CSV-Scanliste mit den LPD433-Kanälen."
-        )
+        ))
 
         self.license_free_scan_list_check = QCheckBox()
-        self.license_free_scan_list_check.setToolTip(
+        self.license_free_scan_list_check.setToolTip(tr(
             "Fasst die mindestens zwei ausgewählten Einzel-Scanlisten für PMR446, Freenet "
             "und/oder LPD433 zusätzlich in einer ScanList.CSV-Scanliste zusammen. Der Name "
             "der Liste wird aus den Namen der ausgewählten Zonen gebildet. Marine (VHF) ist "
             "nie enthalten, da es - anders als PMR446/Freenet/LPD433 - in den meisten "
             "Ländern nicht wirklich lizenzfrei ist."
-        )
+        ))
         self._license_free_scan_warning = QLabel()
         self._license_free_scan_warning.setWordWrap(True)
         self._license_free_scan_warning.setStyleSheet("color: #a00000;")
@@ -5851,12 +5851,18 @@ class ZonesEditor(QWidget):
                 if getattr(self, f"{key}_check").isChecked()
                 and getattr(self, f"{key}_scan_list_check").isChecked()
             ))
-            self.pmr_scan_list_check.setText(f"Scanlist PMR446 ({self._license_free_scan_list_counts['pmr']})")
-            self.freenet_scan_list_check.setText(
-                f"Scanlist Freenet ({self._license_free_scan_list_counts['freenet']})"
+            self.pmr_scan_list_check.setText(
+                tr("Scanlist PMR446 ({count})").format(count=self._license_free_scan_list_counts['pmr'])
             )
-            self.lpd_scan_list_check.setText(f"Scanlist LPD433 ({self._license_free_scan_list_counts['lpd']})")
-            self.license_free_scan_list_check.setText(f"Scanlisten zusammenfassen ({selected_channels})")
+            self.freenet_scan_list_check.setText(
+                tr("Scanlist Freenet ({count})").format(count=self._license_free_scan_list_counts['freenet'])
+            )
+            self.lpd_scan_list_check.setText(
+                tr("Scanlist LPD433 ({count})").format(count=self._license_free_scan_list_counts['lpd'])
+            )
+            self.license_free_scan_list_check.setText(
+                tr("Scanlisten zusammenfassen ({count})").format(count=selected_channels)
+            )
             over_limit = (
                 self._scan_lists_supported
                 and self.license_free_scan_list_check.isChecked()
@@ -5866,8 +5872,10 @@ class ZonesEditor(QWidget):
             self._license_free_scan_warning.setVisible(over_limit)
             if over_limit:
                 self._license_free_scan_warning.setText(
-                    f"⚠ {self._scan_list_model_name}: {selected_channels} Kanäle in der "
-                    f"zusammengefassten Scanliste, maximal {self._scan_list_max_channels}."
+                    tr("⚠ {model}: {count} Kanäle in der zusammengefassten Scanliste, maximal {limit}.").format(
+                        model=self._scan_list_model_name, count=selected_channels,
+                        limit=self._scan_list_max_channels,
+                    )
                 )
 
         self._refresh_license_free_scan_list_enabled = _refresh_license_free_scan_list_enabled
@@ -5880,7 +5888,7 @@ class ZonesEditor(QWidget):
         _refresh_license_free_scan_list_enabled()
 
         self.dok_zones_editor = DokZonesEditor()
-        self.dok_zones_editor.setToolTip(
+        self.dok_zones_editor.setToolTip(tr(
             "Jede Ortsverband- und Distrikt-Zone basiert auf einer echten Voronoi-Zerlegung "
             "(Relais gehören zum geographisch nächsten OV bzw. Distrikt, ohne Entfernungs-"
             "grenze) - unabhängig von der Auswahl hier, die nur entscheidet, ob für diesen "
@@ -5888,7 +5896,7 @@ class ZonesEditor(QWidget):
             "(aus DARC-DOK.yaml, falls vorhanden) landet automatisch in der Zone ihres "
             "eigenen OVs bzw. Distrikts, sofern diese ausgewählt ist - sonst nur, wenn sie "
             "zusätzlich in einer Geo-Zone liegt."
-        )
+        ))
 
         self.geo_zones_editor = GeoZonesEditor(
             countries_provider=lambda: self.countries_editor.values(), show_map=show_geo_zones_map
@@ -5915,58 +5923,58 @@ class ZonesEditor(QWidget):
             # instance - see DokZonesEditor.set_roaming_zones_editor()'s own docstring.
             self.dok_zones_editor.set_roaming_zones_editor(roaming_zones_editor)
 
-        countries_box = QGroupBox(
+        countries_box = QGroupBox(tr(
             "Länder (Positivliste - nur diese werden überhaupt berücksichtigt; darf nicht leer sein, "
             "mindestens ein Land muss aktiv sein)"
-        )
+        ))
         countries_layout = QVBoxLayout(countries_box)
         countries_layout.addWidget(self.countries_editor)
 
-        filter_box = QGroupBox(
+        filter_box = QGroupBox(tr(
             "Filter - nur Relais einschließen, die hierauf passen (leer = alle) - gilt "
             "pauschal für ALLE gebildeten Zonen (alphabetische Länder-/Präfix-Zonen UND Geo-Zonen)"
-        )
-        filter_box.setToolTip(
+        ))
+        filter_box.setToolTip(tr(
             "Wirkt VOR jeder Zonenbildung, direkt auf den Relais-Pool: ein Relais, das hier "
             "nicht durchkommt, taucht in keiner Zone auf - weder in einer alphabetischen "
             "Länder-/Präfix-Zone noch in einer Geo-Zone. Für einen zusätzlichen Filter nur "
             "innerhalb einer einzelnen Geo-Zone (kann diesen globalen Filter weiter "
             "einschränken, aber nie aufweiten) siehe deren eigenes Filter-Feld."
-        )
+        ))
         filter_form = QFormLayout(filter_box)
-        filter_form.addRow("Bänder:", self.bands_editor)
-        filter_form.addRow("Modi:", self.modes_editor)
-        filter_form.addRow("Netzwerke:", self.networks_editor)
+        filter_form.addRow(tr("Bänder:"), self.bands_editor)
+        filter_form.addRow(tr("Modi:"), self.modes_editor)
+        filter_form.addRow(tr("Netzwerke:"), self.networks_editor)
 
-        split_box = QGroupBox("Aufteilung der Zonen")
+        split_box = QGroupBox(tr("Aufteilung der Zonen"))
         split_form = QFormLayout(split_box)
         split_form.addRow(self.generate_country_zones_check)
         split_form.addRow(self.restrict_country_zones_check)
         split_form.addRow(self.manual_channels_zone_check)
-        split_form.addRow("Zonen zusätzlich aufteilen nach:", self.split_zones_by_combo)
-        split_form.addRow("Max. Kanäle je Zone:", self.max_channels_per_zone)
-        split_form.addRow("Min. Kanäle, ab denen aufgeteilt wird:", self.min_channels_to_split)
+        split_form.addRow(tr("Zonen zusätzlich aufteilen nach:"), self.split_zones_by_combo)
+        split_form.addRow(tr("Max. Kanäle je Zone:"), self.max_channels_per_zone)
+        split_form.addRow(tr("Min. Kanäle, ab denen aufgeteilt wird:"), self.min_channels_to_split)
 
         # Shown instead of (never alongside) the matching *_scan_list_check whenever
         # set_scan_lists_supported(False) is in effect - see that method's own docstring.
         # Kept short/inline (not _wrapped_label()) since each sits in a QHBoxLayout meant
         # for compact same-row controls, not a multi-line paragraph.
-        _SCAN_LIST_NOTE_TEXT = "OpenGD77 scannt immer zonenweise (keine scanlisten notwendig)"
+        _SCAN_LIST_NOTE_TEXT = tr("OpenGD77 scannt immer zonenweise (keine scanlisten notwendig)")
         self._marine_scan_list_note = QLabel(_SCAN_LIST_NOTE_TEXT)
         self._marine_scan_list_note.setVisible(False)
 
-        marine_box = QGroupBox("Marine (VHF) (Listen-Only)")
+        marine_box = QGroupBox(tr("Marine (VHF) (Listen-Only)"))
         marine_layout = QHBoxLayout(marine_box)
         marine_layout.addWidget(self.marine_check)
         marine_layout.addWidget(self.marine_scan_list_check)
         marine_layout.addWidget(self._marine_scan_list_note)
         marine_layout.addStretch(1)
 
-        license_free_box = QGroupBox("Lizenzfreie Zonen (Listen-only)")
+        license_free_box = QGroupBox(tr("Lizenzfreie Zonen (Listen-only)"))
         license_free_layout = QGridLayout(license_free_box)
-        zones_header = QLabel("Zonen erzeugen")
+        zones_header = QLabel(tr("Zonen erzeugen"))
         zones_header.setStyleSheet("font-weight: bold;")
-        scan_lists_header = QLabel("Scanlists erzeugen")
+        scan_lists_header = QLabel(tr("Scanlists erzeugen"))
         scan_lists_header.setStyleSheet("font-weight: bold;")
         self._scan_lists_header = scan_lists_header
         license_free_layout.addWidget(zones_header, 0, 0)
@@ -5981,15 +5989,15 @@ class ZonesEditor(QWidget):
         license_free_layout.addWidget(self._license_free_scan_warning, 5, 0, 1, 2)
         license_free_layout.setColumnStretch(2, 1)
 
-        dok_box = QGroupBox("DOK-Zonen (Voronoi)")
+        dok_box = QGroupBox(tr("DOK-Zonen (Voronoi)"))
         dok_layout = QVBoxLayout(dok_box)
         dok_layout.addWidget(self.dok_zones_editor)
 
-        geo_zones_box = QGroupBox("Geo-Zonen")
+        geo_zones_box = QGroupBox(tr("Geo-Zonen"))
         geo_zones_layout = QVBoxLayout(geo_zones_box)
         geo_zones_layout.addWidget(self.geo_zones_editor)
 
-        hotspot_zones_box = QGroupBox("Hotspot-Zonen")
+        hotspot_zones_box = QGroupBox(tr("Hotspot-Zonen"))
         hotspot_zones_layout = QVBoxLayout(hotspot_zones_box)
         hotspot_zones_layout.addWidget(self.hotspot_zones_editor)
 
@@ -6005,7 +6013,7 @@ class ZonesEditor(QWidget):
         layout.addWidget(geo_zones_box)
         layout.addWidget(hotspot_zones_box)
         if self.roaming_zones_editor is not None:
-            roaming_zones_box = QGroupBox("DMR- und GPS-Roamingzonen")
+            roaming_zones_box = QGroupBox(tr("DMR- und GPS-Roamingzonen"))
             roaming_zones_layout = QVBoxLayout(roaming_zones_box)
             roaming_zones_layout.addWidget(self.roaming_zones_editor)
             layout.addWidget(roaming_zones_box)
@@ -6035,7 +6043,8 @@ class ZonesEditor(QWidget):
         ):
             widget.setVisible(supported)
         self._scan_lists_header.setText(
-            "Scanlists erzeugen" if supported else "OpenGD77 scannt immer zonenweise (keine scanlisten notwendig)"
+            tr("Scanlists erzeugen") if supported
+            else tr("OpenGD77 scannt immer zonenweise (keine scanlisten notwendig)")
         )
         self._refresh_license_free_scan_list_enabled()
 

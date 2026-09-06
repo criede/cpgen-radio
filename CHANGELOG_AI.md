@@ -646,6 +646,13 @@ coarse-then-fine ("grob"/"fein") shape the progress bars already showed, just de
 existence instead of accumulating area. The "Mindestqualität" tooltip documents the new
 rule; the now-removed spinbox is gone from the zone-coverage settings.
 
+**Localization: `ZonesEditor`'s labels, group-box titles and tooltips now go through
+`tr()`.** The first incremental migration slice past the menu bar/GeneralTab infrastructure
+- every checkbox, form-row label and tooltip in the zones-configuration block is now
+translated in English, including the dynamic license-free scan-list count labels. The
+`split_zones_by` dropdown's own stored values ("mode"/"network") are deliberately left
+untranslated since they're written directly into the saved config.
+
 ## v0.0.17 (2026-08-31)
 
 **Geo-zones can collect recent BrandMeister contacts.** The new optional

@@ -5139,3 +5139,29 @@ rejected. Also verified structurally: `minimum_covered_support_percent` no longe
 a parameter anywhere in `radiohorizon_zones.py`, `_SupportCell` carries exactly
 `(cell_id, lat, lon)`, and `python -m pyright` across every touched file reports 0
 errors/warnings.
+
+264. **First incremental i18n migration slice after #262's infrastructure: all of
+`ZonesEditor` (config_gui.py) wrapped in `tr()`.** Continuing the "infrastructure now,
+migrate incrementally in later, separate commits" plan from #262, at the user's own
+explicit follow-up request ("danach nächsten schritt der lokalisierung ausführen").
+`ZonesEditor` was picked as the next slice since it was already fresh in context (just
+touched by #263) and is reasonably self-contained: every checkbox label, group-box title,
+form-row label and tooltip in the class now goes through `tr()`, including the
+dynamically-built license-free scan-list labels (`"Scanlist PMR446 ({count})"` etc.) and
+the over-limit warning message, each rewritten from an f-string to a `tr("...{placeholder}
+...").format(...)` call so the exact TEMPLATE (not a per-count-value string) is the
+catalog key. Two pure protocol-name checkboxes ("PMR446", "LPD433") were deliberately left
+unwrapped - identical in both languages, wrapping would add pure catalog noise. The
+`split_zones_by_combo`'s own items ("(keine)"/"mode"/"network") were deliberately NOT
+translated either: `"mode"`/`"network"` are stored directly as the `split_zones_by` config
+value (`.currentText()` read straight into `zone_filters`), and `"(keine)"` is compared by
+identity as the "unset" sentinel in the same code - translating any of them would silently
+break existing saved configs and the sentinel comparison, not just relabel the UI.
+
+Verified: a headless Qt test built `ZonesEditor` once under each of "de"/"en", collected
+every `QGroupBox.title()`/`QCheckBox.text()`/`QLabel.text()` plus every non-empty
+`.toolTip()` recursively, and spot-checked known English translations appear under "en" and
+the untranslated German originals do not; a separate check toggled the PMR446/Freenet
+checkboxes live and confirmed the dynamic count-carrying labels
+("Scan list PMR446 (1)" etc.) render with the live count substituted into the translated
+template. `python -m pyright python/i18n.py python/config_gui.py` reports 0 errors/warnings.
