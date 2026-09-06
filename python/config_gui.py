@@ -6363,11 +6363,13 @@ class OverridableSection(QWidget):
         bold_font.setBold(True)
         self.checkbox.setFont(bold_font)
         self.checkbox.toggled.connect(self._on_toggled)
-        self.copy_btn = QPushButton("📋 Globale Einstellungen in diesen codeplug kopieren (überschreibt im Codeplug vorhandene Einstellungen)")
-        self.copy_btn.setToolTip(
+        self.copy_btn = QPushButton(tr(
+            "📋 Globale Einstellungen in diesen codeplug kopieren (überschreibt im Codeplug vorhandene Einstellungen)"
+        ))
+        self.copy_btn.setToolTip(tr(
             "Ersetzt die lokalen Einstellungen dieser Sektion durch die aktuellen "
             "globalen Einstellungen (fragt vorher nach)."
-        )
+        ))
         self.copy_btn.clicked.connect(self._copy_from_global)
         self.copy_btn.setVisible(False)
         inner.setEnabled(False)
@@ -6419,13 +6421,15 @@ class OverridableSection(QWidget):
         if self._global_values_provider is None:
             return
         box = QMessageBox(self)
-        box.setWindowTitle("Globale Einstellungen in diesen codeplug kopieren (überschreibt im Codeplug vorhandene Einstellungen)")
-        box.setText(
+        box.setWindowTitle(tr(
+            "Globale Einstellungen in diesen codeplug kopieren (überschreibt im Codeplug vorhandene Einstellungen)"
+        ))
+        box.setText(tr(
             "Die lokalen Einstellungen dieser Sektion werden durch die aktuellen globalen "
             "Einstellungen ersetzt. Fortfahren?"
-        )
-        copy_btn = box.addButton("Kopieren", QMessageBox.ButtonRole.DestructiveRole)
-        cancel_btn = box.addButton("Abbrechen", QMessageBox.ButtonRole.RejectRole)
+        ))
+        copy_btn = box.addButton(tr("Kopieren"), QMessageBox.ButtonRole.DestructiveRole)
+        cancel_btn = box.addButton(tr("Abbrechen"), QMessageBox.ButtonRole.RejectRole)
         box.setDefaultButton(cancel_btn)
         box.exec()
         if box.clickedButton() is not copy_btn:
@@ -6474,11 +6478,11 @@ class GenericSettingsEditor(QWidget):
         self._explicitly_cleared: set[str] = set()
         self.aprs_digipeater_path_combo = NoWheelComboBox()
         self.aprs_digipeater_path_combo.addItems(self.DIGIPEATER_PATH_OPTIONS)
-        self.aprs_digipeater_path_combo.setToolTip(
+        self.aprs_digipeater_path_combo.setToolTip(tr(
             "WIDE1-1WIDE2-1: zweistufiges Digipeating vom lokalen zum regionalen Digipeater.\n"
             "WIDE1-1: nutzt nur den lokalen Fill-In-Digipeater.\n"
             "WIDE2-1: nutzt direkt den regionalen Digipeater, überspringt den lokalen."
-        )
+        ))
         self.aprs_comment_edit = QLineEdit()
 
         self.aprs_digipeater_path_combo.currentTextChanged.connect(
@@ -6489,8 +6493,8 @@ class GenericSettingsEditor(QWidget):
         )
 
         form = QFormLayout(self)
-        form.addRow("APRS-Digipeater-Pfad:", self.aprs_digipeater_path_combo)
-        form.addRow("APRS-Kommentar:", self.aprs_comment_edit)
+        form.addRow(tr("APRS-Digipeater-Pfad:"), self.aprs_digipeater_path_combo)
+        form.addRow(tr("APRS-Kommentar:"), self.aprs_comment_edit)
 
     def _track_explicit_clear(self, key: str, value: str) -> None:
         if value.strip():

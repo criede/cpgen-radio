@@ -688,4 +688,27 @@ _CATALOG_EN: dict[str, str] = {
         "BrandMeister's global talkgroup list follows further down the list:",
     "Default-Talkgroup (ID oder Name) für jeden digitalen Kanal:":
         "Default talkgroup (ID or name) for every digital channel:",
+
+    # --- OverridableSection / GenericSettingsEditor ---
+    "📋 Globale Einstellungen in diesen codeplug kopieren (überschreibt im Codeplug vorhandene Einstellungen)":
+        "📋 Copy global settings into this codeplug (overwrites settings already in the codeplug)",
+    "Ersetzt die lokalen Einstellungen dieser Sektion durch die aktuellen "
+    "globalen Einstellungen (fragt vorher nach).":
+        "Replaces this section's local settings with the current global settings "
+        "(asks for confirmation first).",
+    "Globale Einstellungen in diesen codeplug kopieren (überschreibt im Codeplug vorhandene Einstellungen)":
+        "Copy global settings into this codeplug (overwrites settings already in the codeplug)",
+    "Die lokalen Einstellungen dieser Sektion werden durch die aktuellen globalen "
+    "Einstellungen ersetzt. Fortfahren?":
+        "This section's local settings will be replaced by the current global settings. Continue?",
+    "Kopieren": "Copy",
+    "Abbrechen": "Cancel",
+    "WIDE1-1WIDE2-1: zweistufiges Digipeating vom lokalen zum regionalen Digipeater.\n"
+    "WIDE1-1: nutzt nur den lokalen Fill-In-Digipeater.\n"
+    "WIDE2-1: nutzt direkt den regionalen Digipeater, überspringt den lokalen.":
+        "WIDE1-1WIDE2-1: two-stage digipeating from the local to the regional digipeater.\n"
+        "WIDE1-1: uses only the local fill-in digipeater.\n"
+        "WIDE2-1: uses the regional digipeater directly, skipping the local one.",
+    "APRS-Digipeater-Pfad:": "APRS digipeater path:",
+    "APRS-Kommentar:": "APRS comment:",
 }

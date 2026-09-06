@@ -686,6 +686,9 @@ field labels/placeholders, checkbox and validation messages all translate to Eng
 
 **Localization: the Device Defaults and Talkgroups tabs now go through `tr()`.**
 
+**Localization: the "copy global settings" override control and the generic APRS backend
+settings now go through `tr()`.**
+
 ## v0.0.17 (2026-08-31)
 
 **Geo-zones can collect recent BrandMeister contacts.** The new optional

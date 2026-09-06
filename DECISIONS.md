@@ -5368,3 +5368,20 @@ Verified: a headless Qt test built both tabs under "en" and confirmed the "Impor
 Settings" checkbox and the default-talkgroup placeholder translate; rebuilt under "de" and
 confirmed the original German checkbox text is unchanged. `python -m pyright
 python/i18n.py python/config_gui.py` reports 0 errors/warnings.
+
+272. **Next incremental i18n migration slice: `OverridableSection` and
+`GenericSettingsEditor` (config_gui.py) wrapped in `tr()`.** Continuing #262/#264-271's
+incremental plan. `OverridableSection.__init__`'s own `label: str` constructor parameter
+stays as-is here - it's supplied BY EVERY CALLER (e.g. `OverridableSection("Zonen (...)",
+...)` from `CodeplugWidget`), so wrapping those call sites' own label text belongs to
+whichever future slice migrates the calling class, not this one; only the widget's own
+internal strings (copy button, confirm dialog, tooltip) were in scope here.
+`GenericSettingsEditor.DIGIPEATER_PATH_OPTIONS` (`["WIDE1-1WIDE2-1", "WIDE1-1",
+"WIDE2-1"]`) stays untranslated - real AX.25 digipeater-path values written directly into
+the saved config via `currentText()`, not display labels, same "never translate a stored
+value" rule as every combo/mode elsewhere in this migration.
+
+Verified: a headless Qt test built `OverridableSection`/`GenericSettingsEditor` under "en"
+and confirmed the copy button and digipeater-path tooltip translate; rebuilt under "de" and
+confirmed the original German text is unchanged. `python -m pyright python/i18n.py
+python/config_gui.py` reports 0 errors/warnings.
