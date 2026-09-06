@@ -4886,3 +4886,72 @@ buttons; clicking one's own delete button hides only that hint/button, clears on
 one's `_stored_secrets` entry, and leaves the OTHER secret's own hint/button/stored value
 completely untouched; and the next `values()` call correctly omits the deleted key's own
 section entirely while still writing back the untouched one.
+
+258. **A freshly saved `geoapi_world.api_key` now actually takes effect for the rest of the
+CURRENT session, not just after restarting the app - `_geoapi_world_client()`'s own
+process-wide cached singleton is now invalidated after every save and after loading a
+different config file.** Explicitly reported: "Die neuen Token werden nicht übernommen."
+Root cause: `_geoapi_world_client()` builds its `geoapi_world.GeoApiWorld` client ONCE, on
+first use (the first geo_zones/OV-Frequenzen place-name lookup this whole process ever
+makes), from whatever `CpgenConfig.load()` returned AT THAT MOMENT - and never rebuilds it
+afterward, for the rest of the process's lifetime. A user who saved a new `api_key` after
+that first lookup had already happened would keep hitting the SAME stale client (empty or
+old key) for every geocode this session, even though the file on disk already had the new
+key - `save_file()` itself worked correctly the whole time (verified separately: `values()`
+correctly captures a freshly typed token via `_resolve_secret()`), so nothing was actually
+lost, it just silently never took effect live. New `_reset_geoapi_world_client()` clears
+the module-level singleton back to `None`, called from `MainWindow.save_file()` (right
+after a successful save, alongside the existing `refresh_secret_fields()` call) and from
+`MainWindow._populate()` (loading a different config file, which may have its own,
+different key) - the next `_geoapi_world_client()` call after either rebuilds fresh from
+the CURRENT config. `radioid.py`/`repeaterbook.py`/`repeatermapde.py` clients were checked
+too and don't have this problem: `ConnectivityCheckWorker.run()` and every other call site
+construct a fresh client per call, never caching one across saves.
+
+Also explicitly requested, addressing the surrounding confusion rather than just the root
+cause: "hinweis, dass man speichern muss, um die neuen tokens zu setzen" - a persistent
+(not just hover-tooltip) label now sits above the repeaterbook.com/repeatermap.de/
+radioid.net/geoapi.world token section explaining that a newly typed token/key only
+becomes the actual stored value once the configuration is saved, and that the "🔒 ...
+hinterlegt" hint until then still describes the last SAVED state, not what's currently
+typed - the exact ambiguity that made a successfully-saved token look like it "wasn't
+accepted" before the next save's own `refresh_secret_fields()` call caught up.
+
+259. **`ManualChannelDialog`'s wide_band row is now labeled "Bandbreite (nur FM):"
+instead of "Kanalabstand (nur FM):", and a brand-new manual DMR channel's own color code
+now defaults to 1 instead of "(keine)".** Both explicitly requested: "manueller kanal
+statt kanalabstand besser bandbreite" and "bei manuellen dmr kanälen den color code per
+default auf 1 setzen". The row's own widget (`wide_band_combo`, choices "12,5 kHz
+(Standard)"/"25 kHz") was always about channel BANDWIDTH (`manual_channels.
+ManualChannelSpec.wide_band`/`repeaters.Repeater.wide_band`/`codeplug.GeneratedChannel.
+wide_band` - the same "Band Width"/"Bandwidth (kHz)" CSV column every other repeater's
+channel already uses), never about channel SPACING (the frequency step between adjacent
+channel slots) - the row's own label was simply the wrong term for what it already
+controlled; no behavior change, pure label fix. The color-code default only applies to a
+BRAND NEW dialog (`ManualChannelDialog.__init__`) - `load()` (editing an existing entry)
+always overwrites it with whatever was actually saved, including "(keine)"/0 if that's
+genuinely what an existing entry has, so no already-saved data is affected; 1 is the
+conventional default color code most real DMR repeaters use. Verified: a fresh dialog's
+own `color_code_spin.value() == 1`; loading an existing entry with no saved `color_code`
+still shows "(keine)"/0; loading one WITH a saved `color_code` shows that exact value; and
+the row's own label now reads "Bandbreite" in the constructed form.
+
+260. **Verified (no code change needed): a manual channel with real geo-coordinates is
+already correctly considered for every zone kind - country/prefix, geo-zones, AND
+OV-/Distrikt-Voronoi zones - exactly like a live-fetched repeater.** Investigated in
+response to: "wenn manuelle kanäle geo-koordinaten haben, dann bei der generierung aller
+zonen berücksichtigen." `manual_channels.ManualChannelSpec.to_repeater()` already produces
+a plain `repeaters.Repeater` (with real `latitude`/`longitude` whenever configured,
+tagged only via `sources={"manual": True}`) that `repeaters.build_country_repeaters()`
+merges into the SAME per-country repeater list every other source contributes to -
+downstream, `codeplug.generate_zones()` never special-cases a manual-channel-derived
+`Repeater` at all (nothing in `_repeaters_in_geo_zone()`/`_assign_nearest_site()`/
+`_dok_group_data()` checks `sources`), so it's genuinely indistinguishable from a live one
+by the time zone assignment runs - the ONLY way it's ever excluded from country/geo/DOK
+zones is the same OPT-IN "manual_channels_zone" exclusive-membership flag every other
+"has its own dedicated zone" channel kind (OV, hotspot, license-free, CALL-APRS) already
+uses, and that's off by default. Verified end-to-end with a scripted `generate_zones()`
+call: a manual FM repeater with real coordinates inside a configured geo-zone's radius AND
+near a selected Ortsverband's own Voronoi cell correctly appears in that geo-zone, that
+DOK-Voronoi zone, AND its own country/prefix zone, all three at once, with
+`manual_channels_zone` left at its own default (off).

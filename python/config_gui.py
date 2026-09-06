@@ -229,7 +229,8 @@ _geoapi_world_client_instance = None
 def _geoapi_world_client():
     """Lazy, process-wide GeoApiWorld client (same config/cache as cpgen.py's own geocoding)
     - built once on first use rather than per-dialog, since geoapi_world.GeoApiWorld already
-    caches results to disk itself."""
+    caches results to disk itself. See _reset_geoapi_world_client() for why this needs
+    invalidating after a save, not just built once for the whole process lifetime."""
     global _geoapi_world_client_instance
     if _geoapi_world_client_instance is None:
         import config as config_module
@@ -237,6 +238,20 @@ def _geoapi_world_client():
 
         _geoapi_world_client_instance = geoapi_world.GeoApiWorld(config_module.CpgenConfig.load().geoapi_world_config())
     return _geoapi_world_client_instance
+
+
+def _reset_geoapi_world_client() -> None:
+    """Invalidates the cached _geoapi_world_client() singleton so the NEXT call rebuilds it
+    from the CURRENT on-disk config - called right after a successful save (MainWindow.
+    save_file()) and whenever a different config file is loaded (MainWindow._populate()).
+    Without this, a freshly saved "geoapi_world: api_key:" (or any other field
+    CpgenConfig.geoapi_world_config() reads) would keep using whatever was cached from the
+    FIRST geocoding call this whole process ever made - however long ago, and regardless of
+    how many saves happened since - even though the file on disk already has the new value.
+    Explicitly requested (the report that surfaced this): "Die neuen Token werden nicht
+    übernommen"."""
+    global _geoapi_world_client_instance
+    _geoapi_world_client_instance = None
 
 
 def _resolve_dialog_points(raw_points: list[str]) -> list[tuple[float, float]]:
@@ -3784,6 +3799,12 @@ class ManualChannelDialog(QDialog):
         self.color_code_spin = QSpinBox()
         self.color_code_spin.setRange(0, 15)
         self.color_code_spin.setSpecialValueText("(keine)")
+        # Default for a BRAND NEW manual channel only - load() below always overwrites this
+        # with whatever an existing entry actually has (including "(keine)"/0, if that's
+        # genuinely what was saved) when editing one, so this never touches already-saved
+        # data. Explicitly requested: "bei manuellen dmr kanälen den color code per default
+        # auf 1 setzen" - 1 is the conventional default DMR color code most repeaters use.
+        self.color_code_spin.setValue(1)
 
         self.ctcss_uplink_edit = QLineEdit()
         self.ctcss_uplink_edit.setPlaceholderText("optional, Hz, z.B. 88.5 - leer = kein CTCSS")
@@ -3812,7 +3833,7 @@ class ManualChannelDialog(QDialog):
         form.addRow("TX-Frequenz (Radio sendet):", self.tx_spin)
         form.addRow("Modus:", self.mode_combo)
         form.addRow("Netzwerk:", self.network_combo)
-        form.addRow("Kanalabstand (nur FM):", self.wide_band_combo)
+        form.addRow("Bandbreite (nur FM):", self.wide_band_combo)
         form.addRow("Farbcode (nur DMR):", self.color_code_spin)
         form.addRow("CTCSS Uplink (nur FM):", self.ctcss_uplink_edit)
         form.addRow("CTCSS Downlink (nur FM):", self.ctcss_downlink_edit)
@@ -10512,6 +10533,17 @@ class GeneralTab(QWidget):
             "BrandMeister - nicht nur eine einzelne Quelle."
         )
         self._form.addRow("User-Agent-Override (optional, für alle Quellen):", self.user_agent_override_edit)
+        # Explicitly requested: "hinweis, dass man speichern muss, um die neuen tokens zu
+        # setzen" - a newly typed token/key only becomes the ACTUAL stored value once this
+        # config is saved (see save_file(), which calls collect() - capturing whatever's
+        # currently typed here - BEFORE writing to disk) - until then, the "🔒 ... hinterlegt"
+        # hint below still describes whatever was last saved, not what's currently typed,
+        # which could otherwise read as "my new token wasn't accepted".
+        self._form.addRow(_wrapped_label(
+            "Ein neu eingegebener Token/Key wird erst beim nächsten Speichern der Konfiguration "
+            "übernommen - bis dahin zeigt \"🔒 ... hinterlegt\" weiterhin den zuletzt gespeicherten "
+            "Stand."
+        ))
         self._form.addRow(QLabel("<b>repeaterbook.com</b>"))
         self.repeaterbook_token_edit.setToolTip(
             "Ohne Token wird repeaterbook.com als Quelle übersprungen (keine Anfrage, kein "
@@ -14093,6 +14125,11 @@ class MainWindow(QMainWindow):
         return {key: value for key, value in data.items() if key in KNOWN_TOP_LEVEL_KEYS}
 
     def _populate(self, data: dict[str, Any]) -> None:
+        # A different config file may have its own, different geoapi_world.api_key (or
+        # none at all) - see _reset_geoapi_world_client()'s own docstring on why the cached
+        # client can't just keep using whatever the FIRST-ever geocoding call this process
+        # made built it from.
+        _reset_geoapi_world_client()
         self.general_tab.set_values(data)
         import radiohorizon
         height_presets = radiohorizon.radio_antenna_height_presets(
@@ -14198,6 +14235,11 @@ class MainWindow(QMainWindow):
         # over again, exactly like reloading this same file would, so it doesn't linger
         # visible on screen now that it's "the stored one".
         self.general_tab.refresh_secret_fields(data)
+        # A freshly saved geoapi_world.api_key must take effect for the REST of this
+        # session too, not just after an app restart - see _reset_geoapi_world_client()'s
+        # own docstring (the report that surfaced this): "Die neuen Token werden nicht
+        # übernommen".
+        _reset_geoapi_world_client()
         self._add_recent_file(self.current_path)
         self.statusBar().showMessage(f"Gespeichert: {self.current_path} (vorherige Version als .bak gesichert)")
         return True

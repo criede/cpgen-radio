@@ -30,6 +30,15 @@ geoapi.world) now has its own "🗑 Löschen" button** to actually clear it - pr
 only way to change one was to type a new value over it; there was no way to clear a stored
 token/key back to "not configured" from the GUI at all.
 
+**Fixed a freshly saved geoapi.world API key not taking effect until the app was
+restarted** - the cached geoapi.world client is now rebuilt after every save and after
+loading a different config file, instead of staying built from whatever was on disk the
+first time this session ever needed it. Also added a persistent note above the token/key
+section that a newly typed value only becomes the stored one after saving.
+
+**A brand-new manual DMR channel's own color code now defaults to 1 instead of "(keine)",
+and its bandwidth row is labeled "Bandbreite" instead of the incorrect "Kanalabstand".**
+
 - Generate an additional `qdmr/codeplug.yaml` plus usage notes beside the native CSVs
   (also inside ZIP output) for all 18 supported cpgen AnyTone/OpenGD77 model variants.
   Preserve final FM/DMR channels, tones, RX-only flags, contacts, radio IDs, receive
