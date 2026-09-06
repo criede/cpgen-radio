@@ -695,6 +695,9 @@ stable internal key from its displayed label, so translating the filter options 
 "Roaming Zone", "DOK", "Codeplug", "All") can never break the many internal comparisons
 that already relied on those exact strings as keys.
 
+**Localization: the codeplug viewer window and the "generating codeplugs" progress dialog
+now go through `tr()`.**
+
 ## v0.0.17 (2026-08-31)
 
 **Geo-zones can collect recent BrandMeister contacts.** The new optional

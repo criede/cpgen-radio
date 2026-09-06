@@ -5422,3 +5422,18 @@ correctly against the unchanged key; confirmed the empty-selection placeholder t
 to "(none)"; rebuilt under "de" and confirmed the original German button text is
 unchanged. `python -m pyright python/i18n.py python/config_gui.py` reports 0
 errors/warnings.
+
+274. **Next incremental i18n migration slice: `CodeplugViewerDialog` and `GenerationDialog`
+(config_gui.py) wrapped in `tr()`.** Continuing #262/#264-273's incremental plan. Every
+window title, button, message box and status text in both dialogs now goes through
+`tr()`, including the dynamic single-codeplug window title ("Codeplug: {name}") and the
+generation-progress log's own dynamic strings ("Codeplug {only!r} wird erzeugt…",
+"--- Fertig (Exit-Code {exit_code}) ---"). `CacheManagerDialog` (the next class in file
+order) is deliberately NOT covered by this slice - large enough (multiple source boxes,
+Last Heard/Radiohorizont/Elevation cache sections) to warrant its own dedicated slice.
+
+Verified: a headless Qt test built `CodeplugViewerDialog` under "en" both with zero
+codeplug directories (generic "Codeplug View" title) and with one real directory
+("Codeplug: DB9CR-878", the callsign-device_id name substituted into the translated
+template); rebuilt under "de" and confirmed the original German title is unchanged.
+`python -m pyright python/i18n.py python/config_gui.py` reports 0 errors/warnings.

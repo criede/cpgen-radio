@@ -768,4 +768,17 @@ _CATALOG_EN: dict[str, str] = {
     "an": "on",
     "aus": "off",
     "Codeplug-Kanäle - Kartenübersicht": "Codeplug Channels - Map Overview",
+
+    # --- CodeplugViewerDialog / GenerationDialog ---
+    "Codeplug: {name}": "Codeplug: {name}",
+    "Codeplug-Ansicht": "Codeplug View",
+    "Nicht verfügbar": "Not available",
+    "Automatisches Öffnen wird nur unter Windows unterstützt. Codeplug-Ordner: {target}":
+        "Automatic opening is only supported on Windows. Codeplug folder: {target}",
+    "Ordner öffnen fehlgeschlagen": "Failed to open folder",
+    "Codeplug {only!r} wird erzeugt…": "Generating codeplug {only!r}…",
+    "Codeplugs werden erzeugt…": "Generating codeplugs…",
+    "Fehler": "Error",
+    "\n--- Fertig (Exit-Code {exit_code}) ---\n": "\n--- Done (exit code {exit_code}) ---\n",
+    "\n--- Abgebrochen ---\n": "\n--- Cancelled ---\n",
 }

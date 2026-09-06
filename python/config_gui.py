@@ -12179,16 +12179,17 @@ class CodeplugViewerDialog(QDialog):
     def __init__(self, codeplug_dirs: list[Path], config_path: Path | None = None, parent=None):
         super().__init__(parent)
         self.setWindowTitle(
-            f"Codeplug: {codeplug_dirs[0].name}" if len(codeplug_dirs) == 1 else "Codeplug-Ansicht"
+            tr("Codeplug: {name}").format(name=codeplug_dirs[0].name) if len(codeplug_dirs) == 1
+            else tr("Codeplug-Ansicht")
         )
         self.resize(1100, 700)
         self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowMaximizeButtonHint | Qt.WindowType.WindowMinimizeButtonHint)
 
         self.viewer = CodeplugViewerWidget(codeplug_dirs, config_path=config_path, parent=self)
 
-        open_folder_btn = QPushButton("📂 Codeplug-Ordner öffnen")
+        open_folder_btn = QPushButton(tr("📂 Codeplug-Ordner öffnen"))
         open_folder_btn.clicked.connect(self._open_folder)
-        close_btn = QPushButton("Schließen")
+        close_btn = QPushButton(tr("Schließen"))
         close_btn.clicked.connect(self.reject)
 
         bottom = QHBoxLayout()
@@ -12210,14 +12211,16 @@ class CodeplugViewerDialog(QDialog):
             return
         if platform.system() != "Windows":
             QMessageBox.information(
-                self, "Nicht verfügbar",
-                f"Automatisches Öffnen wird nur unter Windows unterstützt. Codeplug-Ordner: {target}",
+                self, tr("Nicht verfügbar"),
+                tr("Automatisches Öffnen wird nur unter Windows unterstützt. Codeplug-Ordner: {target}").format(
+                    target=target
+                ),
             )
             return
         try:
             os.startfile(str(target))  # noqa: S606 - Windows-only, guarded above
         except OSError as exc:
-            QMessageBox.warning(self, "Ordner öffnen fehlgeschlagen", str(exc))
+            QMessageBox.warning(self, tr("Ordner öffnen fehlgeschlagen"), str(exc))
 
 
 class GenerationDialog(QDialog):
@@ -12250,7 +12253,10 @@ class GenerationDialog(QDialog):
         parent=None, only: str | None = None, verbose_log: bool = True,
     ):
         super().__init__(parent)
-        self.setWindowTitle(f"Codeplug {only!r} wird erzeugt…" if only else "Codeplugs werden erzeugt…")
+        self.setWindowTitle(
+            tr("Codeplug {only!r} wird erzeugt…").format(only=only) if only
+            else tr("Codeplugs werden erzeugt…")
+        )
         self.resize(1200, 700)
         self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowMaximizeButtonHint | Qt.WindowType.WindowMinimizeButtonHint)
         self.output_dir = output_dir
@@ -12279,20 +12285,20 @@ class GenerationDialog(QDialog):
         self.stack.addWidget(self.text_edit)
         self.stack.setVisible(verbose_log)
 
-        self.cancel_btn = QPushButton("Abbrechen")
+        self.cancel_btn = QPushButton(tr("Abbrechen"))
         self.cancel_btn.clicked.connect(self.reject)
 
         self.path_label = QLabel()
         self.path_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.path_label.setVisible(False)
 
-        self.open_folder_btn = QPushButton("📂 Codeplug-Ordner öffnen")
+        self.open_folder_btn = QPushButton(tr("📂 Codeplug-Ordner öffnen"))
         self.open_folder_btn.setVisible(False)
         self.open_folder_btn.clicked.connect(self._open_folder)
 
         # Windows-only, next to open_folder_btn - closes without opening Explorer, for
         # anyone who doesn't want a new window popping up just to dismiss this dialog.
-        self.close_btn = QPushButton("Schließen")
+        self.close_btn = QPushButton(tr("Schließen"))
         self.close_btn.setVisible(False)
         self.close_btn.clicked.connect(self.accept)
 
@@ -12331,8 +12337,8 @@ class GenerationDialog(QDialog):
             self.text_edit.ensureCursorVisible()
 
     def _on_finished(self, exit_code: int) -> None:
-        self.zone_bars.finish("Fertig" if exit_code == 0 else "Fehler")
-        self._append_text(f"\n--- Fertig (Exit-Code {exit_code}) ---\n")
+        self.zone_bars.finish(tr("Fertig") if exit_code == 0 else tr("Fehler"))
+        self._append_text(tr("\n--- Fertig (Exit-Code {exit_code}) ---\n").format(exit_code=exit_code))
         self.cancel_btn.setVisible(False)
         # Unconditionally, regardless of __init__'s own verbose_log-gated visibility above -
         # once the run is over there's always something worth looking at here: normally the
@@ -12378,7 +12384,7 @@ class GenerationDialog(QDialog):
         try:
             os.startfile(str(self.output_dir))  # noqa: S606 - Windows-only, guarded above
         except OSError as exc:
-            QMessageBox.warning(self, "Ordner öffnen fehlgeschlagen", str(exc))
+            QMessageBox.warning(self, tr("Ordner öffnen fehlgeschlagen"), str(exc))
 
     def reject(self) -> None:
         """Escape, the window's own close button (QDialog's default closeEvent() itself
@@ -12387,7 +12393,7 @@ class GenerationDialog(QDialog):
         if self.worker.isRunning():
             self.worker.terminate()
             self.worker.wait()
-            self._append_text("\n--- Abgebrochen ---\n")
+            self._append_text(tr("\n--- Abgebrochen ---\n"))
         super().reject()
 
 
