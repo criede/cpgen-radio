@@ -555,4 +555,71 @@ _CATALOG_EN: dict[str, str] = {
     "(unbekannt)": "(unknown)",
     "BrandMeister-Cluster konnten nicht geladen werden: {message}":
         "BrandMeister clusters could not be loaded: {message}",
+
+    # --- Shared foundational widgets (StringListEditor / MultiColumnStringListEditor /
+    # OptionalInt / KeyValueEditor / AprsTalkgroupsEditor / ContactsEditor / TalkgroupsEditor) ---
+    "Wert": "Value",
+    "+ Hinzufügen": "+ Add",
+    "Hinzufügen": "Add",
+    "Band": "Band",
+    "Netzwerk": "Network",
+    "Land": "Country",
+    "gesetzt": "set",
+    "Aus (kein APRS)": "Off (no APRS)",
+    "Talkgroup-ID": "Talkgroup ID",
+    "Keine Auswahl verfügbar": "No selection available",
+    "Keine (weiteren) {key_label} verfügbar - die tatsächlichen Kanäle "
+    "wurden gerade automatisch berechnet, aber keiner passt (z.B. weil noch "
+    "keine Länder konfiguriert sind, oder schon jedes gefundene Rufzeichen "
+    "hier eingetragen ist).":
+        "No (further) {key_label} available - the actual channels were just "
+        "computed live, but none match (e.g. because no countries are configured "
+        "yet, or every found callsign is already entered here).",
+    "Talkgroup je Netzwerk - der Standard, den jedes Relais dieses Netzwerks für "
+    "sein digitales APRS verwendet. Nur DMR-Netzwerke (z.B. BrandMeister, DMR+) "
+    "stehen zur Auswahl - FM-Netze wie EchoLink/AllStar/IRLP kennen kein "
+    "digitales APRS. Gesetzt: Kanäle dieses Netzwerks senden APRS digital über "
+    "die angegebene Talkgroup-ID. Nicht gesetzt: alle Kanäle dieses Netzwerks "
+    "bekommen stattdessen analoges APRS (2m, 144.800 MHz).":
+        "Talkgroup per network - the default every repeater of this network uses "
+        "for its digital APRS. Only DMR networks (e.g. BrandMeister, DMR+) are "
+        "selectable - FM networks like EchoLink/AllStar/IRLP have no digital APRS. "
+        "Set: channels of this network send APRS digitally via the given "
+        "talkgroup ID. Not set: all channels of this network get analog APRS "
+        "instead (2m, 144.800 MHz).",
+    "Talkgroup je Relais - überschreibt die Netzwerk-Einstellung, wenn genau "
+    "dieses Relais als APRS-Kanal für sein Netzwerk verwendet wird. Auswahl nur "
+    "aus den tatsächlich generierten Kanälen (werden beim Hinzufügen bei Bedarf "
+    "automatisch berechnet - kann je nach Cache einen Moment dauern), keine "
+    "Freitexteingabe. \"{none_value}\" deaktiviert digitales APRS für dieses "
+    "Relais, auch wenn das Netzwerk selbst eine Talkgroup konfiguriert hat.":
+        "Talkgroup per repeater - overrides the network setting when exactly this "
+        "repeater is used as the APRS channel for its network. Selection only "
+        "from the actually generated channels (computed automatically on demand "
+        "when adding - can take a moment depending on cache), no free-text entry. "
+        "\"{none_value}\" disables digital APRS for this repeater, even if the "
+        "network itself has a talkgroup configured.",
+    "Talkgroup je Netzwerk": "Talkgroup per network",
+    "Talkgroup je Relais": "Talkgroup per repeater",
+    "Rufzeichen / DMR-ID": "Callsign / DMR ID",
+    "Name (nur bei DMR-ID nötig)": "Name (only needed for DMR ID)",
+    "Rufzeichen: DMR-ID wird beim Erzeugen live bei radioid.net nachgeschlagen.\n"
+    "DMR-ID: fester Eintrag ohne Nachschlagen, z.B. für ein Reflektor-Modul.":
+        "Callsign: DMR ID is looked up live at radioid.net when generating.\n"
+        "DMR ID: fixed entry without lookup, e.g. for a reflector module.",
+    "Typ": "Type",
+    "DMR-ID": "DMR ID",
+    "Gepinnte TS2-Talkgroups (\"Brandmeister Pinned TS2\") als Receive Group List/"
+    "TG List auf jedem digitalen Kanal setzen":
+        "Set pinned TS2 talkgroups (\"Brandmeister Pinned TS2\") as Receive Group "
+        "List/TG List on every digital channel",
+    "Aus: jeder digitale Kanal empfängt nur seinen eigenen Kontakt (kein \"Receive "
+    "Group List\"/\"TG List\"-Feld gesetzt) - der Normalfall in einem von Hand "
+    "gebauten Codeplug. An (Standard): jeder Kanal empfängt zusätzlich alle "
+    "angepinnten Talkgroups, die normalerweise auf Zeitschlitz 2 laufen.":
+        "Off: every digital channel only receives its own contact (no \"Receive "
+        "Group List\"/\"TG List\" field set) - the normal case in a hand-built "
+        "codeplug. On (default): every channel additionally receives every pinned "
+        "talkgroup, which normally run on time slot 2.",
+    "Name (optional, überschreibt BrandMeister)": "Name (optional, overrides BrandMeister)",
 }

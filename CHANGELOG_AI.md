@@ -673,6 +673,14 @@ language; it's now built fresh each time a picker opens.
 cluster catalog, device-limits label) now goes through `tr()`.** This completes every
 widget embedded in the "Zonen" configuration block.
 
+**Localization: the shared list/table editors (StringListEditor, KeyValueEditor,
+ContactsEditor, TalkgroupsEditor, AprsTalkgroupsEditor, and friends) now go through
+`tr()`.** These are reused across most other tabs, so their Add/Edit/Remove buttons and
+table headers are now correctly localized everywhere they appear. Fixed two more cases of
+text frozen at import time (a default-argument value and two class-level constants) that
+could never actually have changed language - a general pattern to watch for through the
+rest of this migration.
+
 ## v0.0.17 (2026-08-31)
 
 **Geo-zones can collect recent BrandMeister contacts.** The new optional

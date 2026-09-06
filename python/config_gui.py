@@ -1562,12 +1562,17 @@ class StringListEditor(QWidget):
     changed = Signal()
 
     def __init__(
-        self, suggestions: list[str] | None = None, add_label: str = "Wert", parent=None,
+        self, suggestions: list[str] | None = None, add_label: str | None = None, parent=None,
         *, sort_alphabetically: bool = False,
     ):
         super().__init__(parent)
         self._suggestions = suggestions or []
-        self._add_label = add_label
+        # Resolved here, not as the parameter's own default value - a default argument is
+        # evaluated once, at class-definition time (config_gui.py's own import), long before
+        # i18n.load_language_preference() ever runs, so tr("Wert") could never actually
+        # depend on the active language if it were the literal default instead (see
+        # DECISIONS.md's own entry on the identical _DOK_ROAMING_LEGEND_HTML bug).
+        self._add_label = add_label if add_label is not None else tr("Wert")
         self._sort_alphabetically = sort_alphabetically
 
         self.table = QTableWidget(0, 1, self)
@@ -1579,9 +1584,9 @@ class StringListEditor(QWidget):
         self.table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._update_table_height()
 
-        add_btn = QPushButton("+ Hinzufügen")
-        edit_btn = QPushButton("Bearbeiten")
-        remove_btn = QPushButton("Entfernen")
+        add_btn = QPushButton(tr("+ Hinzufügen"))
+        edit_btn = QPushButton(tr("Bearbeiten"))
+        remove_btn = QPushButton(tr("Entfernen"))
         add_btn.clicked.connect(self._add)
         edit_btn.clicked.connect(self._edit)
         remove_btn.clicked.connect(self._remove)
@@ -1630,7 +1635,7 @@ class StringListEditor(QWidget):
             self.table.setFixedHeight(height)
 
     def _add(self) -> None:
-        value = _prompt_value(self, "Hinzufügen", self._add_label, self._suggestions)
+        value = _prompt_value(self, tr("Hinzufügen"), self._add_label, self._suggestions)
         if value:
             if self._sort_alphabetically:
                 self.set_values(self.values() + [value])
@@ -1643,7 +1648,7 @@ class StringListEditor(QWidget):
         if row < 0:
             return
         current = self.table.item(row, 0).text()
-        value = _prompt_value(self, "Bearbeiten", self._add_label, self._suggestions, current)
+        value = _prompt_value(self, tr("Bearbeiten"), self._add_label, self._suggestions, current)
         if value:
             if self._sort_alphabetically:
                 values = self.values()
@@ -1694,10 +1699,12 @@ class MultiColumnStringListEditor(QWidget):
     used already sits inside an outer QScrollArea (ZonesEditor's own "Zonen (global)" tab,
     or CodeplugWidget itself), which takes over once the whole form doesn't fit."""
 
-    def __init__(self, suggestions: list[str] | None = None, add_label: str = "Wert", parent=None):
+    def __init__(self, suggestions: list[str] | None = None, add_label: str | None = None, parent=None):
         super().__init__(parent)
         self._suggestions = suggestions or []
-        self._add_label = add_label
+        # See StringListEditor.__init__'s identical comment on why this is resolved here,
+        # not as the parameter's own default value.
+        self._add_label = add_label if add_label is not None else tr("Wert")
 
         self.list_widget = QListWidget(self)
         self.list_widget.setFlow(QListView.Flow.TopToBottom)
@@ -1710,9 +1717,9 @@ class MultiColumnStringListEditor(QWidget):
         self._update_grid_size()
         self._update_list_height()
 
-        add_btn = QPushButton("+ Hinzufügen")
-        edit_btn = QPushButton("Bearbeiten")
-        remove_btn = QPushButton("Entfernen")
+        add_btn = QPushButton(tr("+ Hinzufügen"))
+        edit_btn = QPushButton(tr("Bearbeiten"))
+        remove_btn = QPushButton(tr("Entfernen"))
         up_btn = QPushButton("↑")
         down_btn = QPushButton("↓")
         add_btn.clicked.connect(self._add)
@@ -1785,7 +1792,7 @@ class MultiColumnStringListEditor(QWidget):
         self._update_list_height()
 
     def _add(self) -> None:
-        value = _prompt_value(self, "Hinzufügen", self._add_label, self._suggestions)
+        value = _prompt_value(self, tr("Hinzufügen"), self._add_label, self._suggestions)
         if value:
             self.list_widget.addItem(value)
             self._update_grid_size()
@@ -1795,7 +1802,7 @@ class MultiColumnStringListEditor(QWidget):
         item = self.list_widget.currentItem()
         if item is None:
             return
-        value = _prompt_value(self, "Bearbeiten", self._add_label, self._suggestions, item.text())
+        value = _prompt_value(self, tr("Bearbeiten"), self._add_label, self._suggestions, item.text())
         if value:
             item.setText(value)
             self._update_grid_size()
@@ -1827,7 +1834,7 @@ class OptionalInt(QWidget):
 
     def __init__(self, minimum: int = 0, maximum: int = 100000, parent=None):
         super().__init__(parent)
-        self.checkbox = QCheckBox("gesetzt")
+        self.checkbox = QCheckBox(tr("gesetzt"))
         self.spin = QSpinBox()
         self.spin.setRange(minimum, maximum)
         self.spin.setEnabled(False)
@@ -1871,25 +1878,37 @@ class KeyValueEditor(QWidget):
     lists this powers can otherwise be as short as zero or one row, which doesn't need
     anywhere near a default-sized table's worth of space."""
 
-    NONE_VALUE_TEXT = "Aus (kein APRS)"
+    @staticmethod
+    def none_value_text() -> str:
+        """A function/staticmethod, not a plain class attribute - a class-body attribute is
+        evaluated once at class-definition time (config_gui.py's own import), long before
+        i18n.load_language_preference() ever runs, so tr() inside it could never actually
+        depend on the active language (see DECISIONS.md's own entry on the identical
+        _DOK_ROAMING_LEGEND_HTML/StringListEditor add_label bugs). Called both from inside
+        this class and externally as KeyValueEditor.none_value_text() (see
+        AprsTalkgroupsEditor's own tooltip)."""
+        return tr("Aus (kein APRS)")
 
     def __init__(
         self,
         key_suggestions: list[str] | None = None,
-        key_label: str = "Netzwerk",
+        key_label: str | None = None,
         allow_none: bool = False,
         key_choices_provider=None,
         parent=None,
     ):
         super().__init__(parent)
         self._key_suggestions = key_suggestions or []
-        self._key_label = key_label
+        # See StringListEditor.__init__'s identical comment on why this is resolved here,
+        # not as the parameter's own default value.
+        self._key_label = key_label if key_label is not None else tr("Netzwerk")
         self._allow_none = allow_none
         self._key_choices_provider = key_choices_provider
 
         self.table = QTableWidget(0, 2, self)
         self.table.setHorizontalHeaderLabels(
-            [key_label, f"Talkgroup-ID{' (oder \"' + self.NONE_VALUE_TEXT + '\")' if allow_none else ''}"]
+            [self._key_label,
+             tr("Talkgroup-ID") + (f' (oder "{self.none_value_text()}")' if allow_none else "")]
         )
         self.table.verticalHeader().setVisible(False)
         self.table.horizontalHeader().setStretchLastSection(True)
@@ -1897,8 +1916,8 @@ class KeyValueEditor(QWidget):
         self.table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._update_table_height()
 
-        add_btn = QPushButton("+ Hinzufügen")
-        remove_btn = QPushButton("Entfernen")
+        add_btn = QPushButton(tr("+ Hinzufügen"))
+        remove_btn = QPushButton(tr("Entfernen"))
         add_btn.clicked.connect(self._add)
         remove_btn.clicked.connect(self._remove)
         buttons = QHBoxLayout()
@@ -1931,7 +1950,7 @@ class KeyValueEditor(QWidget):
                 continue
             key = key_item.text().strip()
             text = value_item.text().strip() if value_item else ""
-            if self._allow_none and text.lower() == self.NONE_VALUE_TEXT.lower():
+            if self._allow_none and text.lower() == self.none_value_text().lower():
                 result[key] = None
                 continue
             try:
@@ -1946,7 +1965,7 @@ class KeyValueEditor(QWidget):
             row = self.table.rowCount()
             self.table.insertRow(row)
             self._set_key_item(row, str(key))
-            display = self.NONE_VALUE_TEXT if (self._allow_none and value is None) else str(value)
+            display = self.none_value_text() if (self._allow_none and value is None) else str(value)
             self.table.setItem(row, 1, QTableWidgetItem(display))
         self._update_table_height()
 
@@ -1971,18 +1990,20 @@ class KeyValueEditor(QWidget):
             choices = [c for c in self._key_choices_provider() if c not in self.values()]
             if not choices:
                 QMessageBox.information(
-                    self, "Keine Auswahl verfügbar",
-                    f"Keine (weiteren) {self._key_label} verfügbar - die tatsächlichen Kanäle "
-                    "wurden gerade automatisch berechnet, aber keiner passt (z.B. weil noch "
-                    "keine Länder konfiguriert sind, oder schon jedes gefundene Rufzeichen "
-                    "hier eingetragen ist).",
+                    self, tr("Keine Auswahl verfügbar"),
+                    tr(
+                        "Keine (weiteren) {key_label} verfügbar - die tatsächlichen Kanäle "
+                        "wurden gerade automatisch berechnet, aber keiner passt (z.B. weil noch "
+                        "keine Länder konfiguriert sind, oder schon jedes gefundene Rufzeichen "
+                        "hier eingetragen ist)."
+                    ).format(key_label=self._key_label),
                 )
                 return
-            key, ok = QInputDialog.getItem(self, "Hinzufügen", self._key_label, choices, 0, editable=False)
+            key, ok = QInputDialog.getItem(self, tr("Hinzufügen"), self._key_label, choices, 0, editable=False)
             if not ok or not key:
                 return
         else:
-            key = _prompt_value(self, "Hinzufügen", self._key_label, self._key_suggestions)
+            key = _prompt_value(self, tr("Hinzufügen"), self._key_label, self._key_suggestions)
             if not key:
                 return
         row = self.table.rowCount()
@@ -2010,44 +2031,50 @@ class AprsTalkgroupsEditor(QWidget):
     OverridableSection, as a codeplug's own override of it."""
 
     # The two explanatory paragraphs a "+ Hinzufügen" click's own consequences aren't
-    # obvious from the column headers alone - kept as class-level constants so
-    # AprsTalkgroupsTab (the GLOBAL-only wrapper, which has a whole dedicated main-window
-    # tab's worth of vertical room to spend on them) can show them as full text, while this
-    # shared editor itself (also used per-codeplug, nested inside CodeplugWidget's already-
-    # crowded section_tabs alongside Zonen/Kontakte/Talkgroups) only shows a short label and
-    # keeps the full explanation as a tooltip instead - same "reusable editor stays lean,
-    # only the global-only wrapper adds prose" pattern TalkgroupsEditor/TalkgroupsTab
-    # already use.
-    NETWORKS_HELP = (
-        "Talkgroup je Netzwerk - der Standard, den jedes Relais dieses Netzwerks für "
-        "sein digitales APRS verwendet. Nur DMR-Netzwerke (z.B. BrandMeister, DMR+) "
-        "stehen zur Auswahl - FM-Netze wie EchoLink/AllStar/IRLP kennen kein "
-        "digitales APRS. Gesetzt: Kanäle dieses Netzwerks senden APRS digital über "
-        "die angegebene Talkgroup-ID. Nicht gesetzt: alle Kanäle dieses Netzwerks "
-        "bekommen stattdessen analoges APRS (2m, 144.800 MHz)."
-    )
-    REPEATERS_HELP = (
-        "Talkgroup je Relais - überschreibt die Netzwerk-Einstellung, wenn genau "
-        "dieses Relais als APRS-Kanal für sein Netzwerk verwendet wird. Auswahl nur "
-        "aus den tatsächlich generierten Kanälen (werden beim Hinzufügen bei Bedarf "
-        "automatisch berechnet - kann je nach Cache einen Moment dauern), keine "
-        "Freitexteingabe. "
-        f'"{KeyValueEditor.NONE_VALUE_TEXT}" deaktiviert digitales APRS für dieses '
-        "Relais, auch wenn das Netzwerk selbst eine Talkgroup konfiguriert hat."
-    )
+    # obvious from the column headers alone - kept as staticmethods (not plain class-level
+    # string constants - see KeyValueEditor.none_value_text()'s own comment on why: a
+    # class-body attribute is evaluated once at config_gui.py's own import time, before
+    # tr() could ever depend on the active language) so AprsTalkgroupsTab (the GLOBAL-only
+    # wrapper, which has a whole dedicated main-window tab's worth of vertical room to
+    # spend on them) can show them as full text, while this shared editor itself (also
+    # used per-codeplug, nested inside CodeplugWidget's already-crowded section_tabs
+    # alongside Zonen/Kontakte/Talkgroups) only shows a short label and keeps the full
+    # explanation as a tooltip instead - same "reusable editor stays lean, only the
+    # global-only wrapper adds prose" pattern TalkgroupsEditor/TalkgroupsTab already use.
+    @staticmethod
+    def networks_help() -> str:
+        return tr(
+            "Talkgroup je Netzwerk - der Standard, den jedes Relais dieses Netzwerks für "
+            "sein digitales APRS verwendet. Nur DMR-Netzwerke (z.B. BrandMeister, DMR+) "
+            "stehen zur Auswahl - FM-Netze wie EchoLink/AllStar/IRLP kennen kein "
+            "digitales APRS. Gesetzt: Kanäle dieses Netzwerks senden APRS digital über "
+            "die angegebene Talkgroup-ID. Nicht gesetzt: alle Kanäle dieses Netzwerks "
+            "bekommen stattdessen analoges APRS (2m, 144.800 MHz)."
+        )
+
+    @staticmethod
+    def repeaters_help() -> str:
+        return tr(
+            "Talkgroup je Relais - überschreibt die Netzwerk-Einstellung, wenn genau "
+            "dieses Relais als APRS-Kanal für sein Netzwerk verwendet wird. Auswahl nur "
+            "aus den tatsächlich generierten Kanälen (werden beim Hinzufügen bei Bedarf "
+            "automatisch berechnet - kann je nach Cache einen Moment dauern), keine "
+            "Freitexteingabe. \"{none_value}\" deaktiviert digitales APRS für dieses "
+            "Relais, auch wenn das Netzwerk selbst eine Talkgroup konfiguriert hat."
+        ).format(none_value=KeyValueEditor.none_value_text())
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.networks_editor = KeyValueEditor(DMR_NETWORK_SUGGESTIONS, "Netzwerk")
-        self.repeaters_editor = KeyValueEditor(key_label="Rufzeichen", allow_none=True)
-        self.networks_editor.setToolTip(self.NETWORKS_HELP)
-        self.repeaters_editor.setToolTip(self.REPEATERS_HELP)
+        self.networks_editor = KeyValueEditor(DMR_NETWORK_SUGGESTIONS, tr("Netzwerk"))
+        self.repeaters_editor = KeyValueEditor(key_label=tr("Rufzeichen"), allow_none=True)
+        self.networks_editor.setToolTip(self.networks_help())
+        self.repeaters_editor.setToolTip(self.repeaters_help())
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(QLabel("<b>Talkgroup je Netzwerk</b>"))
+        layout.addWidget(QLabel(f"<b>{tr('Talkgroup je Netzwerk')}</b>"))
         layout.addWidget(self.networks_editor)
-        layout.addWidget(QLabel("<b>Talkgroup je Relais</b>"))
+        layout.addWidget(QLabel(f"<b>{tr('Talkgroup je Relais')}</b>"))
         layout.addWidget(self.repeaters_editor)
 
     def configure(self, repeater_choices_provider) -> None:
@@ -2081,12 +2108,14 @@ class ContactsEditor(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.table = QTableWidget(0, 3, self)
-        self.table.setHorizontalHeaderLabels(["Typ", "Rufzeichen / DMR-ID", "Name (nur bei DMR-ID nötig)"])
+        self.table.setHorizontalHeaderLabels(
+            [tr("Typ"), tr("Rufzeichen / DMR-ID"), tr("Name (nur bei DMR-ID nötig)")]
+        )
         self.table.verticalHeader().setVisible(False)
         self.table.horizontalHeader().setStretchLastSection(True)
 
-        add_btn = QPushButton("+ Hinzufügen")
-        remove_btn = QPushButton("Entfernen")
+        add_btn = QPushButton(tr("+ Hinzufügen"))
+        remove_btn = QPushButton(tr("Entfernen"))
         add_btn.clicked.connect(self._add)
         remove_btn.clicked.connect(self._remove)
         buttons = QHBoxLayout()
@@ -2096,10 +2125,10 @@ class ContactsEditor(QWidget):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        contacts_hint = QLabel(
+        contacts_hint = QLabel(tr(
             "Rufzeichen: DMR-ID wird beim Erzeugen live bei radioid.net nachgeschlagen.\n"
             "DMR-ID: fester Eintrag ohne Nachschlagen, z.B. für ein Reflektor-Modul."
-        )
+        ))
         contacts_hint.setWordWrap(True)
         layout.addWidget(contacts_hint)
         layout.addWidget(self.table)
@@ -2109,8 +2138,14 @@ class ContactsEditor(QWidget):
         row = self.table.rowCount()
         self.table.insertRow(row)
         combo = NoWheelComboBox()
-        combo.addItems(["Rufzeichen", "DMR-ID"])
-        combo.setCurrentText("DMR-ID" if kind == "dmr_id" else "Rufzeichen")
+        # userData carries the stable, untranslated identity ("callsign"/"dmr_id") that
+        # values()/this method's own `kind` compare against - only the DISPLAYED text goes
+        # through tr(), so switching language can never break that comparison (same
+        # "translate the label, never the value it's keyed by" rule as every stored config
+        # value/combo elsewhere in this migration).
+        combo.addItem(tr("Rufzeichen"), "callsign")
+        combo.addItem(tr("DMR-ID"), "dmr_id")
+        combo.setCurrentIndex(1 if kind == "dmr_id" else 0)
         self.table.setCellWidget(row, 0, combo)
         self.table.setItem(row, 1, QTableWidgetItem(value))
         self.table.setItem(row, 2, QTableWidgetItem(name))
@@ -2136,7 +2171,7 @@ class ContactsEditor(QWidget):
             name = name_item.text().strip() if name_item else ""
             if not value:
                 continue
-            if combo.currentText() == "DMR-ID":
+            if combo.currentData() == "dmr_id":
                 try:
                     result.append({"dmr_id": int(value), "name": name})
                 except ValueError:
@@ -2173,17 +2208,17 @@ class ContactsTab(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.contacts_editor = ContactsEditor()
-        self.receive_group_list_check = QCheckBox(
+        self.receive_group_list_check = QCheckBox(tr(
             "Gepinnte TS2-Talkgroups (\"Brandmeister Pinned TS2\") als Receive Group List/"
             "TG List auf jedem digitalen Kanal setzen"
-        )
+        ))
         self.receive_group_list_check.setChecked(True)
-        self.receive_group_list_check.setToolTip(
+        self.receive_group_list_check.setToolTip(tr(
             "Aus: jeder digitale Kanal empfängt nur seinen eigenen Kontakt (kein \"Receive "
             "Group List\"/\"TG List\"-Feld gesetzt) - der Normalfall in einem von Hand "
             "gebauten Codeplug. An (Standard): jeder Kanal empfängt zusätzlich alle "
             "angepinnten Talkgroups, die normalerweise auf Zeitschlitz 2 laufen."
-        )
+        ))
         layout = QVBoxLayout(self)
         layout.addWidget(self.contacts_editor)
         layout.addWidget(self.receive_group_list_check)
@@ -2204,12 +2239,14 @@ class TalkgroupsEditor(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.table = QTableWidget(0, 2, self)
-        self.table.setHorizontalHeaderLabels(["Talkgroup-ID", "Name (optional, überschreibt BrandMeister)"])
+        self.table.setHorizontalHeaderLabels(
+            [tr("Talkgroup-ID"), tr("Name (optional, überschreibt BrandMeister)")]
+        )
         self.table.verticalHeader().setVisible(False)
         self.table.horizontalHeader().setStretchLastSection(True)
 
-        add_btn = QPushButton("+ Hinzufügen")
-        remove_btn = QPushButton("Entfernen")
+        add_btn = QPushButton(tr("+ Hinzufügen"))
+        remove_btn = QPushButton(tr("Entfernen"))
         add_btn.clicked.connect(self._add)
         remove_btn.clicked.connect(self._remove)
         buttons = QHBoxLayout()
@@ -2808,9 +2845,9 @@ class GeoZoneDialog(QDialog):
         # applied ON TOP of that filter, never instead of it (see codeplug.GeoZoneSpec's own
         # bands/modes/networks docstring): a repeater already excluded there can never
         # reappear here just because this zone's own list doesn't happen to exclude it too.
-        self.bands_editor = StringListEditor(BAND_SUGGESTIONS, "Band", sort_alphabetically=True)
-        self.modes_editor = StringListEditor(MODE_SUGGESTIONS, "Modus", sort_alphabetically=True)
-        self.networks_editor = StringListEditor(NETWORK_SUGGESTIONS, "Netzwerk", sort_alphabetically=True)
+        self.bands_editor = StringListEditor(BAND_SUGGESTIONS, tr("Band"), sort_alphabetically=True)
+        self.modes_editor = StringListEditor(MODE_SUGGESTIONS, tr("Modus"), sort_alphabetically=True)
+        self.networks_editor = StringListEditor(NETWORK_SUGGESTIONS, tr("Netzwerk"), sort_alphabetically=True)
         filter_box = QGroupBox(tr(
             "Zusätzlicher Filter nur für diese Zone (leer = keine weitere Einschränkung)"
         ))
@@ -5733,10 +5770,10 @@ class ZonesEditor(QWidget):
     def __init__(self, show_geo_zones_map: bool = True, include_roaming_zones_editor: bool = True, parent=None):
         super().__init__(parent)
         self._include_roaming_zones_editor = include_roaming_zones_editor
-        self.countries_editor = MultiColumnStringListEditor(COUNTRY_SUGGESTIONS, "Land")
-        self.bands_editor = StringListEditor(BAND_SUGGESTIONS, "Band", sort_alphabetically=True)
-        self.modes_editor = StringListEditor(MODE_SUGGESTIONS, "Modus", sort_alphabetically=True)
-        self.networks_editor = StringListEditor(NETWORK_SUGGESTIONS, "Netzwerk", sort_alphabetically=True)
+        self.countries_editor = MultiColumnStringListEditor(COUNTRY_SUGGESTIONS, tr("Land"))
+        self.bands_editor = StringListEditor(BAND_SUGGESTIONS, tr("Band"), sort_alphabetically=True)
+        self.modes_editor = StringListEditor(MODE_SUGGESTIONS, tr("Modus"), sort_alphabetically=True)
+        self.networks_editor = StringListEditor(NETWORK_SUGGESTIONS, tr("Netzwerk"), sort_alphabetically=True)
 
         self.split_zones_by_combo = NoWheelComboBox()
         self.split_zones_by_combo.addItems(["(keine)", "mode", "network"])
@@ -10964,8 +11001,8 @@ class AprsTalkgroupsTab(QWidget):
         super().__init__(parent)
         self.aprs_talkgroups_editor = AprsTalkgroupsEditor()
         layout = QVBoxLayout(self)
-        layout.addWidget(_wrapped_label(AprsTalkgroupsEditor.NETWORKS_HELP))
-        layout.addWidget(_wrapped_label(AprsTalkgroupsEditor.REPEATERS_HELP))
+        layout.addWidget(_wrapped_label(AprsTalkgroupsEditor.networks_help()))
+        layout.addWidget(_wrapped_label(AprsTalkgroupsEditor.repeaters_help()))
         layout.addWidget(self.aprs_talkgroups_editor)
         layout.addStretch(1)
 

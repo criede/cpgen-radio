@@ -5281,3 +5281,57 @@ channels total (after dedup). | GPS roaming zones (AT-D878UV): 0 of max. 5 selec
 renders correctly with live values substituted into the translated templates; rebuilt under
 "de" and confirmed the original German checklist titles are unchanged.
 `python -m pyright python/i18n.py python/config_gui.py` reports 0 errors/warnings.
+
+269. **Next incremental i18n migration slice: the foundational shared widgets
+(`StringListEditor`, `MultiColumnStringListEditor`, `OptionalInt`, `KeyValueEditor`,
+`AprsTalkgroupsEditor`, `ContactsEditor`, `ContactsTab`, `TalkgroupsEditor`) wrapped in
+`tr()`.** Continuing #262/#264-268's incremental plan. These are reused across many other
+not-yet-migrated tabs/dialogs, so migrating them now means every future caller inherits
+correct localization for their shared chrome (Add/Edit/Remove buttons, table headers) for
+free, rather than needing to touch them again later.
+
+Found and fixed TWO more instances of the same "frozen at class-definition time" bug class
+first caught in #267 (`_DOK_ROAMING_LEGEND_HTML`):
+- `StringListEditor`/`MultiColumnStringListEditor`/`KeyValueEditor`'s own `add_label`/
+  `key_label` PARAMETERS defaulted directly to a literal string (`add_label: str = "Wert"`)
+  - a default argument value is evaluated once, at class-body execution (this module's own
+    import), so `add_label: str = tr("Wert")` would have frozen at whatever language was
+    active at import time (always "de") forever, regardless of later language switches.
+    Fixed by defaulting to `None` and resolving `tr("Wert")` inside `__init__`'s own body
+    instead, where it runs fresh every time an instance is constructed. No caller anywhere
+    in the codebase relied on the default value (all pass an explicit label), confirmed by
+    grep before making this change - the fix is purely forward-looking, not a live bug fix.
+- `KeyValueEditor.NONE_VALUE_TEXT` and `AprsTalkgroupsEditor.NETWORKS_HELP`/`REPEATERS_HELP`
+  were plain CLASS-LEVEL string constants, also evaluated once at import time, and each was
+  read both from inside their own class and externally (`KeyValueEditor.NONE_VALUE_TEXT`
+  from `AprsTalkgroupsEditor`'s own docstring/tooltip text; `AprsTalkgroupsEditor.
+  NETWORKS_HELP`/`REPEATERS_HELP` from `AprsTalkgroupsTab`, a different class entirely) -
+  turning them into instance properties alone wouldn't fix the external, class-level access
+  pattern. Fixed by converting all three into `@staticmethod`s (`none_value_text()`,
+  `networks_help()`, `repeaters_help()`), callable identically as `self.none_value_text()`
+  or `KeyValueEditor.none_value_text()` (same for the other two), each resolving `tr()`
+  fresh on every call. Established as a general rule going forward for the rest of this
+  migration: any class-level constant or default-argument value containing a `tr()`-wrapped
+  string must become a function/method instead, never stay a plain frozen value.
+
+`ContactsEditor`'s own type-selector combo box ("Rufzeichen"/"DMR-ID") used to compare
+`combo.currentText()` directly against the literal `"DMR-ID"` to decide which dict shape
+`values()` produces - translating the displayed text alone would have silently broken that
+comparison under English (comparing against a German literal that no longer matches what's
+displayed). Fixed properly rather than left unwrapped: the combo's items now carry a
+stable, untranslated `itemData` (`"callsign"`/`"dmr_id"`) alongside their translated
+display text, and the comparison switched to `combo.currentData() == "dmr_id"` - the same
+"translate the label, never the value it's keyed by" rule already applied to stored config
+values elsewhere in this migration, just needing an actual code change here (item data)
+rather than only skipping the wrap.
+
+Verified: a headless Qt test built one instance of every touched class under "en" and
+confirmed: `StringListEditor`/`MultiColumnStringListEditor`'s own default `add_label`
+resolves to "Value" (not frozen German); `KeyValueEditor`'s default `key_label` resolves to
+"Network" and its table header embeds the live-translated `none_value_text()`;
+`AprsTalkgroupsEditor.networks_help()`/`repeaters_help()` return English text matching what
+the actual constructed widget's own tooltip shows; `ContactsEditor`'s table headers
+translate while `_add_row("dmr_id", ...)` + `.values()` still round-trips to
+`{"dmr_id": 123, "name": "Test"}` correctly (confirming the combo-data fix works); rebuilt
+several instances under "de" and confirmed defaults/headers revert to the original German.
+`python -m pyright python/i18n.py python/config_gui.py` reports 0 errors/warnings.
