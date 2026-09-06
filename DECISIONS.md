@@ -5181,3 +5181,36 @@ Verified: a headless Qt test built both `HotspotZoneDialog` and `HotspotZonesEdi
 "en" and confirmed the window title and table column headers translate correctly, then
 rebuilt both under "de" and confirmed the original German text is unchanged.
 `python -m pyright python/i18n.py python/config_gui.py` reports 0 errors/warnings.
+
+266. **Fourth incremental i18n migration slice: `GeoZoneDialog`, `GeoZonesEditor` and
+`GeoZonesMapWindow` (config_gui.py) wrapped in `tr()`.** Continuing #262/#264/#265's
+incremental plan, at the user's own explicit "mach schrittweise weiter bis du fertig
+bist" (keep going step by step until done). Covers every field label, checkbox, tooltip,
+group-box title, button, table column header and message box in all three classes,
+including the dynamic "🛰️ Relais laden und anzeigen ({count} gefunden)" button label
+(rewritten from an f-string to a `tr("...{count}...").format(...)` call, same pattern as
+#264's scan-list labels). `self.mode_combo.addItems(["area", "waypoints"])` stays
+untranslated - these are stored directly as the zone's own `mode` config value, same
+"never translate a value read back into the saved config" rule already applied to
+`split_zones_by`'s combo items in #264. `_unique_clone_name()`'s generated "(Kopie)"/
+"(Kopie {suffix})" suffix also stays untranslated - it becomes part of the cloned zone's
+own NAME (user data persisted in the config), not a fixed UI label.
+
+Several catalog entries here are shared verbatim across `GeoZoneDialog` and
+`GeoZonesMapWindow` (both have their own "Karte:"/"🛰️ Relais laden und anzeigen"/"Relais
+anzeigen"/"Kanalnamen anzeigen" controls with near-identical wording) - each exact source
+string only needs ONE catalog entry regardless of how many classes use it verbatim; where
+the two dialogs' own tooltip wording genuinely differs (singular "dieser Zone" vs. plural
+"irgendeiner der Zonen"), both variants got their own separate entry instead of forcing a
+shared key onto slightly different text.
+
+Verified: a headless Qt test built `GeoZoneDialog`/`GeoZonesEditor`/`GeoZonesMapWindow`
+under "en" and confirmed window titles, table headers (`["Name", "Active", "Mode", "Radius
+(km)", "Points", "Channels", "Warning"]`), and spot-checked button/tooltip translations;
+rebuilt all three under "de" and confirmed the original German table headers/window titles
+are unchanged. A first test run caught a real gap - the bare `GeoZonesEditor` table-header
+string `"Modus"` (no trailing colon, distinct from the form-label `"Modus:"` already
+catalogued) had no catalog entry and silently fell back to German under "en" - fixed by
+adding its own entry, a concrete example of why this project verifies with an ACTUAL
+constructed widget rather than trusting the wrapped-call-sites review alone.
+`python -m pyright python/i18n.py python/config_gui.py` reports 0 errors/warnings.

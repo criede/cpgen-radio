@@ -347,4 +347,132 @@ _CATALOG_EN: dict[str, str] = {
     "Entfernen": "Remove",
     "Ohne Eintrag: automatisch eine \"My Hotspots\"-Zone für das jeweilige Codeplug-Rufzeichen.":
         "Without an entry: automatically a \"My Hotspots\" zone for that codeplug's own callsign.",
+
+    # --- Geo-zones (GeoZoneDialog / GeoZonesEditor / GeoZonesMapWindow) ---
+    "Geo-Zone": "Geo-zone",
+    "Aktiv (wird generiert)": "Active (is generated)",
+    "Bei Deaktivierung wird diese Zone bei der Generierung übersprungen, ohne ihre "
+    "Konfiguration hier zu löschen.":
+        "When disabled, this zone is skipped during generation without deleting its "
+        "configuration here.",
+    'Ort ("Stadt, Land") oder "lat, lon"': 'Place ("city, country") or "lat, lon"',
+    "Statische und kürzlich aktive TGs der BrandMeister-Relais anpinnen":
+        "Pin static and recently active TGs of the BrandMeister repeaters",
+    "Liest live von BrandMeister die statisch geschalteten Talkgroups jedes "
+    "BrandMeister-Relais dieser Zone aus und ergänzt alle DestinationIDs, die dort "
+    "innerhalb der letzten 90 Tage in der verfügbaren Last-Heard-Historie aktiv "
+    "waren. Alle werden zusätzlich in DMRTalkGroups.CSV angepinnt.":
+        "Reads, live from BrandMeister, the statically switched talkgroups of every "
+        "BrandMeister repeater in this zone and adds every destination ID active "
+        "there within the last 90 days of the available Last Heard history. All of "
+        "them are also pinned in DMRTalkGroups.CSV.",
+    "Kontakte aus den letzten 90 Tagen der Relais und ihrer statischen TGs sammeln":
+        "Collect contacts from the last 90 days of the repeaters and their static TGs",
+    "Lädt je BrandMeister-Relais und je dort statisch geschalteter Talkgroup die "
+    "letzten 200 verfügbaren Durchgänge. Nur bei radioid.net bekannte Nutzer "
+    "werden als 'RUFZEICHEN Vorname' in den Codeplug aufgenommen.":
+        "Loads the last 200 available transmissions per BrandMeister repeater and "
+        "per statically switched talkgroup there. Only users known to radioid.net "
+        "are added to the codeplug as 'CALLSIGN First name'.",
+    "Kanäle nach Abstand zu diesem Punkt sortieren": "Sort channels by distance to this point",
+    "Ordnet die Kanäle dieser Zone nach Entfernung zu ihrem (einzigen) Punkt, "
+    "nächstgelegenes zuerst, statt nach Rufzeichen/Modus/Netzwerk - nur verfügbar, "
+    "solange die Zone genau einen Punkt hat.":
+        "Orders this zone's channels by distance to its (single) point, nearest "
+        "first, instead of by callsign/mode/network - only available while the zone "
+        "has exactly one point.",
+    "Erst nach Ländern aufteilen (wie bei Roaming-Zonen)": "Split by country first (like roaming zones)",
+    "Teilt diese Route zuerst nach Ländern auf, bevor - falls ein Land-Anteil "
+    "immer noch zu groß ist - weiter zerlegt wird (statt wie sonst erst nach "
+    "Größe zu splitten und danach nach Land). Bei nur einem Punkt: statt mehrerer "
+    "Zonen wird nur das Land mit den meisten Relais behalten, andere Länder "
+    "(z.B. Grenz-Ausreißer) werden verworfen. Nur bei Modus \"waypoints\".":
+        "Splits this route by country first, before further subdividing - if a "
+        "country's own share is still too large - instead of splitting by size "
+        "first and by country afterward as usual. With only one point: instead of "
+        "several zones, only the country with the most repeaters is kept, other "
+        "countries (e.g. border outliers) are discarded. Only for \"waypoints\" mode.",
+    "Zusätzlicher Filter nur für diese Zone (leer = keine weitere Einschränkung)":
+        "Additional filter for this zone only (empty = no further restriction)",
+    "Schränkt zusätzlich zum globalen/Codeplug-Filter ein, welche Relais in dieser "
+    "einen Geo-Zone landen - kann ihn weiter einschränken, aber nie aufweiten: ein "
+    "Relais, das der globale Filter schon ausschließt, bleibt auch hier ausgeschlossen.":
+        "Further restricts, on top of the global/codeplug filter, which repeaters "
+        "land in this one geo-zone - can narrow it further, but never widen it: a "
+        "repeater the global filter already excludes stays excluded here too.",
+    "Modus:": "Mode:",
+    "Radius:": "Radius:",
+    "Punkte (Reihenfolge zählt bei \"waypoints\"):": "Points (order matters for \"waypoints\"):",
+    "Karte:": "Map:",
+    "🔄 Karte aktualisieren": "🔄 Refresh map",
+    "Die Karte aktualisiert sich bei Punkte-/Modus-/Radius-Änderungen bereits von "
+    "selbst - dieser Knopf lädt sie nur zur Sicherheit erneut.":
+        "The map already refreshes itself on point/mode/radius changes - this "
+        "button just reloads it again for safety.",
+    "🛰️ Relais laden und anzeigen": "🛰️ Load and show repeaters",
+    "Lädt live alle Relais der konfigurierten Länder (kann - je nach Cache - "
+    "einige Sekunden dauern) und zeigt die, die innerhalb dieser Zone liegen, "
+    "mit Kanalnamen an.":
+        "Loads all repeaters of the configured countries live (can take a few "
+        "seconds depending on cache) and shows those within this zone, with channel names.",
+    "Relais anzeigen": "Show repeaters",
+    "Blendet bereits geladene Relais auf der Karte aus/ein, ohne sie erneut zu laden.":
+        "Shows/hides already-loaded repeaters on the map, without reloading them.",
+    "Kanalnamen anzeigen": "Show channel names",
+    "Blendet nur die Kanalnamen-Beschriftung der Relais-Punkte aus/ein - die "
+    "Punkte selbst bleiben sichtbar, praktisch bei sehr vielen Relais.":
+        "Shows/hides only the channel-name label of the repeater points - the "
+        "points themselves stay visible, useful with very many repeaters.",
+    "Kartenvorschau nicht verfügbar - PySide6-Addons (QtWebEngineWidgets) ist "
+    "nicht installiert.":
+        "Map preview unavailable - PySide6-Addons (QtWebEngineWidgets) is not installed.",
+    "Keine Länder": "No countries",
+    "Für die Relais-Suche werden Länder benötigt - bitte zuerst in der "
+    "Länder-Positivliste mindestens ein Land aktivieren.":
+        "Countries are needed for the repeater search - please first activate at "
+        "least one country in the countries allowlist.",
+    "Lade Relais…": "Loading repeaters…",
+    "🛰️ Relais laden und anzeigen ({count} gefunden)": "🛰️ Load and show repeaters ({count} found)",
+    "Fehler beim Laden der Relais": "Error loading repeaters",
+    "Bitte einen Namen angeben.": "Please provide a name.",
+    "Bitte mindestens einen Punkt angeben.": "Please provide at least one point.",
+    "Aktiv": "Active",
+    "Modus": "Mode",
+    "Radius (km)": "Radius (km)",
+    "Punkte": "Points",
+    "Kanäle": "Channels",
+    "Warnung": "Warning",
+    "+ Neue Zone": "+ New Zone",
+    "⧉ Duplizieren": "⧉ Duplicate",
+    "Legt eine Kopie der ausgewählten Geo-Zone mit allen ihren Einstellungen an "
+    "(neuer, eindeutiger Name) - praktisch als Ausgangspunkt für eine ähnliche Zone.":
+        "Creates a copy of the selected geo-zone with all its settings (a new, "
+        "unique name) - a handy starting point for a similar zone.",
+    "🛰️ Kanäle berechnen": "🛰️ Calculate channels",
+    "Lädt live alle Relais der konfigurierten Länder und berechnet für jede "
+    "Zone eine geräteunabhängige Kanalzahl sowie, ob sie damit schon für "
+    "einzelne Anytone-/OpenGD77-Gerätetypen zu groß ist (\"Warnung\"-Spalte).":
+        "Loads all repeaters of the configured countries live and calculates a "
+        "device-independent channel count for every zone, plus whether it's "
+        "already too large for individual AnyTone/OpenGD77 device models (the "
+        "\"Warning\" column).",
+    "🗺️ In separatem Fenster öffnen": "🗺️ Open in separate window",
+    "Öffnet alle Geo-Zonen dieses Blocks in einem eigenen, größeren Fenster - dort "
+    "auch mit Kartenanbieter-Auswahl und optional live geladenen Relais.":
+        "Opens every geo-zone of this block in its own, larger window - there also "
+        "with tile-provider choice and optionally live-loaded repeaters.",
+    "Ja": "Yes",
+    "Nein": "No",
+    "Berechne…": "Calculating…",
+    "Fehler bei der Kanal-Berechnung": "Error calculating channels",
+    "Geo-Zonen - Kartenübersicht": "Geo-zones - map overview",
+    "🔄 Zonen + Karte aktualisieren": "🔄 Refresh zones + map",
+    "Liest die Geo-Zonen-Liste erneut ein (z.B. nach dem Bearbeiten einer Zone) und zeichnet die Karte neu.":
+        "Re-reads the geo-zones list (e.g. after editing a zone) and redraws the map.",
+    "Lädt live alle Relais der konfigurierten Länder (kann - je nach Cache - "
+    "einige Sekunden dauern) und zeigt die, die innerhalb irgendeiner der "
+    "Zonen liegen, mit Kanalnamen an.":
+        "Loads all repeaters of the configured countries live (can take a few "
+        "seconds depending on cache) and shows those within any of the zones, with channel names.",
+    "Schließen": "Close",
 }

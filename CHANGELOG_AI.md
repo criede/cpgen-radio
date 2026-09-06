@@ -657,6 +657,12 @@ untranslated since they're written directly into the saved config.
 labels, table column headers, button labels and the explanatory hints all translate to
 English now.
 
+**Localization: geo-zone editing (dialog, list, map overview) now goes through `tr()`.**
+Every field, checkbox, tooltip, button and table column across `GeoZoneDialog`,
+`GeoZonesEditor` and `GeoZonesMapWindow` translates to English now, including the live
+"X gefunden" repeater-count label. Stored config values (the zone's own `mode`, a cloned
+zone's generated name) are left untranslated on purpose.
+
 ## v0.0.17 (2026-08-31)
 
 **Geo-zones can collect recent BrandMeister contacts.** The new optional

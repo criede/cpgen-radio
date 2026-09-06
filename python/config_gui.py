@@ -2744,7 +2744,7 @@ class GeoZoneDialog(QDialog):
         self._countries_provider = countries_provider
         self._matched_repeaters: list[tuple[str, float, float]] = []
         self._fetch_worker: RepeaterFetchWorker | None = None
-        self.setWindowTitle("Geo-Zone")
+        self.setWindowTitle(tr("Geo-Zone"))
         self.name_edit = QLineEdit()
         self.mode_combo = NoWheelComboBox()
         self.mode_combo.addItems(["area", "waypoints"])
@@ -2752,57 +2752,57 @@ class GeoZoneDialog(QDialog):
         self.radius_spin.setRange(0, 10000)
         self.radius_spin.setValue(50)
         self.radius_spin.setSuffix(" km")
-        self.enabled_check = QCheckBox("Aktiv (wird generiert)")
+        self.enabled_check = QCheckBox(tr("Aktiv (wird generiert)"))
         self.enabled_check.setChecked(True)
-        self.enabled_check.setToolTip(
+        self.enabled_check.setToolTip(tr(
             "Bei Deaktivierung wird diese Zone bei der Generierung übersprungen, ohne ihre "
             "Konfiguration hier zu löschen."
-        )
-        self.points_editor = StringListEditor(add_label='Ort ("Stadt, Land") oder "lat, lon"')
+        ))
+        self.points_editor = StringListEditor(add_label=tr('Ort ("Stadt, Land") oder "lat, lon"'))
         # Whether this zone becomes a roaming zone is no longer set here - moved to the
         # "Roamingzonen" section at the bottom of the enclosing ZonesEditor (explicitly
         # requested: "die Konfigurationseigenschaft einer GEO-Zone, eine Roamingzone zu
         # erstellen, hierher verlagern") - see RoamingZonesEditor's own docstring.
         self.read_static_talkgroups_check = QCheckBox(
-            "Statische und kürzlich aktive TGs der BrandMeister-Relais anpinnen"
+            tr("Statische und kürzlich aktive TGs der BrandMeister-Relais anpinnen")
         )
-        self.read_static_talkgroups_check.setToolTip(
+        self.read_static_talkgroups_check.setToolTip(tr(
             "Liest live von BrandMeister die statisch geschalteten Talkgroups jedes "
             "BrandMeister-Relais dieser Zone aus und ergänzt alle DestinationIDs, die dort "
             "innerhalb der letzten 90 Tage in der verfügbaren Last-Heard-Historie aktiv "
             "waren. Alle werden zusätzlich in DMRTalkGroups.CSV angepinnt."
-        )
+        ))
         self.collect_heard_contacts_check = QCheckBox(
-            "Kontakte aus den letzten 90 Tagen der Relais und ihrer statischen TGs sammeln"
+            tr("Kontakte aus den letzten 90 Tagen der Relais und ihrer statischen TGs sammeln")
         )
-        self.collect_heard_contacts_check.setToolTip(
+        self.collect_heard_contacts_check.setToolTip(tr(
             "Lädt je BrandMeister-Relais und je dort statisch geschalteter Talkgroup die "
             "letzten 200 verfügbaren Durchgänge. Nur bei radioid.net bekannte Nutzer "
             "werden als 'RUFZEICHEN Vorname' in den Codeplug aufgenommen."
-        )
+        ))
         # Only meaningful (and only ever enabled) for a zone with exactly one point - see
         # _update_sort_by_distance_availability(), wired to points_editor.changed below -
         # "distance to which point" has no one obvious answer for a multi-point route.
-        self.sort_by_distance_check = QCheckBox("Kanäle nach Abstand zu diesem Punkt sortieren")
-        self.sort_by_distance_check.setToolTip(
+        self.sort_by_distance_check = QCheckBox(tr("Kanäle nach Abstand zu diesem Punkt sortieren"))
+        self.sort_by_distance_check.setToolTip(tr(
             "Ordnet die Kanäle dieser Zone nach Entfernung zu ihrem (einzigen) Punkt, "
             "nächstgelegenes zuerst, statt nach Rufzeichen/Modus/Netzwerk - nur verfügbar, "
             "solange die Zone genau einen Punkt hat."
-        )
+        ))
         # Only meaningful for mode="waypoints" (a route) - see
         # _update_split_by_country_availability(), wired to mode_combo below. Reorders
         # _build_geo_zones()' own size-vs-country split: normally a too-large zone is split
         # by size FIRST (route pieces or shrunk radius), and only then by country; this
         # flips that, splitting by country first and only shrinking/splitting further
         # within a country afterward if that country's own share is still too big.
-        self.split_by_country_check = QCheckBox("Erst nach Ländern aufteilen (wie bei Roaming-Zonen)")
-        self.split_by_country_check.setToolTip(
+        self.split_by_country_check = QCheckBox(tr("Erst nach Ländern aufteilen (wie bei Roaming-Zonen)"))
+        self.split_by_country_check.setToolTip(tr(
             "Teilt diese Route zuerst nach Ländern auf, bevor - falls ein Land-Anteil "
             "immer noch zu groß ist - weiter zerlegt wird (statt wie sonst erst nach "
             "Größe zu splitten und danach nach Land). Bei nur einem Punkt: statt mehrerer "
             "Zonen wird nur das Land mit den meisten Relais behalten, andere Länder "
             "(z.B. Grenz-Ausreißer) werden verworfen. Nur bei Modus \"waypoints\"."
-        )
+        ))
 
         # Same three filter editors as the global/Codeplug "Zonen"-Filter (ZonesEditor) -
         # applied ON TOP of that filter, never instead of it (see codeplug.GeoZoneSpec's own
@@ -2811,23 +2811,23 @@ class GeoZoneDialog(QDialog):
         self.bands_editor = StringListEditor(BAND_SUGGESTIONS, "Band", sort_alphabetically=True)
         self.modes_editor = StringListEditor(MODE_SUGGESTIONS, "Modus", sort_alphabetically=True)
         self.networks_editor = StringListEditor(NETWORK_SUGGESTIONS, "Netzwerk", sort_alphabetically=True)
-        filter_box = QGroupBox(
+        filter_box = QGroupBox(tr(
             "Zusätzlicher Filter nur für diese Zone (leer = keine weitere Einschränkung)"
-        )
-        filter_box.setToolTip(
+        ))
+        filter_box.setToolTip(tr(
             "Schränkt zusätzlich zum globalen/Codeplug-Filter ein, welche Relais in dieser "
             "einen Geo-Zone landen - kann ihn weiter einschränken, aber nie aufweiten: ein "
             "Relais, das der globale Filter schon ausschließt, bleibt auch hier ausgeschlossen."
-        )
+        ))
         filter_form = QFormLayout(filter_box)
-        filter_form.addRow("Bänder:", self.bands_editor)
-        filter_form.addRow("Modi:", self.modes_editor)
-        filter_form.addRow("Netzwerke:", self.networks_editor)
+        filter_form.addRow(tr("Bänder:"), self.bands_editor)
+        filter_form.addRow(tr("Modi:"), self.modes_editor)
+        filter_form.addRow(tr("Netzwerke:"), self.networks_editor)
 
         form = QFormLayout()
-        form.addRow("Name:", self.name_edit)
-        form.addRow("Modus:", self.mode_combo)
-        form.addRow("Radius:", self.radius_spin)
+        form.addRow(tr("Name:"), self.name_edit)
+        form.addRow(tr("Modus:"), self.mode_combo)
+        form.addRow(tr("Radius:"), self.radius_spin)
         form.addRow(self.enabled_check)
         form.addRow(self.read_static_talkgroups_check)
         form.addRow(self.collect_heard_contacts_check)
@@ -2843,7 +2843,7 @@ class GeoZoneDialog(QDialog):
         left_layout.setContentsMargins(0, 0, 0, 0)
         left_layout.addLayout(form)
         left_layout.addWidget(filter_box)
-        left_layout.addWidget(QLabel("Punkte (Reihenfolge zählt bei \"waypoints\"):"))
+        left_layout.addWidget(QLabel(tr("Punkte (Reihenfolge zählt bei \"waypoints\"):")))
         left_layout.addWidget(self.points_editor)
         left_layout.addWidget(buttons)
 
@@ -2876,40 +2876,40 @@ class GeoZoneDialog(QDialog):
         layout.setContentsMargins(0, 0, 0, 0)
 
         top = QHBoxLayout()
-        top.addWidget(QLabel("Karte:"))
+        top.addWidget(QLabel(tr("Karte:")))
         self.map_provider_combo = NoWheelComboBox()
         self.map_provider_combo.addItems(list(TILE_PROVIDERS))
         self.map_provider_combo.currentTextChanged.connect(self._refresh_map)
         top.addWidget(self.map_provider_combo)
-        refresh_btn = QPushButton("🔄 Karte aktualisieren")
-        refresh_btn.setToolTip(
+        refresh_btn = QPushButton(tr("🔄 Karte aktualisieren"))
+        refresh_btn.setToolTip(tr(
             "Die Karte aktualisiert sich bei Punkte-/Modus-/Radius-Änderungen bereits von "
             "selbst - dieser Knopf lädt sie nur zur Sicherheit erneut."
-        )
+        ))
         refresh_btn.clicked.connect(self._refresh_map)
         top.addWidget(refresh_btn)
         if self._countries_provider is not None:
-            self.load_repeaters_btn = QPushButton("🛰️ Relais laden und anzeigen")
-            self.load_repeaters_btn.setToolTip(
+            self.load_repeaters_btn = QPushButton(tr("🛰️ Relais laden und anzeigen"))
+            self.load_repeaters_btn.setToolTip(tr(
                 "Lädt live alle Relais der konfigurierten Länder (kann - je nach Cache - "
                 "einige Sekunden dauern) und zeigt die, die innerhalb dieser Zone liegen, "
                 "mit Kanalnamen an."
-            )
+            ))
             self.load_repeaters_btn.clicked.connect(self._load_repeaters)
             top.addWidget(self.load_repeaters_btn)
-            self.show_repeaters_check = QCheckBox("Relais anzeigen")
+            self.show_repeaters_check = QCheckBox(tr("Relais anzeigen"))
             self.show_repeaters_check.setChecked(True)
-            self.show_repeaters_check.setToolTip(
+            self.show_repeaters_check.setToolTip(tr(
                 "Blendet bereits geladene Relais auf der Karte aus/ein, ohne sie erneut zu laden."
-            )
+            ))
             self.show_repeaters_check.toggled.connect(self._refresh_map)
             top.addWidget(self.show_repeaters_check)
-            self.show_repeater_labels_check = QCheckBox("Kanalnamen anzeigen")
+            self.show_repeater_labels_check = QCheckBox(tr("Kanalnamen anzeigen"))
             self.show_repeater_labels_check.setChecked(True)
-            self.show_repeater_labels_check.setToolTip(
+            self.show_repeater_labels_check.setToolTip(tr(
                 "Blendet nur die Kanalnamen-Beschriftung der Relais-Punkte aus/ein - die "
                 "Punkte selbst bleiben sichtbar, praktisch bei sehr vielen Relais."
-            )
+            ))
             self.show_repeater_labels_check.toggled.connect(self._refresh_map_preserving_view)
             top.addWidget(self.show_repeater_labels_check)
         else:
@@ -2923,10 +2923,10 @@ class GeoZoneDialog(QDialog):
             layout.addWidget(self.map_view)
         else:
             self.map_view = None
-            layout.addWidget(_wrapped_label(
+            layout.addWidget(_wrapped_label(tr(
                 "Kartenvorschau nicht verfügbar - PySide6-Addons (QtWebEngineWidgets) ist "
                 "nicht installiert."
-            ))
+            )))
 
         self.mode_combo.currentTextChanged.connect(self._refresh_map)
         self.radius_spin.valueChanged.connect(self._refresh_map)
@@ -3009,13 +3009,15 @@ class GeoZoneDialog(QDialog):
         countries = self._countries_provider() if self._countries_provider else []
         if not countries:
             QMessageBox.information(
-                self, "Keine Länder",
-                "Für die Relais-Suche werden Länder benötigt - bitte zuerst in der "
-                "Länder-Positivliste mindestens ein Land aktivieren.",
+                self, tr("Keine Länder"),
+                tr(
+                    "Für die Relais-Suche werden Länder benötigt - bitte zuerst in der "
+                    "Länder-Positivliste mindestens ein Land aktivieren."
+                ),
             )
             return
         self.load_repeaters_btn.setEnabled(False)
-        self.load_repeaters_btn.setText("Lade Relais…")
+        self.load_repeaters_btn.setText(tr("Lade Relais…"))
         self._fetch_worker = RepeaterFetchWorker(countries, self)
         self._fetch_worker.fetched.connect(self._on_repeaters_fetched)
         self._fetch_worker.failed.connect(self._on_repeaters_failed)
@@ -3036,20 +3038,22 @@ class GeoZoneDialog(QDialog):
                     matched.append((_repeater_channel_label(repeater), repeater.latitude, repeater.longitude))
         self._matched_repeaters = matched
         self.load_repeaters_btn.setEnabled(True)
-        self.load_repeaters_btn.setText(f"🛰️ Relais laden und anzeigen ({len(matched)} gefunden)")
+        self.load_repeaters_btn.setText(
+            tr("🛰️ Relais laden und anzeigen ({count} gefunden)").format(count=len(matched))
+        )
         self._refresh_map()
 
     def _on_repeaters_failed(self, message: str) -> None:
         self.load_repeaters_btn.setEnabled(True)
-        self.load_repeaters_btn.setText("🛰️ Relais laden und anzeigen")
-        QMessageBox.warning(self, "Fehler beim Laden der Relais", message)
+        self.load_repeaters_btn.setText(tr("🛰️ Relais laden und anzeigen"))
+        QMessageBox.warning(self, tr("Fehler beim Laden der Relais"), message)
 
     def _on_accept(self) -> None:
         if not self.name_edit.text().strip():
-            QMessageBox.warning(self, "Fehlt", "Bitte einen Namen angeben.")
+            QMessageBox.warning(self, tr("Fehlt"), tr("Bitte einen Namen angeben."))
             return
         if not self.points_editor.values():
-            QMessageBox.warning(self, "Fehlt", "Bitte mindestens einen Punkt angeben.")
+            QMessageBox.warning(self, tr("Fehlt"), tr("Bitte mindestens einen Punkt angeben."))
             return
         self.accept()
 
@@ -3153,9 +3157,11 @@ class GeoZonesEditor(QWidget):
         self._channel_counts_provider = None
         self._channel_info_worker: "RepeaterFetchWorker | None" = None
 
-        self._columns = ["Name", "Aktiv", "Modus", "Radius (km)", "Punkte", "Kanäle"]
+        self._columns = [
+            tr("Name"), tr("Aktiv"), tr("Modus"), tr("Radius (km)"), tr("Punkte"), tr("Kanäle"),
+        ]
         if self._show_map:
-            self._columns.append("Warnung")
+            self._columns.append(tr("Warnung"))
         self.table = QTableWidget(0, len(self._columns), self)
         self.table.setHorizontalHeaderLabels(self._columns)
         self.table.verticalHeader().setVisible(False)
@@ -3169,14 +3175,14 @@ class GeoZonesEditor(QWidget):
         self.table.setMinimumHeight(320)
         self.table.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
 
-        add_btn = QPushButton("+ Neue Zone")
-        clone_btn = QPushButton("⧉ Duplizieren")
-        clone_btn.setToolTip(
+        add_btn = QPushButton(tr("+ Neue Zone"))
+        clone_btn = QPushButton(tr("⧉ Duplizieren"))
+        clone_btn.setToolTip(tr(
             "Legt eine Kopie der ausgewählten Geo-Zone mit allen ihren Einstellungen an "
             "(neuer, eindeutiger Name) - praktisch als Ausgangspunkt für eine ähnliche Zone."
-        )
-        edit_btn = QPushButton("Bearbeiten")
-        remove_btn = QPushButton("Entfernen")
+        ))
+        edit_btn = QPushButton(tr("Bearbeiten"))
+        remove_btn = QPushButton(tr("Entfernen"))
         up_btn = QPushButton("↑")
         down_btn = QPushButton("↓")
         add_btn.clicked.connect(self._add)
@@ -3189,12 +3195,12 @@ class GeoZonesEditor(QWidget):
         for b in (add_btn, clone_btn, edit_btn, remove_btn, up_btn, down_btn):
             buttons.addWidget(b)
         if self._show_map:
-            self.compute_channels_btn = QPushButton("🛰️ Kanäle berechnen")
-            self.compute_channels_btn.setToolTip(
+            self.compute_channels_btn = QPushButton(tr("🛰️ Kanäle berechnen"))
+            self.compute_channels_btn.setToolTip(tr(
                 "Lädt live alle Relais der konfigurierten Länder und berechnet für jede "
                 "Zone eine geräteunabhängige Kanalzahl sowie, ob sie damit schon für "
                 "einzelne Anytone-/OpenGD77-Gerätetypen zu groß ist (\"Warnung\"-Spalte)."
-            )
+            ))
             self.compute_channels_btn.clicked.connect(self._compute_channel_info)
             buttons.addWidget(self.compute_channels_btn)
         buttons.addStretch(1)
@@ -3216,11 +3222,11 @@ class GeoZonesEditor(QWidget):
         # no repeaters/labels - kept light since it redraws on every add/edit/remove), with
         # a button above it to open the same zones in the full GeoZonesMapWindow (bigger,
         # with tile-provider choice and optional live repeater lookup).
-        map_open_btn = QPushButton("🗺️ In separatem Fenster öffnen")
-        map_open_btn.setToolTip(
+        map_open_btn = QPushButton(tr("🗺️ In separatem Fenster öffnen"))
+        map_open_btn.setToolTip(tr(
             "Öffnet alle Geo-Zonen dieses Blocks in einem eigenen, größeren Fenster - dort "
             "auch mit Kartenanbieter-Auswahl und optional live geladenen Relais."
-        )
+        ))
         map_open_btn.clicked.connect(self.show_map_window)
 
         right = QWidget()
@@ -3233,10 +3239,10 @@ class GeoZonesEditor(QWidget):
             right_layout.addWidget(self.inline_map_view)
         else:
             self.inline_map_view = None
-            right_layout.addWidget(_wrapped_label(
+            right_layout.addWidget(_wrapped_label(tr(
                 "Kartenvorschau nicht verfügbar - PySide6-Addons (QtWebEngineWidgets) ist "
                 "nicht installiert."
-            ))
+            )))
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.addWidget(left)
@@ -3270,7 +3276,7 @@ class GeoZonesEditor(QWidget):
         name = str(entry.get("name", ""))
         self.table.setItem(row, 0, QTableWidgetItem(name))
         enabled = bool(entry.get("enabled", True))
-        enabled_item = QTableWidgetItem("Ja" if enabled else "Nein")
+        enabled_item = QTableWidgetItem(tr("Ja") if enabled else tr("Nein"))
         if not enabled:
             enabled_item.setForeground(QColor("#c0392b"))
         self.table.setItem(row, 1, enabled_item)
@@ -3310,13 +3316,15 @@ class GeoZonesEditor(QWidget):
         countries = self._countries_provider() if self._countries_provider else []
         if not countries:
             QMessageBox.information(
-                self, "Keine Länder",
-                "Für die Kanal-Berechnung werden Länder benötigt - bitte zuerst in der "
-                "Länder-Positivliste mindestens ein Land aktivieren.",
+                self, tr("Keine Länder"),
+                tr(
+                    "Für die Kanal-Berechnung werden Länder benötigt - bitte zuerst in der "
+                    "Länder-Positivliste mindestens ein Land aktivieren."
+                ),
             )
             return
         self.compute_channels_btn.setEnabled(False)
-        self.compute_channels_btn.setText("Berechne…")
+        self.compute_channels_btn.setText(tr("Berechne…"))
         self._channel_info_worker = RepeaterFetchWorker(countries, self)
         self._channel_info_worker.fetched.connect(self._on_channel_info_fetched)
         self._channel_info_worker.failed.connect(self._on_channel_info_failed)
@@ -3344,14 +3352,14 @@ class GeoZonesEditor(QWidget):
         self._channel_counts = counts
         self._warnings = warnings_map
         self.compute_channels_btn.setEnabled(True)
-        self.compute_channels_btn.setText("🛰️ Kanäle berechnen")
+        self.compute_channels_btn.setText(tr("🛰️ Kanäle berechnen"))
         for row in range(len(self._entries)):
             self._refresh_row(row)
 
     def _on_channel_info_failed(self, message: str) -> None:
         self.compute_channels_btn.setEnabled(True)
-        self.compute_channels_btn.setText("🛰️ Kanäle berechnen")
-        QMessageBox.warning(self, "Fehler bei der Kanal-Berechnung", message)
+        self.compute_channels_btn.setText(tr("🛰️ Kanäle berechnen"))
+        QMessageBox.warning(self, tr("Fehler bei der Kanal-Berechnung"), message)
 
     def _add(self) -> None:
         dialog = GeoZoneDialog(countries_provider=self._countries_provider, parent=self)
@@ -3479,44 +3487,46 @@ class GeoZonesMapWindow(QDialog):
         self._matched_repeaters: list[tuple[str, float, float]] = []
         self._fetch_worker: RepeaterFetchWorker | None = None
 
-        self.setWindowTitle("Geo-Zonen - Kartenübersicht")
+        self.setWindowTitle(tr("Geo-Zonen - Kartenübersicht"))
         self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowMaximizeButtonHint | Qt.WindowType.WindowMinimizeButtonHint)
         self.resize(1200, 850)
 
         layout = QVBoxLayout(self)
 
         top = QHBoxLayout()
-        top.addWidget(QLabel("Karte:"))
+        top.addWidget(QLabel(tr("Karte:")))
         self.provider_combo = NoWheelComboBox()
         self.provider_combo.addItems(list(TILE_PROVIDERS))
         self.provider_combo.currentTextChanged.connect(self._render_map)
         top.addWidget(self.provider_combo)
-        refresh_btn = QPushButton("🔄 Zonen + Karte aktualisieren")
-        refresh_btn.setToolTip("Liest die Geo-Zonen-Liste erneut ein (z.B. nach dem Bearbeiten einer Zone) und zeichnet die Karte neu.")
+        refresh_btn = QPushButton(tr("🔄 Zonen + Karte aktualisieren"))
+        refresh_btn.setToolTip(tr(
+            "Liest die Geo-Zonen-Liste erneut ein (z.B. nach dem Bearbeiten einer Zone) und zeichnet die Karte neu."
+        ))
         refresh_btn.clicked.connect(self.refresh_from_source)
         top.addWidget(refresh_btn)
         if self._countries_provider is not None:
-            self.load_repeaters_btn = QPushButton("🛰️ Relais laden und anzeigen")
-            self.load_repeaters_btn.setToolTip(
+            self.load_repeaters_btn = QPushButton(tr("🛰️ Relais laden und anzeigen"))
+            self.load_repeaters_btn.setToolTip(tr(
                 "Lädt live alle Relais der konfigurierten Länder (kann - je nach Cache - "
                 "einige Sekunden dauern) und zeigt die, die innerhalb irgendeiner der "
                 "Zonen liegen, mit Kanalnamen an."
-            )
+            ))
             self.load_repeaters_btn.clicked.connect(self._load_repeaters)
             top.addWidget(self.load_repeaters_btn)
-            self.show_repeaters_check = QCheckBox("Relais anzeigen")
+            self.show_repeaters_check = QCheckBox(tr("Relais anzeigen"))
             self.show_repeaters_check.setChecked(True)
-            self.show_repeaters_check.setToolTip(
+            self.show_repeaters_check.setToolTip(tr(
                 "Blendet bereits geladene Relais auf der Karte aus/ein, ohne sie erneut zu laden."
-            )
+            ))
             self.show_repeaters_check.toggled.connect(self._render_map)
             top.addWidget(self.show_repeaters_check)
-            self.show_repeater_labels_check = QCheckBox("Kanalnamen anzeigen")
+            self.show_repeater_labels_check = QCheckBox(tr("Kanalnamen anzeigen"))
             self.show_repeater_labels_check.setChecked(True)
-            self.show_repeater_labels_check.setToolTip(
+            self.show_repeater_labels_check.setToolTip(tr(
                 "Blendet nur die Kanalnamen-Beschriftung der Relais-Punkte aus/ein - die "
                 "Punkte selbst bleiben sichtbar, praktisch bei sehr vielen Relais."
-            )
+            ))
             self.show_repeater_labels_check.toggled.connect(self._render_map_preserving_view)
             top.addWidget(self.show_repeater_labels_check)
         else:
@@ -3530,12 +3540,12 @@ class GeoZonesMapWindow(QDialog):
             layout.addWidget(self.map_view)
         else:
             self.map_view = None
-            layout.addWidget(_wrapped_label(
+            layout.addWidget(_wrapped_label(tr(
                 "Kartenvorschau nicht verfügbar - PySide6-Addons (QtWebEngineWidgets) ist "
                 "nicht installiert."
-            ))
+            )))
 
-        close_btn = QPushButton("Schließen")
+        close_btn = QPushButton(tr("Schließen"))
         close_btn.clicked.connect(self.close)
         close_row = QHBoxLayout()
         close_row.addStretch(1)
@@ -3587,13 +3597,15 @@ class GeoZonesMapWindow(QDialog):
         countries = self._countries_provider() if self._countries_provider else []
         if not countries:
             QMessageBox.information(
-                self, "Keine Länder",
-                "Für die Relais-Suche werden Länder benötigt - bitte zuerst in der "
-                "Länder-Positivliste mindestens ein Land aktivieren.",
+                self, tr("Keine Länder"),
+                tr(
+                    "Für die Relais-Suche werden Länder benötigt - bitte zuerst in der "
+                    "Länder-Positivliste mindestens ein Land aktivieren."
+                ),
             )
             return
         self.load_repeaters_btn.setEnabled(False)
-        self.load_repeaters_btn.setText("Lade Relais…")
+        self.load_repeaters_btn.setText(tr("Lade Relais…"))
         self._fetch_worker = RepeaterFetchWorker(countries, self)
         self._fetch_worker.fetched.connect(self._on_repeaters_fetched)
         self._fetch_worker.failed.connect(self._on_repeaters_failed)
@@ -3621,13 +3633,15 @@ class GeoZonesMapWindow(QDialog):
                 matched.append((_repeater_channel_label(repeater), repeater.latitude, repeater.longitude))
         self._matched_repeaters = matched
         self.load_repeaters_btn.setEnabled(True)
-        self.load_repeaters_btn.setText(f"🛰️ Relais laden und anzeigen ({len(matched)} gefunden)")
+        self.load_repeaters_btn.setText(
+            tr("🛰️ Relais laden und anzeigen ({count} gefunden)").format(count=len(matched))
+        )
         self._render_map()
 
     def _on_repeaters_failed(self, message: str) -> None:
         self.load_repeaters_btn.setEnabled(True)
-        self.load_repeaters_btn.setText("🛰️ Relais laden und anzeigen")
-        QMessageBox.warning(self, "Fehler beim Laden der Relais", message)
+        self.load_repeaters_btn.setText(tr("🛰️ Relais laden und anzeigen"))
+        QMessageBox.warning(self, tr("Fehler beim Laden der Relais"), message)
 
 
 class HotspotZoneDialog(QDialog):
