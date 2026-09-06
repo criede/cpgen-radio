@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Remove the 468 tracked Radiohorizon preload-cache files. Builds and runtime already
+  support an absent preload directory; locally calculated user caches are unaffected.
+
 - Generate an additional `qdmr/codeplug.yaml` plus usage notes beside the native CSVs
   (also inside ZIP output) for all 18 supported cpgen AnyTone/OpenGD77 model variants.
   Preserve final FM/DMR channels, tones, RX-only flags, contacts, radio IDs, receive

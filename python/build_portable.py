@@ -4,8 +4,8 @@ containing cpgen(.exe on Windows) - launches config_gui.py's GUI directly, no co
 window - plus every DLL/shared-library/Qt resource PyInstaller finds it needs, the example
 config, DARC-DOK.yaml, the bundled APRS symbol sprite sheets, anytone_templates/ (static
 AnyTone CPS CSVs bundled verbatim - see anytone.py's own comment on why), and
-radiohorizon_preload/ (precomputed terrain path-loss data for a few DOK zones - see
-radiohorizon_zones.PRELOAD_CACHE_DIR). Runs on
+an optional radiohorizon_preload/ directory if supplied locally (no preload data is
+shipped in the repository). Runs on
 Windows, Linux and macOS alike (see .github/workflows/release.yml, which runs this on all three) -
 on macOS, PyInstaller's own --windowed/--onedir combination still produces a single
 dist/cpgen/ folder (not a .app bundle; packaging/macos/build_dmg.sh wraps it into one for
