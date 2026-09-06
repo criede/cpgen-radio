@@ -653,6 +653,10 @@ translated in English, including the dynamic license-free scan-list count labels
 `split_zones_by` dropdown's own stored values ("mode"/"network") are deliberately left
 untranslated since they're written directly into the saved config.
 
+**Localization: Hotspot-zone dialog and table now go through `tr()`.** Window title, field
+labels, table column headers, button labels and the explanatory hints all translate to
+English now.
+
 ## v0.0.17 (2026-08-31)
 
 **Geo-zones can collect recent BrandMeister contacts.** The new optional

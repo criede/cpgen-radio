@@ -333,4 +333,18 @@ _CATALOG_EN: dict[str, str] = {
     "Geo-Zonen": "Geo-zones",
     "Hotspot-Zonen": "Hotspot zones",
     "DMR- und GPS-Roamingzonen": "DMR and GPS roaming zones",
+
+    # --- Hotspot zones (HotspotZoneDialog / HotspotZonesEditor) ---
+    "Hotspot-Zone": "Hotspot zone",
+    "Rufzeichen": "Callsign",
+    "Name:": "Name:",
+    "Rufzeichen (jeweils aktuelle BrandMeister-Hotspots):": "Callsigns (each a current BrandMeister hotspot):",
+    "Fehlt": "Missing",
+    "Bitte Name und mindestens ein Rufzeichen angeben.": "Please provide a name and at least one callsign.",
+    "Name": "Name",
+    "+ Neue Hotspot-Zone": "+ New Hotspot Zone",
+    "Bearbeiten": "Edit",
+    "Entfernen": "Remove",
+    "Ohne Eintrag: automatisch eine \"My Hotspots\"-Zone für das jeweilige Codeplug-Rufzeichen.":
+        "Without an entry: automatically a \"My Hotspots\" zone for that codeplug's own callsign.",
 }

@@ -5165,3 +5165,19 @@ the untranslated German originals do not; a separate check toggled the PMR446/Fr
 checkboxes live and confirmed the dynamic count-carrying labels
 ("Scan list PMR446 (1)" etc.) render with the live count substituted into the translated
 template. `python -m pyright python/i18n.py python/config_gui.py` reports 0 errors/warnings.
+
+265. **Second incremental i18n migration slice: `HotspotZoneDialog`/`HotspotZonesEditor`
+(config_gui.py) wrapped in `tr()`.** Continuing #262/#264's incremental plan - dialog
+window title, "Name:" field label, callsign-list add-label, the "Rufzeichen (jeweils
+aktuelle BrandMeister-Hotspots):" hint, the missing-fields warning title/message, the
+table's "Name"/"Rufzeichen" column headers, the add/edit/remove button labels, and the
+"Ohne Eintrag: automatisch eine..." explanatory hint below the table all now go through
+`tr()`. Several catalog entries here ("Name", "Bearbeiten", "Entfernen", "Rufzeichen") are
+deliberately generic, reusable button/column labels rather than hotspot-specific text -
+later migration slices for other editors sharing the same button/column conventions can
+reuse these same catalog entries rather than duplicating them.
+
+Verified: a headless Qt test built both `HotspotZoneDialog` and `HotspotZonesEditor` under
+"en" and confirmed the window title and table column headers translate correctly, then
+rebuilt both under "de" and confirmed the original German text is unchanged.
+`python -m pyright python/i18n.py python/config_gui.py` reports 0 errors/warnings.

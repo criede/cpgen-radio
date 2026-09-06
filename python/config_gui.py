@@ -3633,12 +3633,12 @@ class GeoZonesMapWindow(QDialog):
 class HotspotZoneDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Hotspot-Zone")
+        self.setWindowTitle(tr("Hotspot-Zone"))
         self.name_edit = QLineEdit()
-        self.callsigns_editor = StringListEditor(add_label="Rufzeichen")
+        self.callsigns_editor = StringListEditor(add_label=tr("Rufzeichen"))
 
         form = QFormLayout()
-        form.addRow("Name:", self.name_edit)
+        form.addRow(tr("Name:"), self.name_edit)
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self._on_accept)
@@ -3646,14 +3646,14 @@ class HotspotZoneDialog(QDialog):
 
         layout = QVBoxLayout(self)
         layout.addLayout(form)
-        layout.addWidget(QLabel("Rufzeichen (jeweils aktuelle BrandMeister-Hotspots):"))
+        layout.addWidget(QLabel(tr("Rufzeichen (jeweils aktuelle BrandMeister-Hotspots):")))
         layout.addWidget(self.callsigns_editor)
         layout.addWidget(buttons)
         self.resize(400, 400)
 
     def _on_accept(self) -> None:
         if not self.name_edit.text().strip() or not self.callsigns_editor.values():
-            QMessageBox.warning(self, "Fehlt", "Bitte Name und mindestens ein Rufzeichen angeben.")
+            QMessageBox.warning(self, tr("Fehlt"), tr("Bitte Name und mindestens ein Rufzeichen angeben."))
             return
         self.accept()
 
@@ -3675,7 +3675,7 @@ class HotspotZonesEditor(QWidget):
         self._entries: list[dict[str, Any]] = []
 
         self.table = QTableWidget(0, 2, self)
-        self.table.setHorizontalHeaderLabels(["Name", "Rufzeichen"])
+        self.table.setHorizontalHeaderLabels([tr("Name"), tr("Rufzeichen")])
         self.table.verticalHeader().setVisible(False)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -3684,9 +3684,9 @@ class HotspotZonesEditor(QWidget):
         self.table.doubleClicked.connect(self._edit)
         self._update_table_height()
 
-        add_btn = QPushButton("+ Neue Hotspot-Zone")
-        edit_btn = QPushButton("Bearbeiten")
-        remove_btn = QPushButton("Entfernen")
+        add_btn = QPushButton(tr("+ Neue Hotspot-Zone"))
+        edit_btn = QPushButton(tr("Bearbeiten"))
+        remove_btn = QPushButton(tr("Entfernen"))
         add_btn.clicked.connect(self._add)
         edit_btn.clicked.connect(self._edit)
         remove_btn.clicked.connect(self._remove)
@@ -3698,7 +3698,7 @@ class HotspotZonesEditor(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(_wrapped_label(
-            "Ohne Eintrag: automatisch eine \"My Hotspots\"-Zone für das jeweilige Codeplug-Rufzeichen."
+            tr("Ohne Eintrag: automatisch eine \"My Hotspots\"-Zone für das jeweilige Codeplug-Rufzeichen.")
         ))
         layout.addWidget(self.table)
         layout.addLayout(buttons)
