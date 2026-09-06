@@ -1469,22 +1469,35 @@ class MultiSelectFilterButton(QToolButton):
     The button's own text summarizes the current selection - every checked option's own
     label joined by ", ", or "(keine)" if none are checked - used by
     CodeplugChannelsMapPanel for its "Kanäle anzeigen"/"Kanalnamen anzeigen" filters (see
-    FILTER_GEO_ZONE etc.)."""
+    FILTER_GEO_ZONE etc.).
+
+    `options` is a list of (key, label) pairs - `key` is the STABLE identity every
+    selected()/set_selected()/set_option_enabled() call actually works with (and what
+    CodeplugChannelsMapPanel's own `self.FILTER_GEO_ZONE in tiers`-style checks compare
+    against), `label` is only ever what's shown on screen. Kept separate specifically so
+    `label` can be a `tr()`-translated string without ever touching the stable key every
+    caller's own comparison logic already depends on - same "translate the label, never
+    the value it's keyed by" rule as every stored config value/combo elsewhere in this
+    project's i18n migration (see DECISIONS.md)."""
 
     changed = Signal()
 
-    def __init__(self, options: list[str], parent=None):
+    def __init__(self, options: list[tuple[str, str]], parent=None):
         super().__init__(parent)
-        self._options = list(options)
+        self._options = [key for key, _label in options]
         self.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
         self._list = QListWidget()
         self._list.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
-        for option in self._options:
-            item = QListWidgetItem(option)
+        self._items: dict[str, QListWidgetItem] = {}
+        self._labels: dict[str, str] = {}
+        for key, label in options:
+            item = QListWidgetItem(label)
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(Qt.CheckState.Unchecked)
             self._list.addItem(item)
+            self._items[key] = item
+            self._labels[key] = label
         self._list.itemChanged.connect(self._on_item_changed)
         menu = QMenu(self)
         action = QWidgetAction(menu)
@@ -1494,7 +1507,7 @@ class MultiSelectFilterButton(QToolButton):
         self._update_text()
 
     def _item(self, option: str) -> QListWidgetItem:
-        return self._list.findItems(option, Qt.MatchFlag.MatchExactly)[0]
+        return self._items[option]
 
     def _on_item_changed(self, _item: QListWidgetItem) -> None:
         self._update_text()
@@ -1503,9 +1516,9 @@ class MultiSelectFilterButton(QToolButton):
     def _update_text(self) -> None:
         selected = self.selected()
         if not selected:
-            self.setText("(keine)")
+            self.setText(tr("(keine)"))
         else:
-            self.setText(", ".join(option for option in self._options if option in selected))
+            self.setText(", ".join(self._labels[option] for option in self._options if option in selected))
 
     def selected(self) -> set[str]:
         return {
@@ -7154,7 +7167,7 @@ class _ErrorLogDialog(QDialog):
         text_edit.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         text_edit.setPlainText(text)
         text_edit.setFont(QFont("Consolas", text_edit.font().pointSize()))
-        close_btn = QPushButton("Schließen")
+        close_btn = QPushButton(tr("Schließen"))
         close_btn.clicked.connect(self.accept)
         close_btn.setDefault(True)
         button_row = QHBoxLayout()
@@ -7259,17 +7272,17 @@ class CodeplugChannelsMapPanel(QWidget):
         self._generation = 0
 
         top = QHBoxLayout()
-        top.addWidget(QLabel("Karte:"))
+        top.addWidget(QLabel(tr("Karte:")))
         self.provider_combo = NoWheelComboBox()
         self.provider_combo.addItems(list(TILE_PROVIDERS))
         self.provider_combo.currentTextChanged.connect(self._render_map)
         top.addWidget(self.provider_combo)
-        self.build_btn = QPushButton("🛰️ Kanäle berechnen")
-        self.build_btn.setToolTip(
+        self.build_btn = QPushButton(tr("🛰️ Kanäle berechnen"))
+        self.build_btn.setToolTip(tr(
             "Berechnet live, welche Kanäle mit den aktuellen Filtern (Länder/Bänder/Modi/"
             "Netzwerke, Geräte-Kapazitätsgrenzen, wirksame Geo-Zonen) tatsächlich generiert "
             "würden - danach über die Auswahl rechts daneben anzeigbar."
-        )
+        ))
         # Bold until the first successful build (_on_built()/seed() revert it) - draws the
         # eye to the one action needed on a map that has never actually computed anything
         # yet, explicitly requested alongside starting with a genuinely empty zone list (see
@@ -7277,9 +7290,11 @@ class CodeplugChannelsMapPanel(QWidget):
         self._set_build_btn_bold(True)
         self.build_btn.clicked.connect(self._build)
         top.addWidget(self.build_btn)
-        top.addWidget(QLabel("Kanäle anzeigen:"))
-        self.channel_filter_button = MultiSelectFilterButton(self.FILTER_OPTIONS)
-        self.channel_filter_button.setToolTip(
+        top.addWidget(QLabel(tr("Kanäle anzeigen:")))
+        self.channel_filter_button = MultiSelectFilterButton(
+            [(key, tr(key)) for key in self.FILTER_OPTIONS]
+        )
+        self.channel_filter_button.setToolTip(tr(
             "Mehrfachauswahl. \"Geo-Zone\": Kanäle, deren Relais in einer ausgewählten "
             "Geo-Zone landen. \"Roaming-Zone\"/\"DOK\" (nur verfügbar, wenn diese Karte "
             "mindestens eine solche Zone zeigt): dasselbe für eine ausgewählte Roaming-Zone "
@@ -7289,24 +7304,26 @@ class CodeplugChannelsMapPanel(QWidget):
             "Netzwerk, oder wegen Geräte-Kapazität verworfen), als graue Punkte zur "
             "Orientierung. Nichts ausgewählt: nur die Zonen-Umrisse, keine Kanäle. "
             "Verändert nur die Anzeige, kein erneutes Berechnen nötig."
-        )
+        ))
         self.channel_filter_button.changed.connect(self._render_map)
         top.addWidget(self.channel_filter_button)
-        top.addWidget(QLabel("Kanalnamen anzeigen:"))
-        self.show_labels_button = MultiSelectFilterButton(self.FILTER_OPTIONS)
-        self.show_labels_button.setToolTip(
+        top.addWidget(QLabel(tr("Kanalnamen anzeigen:")))
+        self.show_labels_button = MultiSelectFilterButton(
+            [(key, tr(key)) for key in self.FILTER_OPTIONS]
+        )
+        self.show_labels_button.setToolTip(tr(
             "Mehrfachauswahl, unabhängig von \"Kanäle anzeigen\" links daneben - z.B. um bei "
             "\"Alle\" angezeigten Kanälen nur die in Geo-Zonen auch zu beschriften. Graue "
             "(nicht-Codeplug-)Relais werden nie beschriftet, unabhängig von dieser Auswahl."
-        )
+        ))
         self.show_labels_button.changed.connect(self._render_map_preserving_view)
         top.addWidget(self.show_labels_button)
         if show_open_window_button:
-            open_window_btn = QPushButton("🗺️ In separatem Fenster öffnen")
-            open_window_btn.setToolTip(
+            open_window_btn = QPushButton(tr("🗺️ In separatem Fenster öffnen"))
+            open_window_btn.setToolTip(tr(
                 "Öffnet dieselbe Karte größer in einem eigenen Fenster - unabhängig davon, "
                 "ob eine eigene Zonen-Überschreibung für dieses Codeplug aktiv ist."
-            )
+            ))
             open_window_btn.clicked.connect(self._open_in_window)
             top.addWidget(open_window_btn)
         top.addStretch(1)
@@ -7321,14 +7338,14 @@ class CodeplugChannelsMapPanel(QWidget):
         zone_select_box = QWidget()
         zone_select_layout = QVBoxLayout(zone_select_box)
         zone_select_layout.setContentsMargins(0, 0, 0, 0)
-        zone_select_layout.addWidget(QLabel("Zonen:"))
+        zone_select_layout.addWidget(QLabel(tr("Zonen:")))
         self.zone_select_list = QListWidget()
         self.zone_select_list.itemChanged.connect(self._render_map)
         zone_select_layout.addWidget(self.zone_select_list)
         zone_select_buttons = QHBoxLayout()
-        zone_select_all_btn = QPushButton("Alle an")
+        zone_select_all_btn = QPushButton(tr("Alle an"))
         zone_select_all_btn.clicked.connect(lambda: self._set_all_zones_selected(True))
-        zone_select_none_btn = QPushButton("Alle aus")
+        zone_select_none_btn = QPushButton(tr("Alle aus"))
         zone_select_none_btn.clicked.connect(lambda: self._set_all_zones_selected(False))
         zone_select_buttons.addWidget(zone_select_all_btn)
         zone_select_buttons.addWidget(zone_select_none_btn)
@@ -7346,10 +7363,10 @@ class CodeplugChannelsMapPanel(QWidget):
             splitter.addWidget(self.map_view)
         else:
             self.map_view = None
-            splitter.addWidget(_wrapped_label(
+            splitter.addWidget(_wrapped_label(tr(
                 "Kartenvorschau nicht verfügbar - PySide6-Addons (QtWebEngineWidgets) ist "
                 "nicht installiert."
-            ))
+            )))
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
         layout.addWidget(splitter)
@@ -7380,7 +7397,7 @@ class CodeplugChannelsMapPanel(QWidget):
                 self._config_provider(), self._match_provider()
             )
         except ValueError as exc:
-            QMessageBox.warning(self, "Kanäle können nicht berechnet werden", str(exc))
+            QMessageBox.warning(self, tr("Kanäle können nicht berechnet werden"), str(exc))
             return
         self._start_worker(cpgen_config, model, codeplug, label)
 
@@ -7427,13 +7444,15 @@ class CodeplugChannelsMapPanel(QWidget):
         self._generation += 1
         generation = self._generation
         self.build_btn.setEnabled(False)
-        self.build_btn.setText("Berechne…")
+        self.build_btn.setText(tr("Berechne…"))
         self._worker = CodeplugChannelsWorker(cpgen_config, model, codeplug, label, self)
         self._worker.finished_build.connect(
             lambda *args, gen=generation: self._on_built_if_current(gen, *args)
         )
         self._worker.failed.connect(lambda message, gen=generation: self._on_failed_if_current(gen, message))
-        log_dialog = _ChannelCalculationLogDialog(f"Kanäle berechnen - {label}", self._worker, self)
+        log_dialog = _ChannelCalculationLogDialog(
+            tr("Kanäle berechnen - {label}").format(label=label), self._worker, self
+        )
         log_dialog.show()
         self._progress_dialog = log_dialog
         self._worker.progress.connect(log_dialog.append_text)
@@ -7442,7 +7461,7 @@ class CodeplugChannelsMapPanel(QWidget):
         self._worker.start()
 
     def _finish_log_dialog(self, dialog: "_ChannelCalculationLogDialog") -> None:
-        dialog.mark_finished("Fertig")
+        dialog.mark_finished(tr("Fertig"))
         # Untracked (not closed) - a finished log stays open for the user to actually read,
         # unlike the old spinner's auto-close; a LATER build's own _start_worker() must not
         # try to re-close this one just because it's still sitting open and unread.
@@ -7484,7 +7503,7 @@ class CodeplugChannelsMapPanel(QWidget):
         self._refresh_zone_select_list()
         self._update_filter_availability()
         self.build_btn.setEnabled(True)
-        self.build_btn.setText(f"🛰️ Kanäle berechnen ({len(channels)} gefunden)")
+        self.build_btn.setText(tr("🛰️ Kanäle berechnen ({count} gefunden)").format(count=len(channels)))
         self._set_build_btn_bold(False)
         if not self.channel_filter_button.selected():
             # set_selected() is silent (no `changed` signal) by design - seeding a selection
@@ -7520,8 +7539,8 @@ class CodeplugChannelsMapPanel(QWidget):
 
     def _on_failed(self, message: str) -> None:
         self.build_btn.setEnabled(True)
-        self.build_btn.setText("🛰️ Kanäle berechnen")
-        _ErrorLogDialog("Fehler bei der Kanal-Berechnung", message, self).exec()
+        self.build_btn.setText(tr("🛰️ Kanäle berechnen"))
+        _ErrorLogDialog(tr("Fehler bei der Kanal-Berechnung"), message, self).exec()
         self.failed.emit(message)
 
     def _zone_coords_for(self, flag: str) -> set[tuple[float, float]]:
@@ -7693,14 +7712,14 @@ class CodeplugChannelsMapPanel(QWidget):
             header_row = QWidget()
             header_row_layout = QHBoxLayout(header_row)
             header_row_layout.setContentsMargins(2, 0, 2, 0)
-            header_label = QLabel(heading)
+            header_label = QLabel(tr(heading))
             header_font = header_label.font()
             header_font.setBold(True)
             header_label.setFont(header_font)
             header_row_layout.addWidget(header_label)
             header_row_layout.addStretch(1)
-            group_on_btn = QPushButton("an")
-            group_off_btn = QPushButton("aus")
+            group_on_btn = QPushButton(tr("an"))
+            group_off_btn = QPushButton(tr("aus"))
             group_on_btn.setFixedWidth(36)
             group_off_btn.setFixedWidth(36)
             header_row_layout.addWidget(group_on_btn)
@@ -7782,7 +7801,7 @@ class CodeplugChannelsMapPanel(QWidget):
         self._generation += 1
         generation = self._generation
         self.build_btn.setEnabled(False)
-        self.build_btn.setText("Berechne…")
+        self.build_btn.setText(tr("Berechne…"))
         worker = CodeplugChannelsWorker(cpgen_config, model, codeplug, label, self)
         self._worker = worker
         loop = QEventLoop()
@@ -7853,14 +7872,14 @@ class CodeplugChannelsMapPanel(QWidget):
         self.channel_filter_button.set_selected(channel_filter)
         if label_filter is not None:
             self.show_labels_button.set_selected(label_filter)
-        self.build_btn.setText(f"🛰️ Kanäle berechnen ({len(channels)} gefunden)")
+        self.build_btn.setText(tr("🛰️ Kanäle berechnen ({count} gefunden)").format(count=len(channels)))
         self._set_build_btn_bold(False)
         self._render_map()
 
     def _open_in_window(self) -> None:
         if self._window is None:
             self._window = QDialog(self)
-            self._window.setWindowTitle("Codeplug-Kanäle - Kartenübersicht")
+            self._window.setWindowTitle(tr("Codeplug-Kanäle - Kartenübersicht"))
             self._window.setWindowFlags(
                 self._window.windowFlags() | Qt.WindowType.WindowMaximizeButtonHint | Qt.WindowType.WindowMinimizeButtonHint
             )

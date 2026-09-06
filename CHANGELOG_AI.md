@@ -689,6 +689,12 @@ field labels/placeholders, checkbox and validation messages all translate to Eng
 **Localization: the "copy global settings" override control and the generic APRS backend
 settings now go through `tr()`.**
 
+**Localization: the codeplug channels map (channel/label filters, zone list, build button)
+now goes through `tr()`.** Refactored the shared multi-select filter button to separate a
+stable internal key from its displayed label, so translating the filter options ("Geo-Zone",
+"Roaming Zone", "DOK", "Codeplug", "All") can never break the many internal comparisons
+that already relied on those exact strings as keys.
+
 ## v0.0.17 (2026-08-31)
 
 **Geo-zones can collect recent BrandMeister contacts.** The new optional

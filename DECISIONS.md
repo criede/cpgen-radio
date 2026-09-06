@@ -5385,3 +5385,40 @@ Verified: a headless Qt test built `OverridableSection`/`GenericSettingsEditor` 
 and confirmed the copy button and digipeater-path tooltip translate; rebuilt under "de" and
 confirmed the original German text is unchanged. `python -m pyright python/i18n.py
 python/config_gui.py` reports 0 errors/warnings.
+
+273. **Next incremental i18n migration slice: `CodeplugChannelsMapPanel`/`_ErrorLogDialog`
+(config_gui.py) wrapped in `tr()`, including a real refactor of the shared
+`MultiSelectFilterButton` widget to separate a stable internal key from its displayed
+label.** Continuing #262/#264-272's incremental plan.
+
+`CodeplugChannelsMapPanel.FILTER_GEO_ZONE`/`FILTER_ROAMING_ZONE`/`FILTER_OV`/
+`FILTER_CODEPLUG`/`FILTER_ALL` (plain German strings like `"Geo-Zone"`, `"DOK"`) are used
+BOTH as `MultiSelectFilterButton`'s own displayed option text AND, extensively, as
+in-memory comparison keys throughout this class (`self.FILTER_GEO_ZONE in tiers`,
+`button.set_option_enabled(self.FILTER_OV, has_dok)`, etc. - over a dozen call sites).
+Translating the displayed text directly would have silently broken every one of those
+comparisons under English, the same class of bug #269 already fixed for `ContactsEditor`'s
+own combo box, just at much larger scale here (a dozen-plus comparison sites instead of
+one). Rather than leaving this untranslated or rewriting every comparison site,
+`MultiSelectFilterButton` itself was changed to accept `list[tuple[str, str]]` (key,
+label) pairs instead of a flat `list[str]` - `selected()`/`set_selected()`/
+`set_option_enabled()` all already operated on the key (never the display text) except
+for `_item()`'s old `findItems(option, MatchExactly)` lookup, which matched the OLD
+list against the widget's own displayed item text; now each `QListWidgetItem` also
+carries its own key in a `self._items: dict[str, QListWidgetItem]`, decoupling lookup from
+display entirely. The FILTER_* constants themselves are UNCHANGED (still the literal
+German strings, e.g. `FILTER_GEO_ZONE = "Geo-Zone"`) - since none of these are ever
+serialized to a saved config (purely an in-memory UI selection), keeping the existing
+values as the stable keys meant NONE of the class's own dozen-plus `self.FILTER_X in
+tiers`-style comparisons needed to change at all; only the two `MultiSelectFilterButton(...)`
+construction call sites needed updating, to `[(key, tr(key)) for key in self.FILTER_OPTIONS]`.
+
+Verified: a headless Qt test built `CodeplugChannelsMapPanel` under "en", confirmed the
+build button translates, called `channel_filter_button.set_selected({FILTER_GEO_ZONE})` and
+confirmed `.selected()` still returns the STABLE key `{"Geo-Zone"}` (not a translated
+string) while `.text()` shows the translated label ("Geo-zone"); confirmed
+`_channels_for_tiers({FILTER_CODEPLUG})` (an internal comparison method) still works
+correctly against the unchanged key; confirmed the empty-selection placeholder translates
+to "(none)"; rebuilt under "de" and confirmed the original German button text is
+unchanged. `python -m pyright python/i18n.py python/config_gui.py` reports 0
+errors/warnings.

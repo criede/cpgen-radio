@@ -711,4 +711,61 @@ _CATALOG_EN: dict[str, str] = {
         "WIDE2-1: uses the regional digipeater directly, skipping the local one.",
     "APRS-Digipeater-Pfad:": "APRS digipeater path:",
     "APRS-Kommentar:": "APRS comment:",
+
+    # --- Codeplug channels map (CodeplugChannelsMapPanel / _ErrorLogDialog) ---
+    "Roaming-Zone": "Roaming Zone",
+    "DOK": "DOK",
+    "Codeplug": "Codeplug",
+    "Alle": "All",
+    "Berechnet live, welche Kanäle mit den aktuellen Filtern (Länder/Bänder/Modi/"
+    "Netzwerke, Geräte-Kapazitätsgrenzen, wirksame Geo-Zonen) tatsächlich generiert "
+    "würden - danach über die Auswahl rechts daneben anzeigbar.":
+        "Calculates live which channels would actually be generated with the "
+        "current filters (countries/bands/modes/networks, device capacity limits, "
+        "effective geo-zones) - then viewable via the selection right next to it.",
+    "Kanäle anzeigen:": "Show channels:",
+    "Mehrfachauswahl. \"Geo-Zone\": Kanäle, deren Relais in einer ausgewählten "
+    "Geo-Zone landen. \"Roaming-Zone\"/\"DOK\" (nur verfügbar, wenn diese Karte "
+    "mindestens eine solche Zone zeigt): dasselbe für eine ausgewählte Roaming-Zone "
+    "bzw. die Voronoi-Zone eines Ortsverbands. \"Codeplug\": jeder generierte Kanal, "
+    "auch weit außerhalb jeder Zone (z.B. andere Länder). \"Alle\": zusätzlich jedes "
+    "gefundene Relais, das NICHT im Codeplug gelandet ist (falscher Modus/Band/"
+    "Netzwerk, oder wegen Geräte-Kapazität verworfen), als graue Punkte zur "
+    "Orientierung. Nichts ausgewählt: nur die Zonen-Umrisse, keine Kanäle. "
+    "Verändert nur die Anzeige, kein erneutes Berechnen nötig.":
+        "Multi-select. \"Geo-Zone\": channels whose repeater lands in a selected "
+        "geo-zone. \"Roaming Zone\"/\"DOK\" (only available when this map shows at "
+        "least one such zone): the same for a selected roaming zone or an "
+        "Ortsverband's Voronoi zone. \"Codeplug\": every generated channel, even "
+        "far outside any zone (e.g. other countries). \"All\": additionally every "
+        "found repeater that did NOT end up in the codeplug (wrong mode/band/"
+        "network, or dropped due to device capacity), as gray dots for "
+        "orientation. Nothing selected: only the zone outlines, no channels. "
+        "Only changes the display, no recalculation needed.",
+    "Kanalnamen anzeigen:": "Show channel names:",
+    "Mehrfachauswahl, unabhängig von \"Kanäle anzeigen\" links daneben - z.B. um bei "
+    "\"Alle\" angezeigten Kanälen nur die in Geo-Zonen auch zu beschriften. Graue "
+    "(nicht-Codeplug-)Relais werden nie beschriftet, unabhängig von dieser Auswahl.":
+        "Multi-select, independent of \"Show channels\" next to it - e.g. to only "
+        "label the ones in geo-zones among channels shown via \"All\". Gray "
+        "(non-codeplug) repeaters are never labeled, regardless of this selection.",
+    "Öffnet dieselbe Karte größer in einem eigenen Fenster - unabhängig davon, "
+    "ob eine eigene Zonen-Überschreibung für dieses Codeplug aktiv ist.":
+        "Opens the same map larger in its own window - independent of whether "
+        "this codeplug has its own zones override active.",
+    "Zonen:": "Zones:",
+    "Alle an": "All On",
+    "Alle aus": "All Off",
+    "Kanäle können nicht berechnet werden": "Channels cannot be calculated",
+    "Kanäle berechnen - {label}": "Calculate Channels - {label}",
+    "Fertig": "Done",
+    "🛰️ Kanäle berechnen ({count} gefunden)": "🛰️ Calculate Channels ({count} found)",
+    "GEO-Zonen": "GEO Zones",
+    "Roaming-Zonen": "Roaming Zones",
+    "GPS-Roaming-Zonen": "GPS Roaming Zones",
+    "DOK-Zonen": "DOK Zones",
+    "Distrikt-Zonen": "Distrikt Zones",
+    "an": "on",
+    "aus": "off",
+    "Codeplug-Kanäle - Kartenübersicht": "Codeplug Channels - Map Overview",
 }
