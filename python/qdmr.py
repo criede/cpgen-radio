@@ -13,7 +13,7 @@ from typing import Any
 
 import yaml
 
-from anytone import _csv_safe_value, build_radio_id_rows
+from anytone import ANYTONE_MODELS, _csv_safe_value, build_radio_id_rows
 from codeplug import (
     Codeplug, DEFAULT_CONTACT_TALKGROUP_ID, DEFAULT_CONTACT_TALKGROUP_NAME,
     build_receive_group_lists,
@@ -27,6 +27,15 @@ TARGETS = {
         "AT-D878UV II": "d878uv2", "AT-D878UV II Plus": "d878uv2",
         "AT-D578UV": "d578uv", "AT-D578UV Plus": "d578uv",
         "AT-D578UV III": "d578uv", "AT-D578UV III Pro": "d578uv",
+        # qdmr has no AT-D890UV-specific target at all (see _UNOFFICIAL_TARGETS below) -
+        # explicitly requested anyway: "bau die qdmr datei auch für das 890, obwohl das
+        # aktuell noch nicht untestützt wird. bau es wie das 878" - reusing the plain d878uv
+        # target on a best-effort basis. The one real column-shape difference this actually
+        # needs to survive (AnytoneModel.contact_column_name - the AT-D890UV alone names its
+        # digital-contact column "Contact/Talk Group" instead of every other model's plain
+        # "Contact") is already handled below via that same per-model field, not hardcoded
+        # here - see build_files()'s own comment on it.
+        "AT-D890UV": "d878uv",
     },
     "OpenGD77": {
         "GD77": "opengd77", "GD77s": "opengd77", "DM1801": "opengd77",
@@ -35,6 +44,12 @@ TARGETS = {
         "DM-1701/RT-84": "openuv380", "MD-2017/RT-82": "openuv380",
     },
 }
+
+# Device types mapped to a qdmr target qdmr itself doesn't actually list as supporting that
+# exact model (see TARGETS' own comment on AT-D890UV) - build_files() adds an extra warning
+# paragraph to qdmr/README.md for these, on top of the normal caveats every export gets,
+# since "Target: d878uv" alone would otherwise read as an officially confirmed match.
+_UNOFFICIAL_TARGETS = {"AT-D890UV"}
 
 
 def _rows(codeplug: Codeplug, filename: str) -> list[dict[str, str]]:
@@ -47,6 +62,12 @@ def build_files(codeplug: Codeplug) -> dict[str, bytes]:
         return {}
     anytone = codeplug.manufacturer == "Anytone"
     rows = _rows(codeplug, "Channel.CSV" if anytone else "Channels.csv")
+    # AnytoneModel.contact_column_name - Channel.CSV's own digital-contact column is
+    # "Contact" on every model except the AT-D890UV, which alone calls it "Contact/Talk
+    # Group" (see anytone.py's own AnytoneModel docstring) - resolved here instead of
+    # hardcoded "Contact" so AT-D890UV support (see TARGETS' own comment on it) actually
+    # works instead of a guaranteed KeyError on the very first digital channel row.
+    contact_column = ANYTONE_MODELS[codeplug.device_type].contact_column_name if anytone else ""
     channels: list[dict[str, Any]] = []
     contacts: list[dict[str, Any]] = []
     contact_ids: dict[tuple[int, bool], str] = {}
@@ -98,7 +119,7 @@ def build_files(codeplug: Codeplug) -> dict[str, bytes]:
         }
         if digital:
             number = int(row["Contact/Talk Group TG/DMR ID"]) if anytone else default_number
-            name = row["Contact"] if anytone else default_name
+            name = row[contact_column] if anytone else default_name
             channel.update({"colorCode": int(row["RX Color Code" if anytone else "Colour Code"]),
                             "timeSlot": "TS" + row["Slot" if anytone else "Timeslot"],
                             "contact": contact(number, name, anytone and row["Contact/Talk Group Call Type"] == "Private Call"),
@@ -145,10 +166,17 @@ def build_files(codeplug: Codeplug) -> dict[str, bytes]:
             {"id": f"roam{i}", "name": zone.name,
              "channels": [f"rc{index + 1}" for index in zone.channel_indexes]}
             for i, zone in enumerate(codeplug.roaming_zones, 1)]
+    unofficial_warning = (
+        f"**qdmr has no `{codeplug.device_type}`-specific target.** This file was built as "
+        f"if for `{target}` on a best-effort basis - verify carefully in qdmr's own device "
+        "validation before writing, and expect firmware/feature differences a real "
+        f"`{target}` device wouldn't have.\n\n"
+    ) if codeplug.device_type in _UNOFFICIAL_TARGETS else ""
     notes = (
         f"# qdmr export: {codeplug.device_type}\n\n"
         f"Open codeplug.yaml in qdmr 0.15.1 or newer. Target: `{target}`.\n"
         "OpenGD77 targets require OpenGD77 firmware, not the original vendor firmware.\n\n"
+        f"{unofficial_warning}"
         "Includes the final native FM/DMR channels, tones, RX-only flags, contacts, radio IDs, "
         "receive groups, zones and available scan/DMR roaming lists. Zone membership is in bank A.\n\n"
         "APRS channels are included, but automatic APRS reporting, GPS roaming circles, "

@@ -39,6 +39,12 @@ section that a newly typed value only becomes the stored one after saving.
 **A brand-new manual DMR channel's own color code now defaults to 1 instead of "(keine)",
 and its bandwidth row is labeled "Bandbreite" instead of the incorrect "Kanalabstand".**
 
+**The qdmr export now also covers the AT-D890UV (reusing the plain AT-D878UV qdmr target,
+with a warning that this specific pairing isn't officially confirmed)** - fixing, along the
+way, a real bug that would have made this crash: the digital-channel contact-name lookup
+now reads AnyTone's own per-model `contact_column_name` instead of a hardcoded column name,
+since the AT-D890UV alone names that column differently from every other model.
+
 - Generate an additional `qdmr/codeplug.yaml` plus usage notes beside the native CSVs
   (also inside ZIP output) for all 18 supported cpgen AnyTone/OpenGD77 model variants.
   Preserve final FM/DMR channels, tones, RX-only flags, contacts, radio IDs, receive

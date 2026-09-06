@@ -4955,3 +4955,34 @@ call: a manual FM repeater with real coordinates inside a configured geo-zone's 
 near a selected Ortsverband's own Voronoi cell correctly appears in that geo-zone, that
 DOK-Voronoi zone, AND its own country/prefix zone, all three at once, with
 `manual_channels_zone` left at its own default (off).
+
+261. **`qdmr.py`'s TARGETS allowlist now includes AT-D890UV (reusing the plain `d878uv`
+target), even though qdmr itself lists no AT-D890UV-specific target at all - and, in fixing
+this, found and fixed a real bug in the existing DMR-contact-name lookup that would have
+made this crash for AT-D890UV, and any other model with the same column-naming
+difference.** Explicitly requested: "bau die qdmr datei auch für das 890, obwohl das
+aktuell noch nicht untestützt wird. bau es wie das 878." A README.md warning paragraph
+(new `_UNOFFICIAL_TARGETS = {"AT-D890UV"}`) makes clear this specific model/target pairing
+isn't an officially confirmed qdmr match, on top of the export's own normal caveats.
+
+Root cause of the crash this surfaced: `build_files()` read `row["Contact"]` unconditionally
+for every AnyTone digital channel's own contact name - but `anytone.AnytoneModel.
+contact_column_name` (its own docstring: "Channel.CSV's digital-contact column is named
+'Contact' on every model except the AT-D890UV, which alone calls it 'Contact/Talk Group' -
+same content") already documents that this ONE model genuinely uses a different column
+name for the exact same field - confirmed live: an AT-D890UV `Channel.CSV` digital row has
+no `"Contact"` key at all, only `"Contact/Talk Group"`, while AT-D878UV's has `"Contact"`
+but no bare `"Contact/Talk Group"`. `build_files()` now resolves `ANYTONE_MODELS[codeplug.
+device_type].contact_column_name` once up front and reads that column instead of the
+hardcoded `"Contact"` literal - fixes AT-D890UV without touching the already-working
+878/868/578 family (whose own `contact_column_name` default is still `"Contact"`), and
+stays correct automatically for any future model that reuses this same per-model field one
+way or the other, without needing its own qdmr.py-side special case.
+
+Verified: a scripted end-to-end `generate_zones()` -> `Anytone.build_codeplug()` ->
+`qdmr.build_files()` run for AT-D890UV (previously an immediate `KeyError: 'Contact'` on
+its first digital channel) now succeeds, producing a correctly-resolved DMR contact
+(`{"name": "8/Regional", "number": 8}`, matching the codeplug's own resolved default
+talkgroup) in the generated `codeplug.yaml`; the SAME scripted run for AT-D878UV (the
+already-supported case) is confirmed unaffected, producing the identical channel/contact
+shape as before this change.
