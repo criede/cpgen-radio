@@ -667,4 +667,25 @@ _CATALOG_EN: dict[str, str] = {
         "(a private repeater, a club's own simplex frequency, a new repeater not "
         "yet listed, ...) - added to every codeplug's global channel list, just "
         "like a live-found repeater.",
+
+    # --- Device defaults / Talkgroups tabs (DeviceDefaultsTab / TalkgroupsTab) ---
+    "Optional Settings mit importieren": "Import Optional Settings",
+    "Warnung: ": "Warning: ",
+    "Generisch (gemeinsame Standardwerte, herstellerübergreifend)":
+        "Generic (shared defaults, manufacturer-independent)",
+    "Radiohorizont – Funkgerät": "Radio Horizon – Radio",
+    "leer = Hersteller-Default (z.B. AnyTones XLX/7)": "empty = manufacturer default (e.g. AnyTone's XLX/7)",
+    "Angepinnte Talkgroups (an den Anfang jeder DMRTalkGroups.CSV). Zusätzlich immer "
+    "angepinnt: 8 (Regional) und 9 (Local), sowie - wenn in einer Geo-Zone \"TGs aus "
+    "den BrandMeister-Repeatern in der Zone auslesen und als angepinnte TGs "
+    "hinzufügen\" gesetzt ist - deren BrandMeister-Relais eigene, live ausgelesene "
+    "statische Talkgroups. Der Rest von BrandMeisters globaler Talkgroup-Liste folgt "
+    "weiter unten in der Liste:":
+        "Pinned talkgroups (at the start of every DMRTalkGroups.CSV). Also always "
+        "pinned: 8 (Regional) and 9 (Local), plus - when a geo-zone has \"read TGs "
+        "from the zone's BrandMeister repeaters and add as pinned TGs\" set - those "
+        "BrandMeister repeaters' own, live-read static talkgroups. The rest of "
+        "BrandMeister's global talkgroup list follows further down the list:",
+    "Default-Talkgroup (ID oder Name) für jeden digitalen Kanal:":
+        "Default talkgroup (ID or name) for every digital channel:",
 }

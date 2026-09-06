@@ -684,6 +684,8 @@ rest of this migration.
 **Localization: the manual-channel dialog and list now go through `tr()`.** Window title,
 field labels/placeholders, checkbox and validation messages all translate to English now.
 
+**Localization: the Device Defaults and Talkgroups tabs now go through `tr()`.**
+
 ## v0.0.17 (2026-08-31)
 
 **Geo-zones can collect recent BrandMeister contacts.** The new optional

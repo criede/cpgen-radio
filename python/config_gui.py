@@ -10907,18 +10907,18 @@ class DeviceDefaultsTab(QWidget):
         self._anytone_passthrough: dict[str, Any] = {}
 
         from anytone import OPTIONAL_SETTINGS_IMPORT_WARNING
-        self.import_optional_settings_check = QCheckBox("Optional Settings mit importieren")
+        self.import_optional_settings_check = QCheckBox(tr("Optional Settings mit importieren"))
         self.import_optional_settings_check.setToolTip(OPTIONAL_SETTINGS_IMPORT_WARNING)
         anytone_box = QGroupBox("AnyTone")
         anytone_layout = QVBoxLayout(anytone_box)
         anytone_layout.addWidget(self.import_optional_settings_check)
-        anytone_layout.addWidget(_wrapped_label("Warnung: " + OPTIONAL_SETTINGS_IMPORT_WARNING))
+        anytone_layout.addWidget(_wrapped_label(tr("Warnung: ") + OPTIONAL_SETTINGS_IMPORT_WARNING))
 
         self.generic_editor = GenericSettingsEditor()
-        generic_box = QGroupBox("Generisch (gemeinsame Standardwerte, herstellerübergreifend)")
+        generic_box = QGroupBox(tr("Generisch (gemeinsame Standardwerte, herstellerübergreifend)"))
         QVBoxLayout(generic_box).addWidget(self.generic_editor)
         self.radiohorizon_device_editor = RadioHorizonDeviceSettingsEditor()
-        radiohorizon_box = QGroupBox("Radiohorizont – Funkgerät")
+        radiohorizon_box = QGroupBox(tr("Radiohorizont – Funkgerät"))
         QVBoxLayout(radiohorizon_box).addWidget(self.radiohorizon_device_editor)
 
         layout = QVBoxLayout(self)
@@ -10968,18 +10968,18 @@ class TalkgroupsTab(QWidget):
         super().__init__(parent)
         self.talkgroups_editor = TalkgroupsEditor()
         self.default_talkgroup_edit = QLineEdit()
-        self.default_talkgroup_edit.setPlaceholderText("leer = Hersteller-Default (z.B. AnyTones XLX/7)")
+        self.default_talkgroup_edit.setPlaceholderText(tr("leer = Hersteller-Default (z.B. AnyTones XLX/7)"))
         layout = QVBoxLayout(self)
-        layout.addWidget(_wrapped_label(
+        layout.addWidget(_wrapped_label(tr(
             "Angepinnte Talkgroups (an den Anfang jeder DMRTalkGroups.CSV). Zusätzlich immer "
             "angepinnt: 8 (Regional) und 9 (Local), sowie - wenn in einer Geo-Zone \"TGs aus "
             "den BrandMeister-Repeatern in der Zone auslesen und als angepinnte TGs "
             "hinzufügen\" gesetzt ist - deren BrandMeister-Relais eigene, live ausgelesene "
             "statische Talkgroups. Der Rest von BrandMeisters globaler Talkgroup-Liste folgt "
             "weiter unten in der Liste:"
-        ))
+        )))
         layout.addWidget(self.talkgroups_editor)
-        layout.addWidget(QLabel("Default-Talkgroup (ID oder Name) für jeden digitalen Kanal:"))
+        layout.addWidget(QLabel(tr("Default-Talkgroup (ID oder Name) für jeden digitalen Kanal:")))
         layout.addWidget(self.default_talkgroup_edit)
         layout.addStretch(1)
 

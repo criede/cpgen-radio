@@ -5356,3 +5356,15 @@ docstring claim above); confirmed `ManualChannelsEditor`'s table headers transla
 `["Callsign", "Country", "RX (MHz)", "TX (MHz)", "Mode", "Network"]`; rebuilt both under
 "de" and confirmed the original German window title/headers are unchanged.
 `python -m pyright python/i18n.py python/config_gui.py` reports 0 errors/warnings.
+
+271. **Next incremental i18n migration slice: `DeviceDefaultsTab` and `TalkgroupsTab`
+(config_gui.py) wrapped in `tr()`.** Continuing #262/#264-270's incremental plan. The
+imported `anytone.OPTIONAL_SETTINGS_IMPORT_WARNING` string itself stays untouched -
+migrating anytone.py's own strings is out of scope for this config_gui.py-focused pass;
+only the "Warnung: " prefix literal this file adds on top of it was wrapped. The "AnyTone"
+group-box title also stays unwrapped - a brand name, identical in both languages.
+
+Verified: a headless Qt test built both tabs under "en" and confirmed the "Import Optional
+Settings" checkbox and the default-talkgroup placeholder translate; rebuilt under "de" and
+confirmed the original German checkbox text is unchanged. `python -m pyright
+python/i18n.py python/config_gui.py` reports 0 errors/warnings.
