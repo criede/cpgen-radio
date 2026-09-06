@@ -48,7 +48,7 @@ APP_NAME = "cpgen"
 # breaking a feature (e.g. codeplug generation) only once packaged, not during normal
 # `python config_gui.py` development runs where every module is just importable from disk.
 HIDDEN_IMPORTS = [
-    "anytone", "brandmeister", "cache_admin", "codeplug", "config", "copernicus_dem", "cpgen",
+    "anytone", "brandmeister", "cache_admin", "codeplug", "config", "copernicus_dem", "cpgen", "qdmr",
     "geoapi_world", "germany_border", "h3", "license_free", "manual_channels", "opengd77",
     "ov_frequenzen", "radioid", "repeaterbook", "repeatermapde", "repeaters", "socketio",
 ]

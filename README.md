@@ -6,6 +6,22 @@ Generated codeplugs are written to `~/Documents/cpgen-Radio` by default. Change 
 `output_dir:` setting in `cpgen-config.yaml` (or the General tab in the GUI) to use another
 location.
 
+Supported radios also receive `qdmr/codeplug.yaml` and usage notes in a `qdmr/`
+subdirectory beside their CSV files, including in ZIP output. Open the YAML in
+[qdmr](https://github.com/hmatuschek/qdmr) 0.15.1 or newer and select the target
+listed in the accompanying notes. Export is automatic; no extra configuration is needed.
+
+- AnyTone AT-D868UV, all cpgen AT-D878UV/Plus/II variants and AT-D578UV/Plus/III variants.
+- All cpgen OpenGD77 models, running OpenGD77 firmware (not vendor firmware).
+- No qdmr output for AT-D890UV or Hytera.
+
+This exports channels, contacts, radio IDs, receive groups, zones and available
+scan/DMR roaming lists. APRS channels are retained, but automatic APRS reporting,
+GPS roaming circles and CPS optional settings/key assignments must be configured
+separately in qdmr. Omission does not guarantee that existing radio settings survive
+programming. Run qdmr's device validation before writing; this output has not yet
+been tested on physical radios.
+
 In VS Code, select the Python interpreter containing the project's dependencies, then
 choose `cpgen: GUI` or `cpgen: CLI` under Run and Debug and press F5. These launch
 configurations require the Python Debugger extension and build the Rust release with

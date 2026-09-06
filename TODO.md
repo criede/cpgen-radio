@@ -4,6 +4,14 @@ The living task list/roadmap for cpgen - moved out of `README.md` (which stays f
 setup/API information) into its own file. Check items off when they are implemented; add
 new ones under the appropriate category, or create a new category when necessary.
 
+## qdmr export
+
+- [x] Add a shared YAML exporter alongside native CSV/ZIP output for supported devices.
+- [ ] Map automatic APRS reporting and supported device-specific settings to qdmr
+  extensions; validate against actual device firmware before claiming CPS parity.
+- [ ] Verify generated configurations with qdmr and physical devices; current offline
+  checks cover YAML structure, all model adapters and reference integrity.
+
 ## Contacts
 
 - [ ] Cache-strategie der Last Heard Daten ändern: Max 1 Lauf pro Tag und Relais, Jeden Lauf separat cachen, einzelnen Lauf nach 90 Tagen wegeschmeissen, Vereinigungsmenge der Ergebnisse der Läufe der letzten 90 Tage  bilden und bei der Codeplugerstellung nutzen. das ganze im Cachemanager verwaltbar machen: Läufte eines Tagen wegschmeissen, alle Läufe  eines Relais wegschmeissen, alle Läufe wegschmeissen. 

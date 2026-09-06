@@ -6,6 +6,16 @@ described here.
 
 ## End-to-end pipeline
 
+After the native builder and CPSProgrammer renderer, `qdmr.build_files()` adds
+`qdmr/codeplug.yaml` and `qdmr/README.md` for the explicit model allowlist in
+`python/qdmr.py`. The existing directory/ZIP writer handles these paths without a
+separate export pass. Native CSV channel rows preserve final frequencies, timeslots,
+RX-only flags and backend-added channels; YAML references use stable generated IDs.
+Contacts and receive groups reuse the shared codeplug data. Unsupported models add
+no files. This is a channel/list export, not a lossless CPS settings conversion:
+automatic APRS reporting, GPS roaming circles and CPS optional/key settings are
+documented omissions in every generated README.
+
 ```
 cpgen-config.yaml
       |

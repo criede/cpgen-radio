@@ -34,6 +34,8 @@ YAML/JSON data files (`DARC-DOK.yaml`, `cpgen-config.yaml.example`) live under `
 - `cpsprogrammer.py` - not a manufacturer of its own; renders an already-built `Codeplug`
   into CPSProgrammer's (DL5MCC) generic CSV format - a bonus `"cpsprogrammer/"`-prefixed
   subdirectory alongside Anytone/OpenGD77's own native files, or Hytera's entire output.
+- `qdmr.py` - adapts the final native tables to additional `qdmr/codeplug.yaml` and
+  usage notes for explicitly supported AnyTone and OpenGD77 models; no second zone build.
 - `config.py` - loads/merges `cpgen-config.yaml` (global settings + per-codeplug overrides)
   into `CpgenConfig`/`Codeplug` objects.
 - `config_gui.py` - the PySide6 GUI; by far the largest file. Edits the same YAML the CLI

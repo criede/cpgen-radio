@@ -4788,3 +4788,16 @@ GPS-Roaming zone produces zero JavaScript console errors; and an end-to-end
 `generate_zones()` run (a GPS-Roaming-flagged geo-zone) confirms
 `_gps_roaming_zones_to_map_payload()` correctly turns the resulting `Codeplug.
 gps_roaming_zones` entry into a payload with the exact configured center/radius.
+
+252. **qdmr is an additional final-table exporter, with explicit device support.**
+`python/qdmr.py` adapts native CSV channel rows rather than rerunning channel/zone
+algorithms. This preserves backend-specific timeslots, scan assignments and synthetic
+APRS channels. Shared codeplug contacts/receive groups are linked by numeric/type
+identity; YAML uses generated IDs rather than CPS row offsets. The allowlist covers
+cpgen's supported AnyTone 868/878/578 families and OpenGD77 firmware models, and excludes
+890/Hytera. The ordinary directory/ZIP writer writes the additional `qdmr/` paths.
+The generated usage notes explicitly identify omitted automatic APRS reporting,
+GPS roaming circles and optional/key settings. A valid channel/list configuration is
+not advertised as a lossless conversion of all CPS settings or as preserving existing
+radio settings. Format references: qdmr's `test/data/config_test.yaml`,
+`test/data/opengd77_simple_config.yaml`, `lib/channel.hh` and `lib/radioinfo.cc`.

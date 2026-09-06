@@ -38,6 +38,7 @@ import anytone
 import brandmeister
 import config
 import cpsprogrammer
+import qdmr
 import geoapi_world
 import hytera
 import manual_channels
@@ -1724,6 +1725,7 @@ def main(
                     )
                 )
 
+            codeplug.files.update(qdmr.build_files(codeplug))
             try:
                 _check_device_limits(codeplug, model, label)
             except CodeplugLimitError as exc:

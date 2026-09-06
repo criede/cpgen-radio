@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Generate an additional `qdmr/codeplug.yaml` plus usage notes beside the native CSVs
+  (also inside ZIP output) for all 18 supported cpgen AnyTone/OpenGD77 model variants.
+  Preserve final FM/DMR channels, tones, RX-only flags, contacts, radio IDs, receive
+  groups, zones and available scan/DMR roaming lists. AT-D890UV and Hytera are excluded.
+  Document unsupported APRS reporting, GPS roaming circles and CPS/key settings.
+
 **The codeplug map's zone list now defaults to showing only DOK-Zonen (Roaming-Zonen
 off), and gained a new "GPS-Roaming-Zonen" group visualizing every GPS-Roaming zone's own
 exact geofence circle, plus a per-heading "an"/"aus" button pair for every group** -
