@@ -4986,3 +4986,67 @@ its first digital channel) now succeeds, producing a correctly-resolved DMR cont
 talkgroup) in the generated `codeplug.yaml`; the SAME scripted run for AT-D878UV (the
 already-supported case) is confirmed unaffected, producing the identical channel/contact
 shape as before this change.
+
+262. **New `python/i18n.py` module: a generic DE/EN localization mechanism for
+config_gui.py's UI, plus a "Sprache" menu (Tools) to switch between German, English and
+"Systemsprache" (auto-detect from the OS locale).** Explicitly requested: "bau eine
+generische lokalisierung für sämtliche texte in der UI. Generiere eine deutsche und einen
+englische lokalisierung. bau ein language menüpunkg in tools, mit dem man zwischen den
+unterstützten sprachen und einer autoauswahl der Sprache des Betriebssystems auswählen
+kann. Neue regel: UI-Texte immer in allen sprachen erzeugen." Given the file's size
+(14,000+ lines, several thousand hardcoded German strings), asked the user to choose a
+rollout strategy up front rather than guessing; they picked "Infrastructure + incremental
+migration": build the `tr()` mechanism, the language menu and persistence now, prove it
+end-to-end on one slice of the UI, and migrate the rest of the file incrementally in later,
+separate commits - this entry covers only that first slice.
+
+Deliberately a plain, source-text-keyed catalog (German source strings are literally the
+dict keys) rather than Qt's own `.ts`/`.qm` Linguist toolchain - keeps every translation a
+plain, greppable, git-diffable Python dict entry with no extra build step or binary
+artifact. `tr(text)` returns `_CATALOG_EN[text]` when English is active, else `text`
+unchanged (covers both "German is active" and "no translation exists yet for this exact
+string" - a not-yet-migrated string is simply not translated instead of raising or showing
+nothing). New project-wide rule this same request establishes: "UI-Texte immer in allen
+sprachen erzeugen" - any `tr()`-wrapped string, new or changed, gets its `_CATALOG_EN`
+entry updated in the SAME change, so an orphaned catalog entry (leftover after a German
+source string itself changes) should stay rare, and is harmless either way.
+
+Language preference ("system"/"de"/"en") persists to the same `cpgen-settings.yaml`
+(`USER_SETTINGS_PATH`) config_gui.py's own "recent_files" already uses, via a plain
+read-modify-write merge (never clobbers other keys already in that file) - read/written
+directly via `yaml.safe_load`/`yaml.safe_dump`, NOT through config_gui.py's own
+`load_yaml()`/`save_yaml()`, to keep the strict layering rule "i18n.py must never import
+FROM config_gui.py" (same rule this project already applies elsewhere, e.g. cpgen.py can
+import a plain codeplug.py helper but never config_gui.py itself). System-language
+detection via Python's own `locale.getlocale()`/`getdefaultlocale()` (no QApplication
+dependency in the core module): collapses to "de" if the locale starts with "de", else
+"en"; falls back to "de" - this app's own original, always-available default, under which
+every not-yet-migrated string already looks correct - if no locale info is available at
+all.
+
+The "Sprache" submenu (`MainWindow._build_menu()`, under Tools) is three mutually
+exclusive, checkable `QAction`s (a `QActionGroup`) - Systemsprache/Deutsch/English -
+reflecting `i18n.current_preference()` at startup; picking one calls
+`i18n.set_language_preference()` (persists + re-resolves immediately) and shows a message
+that a restart is needed. Switching language does NOT retroactively retranslate
+already-built widgets - most of the UI isn't behind `tr()` yet, so there is no
+retranslate-the-whole-tree mechanism to hook into; explicitly documented as a known
+limitation of this infra-first phase rather than silently half-working.
+
+First migrated slice, proving the mechanism end-to-end: the entire menu bar
+(`MainWindow._build_menu()`) and a subset of `GeneralTab`'s own labels (callsign,
+codeplug/cache directories, cache age, HTTP timeout, User-Agent override, the three
+token/key row labels, "Token anfordern" links, "🗑 Löschen" buttons). The rest of
+config_gui.py's hardcoded German strings are migrated incrementally in later, separate
+changes.
+
+Verified: a scripted check of `i18n.py` directly (default "system" preference, `tr()`
+returns unchanged text with German active and catalog translations with English active,
+an unknown string falls back to the original unchanged, persistence round-trips
+`language` without disturbing a pre-existing `recent_files` key, "system" resolves to a
+valid language, an unsupported preference raises `ValueError`) and a headless Qt test of
+`MainWindow` itself (the "Sprache" submenu exists under Tools with exactly the 3 expected
+entries in order, all checkable, exactly one checked by default ("Systemsprache" on a
+fresh settings file), and triggering "Deutsch" persists the preference via
+`i18n.set_language_preference()`). `python -m pyright python/i18n.py python/config_gui.py`
+reports 0 errors/warnings.

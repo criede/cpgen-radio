@@ -51,8 +51,8 @@ from generation_progress_widget import ZoneProgressWidget
 import yaml
 from PySide6.QtCore import QEvent, QEventLoop, QObject, QPoint, QPointF, QRect, QSettings, QSize, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import (
-    QColor, QDesktopServices, QFont, QFontMetrics, QIcon, QKeySequence, QPainter, QPen,
-    QPixmap, QPolygonF, QTextCursor, QWheelEvent,
+    QActionGroup, QColor, QDesktopServices, QFont, QFontMetrics, QIcon, QKeySequence, QPainter,
+    QPen, QPixmap, QPolygonF, QTextCursor, QWheelEvent,
 )
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -140,6 +140,12 @@ from config import (
     decrypt_secret_fields,
     encrypt_secret_fields,
 )
+# DE/EN localization (see i18n.py's own docstring) - "tr" is the conventional short name
+# for a translation lookup (matches Qt's own QObject.tr(), even though this is a separate,
+# plain-dict mechanism, not Qt's Linguist .ts/.qm system). The module itself is also
+# imported (not just tr) for MainWindow's own "Sprache" menu and main()'s own startup call.
+import i18n
+from i18n import tr
 
 # Plain INI file next to USER_CONFIG_PATH (not the Windows registry, QSettings' own default
 # backend without an explicit format/path - a portable/zip install shouldn't silently write
@@ -10450,22 +10456,22 @@ class GeneralTab(QWidget):
         self.repeaterbook_token_edit = QLineEdit()
         self.repeaterbook_token_hint = QLabel("🔒 Token hinterlegt (zum Ändern neues eingeben)")
         self.repeaterbook_token_hint.setVisible(False)
-        self.repeaterbook_token_delete_btn = QPushButton("🗑 Löschen")
+        self.repeaterbook_token_delete_btn = QPushButton(tr("🗑 Löschen"))
         self.repeaterbook_token_delete_btn.setVisible(False)
         self.repeatermap_token_edit = QLineEdit()
         self.repeatermap_token_hint = QLabel("🔒 Token hinterlegt (zum Ändern neues eingeben)")
         self.repeatermap_token_hint.setVisible(False)
-        self.repeatermap_token_delete_btn = QPushButton("🗑 Löschen")
+        self.repeatermap_token_delete_btn = QPushButton(tr("🗑 Löschen"))
         self.repeatermap_token_delete_btn.setVisible(False)
         self.radioid_token_edit = QLineEdit()
         self.radioid_token_hint = QLabel("🔒 Token hinterlegt (zum Ändern neues eingeben)")
         self.radioid_token_hint.setVisible(False)
-        self.radioid_token_delete_btn = QPushButton("🗑 Löschen")
+        self.radioid_token_delete_btn = QPushButton(tr("🗑 Löschen"))
         self.radioid_token_delete_btn.setVisible(False)
         self.geoapi_world_key_edit = QLineEdit()
         self.geoapi_world_key_hint = QLabel("🔒 Key hinterlegt (zum Ändern neuen eingeben)")
         self.geoapi_world_key_hint.setVisible(False)
-        self.geoapi_world_key_delete_btn = QPushButton("🗑 Löschen")
+        self.geoapi_world_key_delete_btn = QPushButton(tr("🗑 Löschen"))
         self.geoapi_world_key_delete_btn.setVisible(False)
         for storage_key, edit, hint, delete_btn in (
             ("repeaterbook", self.repeaterbook_token_edit, self.repeaterbook_token_hint, self.repeaterbook_token_delete_btn),
@@ -10522,17 +10528,17 @@ class GeneralTab(QWidget):
 
         self._form.addRow(self.expert_mode_check)
         self._form.addRow(self.verbose_log_check)
-        self._form.addRow("Rufzeichen (für API-Zugriffe):", self.callsign_edit)
-        self._form.addRow("Codeplug-Ausgabeverzeichnis:", output_dir_row)
-        self._form.addRow("Cache-Verzeichnis:", cache_dir_row)
-        self._form.addRow("Max. Cache-Alter:", self.max_cache_age_spin)
-        self._form.addRow("HTTP-Timeout:", self.request_timeout_spin)
+        self._form.addRow(tr("Rufzeichen (für API-Zugriffe):"), self.callsign_edit)
+        self._form.addRow(tr("Codeplug-Ausgabeverzeichnis:"), output_dir_row)
+        self._form.addRow(tr("Cache-Verzeichnis:"), cache_dir_row)
+        self._form.addRow(tr("Max. Cache-Alter:"), self.max_cache_age_spin)
+        self._form.addRow(tr("HTTP-Timeout:"), self.request_timeout_spin)
         self.user_agent_override_edit.setToolTip(
             f"Überschreibt den Standard-User-Agent (\"{DEFAULT_USER_AGENT}\") bei JEDER "
             "Anfrage an repeaterbook.com, repeatermap.de, radioid.net, geoapi.world und "
             "BrandMeister - nicht nur eine einzelne Quelle."
         )
-        self._form.addRow("User-Agent-Override (optional, für alle Quellen):", self.user_agent_override_edit)
+        self._form.addRow(tr("User-Agent-Override (optional, für alle Quellen):"), self.user_agent_override_edit)
         # Explicitly requested: "hinweis, dass man speichern muss, um die neuen tokens zu
         # setzen" - a newly typed token/key only becomes the ACTUAL stored value once this
         # config is saved (see save_file(), which calls collect() - capturing whatever's
@@ -10550,7 +10556,7 @@ class GeneralTab(QWidget):
             "Cache) - die anderen Quellen (BrandMeister, radioid.net, repeatermap.de) "
             "liefern weiterhin Daten."
         )
-        repeaterbook_api_link = QLabel('<a href="https://www.repeaterbook.com/user/api_apps.php">Token anfordern</a>')
+        repeaterbook_api_link = QLabel(f'<a href="https://www.repeaterbook.com/user/api_apps.php">{tr("Token anfordern")}</a>')
         repeaterbook_api_link.setOpenExternalLinks(True)
         repeaterbook_api_link.setToolTip("https://www.repeaterbook.com/user/api_apps.php")
         repeaterbook_token_row = QHBoxLayout()
@@ -10558,13 +10564,13 @@ class GeneralTab(QWidget):
         repeaterbook_token_row.addWidget(self.repeaterbook_token_delete_btn)
         repeaterbook_token_row.addWidget(repeaterbook_api_link)
         repeaterbook_token_row.addWidget(self.repeaterbook_token_edit)
-        self._form.addRow("App-Token (optional):", repeaterbook_token_row)
+        self._form.addRow(tr("App-Token (optional):"), repeaterbook_token_row)
         self._form.addRow(QLabel("<b>repeatermap.de</b> (parallel zu repeaterbook.com, nur Deutschland)"))
         self.repeatermap_token_edit.setToolTip(
             "Token auf Anfrage über das Kontaktformular auf repeatermap.de - keine "
             "Selbstregistrierung. Ohne Token wird diese Quelle einfach übersprungen."
         )
-        repeatermap_api_link = QLabel('<a href="https://repeatermap.de/Imprint.php">Token anfordern</a>')
+        repeatermap_api_link = QLabel(f'<a href="https://repeatermap.de/Imprint.php">{tr("Token anfordern")}</a>')
         repeatermap_api_link.setOpenExternalLinks(True)
         repeatermap_api_link.setToolTip("https://repeatermap.de/Imprint.php")
         repeatermap_token_row = QHBoxLayout()
@@ -10572,7 +10578,7 @@ class GeneralTab(QWidget):
         repeatermap_token_row.addWidget(self.repeatermap_token_delete_btn)
         repeatermap_token_row.addWidget(repeatermap_api_link)
         repeatermap_token_row.addWidget(self.repeatermap_token_edit)
-        self._form.addRow("API-Token (optional):", repeatermap_token_row)
+        self._form.addRow(tr("API-Token (optional):"), repeatermap_token_row)
         self._form.addRow(self._radioid_header)
         # Unlike repeaterbook.com/repeatermap.de above, a missing token here is NOT treated
         # as "skip this source" anywhere (radioid.check_connectivity()/radioid.Radioid's own
@@ -10587,7 +10593,7 @@ class GeneralTab(QWidget):
         self._radioid_token_row.addWidget(self.radioid_token_hint)
         self._radioid_token_row.addWidget(self.radioid_token_delete_btn)
         self._radioid_token_row.addWidget(self.radioid_token_edit)
-        self._form.addRow("API-Token (optional):", self._radioid_token_row)
+        self._form.addRow(tr("API-Token (optional):"), self._radioid_token_row)
         self._form.addRow(self._geoapi_header)
         self.geoapi_world_key_edit.setToolTip(
             "Optional - geoapi.world liefert auch ohne Key Ergebnisse (anonyme Anfrage). "
@@ -10597,7 +10603,7 @@ class GeneralTab(QWidget):
         self._geoapi_key_row.addWidget(self.geoapi_world_key_hint)
         self._geoapi_key_row.addWidget(self.geoapi_world_key_delete_btn)
         self._geoapi_key_row.addWidget(self.geoapi_world_key_edit)
-        self._form.addRow("API-Key (optional):", self._geoapi_key_row)
+        self._form.addRow(tr("API-Key (optional):"), self._geoapi_key_row)
         self._form.addRow(self._radiohorizon_box)
 
         connectivity_box = QGroupBox("Zugänge zu den Datenquellen")
@@ -13713,9 +13719,9 @@ class MainWindow(QMainWindow):
             self._main_tabs.setCurrentWidget(self._zones_tab_scroll)
 
     def _build_menu(self) -> None:
-        menu = self.menuBar().addMenu("&Datei")
+        menu = self.menuBar().addMenu(tr("&Datei"))
 
-        new_config = menu.addAction("&Neue Konfiguration…")
+        new_config = menu.addAction(tr("&Neue Konfiguration…"))
         new_config.triggered.connect(self._create_default_config)
 
         # Label/enabled state is kept in sync with self.current_path by _update_window_title()
@@ -13726,59 +13732,96 @@ class MainWindow(QMainWindow):
         # geöffnet") was current would silently discard THAT file's own edits and load an
         # unrelated one instead - exactly the "nowhere should silently fall back to the
         # default config file" class of bug this project explicitly wants to stay free of.
-        self._reload_action = menu.addAction("&Konfiguration neu einlesen")
+        self._reload_action = menu.addAction(tr("&Konfiguration neu einlesen"))
         self._reload_action.triggered.connect(self._reload_current_file)
 
-        open_other = menu.addAction("&Andere Datei öffnen…")
+        open_other = menu.addAction(tr("&Andere Datei öffnen…"))
         open_other.triggered.connect(self._open_other)
 
-        self._recent_files_menu = menu.addMenu("Zuletzt geöffnet")
+        self._recent_files_menu = menu.addMenu(tr("Zuletzt geöffnet"))
         self._rebuild_recent_files_menu()
 
         menu.addSeparator()
-        save_action = menu.addAction("&Speichern")
+        save_action = menu.addAction(tr("&Speichern"))
         save_action.setShortcut("Ctrl+S")
         save_action.triggered.connect(self.save_file)
 
-        save_as_action = menu.addAction("Speichern &unter…")
+        save_as_action = menu.addAction(tr("Speichern &unter…"))
         save_as_action.triggered.connect(self._save_as)
 
         menu.addSeparator()
-        quit_action = menu.addAction("&Beenden")
+        quit_action = menu.addAction(tr("&Beenden"))
         quit_action.triggered.connect(self.close)
 
-        tools_menu = self.menuBar().addMenu("&Tools")
-        generate_menu_action = tools_menu.addAction("▶ &Codeplugs generieren")
+        tools_menu = self.menuBar().addMenu(tr("&Tools"))
+        generate_menu_action = tools_menu.addAction(tr("▶ &Codeplugs generieren"))
         # Lambda, not a direct connection: QAction.triggered passes a "checked" bool that
         # would otherwise land in _generate_codeplugs()'s own `only` parameter (Qt matches a
         # signal's own arguments to however many a connected slot accepts) - `only=False`
         # would then filter every codeplug's own name against literal False, matching none.
         generate_menu_action.triggered.connect(lambda checked=False: self._generate_codeplugs())
 
-        view_menu_action = tools_menu.addAction("📄 Codeplugs anzeigen")
+        view_menu_action = tools_menu.addAction(tr("📄 Codeplugs anzeigen"))
         view_menu_action.triggered.connect(self._view_codeplugs)
 
-        open_folder_action = tools_menu.addAction("📂 Codeplug-Ordner öffnen")
+        open_folder_action = tools_menu.addAction(tr("📂 Codeplug-Ordner öffnen"))
         open_folder_action.triggered.connect(self._open_codeplug_folder)
 
-        geo_zones_map_action = tools_menu.addAction("🗺️ Alle Geo-Zonen (global) auf Karte anzeigen")
+        geo_zones_map_action = tools_menu.addAction(tr("🗺️ Alle Geo-Zonen (global) auf Karte anzeigen"))
         geo_zones_map_action.triggered.connect(self.zones_tab.geo_zones_editor.show_map_window)
 
-        radiohorizon_action = tools_menu.addAction("📡 Radiohorizont berechnen")
+        radiohorizon_action = tools_menu.addAction(tr("📡 Radiohorizont berechnen"))
         radiohorizon_action.triggered.connect(
             lambda: RadioHorizonDialog(self.collect(), self).exec()
         )
 
-        cache_action = tools_menu.addAction("🗄️ Cache-Management")
+        cache_action = tools_menu.addAction(tr("🗄️ Cache-Management"))
         cache_action.triggered.connect(lambda: CacheManagerDialog(self).exec())
 
-        about_menu = self.menuBar().addMenu("&Über")
-        about_action = about_menu.addAction("ℹ️ Über cpgen Radio")
+        self._build_language_menu(tools_menu)
+
+        about_menu = self.menuBar().addMenu(tr("&Über"))
+        about_action = about_menu.addAction(tr("ℹ️ Über cpgen Radio"))
         about_action.triggered.connect(self._show_about_dialog)
-        data_sources_menu = about_menu.addMenu("Datenquellen")
+        data_sources_menu = about_menu.addMenu(tr("Datenquellen"))
         for url in DATA_SOURCE_URLS.values():
             attribution_action = data_sources_menu.addAction(f"Data courtesy of {url}")
             attribution_action.triggered.connect(lambda checked=False, u=url: QDesktopServices.openUrl(QUrl(f"https://{u}")))
+
+    # (preference, display label) pairs, in menu order - "Systemsprache" first since it's the
+    # default/recommended choice (auto-follows the OS), matching i18n.SUPPORTED_LANGUAGES'
+    # own default preference.
+    _LANGUAGE_MENU_ITEMS = (("system", "Systemsprache"), ("de", "Deutsch"), ("en", "English"))
+
+    def _build_language_menu(self, tools_menu: "QMenu") -> None:
+        """"Sprache" submenu (Tools) - three mutually exclusive, checkable entries (a
+        QActionGroup, same "radio button" behavior a plain list of checkable QActions alone
+        wouldn't give: checking one unchecks the others automatically) reflecting
+        i18n.current_preference() at startup. Explicitly requested: "bau ein language
+        menüpunkg in tools, mit dem man zwischen den unterstützten sprachen und einer
+        autoauswahl der Sprache des Betriebssystems auswählen kann." Selecting a different
+        one persists it (i18n.set_language_preference()) and tells the user a restart is
+        needed - most of the UI isn't behind tr() yet, so there is no live-retranslate
+        mechanism to trigger here (see i18n.py's own module docstring)."""
+        language_menu = tools_menu.addMenu(tr("Sprache"))
+        group = QActionGroup(language_menu)
+        group.setExclusive(True)
+        for preference, label in self._LANGUAGE_MENU_ITEMS:
+            action = language_menu.addAction(tr(label))
+            action.setCheckable(True)
+            action.setChecked(i18n.current_preference() == preference)
+            group.addAction(action)
+            action.triggered.connect(
+                lambda checked=False, p=preference: self._set_language_preference(p)
+            )
+
+    def _set_language_preference(self, preference: str) -> None:
+        i18n.set_language_preference(preference)
+        QMessageBox.information(
+            self,
+            tr("Sprache"),
+            tr("Die Sprachänderung wird erst nach einem Neustart von cpgen wirksam."),
+        )
 
     def _show_about_dialog(self) -> None:
         """"&Über" -> "ℹ️ Über cpgen Radio" - a small, static popup (name, GitHub link,
@@ -14249,6 +14292,9 @@ def main() -> int:
     app = QApplication(sys.argv)
     if APP_ICON_PATH.exists():
         app.setWindowIcon(QIcon(str(APP_ICON_PATH)))
+    # Must run before ANY widget that might call tr() is constructed - see
+    # i18n.load_language_preference()'s own docstring.
+    i18n.load_language_preference()
     # Kept as an explicit attribute (not just installEventFilter()'s own internal
     # registration) so the Python wrapper is guaranteed to outlive `app` for its own
     # lifetime - see _NestedScrollFilter's own docstring for what this fixes.

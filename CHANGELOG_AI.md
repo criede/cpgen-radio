@@ -626,6 +626,17 @@ complete Last Heard snapshot cache.
 can take several minutes, show completed/total repeater and static-TG history queries with
 their row/user counts, and periodically report completed RadioID lookups and known contacts.
 
+**New `python/i18n.py`: a generic DE/EN localization mechanism for config_gui.py's UI, plus
+a "Sprache" menu (Tools) to switch between German, English and an OS-auto-detected
+"Systemsprache".** A plain source-text-keyed catalog (no Qt Linguist `.ts`/`.qm` toolchain);
+`tr(text)` returns an English translation when English is active, else the original German
+unchanged - including for any not-yet-migrated string, so nothing breaks or renders blank.
+Preference persists to the same `cpgen-settings.yaml` "recent_files" already uses. Given
+the file's size, this first change deliberately only builds the mechanism and migrates one
+proving slice (the menu bar and part of GeneralTab); the rest of config_gui.py's hardcoded
+German strings are migrated incrementally in later, separate changes. New project rule:
+UI text is always added in both languages going forward.
+
 ## v0.0.17 (2026-08-31)
 
 **Geo-zones can collect recent BrandMeister contacts.** The new optional
