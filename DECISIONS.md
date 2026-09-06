@@ -4801,3 +4801,68 @@ GPS roaming circles and optional/key settings. A valid channel/list configuratio
 not advertised as a lossless conversion of all CPS settings or as preserving existing
 radio settings. Format references: qdmr's `test/data/config_test.yaml`,
 `test/data/opengd77_simple_config.yaml`, `lib/channel.hh` and `lib/radioinfo.cc`.
+
+254. **A combined FM channel's own multiple link-node networks (see #241) now concatenate
+in a fixed order - EchoLink, AllStar, IRLP - not alphabetically.** Explicitly requested:
+"wenn FM netzwerk im kanalbnamen zusammengefasst werden, dann sortierung immer echolink,
+allstar, irlp" - alphabetical order would have put AllStar before EchoLink (e.g.
+"DB0XYZ-70ASELIRL" instead of the now-correct "DB0XYZ-70ELASIRL"). New
+`repeaters._fm_network_sort_key()` (alongside `FM_NETWORK_ABBREVIATIONS`) implements this
+fixed `_FM_NETWORK_ORDER = ("EchoLink", "AllStar", "IRLP")` - a network not in that tuple
+(WIRES-X, or any future addition) sorts after all three, alphabetically among itself.
+`codeplug._build_channels()` re-sorts `mode_networks` with this key ONLY for the FM
+multi-network-collapse branch (`mode == "FM" and len(mode_networks) > 1`) - every other
+mode's own network fan-out (DMR's BrandMeister/DMR+/etc.) keeps its original alphabetical
+order, since no fixed order was requested for those and their per-network channels don't
+get concatenated into one label at all. Applied to BOTH the channel name label
+(`_combined_fm_network_label()`) and the "+"-joined `GeneratedChannel.network` attribute
+(e.g. "EchoLink+AllStar+IRLP") - the same readability reasoning covers both, and nothing
+in the request called for two different orderings between them. Verified: a repeater on
+all three networks produces `network == "EchoLink+AllStar+IRLP"` and a name starting
+"...ELASIRL..." (fixed order, confirmed NOT "...ASELIRL..."); a two-network combination
+(EchoLink+IRLP, no AllStar) still keeps EchoLink first; and a single-network repeater is
+completely unaffected.
+
+255. **radioid.net/geoapi.world's own optional API-token/key fields (General-Tab) gained a
+tooltip explicitly stating they work fine without one (anonymous request, a token/key only
+raises the rate limit) - unlike repeaterbook.com/repeatermap.de right above them, which
+already had a tooltip explaining the OPPOSITE (no token means that source is skipped
+entirely).** Explicitly requested: "bei radioid ist kein token hinterlegt. bei geoapi auch
+nicht. ausgabe korrigieren, ist bei denen beiden auch nicht notwendig. sie können auch so
+abgefragt werden. repeaterbook und repeatermap brauchen ein token, sonst werden sie
+übersprungen." Investigated the two other candidate explanations first (both already
+correct in current source, so no code CHANGE was needed for either): `refresh_secret_fields()`'s
+`hint.setVisible(bool(stored))` already hides the "🔒 ... hinterlegt" hint whenever the
+field is genuinely empty (confirmed `secret_store.encrypt("")` round-trips to `""`, not
+some noisy always-truthy blob); and `radioid.check_connectivity()`/`geoapi_world.
+check_connectivity()` already never return `"skipped"` for a missing token/key (their own
+docstrings already say so) - only `repeaterbook.check_connectivity()`/`repeatermapde.
+check_connectivity()` do, correctly, matching the user's own contrast. The only real,
+addressable gap was the missing "this one's optional and works anyway" tooltip itself.
+
+256. **HTTP 429 rate-limit messages (repeaterbook.com/radioid.net) now explain WHAT an
+HTTP 429 actually means, not just that one happened.** Explicitly requested: "die http 429
+sperre in den fehlermeldungen inhaltlich erläutern." Both modules' own rate-limit exception
+messages, and radioid's own `check_connectivity()` "skipped" status text, used to lead with
+a bare technical fact ("repeaterbook.com is rate-limited until ...", "HTTP-429-Sperre noch
+X Minuten aktiv") - in English for repeaterbook.com/radioid.net's own raised exceptions
+(inconsistent with the rest of this German-language GUI) and, even where already German,
+never explaining that HTTP 429 itself means "too many requests in a short time" rather than
+some cpgen-side problem. New shared `_RATE_LIMIT_EXPLANATION` constant in each module
+(`repeaterbook.py`/`radioid.py` - not shared between the two modules themselves, since
+`repeaterbook.py` cannot import from `radioid.py` or vice versa without an unwanted
+cross-dependency, and the two sentences differ slightly - cooldown duration, source name)
+is now prefixed onto every rate-limit message: `RepeaterBookRateLimitedError`'s own two
+raise sites, `RadioidRateLimited`'s raise site and its matching `warnings.warn()`, and
+`radioid.check_connectivity()`'s own "skipped" status string - the existing technical
+detail (timestamp, remaining time, raw HTTP body/headers) still follows it, for a bug
+report or curious technical user, just no longer leads with it. These messages reach the
+user two ways: directly, if a live generation run hits an active cooldown or a fresh 429
+(propagates as `RepeaterBookError`/`RadioidError`); and via config_gui.py's own "Zugänge
+prüfen" connectivity check, which just displays `str(exception)` (or the "skipped" tuple's
+own message) verbatim - both automatically pick up the improved text with no separate
+config_gui.py change needed. Verified: a scripted, forced-cooldown `RepeaterBook._download()`
+call raises a message containing "HTTP 429", "zu viele Anfragen", and "keine Störung von
+cpgen"; and a scripted, forced-cooldown `radioid.check_connectivity()` call returns
+`("skipped", ...)` with the same explanatory content plus its own accurate remaining-minutes
+figure.

@@ -13,6 +13,18 @@ before the tag is pushed, not after.
 - Remove the 468 tracked Radiohorizon preload-cache files. Builds and runtime already
   support an absent preload directory; locally calculated user caches are unaffected.
 
+**A combined FM channel's own multiple link-node networks now concatenate in a fixed
+order - EchoLink, AllStar, IRLP - instead of alphabetically** (which used to put AllStar
+before EchoLink). Applies to both the channel name and the channel's own "network" field.
+
+**radioid.net/geoapi.world's own optional API-token/key fields now say plainly that they
+work fine without one** (anonymous request; a token/key only raises the rate limit) -
+unlike repeaterbook.com/repeatermap.de, which are skipped entirely without a token.
+
+**HTTP 429 rate-limit messages (repeaterbook.com/radioid.net) now explain what an HTTP 429
+actually means** - "too many requests in a short time, not a cpgen problem" - instead of
+just citing the bare status code/cooldown timestamp.
+
 - Generate an additional `qdmr/codeplug.yaml` plus usage notes beside the native CSVs
   (also inside ZIP output) for all 18 supported cpgen AnyTone/OpenGD77 model variants.
   Preserve final FM/DMR channels, tones, RX-only flags, contacts, radio IDs, receive

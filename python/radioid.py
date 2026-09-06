@@ -25,6 +25,17 @@ REPEATER_API_URL = "https://radioid.net/api/dmr/repeater/"
 USER_API_URL = "https://radioid.net/api/dmr/user/"  # radioid.net's per-operator DMR ID database
 RATE_LIMIT_COOLDOWN_SECONDS = 2 * 60 * 60
 
+# Explains what an HTTP 429 actually MEANS, not just that one happened - explicitly
+# requested: "die http 429 sperre in den fehlermeldungen inhaltlich erläutern" - see
+# repeaterbook._RATE_LIMIT_EXPLANATION's own docstring for the same reasoning (both this
+# message and config_gui.py's "Zugänge prüfen" connectivity check ultimately just display
+# str(exception)/this same text verbatim).
+_RATE_LIMIT_EXPLANATION = (
+    "radioid.net blockiert Anfragen vorübergehend (HTTP 429 \"Too Many Requests\" - zu "
+    "viele Anfragen in kurzer Zeit von diesem Netzwerk/Konto). Das ist keine Störung von "
+    "cpgen selbst - nach Ablauf der Sperre funktionieren Anfragen wieder normal."
+)
+
 _rate_limit_lock = threading.Lock()
 _rate_limited_until_monotonic = 0.0
 
@@ -186,11 +197,14 @@ class Radioid:
                 if exc.code == 429:
                     if _start_rate_limit_cooldown():
                         warnings.warn(
-                            "radioid.net returned HTTP 429; pausing all new RadioID requests "
-                            "for two hours. Uncached IDs remain temporarily unresolved."
+                            f"{_RATE_LIMIT_EXPLANATION} Für die nächsten zwei Stunden werden "
+                            "keine neuen RadioID-Anfragen gestellt; noch nicht "
+                            "zwischengespeicherte DMR-IDs bleiben bis dahin vorübergehend "
+                            "unauflösbar."
                         )
                     raise RadioidRateLimited(
-                        "radioid.net returned HTTP 429; no further requests will be made for two hours"
+                        f"{_RATE_LIMIT_EXPLANATION} Für die nächsten zwei Stunden werden keine "
+                        "weiteren Anfragen an radioid.net gestellt."
                     ) from exc
                 raise RadioidError(
                     f"Failed to fetch radioid.net data (page {page}): {exc} (gesendete Header: {headers})"
@@ -229,7 +243,7 @@ def check_connectivity(config: RadioidConfig | None = None) -> tuple[str, str]:
         return "skipped", "kein Rufzeichen konfiguriert"
     remaining = rate_limit_remaining_seconds()
     if remaining > 0:
-        return "skipped", f"HTTP-429-Sperre noch {math.ceil(remaining / 60)} Minuten aktiv"
+        return "skipped", f"{_RATE_LIMIT_EXPLANATION} Noch {math.ceil(remaining / 60)} Minuten aktiv."
     client = Radioid(resolved_config)
     try:
         dmr_ids = client.get_dmr_ids(resolved_config.callsign, force_refresh=True)

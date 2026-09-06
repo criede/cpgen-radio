@@ -10516,11 +10516,24 @@ class GeneralTab(QWidget):
         repeatermap_token_row.addWidget(self.repeatermap_token_edit)
         self._form.addRow("API-Token (optional):", repeatermap_token_row)
         self._form.addRow(self._radioid_header)
+        # Unlike repeaterbook.com/repeatermap.de above, a missing token here is NOT treated
+        # as "skip this source" anywhere (radioid.check_connectivity()/radioid.Radioid's own
+        # requests both work anonymously) - explicitly requested: "bei radioid ist kein
+        # token hinterlegt. bei geoapi auch nicht. ... ist bei denen beiden auch nicht
+        # notwendig. sie können auch so abgefragt werden."
+        self.radioid_token_edit.setToolTip(
+            "Optional - radioid.net liefert auch ohne Token Ergebnisse (anonyme Anfrage). "
+            "Ein Token erhöht nur das Anfragelimit."
+        )
         self._radioid_token_row = QHBoxLayout()
         self._radioid_token_row.addWidget(self.radioid_token_hint)
         self._radioid_token_row.addWidget(self.radioid_token_edit)
         self._form.addRow("API-Token (optional):", self._radioid_token_row)
         self._form.addRow(self._geoapi_header)
+        self.geoapi_world_key_edit.setToolTip(
+            "Optional - geoapi.world liefert auch ohne Key Ergebnisse (anonyme Anfrage). "
+            "Ein Key erhöht nur das Anfragelimit."
+        )
         self._geoapi_key_row = QHBoxLayout()
         self._geoapi_key_row.addWidget(self.geoapi_world_key_hint)
         self._geoapi_key_row.addWidget(self.geoapi_world_key_edit)

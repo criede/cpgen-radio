@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import warnings
 from dataclasses import dataclass, field
 from typing import Any
@@ -100,6 +101,23 @@ FM_NETWORK_ABBREVIATIONS = {
     "WIRES-X": "WX",
 }
 
+# Fixed concatenation order for a combined FM channel's own multiple networks - explicitly
+# requested: "wenn FM netzwerk im kanalbnamen zusammengefasst werden, dann sortierung immer
+# echolink, allstar, irlp" - NOT alphabetical (which would put AllStar before EchoLink).
+# WIRES-X isn't mentioned, so it - or any future FM network never added here - just sorts
+# after these three, alphabetically among itself and any other stragglers.
+_FM_NETWORK_ORDER = ("EchoLink", "AllStar", "IRLP")
+
+
+def _fm_network_sort_key(network: str) -> tuple[int, str]:
+    """Sort key implementing FM_NETWORK_ABBREVIATIONS' own fixed concatenation order (see
+    _FM_NETWORK_ORDER) - a network in that list sorts by its own position there; anything
+    else sorts after all of them, alphabetically among itself."""
+    try:
+        return (_FM_NETWORK_ORDER.index(network), "")
+    except ValueError:
+        return (len(_FM_NETWORK_ORDER), network)
+
 # Each country's ISO 3166-1 alpha-2 code and conventional/primary IARU amateur-radio
 # callsign prefix - (iso_code, ham_prefix). The prefix is used to label zones more
 # compactly than the full country name (e.g. "DL" instead of "GERMANY" - matches how a
@@ -189,15 +207,59 @@ def normalize_country(value: str) -> str:
     Sweden's ham prefix - resolved here as Sweden). Returns `value` unchanged if none of
     the three match any country in COUNTRY_INFO.
     """
-    if value in COUNTRY_INFO:
-        return value
+    folded = value.strip().casefold()
+    for name in COUNTRY_INFO:
+        if name.casefold() == folded:
+            return name
     for name, (_iso_code, prefix) in COUNTRY_INFO.items():
-        if prefix == value:
+        if prefix.casefold() == folded:
             return name
     for name, (iso_code, _prefix) in COUNTRY_INFO.items():
-        if iso_code == value:
+        if iso_code.casefold() == folded:
             return name
     return value
+
+
+# Station allocations, not COUNTRY_INFO's representative zone labels: PI belongs
+# to the Netherlands, SR to Poland, and DA through DR to Germany. Source:
+# https://www.itu.int/gladapp/Allocation/CallSigns (Appendix 42, checked 2026-09-06).
+# HB0 is Liechtenstein's amateur allocation within the shared HB series.
+# Deliberately limited to identifiable fixed-station prefixes; unknown/portable
+# calls must not silently acquire the country of the current download request.
+_STATION_COUNTRIES = tuple((re.compile(r"^(?:" + pattern + r")\d"), country) for country, pattern in {
+    "Germany": "D[A-R]", "Austria": "OE", "Switzerland": "HB|HE",
+    "France": "F[A-Z]?|H[W-Y]|T[HKMOPQVWX]",
+    "Italy": "I[A-Z]?", "Spain": "E[A-H]|A[M-O]", "Portugal": "C[Q-U]",
+    "Netherlands": "P[A-I]", "Belgium": "O[N-T]", "Luxembourg": "LX",
+    "United Kingdom": "[GM][A-Z]?|2[A-Z]", "Ireland": "E[IJ]",
+    "Denmark": "O[U-Z]|5[PQ]|XP", "Norway": "L[A-N]|J[WX]|3Y",
+    "Sweden": "S[A-M]|[78]S", "Finland": "O[F-J]", "Iceland": "TF",
+    "Poland": "S[N-R]|HF|3Z", "Czech Republic": "O[KL]", "Slovakia": "OM",
+    "Hungary": "H[AG]", "Slovenia": "S5", "Croatia": "9A",
+    "Serbia": "Y[TU]", "Bosnia and Herzegovina": "E7", "Montenegro": "4O",
+    "North Macedonia": "Z3", "Albania": "ZA", "Greece": "S[V-Z]|J4",
+    "Bulgaria": "LZ", "Romania": "Y[O-R]", "Moldova": "ER",
+    "Ukraine": "E[M-O]|U[R-Z]", "Belarus": "E[U-W]", "Russia": "R[A-Z]?|U[A-I]",
+    "Estonia": "ES", "Latvia": "YL", "Lithuania": "LY", "Turkey": "T[A-C]",
+    "Cyprus": "5B|C4|H2|P3", "Malta": "9H", "Andorra": "C3",
+    "Monaco": "3A", "San Marino": "T7", "Vatican": "HV",
+    "United States": "[KNW][A-Z]?|A[A-L]", "Canada": "C[F-KYZ]|V[A-GOXY]|X[J-O]",
+    "Mexico": "X[A-I]|4[A-C]|6[D-J]", "Australia": "V[H-NZ]|AX",
+    "New Zealand": "Z[K-M]", "Japan": "J[A-S]|[78][J-N]", "South Korea": "HL|D[ST7-9]|6[K-N]",
+    "China": "B[A-Z]?|3[H-U]|XS", "India": "V[T-W]|A[T-W]|8[T-Y]",
+    "Brazil": "P[P-Y]|Z[V-Z]", "Argentina": "L[O-W2-9]|A[YZ]", "South Africa": "Z[R-U]|S8",
+}.items())
+
+
+def country_from_station_callsign(callsign: str) -> str | None:
+    """Country of a fixed repeater lacking source country metadata; never guess DL."""
+    call = callsign.strip().upper()
+    if "/" in call:
+        return None
+    # HB0 is a distinct amateur allocation within the shared HB series.
+    if re.match(r"HB0[A-Z]", call):
+        return "Liechtenstein"
+    return next((country for pattern, country in _STATION_COUNTRIES if pattern.match(call)), None)
 
 
 # RepeaterBook JSON field names, verified against a live authorized response.
@@ -292,9 +354,8 @@ def build_country_repeaters(
     to stale cache first, so this only triggers when there's no cache at all for `country`),
     continues without it rather than losing every other source too - a warning is issued, not
     an exception, so a whole multi-country run doesn't abort over one source. repeatermap.de
-    (see repeatermapde.RepeaterMap.get_country() - only ever contributes data for Germany, its
-    own API's one documented default region; silently empty for every other country, and for
-    no configured api_token, not an error either way) is merged the same tolerant way: a
+    (see repeatermapde.RepeaterMap.get_country() - filters its shared response by station
+    country before merging; empty without a configured api_token) is merged the same tolerant way: a
     genuine fetch failure (RepeaterMapError) is warned about, not fatal. manual_channels.py's
     own entries (see ManualChannels.get_country()) never fail this way - they're already
     fully specified in the config itself, nothing to fetch or fail.
@@ -315,6 +376,7 @@ def build_country_repeaters(
     a genuinely new one, not to participate in the wider cross-source disagreement
     resolution above.
     """
+    country = normalize_country(country)
     digital_records = Brandmeister(brandmeister_config).get_country(country, force_refresh=force_refresh)
     try:
         analog_records = RepeaterBook(repeaterbook_config).get_country(country, force_refresh=force_refresh)
@@ -713,6 +775,7 @@ def compare_country_channels(
     RepeaterBook or failed repeatermap.de fetch is warned about and treated as an empty list
     for that source, not fatal to the whole comparison.
     """
+    country = normalize_country(country)
     digital_records = Brandmeister(brandmeister_config).get_country(country, force_refresh=force_refresh)
     try:
         analog_records = RepeaterBook(repeaterbook_config).get_country(country, force_refresh=force_refresh)

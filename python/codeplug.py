@@ -118,6 +118,7 @@ from repeaters import (
     NETWORK_MODES,
     NETWORK_REQUIRES_MODE,
     Repeater,
+    _fm_network_sort_key,
     country_prefix,
     normalize_country,
 )
@@ -1395,7 +1396,9 @@ def _build_channels(
     same plain analog channel underneath, just bridged to a different backend - explicitly
     requested: "wenn ein FM relais in mehreren Netzen mitglied ist, dann nur einen Kanal
     erzeugen und die Netze abkürzen und ohne trennzeichen verketten, so dass sie in den
-    Kanalnamen passen" (see FM_NETWORK_ABBREVIATIONS/_combined_fm_network_label() below).
+    Kanalnamen passen" (see FM_NETWORK_ABBREVIATIONS/_combined_fm_network_label() below) -
+    concatenated in a fixed order (EchoLink, AllStar, IRLP), not alphabetically - see
+    repeaters._fm_network_sort_key().
     A mode is only used if both the caller's own filter (if any) and the device itself
     (model.modes) support it - the device is a hard limit even with no filter configured,
     since generating e.g. a C4FM channel for an FM/DMR-only radio is never useful. A network
@@ -1421,6 +1424,12 @@ def _build_channels(
                 if NETWORK_MODES.get(n) == mode and NETWORK_REQUIRES_MODE.get(n, mode) in device_modes
             )
             if mode == "FM" and len(mode_networks) > 1:
+                # Fixed order, not alphabetical - explicitly requested: "wenn FM netzwerk im
+                # kanalbnamen zusammengefasst werden, dann sortierung immer echolink,
+                # allstar, irlp". Applied to the "+"-joined GeneratedChannel.network below
+                # too, not just the label itself - the same readability reasoning applies to
+                # both, and the request didn't call for two different orderings.
+                mode_networks = sorted(mode_networks, key=_fm_network_sort_key)
                 label = _combined_fm_network_label(mode_networks)
                 name = name_builder(repeater, mode, label, model)
                 channels.append(GeneratedChannel(
@@ -1441,8 +1450,11 @@ def _build_channels(
 
 def _combined_fm_network_label(networks: list[str]) -> str:
     """Abbreviate and concatenate (no separator) more than one FM link-node network onto a
-    single channel - see _build_channels()' own docstring. `networks` is already sorted, so
-    the result is stable regardless of Repeater.networks' own (unordered) set iteration."""
+    single channel - see _build_channels()' own docstring. `networks` is already ordered
+    (by repeaters._fm_network_sort_key(), a fixed EchoLink/AllStar/IRLP order, not
+    alphabetically - explicitly requested), so the result is both stable regardless of
+    Repeater.networks' own (unordered) set iteration AND consistent across every repeater
+    with the same network combination."""
     return "".join(FM_NETWORK_ABBREVIATIONS.get(network, network) for network in networks)
 
 

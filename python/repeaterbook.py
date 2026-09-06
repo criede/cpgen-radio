@@ -25,6 +25,19 @@ RATE_LIMIT_COOLDOWN_HOURS = 4
 
 RATE_LIMIT_MARKER_FILENAME = "rate_limited_until.json"
 
+# Explains what an HTTP 429 actually MEANS, not just that one happened - explicitly
+# requested: "die http 429 sperre in den fehlermeldungen inhaltlich erläutern". Prefixed
+# onto every RepeaterBookRateLimitedError message below, so both a live-generation failure
+# dialog and config_gui.py's own "Zugänge prüfen" connectivity check (which just displays
+# str(exception) verbatim - see ConnectivityCheckWorker.run()) explain the cause in plain
+# German instead of a bare HTTP status code, before any technical detail (timestamp,
+# country, raw response body) that follows it.
+_RATE_LIMIT_EXPLANATION = (
+    "repeaterbook.com blockiert Anfragen vorübergehend (HTTP 429 \"Too Many Requests\" - "
+    "zu viele Anfragen in kurzer Zeit von diesem Netzwerk/Konto). Das ist keine Störung von "
+    "cpgen selbst - nach Ablauf der Sperre funktionieren Anfragen wieder normal."
+)
+
 
 class RepeaterBookError(RuntimeError):
     """Raised when repeater data cannot be fetched from or parsed from repeaterbook.com."""
@@ -169,8 +182,9 @@ class RepeaterBook:
         until = self._rate_limited_until()
         if until is not None and time.time() < until:
             raise RepeaterBookRateLimitedError(
-                f"repeaterbook.com is rate-limited until {time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(until))} "
-                f"({(until - time.time()) / 3600:.1f}h left) - skipping the request for {country!r}."
+                f"{_RATE_LIMIT_EXPLANATION} Die Sperre gilt noch bis "
+                f"{time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(until))} "
+                f"(noch {(until - time.time()) / 3600:.1f}h) - Anfrage für {country!r} übersprungen."
             )
 
         base_url = US_CA_EXPORT_URL if country.strip().lower() in US_CA_COUNTRIES else ROW_EXPORT_URL
@@ -187,8 +201,8 @@ class RepeaterBook:
             if _is_rate_limited(exc.code, body):
                 self._mark_rate_limited()
                 raise RepeaterBookRateLimitedError(
-                    f"repeaterbook.com rate-limited the request for {country}: HTTP {exc.code}: {body} "
-                    f"(gesendete Header: {headers})"
+                    f"{_RATE_LIMIT_EXPLANATION} Anfrage für {country} betroffen. "
+                    f"(HTTP {exc.code}: {body}; gesendete Header: {headers})"
                 ) from exc
             raise RepeaterBookError(
                 f"Failed to fetch repeaterbook data for {country}: HTTP {exc.code}: {body} "
