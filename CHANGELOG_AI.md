@@ -681,6 +681,9 @@ text frozen at import time (a default-argument value and two class-level constan
 could never actually have changed language - a general pattern to watch for through the
 rest of this migration.
 
+**Localization: the manual-channel dialog and list now go through `tr()`.** Window title,
+field labels/placeholders, checkbox and validation messages all translate to English now.
+
 ## v0.0.17 (2026-08-31)
 
 **Geo-zones can collect recent BrandMeister contacts.** The new optional

@@ -622,4 +622,49 @@ _CATALOG_EN: dict[str, str] = {
         "codeplug. On (default): every channel additionally receives every pinned "
         "talkgroup, which normally run on time slot 2.",
     "Name (optional, überschreibt BrandMeister)": "Name (optional, overrides BrandMeister)",
+
+    # --- Manual channels (ManualChannelDialog / ManualChannelsEditor) ---
+    "Manueller Kanal": "Manual Channel",
+    "z.B. DB0XX oder DB0XX-S": "e.g. DB0XX or DB0XX-S",
+    "Simplex (TX = RX)": "Simplex (TX = RX)",
+    "(keine)": "(none)",
+    "optional, Hz, z.B. 88.5 - leer = kein CTCSS": "optional, Hz, e.g. 88.5 - empty = no CTCSS",
+    "12,5 kHz (Standard)": "12.5 kHz (default)",
+    "25 kHz": "25 kHz",
+    "optional": "optional",
+    "optional, z.B. 49.9500": "optional, e.g. 49.9500",
+    "optional, z.B. 11.5750": "optional, e.g. 11.5750",
+    "Rufzeichen/Kurzbezeichnung:": "Callsign/short name:",
+    "Land:": "Country:",
+    "RX-Frequenz (Radio empfängt):": "RX frequency (radio receives):",
+    "TX-Frequenz (Radio sendet):": "TX frequency (radio transmits):",
+    "Netzwerk:": "Network:",
+    "Bandbreite (nur FM):": "Bandwidth (FM only):",
+    "Farbcode (nur DMR):": "Color code (DMR only):",
+    "CTCSS Uplink (nur FM):": "CTCSS uplink (FM only):",
+    "CTCSS Downlink (nur FM):": "CTCSS downlink (FM only):",
+    "Ort:": "City:",
+    "Bundesland/Kanton:": "State/canton:",
+    "Breitengrad:": "Latitude:",
+    "Längengrad:": "Longitude:",
+    "Notizen:": "Notes:",
+    "Bitte ein Rufzeichen angeben.": "Please provide a callsign.",
+    "Bitte ein Land angeben.": "Please provide a country.",
+    "CTCSS Uplink": "CTCSS Uplink",
+    "CTCSS Downlink": "CTCSS Downlink",
+    "Breitengrad": "Latitude",
+    "Längengrad": "Longitude",
+    "Ungültiger Wert": "Invalid value",
+    "{label}: {text!r} ist keine Zahl.": "{label}: {text!r} is not a number.",
+    "RX (MHz)": "RX (MHz)",
+    "TX (MHz)": "TX (MHz)",
+    "+ Neuer Kanal": "+ New Channel",
+    "Kanäle ohne Eintrag bei BrandMeister/repeaterbook.com/repeatermap.de (privates "
+    "Relais, Vereins-Simplexfrequenz, noch nicht gelistetes neues Relais, ...) - "
+    "werden der globalen Kanalliste jedes Codeplugs hinzugefügt, wie ein live "
+    "gefundenes Relais.":
+        "Channels with no entry at BrandMeister/repeaterbook.com/repeatermap.de "
+        "(a private repeater, a club's own simplex frequency, a new repeater not "
+        "yet listed, ...) - added to every codeplug's global channel list, just "
+        "like a live-found repeater.",
 }

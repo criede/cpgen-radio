@@ -3824,10 +3824,10 @@ class ManualChannelDialog(QDialog):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Manueller Kanal")
+        self.setWindowTitle(tr("Manueller Kanal"))
 
         self.callsign_edit = QLineEdit()
-        self.callsign_edit.setPlaceholderText("z.B. DB0XX oder DB0XX-S")
+        self.callsign_edit.setPlaceholderText(tr("z.B. DB0XX oder DB0XX-S"))
         self.country_combo = NoWheelComboBox()
         self.country_combo.setEditable(True)
         self.country_combo.addItems(COUNTRY_SUGGESTIONS)
@@ -3841,7 +3841,7 @@ class ManualChannelDialog(QDialog):
         self.tx_spin.setRange(0, 10000)
         self.tx_spin.setDecimals(4)
         self.tx_spin.setSuffix(" MHz")
-        self.simplex_check = QCheckBox("Simplex (TX = RX)")
+        self.simplex_check = QCheckBox(tr("Simplex (TX = RX)"))
         self.simplex_check.toggled.connect(self._on_simplex_toggled)
         self.rx_spin.valueChanged.connect(self._sync_simplex_tx)
 
@@ -3855,7 +3855,7 @@ class ManualChannelDialog(QDialog):
 
         self.color_code_spin = QSpinBox()
         self.color_code_spin.setRange(0, 15)
-        self.color_code_spin.setSpecialValueText("(keine)")
+        self.color_code_spin.setSpecialValueText(tr("(keine)"))
         # Default for a BRAND NEW manual channel only - load() below always overwrites this
         # with whatever an existing entry actually has (including "(keine)"/0, if that's
         # genuinely what was saved) when editing one, so this never touches already-saved
@@ -3864,41 +3864,41 @@ class ManualChannelDialog(QDialog):
         self.color_code_spin.setValue(1)
 
         self.ctcss_uplink_edit = QLineEdit()
-        self.ctcss_uplink_edit.setPlaceholderText("optional, Hz, z.B. 88.5 - leer = kein CTCSS")
+        self.ctcss_uplink_edit.setPlaceholderText(tr("optional, Hz, z.B. 88.5 - leer = kein CTCSS"))
         self.ctcss_downlink_edit = QLineEdit()
-        self.ctcss_downlink_edit.setPlaceholderText("optional, Hz, z.B. 88.5 - leer = kein CTCSS")
+        self.ctcss_downlink_edit.setPlaceholderText(tr("optional, Hz, z.B. 88.5 - leer = kein CTCSS"))
 
         self.wide_band_combo = NoWheelComboBox()
-        self.wide_band_combo.addItems(["12,5 kHz (Standard)", "25 kHz"])
+        self.wide_band_combo.addItems([tr("12,5 kHz (Standard)"), tr("25 kHz")])
 
         self.city_edit = QLineEdit()
-        self.city_edit.setPlaceholderText("optional")
+        self.city_edit.setPlaceholderText(tr("optional"))
         self.state_edit = QLineEdit()
-        self.state_edit.setPlaceholderText("optional")
+        self.state_edit.setPlaceholderText(tr("optional"))
         self.latitude_edit = QLineEdit()
-        self.latitude_edit.setPlaceholderText("optional, z.B. 49.9500")
+        self.latitude_edit.setPlaceholderText(tr("optional, z.B. 49.9500"))
         self.longitude_edit = QLineEdit()
-        self.longitude_edit.setPlaceholderText("optional, z.B. 11.5750")
+        self.longitude_edit.setPlaceholderText(tr("optional, z.B. 11.5750"))
         self.notes_edit = QLineEdit()
-        self.notes_edit.setPlaceholderText("optional")
+        self.notes_edit.setPlaceholderText(tr("optional"))
 
         form = QFormLayout()
-        form.addRow("Rufzeichen/Kurzbezeichnung:", self.callsign_edit)
-        form.addRow("Land:", self.country_combo)
-        form.addRow("RX-Frequenz (Radio empfängt):", self.rx_spin)
+        form.addRow(tr("Rufzeichen/Kurzbezeichnung:"), self.callsign_edit)
+        form.addRow(tr("Land:"), self.country_combo)
+        form.addRow(tr("RX-Frequenz (Radio empfängt):"), self.rx_spin)
         form.addRow(self.simplex_check)
-        form.addRow("TX-Frequenz (Radio sendet):", self.tx_spin)
-        form.addRow("Modus:", self.mode_combo)
-        form.addRow("Netzwerk:", self.network_combo)
-        form.addRow("Bandbreite (nur FM):", self.wide_band_combo)
-        form.addRow("Farbcode (nur DMR):", self.color_code_spin)
-        form.addRow("CTCSS Uplink (nur FM):", self.ctcss_uplink_edit)
-        form.addRow("CTCSS Downlink (nur FM):", self.ctcss_downlink_edit)
-        form.addRow("Ort:", self.city_edit)
-        form.addRow("Bundesland/Kanton:", self.state_edit)
-        form.addRow("Breitengrad:", self.latitude_edit)
-        form.addRow("Längengrad:", self.longitude_edit)
-        form.addRow("Notizen:", self.notes_edit)
+        form.addRow(tr("TX-Frequenz (Radio sendet):"), self.tx_spin)
+        form.addRow(tr("Modus:"), self.mode_combo)
+        form.addRow(tr("Netzwerk:"), self.network_combo)
+        form.addRow(tr("Bandbreite (nur FM):"), self.wide_band_combo)
+        form.addRow(tr("Farbcode (nur DMR):"), self.color_code_spin)
+        form.addRow(tr("CTCSS Uplink (nur FM):"), self.ctcss_uplink_edit)
+        form.addRow(tr("CTCSS Downlink (nur FM):"), self.ctcss_downlink_edit)
+        form.addRow(tr("Ort:"), self.city_edit)
+        form.addRow(tr("Bundesland/Kanton:"), self.state_edit)
+        form.addRow(tr("Breitengrad:"), self.latitude_edit)
+        form.addRow(tr("Längengrad:"), self.longitude_edit)
+        form.addRow(tr("Notizen:"), self.notes_edit)
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self._on_accept)
@@ -3929,23 +3929,26 @@ class ManualChannelDialog(QDialog):
 
     def _on_accept(self) -> None:
         if not self.callsign_edit.text().strip():
-            QMessageBox.warning(self, "Fehlt", "Bitte ein Rufzeichen angeben.")
+            QMessageBox.warning(self, tr("Fehlt"), tr("Bitte ein Rufzeichen angeben."))
             return
         if not self.country_combo.currentText().strip():
-            QMessageBox.warning(self, "Fehlt", "Bitte ein Land angeben.")
+            QMessageBox.warning(self, tr("Fehlt"), tr("Bitte ein Land angeben."))
             return
         for edit, label in (
-            (self.ctcss_uplink_edit, "CTCSS Uplink"),
-            (self.ctcss_downlink_edit, "CTCSS Downlink"),
-            (self.latitude_edit, "Breitengrad"),
-            (self.longitude_edit, "Längengrad"),
+            (self.ctcss_uplink_edit, tr("CTCSS Uplink")),
+            (self.ctcss_downlink_edit, tr("CTCSS Downlink")),
+            (self.latitude_edit, tr("Breitengrad")),
+            (self.longitude_edit, tr("Längengrad")),
         ):
             text = edit.text().strip()
             if text:
                 try:
                     float(text)
                 except ValueError:
-                    QMessageBox.warning(self, "Ungültiger Wert", f"{label}: {text!r} ist keine Zahl.")
+                    QMessageBox.warning(
+                        self, tr("Ungültiger Wert"),
+                        tr("{label}: {text!r} ist keine Zahl.").format(label=label, text=text),
+                    )
                     return
         self.accept()
 
@@ -4032,16 +4035,18 @@ class ManualChannelsEditor(QWidget):
         self._entries: list[dict[str, Any]] = []
 
         self.table = QTableWidget(0, 6, self)
-        self.table.setHorizontalHeaderLabels(["Rufzeichen", "Land", "RX (MHz)", "TX (MHz)", "Modus", "Netzwerk"])
+        self.table.setHorizontalHeaderLabels(
+            [tr("Rufzeichen"), tr("Land"), tr("RX (MHz)"), tr("TX (MHz)"), tr("Modus"), tr("Netzwerk")]
+        )
         self.table.verticalHeader().setVisible(False)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.doubleClicked.connect(self._edit)
 
-        add_btn = QPushButton("+ Neuer Kanal")
-        edit_btn = QPushButton("Bearbeiten")
-        remove_btn = QPushButton("Entfernen")
+        add_btn = QPushButton(tr("+ Neuer Kanal"))
+        edit_btn = QPushButton(tr("Bearbeiten"))
+        remove_btn = QPushButton(tr("Entfernen"))
         add_btn.clicked.connect(self._add)
         edit_btn.clicked.connect(self._edit)
         remove_btn.clicked.connect(self._remove)
@@ -4052,12 +4057,12 @@ class ManualChannelsEditor(QWidget):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(_wrapped_label(
+        layout.addWidget(_wrapped_label(tr(
             "Kanäle ohne Eintrag bei BrandMeister/repeaterbook.com/repeatermap.de (privates "
             "Relais, Vereins-Simplexfrequenz, noch nicht gelistetes neues Relais, ...) - "
             "werden der globalen Kanalliste jedes Codeplugs hinzugefügt, wie ein live "
             "gefundenes Relais."
-        ))
+        )))
         layout.addWidget(self.table)
         layout.addLayout(buttons)
 

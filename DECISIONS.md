@@ -5335,3 +5335,24 @@ translate while `_add_row("dmr_id", ...)` + `.values()` still round-trips to
 `{"dmr_id": 123, "name": "Test"}` correctly (confirming the combo-data fix works); rebuilt
 several instances under "de" and confirmed defaults/headers revert to the original German.
 `python -m pyright python/i18n.py python/config_gui.py` reports 0 errors/warnings.
+
+270. **Next incremental i18n migration slice: `ManualChannelDialog`/`ManualChannelsEditor`
+(config_gui.py) wrapped in `tr()`.** Continuing #262/#264-269's incremental plan. Covers
+the window title, every field label/placeholder, the "Simplex" checkbox, the
+`wide_band_combo` display items, and every validation message box.
+`wide_band_combo.currentIndex()`/`.setCurrentIndex()` (not `.currentText()`) already
+decided the stored `wide_band` boolean before this change, so translating its two display
+strings ("12,5 kHz (Standard)"/"25 kHz") needed no further code change, unlike
+`ContactsEditor`'s combo in #269 - confirmed by re-reading `to_dict()`/`load()` first.
+`mode_combo`'s own items (`MANUAL_CHANNEL_MODES`, e.g. "FM"/"DMR") and `country_combo`'s
+`COUNTRY_SUGGESTIONS`/`network_combo`'s `NETWORK_SUGGESTIONS` stay untranslated - real
+protocol names and free-editable suggestion lists, not fixed UI chrome.
+
+Verified: a headless Qt test built `ManualChannelDialog` under "en" and confirmed the
+window title, "Simplex" checkbox and `wide_band_combo` items translate; separately set
+`wide_band_combo` to index 1 and confirmed `to_dict()` still returns `wide_band: True`
+regardless of the translated display text (no combo-data fix needed here, verifying the
+docstring claim above); confirmed `ManualChannelsEditor`'s table headers translate to
+`["Callsign", "Country", "RX (MHz)", "TX (MHz)", "Mode", "Network"]`; rebuilt both under
+"de" and confirmed the original German window title/headers are unchanged.
+`python -m pyright python/i18n.py python/config_gui.py` reports 0 errors/warnings.
