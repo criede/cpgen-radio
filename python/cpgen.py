@@ -1341,9 +1341,6 @@ def build_codeplug_channels(
                 minimum_quality_percent=float(
                     codeplug.zone_filters.get("coverage_min_quality_percent", 50.0)
                 ),
-                minimum_covered_support_percent=float(
-                    codeplug.zone_filters.get("coverage_min_area_percent", 10.0)
-                ),
                 progress=lambda message: print(f"[{label}] {message}"),
                 verbose_log=coverage_cpgen_config.verbose_generation_log,
                 phase_progress=lambda event: publish(replace(event, zone=name)),

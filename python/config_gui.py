@@ -5732,15 +5732,12 @@ class ZonesEditor(QWidget):
         self.coverage_min_quality_percent.setValue(50)
         self.coverage_min_quality_percent.setSuffix(" %")
         self.coverage_min_quality_percent.setToolTip(
-            "Mindestqualität, die ein externes Relais im Up- und Downlink erreichen muss."
-        )
-        self.coverage_min_area_percent = QSpinBox()
-        self.coverage_min_area_percent.setRange(1, 100)
-        self.coverage_min_area_percent.setValue(10)
-        self.coverage_min_area_percent.setSuffix(" %")
-        self.coverage_min_area_percent.setToolTip(
-            "Mindestanteil der von globalen H3-Stützzellen überdeckten Zonenfläche, an der die "
-            "Mindestqualität in beiden Richtungen erreicht werden muss."
+            "Mindestqualität, die ein externes Relais im Up- und Downlink erreichen muss.\n\n"
+            "Ein Relais gilt als erreichbar, sobald mindestens eine H3-Zelle der Zone diese "
+            "Qualität in beiden Richtungen erreicht - es gibt keine Mindestfläche mehr. Zuerst "
+            "wird pro Relais grob geprüft (große H3-Zellen); reicht keine davon aus, werden "
+            "deren kleinere Teilzellen einzeln nachgeprüft, bis eine reicht oder alle "
+            "geprüft wurden."
         )
         coverage_box = QGroupBox("Funkabdeckung außerhalb der Zonengrenzen")
         coverage_layout = QFormLayout(coverage_box)
@@ -5748,7 +5745,6 @@ class ZonesEditor(QWidget):
         coverage_layout.addRow(self.coverage_for_dok_zones_check)
         coverage_layout.addRow(self.coverage_for_dok_distrikt_zones_check)
         coverage_layout.addRow("Mindestqualität Up-/Downlink:", self.coverage_min_quality_percent)
-        coverage_layout.addRow("Mindestfläche der Zone:", self.coverage_min_area_percent)
 
         self.generate_country_zones_check = QCheckBox("Alphabetische Länder-/Präfix-Zonen generieren")
         self.generate_country_zones_check.setChecked(True)
@@ -6085,7 +6081,6 @@ class ZonesEditor(QWidget):
     def values(self, *, include_false_booleans: bool = False, include_empty_lists: bool = False) -> dict[str, Any]:
         result: dict[str, Any] = {
             "coverage_min_quality_percent": self.coverage_min_quality_percent.value(),
-            "coverage_min_area_percent": self.coverage_min_area_percent.value(),
         }
         if self.countries_editor.values():
             result["countries"] = self.countries_editor.values()
@@ -6188,7 +6183,6 @@ class ZonesEditor(QWidget):
 
     def set_values(self, data: dict[str, Any]) -> None:
         self.coverage_min_quality_percent.setValue(int(data.get("coverage_min_quality_percent", 50)))
-        self.coverage_min_area_percent.setValue(int(data.get("coverage_min_area_percent", 10)))
         self.countries_editor.set_values(data.get("countries") or [])
         self.bands_editor.set_values(data.get("bands") or [])
         self.modes_editor.set_values(data.get("modes") or [])
@@ -9241,13 +9235,13 @@ class RadioHorizonZoneWorker(_LowPriorityThread):
     def __init__(
         self, zone_name, polygons, repeaters_in_scope, station_a, station_b,
         repeater_height_m, radio_height_m, dem_config, cache_dir,
-        minimum_quality_percent, minimum_area_percent, parent=None,
+        minimum_quality_percent, parent=None,
     ):
         super().__init__(parent)
         self.args = (
             zone_name, polygons, repeaters_in_scope, station_a, station_b,
             repeater_height_m, radio_height_m, dem_config, cache_dir,
-            minimum_quality_percent, minimum_area_percent,
+            minimum_quality_percent,
         )
 
     def run(self) -> None:
@@ -9257,13 +9251,12 @@ class RadioHorizonZoneWorker(_LowPriorityThread):
             (
                 zone_name, polygons, repeaters_in_scope, station_a, station_b,
                 repeater_height_m, radio_height_m, dem_config, cache_dir,
-                minimum_quality_percent, minimum_area_percent,
+                minimum_quality_percent,
             ) = self.args
             result = radiohorizon_zones.select_repeaters_for_zone(
                 zone_name, polygons, repeaters_in_scope, station_a, station_b,
                 repeater_height_m, radio_height_m, copernicus_dem.CopernicusDem(dem_config),
                 cache_dir, minimum_quality_percent=minimum_quality_percent,
-                minimum_covered_support_percent=minimum_area_percent,
                 progress=self.progress.emit,
             )
             self.completed.emit(result)
@@ -10266,8 +10259,7 @@ class RadioHorizonDialog(QDialog):
             zone_name, polygons, candidates, self._station_a, self._station_b,
             self._repeater_height, self._radio_height,
             self._cpgen_config.copernicus_dem_config(), self._cpgen_config.cache_dir,
-            float(filters.get("coverage_min_quality_percent", 50.0)),
-            float(filters.get("coverage_min_area_percent", 10.0)), self,
+            float(filters.get("coverage_min_quality_percent", 50.0)), self,
         )
         self._zone_worker.progress.connect(self.result_text.appendPlainText)
         self._zone_worker.completed.connect(self._zone_repeaters_completed)

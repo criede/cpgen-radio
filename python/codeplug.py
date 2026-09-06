@@ -693,6 +693,12 @@ class Codeplug:
         dok_zone_extra_repeaters: dict[str, list[Repeater]] | None = None,
         dok_distrikt_zone_extra_repeaters: dict[str, list[Repeater]] | None = None,
         coverage_min_quality_percent: float = 50.0,
+        # Removed entirely (not just defaulted away): reachability no longer needs a minimum
+        # covered-area/-percentage threshold at all - one H3 cell reaching the configured
+        # quality is now enough (see radiohorizon_zones.py's own module docstring). Kept
+        # here, accepted but never read, purely so generate_zones(**codeplug.zone_filters)
+        # doesn't raise a TypeError for an older saved config whose zone_filters still has
+        # this key on disk - cpgen.build_codeplug_channels() itself no longer reads it either.
         coverage_min_area_percent: float = 10.0,
         # Accepted (not used inside this method) purely so generate_zones(**codeplug.
         # zone_filters) doesn't raise a TypeError for one of these three - same reasoning as

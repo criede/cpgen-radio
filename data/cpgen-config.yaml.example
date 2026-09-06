@@ -173,10 +173,8 @@ opengd77: {}
 #   modes:     only include these modes, e.g. ["FM", "DMR"]
 #   networks:  only include repeaters linked to these networks, e.g. ["BrandMeister"]
 #   coverage_min_quality_percent: minimum reciprocal FM quality for an external repeater;
-#     both uplink and downlink must reach it. Default: 50.
-#   coverage_min_area_percent: minimum share of the zone area, weighted by overlap with
-#     deterministic global H3 resolution-8 support cells, that must meet the quality
-#     threshold. Default: 10.
+#     both uplink and downlink must reach it, in at least one H3 support cell covering the
+#     zone (no minimum-area/-percentage threshold). Default: 50.
 #   coverage_for_geo_zones: true (default) - false disables the whole external-repeater
 #     addition above for geo_zones entries specifically, regardless of the thresholds above.
 #   coverage_for_dok_zones: true (default) - same as coverage_for_geo_zones, but for
@@ -329,7 +327,6 @@ opengd77: {}
 #     at once.
 zones:
   coverage_min_quality_percent: 50
-  coverage_min_area_percent: 10
   # Positive list - only repeaters from these countries are fetched/considered at all.
   # Every codeplug below happens to override this with its own "zones:countries" (see
   # e.g. DB9CR-HT1's "Germany" or DB9CR-Mobile's "Germany"/"Liechtenstein"), so this

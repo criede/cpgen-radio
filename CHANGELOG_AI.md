@@ -637,6 +637,15 @@ proving slice (the menu bar and part of GeneralTab); the rest of config_gui.py's
 German strings are migrated incrementally in later, separate changes. New project rule:
 UI text is always added in both languages going forward.
 
+**Removed the configurable "Mindestfläche der Zone" from external-repeater reachability -
+one H3 cell reaching the configured quality is now enough, no minimum covered-area
+percentage.** Every candidate is checked at the coarse H3 resolution first; the moment any
+coarse cell already reaches the threshold it's accepted immediately, otherwise its finer
+cells are checked one by one until one succeeds or all have been ruled out - the same
+coarse-then-fine ("grob"/"fein") shape the progress bars already showed, just deciding
+existence instead of accumulating area. The "Mindestqualität" tooltip documents the new
+rule; the now-removed spinbox is gone from the zone-coverage settings.
+
 ## v0.0.17 (2026-08-31)
 
 **Geo-zones can collect recent BrandMeister contacts.** The new optional

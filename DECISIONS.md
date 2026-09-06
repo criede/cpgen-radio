@@ -5050,3 +5050,92 @@ entries in order, all checkable, exactly one checked by default ("Systemsprache"
 fresh settings file), and triggering "Deutsch" persists the preference via
 `i18n.set_language_preference()`). `python -m pyright python/i18n.py python/config_gui.py`
 reports 0 errors/warnings.
+
+263. **Removed the configurable "Mindestfläche der Zone" (`coverage_min_area_percent`)
+entirely from external-repeater reachability - one reachable H3 cell now suffices, checked
+coarse-then-fine.** Explicitly requested: "konfigurierbare mindestfláche bei der
+relaiserreichbarkeit komplett entfernen. Ein Relais ist erreichbar, wenn es mindestens ein
+sechseck in der zone gibt, aus dem es mit der konfigurierten Mindestqualität erreichbar
+ist. Wenn im grossem sechseck erreichbar, dann ok. Sonst dies grossen sechsecke auf die
+nächste stufe verkleinern." Replaces the former rule (a configurable minimum percentage of
+the zone's H3-resolution-8 support-cell area, weighted by overlap, had to individually
+reach the configured quality - see #179/#181/#182/#206, all now superseded, left in place
+as history) with a pure existence check: is there at least one H3 cell, at any resolution
+this candidate is checked at, whose computed quality (both directions) reaches
+`coverage_min_quality_percent`?
+
+The user also asked outright: "müssen wir dann die Erreichbarkeitsprüfung in 2 Phasen
+machen? grob und fein?" - the answer turned out to be that this was ALREADY exactly how
+`radiohorizon_zones.py` worked (an adaptive coarse-H3-7-then-fine-H3-8 pass, previously
+used to keep a `±10`-point "stable" quality band from needing full-resolution evaluation
+everywhere - see #206). Reusing that same two-phase shape, just with a different per-cell
+decision: every candidate's coarse (H3-7) cells are checked first; the moment any one of
+them already reaches `coverage_min_quality_percent`, the candidate is accepted immediately
+without looking at anything finer. Only if NONE of them do are that candidate's fine (H3-8)
+children checked one by one, again stopping at the first hit - a rejection now means every
+coarse AND fine cell was genuinely checked and none reached the threshold, not "not enough
+combined area did." `evaluate_cells()` (inside `_evaluate_candidate_inner()`) itself stops
+the moment ANY cell within its current batch (`_CANDIDATE_CELL_BATCH_SIZE = 64`) reaches
+the threshold, so a candidate that succeeds early on genuinely skips computing/looking up
+the rest, not just skipping a summary step after the fact (the OLD area-accumulation code
+also called `evaluate_cells()` eagerly for a whole cell list before its own "break early"
+logic ran, so that former break saved no real computation - confirmed by re-reading it
+during this change).
+
+`_SupportCell.covered_area_m2` (the per-cell clipped-boundary area weight) is removed
+entirely - nothing needs a cell's area once membership is a plain existence check, not an
+area accumulation - along with `support_areas_m2`, `required_area_m2`,
+`ADAPTIVE_REFINEMENT_MARGIN_PERCENT`, `DEFAULT_MIN_COVERED_SUPPORT_PERCENT`, and
+`minimum_covered_support_percent` as a parameter of `_plan_candidate_cells()`,
+`_prewarm_via_rust()`, `select_repeaters_for_zone()` and `_zone_result_cache_key()`. Gate 2
+(`_plan_candidate_cells()`'s cheap per-cell free-space-loss-vs-link-budget pre-filter,
+needing zero DEM/cache lookups) now rejects a candidate outright the moment NOT EVEN ONE
+cell could possibly reach the configured quality under this generous best-case bound,
+instead of comparing a summed possible-area against a required area - same analytic
+soundness, just keyed to "any" instead of "enough area." `_prewarm_via_rust()`'s own stage-2
+mirror (which decides which coarse cells' fine children to prewarm via Rust before the real
+Python loop runs) now prewarms a candidate's fine children only when NONE of its known
+coarse cells already reached the threshold (previously: only cells landing in the
+`±10`-point "undecided" band) - since we can no longer assume "coarse quality far from the
+threshold means children behave the same way" once ANY hidden fine-grained success matters,
+every fine cell of a not-yet-succeeding candidate must be considered, not just a band around
+the threshold.
+
+`ZONE_RESULT_CACHE_VERSION` bumped 3 -> 4 (not `ALGORITHM_VERSION`, which is reserved for
+the terrain/path-loss model itself, unaffected here - see its own docstring) to invalidate
+every previously cached zone-repeater-selection result, since the acceptance rule
+fundamentally changed even though the underlying terrain calculations did not.
+
+GUI: `ZonesEditor` (`config_gui.py`) lost the "Mindestfläche der Zone:" spinbox/row/tooltip
+entirely; the "Mindestqualität Up-/Downlink:" tooltip gained a paragraph documenting the new
+one-cell-suffices, coarse-then-fine rule. `RadioHorizonZoneWorker` and its "Zonenraster"
+preview call site lost the now-nonexistent `minimum_area_percent`/
+`minimum_covered_support_percent` argument. `data/cpgen-config.yaml.example`'s
+`coverage_min_area_percent` documentation and example value are removed.
+
+Backward compatibility: `Codeplug.generate_zones()` keeps accepting (but ignoring)
+`coverage_min_area_percent` as a parameter - `cpgen.py`'s own real usage of it is gone, but
+`generate_zones(**codeplug.zone_filters)` (`cpgen.py`) would otherwise raise `TypeError` for
+any existing saved config whose `zone_filters` still has this key on disk from before this
+change, exactly the same reasoning already established for `coverage_for_geo_zones` and
+friends staying accepted-but-unused. Verified: `generate_zones()`'s own signature still
+lists it; `ZonesEditor.set_values()` tolerates an old dict still containing the key without
+raising, and `.values()` no longer emits it (self-heals on next save).
+
+Progress bars needed NO structural changes - `generation_progress.py`'s existing
+`PHASE_LABELS` already read "Ausbreitungsrechnung grob"/"Ausbreitungsrechnung fein" for the
+`prewarm1`/`prewarm2` phases (pre-existing, from the original adaptive-refinement design),
+which is exactly the coarse/fine split this rule reuses; the `reachability` phase's own
+progress unit (candidates completed, not cells) is unaffected by the internal per-candidate
+decision logic changing.
+
+Verified via a scripted, mocked-cache end-to-end test (`select_repeaters_for_zone()` with a
+fake config-less `ElevationSource` so Rust prewarm skips itself cleanly, and a directly
+pre-populated on-disk path-loss cache standing in for what Rust prewarm would normally
+write): a repeater whose every coarse cell already passes is accepted with zero fine
+refinements logged; a repeater whose coarse cells all fail but exactly one fine child of one
+of them passes is accepted after refining; a repeater failing every coarse AND fine cell is
+rejected. Also verified structurally: `minimum_covered_support_percent` no longer exists as
+a parameter anywhere in `radiohorizon_zones.py`, `_SupportCell` carries exactly
+`(cell_id, lat, lon)`, and `python -m pyright` across every touched file reports 0
+errors/warnings.
