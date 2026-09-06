@@ -25,6 +25,11 @@ unlike repeaterbook.com/repeatermap.de, which are skipped entirely without a tok
 actually means** - "too many requests in a short time, not a cpgen problem" - instead of
 just citing the bare status code/cooldown timestamp.
 
+**Each stored API-token/key field (repeaterbook.com/repeatermap.de/radioid.net/
+geoapi.world) now has its own "🗑 Löschen" button** to actually clear it - previously the
+only way to change one was to type a new value over it; there was no way to clear a stored
+token/key back to "not configured" from the GUI at all.
+
 - Generate an additional `qdmr/codeplug.yaml` plus usage notes beside the native CSVs
   (also inside ZIP output) for all 18 supported cpgen AnyTone/OpenGD77 model variants.
   Preserve final FM/DMR channels, tones, RX-only flags, contacts, radio IDs, receive

@@ -4866,3 +4866,23 @@ call raises a message containing "HTTP 429", "zu viele Anfragen", and "keine St�
 cpgen"; and a scripted, forced-cooldown `radioid.check_connectivity()` call returns
 `("skipped", ...)` with the same explanatory content plus its own accurate remaining-minutes
 figure.
+
+257. **Each of the four stored API-token/key fields (repeaterbook.com/repeatermap.de/
+radioid.net/geoapi.world, General-Tab) gained its own "🗑 Löschen" button, shown only
+alongside its own "🔒 ... hinterlegt" hint.** Explicitly requested: "jeweils ein knopf zum
+löschen der gespeicherten API-Keys einbauen". Before this, the only way to make a stored
+token/key actually go away was to type something else over it (an empty field always meant
+"keep whatever's already stored" - see `_resolve_secret()`'s own docstring) - there was no
+way to genuinely clear one back to "not configured" from the GUI at all. New
+`_delete_stored_secret(storage_key, edit, hint, delete_btn)` clears `_stored_secrets[
+storage_key]` itself (not just the edit field, which is already empty whenever the button
+is even visible) - `_resolve_secret()`'s own "empty field falls back to _stored_secrets"
+path then has nothing left to fall back to, so `values()` genuinely omits that token/key on
+the next save instead of silently keeping the old one. `refresh_secret_fields()` (already
+responsible for the hint's own visibility) now toggles the matching delete button
+alongside it, so both always agree on whether there's currently anything to show/delete.
+Verified with a scripted `GeneralTab`: loading two stored secrets shows both hints/delete
+buttons; clicking one's own delete button hides only that hint/button, clears only that
+one's `_stored_secrets` entry, and leaves the OTHER secret's own hint/button/stored value
+completely untouched; and the next `values()` call correctly omits the deleted key's own
+section entirely while still writing back the untouched one.

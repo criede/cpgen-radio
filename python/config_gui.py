@@ -10419,18 +10419,42 @@ class GeneralTab(QWidget):
         # something new, overwrite it" - an empty field alone would otherwise be ambiguous
         # between those two (see values()'s own docstring... see _resolve_secret()).
         self._stored_secrets: dict[str, str] = {}
+        # Each hint also gets its own "🗑 Löschen" button (visible only alongside the hint
+        # itself - nothing meaningful to delete otherwise) - explicitly requested: "jeweils
+        # ein knopf zum löschen der gespeicherten API-Keys einbauen". Clicking it clears
+        # _stored_secrets[storage_key] (not just the - already empty - edit field), so
+        # _resolve_secret()'s own "empty field means keep what's stored" fallback has
+        # nothing left to fall back to and values() genuinely omits this token/key on the
+        # next save, rather than silently keeping the old one - see _delete_stored_secret().
         self.repeaterbook_token_edit = QLineEdit()
         self.repeaterbook_token_hint = QLabel("🔒 Token hinterlegt (zum Ändern neues eingeben)")
         self.repeaterbook_token_hint.setVisible(False)
+        self.repeaterbook_token_delete_btn = QPushButton("🗑 Löschen")
+        self.repeaterbook_token_delete_btn.setVisible(False)
         self.repeatermap_token_edit = QLineEdit()
         self.repeatermap_token_hint = QLabel("🔒 Token hinterlegt (zum Ändern neues eingeben)")
         self.repeatermap_token_hint.setVisible(False)
+        self.repeatermap_token_delete_btn = QPushButton("🗑 Löschen")
+        self.repeatermap_token_delete_btn.setVisible(False)
         self.radioid_token_edit = QLineEdit()
         self.radioid_token_hint = QLabel("🔒 Token hinterlegt (zum Ändern neues eingeben)")
         self.radioid_token_hint.setVisible(False)
+        self.radioid_token_delete_btn = QPushButton("🗑 Löschen")
+        self.radioid_token_delete_btn.setVisible(False)
         self.geoapi_world_key_edit = QLineEdit()
         self.geoapi_world_key_hint = QLabel("🔒 Key hinterlegt (zum Ändern neuen eingeben)")
         self.geoapi_world_key_hint.setVisible(False)
+        self.geoapi_world_key_delete_btn = QPushButton("🗑 Löschen")
+        self.geoapi_world_key_delete_btn.setVisible(False)
+        for storage_key, edit, hint, delete_btn in (
+            ("repeaterbook", self.repeaterbook_token_edit, self.repeaterbook_token_hint, self.repeaterbook_token_delete_btn),
+            ("repeatermap", self.repeatermap_token_edit, self.repeatermap_token_hint, self.repeatermap_token_delete_btn),
+            ("radioid", self.radioid_token_edit, self.radioid_token_hint, self.radioid_token_delete_btn),
+            ("geoapi_world", self.geoapi_world_key_edit, self.geoapi_world_key_hint, self.geoapi_world_key_delete_btn),
+        ):
+            delete_btn.clicked.connect(
+                lambda _checked=False, k=storage_key, e=edit, h=hint, b=delete_btn: self._delete_stored_secret(k, e, h, b)
+            )
 
         self.radiohorizon_repeater_editor = RadioHorizonRepeaterSettingsEditor()
         radiohorizon_box = QGroupBox("Radiohorizont")
@@ -10499,6 +10523,7 @@ class GeneralTab(QWidget):
         repeaterbook_api_link.setToolTip("https://www.repeaterbook.com/user/api_apps.php")
         repeaterbook_token_row = QHBoxLayout()
         repeaterbook_token_row.addWidget(self.repeaterbook_token_hint)
+        repeaterbook_token_row.addWidget(self.repeaterbook_token_delete_btn)
         repeaterbook_token_row.addWidget(repeaterbook_api_link)
         repeaterbook_token_row.addWidget(self.repeaterbook_token_edit)
         self._form.addRow("App-Token (optional):", repeaterbook_token_row)
@@ -10512,6 +10537,7 @@ class GeneralTab(QWidget):
         repeatermap_api_link.setToolTip("https://repeatermap.de/Imprint.php")
         repeatermap_token_row = QHBoxLayout()
         repeatermap_token_row.addWidget(self.repeatermap_token_hint)
+        repeatermap_token_row.addWidget(self.repeatermap_token_delete_btn)
         repeatermap_token_row.addWidget(repeatermap_api_link)
         repeatermap_token_row.addWidget(self.repeatermap_token_edit)
         self._form.addRow("API-Token (optional):", repeatermap_token_row)
@@ -10527,6 +10553,7 @@ class GeneralTab(QWidget):
         )
         self._radioid_token_row = QHBoxLayout()
         self._radioid_token_row.addWidget(self.radioid_token_hint)
+        self._radioid_token_row.addWidget(self.radioid_token_delete_btn)
         self._radioid_token_row.addWidget(self.radioid_token_edit)
         self._form.addRow("API-Token (optional):", self._radioid_token_row)
         self._form.addRow(self._geoapi_header)
@@ -10536,6 +10563,7 @@ class GeneralTab(QWidget):
         )
         self._geoapi_key_row = QHBoxLayout()
         self._geoapi_key_row.addWidget(self.geoapi_world_key_hint)
+        self._geoapi_key_row.addWidget(self.geoapi_world_key_delete_btn)
         self._geoapi_key_row.addWidget(self.geoapi_world_key_edit)
         self._form.addRow("API-Key (optional):", self._geoapi_key_row)
         self._form.addRow(self._radiohorizon_box)
@@ -10698,16 +10726,42 @@ class GeneralTab(QWidget):
         `collect()` result) so a freshly typed token doesn't linger visible in its own
         field afterward: it clears, and the hint label takes over, exactly as if that same
         value had just been loaded from disk - which, now, it effectively has been."""
-        for storage_key, section_key, field_name, edit, hint in (
-            ("repeaterbook", "repeaterbook", "api_token", self.repeaterbook_token_edit, self.repeaterbook_token_hint),
-            ("repeatermap", "repeatermap", "api_token", self.repeatermap_token_edit, self.repeatermap_token_hint),
-            ("radioid", "radioid", "api_token", self.radioid_token_edit, self.radioid_token_hint),
-            ("geoapi_world", "geoapi_world", "api_key", self.geoapi_world_key_edit, self.geoapi_world_key_hint),
+        for storage_key, section_key, field_name, edit, hint, delete_btn in (
+            (
+                "repeaterbook", "repeaterbook", "api_token",
+                self.repeaterbook_token_edit, self.repeaterbook_token_hint, self.repeaterbook_token_delete_btn,
+            ),
+            (
+                "repeatermap", "repeatermap", "api_token",
+                self.repeatermap_token_edit, self.repeatermap_token_hint, self.repeatermap_token_delete_btn,
+            ),
+            (
+                "radioid", "radioid", "api_token",
+                self.radioid_token_edit, self.radioid_token_hint, self.radioid_token_delete_btn,
+            ),
+            (
+                "geoapi_world", "geoapi_world", "api_key",
+                self.geoapi_world_key_edit, self.geoapi_world_key_hint, self.geoapi_world_key_delete_btn,
+            ),
         ):
             stored = str((data.get(section_key) or {}).get(field_name, ""))
             self._stored_secrets[storage_key] = stored
             edit.clear()
             hint.setVisible(bool(stored))
+            delete_btn.setVisible(bool(stored))
+
+    def _delete_stored_secret(self, storage_key: str, edit: QLineEdit, hint: QLabel, delete_btn: QPushButton) -> None:
+        """"🗑 Löschen" button handler - explicitly requested: "jeweils ein knopf zum
+        löschen der gespeicherten API-Keys einbauen". Clears `_stored_secrets[storage_key]`
+        itself, not just the (already empty, since the button only ever shows while the
+        field is) edit field - `_resolve_secret()`'s own "empty field means keep what's
+        stored" fallback would otherwise silently keep the old value on the next save, same
+        as leaving the field untouched always has. Takes effect immediately in memory; like
+        every other field here, it's only actually written to disk on the next real save."""
+        self._stored_secrets[storage_key] = ""
+        edit.clear()
+        hint.setVisible(False)
+        delete_btn.setVisible(False)
 
 
 # The 3 manufacturer-independent field names GenericSettingsEditor edits - used by
