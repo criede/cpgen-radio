@@ -669,6 +669,10 @@ native Qt widgets - fixed a real bug along the way where the roaming legend's la
 frozen into a module-level constant at import time and could never actually change
 language; it's now built fresh each time a picker opens.
 
+**Localization: the Roamingzonen section (DMR-/GPS-Roaming checklists, BrandMeister
+cluster catalog, device-limits label) now goes through `tr()`.** This completes every
+widget embedded in the "Zonen" configuration block.
+
 ## v0.0.17 (2026-08-31)
 
 **Geo-zones can collect recent BrandMeister contacts.** The new optional

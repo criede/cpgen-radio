@@ -526,4 +526,33 @@ _CATALOG_EN: dict[str, str] = {
     "Distrikt-Zone selbst und andere Distrikte bleiben unverändert.":
         "Deselects every individually selected DOK of {distrikt} - the Distrikt "
         "zone itself and other Distrikte stay unchanged.",
+
+    # --- Roaming zones (RoamingZonesEditor) ---
+    "Alle aktivieren": "Enable all",
+    "Alle deaktivieren": "Disable all",
+    "Geo-Zonen: DMR-Roamingzone aktivieren": "Geo-zones: enable DMR roaming zone",
+    "Geo-Zonen: GPS-Roamingzone aktivieren": "Geo-zones: enable GPS roaming zone",
+    "DOK-Zonen: DMR-Roamingzone aktivieren": "DOK zones: enable DMR roaming zone",
+    "DOK-Zonen: GPS-Roamingzone aktivieren": "DOK zones: enable GPS roaming zone",
+    "Distrikt-Zonen: DMR-Roamingzone aktivieren": "Distrikt zones: enable DMR roaming zone",
+    "Distrikt-Zonen: GPS-Roamingzone aktivieren": "Distrikt zones: enable GPS roaming zone",
+    "Lade BrandMeister-Cluster ...": "Loading BrandMeister clusters ...",
+    "↻ Neu laden": "↻ Reload",
+    "Lädt die Cluster-Liste erneut live von BrandMeister (umgeht den lokalen Cache).":
+        "Reloads the cluster list live from BrandMeister (bypasses the local cache).",
+    "BrandMeister-Cluster nach Land (DMR-Roaming - Katalog, Zuordnung zu konkreten "
+    "Relais folgt als separater Schritt)":
+        "BrandMeister clusters by country (DMR roaming - catalog only, mapping to "
+        "actual repeaters follows as a separate step)",
+    "{count} von max. {max} Roamingzonen ausgewählt": "{count} of max. {max} roaming zones selected",
+    "max. {max} Relais je Roamingzone": "max. {max} repeaters per roaming zone",
+    "max. {max} Roamingkanäle insgesamt (nach Dedup)": "max. {max} roaming channels total (after dedup)",
+    "DMR-Roamingzonen ({model}): ": "DMR roaming zones ({model}): ",
+    "GPS-Roamingzonen ({model}): {count} von max. {max} ausgewählt.":
+        "GPS roaming zones ({model}): {count} of max. {max} selected.",
+    "Lade BrandMeister-Cluster erneut (live) ...": "Reloading BrandMeister clusters (live) ...",
+    "{count} BrandMeister-Cluster geladen.": "{count} BrandMeister clusters loaded.",
+    "(unbekannt)": "(unknown)",
+    "BrandMeister-Cluster konnten nicht geladen werden: {message}":
+        "BrandMeister clusters could not be loaded: {message}",
 }

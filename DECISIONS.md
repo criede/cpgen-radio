@@ -5257,3 +5257,27 @@ confirmed `_dok_roaming_legend_html()` itself returns different text depending o
 CURRENTLY active language at call time (not a frozen import-time value), and that
 `DokMapPickerDialog`/`DistriktMapPickerDialog`'s own window titles translate correctly.
 `python -m pyright python/i18n.py python/config_gui.py` reports 0 errors/warnings.
+
+268. **Next incremental i18n migration slice: `RoamingZonesEditor` (config_gui.py, plus its
+`_build_roaming_checklist_box()` helper) wrapped in `tr()` - this completes every widget
+embedded inside `ZonesEditor` (the last of #264/#266/#267's remaining siblings), at the
+user's own explicit "mach schrittweise weiter bis du fertig bist".** Covers all six
+DMR-/GPS-Roamingzone checklist box titles (Geo-/DOK-/Distrikt-Zonen x DMR/GPS), the shared
+"Alle aktivieren"/"Alle deaktivieren" buttons, the BrandMeister-cluster catalog's status
+label/reload button/tooltip/group title, and the live device-limits label - the last of
+these needed FOUR separate f-string-to-`tr("...{ph}...").format(...)` conversions (one per
+sentence fragment: the roaming-zone count, the per-zone repeater cap, the total-channel
+cap, and the GPS-roaming line), since each fragment is conditionally included and
+independently worded.
+
+Verified: a headless Qt test built `RoamingZonesEditor` under "en" and spot-checked
+checklist-box titles/buttons/cluster-catalog tooltip translate correctly (this construction
+also triggers a real, non-blocking BrandMeister cluster fetch in the background - the test
+only asserts the label's own initial "Loading..." text, not the fetch's eventual result,
+so it stays fast and network-independent); separately called `set_device_limits(...)` with
+concrete numbers and confirmed the assembled label ("DMR roaming zones (AT-D878UV): 0 of
+max. 10 roaming zones selected, max. 16 repeaters per roaming zone, max. 100 roaming
+channels total (after dedup). | GPS roaming zones (AT-D878UV): 0 of max. 5 selected.")
+renders correctly with live values substituted into the translated templates; rebuilt under
+"de" and confirmed the original German checklist titles are unchanged.
+`python -m pyright python/i18n.py python/config_gui.py` reports 0 errors/warnings.

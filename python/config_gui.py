@@ -5190,9 +5190,9 @@ def _build_roaming_checklist_box(title: str, checklist: _RoamingNameChecklist) -
     box = QGroupBox(title)
     layout = QVBoxLayout(box)
     buttons_row = QHBoxLayout()
-    select_all_btn = QPushButton("Alle aktivieren")
+    select_all_btn = QPushButton(tr("Alle aktivieren"))
     select_all_btn.clicked.connect(checklist.select_all)
-    deselect_all_btn = QPushButton("Alle deaktivieren")
+    deselect_all_btn = QPushButton(tr("Alle deaktivieren"))
     deselect_all_btn.clicked.connect(checklist.deselect_all)
     buttons_row.addWidget(select_all_btn)
     buttons_row.addWidget(deselect_all_btn)
@@ -5323,16 +5323,16 @@ class RoamingZonesEditor(QWidget):
         self.gps_geo_zones_list = _RoamingNameChecklist()
         self.gps_geo_zones_list.setMinimumHeight(100)
         geo_zones_row = QHBoxLayout()
-        geo_zones_row.addWidget(_build_roaming_checklist_box("Geo-Zonen: DMR-Roamingzone aktivieren", self.geo_zones_list))
-        geo_zones_row.addWidget(_build_roaming_checklist_box("Geo-Zonen: GPS-Roamingzone aktivieren", self.gps_geo_zones_list))
+        geo_zones_row.addWidget(_build_roaming_checklist_box(tr("Geo-Zonen: DMR-Roamingzone aktivieren"), self.geo_zones_list))
+        geo_zones_row.addWidget(_build_roaming_checklist_box(tr("Geo-Zonen: GPS-Roamingzone aktivieren"), self.gps_geo_zones_list))
 
         self.dok_zones_list = _RoamingNameChecklist()
         self.dok_zones_list.setMinimumHeight(100)
         self.gps_dok_zones_list = _RoamingNameChecklist()
         self.gps_dok_zones_list.setMinimumHeight(100)
         dok_zones_row = QHBoxLayout()
-        dok_zones_row.addWidget(_build_roaming_checklist_box("DOK-Zonen: DMR-Roamingzone aktivieren", self.dok_zones_list))
-        dok_zones_row.addWidget(_build_roaming_checklist_box("DOK-Zonen: GPS-Roamingzone aktivieren", self.gps_dok_zones_list))
+        dok_zones_row.addWidget(_build_roaming_checklist_box(tr("DOK-Zonen: DMR-Roamingzone aktivieren"), self.dok_zones_list))
+        dok_zones_row.addWidget(_build_roaming_checklist_box(tr("DOK-Zonen: GPS-Roamingzone aktivieren"), self.gps_dok_zones_list))
 
         self.distrikt_zones_list = _RoamingNameChecklist()
         self.distrikt_zones_list.setMinimumHeight(100)
@@ -5340,10 +5340,10 @@ class RoamingZonesEditor(QWidget):
         self.gps_distrikt_zones_list.setMinimumHeight(100)
         distrikt_zones_row = QHBoxLayout()
         distrikt_zones_row.addWidget(
-            _build_roaming_checklist_box("Distrikt-Zonen: DMR-Roamingzone aktivieren", self.distrikt_zones_list)
+            _build_roaming_checklist_box(tr("Distrikt-Zonen: DMR-Roamingzone aktivieren"), self.distrikt_zones_list)
         )
         distrikt_zones_row.addWidget(
-            _build_roaming_checklist_box("Distrikt-Zonen: GPS-Roamingzone aktivieren", self.gps_distrikt_zones_list)
+            _build_roaming_checklist_box(tr("Distrikt-Zonen: GPS-Roamingzone aktivieren"), self.gps_distrikt_zones_list)
         )
 
         self.device_limits_label = QLabel()
@@ -5360,12 +5360,12 @@ class RoamingZonesEditor(QWidget):
         ):
             checklist.itemChanged.connect(lambda _item: self._refresh_device_limits_label())
 
-        self.cluster_status_label = QLabel("Lade BrandMeister-Cluster ...")
+        self.cluster_status_label = QLabel(tr("Lade BrandMeister-Cluster ..."))
         self.cluster_status_label.setStyleSheet("color: gray;")
-        cluster_reload_btn = QPushButton("↻ Neu laden")
-        cluster_reload_btn.setToolTip(
+        cluster_reload_btn = QPushButton(tr("↻ Neu laden"))
+        cluster_reload_btn.setToolTip(tr(
             "Lädt die Cluster-Liste erneut live von BrandMeister (umgeht den lokalen Cache)."
-        )
+        ))
         cluster_reload_btn.clicked.connect(lambda: self._fetch_clusters(force_refresh=True))
         cluster_header = QHBoxLayout()
         cluster_header.addWidget(self.cluster_status_label)
@@ -5387,10 +5387,10 @@ class RoamingZonesEditor(QWidget):
         self.cluster_columns_layout.setContentsMargins(0, 0, 0, 0)
         self.cluster_columns_container.setMinimumHeight(260)
 
-        cluster_box = QGroupBox(
+        cluster_box = QGroupBox(tr(
             "BrandMeister-Cluster nach Land (DMR-Roaming - Katalog, Zuordnung zu konkreten "
             "Relais folgt als separater Schritt)"
-        )
+        ))
         cluster_layout = QVBoxLayout(cluster_box)
         cluster_layout.addLayout(cluster_header)
         cluster_layout.addWidget(self.cluster_columns_container)
@@ -5504,17 +5504,29 @@ class RoamingZonesEditor(QWidget):
         lines = []
         dmr_parts = []
         if self._max_roaming_zones is not None:
-            dmr_parts.append(f"{dmr_count} von max. {self._max_roaming_zones} Roamingzonen ausgewählt")
+            dmr_parts.append(
+                tr("{count} von max. {max} Roamingzonen ausgewählt").format(
+                    count=dmr_count, max=self._max_roaming_zones
+                )
+            )
         if self._max_roaming_channels_per_zone is not None:
-            dmr_parts.append(f"max. {self._max_roaming_channels_per_zone} Relais je Roamingzone")
+            dmr_parts.append(
+                tr("max. {max} Relais je Roamingzone").format(max=self._max_roaming_channels_per_zone)
+            )
         if self._max_roaming_channels is not None:
-            dmr_parts.append(f"max. {self._max_roaming_channels} Roamingkanäle insgesamt (nach Dedup)")
+            dmr_parts.append(
+                tr("max. {max} Roamingkanäle insgesamt (nach Dedup)").format(max=self._max_roaming_channels)
+            )
         if dmr_parts:
-            lines.append(f"DMR-Roamingzonen ({self._device_model_name}): " + ", ".join(dmr_parts) + ".")
+            lines.append(
+                tr("DMR-Roamingzonen ({model}): ").format(model=self._device_model_name)
+                + ", ".join(dmr_parts) + "."
+            )
         if self._max_gps_roaming_zones is not None:
             lines.append(
-                f"GPS-Roamingzonen ({self._device_model_name}): {gps_count} von max. "
-                f"{self._max_gps_roaming_zones} ausgewählt."
+                tr("GPS-Roamingzonen ({model}): {count} von max. {max} ausgewählt.").format(
+                    model=self._device_model_name, count=gps_count, max=self._max_gps_roaming_zones,
+                )
             )
         self.device_limits_label.setText("\n".join(lines))
         self.device_limits_label.setVisible(bool(lines))
@@ -5575,7 +5587,8 @@ class RoamingZonesEditor(QWidget):
 
     def _fetch_clusters(self, force_refresh: bool) -> None:
         self.cluster_status_label.setText(
-            "Lade BrandMeister-Cluster erneut (live) ..." if force_refresh else "Lade BrandMeister-Cluster ..."
+            tr("Lade BrandMeister-Cluster erneut (live) ...") if force_refresh
+            else tr("Lade BrandMeister-Cluster ...")
         )
         worker = BrandmeisterClusterFetchWorker(self)
         worker.fetched.connect(self._on_clusters_fetched)
@@ -5595,7 +5608,9 @@ class RoamingZonesEditor(QWidget):
                     yield country_item.child(j)
 
     def _on_clusters_fetched(self, clusters: list) -> None:
-        self.cluster_status_label.setText(f"{len(clusters)} BrandMeister-Cluster geladen.")
+        self.cluster_status_label.setText(
+            tr("{count} BrandMeister-Cluster geladen.").format(count=len(clusters))
+        )
         self._clusters = clusters
         wanted = (
             set(self._pending_cluster_selection) if self._pending_cluster_selection is not None
@@ -5622,7 +5637,7 @@ class RoamingZonesEditor(QWidget):
         sorted_countries = sorted(by_country, key=lambda c: _COUNTRY_NAME_BY_ISO.get(c, c or "￿"))
         for index, country in enumerate(sorted_countries):
             tree = self._cluster_trees[index % len(self._cluster_trees)]
-            country_name = _COUNTRY_NAME_BY_ISO.get(country, country or "(unbekannt)")
+            country_name = _COUNTRY_NAME_BY_ISO.get(country, country or tr("(unbekannt)"))
             country_clusters = by_country[country]
             country_item = QTreeWidgetItem([f"{country_name} ({len(country_clusters)})"])
             tree.addTopLevelItem(country_item)
@@ -5638,7 +5653,9 @@ class RoamingZonesEditor(QWidget):
             country_item.setExpanded(False)
 
     def _on_clusters_failed(self, message: str) -> None:
-        self.cluster_status_label.setText(f"BrandMeister-Cluster konnten nicht geladen werden: {message}")
+        self.cluster_status_label.setText(
+            tr("BrandMeister-Cluster konnten nicht geladen werden: {message}").format(message=message)
+        )
 
     def roaming_clusters(self) -> list[int]:
         # Includes a still-pending selection (see set_roaming_clusters()) - the fetch may not
