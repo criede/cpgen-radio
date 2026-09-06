@@ -5214,3 +5214,46 @@ catalogued) had no catalog entry and silently fell back to German under "en" - f
 adding its own entry, a concrete example of why this project verifies with an ACTUAL
 constructed widget rather than trusting the wrapped-call-sites review alone.
 `python -m pyright python/i18n.py python/config_gui.py` reports 0 errors/warnings.
+
+267. **Next incremental i18n migration slice: `DokMapPickerDialog`, `DistriktMapPickerDialog`
+and `DokZonesEditor` (config_gui.py) wrapped in `tr()`, including user-facing text embedded
+in generated map HTML/JS, not just native Qt widgets.** Continuing #262/#264-266's
+incremental plan, at the user's own explicit "mach schrittweise weiter bis du fertig bist".
+
+Found and fixed a real architectural gap while doing this: `_DOK_ROAMING_LEGEND_HTML` was a
+MODULE-LEVEL constant, built once via an f-string at `config_gui.py`'s own import time -
+long before `main()` ever calls `i18n.load_language_preference()`. Wrapping its embedded
+"Normal"/"DMR- + GPS-Roaming" legend labels in `tr()` as-is would have been a lie: `tr()`
+would always resolve against whatever language happened to be active at import time
+(always "de", the module-level default, since the real preference hasn't loaded yet),
+and switching language later would never change this text no matter how many times a
+picker dialog was reopened. Fixed by turning it into a function, `_dok_roaming_legend_html()`,
+called from `_build_dok_picker_map_html()`/`_build_distrikt_picker_map_html()` each time a
+picker dialog actually opens - well after startup - so `tr()` resolves against the
+currently active language every time, not a frozen import-time snapshot. This is a general
+rule for the rest of this migration, not specific to this one constant: any hardcoded
+string baked into a MODULE-LEVEL constant via an f-string can never participate in
+language switching and must become a function (or be moved inside a method/call site)
+before `tr()`-wrapping it does anything real. The dialog-embedded popup hint ("Erst per
+Klick als Zone auswählen...") and the two pickers' own bottom-left hint text were already
+inside functions called at render time (`_dok_roaming_map_script()`/the two
+`_build_*_picker_map_html()` functions themselves), so those needed no such restructuring,
+just the `tr()` wrap itself.
+
+`DokZonesEditor`'s per-row DOK/Distrikt NAMES themselves (`distrikt_label = QLabel(distrikt)`,
+each individual OV checkbox's own `f"{dok} {ortsverband}"` label) stay untranslated -
+real DARC-DOK.yaml data (Distrikt/Ortsverband names), not fixed UI chrome, same "never
+translate a value that IS the data, only the label describing it" rule already applied to
+zone names/mode combo values in earlier slices. "DMR-Roaming"/"GPS-Roaming" themselves also
+stay untranslated everywhere in this slice (both the legend and the popup checkbox labels)
+- this project already treats them as fixed, hybrid German/English technical terms even in
+otherwise-German UI text elsewhere (e.g. existing `RoamingZonesEditor` titles), not
+translatable prose.
+
+Verified: a headless Qt test built `DokZonesEditor` under "en" (this dev machine has a real
+DARC-DOK.yaml, so the full picker/bulk-button UI - not just the "no DARC-DOK.yaml" fallback
+path - was actually exercised) and spot-checked known English translations; separately
+confirmed `_dok_roaming_legend_html()` itself returns different text depending on the
+CURRENTLY active language at call time (not a frozen import-time value), and that
+`DokMapPickerDialog`/`DistriktMapPickerDialog`'s own window titles translate correctly.
+`python -m pyright python/i18n.py python/config_gui.py` reports 0 errors/warnings.

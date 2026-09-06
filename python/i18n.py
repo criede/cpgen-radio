@@ -475,4 +475,55 @@ _CATALOG_EN: dict[str, str] = {
         "Loads all repeaters of the configured countries live (can take a few "
         "seconds depending on cache) and shows those within any of the zones, with channel names.",
     "Schließen": "Close",
+
+    # --- DOK/Distrikt zones (DokMapPickerDialog / DistriktMapPickerDialog / DokZonesEditor) ---
+    "Normal": "Normal",
+    "DMR- + GPS-Roaming": "DMR + GPS roaming",
+    "Klick auf eine Zelle wählt das zugehörige DOK aus oder ab. Rechtsklick auf eine ausgewählte Zelle schaltet DMR-/GPS-Roaming um.":
+        "Click a cell to select or deselect its DOK. Right-click a selected cell to toggle DMR-/GPS-roaming.",
+    "Klick auf ein Gebiet wählt das zugehörige Distrikt aus oder ab. Rechtsklick auf ein ausgewähltes Gebiet schaltet DMR-/GPS-Roaming um.":
+        "Click an area to select or deselect its Distrikt. Right-click a selected area to toggle DMR-/GPS-roaming.",
+    "Erst per Klick als Zone auswählen, bevor DMR-/GPS-Roaming aktivierbar ist.":
+        "First select it as a zone by clicking, before DMR-/GPS-roaming can be enabled.",
+    "DOK-Auswahl auf der Karte": "DOK selection on the map",
+    "Kartenauswahl nicht verfügbar - PySide6-Addons (QtWebEngineWidgets) ist "
+    "nicht installiert.":
+        "Map selection unavailable - PySide6-Addons (QtWebEngineWidgets) is not installed.",
+    "Distrikt-Auswahl auf der Karte": "Distrikt selection on the map",
+    "Keine DARC-DOK.yaml gefunden - DOK-/Distrikt-Zonen können nicht ausgewählt werden.":
+        "No DARC-DOK.yaml found - DOK/Distrikt zones cannot be selected.",
+    "Alle Distrikte an": "All Distrikte on",
+    "Alle Distrikte aus": "All Distrikte off",
+    "Alle DOKs aus": "All DOKs off",
+    "Kein \"an\"-Knopf dazu: alle DOKs aller Distrikte gleichzeitig anzuschalten "
+    "würde immer zu viele Zonen (alle 982 Ortsverbände) erzeugen.":
+        "No \"on\" button for this: turning on all DOKs of all Distrikte at once "
+        "would always generate too many zones (all 982 Ortsverbände).",
+    "🗺️ Einzelne DOKs auf der Karte auswählen": "🗺️ Select individual DOKs on the map",
+    "Zeigt jedes bekannte OV als eigene, anklickbare Voronoi-Zelle - Klick wählt "
+    "genau dieses DOK einzeln aus oder ab (dieselbe additive Auswahl wie die "
+    "Einzel-Checkboxen oben, nicht die Distrikt-Zone selbst).":
+        "Shows every known OV as its own clickable Voronoi cell - clicking selects "
+        "or deselects exactly that DOK individually (the same additive selection "
+        "as the individual checkboxes above, not the Distrikt zone itself).",
+    "🗺️ Distrikte auf der Karte auswählen": "🗺️ Select Distrikte on the map",
+    "Zeigt jedes Distrikt als sein eigenes, anklickbares Gebiet (Vereinigung seiner "
+    "OV-Zellen, dieselbe Form wie seine echte Zone) - Klick schaltet dessen \"Zone "
+    "erzeugen\" an oder aus.":
+        "Shows every Distrikt as its own clickable area (the union of its OV "
+        "cells, the same shape as its real zone) - clicking toggles its own "
+        "\"Generate zone\" on or off.",
+    "Distrikt": "Distrikt",
+    "Zone erzeugen": "Generate zone",
+    "Einzelne DOKs": "Individual DOKs",
+    "DOKs an": "DOKs on",
+    "DOKs aus": "DOKs off",
+    "Wählt alle einzelnen DOKs von {distrikt} aus - die Distrikt-Zone selbst "
+    "und andere Distrikte bleiben unverändert.":
+        "Selects every individual DOK of {distrikt} - the Distrikt zone itself "
+        "and other Distrikte stay unchanged.",
+    "Schaltet alle einzeln ausgewählten DOKs von {distrikt} aus - die "
+    "Distrikt-Zone selbst und andere Distrikte bleiben unverändert.":
+        "Deselects every individually selected DOK of {distrikt} - the Distrikt "
+        "zone itself and other Distrikte stay unchanged.",
 }

@@ -4317,7 +4317,7 @@ def _dok_roaming_map_script(message_prefix: str) -> str:
   function openRoamingContextMenu(key, label, latlng) {{
     if (!selectedKeys.has(key)) {{
       L.popup().setLatLng(latlng).setContent(
-        '<i>Erst per Klick als Zone auswählen, bevor DMR-/GPS-Roaming aktivierbar ist.</i>'
+        '<i>{tr("Erst per Klick als Zone auswählen, bevor DMR-/GPS-Roaming aktivierbar ist.")}</i>'
       ).openOn(map);
       return;
     }}
@@ -4337,11 +4337,15 @@ def _dok_roaming_map_script(message_prefix: str) -> str:
 """
 
 
-_DOK_ROAMING_LEGEND_HTML = f"""<div class="cpgen-roaming-legend">
-  <div><span class="cpgen-swatch" style="background:{_DOK_ZONE_NORMAL_COLOR}"></span>Normal</div>
+def _dok_roaming_legend_html() -> str:
+    """A function, not a module-level constant: its text goes through tr(), which must be
+    resolved when a picker dialog actually opens (after i18n.load_language_preference() has
+    run in main()) - not once, frozen, at config_gui.py's own import time."""
+    return f"""<div class="cpgen-roaming-legend">
+  <div><span class="cpgen-swatch" style="background:{_DOK_ZONE_NORMAL_COLOR}"></span>{tr("Normal")}</div>
   <div><span class="cpgen-swatch" style="background:{_DOK_ZONE_DMR_ROAMING_COLOR}"></span>DMR-Roaming</div>
   <div><span class="cpgen-swatch" style="background:{_DOK_ZONE_GPS_ROAMING_COLOR}"></span>GPS-Roaming</div>
-  <div><span class="cpgen-swatch" style="background:repeating-linear-gradient(45deg, {_DOK_ZONE_DMR_ROAMING_COLOR}, {_DOK_ZONE_DMR_ROAMING_COLOR} 4px, {_DOK_ZONE_GPS_ROAMING_COLOR} 4px, {_DOK_ZONE_GPS_ROAMING_COLOR} 8px)"></span>DMR- + GPS-Roaming</div>
+  <div><span class="cpgen-swatch" style="background:repeating-linear-gradient(45deg, {_DOK_ZONE_DMR_ROAMING_COLOR}, {_DOK_ZONE_DMR_ROAMING_COLOR} 4px, {_DOK_ZONE_GPS_ROAMING_COLOR} 4px, {_DOK_ZONE_GPS_ROAMING_COLOR} 8px)"></span>{tr("DMR- + GPS-Roaming")}</div>
 </div>"""
 
 _DOK_ROAMING_LEGEND_CSS = """
@@ -4400,8 +4404,8 @@ def _build_dok_picker_map_html(
 </style>
 </head><body>
 <div id="map"></div>
-<div class="cpgen-dok-hint">Klick auf eine Zelle wählt das zugehörige DOK aus oder ab. Rechtsklick auf eine ausgewählte Zelle schaltet DMR-/GPS-Roaming um.</div>
-{_DOK_ROAMING_LEGEND_HTML}
+<div class="cpgen-dok-hint">{tr("Klick auf eine Zelle wählt das zugehörige DOK aus oder ab. Rechtsklick auf eine ausgewählte Zelle schaltet DMR-/GPS-Roaming um.")}</div>
+{_dok_roaming_legend_html()}
 <script>
   // Always on, unlike the click-to-enable dance the main channel map uses (see its own
   // comment) - that pattern exists so scrolling PAST an embedded map in a bigger scrollable
@@ -4479,7 +4483,7 @@ class DokMapPickerDialog(QDialog):
         on_roaming_toggle: Callable[[str, str, bool], None], parent=None,
     ):
         super().__init__(parent)
-        self.setWindowTitle("DOK-Auswahl auf der Karte")
+        self.setWindowTitle(tr("DOK-Auswahl auf der Karte"))
         self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint, True)
         self.resize(1000, 750)
         self._check_by_dok = check_by_dok
@@ -4496,10 +4500,10 @@ class DokMapPickerDialog(QDialog):
             layout.addWidget(self.map_view)
         else:
             self.map_view = None
-            layout.addWidget(_wrapped_label(
+            layout.addWidget(_wrapped_label(tr(
                 "Kartenauswahl nicht verfügbar - PySide6-Addons (QtWebEngineWidgets) ist "
                 "nicht installiert."
-            ))
+            )))
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.rejected.connect(self.accept)
         layout.addWidget(buttons)
@@ -4564,8 +4568,8 @@ def _build_distrikt_picker_map_html(
 </style>
 </head><body>
 <div id="map"></div>
-<div class="cpgen-dok-hint">Klick auf ein Gebiet wählt das zugehörige Distrikt aus oder ab. Rechtsklick auf ein ausgewähltes Gebiet schaltet DMR-/GPS-Roaming um.</div>
-{_DOK_ROAMING_LEGEND_HTML}
+<div class="cpgen-dok-hint">{tr("Klick auf ein Gebiet wählt das zugehörige Distrikt aus oder ab. Rechtsklick auf ein ausgewähltes Gebiet schaltet DMR-/GPS-Roaming um.")}</div>
+{_dok_roaming_legend_html()}
 <script>
   // Always on - see _build_dok_picker_map_html()'s identical comment on why the
   // click-to-enable dance the main channel map uses doesn't apply to a dialog whose only
@@ -4643,7 +4647,7 @@ class DistriktMapPickerDialog(QDialog):
         on_roaming_toggle: Callable[[str, str, bool], None], parent=None,
     ):
         super().__init__(parent)
-        self.setWindowTitle("Distrikt-Auswahl auf der Karte")
+        self.setWindowTitle(tr("Distrikt-Auswahl auf der Karte"))
         self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint, True)
         self.resize(1000, 750)
         self._check_by_distrikt = check_by_distrikt
@@ -4660,10 +4664,10 @@ class DistriktMapPickerDialog(QDialog):
             layout.addWidget(self.map_view)
         else:
             self.map_view = None
-            layout.addWidget(_wrapped_label(
+            layout.addWidget(_wrapped_label(tr(
                 "Kartenauswahl nicht verfügbar - PySide6-Addons (QtWebEngineWidgets) ist "
                 "nicht installiert."
-            ))
+            )))
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.rejected.connect(self.accept)
         layout.addWidget(buttons)
@@ -4768,50 +4772,50 @@ class DokZonesEditor(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
 
         if not distrikte:
-            placeholder = QLabel(
+            placeholder = QLabel(tr(
                 "Keine DARC-DOK.yaml gefunden - DOK-/Distrikt-Zonen können nicht ausgewählt werden."
-            )
+            ))
             placeholder.setWordWrap(True)
             layout.addWidget(placeholder)
             return
 
-        self.all_distrikte_on_btn = QPushButton("Alle Distrikte an")
-        self.all_distrikte_off_btn = QPushButton("Alle Distrikte aus")
-        self.all_dok_off_btn = QPushButton("Alle DOKs aus")
-        self.all_dok_off_btn.setToolTip(
+        self.all_distrikte_on_btn = QPushButton(tr("Alle Distrikte an"))
+        self.all_distrikte_off_btn = QPushButton(tr("Alle Distrikte aus"))
+        self.all_dok_off_btn = QPushButton(tr("Alle DOKs aus"))
+        self.all_dok_off_btn.setToolTip(tr(
             "Kein \"an\"-Knopf dazu: alle DOKs aller Distrikte gleichzeitig anzuschalten "
             "würde immer zu viele Zonen (alle 982 Ortsverbände) erzeugen."
-        )
+        ))
         self.all_distrikte_on_btn.clicked.connect(lambda: self._set_all_zone_checked(True))
         self.all_distrikte_off_btn.clicked.connect(lambda: self._set_all_zone_checked(False))
         self.all_dok_off_btn.clicked.connect(self._turn_off_all_dok_zones)
 
-        self.dok_map_picker_btn = QPushButton("🗺️ Einzelne DOKs auf der Karte auswählen")
-        self.dok_map_picker_btn.setToolTip(
+        self.dok_map_picker_btn = QPushButton(tr("🗺️ Einzelne DOKs auf der Karte auswählen"))
+        self.dok_map_picker_btn.setToolTip(tr(
             "Zeigt jedes bekannte OV als eigene, anklickbare Voronoi-Zelle - Klick wählt "
             "genau dieses DOK einzeln aus oder ab (dieselbe additive Auswahl wie die "
             "Einzel-Checkboxen oben, nicht die Distrikt-Zone selbst)."
-        )
+        ))
         self.dok_map_picker_btn.setEnabled(QWebEngineView is not None)
         if QWebEngineView is None:
-            self.dok_map_picker_btn.setToolTip(
+            self.dok_map_picker_btn.setToolTip(tr(
                 "Kartenauswahl nicht verfügbar - PySide6-Addons (QtWebEngineWidgets) ist "
                 "nicht installiert."
-            )
+            ))
         self.dok_map_picker_btn.clicked.connect(self._open_dok_map_picker)
 
-        self.distrikt_map_picker_btn = QPushButton("🗺️ Distrikte auf der Karte auswählen")
-        self.distrikt_map_picker_btn.setToolTip(
+        self.distrikt_map_picker_btn = QPushButton(tr("🗺️ Distrikte auf der Karte auswählen"))
+        self.distrikt_map_picker_btn.setToolTip(tr(
             "Zeigt jedes Distrikt als sein eigenes, anklickbares Gebiet (Vereinigung seiner "
             "OV-Zellen, dieselbe Form wie seine echte Zone) - Klick schaltet dessen \"Zone "
             "erzeugen\" an oder aus."
-        )
+        ))
         self.distrikt_map_picker_btn.setEnabled(QWebEngineView is not None)
         if QWebEngineView is None:
-            self.distrikt_map_picker_btn.setToolTip(
+            self.distrikt_map_picker_btn.setToolTip(tr(
                 "Kartenauswahl nicht verfügbar - PySide6-Addons (QtWebEngineWidgets) ist "
                 "nicht installiert."
-            )
+            ))
         self.distrikt_map_picker_btn.clicked.connect(self._open_distrikt_map_picker)
 
         bulk_row = QHBoxLayout()
@@ -4841,11 +4845,11 @@ class DokZonesEditor(QWidget):
         _DOK_BULK_BTN_WIDTH = 90
 
         header_row = QHBoxLayout()
-        header_distrikt = QLabel("Distrikt")
-        header_zone = QLabel("Zone erzeugen")
+        header_distrikt = QLabel(tr("Distrikt"))
+        header_zone = QLabel(tr("Zone erzeugen"))
         header_dok_on = QLabel("")
         header_dok_off = QLabel("")
-        header_individual_dok = QLabel("Einzelne DOKs")
+        header_individual_dok = QLabel(tr("Einzelne DOKs"))
         for header in (header_distrikt, header_zone, header_individual_dok):
             header_font = header.font()
             header_font.setBold(True)
@@ -4879,19 +4883,19 @@ class DokZonesEditor(QWidget):
             # checkbox's own effect with a one-shot action instead of a persistent flag.
             # Scoped to just this one row; leave zone_check (the Distrikt zone itself) and
             # every other Distrikt untouched.
-            dok_on_btn = QPushButton("DOKs an")
+            dok_on_btn = QPushButton(tr("DOKs an"))
             dok_on_btn.setFixedWidth(_DOK_BULK_BTN_WIDTH)
             dok_on_btn.setToolTip(
-                f"Wählt alle einzelnen DOKs von {distrikt} aus - die Distrikt-Zone selbst "
-                "und andere Distrikte bleiben unverändert."
+                tr("Wählt alle einzelnen DOKs von {distrikt} aus - die Distrikt-Zone selbst "
+                   "und andere Distrikte bleiben unverändert.").format(distrikt=distrikt)
             )
             row_layout.addWidget(dok_on_btn)
 
-            dok_off_btn = QPushButton("DOKs aus")
+            dok_off_btn = QPushButton(tr("DOKs aus"))
             dok_off_btn.setFixedWidth(_DOK_BULK_BTN_WIDTH)
             dok_off_btn.setToolTip(
-                f"Schaltet alle einzeln ausgewählten DOKs von {distrikt} aus - die "
-                "Distrikt-Zone selbst und andere Distrikte bleiben unverändert."
+                tr("Schaltet alle einzeln ausgewählten DOKs von {distrikt} aus - die "
+                   "Distrikt-Zone selbst und andere Distrikte bleiben unverändert.").format(distrikt=distrikt)
             )
             row_layout.addWidget(dok_off_btn)
 

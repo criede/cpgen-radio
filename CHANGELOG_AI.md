@@ -663,6 +663,12 @@ Every field, checkbox, tooltip, button and table column across `GeoZoneDialog`,
 "X gefunden" repeater-count label. Stored config values (the zone's own `mode`, a cloned
 zone's generated name) are left untranslated on purpose.
 
+**Localization: DOK/Distrikt zone selection (bulk buttons, both map pickers) now goes
+through `tr()`.** Includes text embedded in the map's own generated HTML/JS, not just
+native Qt widgets - fixed a real bug along the way where the roaming legend's labels were
+frozen into a module-level constant at import time and could never actually change
+language; it's now built fresh each time a picker opens.
+
 ## v0.0.17 (2026-08-31)
 
 **Geo-zones can collect recent BrandMeister contacts.** The new optional
