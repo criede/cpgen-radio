@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+**The codeplug map's zone list now defaults to showing only DOK-Zonen (Roaming-Zonen
+off), and gained a new "GPS-Roaming-Zonen" group visualizing every GPS-Roaming zone's own
+exact geofence circle, plus a per-heading "an"/"aus" button pair for every group** -
+previously only a single global "Alle an"/"Alle aus" pair existed, DOK-Zonen defaulted off,
+and there was no way to see a GPS-Roaming zone's own circle on the map at all.
+
 **AnyTone Optional Settings import is now opt-in under Device defaults.** By default
 its CSV is generated but excluded from the LST, preserving existing CPS key assignments.
 A visible warning explains that enabling import sets the banner but resets all

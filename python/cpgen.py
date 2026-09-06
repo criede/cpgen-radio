@@ -66,6 +66,7 @@ from codeplug import (
     _merge_distrikt_cells,
     _dok_group_data,
     _dok_voronoi_zones_to_map_payload,
+    _gps_roaming_zones_to_map_payload,
     _parse_geo_zone,
     repeater_supported_by_model,
     _repeaters_in_geo_zone,
@@ -360,6 +361,10 @@ def _build_view_snapshot(codeplug, model) -> dict:
         codeplug.dok_distrikt_zone_label_points,
         flag="is_dok_distrikt", color_prefix="dok_distrikt", note="Distrikt-Voronoi-Zone",
     ))
+    # GPS-Roaming zones (AnyTone's own "GPS Ranging" feature) - same reasoning as the
+    # OV/Distrikt zones just above: missing from every saved snapshot until now, only ever
+    # drawn by config_gui.py's own live "🛰️ Kanäle berechnen" map preview.
+    map_zones.extend(_gps_roaming_zones_to_map_payload(codeplug.gps_roaming_zones))
     return {
         "schema_version": 2,
         "stats": {

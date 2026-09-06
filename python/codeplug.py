@@ -4014,3 +4014,41 @@ def _dok_voronoi_zones_to_map_payload(
             flag: True,
         })
     return payloads
+
+
+def _gps_roaming_zones_to_map_payload(gps_roaming_zones: list["GPSRoamingZone"]) -> list[dict[str, Any]]:
+    """Builds config_gui._build_map_html()-shaped payloads for Codeplug.gps_roaming_zones -
+    one real geographic circle per entry, drawn exactly as configured (`points`: a single
+    (center_lat, center_lon); `radius_km`: its own real radius) rather than approximated from
+    member repeaters the way a DMR roaming zone's own payload has to be (see
+    _roaming_zones_to_map_payload()) - a GPSRoamingZone already IS an exact circle, computed
+    once by whichever builder created its originating zone (_geo_zone_circle()/_cell_circle()),
+    regardless of whether that zone was a geo-zone, an OV-Voronoi zone, or a Distrikt zone.
+    Explicitly requested: "weiterhin anbieten, auch die durch die geo-zonen definierten
+    Kreise zu visualisieren durch auswahl wie eine geo oder roamingzone links in der liste" -
+    confirmed in scope for every GPS-Roaming-flagged zone kind, not just geo-zones.
+
+    Tagged "is_gps_roaming" (own dedicated flag, never "is_roaming" - a GPSRoamingZone is a
+    DIFFERENT AnyTone feature from DMR roaming, see GeneratedZone.gps_roaming_zone's own
+    docstring on the distinction) so _build_map_html() can give it its own distinct fixed
+    color/legend entry, config_gui._zone_kind() its own selectable kind ("gpsroaming"), and
+    CodeplugChannelsMapPanel._refresh_zone_select_list() its own heading - deliberately NOT
+    fed into config_gui._zone_coords_for()'s own channel-filter-tier matching (unlike a real
+    DOK/Distrikt/DMR-roaming zone): this circle's own "points" is a synthetic center, not a
+    real member repeater's coordinate, so there is no sensible "which channels does this
+    cover" question to answer for it - it's a pure visual overlay of the geofence itself.
+    Lives here, not in config_gui.py, same reasoning _dok_voronoi_zones_to_map_payload()'s
+    own docstring already gives: cpgen.py's own _build_view_snapshot() needs this exact same
+    transform for a generated codeplug's saved map snapshot too."""
+    return [
+        {
+            "name": zone.name,
+            "mode": "area",
+            "radius_km": zone.radius_km,
+            "points": [(zone.center_lat, zone.center_lon)],
+            "color_key": f"gps_roaming:{zone.name}",
+            "note": "GPS-Roaming-Zone",
+            "is_gps_roaming": True,
+        }
+        for zone in gps_roaming_zones
+    ]

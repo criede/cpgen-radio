@@ -124,6 +124,7 @@ from codeplug import (
     _build_channels,
     _geo_zone_hulls,
     _dok_voronoi_zones_to_map_payload,
+    _gps_roaming_zones_to_map_payload,
     _repeaters_in_geo_zone,
     _xy_to_latlon,
     sanitize_channel_name,
@@ -555,10 +556,14 @@ def _build_map_html(
     # "omit what doesn't apply" reasoning as every other box on this map.
     has_scan_list_zone = any(zone.get("is_scan_list") for zone in zones)
     has_roaming_zone = any(zone.get("is_roaming") for zone in zones)
+    has_gps_roaming_zone = any(zone.get("is_gps_roaming") for zone in zones)
     has_dok_voronoi_zone = any(zone.get("is_dok_voronoi") for zone in zones)
     has_dok_distrikt_zone = any(zone.get("is_dok_distrikt") for zone in zones)
     has_normal_zone = any(
-        not (zone.get("is_scan_list") or zone.get("is_roaming") or zone.get("is_dok_voronoi") or zone.get("is_dok_distrikt"))
+        not (
+            zone.get("is_scan_list") or zone.get("is_roaming") or zone.get("is_gps_roaming")
+            or zone.get("is_dok_voronoi") or zone.get("is_dok_distrikt")
+        )
         for zone in zones
     )
     zone_line_rows = ""
@@ -573,6 +578,11 @@ def _build_map_html(
         zone_line_rows += (
             '<li><span class="cpgen-legend-line" style="border-top-color:#ff6600;'
             'border-top-style:dotted"></span>Roaming-Zone</li>'
+        )
+    if has_gps_roaming_zone:
+        zone_line_rows += (
+            f'<li><span class="cpgen-legend-line" style="border-top-color:{_DOK_ZONE_GPS_ROAMING_COLOR};'
+            'border-top-style:solid"></span>GPS-Roaming-Zone (echter Geofence-Kreis)</li>'
         )
     if has_dok_voronoi_zone or has_dok_distrikt_zone:
         dok_label = (
@@ -647,6 +657,7 @@ def _build_map_html(
             "color": color_by_key[color_key],
             "isScanList": bool(zone.get("is_scan_list", False)),
             "isRoaming": bool(zone.get("is_roaming", False)),
+            "isGpsRoaming": bool(zone.get("is_gps_roaming", False)),
             "isDokVoronoi": bool(zone.get("is_dok_voronoi", False)),
             "isDokDistrikt": bool(zone.get("is_dok_distrikt", False)),
             "labelPoint": label_point,
@@ -755,10 +766,15 @@ def _build_map_html(
     // codeplug typically has) there can be dozens of these at once, tessellating the whole
     // map, and they read far better genuinely distinguishable from each other than all
     // sharing one color would.
+    // A GPS-Roaming zone (config_gui._gps_roaming_zones_to_map_payload()) is deliberately
+    // NOT hull-only, unlike roaming/OV/Distrikt above - it has exactly one real point (its
+    // own circle's center) and a real radiusMeters already set, so the plain marker+circle
+    // path right below already draws exactly its real geofence circle, with no separate
+    // hull/polyline logic needed at all.
     var isHullOnly = zone.isRoaming || zone.isDokVoronoi || zone.isDokDistrikt;
     var circleWeight = zone.isScanList ? 5 : 2;
     var lineWeight = zone.isScanList ? 6 : 3;
-    var color = zone.isRoaming ? '#ff6600' : zone.color;
+    var color = zone.isRoaming ? '#ff6600' : (zone.isGpsRoaming ? '{_DOK_ZONE_GPS_ROAMING_COLOR}' : zone.color);
     if (!isHullOnly) {{
       zone.points.forEach(function(p, i) {{
         L.circleMarker(p, {{
@@ -6811,6 +6827,11 @@ class CodeplugChannelsWorker(_LowPriorityThread):
                 self.codeplug.dok_distrikt_zone_label_points,
                 flag="is_dok_distrikt", color_prefix="dok_distrikt", note="Distrikt-Voronoi-Zone",
             )
+            # GPS-Roaming zones (AnyTone's own "GPS Ranging" feature) drawn as their own
+            # exact geofence circle, regardless of whether the originating zone was a
+            # geo-zone, an OV-Voronoi zone, or a Distrikt zone - see
+            # codeplug._gps_roaming_zones_to_map_payload()'s own docstring.
+            zones += _gps_roaming_zones_to_map_payload(self.codeplug.gps_roaming_zones)
 
             # Same resolution sequence cpgen.main()'s own per-codeplug loop runs, just for
             # this one codeplug and without writing any files - needed for _codeplug_stats()'s
@@ -6982,20 +7003,23 @@ class _ChannelCalculationLogDialog(QDialog):
 
 
 def _zone_kind(zone: dict[str, Any]) -> str:
-    """Which of CodeplugChannelsMapPanel._refresh_zone_select_list()'s own four headings
-    `zone` belongs to ("roaming"/"ov"/"distrikt"/"geo") - used, together with a zone's own
-    "name", as the STABLE IDENTITY of one zone_select_list row (see that method and
-    _selected_zone_keys()). Name alone is not enough: a Distrikt zone and the roaming zone
-    _build_roaming() derives from it (see codeplug._build_dok_distrikt_zones()'s own
+    """Which of CodeplugChannelsMapPanel._refresh_zone_select_list()'s own five headings
+    `zone` belongs to ("roaming"/"gpsroaming"/"ov"/"distrikt"/"geo") - used, together with a
+    zone's own "name", as the STABLE IDENTITY of one zone_select_list row (see that method
+    and _selected_zone_keys()). Name alone is not enough: a Distrikt zone and the roaming
+    zone _build_roaming() derives from it (see codeplug._build_dok_distrikt_zones()'s own
     roaming_zone=True) share the EXACT SAME name whenever no country-split happened, which
     is the normal case for a domestic German Distrikt - matching by name alone would then
     make checking/unchecking either one's own row also affect the other, since both are
     just "this name is selected" as far as a plain name-keyed set can tell. Checked in this
-    order since "is_roaming"/"is_dok_voronoi"/"is_dok_distrikt" are mutually exclusive flags on
-    the payload shapes this file builds - see _roaming_zones_to_map_payload()/
+    order since "is_roaming"/"is_gps_roaming"/"is_dok_voronoi"/"is_dok_distrikt" are mutually
+    exclusive flags on the payload shapes this file builds - see
+    _roaming_zones_to_map_payload()/codeplug._gps_roaming_zones_to_map_payload()/
     _dok_voronoi_zones_to_map_payload()."""
     if zone.get("is_roaming"):
         return "roaming"
+    if zone.get("is_gps_roaming"):
+        return "gpsroaming"
     if zone.get("is_dok_voronoi"):
         return "ov"
     if zone.get("is_dok_distrikt"):
@@ -7490,15 +7514,29 @@ class CodeplugChannelsMapPanel(QWidget):
         Preserves each still-present zone's own checked
         state rather than resetting the user's selection on every rebuild - including the
         frequent background ones a 2s staleness poll can trigger with nothing the user
-        actually cares about having changed. A newly-appeared zone defaults to checked for
-        every group EXCEPT "DOK-Zonen" - explicitly requested: "wenn in der karte ein
-        distrikt aktiviert wird, dann nur die distrikt-umrisse zeichnen, nicht die ovs
-        innerhalb des distrikts" - a Distrikt's own real, merged outline
-        (_build_dok_distrikt_zones()/_merge_distrikt_cells()) is what shows by default; the
-        individual OV cells making it up stay opt-in (a user who explicitly checks one, or
-        several, or all of a Distrikt's own OVs sees both drawn together just fine - nothing
-        here suppresses one for the other, this is purely about the DEFAULT state a newly
-        generated OV zone starts in).
+        actually cares about having changed.
+
+        Default-checked state per group - explicitly requested: "In der karte zum coplug
+        per default nur die dok zonen aktivieren. die roamingzonen nicht", superseding an
+        earlier default (DOK-Zonen off, Roaming-Zonen on) chosen for a different reason (see
+        below) - now that DOK-/Distrikt-Zonen can each be individually DMR-roaming-flagged
+        (see RoamingZonesEditor), the same physical zone routinely appears under BOTH its own
+        heading AND "Roaming-Zonen" at once; defaulting Roaming-Zonen off avoids that
+        duplicate-looking display by default. "GEO-Zonen"/"Distrikt-Zonen" stay on by
+        default (a Distrikt's own real, merged outline - _build_dok_distrikt_zones()/
+        _merge_distrikt_cells() - showing by default while its individual member OV cells
+        stay opt-in remains explicitly requested: "wenn in der karte ein distrikt aktiviert
+        wird, dann nur die distrikt-umrisse zeichnen, nicht die ovs innerhalb des
+        distrikts"). The new "GPS-Roaming-Zonen" group (see below) defaults off, same
+        "opt-in overlay" reasoning as Roaming-Zonen now has.
+
+        "GPS-Roaming-Zonen" - explicitly requested: "weiterhin anbieten, auch die durch die
+        geo-zonen definierten Kreise zu visualisieren durch auswahl wie eine geo oder
+        roamingzone links in der liste" (confirmed in scope for every GPS-Roaming-flagged
+        zone kind - geo-/OV-/Distrikt-zones alike, not just geo-zones - see
+        codeplug._gps_roaming_zones_to_map_payload()'s own docstring) - each entry draws its
+        own real geofence circle (exact center + radius, no approximation), distinct from
+        whatever "real" shape its originating zone already has of its own.
 
         Each row's `Qt.ItemDataRole.UserRole` data is a `(name, _zone_kind(zone))` tuple, not a bare
         `True`/name string - a Distrikt zone and the roaming zone _build_roaming() derives
@@ -7506,7 +7544,13 @@ class CodeplugChannelsMapPanel(QWidget):
         case for a domestic Distrikt), so name alone can't tell those two rows apart; see
         _zone_kind()'s own docstring and _selected_zone_keys(). The tuple's own truthiness
         still doubles as "this is a real, selectable row, not a header" the same way the old
-        bare `True` did - a header row never gets `Qt.ItemDataRole.UserRole` set at all."""
+        bare `True` did - a header row never gets `Qt.ItemDataRole.UserRole` set at all.
+
+        Every heading also gets its own "an"/"aus" button pair (embedded via
+        `setItemWidget()`, since a header row is otherwise plain, non-interactive text) -
+        explicitly requested: "Köpfe um alle zonen eines typs gesammelt an und auszuschalten.
+        aktuell nur alle an/alle aus" - alongside (not instead of) the existing global "Alle
+        an"/"Alle aus" pair below the whole list."""
         previously_checked = {
             self.zone_select_list.item(i).data(Qt.ItemDataRole.UserRole): self.zone_select_list.item(i).checkState() == Qt.CheckState.Checked
             for i in range(self.zone_select_list.count())
@@ -7519,24 +7563,42 @@ class CodeplugChannelsMapPanel(QWidget):
                 "GEO-Zonen",
                 [
                     zone for zone in self._zones
-                    if not zone.get("is_roaming") and not zone.get("is_dok_voronoi")
-                    and not zone.get("is_dok_distrikt")
+                    if not zone.get("is_roaming") and not zone.get("is_gps_roaming")
+                    and not zone.get("is_dok_voronoi") and not zone.get("is_dok_distrikt")
                 ],
                 True,
             ),
-            ("Roaming-Zonen", [zone for zone in self._zones if zone.get("is_roaming")], True),
-            ("DOK-Zonen", [zone for zone in self._zones if zone.get("is_dok_voronoi")], False),
+            ("Roaming-Zonen", [zone for zone in self._zones if zone.get("is_roaming")], False),
+            ("GPS-Roaming-Zonen", [zone for zone in self._zones if zone.get("is_gps_roaming")], False),
+            ("DOK-Zonen", [zone for zone in self._zones if zone.get("is_dok_voronoi")], True),
             ("Distrikt-Zonen", [zone for zone in self._zones if zone.get("is_dok_distrikt")], True),
         )
         for heading, zones, default_checked in zone_groups:
             if not zones:
                 continue
-            header = QListWidgetItem(heading)
-            header.setFlags(Qt.ItemFlag.NoItemFlags)
-            header_font = header.font()
+            header_item = QListWidgetItem()
+            header_item.setFlags(Qt.ItemFlag.NoItemFlags)
+            self.zone_select_list.addItem(header_item)
+            header_row = QWidget()
+            header_row_layout = QHBoxLayout(header_row)
+            header_row_layout.setContentsMargins(2, 0, 2, 0)
+            header_label = QLabel(heading)
+            header_font = header_label.font()
             header_font.setBold(True)
-            header.setFont(header_font)
-            self.zone_select_list.addItem(header)
+            header_label.setFont(header_font)
+            header_row_layout.addWidget(header_label)
+            header_row_layout.addStretch(1)
+            group_on_btn = QPushButton("an")
+            group_off_btn = QPushButton("aus")
+            group_on_btn.setFixedWidth(36)
+            group_off_btn.setFixedWidth(36)
+            header_row_layout.addWidget(group_on_btn)
+            header_row_layout.addWidget(group_off_btn)
+            self.zone_select_list.setItemWidget(header_item, header_row)
+            header_item.setSizeHint(header_row.sizeHint())
+            group_keys = {(str(zone.get("name", "")), _zone_kind(zone)) for zone in zones}
+            group_on_btn.clicked.connect(lambda _checked=False, keys=group_keys: self._set_zones_selected(keys, True))
+            group_off_btn.clicked.connect(lambda _checked=False, keys=group_keys: self._set_zones_selected(keys, False))
             for zone in zones:
                 name = str(zone.get("name", ""))
                 key = (name, _zone_kind(zone))
@@ -7548,6 +7610,19 @@ class CodeplugChannelsMapPanel(QWidget):
                 )
                 self.zone_select_list.addItem(item)
         self.zone_select_list.blockSignals(False)
+
+    def _set_zones_selected(self, keys: set[tuple[str, str]], selected: bool) -> None:
+        """Checks/unchecks every zone_select_list row whose own `(name, _zone_kind(zone))`
+        key is in `keys` - the per-heading "an"/"aus" buttons' own shared handler (see
+        _refresh_zone_select_list()), each bound to just its own heading's row keys via a
+        default-argument closure."""
+        self.zone_select_list.blockSignals(True)
+        for i in range(self.zone_select_list.count()):
+            item = self.zone_select_list.item(i)
+            if item.data(Qt.ItemDataRole.UserRole) in keys:
+                item.setCheckState(Qt.CheckState.Checked if selected else Qt.CheckState.Unchecked)
+        self.zone_select_list.blockSignals(False)
+        self._render_map()
 
     def _update_filter_availability(self) -> None:
         """Enables/disables the FILTER_ROAMING_ZONE/FILTER_OV checkboxes on both

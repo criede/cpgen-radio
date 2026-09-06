@@ -4728,3 +4728,63 @@ the CPS-generated export cleared all keys; removing only OptionalSetting from th
 and decrementing its count preserved them. Keep the personalized CSV available, but
 make its LST inclusion a default-off AnyTone device setting with an explicit warning.
 This avoids silently sacrificing key assignments to apply a startup banner.
+
+251. **The codeplug map's own zone-select list defaults ONLY DOK-Zonen on (Roaming-Zonen
+off), and gained a new "GPS-Roaming-Zonen" group visualizing every GPS-Roaming-flagged
+zone's own exact geofence circle (geo-/OV-/Distrikt-zones alike), plus a per-heading
+"an"/"aus" button pair for every group.** Explicitly requested: "In der karte zum coplug
+per default nur die dok zonen aktivieren. die roamingzonen nicht. weiterhin anbieten, auch
+die durch die geo-zonen definierten Kreise zu visualisieren durch auswahl wie eine geo oder
+roamingzone links in der liste. Köpfe um alle zonen eines typs gesammelt an und
+auszuschalten. aktuell nur alle an/alle aus." Scope for the GPS-circle overlay confirmed via
+`AskUserQuestion`: "All GPS-Roaming zones (geo + DOK + Distrikt)", not just geo-zones.
+
+Defaults: "DOK-Zonen" flipped False->True, "Roaming-Zonen" flipped True->False - reasoning:
+now that a DOK/Distrikt zone can be individually DMR-roaming-flagged (see #244), the SAME
+physical zone routinely appears under both its own heading and "Roaming-Zonen" at once by
+default, looking like an accidental duplicate; defaulting Roaming-Zonen off avoids that.
+"GEO-Zonen"/"Distrikt-Zonen" stay on by default, unchanged - the earlier "Distrikt outline
+by default, individual OV cells opt-in" reasoning (`CodeplugChannelsMapPanel.
+_refresh_zone_select_list()`'s own prior docstring) still applies and wasn't touched. The
+new "GPS-Roaming-Zonen" group defaults off, same "opt-in overlay" reasoning as
+Roaming-Zonen now has.
+
+New `codeplug._gps_roaming_zones_to_map_payload(gps_roaming_zones)` (lives in codeplug.py,
+not config_gui.py - same "cpgen.py's own `_build_view_snapshot()` needs the exact same
+transform for a saved map snapshot" reasoning `_dok_voronoi_zones_to_map_payload()`'s own
+docstring already gives) turns each `Codeplug.gps_roaming_zones` entry into a payload with
+a SINGLE point (its own center) and its own real `radius_km` - drawn by the EXISTING
+point+circle renderer in `_build_map_html()`'s zone loop completely unmodified (a
+GPSRoamingZone already IS an exact circle, no hull/approximation needed the way a DMR
+roaming zone's own payload needs one from member repeaters), tagged `"is_gps_roaming"` for
+its own fixed color (`_DOK_ZONE_GPS_ROAMING_COLOR`, the same blue already used for the
+DOK-/Distrikt-picker maps' own GPS-Roaming color - see #246) and its own legend line.
+Deliberately NOT fed into `config_gui._zone_coords_for()`'s own channel-filter-tier
+matching (unlike a real DOK/Distrikt/DMR-roaming zone) - its "points" is a synthetic circle
+center, not a real member repeater's coordinate, so there is no sensible "which channels
+does this cover" question to answer for it; it is a pure visual geofence overlay. Wired
+into both places that build this zone-payload list: `CodeplugChannelsWorker.run()`'s own
+live preview AND `cpgen._build_view_snapshot()`'s saved-to-disk snapshot (the "Codeplugs
+anzeigen" viewer's own "Karte" tab reads only that snapshot, never rebuilding live - it
+would otherwise silently never have shown this new group at all, the same "missing from the
+saved snapshot" gap OV-/Distrikt-Voronoi zones themselves had before their own equivalent
+fix). `config_gui._zone_kind()` gained its own
+"gpsroaming" kind, keeping a GPS-Roaming zone's own row a distinct, independently
+selectable identity even when it shares an exact name with its originating zone.
+
+Per-heading bulk toggle: each heading in `_refresh_zone_select_list()` is now a genuine
+`QListWidgetItem` with an embedded `QWidget` (via `setItemWidget()` - a header row was
+previously plain, non-interactive bold text) holding the heading label plus "an"/"aus"
+buttons, each wired (via a default-argument closure capturing that heading's own row keys)
+to a new shared `_set_zones_selected(keys, selected)` - alongside, not instead of, the
+existing global "Alle an"/"Alle aus" pair below the whole list.
+
+Verified: a scripted headless Qt test confirms the five groups' own new default-checked
+states exactly (GEO/Distrikt on, Roaming/GPS-Roaming off, DOK now on), that every header row
+has its own embedded button widget, and that clicking one heading's own "aus"/"an" button
+toggles only that heading's own rows, leaving every other heading's own rows untouched; a
+live (offscreen) `QWebEngineView` load of the updated `_build_map_html()` output with a
+GPS-Roaming zone produces zero JavaScript console errors; and an end-to-end
+`generate_zones()` run (a GPS-Roaming-flagged geo-zone) confirms
+`_gps_roaming_zones_to_map_payload()` correctly turns the resulting `Codeplug.
+gps_roaming_zones` entry into a payload with the exact configured center/radius.

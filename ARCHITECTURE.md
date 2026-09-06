@@ -643,13 +643,16 @@ below) - only "Generic" is shared across both manufacturers now.
   of its own OVs also have their own separately selected zone - avoiding the double-drawn
   look this could create together with those same OVs' own individually-drawn cells is
   handled entirely by `config_gui._refresh_zone_select_list()`'s own per-group DEFAULT
-  checked state instead (a newly-appeared "OV-Zonen" entry defaults to UNCHECKED, every
-  other group including "Distrikt-Zonen" still defaults to checked) - explicitly requested
-  and confirmed: "wenn in der Karte ein Distrikt aktiviert wird, dann nur die
-  Distrikt-Umrisse zeichnen, nicht die OVs innerhalb des Distrikts" means the DEFAULT view,
-  not a hard suppression rule - a user who deliberately checks both a Distrikt and one of
-  its own OVs sees both drawn together with no conflict. A zone's own map LABEL never comes
-  from averaging its real member
+  checked state instead - explicitly requested and confirmed: "wenn in der Karte ein
+  Distrikt aktiviert wird, dann nur die Distrikt-Umrisse zeichnen, nicht die OVs innerhalb
+  des Distrikts" means the DEFAULT view, not a hard suppression rule - a user who
+  deliberately checks both a Distrikt and one of its own OVs sees both drawn together with
+  no conflict. "DOK-Zonen"/"Distrikt-Zonen"/"GEO-Zonen" default checked; "Roaming-Zonen"/
+  "GPS-Roaming-Zonen" default UNCHECKED - explicitly requested later, after DOK/Distrikt
+  zones gained their own individually-selectable DMR-/GPS-roaming flags (making the same
+  physical zone routinely appear under both its own heading and a roaming heading by
+  default): "In der karte zum coplug per default nur die dok zonen aktivieren. die
+  roamingzonen nicht." A zone's own map LABEL never comes from averaging its real member
   repeaters, unlike every other zone kind - `Codeplug.dok_voronoi_zone_label_points`/
   `dok_distrikt_zone_label_points` (name -> a fixed point, that Ortsverband's own geocoded
   site, or a Distrikt's own mean of its member Ortsverbände's sites) anchor it instead -
@@ -686,10 +689,14 @@ below) - only "Generic" is shared across both manufacturers now.
   them), not just the subset that ends up with member channels - a real tessellation's cell
   boundaries depend on all neighboring sites, not only the ones with traffic; there is no
   separate Distrikt-level diagram at all any more. `zone_select_list` (the per-zone checkbox
-  list left of the map) groups these
-  under their own "OV-Zonen"/"Distrikt-Zonen" headings, alongside the existing "GEO-Zonen"/
-  "Roaming-Zonen" ones - same deselectable-shape mechanism, no special-casing needed beyond
-  the extra groups. A selected Ortsverband whose own `groups[dok]` came back empty (no real
+  list left of the map) groups these under their own "DOK-Zonen"/"Distrikt-Zonen" headings,
+  alongside "GEO-Zonen"/"Roaming-Zonen" and a "GPS-Roaming-Zonen" group (one real geofence
+  circle per `Codeplug.gps_roaming_zones` entry, regardless of whether it originated from a
+  geo-zone, an OV-Voronoi zone, or a Distrikt zone - `codeplug.
+  _gps_roaming_zones_to_map_payload()`) - same deselectable-shape mechanism, no
+  special-casing needed beyond the extra groups; every heading also has its own "an"/"aus"
+  button pair (`setItemWidget()`-embedded), alongside the list's existing global "Alle
+  an"/"Alle aus" pair. A selected Ortsverband whose own `groups[dok]` came back empty (no real
   repeater nearest it, no round-table channel of its own - e.g. "K38 Schifferstadt") still
   gets an entry here: `_add_empty_dok_zone_map_entries()` runs after `_build_dok_voronoi_zones()`
   in `generate_zones()`, adding a `[]`-points entry (plus that Ortsverband's own already-
