@@ -2586,10 +2586,36 @@ def _resolve_oversized_roaming_zone(
     "was this zone auto-adjusted" places (map preview, generation log) rather than a separate,
     unannounced mechanism.
 
-    model.max_roaming_channels_per_zone (getattr-guarded, like _build_roaming()'s own read of
-    it) is None for a manufacturer/model with no roaming concept at all (OpenGD77, Hytera) -
-    nothing to check there, so this returns immediately."""
-    max_per_zone = getattr(model, "max_roaming_channels_per_zone", None)
+    Checks whichever of the two differently-named per-manufacturer limits `model` actually
+    has: AnyTone's own `max_roaming_channels_per_zone` (getattr-guarded, like
+    _build_roaming()'s own read of it), or - Hytera doesn't build codeplug.roaming_zones at
+    all (see cpgen._check_device_limits()'s own comment: its own RoamList.csv reads a
+    roaming-flagged zone's regular `zone.channels` directly, filtered to DMR/BrandMeister,
+    not codeplug.roaming_zones like AnyTone) - its own `max_channels_per_roaming_zone`
+    instead. Both are checked against the same repeater-level estimate from
+    _count_roaming_repeaters() (matched + BrandMeister + has a color code); Hytera's own
+    real check counts CHANNELS, not deduped repeaters, but a repeater contributing more than
+    one DMR/BrandMeister channel to the same zone is rare enough that this stays a safe,
+    close-enough upper bound, same tolerance _count_roaming_repeaters()'s own docstring
+    already accepts for AnyTone. Both attributes absent (a manufacturer/model with no
+    roaming concept at all, i.e. OpenGD77) - nothing to check, so this returns immediately.
+
+    Matches `spec` against the FULL candidate pool (`repeaters`, geometrically only - no
+    country filter), which runs BEFORE _build_geo_zones()' own later, unconditional
+    per-country split (its own Phase 3 - a geo-zone whose matched repeaters span more than
+    one country always becomes one GeneratedZone per country, regardless of the separate
+    `split_by_country` config flag, which only controls country-vs-size split ORDER for a
+    "waypoints" route - see that phase's own comment). Shrinking against this
+    cross-country TOTAL is deliberate and safe: once the total fits `max_per_zone`, every
+    later per-country subset of it necessarily fits too, since a subset can never exceed the
+    whole it was drawn from - a single-country zone that still somehow looks oversized
+    after this ran means this function's own shrink never actually took effect (e.g. the
+    attribute name it reads wasn't recognized), not that the later per-country split
+    reintroduced the problem."""
+    max_per_zone = (
+        getattr(model, "max_roaming_channels_per_zone", None)
+        or getattr(model, "max_channels_per_roaming_zone", None)
+    )
     if max_per_zone is None:
         return spec, None
     original_count = _count_roaming_repeaters(spec, repeaters)

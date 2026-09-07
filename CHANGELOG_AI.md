@@ -776,6 +776,12 @@ with how much of a zone's terrain data was already known.
 `tr()`.** Column headers, the "no saved statistics" placeholder, and the largest-zone/
 largest-roaming-zone/largest-scan-list tooltips all translate now.
 
+**Fixed: an oversized Hytera roaming zone was never automatically shrunk at all** ("PD755
+UHF allows at most 32 channels per roaming zone, but zone ... has 71 BrandMeister DMR
+members"), even though the exact same AnyTone-side check already worked - the shrink logic
+was only ever looking for AnyTone's own attribute name, not Hytera's differently-named
+equivalent.
+
 ## v0.0.17 (2026-08-31)
 
 **Geo-zones can collect recent BrandMeister contacts.** The new optional

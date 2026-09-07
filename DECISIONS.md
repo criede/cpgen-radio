@@ -6009,3 +6009,56 @@ correctly interpolated; rebuilt under "de" and confirmed the headers exactly mat
 0 errors/warnings. Duplicate-key check against the full `_CATALOG_EN` (577 keys after
 deleting one accidentally re-added "Roaming-Zonen" entry, already catalogued earlier in
 this migration) found no further duplicates.
+
+290. **Fixed: `_resolve_oversized_roaming_zone()` never actually shrunk a Hytera roaming
+zone**, real-world-reported: "PD755 UHF allows at most 32 channels per roaming zone, but
+zone '+BAYREUTH MAX DL' has 71 BrandMeister DMR members" on a plain, non-route (`mode:
+area`, `radius_km: 150.0`, `split_by_country: false`) geo-zone.
+
+Root cause: the function only ever read `getattr(model, "max_roaming_channels_per_zone",
+None)` - AnyTone's own attribute name. `HyteraModel` (hytera.py) declares the same concept
+under a DIFFERENT name, `max_channels_per_roaming_zone` (32 for every PD-series model) - so
+for a Hytera `model`, this getattr always returned `None` and the function bailed out
+immediately with no shrink attempted at all, regardless of how oversized the zone actually
+was. The function's own docstring even asserted this was "None for a manufacturer/model
+with no roaming concept at all (OpenGD77, **Hytera**)" - simply wrong; Hytera has this
+concept, just under its own name (see `cpgen._check_device_limits()`'s own comment on why:
+Hytera's RoamList.csv reads a roaming-flagged zone's plain `zone.channels` directly,
+filtered to DMR/BrandMeister, never `codeplug.roaming_zones`/`_build_roaming()`'s
+AnyTone-only deduplicated-by-frequency mechanism - a structurally different roaming
+representation, not just a differently-named limit).
+
+Also chased down, before finding the real cause, why the failing zone's name carried a
+country suffix ("...DL") despite `split_by_country: false`: `_build_geo_zones()`'s own
+Phase 3 does an UNCONDITIONAL per-country split for ANY geo-zone whose matched repeaters
+happen to span more than one country (a licensing/frequency-plan safety measure - see that
+phase's own existing comment) - entirely independent of the `split_by_country` config flag,
+which only reorders country-vs-size splitting for a "waypoints" route. Bayreuth's 150 km
+radius genuinely reaches across the Czech border, so a `split_by_country: false` "area"
+zone still ended up split per-country downstream, explaining the "DL"-suffixed name in the
+error message without there being a second bug in the country-split logic itself - see the
+function's own expanded docstring for why shrinking against the FULL, pre-split,
+cross-country candidate count (rather than a per-country one) is not just adequate but the
+only correct approach: `_resolve_oversized_roaming_zone()` runs BEFORE Phase 3's split, so
+once the cross-country total fits, every later per-country subset necessarily fits too (a
+subset can never exceed the whole it was drawn from).
+
+Fix: `max_per_zone` now checks BOTH attribute names (`getattr(...,
+"max_roaming_channels_per_zone", None) or getattr(..., "max_channels_per_roaming_zone",
+None)`), so Hytera's own zones now go through the exact same shrink loop AnyTone's already
+did. `_count_roaming_repeaters()`'s repeater-level count (vs. Hytera's own channel-level
+one) stays a deliberate, accepted over-estimate - same tolerance already documented for
+AnyTone, and a repeater contributing more than one DMR/BrandMeister channel to the same
+zone is rare.
+
+Verified with a synthetic scenario reproducing the exact real-world shape: a `HyteraModel`
+("PD755 UHF", `max_channels_per_roaming_zone=32`) and 71 DMR/BrandMeister/color-coded
+repeaters (63 Germany, 8 "Czech Republic") spread outward from a center point matching a
+150 km-radius "area" `GeoZoneSpec` flagged `roaming_zone=True` - confirms the pre-fix
+`getattr` genuinely returns `None` for this model (`max_roaming_channels_per_zone` truly
+absent), confirms `_resolve_oversized_roaming_zone()` now returns a real adjustment
+(radius shrunk from 150 km to 60 km, 71 → 31 total), confirms the shrunk zone's own
+cross-country total fits `max_channels_per_roaming_zone`, and confirms the Germany-only
+subset (simulating Phase 3's later split) also fits - the concrete "does shrinking the
+total actually protect the later per-country piece" question this whole investigation
+turned on. `python -m pyright python/codeplug.py` reports 0 errors/warnings.
