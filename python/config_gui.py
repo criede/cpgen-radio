@@ -7083,7 +7083,7 @@ class _ChannelCalculationLogDialog(QDialog):
         self.text_edit.setReadOnly(True)
         self.text_edit.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         layout.addWidget(self.text_edit)
-        self.close_btn = QPushButton("Schließen")
+        self.close_btn = QPushButton(tr("Schließen"))
         self.close_btn.setEnabled(False)
         self.close_btn.clicked.connect(self.accept)
         bottom = QHBoxLayout()
@@ -7914,7 +7914,7 @@ class AprsSymbolPickerDialog(QDialog):
 
     def __init__(self, current_table: str = "", current_code: str = "", parent=None):
         super().__init__(parent)
-        self.setWindowTitle("APRS-Symbol auswählen")
+        self.setWindowTitle(tr("APRS-Symbol auswählen"))
         self.resize(640, 640)
         self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowMaximizeButtonHint | Qt.WindowType.WindowMinimizeButtonHint)
 
@@ -7924,7 +7924,7 @@ class AprsSymbolPickerDialog(QDialog):
         )
 
         self.search_edit = QLineEdit()
-        self.search_edit.setPlaceholderText("Suchen (z.B. \"Repeater\", \"Auto\", \"/>\")…")
+        self.search_edit.setPlaceholderText(tr("Suchen (z.B. \"Repeater\", \"Auto\", \"/>\")…"))
         self.search_edit.textChanged.connect(self._refresh_list)
 
         self.list_widget = QListWidget()
@@ -8009,7 +8009,7 @@ class CodeplugWidget(QScrollArea):
         # QWebEngineView) soaked up whatever leftover vertical space this QScrollArea's
         # resizable body had, which varied with each sub-tab's own content height.
         self.channels_map_panel = CodeplugChannelsMapPanel()
-        channels_map_box = QGroupBox("Karte: tatsächlich generierte Kanäle")
+        channels_map_box = QGroupBox(tr("Karte: tatsächlich generierte Kanäle"))
         channels_map_box.setFixedHeight(450)
         channels_map_layout = QVBoxLayout(channels_map_box)
         channels_map_layout.addWidget(self.channels_map_panel)
@@ -8044,15 +8044,17 @@ class CodeplugWidget(QScrollArea):
         # the button's own icon IS the live preview (updated in
         # _update_aprs_symbol_preview()), so there's exactly one thing to click and one
         # thing to look at instead of two.
-        self.aprs_symbol_pick_btn = QPushButton("APRS\nSymbol\nauswählen")
+        self.aprs_symbol_pick_btn = QPushButton(tr("APRS\nSymbol\nauswählen"))
         self.aprs_symbol_pick_btn.setIconSize(QSize(32, 32))
         self.aprs_symbol_pick_btn.setToolTip(
-            "Öffnet eine durchsuchbare Liste aller 188 APRS-Symbole (94 in der Standard- "
-            "und 94 in der Alternativ-Tabelle) und übernimmt Tabelle und Code der Auswahl."
+            tr(
+                "Öffnet eine durchsuchbare Liste aller 188 APRS-Symbole (94 in der Standard- "
+                "und 94 in der Alternativ-Tabelle) und übernimmt Tabelle und Code der Auswahl."
+            )
         )
         self.aprs_symbol_pick_btn.clicked.connect(self._pick_aprs_symbol)
         self.aprs_talkgroups_override = OverridableSection(
-            "Eigene APRS-Talkgroups (statt der globalen)", AprsTalkgroupsEditor(),
+            tr("Eigene APRS-Talkgroups (statt der globalen)"), AprsTalkgroupsEditor(),
             show_inherited_values=True,
         )
         # self.channels_map_panel doesn't exist yet at this point in __init__ - fine, the
@@ -8089,15 +8091,15 @@ class CodeplugWidget(QScrollArea):
         # columns/APRS default it used to gate are always on now), so there is no
         # OpenGD77-specific counterpart here any more.
         self.generic_override = OverridableSection(
-            "Eigene generische Geräte-Standardwerte (statt der globalen)", GenericSettingsEditor(),
+            tr("Eigene generische Geräte-Standardwerte (statt der globalen)"), GenericSettingsEditor(),
             show_inherited_values=True,
         )
         self.radiohorizon_device_override = OverridableSection(
-            "Eigene Radiohorizont-Funkgerätwerte (statt der globalen)",
+            tr("Eigene Radiohorizont-Funkgerätwerte (statt der globalen)"),
             RadioHorizonDeviceSettingsEditor(), show_inherited_values=True,
         )
         self.radiohorizon_repeater_override = OverridableSection(
-            "Eigene Radiohorizont-Relaiswerte (statt der globalen)",
+            tr("Eigene Radiohorizont-Relaiswerte (statt der globalen)"),
             RadioHorizonRepeaterSettingsEditor(), show_inherited_values=True,
         )
         # Stacked into one "Geräte-Standardwerte" tab (see below) rather than getting its
@@ -8111,17 +8113,19 @@ class CodeplugWidget(QScrollArea):
         device_defaults_layout.addStretch(1)
 
         identity_form = QFormLayout()
-        identity_form.addRow("Rufzeichen:", self.callsign_edit)
-        identity_form.addRow("Geräte-ID:", self.device_id_edit)
-        identity_form.addRow("Hersteller:", self.manufacturer_combo)
-        identity_form.addRow("Modell:", self.model_combo)
-        identity_form.addRow("DMR-ID:", self.dmr_id_combo)
+        identity_form.addRow(tr("Rufzeichen:"), self.callsign_edit)
+        identity_form.addRow(tr("Geräte-ID:"), self.device_id_edit)
+        identity_form.addRow(tr("Hersteller:"), self.manufacturer_combo)
+        identity_form.addRow(tr("Modell:"), self.model_combo)
+        identity_form.addRow(tr("DMR-ID:"), self.dmr_id_combo)
         self.callsign_edit.editingFinished.connect(self._refresh_dmr_id_for_edited_callsign)
         self.aprs_ssid_edit.setToolTip(
-            "Gilt nur für analoges APRS (2m, 144.800 MHz). Die SSID für digitales APRS "
-            "über DMR/BrandMeister kommt nicht von hier, sondern aus der DMR-ID selbst."
+            tr(
+                "Gilt nur für analoges APRS (2m, 144.800 MHz). Die SSID für digitales APRS "
+                "über DMR/BrandMeister kommt nicht von hier, sondern aus der DMR-ID selbst."
+            )
         )
-        identity_form.addRow("Analog-APRS-SSID:", self.aprs_ssid_edit)
+        identity_form.addRow(tr("Analog-APRS-SSID:"), self.aprs_ssid_edit)
         self._aprs_ssid_label = identity_form.labelForField(self.aprs_ssid_edit)
 
         # Symboltabelle/-code fields on the left, the pick button (icon = live preview) on
@@ -8133,8 +8137,8 @@ class CodeplugWidget(QScrollArea):
         # whole row as one unit for Hytera (no analog APRS output at all - see that
         # method's own docstring) - a bare QHBoxLayout has no single setVisible() of its own.
         symbol_fields = QFormLayout()
-        symbol_fields.addRow("APRS-Symboltabelle:", self.aprs_symbol_table_edit)
-        symbol_fields.addRow("APRS-Symbolcode:", self.aprs_symbol_code_edit)
+        symbol_fields.addRow(tr("APRS-Symboltabelle:"), self.aprs_symbol_table_edit)
+        symbol_fields.addRow(tr("APRS-Symbolcode:"), self.aprs_symbol_code_edit)
         symbol_row = QHBoxLayout()
         symbol_row.addLayout(symbol_fields)
         self.aprs_symbol_pick_btn.setMinimumHeight(48)
@@ -8145,7 +8149,7 @@ class CodeplugWidget(QScrollArea):
         identity_form.addRow(self._aprs_symbol_row_widget)
 
         self.zones_override = OverridableSection(
-            "Eigene Zonen-Einstellung (statt der globalen)",
+            tr("Eigene Zonen-Einstellung (statt der globalen)"),
             ZonesEditor(show_geo_zones_map=False, include_roaming_zones_editor=False),
             show_inherited_values=True,
         )
@@ -8175,7 +8179,7 @@ class CodeplugWidget(QScrollArea):
         # construction comment).
         self.zones_override.inner.dok_zones_editor.set_roaming_zones_editor(self.roaming_zones_editor)
         self.manual_channels_override = OverridableSection(
-            "Eigene manuelle Kanäle (statt der globalen)", ManualChannelsEditor(), show_inherited_values=True,
+            tr("Eigene manuelle Kanäle (statt der globalen)"), ManualChannelsEditor(), show_inherited_values=True,
         )
         # Greys/enables zones_override's own "Zone für alle manuellen Kanäle generieren"
         # checkbox as this section's CURRENTLY-effective values change (local override or
@@ -8192,12 +8196,12 @@ class CodeplugWidget(QScrollArea):
         zones_container_layout = QVBoxLayout(self.zones_container)
         zones_container_layout.setContentsMargins(0, 0, 0, 0)
         zones_container_layout.addWidget(self.zones_override)
-        self.roaming_zones_box = QGroupBox("DMR- und GPS-Roamingzonen")
+        self.roaming_zones_box = QGroupBox(tr("DMR- und GPS-Roamingzonen"))
         roaming_zones_box_layout = QVBoxLayout(self.roaming_zones_box)
         roaming_zones_box_layout.addWidget(self.roaming_zones_editor)
         zones_container_layout.addWidget(self.roaming_zones_box)
         self.contacts_override = OverridableSection(
-            "Eigene Kontaktliste (statt der globalen)", ContactsEditor(), show_inherited_values=True,
+            tr("Eigene Kontaktliste (statt der globalen)"), ContactsEditor(), show_inherited_values=True,
         )
         # A per-codeplug receive_group_list_enabled override (see config.py's
         # CpgenConfig.codeplugs() docstring) is independent of contacts_override's own
@@ -8207,16 +8211,18 @@ class CodeplugWidget(QScrollArea):
         # global"/inherited-values machinery is built for a whole list/dict editor, not one
         # setting), just a plain 3-item combo placed above contacts_override in the same tab.
         self.receive_group_list_combo = QComboBox()
-        self.receive_group_list_combo.addItem("(globale Einstellung übernehmen)", None)
-        self.receive_group_list_combo.addItem("An", True)
-        self.receive_group_list_combo.addItem("Aus", False)
+        self.receive_group_list_combo.addItem(tr("(globale Einstellung übernehmen)"), None)
+        self.receive_group_list_combo.addItem(tr("An"), True)
+        self.receive_group_list_combo.addItem(tr("Aus"), False)
         self.receive_group_list_combo.setToolTip(
-            "Ob jeder digitale Kanal seine \"Receive Group List\"/\"TG List\" auf die "
-            "gepinnten TS2-Talkgroups setzt (globaler Schalter im \"Kontakte "
-            "(global)\"-Tab) oder leer lässt (nur der Kanal-Kontakt selbst wird empfangen)."
+            tr(
+                "Ob jeder digitale Kanal seine \"Receive Group List\"/\"TG List\" auf die "
+                "gepinnten TS2-Talkgroups setzt (globaler Schalter im \"Kontakte "
+                "(global)\"-Tab) oder leer lässt (nur der Kanal-Kontakt selbst wird empfangen)."
+            )
         )
         receive_group_row = QHBoxLayout()
-        receive_group_row.addWidget(QLabel("Gepinnte TS2-Talkgroups als Receive Group List/TG List:"))
+        receive_group_row.addWidget(QLabel(tr("Gepinnte TS2-Talkgroups als Receive Group List/TG List:")))
         receive_group_row.addWidget(self.receive_group_list_combo)
         receive_group_row.addStretch(1)
         self.contacts_container = QWidget()
@@ -8225,16 +8231,16 @@ class CodeplugWidget(QScrollArea):
         contacts_container_layout.addLayout(receive_group_row)
         contacts_container_layout.addWidget(self.contacts_override)
         self.talkgroups_override = OverridableSection(
-            "Eigene Talkgroup-Liste (statt der globalen)", TalkgroupsEditor(), show_inherited_values=True,
+            tr("Eigene Talkgroup-Liste (statt der globalen)"), TalkgroupsEditor(), show_inherited_values=True,
         )
         self.section_tabs = QTabWidget()
         _disable_tab_wheel_scroll(self.section_tabs)
-        self.section_tabs.addTab(self.device_defaults_page, "Geräte-Standardwerte")
-        self.section_tabs.addTab(self.zones_container, "Zonen")
-        self.section_tabs.addTab(self.contacts_container, "Kontakte")
-        self.section_tabs.addTab(self.talkgroups_override, "Talkgroups")
-        self.section_tabs.addTab(self.aprs_talkgroups_override, "APRS-Talkgroups")
-        self.section_tabs.addTab(self.manual_channels_override, "Manuelle Kanäle")
+        self.section_tabs.addTab(self.device_defaults_page, tr("Geräte-Standardwerte"))
+        self.section_tabs.addTab(self.zones_container, tr("Zonen"))
+        self.section_tabs.addTab(self.contacts_container, tr("Kontakte"))
+        self.section_tabs.addTab(self.talkgroups_override, tr("Talkgroups"))
+        self.section_tabs.addTab(self.aprs_talkgroups_override, tr("APRS-Talkgroups"))
+        self.section_tabs.addTab(self.manual_channels_override, tr("Manuelle Kanäle"))
         # "Zonen" as the default shown sub-tab (not index 0's "Geräte-Standardwerte") -
         # explicitly requested: opening/creating a codeplug's own editing tab is most often
         # to look at or change its zones, not its device-defaults overrides.
@@ -8243,11 +8249,11 @@ class CodeplugWidget(QScrollArea):
         # while its OverridableSection is unchecked, so it's visible at the tab bar itself -
         # without opening a tab - whether it's using the global default or a local override.
         self._section_tab_base_labels: dict[QWidget, str] = {
-            self.zones_override: "Zonen",
-            self.contacts_override: "Kontakte",
-            self.talkgroups_override: "Talkgroups",
-            self.aprs_talkgroups_override: "APRS-Talkgroups",
-            self.manual_channels_override: "Manuelle Kanäle",
+            self.zones_override: tr("Zonen"),
+            self.contacts_override: tr("Kontakte"),
+            self.talkgroups_override: tr("Talkgroups"),
+            self.aprs_talkgroups_override: tr("APRS-Talkgroups"),
+            self.manual_channels_override: tr("Manuelle Kanäle"),
         }
         # _update_section_tab_label() needs the TAB WIDGET itself (section_tabs.indexOf) -
         # every section here IS its own tab widget, except contacts_override, which is
@@ -8273,7 +8279,7 @@ class CodeplugWidget(QScrollArea):
         # tab change. Without it, Qt can paint stale page geometry until each tab was visited.
         self.section_tabs.currentChanged.connect(self._refresh_section_tabs_layout)
         self.default_talkgroup_edit = QLineEdit()
-        self.default_talkgroup_edit.setPlaceholderText("leer = globaler Wert / Hersteller-Default")
+        self.default_talkgroup_edit.setPlaceholderText(tr("leer = globaler Wert / Hersteller-Default"))
 
         # Its own "Codeplug-Einstellungen" tab (explicitly requested) rather than sitting
         # directly above section_tabs where every other sub-tab needed scrolling past it
@@ -8283,13 +8289,13 @@ class CodeplugWidget(QScrollArea):
         identity_page_layout = QVBoxLayout(self.identity_page)
         identity_page_layout.setContentsMargins(0, 0, 0, 0)
         identity_page_layout.addLayout(identity_form)
-        identity_page_layout.addWidget(QLabel("Default-Talkgroup (ID oder Name, überschreibt global):"))
+        identity_page_layout.addWidget(QLabel(tr("Default-Talkgroup (ID oder Name, überschreibt global):")))
         identity_page_layout.addWidget(self.default_talkgroup_edit)
         identity_page_layout.addStretch(1)
         # First tab, added here (not alongside the other addTab() calls above, which run
         # before identity_page exists yet) via insertTab() rather than reordering this
         # constructor just to construct it earlier.
-        self.section_tabs.insertTab(0, self.identity_page, "Codeplug-Einstellungen")
+        self.section_tabs.insertTab(0, self.identity_page, tr("Codeplug-Einstellungen"))
 
         layout = QVBoxLayout(body)
         layout.addWidget(channels_map_box)
@@ -8316,7 +8322,7 @@ class CodeplugWidget(QScrollArea):
         index = self.section_tabs.indexOf(tab_widget)
         if index < 0:
             return
-        suffix = "" if section.enabled() else " (globale Einstellungen übernommen)"
+        suffix = "" if section.enabled() else tr(" (globale Einstellungen übernommen)")
         self.section_tabs.setTabText(index, base_label + suffix)
 
     def _update_device_defaults_tab_label(self) -> None:
@@ -8330,8 +8336,8 @@ class CodeplugWidget(QScrollArea):
             and not self.radiohorizon_device_override.enabled()
             and not self.radiohorizon_repeater_override.enabled()
         )
-        suffix = " (globale Einstellungen übernommen)" if inherited else ""
-        self.section_tabs.setTabText(index, "Geräte-Standardwerte" + suffix)
+        suffix = tr(" (globale Einstellungen übernommen)") if inherited else ""
+        self.section_tabs.setTabText(index, tr("Geräte-Standardwerte") + suffix)
 
     def _refresh_section_tabs_layout(self, _index: int | None = None) -> None:
         """Recalculate the nested tab's page height after deferred editor population."""
@@ -8499,7 +8505,7 @@ class CodeplugWidget(QScrollArea):
             self.dmr_id_combo.setEnabled(False)
             return
         self.dmr_id_combo.setEnabled(False)
-        self.dmr_id_combo.addItem("wird bei radioid.net nachgeschlagen ...", None)
+        self.dmr_id_combo.addItem(tr("wird bei radioid.net nachgeschlagen ..."), None)
         worker = DmrIdLookupWorker(callsign, self)
         worker.fetched.connect(lambda cs, ids: self._apply_dmr_id_options(cs, ids, preferred))
         worker.failed.connect(self._dmr_id_lookup_failed)
@@ -8533,11 +8539,15 @@ class CodeplugWidget(QScrollArea):
             # IDs so "smallest first" still holds for the combo as a whole.
             ids = sorted(set(ids) | {preferred})
         if not ids:
-            self.dmr_id_combo.addItem(f"keine DMR-ID zum callsign {callsign} bei radioid gefunden", 0)
+            self.dmr_id_combo.addItem(
+                tr("keine DMR-ID zum callsign {callsign} bei radioid gefunden").format(callsign=callsign), 0
+            )
             self.dmr_id_combo.setToolTip(
-                "radioid.net hat für dieses Rufzeichen keine DMR-ID registriert. Eine eigene "
-                "DMR-ID kann kostenlos unter https://radioid.net/register beantragt werden "
-                "(Registrierung, danach i.d.R. innerhalb weniger Tage freigeschaltet)."
+                tr(
+                    "radioid.net hat für dieses Rufzeichen keine DMR-ID registriert. Eine eigene "
+                    "DMR-ID kann kostenlos unter https://radioid.net/register beantragt werden "
+                    "(Registrierung, danach i.d.R. innerhalb weniger Tage freigeschaltet)."
+                )
             )
             return
         for dmr_id in ids:
@@ -8549,7 +8559,7 @@ class CodeplugWidget(QScrollArea):
         if callsign != self.callsign_edit.text().strip():
             return
         self.dmr_id_combo.clear()
-        self.dmr_id_combo.addItem("DMR-ID-Abfrage bei radioid.net fehlgeschlagen", 0)
+        self.dmr_id_combo.addItem(tr("DMR-ID-Abfrage bei radioid.net fehlgeschlagen"), 0)
         self.dmr_id_combo.setToolTip(message)
         self.dmr_id_combo.setEnabled(True)
 
@@ -8839,7 +8849,7 @@ class CodeplugsEditor(QWidget):
         # navigation, ...) with no separate state to keep in sync.
         self.tabs.setStyleSheet("QTabBar::tab:selected { font-weight: bold; }")
 
-        add_btn = QPushButton("+ Neuer Codeplug")
+        add_btn = QPushButton(tr("+ Neuer Codeplug"))
         add_btn.clicked.connect(lambda: self._add_tab({}))
 
         layout = QVBoxLayout(self)
@@ -8936,10 +8946,10 @@ class CodeplugsEditor(QWidget):
         if index < 0:
             return
         menu = QMenu(self)
-        generate_action = menu.addAction("Nur diesen Codeplug erzeugen")
-        view_action = menu.addAction("Diesen Codeplug anschauen")
-        clone_action = menu.addAction("Codeplug klonen")
-        delete_action = menu.addAction("Codeplug löschen")
+        generate_action = menu.addAction(tr("Nur diesen Codeplug erzeugen"))
+        view_action = menu.addAction(tr("Diesen Codeplug anschauen"))
+        clone_action = menu.addAction(tr("Codeplug klonen"))
+        delete_action = menu.addAction(tr("Codeplug löschen"))
         action = menu.exec(self.tabs.tabBar().mapToGlobal(position))
         if action is generate_action:
             self.generate_requested.emit(self._tab_title(self._widget(index).values()))
@@ -8987,21 +8997,23 @@ class CodeplugsEditor(QWidget):
         for the files directory, base_dir / "<name>.zip" for the zip."""
         widget = self._widget(index)
         values = widget.values() if widget else {}
-        name = self._tab_title(values) if widget else "dieses Codeplug"
+        name = self._tab_title(values) if widget else tr("dieses Codeplug")
         output_dir = default_output_dir()
         files_dir = output_dir / name
         zip_path = output_dir / f"{name}.zip"
         existing_paths = [path for path in (files_dir, zip_path) if path.exists()]
 
         box = QMessageBox(self)
-        box.setWindowTitle("Codeplug entfernen")
-        text = f'Wirklich löschen? "{name}" wird aus der Konfiguration entfernt.'
+        box.setWindowTitle(tr("Codeplug entfernen"))
+        text = tr('Wirklich löschen? "{name}" wird aus der Konfiguration entfernt.').format(name=name)
         if existing_paths:
             listing = "\n".join(f"  - {path}" for path in existing_paths)
-            text += f"\n\nDiese bereits erzeugten Dateien werden dabei ebenfalls gelöscht:\n{listing}"
+            text += "\n\n" + tr(
+                "Diese bereits erzeugten Dateien werden dabei ebenfalls gelöscht:\n{listing}"
+            ).format(listing=listing)
         box.setText(text)
-        delete_btn = box.addButton("Löschen", QMessageBox.ButtonRole.DestructiveRole)
-        keep_btn = box.addButton("Behalten", QMessageBox.ButtonRole.RejectRole)
+        delete_btn = box.addButton(tr("Löschen"), QMessageBox.ButtonRole.DestructiveRole)
+        keep_btn = box.addButton(tr("Behalten"), QMessageBox.ButtonRole.RejectRole)
         box.setDefaultButton(keep_btn)
         box.exec()
         if box.clickedButton() is not delete_btn:
@@ -9014,7 +9026,7 @@ class CodeplugsEditor(QWidget):
                 else:
                     path.unlink()
             except OSError as exc:
-                QMessageBox.warning(self, "Löschen fehlgeschlagen", f"{path}:\n{exc}")
+                QMessageBox.warning(self, tr("Löschen fehlgeschlagen"), f"{path}:\n{exc}")
 
     def _remove_tab(self, index: int) -> None:
         widget = self._widget(index)

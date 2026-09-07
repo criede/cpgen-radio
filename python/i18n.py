@@ -1225,4 +1225,78 @@ _CATALOG_EN: dict[str, str] = {
     "✗ nicht erreichbar": "✗ not reachable",
     "Cache-Verzeichnis wählen": "Select cache directory",
     "Codeplug-Ausgabeverzeichnis wählen": "Select codeplug output directory",
+    "APRS-Symbol auswählen": "Select APRS symbol",
+    "Suchen (z.B. \"Repeater\", \"Auto\", \"/>\")…": 'Search (e.g. "repeater", "car", "/>")…',
+    "Karte: tatsächlich generierte Kanäle": "Map: actually generated channels",
+    "APRS\nSymbol\nauswählen": "APRS\nsymbol\nselect",
+    "Öffnet eine durchsuchbare Liste aller 188 APRS-Symbole (94 in der Standard- "
+    "und 94 in der Alternativ-Tabelle) und übernimmt Tabelle und Code der Auswahl.":
+        "Opens a searchable list of all 188 APRS symbols (94 in the primary and 94 in "
+        "the alternate table) and takes over the table and code of the selection.",
+    "Eigene APRS-Talkgroups (statt der globalen)": "Own APRS talkgroups (instead of the global ones)",
+    "Eigene generische Geräte-Standardwerte (statt der globalen)":
+        "Own generic device defaults (instead of the global ones)",
+    "Eigene Radiohorizont-Funkgerätwerte (statt der globalen)":
+        "Own Radio Horizon radio values (instead of the global ones)",
+    "Eigene Radiohorizont-Relaiswerte (statt der globalen)":
+        "Own Radio Horizon repeater values (instead of the global ones)",
+    "Rufzeichen:": "Callsign:",
+    "Geräte-ID:": "Device ID:",
+    "Hersteller:": "Manufacturer:",
+    "Modell:": "Model:",
+    "DMR-ID:": "DMR ID:",
+    "Gilt nur für analoges APRS (2m, 144.800 MHz). Die SSID für digitales APRS "
+    "über DMR/BrandMeister kommt nicht von hier, sondern aus der DMR-ID selbst.":
+        "Only applies to analog APRS (2m, 144.800 MHz). The SSID for digital APRS "
+        "via DMR/BrandMeister doesn't come from here, but from the DMR ID itself.",
+    "Analog-APRS-SSID:": "Analog APRS SSID:",
+    "APRS-Symboltabelle:": "APRS symbol table:",
+    "APRS-Symbolcode:": "APRS symbol code:",
+    "Eigene Zonen-Einstellung (statt der globalen)": "Own zone settings (instead of the global ones)",
+    "Eigene manuelle Kanäle (statt der globalen)": "Own manual channels (instead of the global ones)",
+    "Eigene Kontaktliste (statt der globalen)": "Own contact list (instead of the global one)",
+    "(globale Einstellung übernehmen)": "(use global setting)",
+    "An": "On",
+    "Aus": "Off",
+    "Ob jeder digitale Kanal seine \"Receive Group List\"/\"TG List\" auf die "
+    "gepinnten TS2-Talkgroups setzt (globaler Schalter im \"Kontakte "
+    "(global)\"-Tab) oder leer lässt (nur der Kanal-Kontakt selbst wird empfangen).":
+        "Whether every digital channel sets its \"Receive Group List\"/\"TG List\" to the "
+        "pinned TS2 talkgroups (global switch in the \"Contacts "
+        "(global)\" tab) or leaves it empty (only the channel's own contact is received).",
+    "Gepinnte TS2-Talkgroups als Receive Group List/TG List:":
+        "Pinned TS2 talkgroups as Receive Group List/TG List:",
+    "Eigene Talkgroup-Liste (statt der globalen)": "Own talkgroup list (instead of the global one)",
+    "Geräte-Standardwerte": "Device defaults",
+    "Zonen": "Zones",
+    "Kontakte": "Contacts",
+    "Talkgroups": "Talkgroups",
+    "APRS-Talkgroups": "APRS talkgroups",
+    "Manuelle Kanäle": "Manual channels",
+    " (globale Einstellungen übernommen)": " (global settings inherited)",
+    "leer = globaler Wert / Hersteller-Default": "empty = global value / manufacturer default",
+    "Default-Talkgroup (ID oder Name, überschreibt global):":
+        "Default talkgroup (ID or name, overrides global):",
+    "Codeplug-Einstellungen": "Codeplug settings",
+    "wird bei radioid.net nachgeschlagen ...": "looking up at radioid.net ...",
+    "keine DMR-ID zum callsign {callsign} bei radioid gefunden":
+        "no DMR ID found for callsign {callsign} at radioid",
+    "radioid.net hat für dieses Rufzeichen keine DMR-ID registriert. Eine eigene "
+    "DMR-ID kann kostenlos unter https://radioid.net/register beantragt werden "
+    "(Registrierung, danach i.d.R. innerhalb weniger Tage freigeschaltet).":
+        "radioid.net has no DMR ID registered for this callsign. One's own "
+        "DMR ID can be requested for free at https://radioid.net/register "
+        "(registration, then usually activated within a few days).",
+    "DMR-ID-Abfrage bei radioid.net fehlgeschlagen": "DMR ID lookup at radioid.net failed",
+    "+ Neuer Codeplug": "+ New codeplug",
+    "Nur diesen Codeplug erzeugen": "Generate only this codeplug",
+    "Diesen Codeplug anschauen": "View this codeplug",
+    "Codeplug klonen": "Clone codeplug",
+    "Codeplug löschen": "Delete codeplug",
+    "dieses Codeplug": "this codeplug",
+    "Codeplug entfernen": "Remove codeplug",
+    "Wirklich löschen? \"{name}\" wird aus der Konfiguration entfernt.":
+        "Really delete? \"{name}\" will be removed from the configuration.",
+    "Diese bereits erzeugten Dateien werden dabei ebenfalls gelöscht:\n{listing}":
+        "These already-generated files will be deleted along with it:\n{listing}",
 }

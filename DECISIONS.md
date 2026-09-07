@@ -5682,3 +5682,51 @@ label - not the raw dict value - appears in the table); rebuilt under "de" and c
 original German is unchanged. `python -m pyright python/config_gui.py` reports 0 errors/
 warnings. Duplicate-key check against the full `_CATALOG_EN` (516 keys after this slice)
 found no duplicates.
+
+282. **`CodeplugWidget` (the full per-codeplug editing form), `CodeplugsEditor` (its
+Add/Remove/clone tab container), and the small standalone `AprsSymbolPickerDialog`/
+`_ChannelCalculationLogDialog` leftovers wrapped in `tr()`.** Continuing #262/#264-281's
+incremental plan, at the user's own explicit "bau die lokalisierung schrittweise fertig".
+
+`CodeplugWidget` covers the channels-map group box, the APRS-symbol-pick button and its
+tooltip, every `OverridableSection` label passed at the call site (same pattern as
+`RadioStationSettingsWidget`'s title in #278 - the label lives with the caller, not inside
+`OverridableSection` itself), the identity form's row labels, the DMR-ID combo's async-
+lookup placeholder/empty-result/failure messages (`_refresh_dmr_id_options()`/
+`_apply_dmr_id_options()`/`_dmr_id_lookup_failed()`), the receive-group-list combo (reusing
+`currentData()` for the actual tri-state bool/None value, same as every other combo in this
+migration - see `_repeaters_fetched()` in #280 for the precedent), and every sub-tab label
+in `section_tabs` including the dynamic "(globale Einstellungen übernommen)" suffix
+`_update_section_tab_label()`/`_update_device_defaults_tab_label()` append while a section
+is unchecked. That suffix and the base tab labels (`self._section_tab_base_labels`) are
+built fresh in `__init__` (an INSTANCE attribute, not a class-level constant), so - unlike
+`_CONNECTIVITY_STATUS_LABELS` in #281 - resolving `tr()` right there at construction time is
+safe: `i18n.load_language_preference()` has already run in `main()` by the time any
+`CodeplugWidget` is ever constructed, so there's no frozen-at-import risk here.
+
+`CodeplugsEditor` covers the "+ Neuer Codeplug" button, the per-tab right-click context menu
+(generate/view/clone/delete this codeplug), and the delete-confirmation `QMessageBox`
+(reusing the existing "Löschen"/"Behalten"/"Löschen fehlgeschlagen" catalog entries from
+#276's `_prune_orphaned_codeplug_dirs`). The device-ID clone fallback `"Kopie"` (used only
+when the source device ID was itself blank) stays untranslated - it becomes part of the
+saved device-ID VALUE (e.g. "Kopie-2"), i.e. user configuration data rather than UI chrome,
+the same "(Kopie)" zone-name-suffix boundary already established for cloned zones earlier
+in this migration.
+
+Also finished two small leftovers noticed while scanning nearby code: `AprsSymbolPickerDialog`
+(window title + search placeholder - the 188 APRS symbol descriptions themselves are the
+real, English-language APRS spec text from `APRS_PRIMARY_SYMBOLS`/`APRS_ALTERNATE_SYMBOLS`,
+never German, so out of scope) and `_ChannelCalculationLogDialog`'s own "Schließen" button
+(reusing the existing catalog entry - `_ErrorLogDialog`'s identical button was already
+wrapped).
+
+No new bug class this time. Verified via a headless Qt test constructing
+`AprsSymbolPickerDialog()`, `CodeplugWidget()` and `CodeplugsEditor()` directly under "en"
+and confirming window title/placeholder/tab-label/DMR-ID-combo text translates (including
+driving `_refresh_dmr_id_for_edited_callsign()`/`_dmr_id_lookup_failed()`/
+`_apply_dmr_id_options()` through their loading/failure/empty-result paths and checking the
+resulting combo text); rebuilt under "de" and confirmed the original German is unchanged.
+`python -m pyright python/config_gui.py python/i18n.py` reports 0 errors/warnings.
+Duplicate-key check against the full `_CATALOG_EN` (566 keys after this slice, after
+deleting one accidentally re-added "DMR- und GPS-Roamingzonen" entry already catalogued
+earlier in this same migration) found no further duplicates.

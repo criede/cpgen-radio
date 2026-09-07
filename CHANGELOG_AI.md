@@ -729,6 +729,12 @@ API tokens/keys, Radio Horizon repeater defaults, connectivity check) now goes t
 `tr()`.** Service/brand names (repeaterbook.com, repeatermap.de, radioid.net, geoapi.world,
 BrandMeister) stay as-is; only the German text around them translates.
 
+**Localization: the full per-codeplug editing form, its Add/Remove/clone tab bar, and the
+APRS symbol picker now go through `tr()`.** Covers the identity fields, every override
+section's label, the DMR-ID lookup's loading/failure/empty-result messages, the sub-tab
+labels (including the "(global settings inherited)" suffix shown while a section is
+unchecked), and the "+ New codeplug"/clone/delete context menu and confirmation dialog.
+
 ## v0.0.17 (2026-08-31)
 
 **Geo-zones can collect recent BrandMeister contacts.** The new optional
