@@ -5890,3 +5890,39 @@ zone 2 adds its own, worse-hit-rate numbers in). Also rendered the widget offscr
 grabbed a pixmap to confirm the overall compact shape independent of the automated text
 assertions. `python -m pyright python/generation_progress_widget.py` reports 0 errors/
 warnings.
+
+287. **`GenerationDialog` no longer starts at a fixed 1200x700 regardless of content, and
+maximizes once the generated codeplug(s) are actually shown.** Explicitly requested after
+#286's `ZoneProgressWidget` compaction left a large blank area in the common
+`verbose_log=False` case (the log view starts hidden there and contributed no size at all
+once the progress table itself shrank): "Fenstergröße an Inhalt anpassen und minimale
+Größe" (fit the window to its content, and give it a minimum size).
+
+`self.resize(1200, 700)` (previously unconditional, set before any widget even existed) is
+now decided at the END of `__init__`, once the whole layout is built: `verbose_log=True`
+keeps that same generous size (the log view genuinely benefits from real screen space to
+read while streaming, and `QPlainTextEdit` has no size hint of its own that would make
+`adjustSize()` reserve room for it), `verbose_log=False` instead calls `self.adjustSize()`
+to fit the now-compact progress table plus buttons. `self.setMinimumSize(700, 220)` applies
+unconditionally either way, satisfying "minimale Größe" and preventing the dialog from
+being resized down to something unreadable.
+
+Separately, but for the same underlying reason (a compact starting size has no room for
+what comes next): "wenn die Rechnung abgeschlossen ist und der/die Codeplugs angezeigt
+werden, dann das Fenster maximieren" - `_on_finished()`'s own `if codeplug_dirs:` branch
+(where it embeds the just-generated `CodeplugViewerWidget` - map, per-codeplug tabs - into
+`self.stack`) now also calls `self.showMaximized()` right after switching to it, so the
+result view always gets whatever screen space is actually available instead of whatever
+arbitrary size the dialog happened to start at.
+
+Verified via a headless Qt test constructing `GenerationDialog` (worker thread terminated
+immediately after construction, before any real generation work could complete, to
+isolate just the `__init__`-time sizing decision from `cpgen.main()`'s own behavior)
+with `verbose_log=False`: confirms it starts clamped to the new `setMinimumSize(700, 220)`
+floor (its own `adjustSize()`-computed natural size is smaller still); with
+`verbose_log=True`: confirms it starts at the unchanged 1200x700. The `showMaximized()`
+addition itself is a single, low-risk line at an already-exercised call site (the existing
+"embed the viewer" branch) - not separately end-to-end tested here, since a realistic test
+would need a real generated codeplug output directory for `CodeplugViewerWidget` to parse,
+disproportionate to the size of this change. `python -m pyright python/config_gui.py`
+reports 0 errors/warnings.

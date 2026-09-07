@@ -12372,7 +12372,6 @@ class GenerationDialog(QDialog):
             tr("Codeplug {only!r} wird erzeugt…").format(only=only) if only
             else tr("Codeplugs werden erzeugt…")
         )
-        self.resize(1200, 700)
         self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowMaximizeButtonHint | Qt.WindowType.WindowMinimizeButtonHint)
         self.output_dir = output_dir
         self.only = only
@@ -12435,6 +12434,21 @@ class GenerationDialog(QDialog):
         layout.addWidget(self.stack)
         layout.addLayout(bottom)
 
+        # Explicitly requested ("Fenstergröße an Inhalt anpassen und minimale Größe"): a
+        # fixed 1200x700 regardless of content left a large blank area once
+        # ZoneProgressWidget's own compact table redesign made its natural height far
+        # smaller than before - most visible in the common verbose_log=False case, where
+        # self.stack (holding the log view) starts hidden and contributes no size at all.
+        # verbose_log=True keeps a generous starting size instead of adjustSize()'s own
+        # (much smaller) natural fit, since the log view genuinely benefits from real
+        # screen space to actually read while streaming - text_edit has no size hint of its
+        # own that would otherwise make adjustSize() reserve room for it.
+        self.setMinimumSize(700, 220)
+        if verbose_log:
+            self.resize(1200, 700)
+        else:
+            self.adjustSize()
+
         self.worker = GenerationWorker(output_dir, ignore_codeplug_overrides, config_path, self, only)
         self.worker.output_written.connect(self._append_text)
         self.worker.zone_progress.connect(self.zone_bars.on_event)
@@ -12487,6 +12501,11 @@ class GenerationDialog(QDialog):
             # no map at all), so the run's own final "Fertig"/"Fehler" state stays visible
             # there instead of disappearing with nothing to look at in its place.
             self.zone_bars.setVisible(False)
+            # Explicitly requested: the compact size __init__ starts with (see above) has no
+            # room at all for the embedded map/per-codeplug tabs this view just switched
+            # to - maximize rather than picking some other arbitrary fixed size, so this
+            # always uses whatever screen space is actually available.
+            self.showMaximized()
         if platform.system() == "Windows":
             self.open_folder_btn.setVisible(True)
             self.close_btn.setVisible(True)

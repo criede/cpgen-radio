@@ -758,6 +758,12 @@ rate columns line up vertically across rows (a monospace font, one shared grid) 
 each phase's numbers living in one long, ragged progress-bar caption - and the whole widget
 takes noticeably less vertical space than before.
 
+**The "Codeplugs werden erzeugt…" dialog now sizes itself to its actual content instead of
+a fixed 1200x700, and maximizes once the generated codeplug(s) are shown.** The compact,
+log-hidden case (the common one) now starts small with just a sensible minimum size, rather
+than leaving a large blank area below the now-compact progress table; the log-visible case
+is unchanged.
+
 ## v0.0.17 (2026-08-31)
 
 **Geo-zones can collect recent BrandMeister contacts.** The new optional
