@@ -1995,7 +1995,11 @@ def select_repeaters_for_zone(
             # completing quickly.
             if candidate_progress_due() or remaining_candidate_count == 0:
                 if phase_progress is not None:
-                    phase_progress(ZoneProgress("reachability", completed_candidate_count, len(candidates)))
+                    phase_progress(ZoneProgress(
+                        "reachability", completed_candidate_count, len(candidates),
+                        cached_link_count=cached_link_count,
+                        calculated_link_count=calculated_link_count,
+                    ))
                 with active_worker_lock:
                     currently_active = active_worker_count
                 elapsed_s = max(0.001, time.monotonic() - candidate_phase_started)
@@ -2016,7 +2020,11 @@ def select_repeaters_for_zone(
     flush_horizon_rejections()
 
     if phase_progress is not None:
-        phase_progress(ZoneProgress("reachability", len(candidates), len(candidates), "done"))
+        phase_progress(ZoneProgress(
+            "reachability", len(candidates), len(candidates), "done",
+            cached_link_count=cached_link_count,
+            calculated_link_count=calculated_link_count,
+        ))
     rejected_outside = [repeater for _distance, repeater in outside if repeater not in accepted]
     selected = sorted(
         inside + accepted,

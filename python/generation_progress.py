@@ -18,6 +18,8 @@ class ZoneProgress:
     zones_total: int = 0
     zones_calculated: int = 0
     zone_calculation_seconds: float = 0.0
+    cached_link_count: int = 0
+    calculated_link_count: int = 0
 
     def to_json(self) -> str:
         return json.dumps(vars(self), ensure_ascii=False, separators=(",", ":"))

@@ -5730,3 +5730,38 @@ resulting combo text); rebuilt under "de" and confirmed the original German is u
 Duplicate-key check against the full `_CATALOG_EN` (566 keys after this slice, after
 deleting one accidentally re-added "DMR- und GPS-Roamingzonen" entry already catalogued
 earlier in this same migration) found no further duplicates.
+
+283. **The zone-build progress indicator's "reachability" bar now shows the path-loss
+cache hit rate live** (e.g. "10/20 · 50 % · ETA 3 s · Cache-Hitrate 60 % (6/10)"),
+explicitly requested. `ZoneProgress` (generation_progress.py) gained two new fields,
+`cached_link_count`/`calculated_link_count`, both defaulting to 0 so every existing
+call site not touched by this change keeps constructing a valid event unchanged.
+`radiohorizon_zones.py`'s reachability-phase loop already tracked these two counters for
+its own periodic log line ("Dämpfungswerte-Cache-Hitrate bisher ...") - the three
+`ZoneProgress("reachability", ...)` emission sites now also pass them through, so no new
+counting logic was needed, only plumbing already-live numbers into the existing event.
+`ZoneProgressWidget._set_phase()` (generation_progress_widget.py) appends a
+`" · Cache-Hitrate {pct} % ({hits}/{total})"` suffix to the reachability bar's format
+string once total lookups are non-zero (nothing shown before the first lookup, an "n/a"
+state), via a small local `_cache_hit_rate_text()` helper - deliberately NOT importing
+`radiohorizon_zones.cache_hit_summary()` for this, since that would pull the whole numpy/
+DEM-heavy module into this lightweight, PySide6-only widget module just for one
+formatting function; same "not worth the coupling" reasoning `config_gui.py`'s own
+`_comparison_cache_slug()` already documents for its own small duplicated helper. Every
+other progress phase (preparation/prewarm1/prewarm2) is unaffected - the suffix is only
+ever computed/appended for `phase == "reachability"`.
+
+`generation_progress_widget.py`/`generation_progress.py` are NOT part of this session's
+config_gui.py-focused i18n migration (see #262 and onward) - same "different module, out
+of scope" boundary already drawn for `anytone.OPTIONAL_SETTINGS_IMPORT_WARNING` (#271) and
+`radiohorizon.fm_quality_label()` (#279) - so the new "Cache-Hitrate" label stays German-
+only for now, consistent with every other string already in this widget (PHASE_LABELS,
+"Wartet", "Aus Cache", "Fertig", etc., none of which go through `tr()` either).
+
+Verified via a headless Qt test driving `ZoneProgressWidget.on_event()` through a
+"reachability" phase sequence with synthetic `ZoneProgress` events: confirms no
+"Cache-Hitrate" text appears before any lookup (total=0), confirms the correct percentage/
+counts appear mid-run and at the final "done" event, and confirms the "preparation" phase's
+own bar text is completely unaffected. `python -m pyright python/generation_progress.py
+python/generation_progress_widget.py python/radiohorizon_zones.py` reports 0 errors/
+warnings.

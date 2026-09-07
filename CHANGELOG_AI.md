@@ -735,6 +735,11 @@ section's label, the DMR-ID lookup's loading/failure/empty-result messages, the 
 labels (including the "(global settings inherited)" suffix shown while a section is
 unchecked), and the "+ New codeplug"/clone/delete context menu and confirmation dialog.
 
+**The zone-build progress indicator's "reachability" bar now shows the path-loss cache hit
+rate live** (e.g. "10/20 · 50 % · ETA 3 s · Cache-Hitrate 60 % (6/10)"), explicitly
+requested - the counters were already tracked for the log output, just not surfaced in the
+progress bar itself.
+
 ## v0.0.17 (2026-08-31)
 
 **Geo-zones can collect recent BrandMeister contacts.** The new optional

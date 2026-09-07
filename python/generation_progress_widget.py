@@ -73,9 +73,27 @@ class ZoneProgressWidget(QWidget):
                 self.finish("Fehler / Abgebrochen")
             return
         if event.phase in self.bars and event.phase != "zones":
-            self._set_phase(event.phase, event.done, event.total, event.status)
+            self._set_phase(
+                event.phase, event.done, event.total, event.status,
+                event.cached_link_count, event.calculated_link_count,
+            )
 
-    def _set_phase(self, phase: str, done: int, total: int, status: str) -> None:
+    @staticmethod
+    def _cache_hit_rate_text(cached_link_count: int, calculated_link_count: int) -> str:
+        """Log-friendly cache hit ratio for the path-loss lookups behind the "reachability"
+        bar - deliberately a tiny local copy of radiohorizon_zones.cache_hit_summary()'s own
+        formatting rather than importing that (numpy/DEM-heavy) module just for this one
+        function, same one-line-transform-isn't-worth-the-coupling reasoning
+        _comparison_cache_slug() already uses in config_gui.py."""
+        total = cached_link_count + calculated_link_count
+        if total == 0:
+            return ""
+        return f" · Cache-Hitrate {100.0 * cached_link_count / total:.0f} % ({cached_link_count}/{total})"
+
+    def _set_phase(
+        self, phase: str, done: int, total: int, status: str,
+        cached_link_count: int = 0, calculated_link_count: int = 0,
+    ) -> None:
         bar = self.bars[phase]
         self.states[phase] = status
         if status == "waiting":
@@ -98,7 +116,11 @@ class ZoneProgressWidget(QWidget):
         else:
             bar.setRange(0, total if total else (1 if status == "done" else 100))
             bar.setValue(done if total else (1 if status == "done" else 0))
-            bar.setFormat(f"{done}/{total} · %p % · ETA {self._eta(phase, done, total)}" if total else
+            cache_hit_rate = (
+                self._cache_hit_rate_text(cached_link_count, calculated_link_count)
+                if phase == "reachability" else ""
+            )
+            bar.setFormat(f"{done}/{total} · %p % · ETA {self._eta(phase, done, total)}{cache_hit_rate}" if total else
                           ("100 % · ETA 0 s · Fertig" if status == "done" else
                            "0 % · ETA — · Wird vorbereitet …"))
 
