@@ -736,9 +736,13 @@ labels (including the "(global settings inherited)" suffix shown while a section
 unchecked), and the "+ New codeplug"/clone/delete context menu and confirmation dialog.
 
 **The zone-build progress indicator's "reachability" bar now shows the path-loss cache hit
-rate live** (e.g. "10/20 · 50 % · ETA 3 s · Cache-Hitrate 60 % (6/10)"), explicitly
-requested - the counters were already tracked for the log output, just not surfaced in the
-progress bar itself.
+rate live, from the very first event onward** (e.g. "10/20 · 50 % · ETA 3 s · Cache-Hitrate
+60 % (6/10)", or "n/a (0/0)" before the first lookup) - the counters were already tracked
+for the log output, just not surfaced in the progress bar itself.
+
+**Renamed the "Codeplugs generieren" toolbar button/menu action to "Alle Codeplugs
+generieren"**, to read unambiguously next to a codeplug tab's own "Nur diesen Codeplug
+erzeugen" context-menu action.
 
 ## v0.0.17 (2026-08-31)
 

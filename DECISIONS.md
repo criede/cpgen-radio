@@ -5742,8 +5742,13 @@ its own periodic log line ("Dämpfungswerte-Cache-Hitrate bisher ...") - the thr
 counting logic was needed, only plumbing already-live numbers into the existing event.
 `ZoneProgressWidget._set_phase()` (generation_progress_widget.py) appends a
 `" · Cache-Hitrate {pct} % ({hits}/{total})"` suffix to the reachability bar's format
-string once total lookups are non-zero (nothing shown before the first lookup, an "n/a"
-state), via a small local `_cache_hit_rate_text()` helper - deliberately NOT importing
+string on every reachability event, including the very first one (0/0 lookups so far,
+shown as "n/a (0/0)" - fixed after live testing showed the initial cut of this feature
+wrongly suppressed the suffix entirely until the first candidate actually completed,
+which on a slow zone could look like the feature was simply missing; a 0 %/n/a value
+should still be visible, not blank, matching `cache_hit_summary()`'s own zero-request
+convention elsewhere), via a small local `_cache_hit_rate_text()` helper - deliberately
+NOT importing
 `radiohorizon_zones.cache_hit_summary()` for this, since that would pull the whole numpy/
 DEM-heavy module into this lightweight, PySide6-only widget module just for one
 formatting function; same "not worth the coupling" reasoning `config_gui.py`'s own
@@ -5765,3 +5770,16 @@ counts appear mid-run and at the final "done" event, and confirms the "preparati
 own bar text is completely unaffected. `python -m pyright python/generation_progress.py
 python/generation_progress_widget.py python/radiohorizon_zones.py` reports 0 errors/
 warnings.
+
+284. **Renamed the "▶ Codeplugs generieren" toolbar button and Tools-menu action to
+"▶ Alle Codeplugs generieren"/"▶ &Alle Codeplugs generieren"**, explicitly requested - both
+trigger `_generate_codeplugs()` with no `only` filter (every configured codeplug), unlike a
+codeplug tab's own right-click "Nur diesen Codeplug erzeugen" (#282's `CodeplugsEditor`
+context menu), so the new wording makes the "every codeplug" scope explicit at the point
+where it could otherwise read as ambiguous next to that single-codeplug alternative. The
+toolbar action's own string was also wrapped in `tr()` while being touched (it had been
+missed in an earlier slice - the menu counterpart already went through `tr()`). Both catalog
+entries updated in `i18n.py` accordingly. Verified via a small headless check that
+`tr("▶ Alle Codeplugs generieren")`/`tr("▶ &Alle Codeplugs generieren")` translate under
+"en" and stay unchanged under "de". `python -m pyright python/config_gui.py python/i18n.py`
+reports 0 errors/warnings; duplicate-key check against `_CATALOG_EN` (567 keys) found none.

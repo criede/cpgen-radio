@@ -82,13 +82,15 @@ class ZoneProgressWidget(QWidget):
     def _cache_hit_rate_text(cached_link_count: int, calculated_link_count: int) -> str:
         """Log-friendly cache hit ratio for the path-loss lookups behind the "reachability"
         bar - deliberately a tiny local copy of radiohorizon_zones.cache_hit_summary()'s own
-        formatting rather than importing that (numpy/DEM-heavy) module just for this one
-        function, same one-line-transform-isn't-worth-the-coupling reasoning
-        _comparison_cache_slug() already uses in config_gui.py."""
+        formatting (including its "n/a (0/0)" zero-request state, shown from the very first
+        reachability event onward rather than only once a lookup has actually happened - a
+        blank spot where a number is expected read as "missing", not "not yet available")
+        rather than importing that (numpy/DEM-heavy) module just for this one function, same
+        one-line-transform-isn't-worth-the-coupling reasoning _comparison_cache_slug()
+        already uses in config_gui.py."""
         total = cached_link_count + calculated_link_count
-        if total == 0:
-            return ""
-        return f" · Cache-Hitrate {100.0 * cached_link_count / total:.0f} % ({cached_link_count}/{total})"
+        rate = "n/a (0/0)" if total == 0 else f"{100.0 * cached_link_count / total:.0f} % ({cached_link_count}/{total})"
+        return f" · Cache-Hitrate {rate}"
 
     def _set_phase(
         self, phase: str, done: int, total: int, status: str,

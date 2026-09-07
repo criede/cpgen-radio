@@ -14008,7 +14008,7 @@ class MainWindow(QMainWindow):
         quit_action.triggered.connect(self.close)
 
         tools_menu = self.menuBar().addMenu(tr("&Tools"))
-        generate_menu_action = tools_menu.addAction(tr("▶ &Codeplugs generieren"))
+        generate_menu_action = tools_menu.addAction(tr("▶ &Alle Codeplugs generieren"))
         # Lambda, not a direct connection: QAction.triggered passes a "checked" bool that
         # would otherwise land in _generate_codeplugs()'s own `only` parameter (Qt matches a
         # signal's own arguments to however many a connected slot accepts) - `only=False`
@@ -14189,7 +14189,7 @@ class MainWindow(QMainWindow):
         self.addToolBar(toolbar)
         save_action = toolbar.addAction("💾 Speichern")
         save_action.triggered.connect(self.save_file)
-        generate_action = toolbar.addAction("▶ Codeplugs generieren")
+        generate_action = toolbar.addAction(tr("▶ Alle Codeplugs generieren"))
         # See generate_menu_action's own comment above on why this can't be a direct connection.
         generate_action.triggered.connect(lambda checked=False: self._generate_codeplugs())
         view_action = toolbar.addAction("📄 Codeplugs anzeigen")
