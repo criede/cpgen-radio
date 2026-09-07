@@ -201,11 +201,13 @@ class ZoneProgressWidget(QWidget):
             self.started.pop(phase, None)
         else:
             self.started.setdefault(phase, time.monotonic())
-        # "preparation"/"prewarm1"/"prewarm2" have no path-loss-cache concept of their own
-        # (repeater discovery, and Rust-side precompute whose own binary doesn't report a
-        # hit/miss split back to Python) - shown as a static "n/a", same as "reachability"
-        # itself before its first real lookup, rather than fabricating a number. Only
-        # "reachability" ever passes real, non-zero counts in here.
+        # "preparation" (pure repeater discovery, no cache lookups at all) always passes
+        # 0/0 here, shown as a static "n/a" rather than a fabricated number - same as any
+        # other phase before its own first real lookup. "prewarm1"/"prewarm2" and
+        # "reachability" all pass real counts: radiohorizon_zones.py's _prewarm_via_rust()
+        # pre-checks each cell against its own already-loaded path-loss cache before
+        # handing the (unfiltered) job to Rust, purely for this reporting - it never
+        # changes which cells actually get submitted.
         self._cache_labels[phase].setText(self._cache_hit_rate_text(cached_link_count, calculated_link_count))
         self._elapsed_labels[phase].setText(self._elapsed_text(phase))
         if status in ("cached", "skipped"):

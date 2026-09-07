@@ -764,6 +764,14 @@ log-hidden case (the common one) now starts small with just a sensible minimum s
 than leaving a large blank area below the now-compact progress table; the log-visible case
 is unchanged.
 
+**The "Ausbreitungsrechnung grob"/"fein" progress rows now show a real, live cache-hit-rate
+instead of a static "n/a".** Reported as implausible: those two rows (the phases that
+actually do the slow computation) showed nothing, while "reachability" - downstream of
+them, and structurally unable to ever show anything but ~100% - looked suspiciously
+constant. The two Rust-driven phases now pre-check each cell against the existing
+persistent cache before submitting work to Rust, so their own hit-rate genuinely varies
+with how much of a zone's terrain data was already known.
+
 ## v0.0.17 (2026-08-31)
 
 **Geo-zones can collect recent BrandMeister contacts.** The new optional

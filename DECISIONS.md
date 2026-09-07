@@ -5926,3 +5926,59 @@ addition itself is a single, low-risk line at an already-exercised call site (th
 would need a real generated codeplug output directory for `CodeplugViewerWidget` to parse,
 disproportionate to the size of this change. `python -m pyright python/config_gui.py`
 reports 0 errors/warnings.
+
+288. **Real cache-hit-rate tracking for the "prewarm1"/"prewarm2" ("Ausbreitungsrechnung
+grob"/"fein") progress rows, replacing their static "n/a".** Explicitly reported as
+implausible: a live run showed "Zonen abgeschlossen"/"Erreichbarkeitsprüfung" pinned at a
+suspicious, unmoving 100% (hundreds of thousands of lookups, not a single recorded miss)
+while the two Rust-driven phases that actually do the slow work showed nothing at all.
+
+Root cause, NOT a display bug: `_evaluate_candidate_inner()`'s own per-candidate loop
+(behind "reachability") never computes a path-loss value live any more - `cached_path_loss_
+db()` either returns a cached (or fresh-failure-record) hit, or raises
+`MissingPathLossCacheError` and the caller skips that candidate outright (see that
+exception's own docstring: "Python never computes a link itself"). There is structurally NO
+code path where this loop's own `calculated_link_count` becomes nonzero - by the time
+"reachability" runs, `_prewarm_via_rust()` has already computed and cached everything it
+could moments earlier in the SAME zone check, so a report of "100%, zero misses" is
+technically *correct* for what it measures, just an near-constant, uninformative one - the
+real "how much of this run's own work was avoided by an existing cache" question can only
+be answered by looking at the phases that actually perform the computation.
+
+Fix: `_prewarm_via_rust()` (radiohorizon_zones.py) now pre-checks each cell against its own
+already-loaded, in-memory `_RepeaterPathLossCache` (`_repeater_path_loss_cache()` - the same
+shared instance the real reachability loop reads from later, so this costs nothing beyond
+existing in-memory dict lookups, no extra disk I/O) BEFORE handing the (still unfiltered,
+behavior-unchanged) job list to Rust, tallying how many of the cells about to be requested
+were already there vs. genuinely need computing. New module-level
+`_is_cell_path_loss_cached()` mirrors `cached_path_loss_db()`'s own "hit" definition exactly
+(a real cached value, OR a still-fresh failure record) so "hit" means the same thing in
+both places - a stale failure record correctly counts as "needs computing" in both, since
+`cached_path_loss_db()` itself discards it and raises for exactly that case. `emit()`/
+`run_stage()` (both local to `_prewarm_via_rust()`) now thread `cached_link_count`/
+`calculated_link_count` through every `ZoneProgress` emission for a stage, using the SAME
+pre-check counts throughout that stage's own running/partial/done events (known upfront,
+before Rust starts - the Rust binary's own progress callback reports raw job done/total
+counts only, no hit/miss split, so nothing from mid-run onward could refine this further
+even if it tried).
+
+`generation_progress_widget.py` needed NO changes at all: #286's redesign already forwarded
+`event.cached_link_count`/`calculated_link_count` generically for every phase, not just
+"reachability" - it was only ever the BACKEND that had nothing real to report for
+"prewarm1"/"prewarm2" before this. Only a stale comment (claiming these two phases have
+"no path-loss-cache concept of their own") got corrected; "preparation" (pure repeater
+discovery, genuinely no cache lookups) still, correctly, always shows "n/a".
+
+Verified with a standalone unit test against `_is_cell_path_loss_cached()` (a real cached
+value hits; a fresh failure record hits, matching `cached_path_loss_db()`'s own semantics;
+a STALE failure record - older than `FAILED_LINK_RETRY_AFTER_S` - does NOT count as a hit;
+a never-seen cell doesn't either; and `cached_path_loss_db()` itself agrees with
+`_is_cell_path_loss_cached()` for the same cached cell) plus a widget-level check driving a
+synthetic `ZoneProgress("prewarm1", cached_link_count=300, calculated_link_count=700, ...)`
+event through `ZoneProgressWidget` end-to-end and confirming its cache-hit-rate column
+shows "30 % (300/1000)" instead of the old static "n/a". A full Rust-integration test was
+not attempted - `_prewarm_via_rust()` returns immediately whenever
+`radiohorizon_precompute.rust_binary_available()` is false, so it wouldn't exercise the new
+code at all without a real built Rust binary and DEM/H3 test fixtures, disproportionate to
+this change. `python -m pyright python/radiohorizon_zones.py
+python/generation_progress_widget.py` reports 0 errors/warnings.

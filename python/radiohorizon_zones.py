@@ -550,9 +550,15 @@ def _prewarm_via_rust(
     preparation_failed = False
     planned_count = 0
 
-    def emit(stage: str, done: int = 0, total: int = 0, status: str = "running") -> None:
+    def emit(
+        stage: str, done: int = 0, total: int = 0, status: str = "running",
+        cached_link_count: int = 0, calculated_link_count: int = 0,
+    ) -> None:
         if phase_progress is not None:
-            phase_progress(ZoneProgress(stage, done, total, status))
+            phase_progress(ZoneProgress(
+                stage, done, total, status,
+                cached_link_count=cached_link_count, calculated_link_count=calculated_link_count,
+            ))
 
     try:
         import radiohorizon_precompute
@@ -572,10 +578,15 @@ def _prewarm_via_rust(
         dem_cache_dir = dem_config.cache_dir
         user_agent = dem_config.user_agent()
 
-        def run_stage(stage: str, jobs: list[dict[str, Any]]) -> bool:
+        def run_stage(
+            stage: str, jobs: list[dict[str, Any]], cached_count: int = 0, needed_count: int = 0,
+        ) -> bool:
             stages.add(stage)
             total = sum(len(job["cells"]) for job in jobs)
-            emit(stage, total=total, status="running" if jobs else "skipped")
+            emit(
+                stage, total=total, status="running" if jobs else "skipped",
+                cached_link_count=cached_count, calculated_link_count=needed_count,
+            )
             if not jobs:
                 return True
             stage_label = PHASE_LABELS.get(stage, stage)
@@ -583,13 +594,22 @@ def _prewarm_via_rust(
                 jobs, None, cache_dir, dem_cache_dir, user_agent,
                 progress=lambda line: report(f"Zone {zone_name}: {stage_label}: {line}"),
                 cancel_event=cancel_event,
-                phase_progress=lambda done, count, status: emit(stage, done, count, status),
+                phase_progress=lambda done, count, status: emit(
+                    stage, done, count, status,
+                    cached_link_count=cached_count, calculated_link_count=needed_count,
+                ),
             )
             if success:
-                emit(stage, total, total, "done")
+                emit(
+                    stage, total, total, "done",
+                    cached_link_count=cached_count, calculated_link_count=needed_count,
+                )
             else:
                 warn(f"Zone {zone_name}: {stage_label} unvollständig; Python übernimmt fehlende Werte.")
-                emit(stage, total=total, status="partial")
+                emit(
+                    stage, total=total, status="partial",
+                    cached_link_count=cached_count, calculated_link_count=needed_count,
+                )
             return success
 
         emit("preparation", total=len(outside_repeaters))
@@ -643,6 +663,26 @@ def _prewarm_via_rust(
                 return None
             return repeater, h3_cell_id, snapped_lat, snapped_lon, ground_m, plan
 
+        def tally_cache_status(
+            repeater: Any, h3_cell_id: str, ground_m: float, cells: Sequence[_SupportCell],
+        ) -> tuple[int, int]:
+            """(already_cached, needs_computing) among `cells` for this repeater's own
+            persistent path-loss cache, BEFORE handing them to Rust - a read-only pre-check
+            purely for the "prewarm1"/"prewarm2" progress bars' own cache-hit-rate column
+            (see generation_progress_widget.py), using the exact same shared, already-loaded
+            _RepeaterPathLossCache instance the real per-candidate reachability loop reads
+            from later - so this never re-reads anything from disk that isn't already an
+            in-memory dict lookup, and never influences which cells actually get submitted
+            to Rust below."""
+            cache = _repeater_path_loss_cache(
+                repeater, h3_cell_id, radiohorizon.meters_to_mm(ground_m),
+                repeater_height_mm, radio_height_mm, cache_dir,
+            )
+            cached = sum(1 for cell in cells if _is_cell_path_loss_cached(cache, cell.cell_id))
+            return cached, len(cells) - cached
+
+        stage1_cached = 0
+        stage1_needed = 0
         planning_progress_due = _time_gated(interval_s=1.0)
         planning_log_due = _time_gated()
         stage1_jobs: list[dict[str, Any]] = []
@@ -673,12 +713,18 @@ def _prewarm_via_rust(
                 repeater, h3_cell_id, snapped_lat, snapped_lon, ground_m, plan = result
                 if plan.kind == "nearest":
                     assert plan.nearest_cell is not None  # guaranteed by kind == "nearest"
+                    cached, needed = tally_cache_status(repeater, h3_cell_id, ground_m, [plan.nearest_cell])
+                    stage1_cached += cached
+                    stage1_needed += needed
                     stage1_jobs.append(_rust_prewarm_job(
                         repeater, h3_cell_id, snapped_lat, snapped_lon,
                         repeater_height_m, radio_height_m, [plan.nearest_cell], ground_m,
                     ))
                 elif plan.kind == "full":
                     full_plans.append((repeater, h3_cell_id, snapped_lat, snapped_lon, ground_m, plan))
+                    cached, needed = tally_cache_status(repeater, h3_cell_id, ground_m, plan.coarse_cells)
+                    stage1_cached += cached
+                    stage1_needed += needed
                     stage1_jobs.append(_rust_prewarm_job(
                         repeater, h3_cell_id, snapped_lat, snapped_lon,
                         repeater_height_m, radio_height_m, plan.coarse_cells, ground_m,
@@ -689,7 +735,7 @@ def _prewarm_via_rust(
         emit("preparation", planned_count, len(outside_repeaters),
              "done" if planned_count == len(outside_repeaters) else "partial")
 
-        if not run_stage("prewarm1", stage1_jobs) or not full_plans:
+        if not run_stage("prewarm1", stage1_jobs, stage1_cached, stage1_needed) or not full_plans:
             return
         if cancel_event is not None and cancel_event.is_set():
             return
@@ -709,6 +755,8 @@ def _prewarm_via_rust(
         # but the bar can at least stop looking frozen the moment this actually starts.
         emit("prewarm2", status="running")
         stage2_jobs: list[dict[str, Any]] = []
+        stage2_cached = 0
+        stage2_needed = 0
         undecided_progress_due = _time_gated()
         for index, (repeater, h3_cell_id, snapped_lat, snapped_lon, ground_m, plan) in enumerate(full_plans):
             assert plan.parent_children is not None  # guaranteed by kind == "full"
@@ -745,6 +793,9 @@ def _prewarm_via_rust(
             # the real per-candidate loop raises that exception for it later and skips this
             # whole repeater, same as any other missing cache entry.
             if refine_cells:
+                cached, needed = tally_cache_status(repeater, h3_cell_id, ground_m, refine_cells)
+                stage2_cached += cached
+                stage2_needed += needed
                 stage2_jobs.append(_rust_prewarm_job(
                     repeater, h3_cell_id, snapped_lat, snapped_lon,
                     repeater_height_m, radio_height_m, refine_cells, ground_m,
@@ -754,7 +805,7 @@ def _prewarm_via_rust(
                     f"Zone {zone_name}: Verfeinerungsbedarf ermittelt: "
                     f"{index + 1}/{len(full_plans)} Kandidaten geprüft."
                 )
-        run_stage("prewarm2", stage2_jobs)
+        run_stage("prewarm2", stage2_jobs, stage2_cached, stage2_needed)
     except Exception as exc:  # noqa: BLE001 - best-effort prewarm, never fatal
         preparation_failed = True
         warn(f"Zone {zone_name}: Rust-Cache-Prewarm übersprungen ({exc}).")
@@ -1095,6 +1146,19 @@ def flush_shared_repeater_caches() -> None:
         caches = list(_shared_repeater_caches.values())
     for cache in caches:
         cache.flush(force=True)
+
+
+def _is_cell_path_loss_cached(cache: _RepeaterPathLossCache, cell_id: str) -> bool:
+    """Whether `cell_id` already has a settled result in `cache` - the same "hit" criterion
+    cached_path_loss_db() itself uses (a real value, or a still-fresh failure record), just
+    without raising for a genuine miss. Used by _prewarm_via_rust() to report how many of
+    the cells it's about to hand to Rust were already cached beforehand vs. actually need
+    computing - a pre-check purely for progress reporting, never changes what gets
+    submitted to Rust."""
+    if cache.get(cell_id) is not None:
+        return True
+    failed_at = cache.failed_at(cell_id)
+    return failed_at is not None and time.time() - failed_at < FAILED_LINK_RETRY_AFTER_S
 
 
 def cached_path_loss_db(
