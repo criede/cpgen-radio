@@ -1300,4 +1300,22 @@ _CATALOG_EN: dict[str, str] = {
         "Really delete? \"{name}\" will be removed from the configuration.",
     "Diese bereits erzeugten Dateien werden dabei ebenfalls gelöscht:\n{listing}":
         "These already-generated files will be deleted along with it:\n{listing}",
+    "Max. Kanäle in einer Zone": "Max. channels in one zone",
+    "Kontakte/TGs": "Contacts/TGs",
+    "Roaming-Kanäle": "Roaming channels",
+    "Max. Roaming-Kanäle je Zone": "Max. roaming channels per zone",
+    "Scanlisten": "Scan lists",
+    "Max. Kanäle je Scanliste": "Max. channels per scan list",
+    "Keine gespeicherten Statistiken (bitte neu generieren)":
+        "No saved statistics (please regenerate)",
+    "Größte Zone: {name} mit {max} Kanälen. Kleinste: {min}. Ø {avg:.1f}.":
+        "Largest zone: {name} with {max} channels. Smallest: {min}. Avg {avg:.1f}.",
+    "Größte Roaming-Zone: {name} mit {count} Mitgliedern.":
+        "Largest roaming zone: {name} with {count} members.",
+    "Größte automatisch erkannte Scanliste - vorläufige Schätzung vor der "
+    "Länder-Aufteilung, siehe cpgen._check_device_limits() für die "
+    "endgültige Prüfung beim echten Erzeugen.":
+        "Largest automatically detected scan list - a preliminary estimate before "
+        "country splitting, see cpgen._check_device_limits() for the "
+        "final check during actual generation.",
 }

@@ -5982,3 +5982,30 @@ not attempted - `_prewarm_via_rust()` returns immediately whenever
 code at all without a real built Rust binary and DEM/H3 test fixtures, disproportionate to
 this change. `python -m pyright python/radiohorizon_zones.py
 python/generation_progress_widget.py` reports 0 errors/warnings.
+
+289. **`CodeplugStatusBar` (the capacity-metrics table atop `CodeplugViewerDialog`) wrapped
+in `tr()`.** Continuing #262/#264-289's incremental plan, at the user's own explicit "bau
+die lokalisierung schrittweise fertig" - the first slice of `MainWindow`-area code touched
+since #281's `GeneralTab`.
+
+`_COLUMNS` (the 10 column headers) is a CLASS-level tuple - same frozen-at-import risk as
+`_CONNECTIVITY_STATUS_LABELS` in #281 and `_CHANNEL_TABLE_COLUMNS` in #277, so it stays raw
+German at the class-body level and is only ever resolved through `tr()` at the actual
+`setHorizontalHeaderLabels([tr(column) for column in self._COLUMNS])` call inside
+`__init__` (an instance method, safe). Reused three already-catalogued keys ("Codeplug",
+"Kanäle", "Zonen") verbatim. Also covers the "no saved statistics" placeholder row and the
+three per-row tooltips (largest zone/largest roaming zone/largest scan list) - each
+converted from an f-string to `tr("...").format(...)` the same way every previous slice's
+dynamic status text has been. The zone/roaming-zone NAMES embedded in those tooltips
+(`zone_channel_max_name`/`roaming_zone_channel_max_name`) stay untouched - real GEO/DOK/
+Distrikt zone identifiers are user data, not UI chrome, same boundary as every earlier
+zone-name-handling decision in this migration.
+
+Verified via a headless Qt test building `CodeplugStatusBar()` directly, confirming all 10
+column headers translate under "en", confirming the no-saved-statistics placeholder and all
+three per-row tooltips (fed a synthetic stats dict) translate with their embedded values
+correctly interpolated; rebuilt under "de" and confirmed the headers exactly match the raw
+`_COLUMNS` tuple unchanged. `python -m pyright python/config_gui.py python/i18n.py` reports
+0 errors/warnings. Duplicate-key check against the full `_CATALOG_EN` (577 keys after
+deleting one accidentally re-added "Roaming-Zonen" entry, already catalogued earlier in
+this migration) found no further duplicates.

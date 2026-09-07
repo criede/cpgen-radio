@@ -772,6 +772,10 @@ constant. The two Rust-driven phases now pre-check each cell against the existin
 persistent cache before submitting work to Rust, so their own hit-rate genuinely varies
 with how much of a zone's terrain data was already known.
 
+**Localization: the capacity-metrics table atop the codeplug viewer now goes through
+`tr()`.** Column headers, the "no saved statistics" placeholder, and the largest-zone/
+largest-roaming-zone/largest-scan-list tooltips all translate now.
+
 ## v0.0.17 (2026-08-31)
 
 **Geo-zones can collect recent BrandMeister contacts.** The new optional

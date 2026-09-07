@@ -13257,7 +13257,7 @@ class CodeplugStatusBar(QWidget):
         self._names: list[str] = []
 
         self.table = QTableWidget(0, len(self._COLUMNS))
-        self.table.setHorizontalHeaderLabels(self._COLUMNS)
+        self.table.setHorizontalHeaderLabels([tr(column) for column in self._COLUMNS])
         self.table.verticalHeader().setVisible(False)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
@@ -13360,7 +13360,7 @@ class CodeplugStatusBar(QWidget):
             name_item = QTableWidgetItem(name)
             self.table.setItem(row, 0, name_item)
             if stats is None:
-                item = QTableWidgetItem("Keine gespeicherten Statistiken (bitte neu generieren)")
+                item = QTableWidgetItem(tr("Keine gespeicherten Statistiken (bitte neu generieren)"))
                 font = item.font()
                 font.setItalic(True)
                 item.setFont(font)
@@ -13380,8 +13380,10 @@ class CodeplugStatusBar(QWidget):
                 suffix=f" ({zone_name})" if zone_name else "",
             )
             zone_item.setToolTip(
-                f"Größte Zone: {zone_name or '-'} mit {stats['zone_channel_max']} Kanälen. "
-                f"Kleinste: {stats['zone_channel_min']}. Ø {stats['zone_channel_avg']:.1f}."
+                tr("Größte Zone: {name} mit {max} Kanälen. Kleinste: {min}. Ø {avg:.1f}.").format(
+                    name=zone_name or "-", max=stats["zone_channel_max"],
+                    min=stats["zone_channel_min"], avg=stats["zone_channel_avg"],
+                )
             )
             self.table.setItem(row, 3, zone_item)
             if stats.get("max_contacts") is not None:
@@ -13424,8 +13426,9 @@ class CodeplugStatusBar(QWidget):
                     used_max_width=width_roaming_zone_channel, suffix=f" ({roaming_zone_name})" if roaming_zone_name else "",
                 )
                 roaming_zone_item.setToolTip(
-                    f"Größte Roaming-Zone: {roaming_zone_name or '-'} mit "
-                    f"{stats['roaming_zone_channel_max']} Mitgliedern."
+                    tr("Größte Roaming-Zone: {name} mit {count} Mitgliedern.").format(
+                        name=roaming_zone_name or "-", count=stats["roaming_zone_channel_max"],
+                    )
                 )
                 self.table.setItem(row, 7, roaming_zone_item)
             else:
@@ -13445,9 +13448,11 @@ class CodeplugStatusBar(QWidget):
                     used_max_width=width_scan_list_channel,
                 )
                 scan_list_item.setToolTip(
-                    "Größte automatisch erkannte Scanliste - vorläufige Schätzung vor der "
-                    "Länder-Aufteilung, siehe cpgen._check_device_limits() für die "
-                    "endgültige Prüfung beim echten Erzeugen."
+                    tr(
+                        "Größte automatisch erkannte Scanliste - vorläufige Schätzung vor der "
+                        "Länder-Aufteilung, siehe cpgen._check_device_limits() für die "
+                        "endgültige Prüfung beim echten Erzeugen."
+                    )
                 )
                 self.table.setItem(row, 9, scan_list_item)
             else:
