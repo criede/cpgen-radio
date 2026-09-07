@@ -711,6 +711,9 @@ remembered "last open vertical tab" default would have silently stopped restorin
 tab under English if only the tab's own display text had been translated, not the stored
 default it's compared against.
 
+**Localization: the Radio Horizon device/repeater link-budget settings now go through
+`tr()`.**
+
 ## v0.0.17 (2026-08-31)
 
 **Geo-zones can collect recent BrandMeister contacts.** The new optional

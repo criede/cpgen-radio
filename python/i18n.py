@@ -1022,4 +1022,26 @@ _CATALOG_EN: dict[str, str] = {
     "CTCSS RX": "CTCSS RX",
     "Hotspot": "Hotspot",
     "Notizen": "Notes",
+
+    # --- Radio Horizon station/device/repeater settings (RadioStationSettingsWidget /
+    # RadioHorizonDeviceSettingsEditor / RadioHorizonRepeaterSettingsEditor) ---
+    "Sender + Kabel + Antenne": "Transmitter + cable + antenna",
+    "Leistungsangabe:": "Power specification:",
+    "Leistung:": "Power:",
+    "Kabelverlust:": "Cable loss:",
+    "Antennengewinn:": "Antenna gain:",
+    "Abgeleitete Leistung:": "Derived power:",
+    "Empfängerempfindlichkeit:": "Receiver sensitivity:",
+    "Funkgerät": "Radio",
+    "Hand 5 W / 0 dB / 40 cm": "Handheld 5 W / 0 dB / 40 cm",
+    "Auto 20 W / 3 m RG58 / 1 m": "Mobile 20 W / 3 m RG58 / 1 m",
+    "Fest 50 W / 10 m Low Loss / 6 dBi": "Fixed 50 W / 10 m Low Loss / 6 dBi",
+    "Antennenhöhe über Grund:": "Antenna height above ground:",
+    "Handfunkgerät": "Handheld radio",
+    "Autofunkgerät": "Mobile radio",
+    "Balkon": "Balcony",
+    "Dach": "Roof",
+    "Mast": "Mast",
+    "Relais": "Repeater",
+    "Relais 15 W ERP": "Repeater 15 W ERP",
 }

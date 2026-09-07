@@ -5530,3 +5530,37 @@ regression the fix above targets; called `_build_channel_properties_table()` dir
 confirmed its headers translate (e.g. "Networks (repeater)", "City"); rebuilt under "de"
 and confirmed the original German default tab label and button text are unchanged.
 `python -m pyright python/i18n.py python/config_gui.py` reports 0 errors/warnings.
+
+278. **Next incremental i18n migration slice: `RadioStationSettingsWidget`,
+`RadioHorizonDeviceSettingsEditor` and `RadioHorizonRepeaterSettingsEditor` wrapped in
+`tr()`.** Continuing #262/#264-277's incremental plan, at the user's own explicit "bau die
+lokalisierung schrittweise fertig". `RadioStationSettingsWidget.__init__`'s own `title: str`
+constructor parameter is supplied by each caller (`tr("Funkgerät")`/`tr("Relais")` at the
+two call sites in this slice) rather than inside the shared widget itself - same
+"translate at the call site, not inside the reusable widget" pattern #272 already
+established for `OverridableSection`'s own `label` parameter. `power_mode`'s "EIRP"/"ERP"
+combo items stay untranslated (identical acronyms in both languages); its own itemData
+("eirp"/"erp"/"components") was already the stable comparison key before this change
+(`power_mode.currentData() == "components"`), so translating "Sender + Kabel + Antenne"'s
+own displayed text needed no further code change. `set_height_presets()`'s antenna-height
+preset labels (Handfunkgerät/Autofunkgerät/Balkon/Dach/"Mast" for any `mast_*` key) are
+built into `f"{base} ({height:g} m)"` display text only - the combo's own itemData is
+still the untranslated `key`, so no structural change was needed there either, only
+wrapping each label in `tr()` at the point it's assembled (not the labels dict's own
+values, which are still resolved via `tr()` calls made fresh inside the method body, not
+frozen at class-definition time - see #269/#272/#277 on why that distinction matters).
+
+The `RadioHorizonZoneCatalogWorker`/`_radiohorizon_zone_catalog()` "GEO: {name}"/
+"DOK: {code} {name}"/"Distrikt: {name}" catalog-entry labels stay untouched - a mix of a
+short category prefix and real zone/OV/Distrikt names (user data), not fixed UI chrome,
+and no code anywhere parses/compares them by this prefix (confirmed via grep before
+leaving them as-is).
+
+Verified: a headless Qt test built `RadioHorizonDeviceSettingsEditor`/
+`RadioHorizonRepeaterSettingsEditor` under "en" and confirmed the embedded
+`RadioStationSettingsWidget`'s own group-box title ("Radio"/"Repeater"), the antenna-height
+preset combo's own labels (e.g. "Handheld radio (1.5 m)"), and the power-mode combo's
+"Transmitter + cable + antenna" entry all translate while its own `itemData` stays the
+stable `"components"` key; rebuilt under "de" and confirmed the original German group-box
+titles are unchanged. `python -m pyright python/i18n.py python/config_gui.py` reports 0
+errors/warnings.

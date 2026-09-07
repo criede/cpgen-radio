@@ -9052,7 +9052,7 @@ class RadioStationSettingsWidget(QWidget):
         self.power_mode = QComboBox()
         self.power_mode.addItem("EIRP", "eirp")
         self.power_mode.addItem("ERP", "erp")
-        self.power_mode.addItem("Sender + Kabel + Antenne", "components")
+        self.power_mode.addItem(tr("Sender + Kabel + Antenne"), "components")
         self.power_w = QDoubleSpinBox()
         self.power_w.setRange(0.01, 10_000.0)
         self.power_w.setDecimals(2)
@@ -9071,12 +9071,12 @@ class RadioStationSettingsWidget(QWidget):
         self.receiver_sensitivity_dbm.setSuffix(" dBm")
         self.effective_power_label = QLabel()
         form = QFormLayout(self.box)
-        form.addRow("Leistungsangabe:", self.power_mode)
-        form.addRow("Leistung:", self.power_w)
-        form.addRow("Kabelverlust:", self.cable_loss_db)
-        form.addRow("Antennengewinn:", self.antenna_gain_dbi)
-        form.addRow("Abgeleitete Leistung:", self.effective_power_label)
-        form.addRow("Empfängerempfindlichkeit:", self.receiver_sensitivity_dbm)
+        form.addRow(tr("Leistungsangabe:"), self.power_mode)
+        form.addRow(tr("Leistung:"), self.power_w)
+        form.addRow(tr("Kabelverlust:"), self.cable_loss_db)
+        form.addRow(tr("Antennengewinn:"), self.antenna_gain_dbi)
+        form.addRow(tr("Abgeleitete Leistung:"), self.effective_power_label)
+        form.addRow(tr("Empfängerempfindlichkeit:"), self.receiver_sensitivity_dbm)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.box)
@@ -9163,7 +9163,7 @@ class RadioHorizonDeviceSettingsEditor(QWidget):
         self.set_height_presets(
             height_presets or radiohorizon.DEFAULT_RADIO_ANTENNA_HEIGHT_PRESETS_M
         )
-        self.station_widget = RadioStationSettingsWidget("Funkgerät")
+        self.station_widget = RadioStationSettingsWidget(tr("Funkgerät"))
         self.station_widget.set_station(radiohorizon.HANDHELD_PRESET)
 
         preset_row = QHBoxLayout()
@@ -9172,14 +9172,14 @@ class RadioHorizonDeviceSettingsEditor(QWidget):
             ("Auto 20 W / 3 m RG58 / 1 m", radiohorizon.MOBILE_PRESET, "mobile"),
             ("Fest 50 W / 10 m Low Loss / 6 dBi", radiohorizon.FIXED_PRESET, "roof"),
         ):
-            button = QPushButton(label)
+            button = QPushButton(tr(label))
             button.clicked.connect(
                 lambda _checked=False, p=preset, h=height_type: self._apply_preset(p, h)
             )
             preset_row.addWidget(button)
 
         form = QFormLayout()
-        form.addRow("Antennenhöhe über Grund:", self.height_preset)
+        form.addRow(tr("Antennenhöhe über Grund:"), self.height_preset)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addLayout(form)
@@ -9194,8 +9194,8 @@ class RadioHorizonDeviceSettingsEditor(QWidget):
 
     def set_height_presets(self, presets: dict[str, float]) -> None:
         labels = {
-            "handheld": "Handfunkgerät", "mobile": "Autofunkgerät",
-            "balcony": "Balkon", "roof": "Dach",
+            "handheld": tr("Handfunkgerät"), "mobile": tr("Autofunkgerät"),
+            "balcony": tr("Balkon"), "roof": tr("Dach"),
         }
         current = self.height_preset.currentData()
         self._height_presets = {str(key): float(value) for key, value in presets.items()}
@@ -9203,7 +9203,7 @@ class RadioHorizonDeviceSettingsEditor(QWidget):
         for key, height in self._height_presets.items():
             base = labels.get(key)
             if base is None and key.startswith("mast_"):
-                base = "Mast"
+                base = tr("Mast")
             if base is None:
                 base = key.replace("_", " ")
             self.height_preset.addItem(f"{base} ({height:g} m)", key)
@@ -9247,17 +9247,17 @@ class RadioHorizonRepeaterSettingsEditor(QWidget):
         self.height_spin.setRange(0.1, 500.0)
         self.height_spin.setDecimals(1)
         self.height_spin.setSuffix(" m")
-        self.station_widget = RadioStationSettingsWidget("Relais")
+        self.station_widget = RadioStationSettingsWidget(tr("Relais"))
         self.station_widget.set_station(radiohorizon.REPEATER_PRESET)
         self.height_spin.setValue(20.0)
-        preset_button = QPushButton("Relais 15 W ERP")
+        preset_button = QPushButton(tr("Relais 15 W ERP"))
         preset_button.clicked.connect(
             lambda: self.station_widget.set_station(radiohorizon.REPEATER_PRESET)
         )
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         form = QFormLayout()
-        form.addRow("Antennenhöhe über Grund:", self.height_spin)
+        form.addRow(tr("Antennenhöhe über Grund:"), self.height_spin)
         layout.addLayout(form)
         layout.addWidget(self.station_widget)
         layout.addWidget(preset_button)
