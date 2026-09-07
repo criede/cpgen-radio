@@ -19,6 +19,11 @@ new ones under the appropriate category, or create a new category when necessary
 
 ## Contacts
 
+- [x] Fix Hytera duplicate talkgroup aliases and share ID-based references across contact,
+  RX-group and TX-channel import; verify CPS contact import by exporting it back.
+- [x] Reconcile Hytera roaming aliases without order-dependent full deletion and wait for
+  actual list changes. Verify offline using simulated CPS state transitions.
+
 - [ ] Cache-strategie der Last Heard Daten ändern: Max 1 Lauf pro Tag und Relais, Jeden Lauf separat cachen, einzelnen Lauf nach 90 Tagen wegeschmeissen, Vereinigungsmenge der Ergebnisse der Läufe der letzten 90 Tage  bilden und bei der Codeplugerstellung nutzen. das ganze im Cachemanager verwaltbar machen: Läufte eines Tagen wegschmeissen, alle Läufe  eines Relais wegschmeissen, alle Läufe wegschmeissen. 
 
 ## Scan Lists & Roaming

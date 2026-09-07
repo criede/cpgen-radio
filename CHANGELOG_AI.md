@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Fix Hytera contact references with duplicate names (e.g. TG 1 and TG 9 both named
+  Local): import, RX groups and TX channels share canonical aliases by ID. Verify the
+  imported contact roster before continuing; wait for RX membership changes and stop
+  on unresolved groups. Roam reconciliation preserves aliases regardless of tree order,
+  reuses obsolete records and verifies surplus deletions instead of rebuilding every list.
+
 - Fix foreign repeatermap stations being assigned to Germany and appearing in `#DL`
   alphabetical zones. Partition the shared response by fixed-station callsign allocation
   before country-specific merging; generation and source comparison share the fix.

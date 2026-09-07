@@ -6171,3 +6171,19 @@ rather than UI chrome (zone/contact/codeplug names throughout), and proper nouns
 whether any dynamically-built widget content elsewhere in this file (e.g. per-manufacturer
 settings editors reached only conditionally) still has an untouched corner - a final full-
 file grep sweep would be the natural next step if further slices are wanted.
+
+293. **Hytera list references use stable identities and confirmed CPS state.**
+The user's RXGroups.csv contains both 9/Local and 1/Local. Importing both as !Local
+makes alias-based selection ambiguous; repeated IDs can also arrive under different
+labels. One canonical catalog now reads RX-group and digital TX references, deduplicates
+by ID and disambiguates colliding names with ID suffixes. All consumers use that catalog.
+A fresh contact export verifies the native import before RX lists proceed. Missing RX
+contacts are checked before clearing members; remove/add operations wait for readback,
+and failed groups stop the full import rather than cascading into channel/roam errors.
+Roam phases share alias reconciliation: tree order alone does not trigger deletion;
+stale records are reused for missing aliases, only surplus records are deleted, and the
+open alias and resulting roster must match. Delayed tree publication does not trigger
+another destructive click. Multiple equally close navigation bars are rejected.
+Verified with the user's generated CSVs and isolated simulated CPS transitions, including
+reordered rosters, delayed/blocked deletion, empty targets and incomplete contact import.
+No live CPS interaction was performed for this change.

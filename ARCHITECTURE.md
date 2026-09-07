@@ -6,6 +6,15 @@ described here.
 
 ## End-to-end pipeline
 
+Hytera CPS automation resolves group contacts from RXGroups and digital TX references
+through one numeric-ID alias catalog. Duplicate names across IDs receive disambiguating
+ID suffixes; RX lists and channels use the same imported names. Contact import is checked
+by a fresh export before RX reconciliation. RX membership writes wait for confirmed state;
+unresolved groups stop the pipeline before channel import. Both Roam phases share one
+alias reconciliation routine: preserve matching names independently of tree order, reuse
+obsolete records, add missing records and delete only surplus records after verifying the
+open alias. The membership phase also clears the mandatory placeholder for an empty target.
+
 `RepeaterMap.get_country()` partitions its shared, multinational response by fixed-station
 callsign allocation before `build_country_repeaters()` merges country-specific sources.
 The same filtering applies to cached responses and the comparison view. The allocation

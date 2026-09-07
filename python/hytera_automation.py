@@ -721,7 +721,7 @@ def _find_nav_bar(main_hwnd: int, content_hwnd: int | None = None) -> int:
         return candidates[0]
     parent = win32gui.GetParent(content_hwnd)
     matching = [hwnd for hwnd in candidates if win32gui.GetParent(hwnd) == parent]
-    if matching:
+    if len(matching) == 1:
         return matching[0]
 
     # Zone can nest its content and nav dialogs below separate sibling containers of the same
@@ -1806,6 +1806,7 @@ def _parse_channels_csv_rows(
     HyteraAnalogChannelValues.ctcss_tone as None or that same string respectively, matching
     the CTCSS ComboBox's own real item text exactly (confirmed live: plain "94.8", no unit
     suffix)."""
+    contact_aliases = _group_contact_aliases(csv_path.parent)
     digital: list[HyteraChannelValues] = []
     analog: list[HyteraAnalogChannelValues] = []
     with csv_path.open(encoding="utf-8", newline="") as fh:
@@ -1817,12 +1818,10 @@ def _parse_channels_csv_rows(
             if row.get("type") == "d":
                 # "txcontact2" is "<id>/<name>" (e.g. "8/Regional" - same convention as an
                 # RXGroups.csv member, see _split_talkgroup_member()) - the real Tx Contact
-                # Name ComboBox needs the bare name half, CONTACT_TG_PREFIX-prepended to match
-                # what sync_contacts_via_import() actually names that talkgroup's own real
-                # Contact (see load_rx_group_lists_from_csv()'s own docstring for the same
-                # translation, needed for the exact same reason).
+                # Name ComboBox must use the canonical imported alias for that numeric ID,
+                # including disambiguation when multiple IDs have the same display name.
                 raw_tx_contact = row.get("txcontact2") or ""
-                tx_contact_name = CONTACT_TG_PREFIX + _split_talkgroup_member(raw_tx_contact)[1] if raw_tx_contact else None
+                tx_contact_name = contact_aliases[_split_talkgroup_member(raw_tx_contact)[0]] if raw_tx_contact else None
                 digital.append(
                     HyteraChannelValues(
                         name=row["callsign"],
@@ -2202,6 +2201,11 @@ def set_zone_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
         raise HyteraAutomationError(f"Zone {values.name!r} hat nach dem Schreiben nicht die erwarteten Mitglieder.")
 
 
+def _same_alias_roster(actual: list[str], target: list[str]) -> bool:
+    """Tree order is presentation; unique aliases identify CPS list records."""
+    return len(actual) == len(target) and len(set(actual)) == len(actual) and set(actual) == set(target)
+
+
 def sync_zones(main_hwnd: int, model_name: str, values: list[HyteraZoneValues], progress=None) -> tuple[int, int]:
     """Synchronizes zones after their referenced channels already exist.
 
@@ -2213,7 +2217,7 @@ def sync_zones(main_hwnd: int, model_name: str, values: list[HyteraZoneValues], 
     names = zone_names(main_hwnd, model_name)
     original_count = len(names)
     target_names = [value.name for value in values]
-    if len(names) == len(target_names) and len(set(names)) == len(names) and set(names) == set(target_names):
+    if _same_alias_roster(names, target_names):
         values_by_name = {value.name: value for value in values}
         for index, name in enumerate(names):
             navigate_to_zone(main_hwnd, model_name, index)
@@ -2428,17 +2432,23 @@ def _listview_names_resilient(hwnd: int, attempts: int = 30) -> list[str]:
     raise HyteraAutomationError(f"CPS-Listenansicht blieb während der Aktualisierung unlesbar: {last_error}")
 
 
-def _wait_for_listview_state(
-    hwnd: int, predicate: Callable[[list[str]], bool], attempts: int = 30
+def _wait_for_names(
+    read: Callable[[], list[str]], predicate: Callable[[list[str]], bool], attempts: int = 30
 ) -> tuple[bool, list[str]]:
-    """Wait for CPS to publish the requested semantic member state, not merely readable rows."""
+    """Wait for a semantic CPS state without repeating the preceding write/click."""
     latest: list[str] = []
     for _attempt in range(attempts):
-        latest = _listview_names_resilient(hwnd)
+        latest = read()
         if predicate(latest):
             return True, latest
         time.sleep(0.1)
     return False, latest
+
+
+def _wait_for_listview_state(
+    hwnd: int, predicate: Callable[[list[str]], bool], attempts: int = 30
+) -> tuple[bool, list[str]]:
+    return _wait_for_names(lambda: _listview_names_resilient(hwnd), predicate, attempts)
 
 
 def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
@@ -2544,126 +2554,89 @@ def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
         )
 
 
+def _wait_for_roam_roster(main_hwnd: int, model_name: str, expected: list[str]) -> list[str]:
+    """CPS tree updates can lag a completed edit; never repeat the mutation while waiting."""
+    matched, actual = _wait_for_names(
+        lambda: roam_list_names(main_hwnd, model_name), lambda names: _same_alias_roster(names, expected))
+    if not matched:
+        raise HyteraAutomationError(
+            f"Roam-Listenbestand nach ?nderung nicht best?tigt: Ist={actual!r}, Soll={expected!r}."
+        )
+    return actual
+
+
+def _reconcile_roam_aliases(
+    main_hwnd: int, model_name: str, values: list[HyteraZoneValues],
+    progress: Callable[[str], None] | None,
+) -> int:
+    targets = [value.name for value in values]
+    names = roam_list_names(main_hwnd, model_name)
+    if len({name.casefold() for name in targets}) != len(targets) or len({name.casefold() for name in names}) != len(names):
+        raise HyteraAutomationError("Roam-Listenaliase sind nicht eindeutig; Abgleich abgebrochen.")
+    for wanted in targets:
+        if wanted in names:
+            continue
+        # Reuse a stale record before adding anything. This avoids both unnecessary
+        # deletions of referenced records and exceeding CPS's list capacity temporarily.
+        stale = next((name for name in names if name not in targets), None)
+        if stale is not None:
+            index = names.index(stale)
+            navigate_to_roam_list(main_hwnd, model_name, index)
+            expected = [wanted if name == stale else name for name in names]
+        else:
+            _add_roam_list(main_hwnd, model_name)
+            expected = names + [wanted]
+        _set_roam_list_alias(main_hwnd, wanted)
+        navigate_to_roam_list(main_hwnd, model_name, 0)
+        names = _wait_for_roam_roster(main_hwnd, model_name, expected)
+        if progress:
+            progress(f"Roam List Alias abgeglichen: {wanted}")
+    deleted = 0
+    while len(names) > max(1, len(targets)):
+        index = next(i for i in range(len(names) - 1, -1, -1) if names[i] not in targets)
+        stale = names[index]
+        navigate_to_roam_list(main_hwnd, model_name, index)
+        content = _find_content_dialog(main_hwnd, "Roam List")
+        actual_alias = _get_control_text(_find_value_control(content, "Roam List Alias"))
+        if actual_alias != stale:
+            raise HyteraAutomationError(
+                f"Roam-Liste {stale!r} nicht ge?ffnet (angezeigt: {actual_alias!r}); nichts gel?scht."
+            )
+        with _watch_for_alias_error(main_hwnd) as errors:
+            delete_current_channel(main_hwnd, "Roam List")
+        if errors:
+            raise HyteraAutomationError(f"Roam-Liste {stale!r}: {errors[0]}")
+        names = _wait_for_roam_roster(main_hwnd, model_name, names[:index] + names[index + 1:])
+        deleted += 1
+        if progress:
+            progress(f"?berz?hlige Roam-Liste gel?scht: {stale}")
+    return deleted
+
+
 def sync_roam_list_aliases(
     main_hwnd: int, model_name: str, values: list[HyteraZoneValues], progress: Callable[[str], None] | None = None
 ) -> tuple[int, int]:
-    """Phase 1 of Roam List programming: creates/renames every target Roam List's own Alias
-    (via _set_roam_list_alias()) WITHOUT touching membership at all - run BEFORE the Channel
-    XLS import, in clear_and_fill_from_csv(). Explicitly requested, after a real live run hit
-    exactly this mutual dependency: "es gibt noch eine Race-Condition: in Roam kann man Kanäle
-    erst hinzufügen, wenn sie angelegt sind, in Channels kann man die Roaming-List erst
-    eintragen, wenn sie existiert. Daher Roam in zwei Phasen. Phase 1 vor den Channels: Alle
-    Listen[aliase] anlegen. Dann Channels wie gehabt. Dann nochmal Roam und die Channels in die
-    Listen [tun]."
-
-    Neither ordering alone can satisfy both sides of that dependency in one pass: a Roam
-    List's own Alias must already exist as a real, selectable combo item before
-    correct_digital_channel_service_fields()'s own "Scan List/Roam List" write can reference
-    it, but a Roam List's own MEMBERS are references to already-existing Channel Aliases,
-    which don't exist yet this early in the run (Channel import hasn't happened yet). This
-    function therefore only ever sets each target Roam List's own Alias, deliberately leaving
-    membership at whatever a freshly-Added record already has (empty) - sync_roam_lists()
-    (Phase 2, called again after Channel import) rebuilds real membership once channels
-    actually exist.
-
-    If the existing Alias roster already exactly matches the target, it is left untouched;
-    deleting and recreating identical records would only invalidate references and waste time.
-    Otherwise this uses the same add/delete-down-to-target-count mechanics as
-    sync_roam_lists(), just calling _set_roam_list_alias() instead of the full
-    set_roam_list_fields() per position."""
-    names = roam_list_names(main_hwnd, model_name)
-    original_count = len(names)
-    target_names = [value.name for value in values]
-    if names == target_names:
-        if progress:
-            progress(f"Roam List Phase 1: {len(names)} Aliase bereits korrekt - Listen bleiben erhalten.")
-        return len(values), 0
-    if not names:
-        _add_roam_list(main_hwnd, model_name)
-        names = roam_list_names(main_hwnd, model_name)
-    while len(names) > 1:
-        navigate_to_roam_list(main_hwnd, model_name, len(names) - 1)
-        delete_current_channel(main_hwnd, "Roam List")
-        time.sleep(0.12)
-        after = roam_list_names(main_hwnd, model_name)
-        if len(after) != len(names) - 1:
-            raise HyteraAutomationError("Eine alte Roam-Liste konnte nicht gelöscht werden.")
-        names = after
-
-    if not values:
-        return 0, max(0, original_count - len(names))
-    navigate_to_roam_list(main_hwnd, model_name, 0)
-    _set_roam_list_alias(main_hwnd, values[0].name)
-    if progress:
-        progress(f"Roam List Alias 1/{len(values)} angelegt: {values[0].name}")
-    for index, value in enumerate(values[1:], start=2):
-        _add_roam_list(main_hwnd, model_name)
-        _set_roam_list_alias(main_hwnd, value.name)
-        if progress:
-            progress(f"Roam List Alias {index}/{len(values)} angelegt: {value.name}")
-    navigate_to_roam_list(main_hwnd, model_name, 0)
-    return len(values), max(0, original_count - 1)
+    """Phase 1: preserve/reconcile aliases before channel import, independently of tree order."""
+    deleted = _reconcile_roam_aliases(main_hwnd, model_name, values, progress)
+    return len(values), deleted
 
 
 def sync_roam_lists(
     main_hwnd: int, model_name: str, values: list[HyteraZoneValues], progress: Callable[[str], None] | None = None
 ) -> tuple[int, int]:
-    """Phase 2 of Roam List programming: updates membership in place when the Alias roster
-    already matches, otherwise fully replaces the CPS Roam List roster. The fallback mirrors
-    sync_zones() exactly (same add/delete-down-to-one/rebuild mechanism, including CPS's own
-    refusal to delete its last remaining record), just against the "Roam" tree category
-    instead of "Zone". Called AFTER the Channel XLS import (a Roam
-    List's own members are references to already-existing Channel Aliases, exactly like a
-    Zone's) and AFTER correct_digital_channel_service_fields() in clear_and_fill_from_csv() -
-    see sync_roam_list_aliases()'s own docstring (Phase 1, run before Channel import) for the
-    full two-phase reasoning; a caller MUST run Phase 1 first in the same overall sync, since
-    this function alone can't satisfy the "Alias must already exist before Channel service
-    fields reference it" half of that dependency on its own.
-
-    `values` empty (no roaming-flagged zones in this codeplug at all) deletes every existing
-    Roam List down to CPS's own one mandatory placeholder record, same as sync_zones() does for
-    an empty Zone list, rather than leaving stale roaming zones behind from a previous run."""
+    """Phase 2: resolve members by alias after channel import; keep CPS's mandatory last list."""
+    deleted = _reconcile_roam_aliases(main_hwnd, model_name, values, progress)
     names = roam_list_names(main_hwnd, model_name)
-    original_count = len(names)
-    target_names = [value.name for value in values]
-    if names == target_names:
-        for index, value in enumerate(values):
-            navigate_to_roam_list(main_hwnd, model_name, index)
-            set_roam_list_fields(main_hwnd, value)
-            if progress:
-                progress(
-                    f"Roam-Liste {index + 1}/{len(values)} beibehalten, Mitglieder abgeglichen: {value.name}"
-                )
-        if values:
-            navigate_to_roam_list(main_hwnd, model_name, 0)
-        return len(values), 0
-    if not names:
-        _add_roam_list(main_hwnd, model_name)
-        names = roam_list_names(main_hwnd, model_name)
-    while len(names) > 1:
-        navigate_to_roam_list(main_hwnd, model_name, len(names) - 1)
-        delete_current_channel(main_hwnd, "Roam List")
-        time.sleep(0.12)
-        after = roam_list_names(main_hwnd, model_name)
-        if len(after) != len(names) - 1:
-            raise HyteraAutomationError("Eine alte Roam-Liste konnte nicht gelöscht werden.")
-        names = after
-
-    if not values:
-        return 0, max(0, original_count - len(names))
-    navigate_to_roam_list(main_hwnd, model_name, 0)
-    set_roam_list_fields(main_hwnd, values[0])
-    if progress:
-        progress(f"Roam-Liste 1/{len(values)} programmiert: {values[0].name}")
-    for index, value in enumerate(values[1:], start=2):
-        _add_roam_list(main_hwnd, model_name)
-        set_roam_list_fields(main_hwnd, value)
+    targets = {value.name: value for value in values}
+    for index, name in enumerate(names):
+        navigate_to_roam_list(main_hwnd, model_name, index)
+        # With no targets, clear the one mandatory placeholder's stale members too.
+        set_roam_list_fields(main_hwnd, targets[name] if targets else HyteraZoneValues(name=name, members=[]))
         if progress:
-            progress(f"Roam-Liste {index}/{len(values)} programmiert: {value.name}")
-    # Opening the first Roam List commits the final edited record, matching Zone/channel/RX-list
-    # sync.
-    navigate_to_roam_list(main_hwnd, model_name, 0)
-    return len(values), max(0, original_count - 1)
+            progress(f"Roam-Liste {index + 1}/{len(names)}: Mitglieder abgeglichen: {name}")
+    if names:
+        navigate_to_roam_list(main_hwnd, model_name, 0)
+    return len(values), deleted
 
 
 def _listbox_items(hwnd: int) -> list[str]:
@@ -2772,16 +2745,39 @@ def set_rx_group_list_fields(main_hwnd: int, values: HyteraRxGroupListValues) ->
     if add_btn is None or remove_btn is None:
         raise HyteraAutomationError('"&Add >>"/"<< &Remove"-Knöpfe im Rx Group List Formular nicht gefunden.')
 
-    while win32gui.SendMessage(members_hwnd, LB_GETCOUNT, 0, 0) > 0:
+    wanted = {member.casefold() for member in values.members}
+    ready, available = _wait_for_names(
+        lambda: _listbox_items(available_hwnd) + _listbox_items(members_hwnd),
+        lambda names: wanted <= {name.casefold() for name in names},
+    )
+    if not ready:
+        missing = sorted(wanted - {name.casefold() for name in available})
+        raise HyteraAutomationError(
+            f"Rx Group List {values.name!r}: Kontakte fehlen nach Import: {missing!r}; Mitglieder unver?ndert."
+        )
+    current = _listbox_items(members_hwnd)
+    while current:
         win32gui.SendMessage(members_hwnd, LB_SETSEL, False, -1)
         win32gui.SendMessage(members_hwnd, LB_SETSEL, True, 0)
         win32gui.SendMessage(remove_btn, BM_CLICK, 0, 0)
-        time.sleep(0.05)
-
+        changed, actual = _wait_for_names(
+            lambda: _listbox_items(members_hwnd), lambda names: names == current[1:])
+        if not changed:
+            raise HyteraAutomationError(f"Rx Group List {values.name!r}: Entfernen nicht best?tigt: {actual!r}.")
+        current = actual
     for member in values.members:
+        ready, _ = _wait_for_names(
+            lambda: _listbox_items(available_hwnd), lambda names: member.casefold() in {n.casefold() for n in names})
+        if not ready:
+            raise HyteraAutomationError(f"Rx Group List {values.name!r}: Contact {member!r} nicht verf?gbar.")
         _select_listbox_item(content_hwnd, available_hwnd, member)
         win32gui.SendMessage(add_btn, BM_CLICK, 0, 0)
-        time.sleep(0.05)
+        expected = current + [member]
+        changed, actual = _wait_for_names(
+            lambda: _listbox_items(members_hwnd), lambda names: names == expected)
+        if not changed:
+            raise HyteraAutomationError(f"Rx Group List {values.name!r}: Hinzuf?gen nicht best?tigt: {actual!r}.")
+        current = actual
 
 
 def read_rx_group_list_fields(main_hwnd: int) -> HyteraRxGroupListValues:
@@ -2812,22 +2808,12 @@ def _split_talkgroup_member(member: str) -> tuple[str, str]:
 
 
 def load_rx_group_lists_from_csv(codeplug_dir: Path) -> list[HyteraRxGroupListValues]:
-    """Reads this codeplug's own RXGroups.csv (cpsprogrammer.build_rx_group_rows()'s own
-    rendering, always written even when empty - see that function's own docstring) and returns
-    one HyteraRxGroupListValues per row that actually has members, in the file's own row order
-    (matches codeplug.build_receive_group_lists()'s own fixed priority order - Regional, DMR+,
-    Pinned, Pinned TS2, manual).
+    """Resolve RX members through the same numeric-ID alias map as contact import.
 
-    CRITICAL naming-format translation this function exists to do: RXGroups.csv's own members
-    are "<id>/<name>" strings (e.g. "8/Regional" - cpsprogrammer's own generic convention,
-    shared with AnyTone/OpenGD77's own receive-group-list CSVs), but a real Hytera CPS Contact's
-    own Call Alias is the bare name half - PLUS, since sync_contacts_via_import() rebuilds every
-    Group Call talkgroup Contact with CONTACT_TG_PREFIX prepended (e.g. "8/Regional" becomes the
-    real Contact "!Regional", not "Regional" - see that function's own docstring), every member
-    here gets that same prefix prepended too, or set_rx_group_list_fields()'s own
-    _select_listbox_item() lookup would raise "not found" against every real Available ListBox
-    item once Contact sync has actually run (a real bug, caught only because the operator
-    pointed out this function hadn't been updated to match - not independently noticed here)."""
+    A repeated ID is one member, even if CSV rows use different labels. Two IDs
+    named Local are distinct contacts and receive distinct, shared aliases.
+    """
+    contact_aliases = _group_contact_aliases(codeplug_dir)
     csv_path = codeplug_dir / "RXGroups.csv"
     if not csv_path.exists():
         raise HyteraAutomationError(f"{csv_path} nicht gefunden - dieses Codeplug wurde noch nicht generiert.")
@@ -2842,37 +2828,57 @@ def load_rx_group_lists_from_csv(codeplug_dir: Path) -> list[HyteraRxGroupListVa
             for key, value in row.items():
                 if key == "RxGroups" or not value:
                     continue
-                _, member_name = _split_talkgroup_member(value)
-                if member_name:
-                    members.append(CONTACT_TG_PREFIX + member_name)
+                member_id, member_name = _split_talkgroup_member(value)
+                if member_name and contact_aliases[member_id] not in members:
+                    members.append(contact_aliases[member_id])
             if members:
                 lists.append(HyteraRxGroupListValues(name=name, members=members))
     return lists
 
 
 def load_contacts_from_csv(codeplug_dir: Path) -> list[HyteraContactValues]:
-    """Every real DMR talkgroup referenced by ANY of load_rx_group_lists_from_csv()'s own lists,
-    deduplicated by ID and turned into a HyteraContactValues ready for sync_contacts_via_import()
-    - exactly the set of Contacts a Rx Group List sync actually needs to already exist (see
-    set_rx_group_list_fields()'s own docstring: every member must already be a real Contact), no
-    more and no less. Order is first-seen across the RXGroups.csv rows (stable, not re-sorted)."""
+    """Canonical group contacts referenced by RX lists or digital TX channels.
+
+    First-seen labels identify an ID consistently. Duplicate case-insensitive names
+    for different IDs receive an ID suffix because CPS looks up contacts by alias.
+    """
     csv_path = codeplug_dir / "RXGroups.csv"
     if not csv_path.exists():
         raise HyteraAutomationError(f"{csv_path} nicht gefunden - dieses Codeplug wurde noch nicht generiert.")
-    seen_ids: set[str] = set()
-    contacts: list[HyteraContactValues] = []
-    with csv_path.open(encoding="utf-8", newline="") as fh:
-        reader = csv.DictReader(fh, delimiter=";")
-        for row in reader:
-            for key, value in row.items():
-                if key == "RxGroups" or not value:
-                    continue
-                talkgroup_id, name = _split_talkgroup_member(value)
-                if not talkgroup_id or not name or talkgroup_id in seen_ids:
-                    continue
-                seen_ids.add(talkgroup_id)
-                contacts.append(HyteraContactValues(name=name, call_id=talkgroup_id))
+    by_id: dict[str, str] = {}
+    for path in (csv_path, codeplug_dir / "Channels.csv", codeplug_dir / "Channels_ListenOnly.csv"):
+        if not path.exists():
+            continue
+        with path.open(encoding="utf-8", newline="") as fh:
+            for row in csv.DictReader(fh, delimiter=";"):
+                values = (value for key, value in row.items() if key != "RxGroups") if path == csv_path else (
+                    [row.get("txcontact2", "")] if row.get("type") == "d" else [])
+                for value in values:
+                    if not value:
+                        continue
+                    number, name = _split_talkgroup_member(value)
+                    if number and name:
+                        by_id.setdefault(number, name)
+    # CPS selects contacts by alias. Different IDs named "Local" must not share
+    # an alias, while one ID mentioned under different names must remain one contact.
+    from collections import Counter
+    counts = Counter(name.casefold() for name in by_id.values())
+    reserved = {name.casefold() for name in by_id.values()}
+    contacts = []
+    for number, name in by_id.items():
+        if counts[name.casefold()] > 1:
+            name = f"{name} ({number})"
+            while name.casefold() in reserved:
+                name += "_"
+            reserved.add(name.casefold())
+        contacts.append(HyteraContactValues(name=name, call_id=number))
     return contacts
+
+
+def _group_contact_aliases(codeplug_dir: Path) -> dict[str, str]:
+    """One ID-to-alias mapping for contact import, RX members and TX references."""
+    return {contact.call_id: CONTACT_TG_PREFIX + contact.name
+            for contact in load_contacts_from_csv(codeplug_dir)}
 
 
 # --- Contact grid automation: native Export/Import, not live grid-clicking ----------------
@@ -3455,6 +3461,18 @@ def sync_contacts_via_import(
         if progress:
             progress(f"Contact: importiere {len(new_rows)} Einträge ...")
         import_contact_list(main_hwnd, import_path)
+        # The import success dialog does not prove that every alias/ID survived.
+        # Verify before RX groups can reference an incomplete or rewritten roster.
+        export_contact_list(main_hwnd, export_path)
+        imported = read_contact_roster(export_path)
+        if not _contact_rosters_match(imported, new_rows):
+            present = {(row.alias, row.call_type, row.call_id) for row in imported}
+            missing = [(row.alias, row.call_id) for row in new_rows
+                       if (row.alias, row.call_type, row.call_id) not in present]
+            raise HyteraAutomationError(
+                f"Contact-Import nicht vollständig bestätigt: {len(imported)} statt {len(new_rows)} Einträge; "
+                f"fehlende/geänderte Kontakte (erste 8): {missing[:8]!r}. Rx Group List nicht gestartet."
+            )
         if progress:
             progress("Contact fertig.")
     finally:
@@ -4696,6 +4714,9 @@ def clear_and_fill_from_csv(
             set_rx_group_list_fields, read_rx_group_list_fields, rx_group_list_matches, progress,
             parent="DMR Services",
         )
+        if rx_group_result[-1]:
+            raise HyteraAutomationError(
+                "Rx Group Lists unvollst?ndig; Channel-Import abgebrochen: " + ", ".join(rx_group_result[-1]))
     else:
         rx_group_result = (0, 0, 0, 0, 0, [])
         if progress:
@@ -4717,7 +4738,7 @@ def clear_and_fill_from_csv(
     # import - see sync_roam_list_aliases()'s own docstring for why Roam List programming needs
     # two separate passes (a real live run hit the mutual Alias-before-Channel-fields /
     # Members-need-existing-Channels dependency between this and Phase 2 below).
-    sync_roam_list_aliases(main_hwnd, line, roam_values, progress)
+    _, roam_alias_deleted = sync_roam_list_aliases(main_hwnd, line, roam_values, progress)
     if progress:
         progress("Roam List Phase 1 fertig - starte Channel-Import ...")
     # Digital/Analog Channel sync via the native Export/Import Conventional Channel XLS
@@ -4750,7 +4771,7 @@ def clear_and_fill_from_csv(
     if progress:
         progress("Channel-Servicefelder fertig - starte Roam List Phase 2 (Mitglieder) ...")
     roam_written, roam_deleted = sync_roam_lists(main_hwnd, line, roam_values, progress)
-    roam_summary = f"Roam List: {roam_written} Roam-Listen programmiert, {roam_deleted} alte gelöscht."
+    roam_summary = f"Roam List: {roam_written} Roam-Listen programmiert, {roam_alias_deleted + roam_deleted} alte gelöscht."
     channel_summary = (
         f"Channel: {digital_count} digitale und {analog_count} analoge Kanäle per XLS-Import "
         f"ersetzt, {digital_corrected} von {len(digital_values)} digitalen Kanälen mit "
