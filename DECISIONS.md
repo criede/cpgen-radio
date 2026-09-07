@@ -5783,3 +5783,110 @@ entries updated in `i18n.py` accordingly. Verified via a small headless check th
 `tr("▶ Alle Codeplugs generieren")`/`tr("▶ &Alle Codeplugs generieren")` translate under
 "en" and stay unchanged under "de". `python -m pyright python/config_gui.py python/i18n.py`
 reports 0 errors/warnings; duplicate-key check against `_CATALOG_EN` (567 keys) found none.
+
+285. **Fixed: `model.max_roaming_channels_per_zone` was never enforced for a roaming zone
+with no "waypoints" route of its own** - in practice, this meant OV/Distrikt DOK Voronoi
+roaming zones (the common case for German ham-radio use) and "area"/single-point geo-zone
+roaming selections could silently exceed the per-roaming-zone channel limit, with nothing
+ever splitting them - `_build_roaming()`'s own size-split only ever triggered when
+`GeneratedZone.route_points is not None`, which only a real >=2-point "waypoints" geo-zone
+ever sets. Explicitly reported: "das limit wirkt nicht für die Roamingzonen" (the limit
+doesn't work for the roaming zones).
+
+Root cause, traced via `_build_geo_zones()`/`_resolve_oversized_roaming_zone()`
+(codeplug.py:2521): that function only ever runs for a `GeoZoneSpec` (radius+points
+model) fed from a `geo_zones` config entry - it shrinks `radius_km` in
+`_GEO_ZONE_RADIUS_STEP_KM` steps, which has no meaning at all for an OV/Distrikt zone (a
+fixed Voronoi-cell polygon, not a circle). Those zones get `roaming_zone=True` set directly
+by `_build_dok_voronoi_zones()`/`_build_dok_distrikt_zones()`, entirely bypassing
+`_build_geo_zones()`'s own resolution phase - the only other place a size fix could have
+happened was `_build_roaming()`'s own route-based chunk-split, gated on `route_points`,
+which these zones also never have.
+
+Fix: new `_project_distance_along_spread_axis()` (codeplug.py, next to
+`_project_distance_along_route()`) - `_build_roaming()`'s existing
+`_split_sorted_into_chunks()` split now runs whenever a (zone, country) group exceeds
+`max_roaming_channels_per_zone`, REGARDLESS of whether a route exists: a real route uses
+`_project_distance_along_route()` as before, and everything else (OV/Distrikt Voronoi
+zones, "area"/single-point geo-zones) now falls back to a synthetic geographic axis -
+approximates the group's own "diameter" (farthest-point-from-centroid, then farthest point
+from THAT - a cheap O(n) stand-in for the true O(n²) diameter) and projects every member
+onto it, giving `_split_sorted_into_chunks()` a geography-respecting 1D ordering to cut
+contiguous pieces from without needing an actual route polyline. Naming
+(" a"/" b"/... via `_letter_suffix()`), give-up behavior (leave a group that still doesn't
+fit as one oversized `GeneratedRoamingZone`, same as before), and every other aspect of
+`_build_roaming()` are unchanged.
+
+Verified with a synthetic test: 9 DMR/BrandMeister repeaters spread west-to-east
+(longitude 6°-14°) in one `GeneratedZone` with `roaming_zone=True, route_points=None`
+(simulating an OV/Distrikt Voronoi roaming zone) and `max_roaming_channels_per_zone=4` -
+confirms the zone splits into 3 pieces ("... a"/"... b"/"... c") of 3 members each (none
+over the limit), confirms every original repeater is still accounted for across the split
+(no member lost), and confirms an already-fitting small zone stays a single, unsuffixed
+`GeneratedRoamingZone` (no regression for the existing route-split or already-fitting
+cases). `python -m pyright python/codeplug.py` reports 0 errors/warnings. Updated
+`GeneratedZone.route_points`'s own field comment and `_build_roaming()`'s docstring to
+describe the new fallback; updated TODO.md's "Split large roaming zones" item to drop its
+now-inaccurate "(waypoint type only)" qualifier.
+
+286. **`ZoneProgressWidget` (generation_progress_widget.py) reworked from 5 stacked
+[label, progress-bar-with-everything-crammed-into-its-caption] pairs into one compact
+`QGridLayout` table**, explicitly requested after live screenshots showed the caption text
+misaligned between rows and the whole widget taking far more vertical space than its actual
+content needed ("die Angaben hinter dem Fortschrittsbalken sauber in Spalten sortieren";
+"das ganze Fenster kompakter, weniger freier Raum").
+
+Each of the 5 rows (zones/preparation/prewarm1/prewarm2/reachability) now has its own grid
+row: phase label, a slim (14px) progress bar with `setTextVisible(False)` (all the numbers
+that used to live inside its caption now live in dedicated columns instead), then separate
+count/percent/ETA/elapsed/cache-hit-rate `QLabel`s sharing one `Consolas` monospace font -
+`QGridLayout` sizes each column to its own widest cell automatically, so values land in
+clean vertical columns across every row without any manual width bookkeeping. Grid/layout
+margins and spacing are all near-zero (`setContentsMargins(0,0,0,0)`, small
+`setHorizontalSpacing`/`setVerticalSpacing`) and each bar has a fixed compact height,
+cutting the widget's own `sizeHint()` height dramatically compared to the old stacked
+label-then-bar-then-next-label arrangement (verified: 92px tall for the title + 5 rows in a
+synthetic render, vs. the several-hundred-px-tall screenshot that prompted this).
+
+Two further, explicitly requested additions land in the same rework rather than as
+separate features, since both needed the new per-row label infrastructure to have anywhere
+to go: **elapsed time now shows for every phase** (a new `_elapsed_text()` reusing the
+`self.started[phase]` timestamps `_eta()` already tracked, formatted via the same
+`format_eta_duration()` the ETA column uses), and **the "Zonen abgeschlossen" row now shows
+a cache-hit-rate too** - a running total across every zone completed so far in the CURRENT
+build, accumulated in the widget itself (`self._zones_cumulative_cached`/
+`_zones_cumulative_calculated`, incremented by each zone's own final `cached_link_count`/
+`calculated_link_count` the moment its "reachability" phase reports `status == "done"`).
+No explicit "new build" reset is needed for that accumulator: `_ChannelCalculationLogDialog`/
+`GenerationDialog` each construct a fresh `ZoneProgressWidget` per build/preview run, so the
+running total's own lifetime already matches "this one build" exactly.
+
+Explicitly requested "in allen 5 Phasen" (all 5 phases) - but "preparation"
+("Relais im Umkreis bestimmen") and the two Rust-driven "prewarm1"/"prewarm2" phases
+("Ausbreitungsrechnung grob"/"fein") have no path-loss-cache concept of their own to
+report: preparation does no cache lookups at all (pure repeater discovery), and Rust's own
+`run_rust_jobs()` progress callback reports raw job done/total counts, never a hit/miss
+split, back to Python. Rather than fabricate a number for these three, their cache-hit-rate
+column stays a static, honest `"n/a (0/0)"` - same zero-request text
+`_cache_hit_rate_text()` already shows for "reachability" before its own first real lookup.
+Adding real tracking for the Rust-driven phases would need a genuine backend change (a
+cache pre-check in `_prewarm_via_rust()` before building its Rust job list, or a hit/miss
+split reported back from the Rust binary itself) - left for a follow-up, not silently
+faked here.
+
+Verified via a headless Qt test driving the widget through a full synthetic sequence
+(`zones`/`zone`/`preparation`/`reachability` events matching cpgen.py's own `publish()`
+wrapper convention of injecting `zones_done`/`zones_total` onto every event, not just
+dedicated "zones" ones - an earlier draft of this same test omitted that and produced a
+misleading "the zones row didn't update" false alarm, since a raw hand-built `ZoneProgress`
+without an explicitly given `zones_total` looks exactly like the "no candidates at all"
+zero-total case the widget already renders differently): confirms every row starts at
+an honest "n/a (0/0)" cache-hit-rate rather than a fabricated non-zero number, confirms
+"preparation"'s cache-hit-rate column never changes from "n/a" even mid-run, confirms
+"reachability" shows its own real, changing cache-hit-rate exactly as before this rework,
+and confirms the "Zonen abgeschlossen" row's cache-hit-rate correctly accumulates across
+two separate zones within the same widget instance (75% after zone 1, 57% cumulative after
+zone 2 adds its own, worse-hit-rate numbers in). Also rendered the widget offscreen and
+grabbed a pixmap to confirm the overall compact shape independent of the automated text
+assertions. `python -m pyright python/generation_progress_widget.py` reports 0 errors/
+warnings.

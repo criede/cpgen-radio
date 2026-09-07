@@ -4,9 +4,18 @@ import json
 import math
 import time
 
-from PySide6.QtWidgets import QLabel, QProgressBar, QVBoxLayout, QWidget
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QFont
+from PySide6.QtWidgets import QGridLayout, QLabel, QProgressBar, QSizePolicy, QVBoxLayout, QWidget
 
 from generation_progress import PHASE_LABELS, ZoneProgress, format_eta_duration
+
+# Monospace so the numeric columns (count/percent/ETA/elapsed/cache-hit-rate) actually line
+# up vertically between the 5 phase rows - a proportional font left them ragged even once
+# each value lived in its own QGridLayout column (explicitly requested: "die Angaben hinter
+# dem Fortschrittsbalken sauber in Spalten sortieren").
+_MONOSPACE_FONT = QFont("Consolas")
+_MONOSPACE_FONT.setStyleHint(QFont.StyleHint.Monospace)
 
 
 class ZoneProgressWidget(QWidget):
@@ -14,20 +23,84 @@ class ZoneProgressWidget(QWidget):
         super().__init__(parent)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(2)
         self.title = QLabel("Zonen werden vorbereitet …")
         self.title.setWordWrap(True)
         layout.addWidget(self.title)
+
+        grid = QGridLayout()
+        # Compact: explicitly requested ("das ganze Fenster kompakter, weniger freier
+        # Raum") - the label and its own progress bar now share one grid row instead of
+        # each phase taking two full-width stacked widgets (label above, bar below).
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setHorizontalSpacing(8)
+        grid.setVerticalSpacing(2)
+        grid.setColumnStretch(1, 1)
+        layout.addLayout(grid)
+
         self.bars: dict[str, QProgressBar] = {}
-        for key, label in (("zones", "Zonen abgeschlossen"), *PHASE_LABELS.items()):
-            layout.addWidget(QLabel(label))
+        self._count_labels: dict[str, QLabel] = {}
+        self._percent_labels: dict[str, QLabel] = {}
+        self._eta_labels: dict[str, QLabel] = {}
+        self._elapsed_labels: dict[str, QLabel] = {}
+        self._cache_labels: dict[str, QLabel] = {}
+        for row, (key, label_text) in enumerate((("zones", "Zonen abgeschlossen"), *PHASE_LABELS.items())):
+            label = QLabel(label_text)
+            grid.addWidget(label, row, 0)
+
             bar = QProgressBar()
             bar.setRange(0, 100)
             bar.setValue(0)
-            bar.setFormat("0 % · ETA — · Wartet")
+            bar.setTextVisible(False)
+            bar.setFixedHeight(14)
+            bar.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             self.bars[key] = bar
-            layout.addWidget(bar)
+            grid.addWidget(bar, row, 1)
+
+            count_label = self._numeric_label()
+            grid.addWidget(count_label, row, 2)
+            self._count_labels[key] = count_label
+
+            percent_label = self._numeric_label()
+            grid.addWidget(percent_label, row, 3)
+            self._percent_labels[key] = percent_label
+
+            eta_label = self._numeric_label(align_right=False)
+            grid.addWidget(eta_label, row, 4)
+            self._eta_labels[key] = eta_label
+
+            elapsed_label = self._numeric_label(align_right=False)
+            grid.addWidget(elapsed_label, row, 5)
+            self._elapsed_labels[key] = elapsed_label
+
+            cache_label = self._numeric_label(align_right=False)
+            grid.addWidget(cache_label, row, 6)
+            self._cache_labels[key] = cache_label
+
         self.states: dict[str, str] = {}
         self.started: dict[str, float] = {}
+        self._zones_cumulative_cached = 0
+        self._zones_cumulative_calculated = 0
+        self._reset_row("zones")
+        for phase in PHASE_LABELS:
+            self._reset_row(phase)
+
+    @staticmethod
+    def _numeric_label(align_right: bool = True) -> QLabel:
+        label = QLabel()
+        label.setFont(_MONOSPACE_FONT)
+        label.setAlignment(
+            (Qt.AlignmentFlag.AlignRight if align_right else Qt.AlignmentFlag.AlignLeft)
+            | Qt.AlignmentFlag.AlignVCenter
+        )
+        return label
+
+    def _reset_row(self, phase: str) -> None:
+        self._count_labels[phase].setText("0/0")
+        self._percent_labels[phase].setText("0 %")
+        self._eta_labels[phase].setText("ETA —")
+        self._elapsed_labels[phase].setText("")
+        self._cache_labels[phase].setText(self._cache_hit_rate_text(0, 0))
 
     def _eta(self, phase: str, done: int, total: int) -> str:
         if done >= total and total > 0:
@@ -42,6 +115,12 @@ class ZoneProgressWidget(QWidget):
         seconds = math.ceil(max(0.0, remaining))
         return format_eta_duration(seconds)
 
+    def _elapsed_text(self, phase: str) -> str:
+        started = self.started.get(phase)
+        if started is None:
+            return ""
+        return format_eta_duration(math.floor(time.monotonic() - started))
+
     def _overall_eta(self, event: ZoneProgress) -> str:
         remaining = max(0, event.zones_total - event.zones_done)
         if not remaining:
@@ -54,12 +133,31 @@ class ZoneProgressWidget(QWidget):
         event = ZoneProgress(**json.loads(text))
         if event.phase == "zones":
             self.started["zones"] = time.monotonic()
+        if event.phase == "reachability" and event.status == "done":
+            # A running total across every zone this widget has seen so far (a fresh
+            # instance is built per build/preview run - see _ChannelCalculationLogDialog/
+            # GenerationDialog - so this never needs an explicit "new build" reset), shown
+            # on the "Zonen abgeschlossen" row: each zone's own reachability phase reports
+            # its FINAL cached/calculated counts exactly once, in its own "done" event.
+            self._zones_cumulative_cached += event.cached_link_count
+            self._zones_cumulative_calculated += event.calculated_link_count
         overall = self.bars["zones"]
         overall.setRange(0, max(1, event.zones_total))
         overall.setValue(event.zones_done if event.zones_total else 1)
-        overall.setFormat(f"{event.zones_done}/{event.zones_total} · %p % · ETA "
-                          f"{self._overall_eta(event)}"
-                          if event.zones_total else "0/0 · 100 % · ETA 0 s · Keine Funkabdeckungsprüfung")
+        if event.zones_total:
+            self._count_labels["zones"].setText(f"{event.zones_done}/{event.zones_total}")
+            self._percent_labels["zones"].setText(
+                f"{100 * event.zones_done // event.zones_total} %"
+            )
+            self._eta_labels["zones"].setText(f"ETA {self._overall_eta(event)}")
+        else:
+            self._count_labels["zones"].setText("0/0")
+            self._percent_labels["zones"].setText("100 %")
+            self._eta_labels["zones"].setText("ETA 0 s · Keine Funkabdeckungsprüfung")
+        self._elapsed_labels["zones"].setText(self._elapsed_text("zones"))
+        self._cache_labels["zones"].setText(
+            self._cache_hit_rate_text(self._zones_cumulative_cached, self._zones_cumulative_calculated)
+        )
         if event.phase == "zones" and not event.zones_total:
             self.title.setText(event.codeplug)
             for phase in ("preparation", "prewarm1", "prewarm2", "reachability"):
@@ -80,17 +178,18 @@ class ZoneProgressWidget(QWidget):
 
     @staticmethod
     def _cache_hit_rate_text(cached_link_count: int, calculated_link_count: int) -> str:
-        """Log-friendly cache hit ratio for the path-loss lookups behind the "reachability"
-        bar - deliberately a tiny local copy of radiohorizon_zones.cache_hit_summary()'s own
-        formatting (including its "n/a (0/0)" zero-request state, shown from the very first
-        reachability event onward rather than only once a lookup has actually happened - a
-        blank spot where a number is expected read as "missing", not "not yet available")
-        rather than importing that (numpy/DEM-heavy) module just for this one function, same
+        """Log-friendly cache hit ratio for a path-loss-cache-backed phase - deliberately a
+        tiny local copy of radiohorizon_zones.cache_hit_summary()'s own formatting
+        (including its "n/a (0/0)" zero-request state, shown from the very first event
+        onward rather than only once a lookup has actually happened - a blank spot where a
+        number is expected read as "missing", not "not yet available") rather than
+        importing that (numpy/DEM-heavy) module just for this one function, same
         one-line-transform-isn't-worth-the-coupling reasoning _comparison_cache_slug()
         already uses in config_gui.py."""
         total = cached_link_count + calculated_link_count
-        rate = "n/a (0/0)" if total == 0 else f"{100.0 * cached_link_count / total:.0f} % ({cached_link_count}/{total})"
-        return f" · Cache-Hitrate {rate}"
+        if total == 0:
+            return "n/a (0/0)"
+        return f"{100.0 * cached_link_count / total:.0f} % ({cached_link_count}/{total})"
 
     def _set_phase(
         self, phase: str, done: int, total: int, status: str,
@@ -102,29 +201,49 @@ class ZoneProgressWidget(QWidget):
             self.started.pop(phase, None)
         else:
             self.started.setdefault(phase, time.monotonic())
+        # "preparation"/"prewarm1"/"prewarm2" have no path-loss-cache concept of their own
+        # (repeater discovery, and Rust-side precompute whose own binary doesn't report a
+        # hit/miss split back to Python) - shown as a static "n/a", same as "reachability"
+        # itself before its first real lookup, rather than fabricating a number. Only
+        # "reachability" ever passes real, non-zero counts in here.
+        self._cache_labels[phase].setText(self._cache_hit_rate_text(cached_link_count, calculated_link_count))
+        self._elapsed_labels[phase].setText(self._elapsed_text(phase))
         if status in ("cached", "skipped"):
             bar.setRange(0, 1)
             bar.setValue(1)
-            bar.setFormat("100 % · ETA 0 s · " + ("Aus Cache" if status == "cached" else "Übersprungen"))
+            self._count_labels[phase].setText("–")
+            self._percent_labels[phase].setText("100 %")
+            self._eta_labels[phase].setText("Aus Cache" if status == "cached" else "Übersprungen")
         elif status == "waiting":
             bar.setRange(0, 100)
             bar.setValue(0)
-            bar.setFormat("0 % · ETA — · Wartet")
+            self._count_labels[phase].setText("0/0")
+            self._percent_labels[phase].setText("0 %")
+            self._eta_labels[phase].setText("Wartet")
         elif status == "partial":
             if bar.maximum() == 0:
                 bar.setRange(0, max(1, total))
                 bar.setValue(done)
-            bar.setFormat("%p % · ETA — · Unvollständig — Python übernimmt")
+            self._count_labels[phase].setText(f"{done}/{total}" if total else "–")
+            self._percent_labels[phase].setText(
+                f"{100 * done // total} %" if total else "0 %"
+            )
+            self._eta_labels[phase].setText("Unvollständig — Python übernimmt")
         else:
             bar.setRange(0, total if total else (1 if status == "done" else 100))
             bar.setValue(done if total else (1 if status == "done" else 0))
-            cache_hit_rate = (
-                self._cache_hit_rate_text(cached_link_count, calculated_link_count)
-                if phase == "reachability" else ""
-            )
-            bar.setFormat(f"{done}/{total} · %p % · ETA {self._eta(phase, done, total)}{cache_hit_rate}" if total else
-                          ("100 % · ETA 0 s · Fertig" if status == "done" else
-                           "0 % · ETA — · Wird vorbereitet …"))
+            if total:
+                self._count_labels[phase].setText(f"{done}/{total}")
+                self._percent_labels[phase].setText(f"{100 * done // total} %")
+                self._eta_labels[phase].setText(f"ETA {self._eta(phase, done, total)}")
+            elif status == "done":
+                self._count_labels[phase].setText("–")
+                self._percent_labels[phase].setText("100 %")
+                self._eta_labels[phase].setText("Fertig")
+            else:
+                self._count_labels[phase].setText("0/0")
+                self._percent_labels[phase].setText("0 %")
+                self._eta_labels[phase].setText("Wird vorbereitet …")
 
     def finish(self, status: str) -> None:
         self.title.setText(f"{self.title.text()} — {status}")
@@ -134,4 +253,4 @@ class ZoneProgressWidget(QWidget):
                 if bar.maximum() == 0:
                     bar.setRange(0, 100)
                     bar.setValue(0)
-                bar.setFormat(f"%p % · ETA — · {status}")
+                self._eta_labels[phase].setText(status)

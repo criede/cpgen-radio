@@ -736,13 +736,27 @@ labels (including the "(global settings inherited)" suffix shown while a section
 unchecked), and the "+ New codeplug"/clone/delete context menu and confirmation dialog.
 
 **The zone-build progress indicator's "reachability" bar now shows the path-loss cache hit
-rate live, from the very first event onward** (e.g. "10/20 · 50 % · ETA 3 s · Cache-Hitrate
-60 % (6/10)", or "n/a (0/0)" before the first lookup) - the counters were already tracked
-for the log output, just not surfaced in the progress bar itself.
+rate live, from the very first event onward** (or "n/a (0/0)" before the first lookup) -
+the counters were already tracked for the log output, just not surfaced in the progress bar
+itself.
 
 **Renamed the "Codeplugs generieren" toolbar button/menu action to "Alle Codeplugs
 generieren"**, to read unambiguously next to a codeplug tab's own "Nur diesen Codeplug
 erzeugen" context-menu action.
+
+**Fixed: an oversized DMR roaming zone with no "waypoints" route of its own (in practice,
+almost always an OV/Distrikt DOK Voronoi zone) was never split to fit
+`max_roaming_channels_per_zone`** - only a real, >=2-point route zone had a size-split at
+all; every other shape was silently left oversized. Non-route zones now split along a
+synthetic geographic axis instead of an actual route polyline.
+
+**The zone-build progress indicator was reworked into a compact, column-aligned table**:
+every one of its 5 phase rows (not just "reachability") now shows its own elapsed time, and
+the "Zonen abgeschlossen" row shows a running cache-hit-rate aggregated across every zone
+completed so far in the current build. The label/bar/count/percent/ETA/elapsed/cache-hit-
+rate columns line up vertically across rows (a monospace font, one shared grid) instead of
+each phase's numbers living in one long, ragged progress-bar caption - and the whole widget
+takes noticeably less vertical space than before.
 
 ## v0.0.17 (2026-08-31)
 

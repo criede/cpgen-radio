@@ -23,7 +23,9 @@ new ones under the appropriate category, or create a new category when necessary
 - [x] Fix: the main-window scan-list display showed only a bare count rather than a fraction, bar graph, and percentage (now separate "Scan lists" / "Maximum channels per scan list" columns with bars).
 - [ ] Document how geo-zones are selected automatically as scan lists (see `cpgen-config.yaml.example` and the docstrings in `codeplug.py`).
 - [x] Visualize roaming zones on the map.
-- [x] Split large roaming zones like geo-zones (waypoint type only), after country splitting.
+- [x] Split large roaming zones like geo-zones, after country splitting - a waypoint-route
+  zone splits along its own route, any other zone shape (OV/Distrikt DOK Voronoi zones
+  included) along a synthetic geographic axis instead.
 - [x] Option to split large waypoint geo-zones by country before further splitting them for size limits.
 - [x] Keep automatically discovered BrandMeister static talkgroups even when the global
   catalog has no name; use the numeric ID and report the fallback once with affected repeaters.

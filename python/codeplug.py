@@ -321,12 +321,13 @@ class GeneratedZone:
     collect_heard_contacts: bool = False
     # The originating geo-zone's own "waypoints" route points (GeoZoneSpec.points), ONLY
     # set when that spec was mode="waypoints" with >= 2 points - None for every other zone
-    # kind (country/prefix, hotspot, "area" geo-zone, single-point geo-zone). Lets
-    # _build_roaming() further split an oversized roaming zone along the same route it was
-    # matched against (see TODO.md's roaming-zone-size-split item) without needing to look
-    # the originating GeoZoneSpec back up by name - a zone with no route of its own simply
-    # can't be split that way, same as a size-oversized "area"/single-point geo-zone can
-    # only ever be radius-shrunk, never route-split (see _resolve_oversized_geo_zone()).
+    # kind (country/prefix, hotspot, OV/Distrikt DOK Voronoi zone, "area"/single-point
+    # geo-zone). Lets _build_roaming() further split an oversized roaming zone along the
+    # same route it was matched against, without needing to look the originating GeoZoneSpec
+    # back up by name. A zone with no route of its own still gets split if oversized -
+    # _build_roaming() falls back to a synthetic geographic axis instead
+    # (_project_distance_along_spread_axis()) - this field only decides WHICH ordering that
+    # split uses, not whether one happens at all.
     route_points: list[tuple[float, float]] | None = None
 
 
@@ -2353,6 +2354,47 @@ def _project_distance_along_route(lat: float, lon: float, points: list[tuple[flo
     return best_cum
 
 
+def _project_distance_along_spread_axis(repeaters: list[Repeater]) -> dict[int, float]:
+    """`_project_distance_along_route()`'s counterpart for a roaming zone with no route of
+    its own to project onto - an "area"/single-point geo-zone, or (the common case in
+    practice) an OV/Distrikt DOK Voronoi-cell zone, neither of which carries a polyline
+    (`GeneratedZone.route_points` is only ever set for a real, >=2-point "waypoints" geo-zone
+    - see _build_geo_zones()'s own Phase 3). Without this, `_build_roaming()` had no way to
+    split such a zone at all once oversized: it always left it as one single, still-oversized
+    GeneratedRoamingZone, silently failing to honor model.max_roaming_channels_per_zone for
+    exactly the zone shapes DOK/Distrikt roaming almost always uses.
+
+    Approximates the group's own geographic "diameter" (the two repeaters farthest apart) as
+    a synthetic axis, then projects every repeater's local-xy position onto it - the same
+    projection math _project_distance_along_route() uses for an actual route, just with the
+    route reduced to those two endpoints. A true diameter is O(n^2) (or the more involved
+    rotating-calipers algorithm); the farthest-from-centroid-then-farthest-from-that
+    two-step is a cheap O(n) approximation, good enough to pick a reasonable, geography-
+    respecting split axis rather than an exact one. Keyed by id(repeater) (like
+    _build_geo_zones()'s own unique_repeaters) since Repeater isn't hashable/orderable on its
+    own. Coordinates default to 0.0 when missing, same tolerance the route-based caller
+    already applies via `r.latitude or 0.0`."""
+    origin_lat = sum(repeater.latitude or 0.0 for repeater in repeaters) / len(repeaters)
+    origin_lon = sum(repeater.longitude or 0.0 for repeater in repeaters) / len(repeaters)
+    xy = {
+        id(repeater): _local_xy(repeater.latitude or 0.0, repeater.longitude or 0.0, origin_lat, origin_lon)
+        for repeater in repeaters
+    }
+    first = max(repeaters, key=lambda repeater: math.dist(xy[id(repeater)], (0.0, 0.0)))
+    second = max(repeaters, key=lambda repeater: math.dist(xy[id(repeater)], xy[id(first)]))
+    ax, ay = xy[id(first)]
+    bx, by = xy[id(second)]
+    dx, dy = bx - ax, by - ay
+    length2 = dx * dx + dy * dy
+    if length2 <= 0:
+        return {id(repeater): 0.0 for repeater in repeaters}
+    projections = {}
+    for repeater in repeaters:
+        x, y = xy[id(repeater)]
+        projections[id(repeater)] = ((x - ax) * dx + (y - ay) * dy) / length2
+    return projections
+
+
 def _split_sorted_into_chunks(items: list[Any], max_count: int, max_pieces: int | None = None) -> list[list[Any]] | None:
     """`items`, already sorted along whatever route position matters (see
     _project_distance_along_route()), split into the fewest number of contiguous chunks (2,
@@ -3034,19 +3076,22 @@ def _build_roaming(
       auto-select a repeater whose frequency isn't actually licensed for use in the country
       the radio is currently in. A zone with at most one country among its repeaters keeps
       its plain, unsuffixed name.
-    - if a (zone, country) group is still over model.max_roaming_channels_per_zone AND the
-      originating zone came from a "waypoints" route (GeneratedZone.route_points is not
-      None - see _build_geo_zones()' Phase 3), it's further split into contiguous segments
-      along that same route (_project_distance_along_route() + _split_sorted_into_chunks()),
-      each its own GeneratedRoamingZone (name suffixed " a", " b", ... via _letter_suffix() -
-      deliberately NOT the geo-zone-level split's "1"/"2"/... scheme, since the two splits
-      cut at different boundaries and aren't piece-for-piece congruent, even along the same
+    - if a (zone, country) group is still over model.max_roaming_channels_per_zone, it's
+      further split into contiguous segments (_split_sorted_into_chunks()), each its own
+      GeneratedRoamingZone (name suffixed " a", " b", ... via _letter_suffix() - deliberately
+      NOT the geo-zone-level split's "1"/"2"/... scheme, since the two splits cut at
+      different boundaries and aren't piece-for-piece congruent, even along the same
       underlying route - a roaming zone is always already single-country by the time size
-      matters here, this split only ever runs after that). A
-      group with no route of its own (an "area"/single-point geo-zone, or a route-split
-      piece that stopped helping) that's still oversized is left as one single (possibly
-      still oversized) GeneratedRoamingZone, same as before this - cpgen.py's own
-      _check_device_limits() still hard-refuses to generate rather than silently ship it.
+      matters here, this split only ever runs after that). The members are ordered along
+      whichever geographic axis is available first: the originating zone's own route
+      (GeneratedZone.route_points, for a real >=2-point "waypoints" geo-zone - see
+      _build_geo_zones()'s Phase 3) via _project_distance_along_route(), or - the common
+      case for OV/Distrikt DOK Voronoi zones and "area"/single-point geo-zones, neither of
+      which has a route - a synthetic diameter axis via
+      _project_distance_along_spread_axis(). A group that still doesn't fit even after
+      _split_sorted_into_chunks() gives up (too many pieces needed) is left as one single,
+      still-oversized GeneratedRoamingZone - cpgen.py's own _check_device_limits() still
+      hard-refuses to generate rather than silently ship it.
 
     A repeater with no color code can't produce a roaming channel and is skipped with a
     warning before any size check (so the check only ever counts repeaters that will
@@ -3121,13 +3166,22 @@ def _build_roaming(
 
             chunks = None
             route_points = zone.route_points
-            if max_per_zone is not None and len(with_color_code) > max_per_zone and route_points is not None:
-                ordered = sorted(
-                    with_color_code,
-                    key=lambda r, route_points=route_points: _project_distance_along_route(
-                        r.latitude or 0.0, r.longitude or 0.0, route_points
-                    ),
-                )
+            if max_per_zone is not None and len(with_color_code) > max_per_zone:
+                if route_points is not None:
+                    ordered = sorted(
+                        with_color_code,
+                        key=lambda r, route_points=route_points: _project_distance_along_route(
+                            r.latitude or 0.0, r.longitude or 0.0, route_points
+                        ),
+                    )
+                else:
+                    # No route to project onto (an "area"/single-point geo-zone, or - the
+                    # common case - an OV/Distrikt DOK Voronoi zone) - fall back to a
+                    # synthetic geographic axis instead of leaving the zone unsplit and
+                    # silently over model.max_roaming_channels_per_zone (see
+                    # _project_distance_along_spread_axis()'s own docstring).
+                    axis_projection = _project_distance_along_spread_axis(with_color_code)
+                    ordered = sorted(with_color_code, key=lambda r: axis_projection[id(r)])
                 chunks = _split_sorted_into_chunks(ordered, max_per_zone)
 
             if chunks is not None and len(chunks) > 1:
