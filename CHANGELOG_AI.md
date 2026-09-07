@@ -705,6 +705,12 @@ tab), with correct singular/plural in both languages.
 **Localization: the channel source comparison tab (filters, table, progress status) now
 goes through `tr()`.**
 
+**Localization: the Hytera CPS automation panel and the codeplug viewer's own vertical
+tabs (Actions/Karte/Log) now go through `tr()`.** Fixed a real bug along the way: the
+remembered "last open vertical tab" default would have silently stopped restoring the map
+tab under English if only the tab's own display text had been translated, not the stored
+default it's compared against.
+
 ## v0.0.17 (2026-08-31)
 
 **Geo-zones can collect recent BrandMeister contacts.** The new optional

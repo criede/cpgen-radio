@@ -11714,8 +11714,8 @@ _CHANNEL_TABLE_COLUMNS: list[tuple[str, Any]] = [
     ("Name", lambda c: c.name),
     ("Modus", lambda c: c.mode),
     ("Netzwerk", lambda c: c.network or ""),
-    ("Listen-only", lambda c: "Ja" if c.listen_only else "Nein"),
-    ("25kHz (wide_band)", lambda c: "Ja" if c.wide_band else "Nein"),
+    ("Listen-only", lambda c: tr("Ja") if c.listen_only else tr("Nein")),
+    ("25kHz (wide_band)", lambda c: tr("Ja") if c.wide_band else tr("Nein")),
     ("Rufzeichen", lambda c: c.repeater.callsign),
     ("RX-Frequenz", lambda c: f"{c.repeater.rx_frequency:.5f}"),
     ("TX-Frequenz", lambda c: f"{c.repeater.tx_frequency:.5f}"),
@@ -11731,7 +11731,7 @@ _CHANNEL_TABLE_COLUMNS: list[tuple[str, Any]] = [
     ("Color Code", lambda c: "" if c.repeater.color_code is None else str(c.repeater.color_code)),
     ("CTCSS TX", lambda c: "" if c.repeater.ctcss_uplink is None else f"{c.repeater.ctcss_uplink:.1f}"),
     ("CTCSS RX", lambda c: "" if c.repeater.ctcss_downlink is None else f"{c.repeater.ctcss_downlink:.1f}"),
-    ("Hotspot", lambda c: "Ja" if c.repeater.is_hotspot else "Nein"),
+    ("Hotspot", lambda c: tr("Ja") if c.repeater.is_hotspot else tr("Nein")),
     ("Notizen", lambda c: c.repeater.notes),
     ("Quellen", lambda c: ", ".join(sorted(str(k) for k in c.repeater.sources))),
 ]
@@ -11743,7 +11743,7 @@ def _build_channel_properties_table() -> QTableWidget:
     table = QTableWidget()
     table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
     table.setColumnCount(len(_CHANNEL_TABLE_COLUMNS))
-    table.setHorizontalHeaderLabels([label for label, _getter in _CHANNEL_TABLE_COLUMNS])
+    table.setHorizontalHeaderLabels([tr(label) for label, _getter in _CHANNEL_TABLE_COLUMNS])
     return table
 
 
@@ -11881,7 +11881,7 @@ class HyteraActionsWidget(QWidget):
         self._radio_alias = radio_alias
         self._worker: _HyteraRunWorker | None = None
 
-        warning = _wrapped_label(
+        warning = _wrapped_label(tr(
             "Diese Aktion greift auf ein PARALLEL LAUFENDES Hytera CPS-Fenster zu (wird "
             "gestartet, falls es noch nicht läuft) und gleicht dort „Contact“, „Rx Group "
             "List“, „Digital Channel“, „Analog Channel“ und „Zone“ jeweils mit den hier generierten "
@@ -11896,19 +11896,19 @@ class HyteraActionsWidget(QWidget):
             "werden, bevor diese Aktion erneut gestartet wird. Die gesamte Automatisierung "
             "einschließlich Zonen wurde ausführlich live gegen eine echte CPS-Instanz getestet. Bei Unsicherheit "
             "zuerst mit einem unwichtigen Test-Codeplug prüfen."
-        )
+        ))
         warning.setStyleSheet("color: #b45309;")
 
-        self.run_btn = QPushButton("📥 Dateien in Hytera CPS importieren")
+        self.run_btn = QPushButton(tr("📥 Dateien in Hytera CPS importieren"))
         self.run_btn.clicked.connect(self._on_run_clicked)
 
         self.log_view = QPlainTextEdit()
         self.log_view.setReadOnly(True)
         self.log_view.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
-        self.log_view.setPlaceholderText(
+        self.log_view.setPlaceholderText(tr(
             "Noch nicht ausgeführt. Hytera CPS muss bereits geöffnet und der passende "
             "Codeplug geladen sein."
-        )
+        ))
 
         layout = QVBoxLayout(self)
         layout.addWidget(warning)
@@ -11922,18 +11922,20 @@ class HyteraActionsWidget(QWidget):
         if self._worker is not None:
             return
         reply = QMessageBox.question(
-            self, "Dateien in Hytera CPS importieren",
-            "Dies löscht ALLE bestehenden Kanäle im geöffneten Hytera CPS-Fenster (Digital "
-            "Channel) unwiderruflich und legt danach die hier generierten neu an. Ist das "
-            "geöffnete CPS-Fenster bereit (richtiges Gerät, keine ungesicherten wichtigen "
-            "Änderungen)?",
+            self, tr("Dateien in Hytera CPS importieren"),
+            tr(
+                "Dies löscht ALLE bestehenden Kanäle im geöffneten Hytera CPS-Fenster (Digital "
+                "Channel) unwiderruflich und legt danach die hier generierten neu an. Ist das "
+                "geöffnete CPS-Fenster bereit (richtiges Gerät, keine ungesicherten wichtigen "
+                "Änderungen)?"
+            ),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No,
         )
         if reply != QMessageBox.StandardButton.Yes:
             return
         self.log_view.clear()
         self.run_btn.setEnabled(False)
-        self.run_btn.setText("Läuft …")
+        self.run_btn.setText(tr("Läuft …"))
         worker = _HyteraRunWorker(
             self._codeplug_dir, self._model_name, self._radio_id, self._radio_alias, self
         )
@@ -11951,7 +11953,7 @@ class HyteraActionsWidget(QWidget):
     def _clear_worker(self) -> None:
         self._worker = None
         self.run_btn.setEnabled(True)
-        self.run_btn.setText("📥 Dateien in Hytera CPS importieren")
+        self.run_btn.setText(tr("📥 Dateien in Hytera CPS importieren"))
 
     def _on_request_codeplug_choice(self, worker: "_HyteraRunWorker") -> None:
         """Runs on THIS (the GUI) thread even though it's called from the worker's background
@@ -11963,16 +11965,16 @@ class HyteraActionsWidget(QWidget):
         second signal back - simplest correct way to return one answer across this boundary."""
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
-        box.setWindowTitle("Kein Codeplug im CPS geladen")
-        box.setText(
+        box.setWindowTitle(tr("Kein Codeplug im CPS geladen"))
+        box.setText(tr(
             "Im geöffneten Hytera CPS-Fenster ist noch kein Codeplug geladen.\n\n"
             "1. Automatisch vom angeschlossenen Funkgerät lesen, oder\n"
             "2. Die Datei manuell im CPS-Fenster öffnen (z. B. „Open“) und danach unten "
             "bestätigen."
-        )
-        read_btn = box.addButton("1: Automatisch vom Funkgerät lesen", QMessageBox.ButtonRole.ActionRole)
-        manual_btn = box.addButton("2: Manuell geöffnet – weiter", QMessageBox.ButtonRole.ActionRole)
-        box.addButton("Abbrechen", QMessageBox.ButtonRole.RejectRole)
+        ))
+        read_btn = box.addButton(tr("1: Automatisch vom Funkgerät lesen"), QMessageBox.ButtonRole.ActionRole)
+        manual_btn = box.addButton(tr("2: Manuell geöffnet – weiter"), QMessageBox.ButtonRole.ActionRole)
+        box.addButton(tr("Abbrechen"), QMessageBox.ButtonRole.RejectRole)
         box.exec()
         clicked = box.clickedButton()
         if clicked is read_btn:
@@ -11983,11 +11985,11 @@ class HyteraActionsWidget(QWidget):
             worker.codeplug_choice_result = "cancel"
 
     def _on_finished(self, summary: str) -> None:
-        self._append_log(f"Fertig: {summary}")
+        self._append_log(tr("Fertig: {summary}").format(summary=summary))
 
     def _on_failed(self, message: str) -> None:
-        self._append_log(f"Fehler: {message}")
-        QMessageBox.critical(self, "Fehler bei Hytera CPS-Automatisierung", message)
+        self._append_log(tr("Fehler: {message}").format(message=message))
+        QMessageBox.critical(self, tr("Fehler bei Hytera CPS-Automatisierung"), message)
 
 
 class CodeplugViewerWidget(QWidget):
@@ -12047,7 +12049,14 @@ class CodeplugViewerWidget(QWidget):
 
         self._codeplug_tabs = QTabWidget()
         _disable_tab_wheel_scroll(self._codeplug_tabs)
-        self._current_vertical_tab_label = "Karte"
+        # tr()'d here too, not just at every addTab(map_panel, ...) call below - this is the
+        # STABLE IDENTITY _restore_vertical_tab() compares actual tab text against (see
+        # _remember_vertical_tab()/_restore_vertical_tab()), so it must already be whatever
+        # the "Karte" tab's own displayed text will actually be, in the CURRENTLY active
+        # language, not the literal German source string - translating only the addTab()
+        # call itself would otherwise silently break restoring "Karte" as the default
+        # vertical tab under any language but German.
+        self._current_vertical_tab_label = tr("Karte")
         self._codeplug_tabs.currentChanged.connect(self._restore_vertical_tab)
         status_names = []
         for codeplug_dir in codeplug_dirs:
@@ -12085,7 +12094,7 @@ class CodeplugViewerWidget(QWidget):
                             HyteraActionsWidget(
                                 codeplug_dir, hytera_model.name,
                                 str(resolved_codeplug.dmr_id), resolved_codeplug.name,
-                            ), "Actions"
+                            ), tr("Actions")
                         )
                 map_panel = CodeplugChannelsMapPanel(show_open_window_button=False)
                 map_panel.configure(
@@ -12109,7 +12118,7 @@ class CodeplugViewerWidget(QWidget):
                         alphabetical_zone_names=list(map_data.get("alphabetical_zone_names") or []),
                         geo_zone_channel_map=dict(map_data.get("geo_zone_channel_map") or {}),
                     )
-                file_tabs.addTab(map_panel, "Karte")
+                file_tabs.addTab(map_panel, tr("Karte"))
                 for csv_path in _sorted_csv_files(codeplug_dir):
                     file_tabs.addTab(_load_csv_into_table(csv_path), csv_path.name)
             # Statistics are a separate concern from the file tabs above - a FAILED codeplug
@@ -12125,7 +12134,7 @@ class CodeplugViewerWidget(QWidget):
                 if stats is not None:
                     self.codeplug_status_bar.update_stats(codeplug_dir.name, stats)
             if log_path.exists():
-                file_tabs.addTab(_load_log_into_view(log_path), "Log")
+                file_tabs.addTab(_load_log_into_view(log_path), tr("Log"))
             tab_index = self._codeplug_tabs.addTab(file_tabs, codeplug_dir.name)
             if failed:
                 self._codeplug_tabs.tabBar().setTabTextColor(tab_index, self._FAILED_TAB_COLOR)

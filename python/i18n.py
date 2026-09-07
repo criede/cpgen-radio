@@ -950,4 +950,76 @@ _CATALOG_EN: dict[str, str] = {
     "Behalten": "Keep",
     "Löschen": "Delete",
     "Löschen fehlgeschlagen": "Delete failed",
+
+    # --- Hytera CPS automation (HyteraActionsWidget) ---
+    "Diese Aktion greift auf ein PARALLEL LAUFENDES Hytera CPS-Fenster zu (wird "
+    "gestartet, falls es noch nicht läuft) und gleicht dort „Contact“, „Rx Group "
+    "List“, „Digital Channel“, „Analog Channel“ und „Zone“ jeweils mit den hier generierten "
+    "Daten ab: Contact wird komplett neu aufgebaut über CPS' eigenen Export/Import "
+    "(alle Talkgroup-Kontakte mit „!“-Präfix, manuell konfigurierte Kontakte mit "
+    "„%“-Präfix und kleingeschriebenem Rufzeichen - echte, vom Gerät selbst angelegte "
+    "Kontakte bleiben unangetastet), bei den anderen drei werden bestehende Einträge "
+    "zuerst überschrieben, überzählige am Ende gelöscht, fehlende neu angelegt - per "
+    "simulierten Maus-/Tastatureingaben, wie eine Bedienperson. Vorher im CPS sichern/"
+    "exportieren, falls der dortige Stand noch gebraucht wird. Wurde CPS gerade erst "
+    "gestartet, muss darin zuerst ein Codeplug geöffnet oder vom Funkgerät gelesen "
+    "werden, bevor diese Aktion erneut gestartet wird. Die gesamte Automatisierung "
+    "einschließlich Zonen wurde ausführlich live gegen eine echte CPS-Instanz getestet. Bei Unsicherheit "
+    "zuerst mit einem unwichtigen Test-Codeplug prüfen.":
+        "This action accesses a PARALLEL RUNNING Hytera CPS window (started if not "
+        "already running) and reconciles „Contact“, „Rx Group List“, "
+        "„Digital Channel“, „Analog Channel“ and „Zone“ there "
+        "with the data generated here: Contact is completely rebuilt via CPS's own "
+        "Export/Import (all talkgroup contacts with a „!“ prefix, manually "
+        "configured contacts with a „%“ prefix and lowercase callsign - real "
+        "contacts created by the device itself stay untouched); for the other three, "
+        "existing entries are overwritten first, extras deleted at the end, missing "
+        "ones added - via simulated mouse/keyboard input, like an operator. Save/"
+        "export in CPS first if its current state is still needed. If CPS was just "
+        "started, a codeplug must first be opened in it or read from the radio "
+        "before starting this action again. The entire automation, including "
+        "zones, was extensively tested live against a real CPS instance. When in "
+        "doubt, test with an unimportant test codeplug first.",
+    "📥 Dateien in Hytera CPS importieren": "📥 Import Files into Hytera CPS",
+    "Noch nicht ausgeführt. Hytera CPS muss bereits geöffnet und der passende "
+    "Codeplug geladen sein.":
+        "Not yet run. Hytera CPS must already be open with the matching codeplug loaded.",
+    "Dies löscht ALLE bestehenden Kanäle im geöffneten Hytera CPS-Fenster (Digital "
+    "Channel) unwiderruflich und legt danach die hier generierten neu an. Ist das "
+    "geöffnete CPS-Fenster bereit (richtiges Gerät, keine ungesicherten wichtigen "
+    "Änderungen)?":
+        "This irrevocably deletes ALL existing channels in the open Hytera CPS "
+        "window (Digital Channel) and then creates the ones generated here. Is the "
+        "open CPS window ready (correct device, no unsaved important changes)?",
+    "Läuft …": "Running …",
+    "Kein Codeplug im CPS geladen": "No codeplug loaded in CPS",
+    "Im geöffneten Hytera CPS-Fenster ist noch kein Codeplug geladen.\n\n"
+    "1. Automatisch vom angeschlossenen Funkgerät lesen, oder\n"
+    "2. Die Datei manuell im CPS-Fenster öffnen (z. B. „Open“) und danach unten "
+    "bestätigen.":
+        "No codeplug is loaded yet in the open Hytera CPS window.\n\n"
+        "1. Read automatically from the connected radio, or\n"
+        "2. Open the file manually in the CPS window (e.g. „Open“) and "
+        "confirm below afterwards.",
+    "1: Automatisch vom Funkgerät lesen": "1: Read automatically from radio",
+    "2: Manuell geöffnet – weiter": "2: Manually opened – continue",
+    "Fertig: {summary}": "Done: {summary}",
+    "Fehler: {message}": "Error: {message}",
+    "Fehler bei Hytera CPS-Automatisierung": "Error during Hytera CPS automation",
+
+    # --- Codeplug viewer widget (CodeplugViewerWidget / _CHANNEL_TABLE_COLUMNS) ---
+    "Karte": "Map",
+    "Actions": "Actions",
+    "Log": "Log",
+    "Listen-only": "Listen-only",
+    "25kHz (wide_band)": "25kHz (wide_band)",
+    "Modi (Relais)": "Modes (repeater)",
+    "Netzwerke (Relais)": "Networks (repeater)",
+    "Ort": "City",
+    "Bundesland/Region": "State/region",
+    "Locator": "Locator",
+    "CTCSS TX": "CTCSS TX",
+    "CTCSS RX": "CTCSS RX",
+    "Hotspot": "Hotspot",
+    "Notizen": "Notes",
 }

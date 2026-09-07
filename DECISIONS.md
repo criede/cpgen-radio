@@ -5501,3 +5501,32 @@ correctly stay unchanged as expected; rebuilt under "de" and confirmed the origi
 table headers are unchanged. Separately exercised `_prune_orphaned_codeplug_dirs()` under
 "en" and confirmed it constructs without error. `python -m pyright python/i18n.py
 python/config_gui.py` reports 0 errors/warnings.
+
+277. **Next incremental i18n migration slice: `HyteraActionsWidget`, `CodeplugViewerWidget`
+and the (currently uncalled but still compiled) `_CHANNEL_TABLE_COLUMNS`/
+`_build_channel_properties_table()` wrapped in `tr()`.** Continuing #262/#264-276's
+incremental plan, at the user's own explicit "bau die lokalisierung schrittweise fertig".
+
+Found and fixed one more instance of a stable-identity-vs-display-text bug (see #269's
+`ContactsEditor` combo and #273's `CodeplugChannelsMapPanel` FILTER_* refactor for the
+established pattern): `CodeplugViewerWidget.__init__` sets `self._current_vertical_tab_label
+= "Karte"` as the REMEMBERED default vertical sub-tab, and `_restore_vertical_tab()` later
+compares this stored value against each sub-tab's own LIVE `tabText()` (which becomes
+whatever `tr("Karte")` resolves to once the "Karte" tab itself is added) to decide which
+one to re-select. Wrapping only the `addTab(map_panel, tr("Karte"))` call and leaving the
+stored default as the bare literal `"Karte"` would have silently broken restoring the
+default vertical tab under English (comparing a live "Map" tab against a remembered
+"Karte" would never match). Fixed by wrapping the STORED DEFAULT in `tr()` too, at the
+exact same call site, so both sides of the later comparison are guaranteed to agree
+regardless of which language is active - no restructuring needed here (unlike #273's
+key/label split), since this is a plain "translate both occurrences of the same value the
+same way" fix, not a case of the value being compared against something structurally
+different from what's displayed.
+
+Verified: a headless Qt test built `HyteraActionsWidget` and confirmed its run button
+translates; built `CodeplugViewerWidget([])` under "en" and confirmed
+`_current_vertical_tab_label` itself reads "Map" (not the raw German "Karte") - the actual
+regression the fix above targets; called `_build_channel_properties_table()` directly and
+confirmed its headers translate (e.g. "Networks (repeater)", "City"); rebuilt under "de"
+and confirmed the original German default tab label and button text are unchanged.
+`python -m pyright python/i18n.py python/config_gui.py` reports 0 errors/warnings.
