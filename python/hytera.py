@@ -102,7 +102,21 @@ class HyteraModel:
     existing, manufacturer-generic max_scan_lists/max_scan_list_channels logic against
     codeplug.built_scan_lists - build_codeplug() below populates that itself
     (cpsprogrammer.scan_zones()), since Hytera has no manufacturer-specific scan-list builder
-    of its own the way AnyTone's build_scan_list_rows() is."""
+    of its own the way AnyTone's build_scan_list_rows() is.
+
+    max_contacts (1024) - UNLIKE every other number here, this one IS confirmed live, the
+    hard way: hytera_automation.import_contact_list() had no way to know about it at all
+    (this field simply didn't exist before), so cpgen._check_device_limits()'s own generic
+    max_contacts check (already shared with AnyTone/OpenGD77 - see its own docstring) never
+    caught an oversized Hytera codeplug either, leaving CPS itself to reject the WHOLE
+    Contact import outright deep inside a live sync run ("The number of excel items of
+    sheet: DMR Services_Contact is more than 1024, please try to import after delete!") -
+    the worst possible place to first discover this, long after generation already
+    "succeeded". Also now flows into _resolve_talkgroups()'s own capacity-aware talkgroup
+    pinning (previously unbounded for Hytera specifically, same getattr(model,
+    "max_contacts", None) gate every other manufacturer already respects) and
+    CodeplugStatusBar's "Kontakte/TGs" column (previously a bare count for Hytera, with no
+    used/max bar - see that column's own docstring)."""
 
     name: str
     max_channels: int = 1024
@@ -113,6 +127,7 @@ class HyteraModel:
     max_contacts_per_tg_list: int = 64
     max_scan_lists: int = 32
     max_scan_list_channels: int = 32
+    max_contacts: int = 1024
     channel_name_max_length: int = 16
     channel_name_allowed_chars: str = DEFAULT_NAME_CHARS
     modes: tuple[str, ...] = ("FM", "DMR")

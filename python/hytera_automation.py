@@ -578,38 +578,59 @@ def read_from_radio(
 
     while time.monotonic() < deadline:
         # CPS shows a SEPARATE "CPS" success alert ("Read successfully!") once the read
-        # actually finishes, stacked on top of the "Read" progress dialog rather than
-        # enabling that dialog's own OK button - confirmed live, real-world report: the
-        # "Read" dialog's own OK/Cancel stayed disabled the whole time this alert was up,
-        # so the loop below alone spun until timeout, never having anything of its own to
-        # click. Dismissed here via the same real-click mechanism
-        # _dismiss_error_dialog_if_any() already uses for CPS's other unexpected popups
-        # (BM_CLICK is not reliable against this class of dialog - see that function's own
-        # docstring) - `exclude=read_dialog` so it can only ever find this OTHER dialog,
-        # never mistake the "Read" dialog itself for it.
-        if _dismiss_error_dialog_if_any(main_hwnd, exclude=read_dialog) is not None:
+        # actually finishes - CONFIRMED LIVE, the hard way: it is owned by the "Read"
+        # DIALOG ITSELF (GW_OWNER == read_dialog), NOT by main_hwnd. An earlier version of
+        # this fix only ever checked for a dialog owned by main_hwnd (exclude=read_dialog)
+        # and consequently never found this alert at all in a real run - it sat there
+        # unaddressed while this loop kept re-checking read_dialog's own (permanently
+        # disabled at 100%, confirmed live) OK button and eventually declared premature
+        # "success" the moment read_dialog itself happened to close for an unrelated
+        # reason, leaving has_codeplug_loaded() still reporting an empty tree afterward.
+        # Checked against BOTH main_hwnd (in case some other CPS build owns it there
+        # instead) and read_dialog (the confirmed-live case) every iteration, since a
+        # second alert can appear after the first is dismissed (also confirmed live).
+        if (
+            _dismiss_error_dialog_if_any(main_hwnd, exclude=read_dialog) is not None
+            or _dismiss_error_dialog_if_any(read_dialog) is not None
+        ):
             time.sleep(0.3)
             continue
+        if not win32gui.IsWindow(read_dialog):
+            # Dismissing the alert above closed the "Read" dialog right along with it -
+            # confirmed live: that's the NORMAL case, not just a fallback - the "Read"
+            # dialog's own OK/Cancel never actually become enabled at all here, ever.
+            break
         ok_hwnd = None
         for hwnd in _child_windows(read_dialog):
             if win32gui.GetClassName(hwnd) == "Button" and win32gui.GetWindowText(hwnd) == "OK":
                 ok_hwnd = hwnd
                 break
         if ok_hwnd is not None and win32gui.IsWindowEnabled(ok_hwnd):
+            # Kept as a fallback for a CPS build/flow where this dialog's own OK genuinely
+            # does become clickable (the ORIGINAL, pre-fix behavior this whole function
+            # was written around) - never actually observed to fire during the live
+            # session that found the bug above, but harmless to keep trying.
             win32gui.SendMessage(ok_hwnd, BM_CLICK, 0, 0)
-            if progress:
-                progress("Lesen vom Funkgerät abgeschlossen.")
-            return
-        if not win32gui.IsWindow(read_dialog):
-            # The success alert's own OK (just clicked above, possibly on a previous
-            # iteration) closed the "Read" dialog along with it, rather than leaving it
-            # behind for its own OK to also be clicked - CPS's alert IS the real
-            # confirmation in that case, nothing further to wait for.
+        time.sleep(0.3)
+    else:
+        raise HyteraAutomationError("Lesen vom Funkgerät hat das Zeitlimit überschritten.")
+
+    # The visible dialogs are gone, but confirmed live that alone isn't a reliable enough
+    # signal on its own to report success: CPS's own internal tree-rebuild can lag a
+    # moment behind its dialogs actually closing (the same class of asynchronous-reload
+    # lag _navigate_to_channel_resilient()'s own docstring already documents for a CSV
+    # import) - wait for has_codeplug_loaded() to actually agree before returning, rather
+    # than trusting "the popups are gone" alone the way an earlier version of this fix did.
+    tree_deadline = time.monotonic() + 10.0
+    while time.monotonic() < tree_deadline:
+        if has_codeplug_loaded(main_hwnd):
             if progress:
                 progress("Lesen vom Funkgerät abgeschlossen.")
             return
         time.sleep(0.3)
-    raise HyteraAutomationError("Lesen vom Funkgerät hat das Zeitlimit überschritten.")
+    raise HyteraAutomationError(
+        "Lesen vom Funkgerät: CPS meldete Erfolg, aber der Navigationsbaum blieb leer."
+    )
 
 
 def _child_windows(hwnd: int) -> list[int]:
@@ -2876,8 +2897,19 @@ def load_contacts_from_csv(codeplug_dir: Path) -> list[HyteraContactValues]:
 
 
 def _group_contact_aliases(codeplug_dir: Path) -> dict[str, str]:
-    """One ID-to-alias mapping for contact import, RX members and TX references."""
-    return {contact.call_id: CONTACT_TG_PREFIX + contact.name
+    """One ID-to-alias mapping for contact import, RX members and TX references.
+
+    Truncated the same way build_reconciled_contact_rows() truncates the SAME talkgroup
+    aliases for the actual Contact import (see HYTERA_CONTACT_ALIAS_MAX_LENGTH's own
+    docstring) - without this, a talkgroup name long enough to need truncation there would
+    make THIS function return the untruncated alias instead, which an RX Group List Member/
+    TX Contact Name lookup elsewhere would then never find in the real, already-truncated
+    roster CPS actually ended up with. Does not also deduplicate against a collision the way
+    build_reconciled_contact_rows()'s own used_aliases tracking does - two distinct
+    talkgroup IDs sharing the exact same (possibly truncated) name is a narrower, not yet
+    confirmed live, edge case left as a known gap rather than threading shared dedup state
+    across two independently-called functions under time pressure."""
+    return {contact.call_id: _truncate_contact_alias(CONTACT_TG_PREFIX + contact.name)
             for contact in load_contacts_from_csv(codeplug_dir)}
 
 
@@ -2937,6 +2969,63 @@ def _group_contact_aliases(codeplug_dir: Path) -> dict[str, str]:
 # individual contacts second, matching the order explicitly requested.
 CONTACT_TG_PREFIX = "!"
 CONTACT_MANUAL_PREFIX = "%"
+
+# CONFIRMED LIVE (bisected against a real CPS instance, real-world report: bulk Contact
+# import failing outright on a 20-character alias with no earlier warning): CPS's own
+# "DMR Services Contact" Call Alias field rejects the WHOLE IMPORT - not just that one row -
+# the moment any single alias exceeds this length, reporting "Fail to import Contact Data!
+# The length of Call Alias in row: N ... is too long!" for the FIRST offending row only
+# (any other, later violations in the same file are never even reported - the import stops
+# at the first one). Matches HyteraModel.channel_name_max_length (16) exactly - evidently
+# the same field-length convention across this hardware's Channel Name and Contact Call
+# Alias fields alike, even though nothing before this confirmed that empirically for
+# Contact specifically. See build_reconciled_contact_rows()'s own truncation and
+# import_contact_list()'s own now-checked "CPS" dialog text for the two-part fix this
+# enabled: truncate before ever submitting a too-long alias, AND stop silently treating a
+# genuine CPS-side rejection as if it were the success confirmation.
+HYTERA_CONTACT_ALIAS_MAX_LENGTH = 16
+
+
+def _truncate_contact_alias(alias: str) -> str:
+    """Truncates `alias` (already including its "!"/"%" prefix) to
+    HYTERA_CONTACT_ALIAS_MAX_LENGTH - CPS rejects the entire Contact import outright the
+    moment any single alias exceeds this, see that constant's own docstring. A plain
+    right-truncation (not word-aware) - the prefix character always survives since it's
+    first, and a cut mid-word is a fully acceptable trade for the import actually
+    succeeding at all, same "some information loss is fine, an outright rejected import is
+    not" reasoning sanitize_channel_name() already accepts for channel names."""
+    return alias[:HYTERA_CONTACT_ALIAS_MAX_LENGTH]
+
+
+def _dedupe_contact_alias(alias: str, used_aliases: set[str]) -> str:
+    """Returns `alias` unchanged if `used_aliases` doesn't have it yet (recording it before
+    returning); otherwise appends a numeric suffix ("2", "3", ...), shortening the base just
+    enough to still fit HYTERA_CONTACT_ALIAS_MAX_LENGTH, until a free one is found.
+
+    CONFIRMED LIVE, real-world report: CPS rejects the ENTIRE Contact import outright the
+    moment any two rows share the exact same Call Alias ("The Call Alias in row: N ...
+    already exists!") - not just those two rows, same "one bad row poisons the whole
+    import" shape HYTERA_CONTACT_ALIAS_MAX_LENGTH's own docstring already describes for a
+    too-long alias. This isn't a truncation side effect on its own (though truncating two
+    distinct long names down to the same 16 characters can certainly create one) - it's
+    already possible with the FULL, untruncated names too: the callsign+first-name alias
+    scheme this module builds legitimately collides whenever the same human/callsign is
+    registered more than once in radioid.net's own database under different DMR IDs
+    (confirmed live: "%dn9tth thomas" needed for THREE distinct Call IDs in one real
+    Contacts.csv) - a pre-existing gap this function closes for the first time, previously
+    invisible only because CPS's own rejection was itself being silently swallowed (see
+    _click_cps_dialog_or_raise())."""
+    if alias not in used_aliases:
+        used_aliases.add(alias)
+        return alias
+    suffix_number = 2
+    while True:
+        suffix = str(suffix_number)
+        candidate = alias[: HYTERA_CONTACT_ALIAS_MAX_LENGTH - len(suffix)] + suffix
+        if candidate not in used_aliases:
+            used_aliases.add(candidate)
+            return candidate
+        suffix_number += 1
 
 DMR_CONTACT_SHEET_NAME = "DMR Services_Contact"
 
@@ -3101,6 +3190,49 @@ def _wait_for_window(predicate: Callable[[int, str], bool], timeout: float = 20.
     raise HyteraAutomationError("Timeout beim Warten auf ein erwartetes Dialogfenster.")
 
 
+def _dialog_message_text(dialog_hwnd: int) -> str:
+    """Concatenates every non-empty Static child's own text in `dialog_hwnd` - the plain-
+    text message body of a native message-box-style dialog (e.g. CPS's own "CPS"-titled
+    Export/Import confirmation). Same extraction _dismiss_error_dialog_if_any() already
+    does for its own unrelated error popups, pulled out here for reuse."""
+    message = ""
+    for hwnd in _child_windows(dialog_hwnd):
+        if win32gui.GetClassName(hwnd) == "Static":
+            text = win32gui.GetWindowText(hwnd)
+            if text:
+                message = text
+    return message
+
+
+def _click_cps_dialog_or_raise(dialog_hwnd: int, operation_label: str) -> str:
+    """Clicks OK on a "CPS"-titled Export/Import confirmation dialog and returns its own
+    message text - UNLESS that text itself reports failure, in which case this raises
+    HyteraAutomationError with CPS's own real message instead of silently treating it as
+    success.
+
+    CONFIRMED LIVE, real-world report: CPS reuses this exact same generic "CPS" window
+    title for a genuine failure too (e.g. "Fail to import Contact Data! The length of Call
+    Alias in row: N ... is too long!", confirmed live when a Contact alias exceeded
+    HYTERA_CONTACT_ALIAS_MAX_LENGTH) - every call site here used to just click OK
+    unconditionally on ANY window matching this title/class shape, meaning a real CPS-side
+    rejection was silently swallowed and treated as a completed operation: the caller moved
+    on believing e.g. an Import had succeeded when CPS had actually rejected it outright and
+    changed nothing. `sync_contacts_via_import()`'s own post-import verification (re-export
+    and compare) is what actually caught this downstream, as a much more confusing
+    "N statt M Einträge" mismatch instead of surfacing the real, specific cause immediately
+    at the point CPS itself already knew and reported. Detected by a simple case-insensitive
+    "fail" substring check - CPS's own confirmed-live success message ("Import successfully,
+    please re-check the parameters related with Contact!") never contains it, and every
+    failure message observed so far starts with "Fail to ...", a safe, simple, and (should a
+    genuinely different, not-yet-seen CPS message ever slip past it) fail-open discriminator
+    that costs nothing extra."""
+    message = _dialog_message_text(dialog_hwnd)
+    _click_dialog_button(dialog_hwnd, "OK")
+    if "fail" in message.lower():
+        raise HyteraAutomationError(f"{operation_label} von CPS abgelehnt: {message}")
+    return message
+
+
 def export_contact_list(main_hwnd: int, dest_path: Path, timeout: float = 20.0) -> None:
     """Exports the CPS's own full, real Contact roster to `dest_path` via Tools > "Export
     Conventional Contact" - see this section's own header comment for the full picture of why
@@ -3137,7 +3269,7 @@ def export_contact_list(main_hwnd: int, dest_path: Path, timeout: float = 20.0) 
     _click_dialog_button(save_dlg, "Speichern", fallback_xy=(378, 398))
 
     success_dlg = _wait_for_window(lambda h, t: t == "CPS", timeout)
-    _click_dialog_button(success_dlg, "OK")
+    _click_cps_dialog_or_raise(success_dlg, "Contact-Export")
     if not dest_path.exists():
         raise HyteraAutomationError(
             f"Export als abgeschlossen gemeldet, aber {dest_path} wurde nicht gefunden."
@@ -3187,7 +3319,7 @@ def import_contact_list(
     _click_dialog_button(progress_dlg, "OK")
 
     success_dlg = _wait_for_window(lambda h, t: t == "CPS", timeout)
-    _click_dialog_button(success_dlg, "OK")
+    _click_cps_dialog_or_raise(success_dlg, "Contact-Import")
 
 
 @dataclass(frozen=True)
@@ -3324,18 +3456,27 @@ def build_reconciled_contact_rows(
     manual_by_id = {contact.call_id: contact for contact in manual_contacts}
     matched_manual_ids: set[str] = set()
     kept: list[HyteraContactRosterEntry] = []
+    # Accumulates every alias actually assigned below, in order, so a later collision (two
+    # manual contacts truncating - or even without truncation, see _dedupe_contact_alias()'s
+    # own docstring - to the identical alias) gets a distinguishing numeric suffix instead of
+    # silently producing a duplicate CPS would reject the WHOLE import over.
+    used_aliases: set[str] = set()
 
     for entry in existing:
         if entry.call_type == "Group Call":
             continue
         manual_match = manual_by_id.get(entry.call_id)
         if manual_match is not None:
-            new_alias = CONTACT_MANUAL_PREFIX + _transliterate_ascii(manual_match.name).lower()
+            new_alias = _dedupe_contact_alias(
+                _truncate_contact_alias(CONTACT_MANUAL_PREFIX + _transliterate_ascii(manual_match.name).lower()),
+                used_aliases,
+            )
             kept.append(HyteraContactRosterEntry(entry.no, new_alias, entry.call_type, entry.call_id))
             matched_manual_ids.add(entry.call_id)
         elif entry.alias.startswith(CONTACT_MANUAL_PREFIX):
             continue
         else:
+            used_aliases.add(entry.alias)
             kept.append(entry)
 
     result: list[HyteraContactRosterEntry] = []
@@ -3345,12 +3486,16 @@ def build_reconciled_contact_rows(
         result.append(HyteraContactRosterEntry(next_no, entry.alias, entry.call_type, entry.call_id))
     for contact in talkgroup_contacts:
         next_no += 1
-        result.append(HyteraContactRosterEntry(next_no, CONTACT_TG_PREFIX + contact.name, "Group Call", contact.call_id))
+        alias = _dedupe_contact_alias(_truncate_contact_alias(CONTACT_TG_PREFIX + contact.name), used_aliases)
+        result.append(HyteraContactRosterEntry(next_no, alias, "Group Call", contact.call_id))
     for contact in manual_contacts:
         if contact.call_id in matched_manual_ids:
             continue
         next_no += 1
-        alias = CONTACT_MANUAL_PREFIX + _transliterate_ascii(contact.name).lower()
+        alias = _dedupe_contact_alias(
+            _truncate_contact_alias(CONTACT_MANUAL_PREFIX + _transliterate_ascii(contact.name).lower()),
+            used_aliases,
+        )
         result.append(HyteraContactRosterEntry(next_no, alias, "Private Call", contact.call_id))
     return result
 
@@ -3658,7 +3803,7 @@ def export_channel_list(main_hwnd: int, dest_path: Path, timeout: float = 20.0) 
     _click_dialog_button(save_dlg, "Speichern", fallback_xy=(378, 398))
 
     success_dlg = _wait_for_window(lambda h, t: t == "CPS", timeout)
-    _click_dialog_button(success_dlg, "OK")
+    _click_cps_dialog_or_raise(success_dlg, "Channel-Export")
     if not dest_path.exists():
         raise HyteraAutomationError(
             f"Export als abgeschlossen gemeldet, aber {dest_path} wurde nicht gefunden."
