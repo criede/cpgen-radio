@@ -4802,6 +4802,20 @@ not advertised as a lossless conversion of all CPS settings or as preserving exi
 radio settings. Format references: qdmr's `test/data/config_test.yaml`,
 `test/data/opengd77_simple_config.yaml`, `lib/channel.hh` and `lib/radioinfo.cc`.
 
+253. **Partition repeatermap's region response before country merging.**
+The real shared cache contained 1,437 rows from ten countries, including 228 foreign
+rows previously forced to Germany by `build_country_repeaters()`. The source does not
+provide a country field. `RepeaterMap.get_country()` now uses a shared fixed-station
+callsign-allocation lookup (ITU Appendix 42; HB0 distinguished as Liechtenstein), on
+both downloads and cached reads. It contributes only matching records to each selected
+country. Unknown/portable calls are reported and omitted instead of guessed as Germany.
+The same API feeds source comparison, whose persisted fingerprint now includes an
+assignment version. Existing alphabetical country packing and configured country
+selection remain authoritative. No raw cache rewrite or network refresh is required.
+Verified offline with every existing raw row, per-country merge/comparison and 76
+alphabetical zones: no mixed-country zone and no lost raw row in this cache. Separate
+synthetic checks cover downloads, aliases, HB0, 5P and unknown-call reporting.
+
 254. **A combined FM channel's own multiple link-node networks (see #241) now concatenate
 in a fixed order - EchoLink, AllStar, IRLP - not alphabetically.** Explicitly requested:
 "wenn FM netzwerk im kanalbnamen zusammengefasst werden, dann sortierung immer echolink,

@@ -12,6 +12,11 @@ new ones under the appropriate category, or create a new category when necessary
 - [ ] Verify generated configurations with qdmr and physical devices; current offline
   checks cover YAML structure, all model adapters and reference integrity.
 
+## Country zones
+
+- [x] Partition multinational repeatermap data before country merging, so alphabetical
+  country zones contain only that country's stations; reuse filtering in comparisons.
+
 ## Contacts
 
 - [ ] Cache-strategie der Last Heard Daten ändern: Max 1 Lauf pro Tag und Relais, Jeden Lauf separat cachen, einzelnen Lauf nach 90 Tagen wegeschmeissen, Vereinigungsmenge der Ergebnisse der Läufe der letzten 90 Tage  bilden und bei der Codeplugerstellung nutzen. das ganze im Cachemanager verwaltbar machen: Läufte eines Tagen wegschmeissen, alle Läufe  eines Relais wegschmeissen, alle Läufe wegschmeissen. 

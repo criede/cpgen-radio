@@ -6,6 +6,15 @@ described here.
 
 ## End-to-end pipeline
 
+`RepeaterMap.get_country()` partitions its shared, multinational response by fixed-station
+callsign allocation before `build_country_repeaters()` merges country-specific sources.
+The same filtering applies to cached responses and the comparison view. The allocation
+lookup in `repeaters.py` covers the supported country names and distinguishes allocations
+such as DA-DR (Germany), PI (Netherlands) and SR (Poland) from representative zone labels.
+Unrecognized/portable calls without an unambiguous allocation are reported and excluded
+from this source instead of being assigned to Germany. Configured country selection still
+applies; `_build_zones()` retains its existing per-country alphabetical packing.
+
 After the native builder and CPSProgrammer renderer, `qdmr.build_files()` adds
 `qdmr/codeplug.yaml` and `qdmr/README.md` for the explicit model allowlist in
 `python/qdmr.py`. The existing directory/ZIP writer handles these paths without a

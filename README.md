@@ -39,6 +39,11 @@ To download data from repeaterbook and repeatermap, you need API tokens. All oth
 #### Repeatermap
 Apply for API here: https://repeatermap.de/Imprint.php . Mention that you are using my cpgen application to generate a codeplug.
 
+The response can contain multiple countries. cpgen assigns fixed repeater callsigns to
+their country before merging the selected countries' sources and creating alphabetical
+zones (`#DL`, `#OE`, `#HB9`, etc.). Existing caches are handled automatically. Callsigns
+with unknown or ambiguous allocations are reported instead of being assigned to Germany.
+
 #### Repeaterbook
 The exact procedure is still unclear. Information on repeaterbook API keys will be updated here when available.
 

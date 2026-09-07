@@ -2522,9 +2522,9 @@ def _country_source_fingerprint(
     return {
         "brandmeister": mtime(brandmeister_config.cache_dir / f"{slug}.json"),
         "repeaterbook": mtime(repeaterbook_config.cache_dir / f"{slug}.json"),
-        # repeatermap.de has no per-country cache - one shared file, only ever populated for
-        # Germany (see repeatermapde.py) - checked for every country regardless, so a
-        # non-Germany country's fingerprint just always carries this same shared value.
+        # Invalidate comparisons made before the multinational source was partitioned.
+        "country_assignment_version": 1,
+        # One shared multinational source file contributes to every country's result.
         "repeatermap": mtime(repeatermap_config.cache_dir / "repeaters.json"),
     }
 

@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Fix foreign repeatermap stations being assigned to Germany and appearing in `#DL`
+  alphabetical zones. Partition the shared response by fixed-station callsign allocation
+  before country-specific merging; generation and source comparison share the fix.
+  Existing raw caches are filtered on read; old comparison snapshots are invalidated.
+
 - Remove the 468 tracked Radiohorizon preload-cache files. Builds and runtime already
   support an absent preload directory; locally calculated user caches are unaffected.
 

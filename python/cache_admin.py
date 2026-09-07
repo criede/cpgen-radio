@@ -42,8 +42,8 @@ SOURCE_LABELS = {
 
 # True for a source with one cache file per country (BrandMeister, RepeaterBook, each
 # enumerable via cached_countries()); repeatermap.de caches a single shared file instead -
-# see repeatermapde.py, it only ever has data for Germany, its own API's one documented
-# default region - so there's nothing to pick a country from for that source.
+# it contains the token's entire multinational region, filtered by country on read,
+# so refreshing/deleting that source's cache remains a single shared operation.
 SOURCE_HAS_PER_COUNTRY_CACHE = {
     SOURCE_BRANDMEISTER: True,
     SOURCE_REPEATERBOOK: True,

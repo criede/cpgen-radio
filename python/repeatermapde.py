@@ -4,7 +4,7 @@ repeaters.py's own build_country_repeaters().
 
 repeatermap.de's own API (https://repeatermap.de/api.php) is not self-service: a token is
 granted on request via the site's contact form, scoped by DK3ML at grant time to one
-region - Germany by default, for every publicly documented token so far. Confirmed against
+region. This region can include several countries; it is not a country filter. Confirmed against
 the reference client, qdmr's RepeaterMapSource (see hmatuschek/qdmr on GitHub - the
 project repeatermap.de itself names as its own official integration): queried with no
 lat/lon/radius, GET https://repeatermap.de/api/v1/repeaters.php returns that whole default
@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import json
 import time
+import warnings
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -73,7 +74,7 @@ class RepeaterMapConfig:
 
 
 class RepeaterMap:
-    """Downloads repeatermap.de's default (token-scoped, normally Germany-wide) FM/DMR
+    """Downloads repeatermap.de's default (token-scoped, potentially multinational) FM/DMR
     repeater list, cached as a single local JSON file - there's no per-country query, see
     get_country()."""
 
@@ -82,34 +83,36 @@ class RepeaterMap:
         self.config.cache_dir.mkdir(parents=True, exist_ok=True)
 
     def get_country(self, country: str, force_refresh: bool = False) -> list[dict[str, Any]]:
-        """Return repeatermap.de's repeater list if `country` is Germany, or an empty list
-        for any other country. repeatermap.de's own API has no "give me country X" query -
-        without a lat/lon/radius it returns whatever region the caller's own API token is
-        scoped to (chosen by DK3ML when the token was issued - Germany for every publicly
-        documented token so far), and a lat/lon/radius search is worldwide around one
-        point, not scoped to a country either. Rather than guess a country from a bare
-        callsign prefix (unreliable - Germany alone spans DA-DR, not just "DL") or
-        approximate a country with a centroid-and-radius search (which would cut across
-        real borders), this only ever contributes data for the one country its default
-        response actually documents - a codeplug wanting other countries' repeatermap.de
-        data isn't supported by the API as it stands, not a limitation of this client
-        alone.
+        """Filter the shared region response before merging a country's sources.
 
-        Without a configured api_token, returns an empty list for every country rather
-        than raising - this is a parallel, optional data source (repeaterbook.com already
-        covers the same analog ground without needing one), not something every user
-        necessarily has requested access to yet.
+        Old caches contain multinational rows too, so filtering happens on every
+        read. The source provides no country field; fixed-station allocations
+        identify the country. Unknown calls are reported instead of assigned DL.
         """
         if not self.config.api_token:
             return []
-        if not _is_germany(country):
-            return []
         cache_path = self._cache_path()
         if not force_refresh and self._is_cache_fresh(cache_path):
-            return self._read_cache(cache_path)
-        data = self._download()
-        self._write_cache(cache_path, data)
-        return data
+            data = self._read_cache(cache_path)
+        else:
+            data = self._download()
+            self._write_cache(cache_path, data)
+        # Local import avoids the source-client/model import cycle.
+        from repeaters import country_from_station_callsign, normalize_country
+
+        requested = normalize_country(country.strip())
+        selected = []
+        unknown = set()
+        for record in data:
+            callsign = str(record.get("call") or "")
+            assigned = country_from_station_callsign(callsign)
+            if assigned is None:
+                unknown.add(callsign)
+            elif assigned == requested:
+                selected.append(record)
+        if unknown:
+            warnings.warn("repeatermap.de: Land nicht bestimmbar; Relais ausgelassen: " + ", ".join(sorted(unknown)))
+        return selected
 
     def is_cached(self) -> bool:
         """Whether the one shared cache file exists - used by cache_admin.py's
@@ -186,15 +189,6 @@ def check_connectivity(config: RepeaterMapConfig | None = None) -> tuple[str, st
     except RepeaterMapError as exc:
         return "error", str(exc)
     return "ok", f"{len(repeaters)} Relais geladen"
-
-
-def _is_germany(country: str) -> bool:
-    # A local, minimal check rather than importing repeaters.normalize_country() at module
-    # level - repeaters.py itself imports this module (to merge repeatermap.de data into
-    # its own Repeater objects), so a top-level import back here would be circular; a
-    # function-local import would work too (Python resolves it late enough), but this
-    # avoids the coupling entirely for a check this simple.
-    return country.strip().lower() in ("germany", "de", "dl")
 
 
 def _default_config() -> RepeaterMapConfig:
