@@ -12398,43 +12398,44 @@ class GenerationDialog(QDialog):
 
 
 def _format_duration(days: float) -> str:
-    """days -> "X Tag(e), Y Stunde(n), Z Minute(n)" (correct German singular/plural, zero
-    components omitted except minutes when everything else is also zero)."""
+    """days -> "X Tag(e), Y Stunde(n), Z Minute(n)" (correct singular/plural in either
+    language, zero components omitted except minutes when everything else is also zero)."""
     total_minutes = round(days * 24 * 60)
     day_count, remainder_minutes = divmod(total_minutes, 24 * 60)
     hour_count, minute_count = divmod(remainder_minutes, 60)
     parts = []
     if day_count:
-        parts.append(f"{day_count} Tag{'e' if day_count != 1 else ''}")
+        parts.append(tr("{count} Tag" if day_count == 1 else "{count} Tage").format(count=day_count))
     if hour_count:
-        parts.append(f"{hour_count} Stunde{'n' if hour_count != 1 else ''}")
+        parts.append(tr("{count} Stunde" if hour_count == 1 else "{count} Stunden").format(count=hour_count))
     if minute_count or not parts:
-        parts.append(f"{minute_count} Minute{'n' if minute_count != 1 else ''}")
+        parts.append(tr("{count} Minute" if minute_count == 1 else "{count} Minuten").format(count=minute_count))
     return ", ".join(parts)
 
 
 def _format_eta(seconds: float) -> str:
-    """seconds -> "X Minute(n) Y Sekunde(n)"/"X Sekunde(n)" (correct German singular/plural) -
-    used for ChannelComparisonWorker's own live per-country progress ETA (see
-    ChannelComparisonTab._on_progress()), a much shorter timescale than _format_duration()'s
-    own days/hours/minutes (cache validity), so this only ever goes up to minutes+seconds."""
+    """seconds -> "X Minute(n) Y Sekunde(n)"/"X Sekunde(n)" (correct singular/plural in
+    either language) - used for ChannelComparisonWorker's own live per-country progress ETA
+    (see ChannelComparisonTab._on_progress()), a much shorter timescale than
+    _format_duration()'s own days/hours/minutes (cache validity), so this only ever goes up
+    to minutes+seconds."""
     total_seconds = max(0, round(seconds))
     minute_count, second_count = divmod(total_seconds, 60)
     parts = []
     if minute_count:
-        parts.append(f"{minute_count} Minute{'n' if minute_count != 1 else ''}")
+        parts.append(tr("{count} Minute" if minute_count == 1 else "{count} Minuten").format(count=minute_count))
     if second_count or not parts:
-        parts.append(f"{second_count} Sekunde{'n' if second_count != 1 else ''}")
+        parts.append(tr("{count} Sekunde" if second_count == 1 else "{count} Sekunden").format(count=second_count))
     return " ".join(parts)
 
 
 def _format_cache_status(status: dict) -> str:
     if not status["exists"]:
-        return "kein Cache"
+        return tr("kein Cache")
     remaining = status["remaining_days"]
     if remaining <= 0:
-        return f"abgelaufen (vor {_format_duration(abs(remaining))})"
-    return f"noch {_format_duration(remaining)} gültig"
+        return tr("abgelaufen (vor {duration})").format(duration=_format_duration(abs(remaining)))
+    return tr("noch {duration} gültig").format(duration=_format_duration(remaining))
 
 
 class CacheManagerDialog(QDialog):
@@ -12454,12 +12455,12 @@ class CacheManagerDialog(QDialog):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Cache-Management")
+        self.setWindowTitle(tr("Cache-Management"))
         self._worker: CacheRefreshWorker | None = None
         self._rows: dict[str, dict[str, Any]] = {}
 
         layout = QVBoxLayout(self)
-        layout.addWidget(_wrapped_label(
+        layout.addWidget(_wrapped_label(tr(
             "\"Invalidieren\" löscht nur die Cache-Datei(en) - die jeweilige Quelle wird "
             "erst bei der nächsten tatsächlichen Nutzung (Codeplug generieren, \"Kanäle "
             "berechnen\", Kanäle-Quellenvergleich, ...) neu abgerufen. \"Aktualisieren\" "
@@ -12470,7 +12471,7 @@ class CacheManagerDialog(QDialog):
             "hat einen Cache, wird aber aktuell nirgends verwendet, normal = weder "
             "verwendet noch gecacht. repeatermap.de hat keine Länderliste (nur die eine "
             "gemeinsame Datei) und wird deshalb immer fett angezeigt."
-        ))
+        )))
 
         import cache_admin
 
@@ -12502,9 +12503,9 @@ class CacheManagerDialog(QDialog):
             box_layout.addWidget(country_list)
 
             selection_row = QHBoxLayout()
-            invalidate_sel_btn = QPushButton("Invalidieren (Auswahl)")
+            invalidate_sel_btn = QPushButton(tr("Invalidieren (Auswahl)"))
             invalidate_sel_btn.clicked.connect(lambda _checked=False, s=source: self._invalidate(s, selection_only=True))
-            refresh_sel_btn = QPushButton("Aktualisieren (Auswahl)")
+            refresh_sel_btn = QPushButton(tr("Aktualisieren (Auswahl)"))
             refresh_sel_btn.clicked.connect(lambda _checked=False, s=source: self._refresh(s, selection_only=True))
             selection_row.addWidget(invalidate_sel_btn)
             selection_row.addWidget(refresh_sel_btn)
@@ -12521,9 +12522,9 @@ class CacheManagerDialog(QDialog):
             box_layout.addWidget(status_label)
 
         all_row = QHBoxLayout()
-        invalidate_all_btn = QPushButton("Alle invalidieren" if country_list is not None else "Invalidieren")
+        invalidate_all_btn = QPushButton(tr("Alle invalidieren") if country_list is not None else tr("Invalidieren"))
         invalidate_all_btn.clicked.connect(lambda _checked=False, s=source: self._invalidate(s, selection_only=False))
-        refresh_all_btn = QPushButton("Alle aktualisieren" if country_list is not None else "Aktualisieren")
+        refresh_all_btn = QPushButton(tr("Alle aktualisieren") if country_list is not None else tr("Aktualisieren"))
         refresh_all_btn.clicked.connect(lambda _checked=False, s=source: self._refresh(s, selection_only=False))
         all_row.addWidget(invalidate_all_btn)
         all_row.addWidget(refresh_all_btn)
@@ -12539,11 +12540,11 @@ class CacheManagerDialog(QDialog):
         one tile per 1x1-degree map cell touched so far, no api_token, never stale, so no
         "Aktualisieren" either. Just a status line (tile/marker count, total size on disk)
         and one "Invalidieren" button that clears the whole cache."""
-        box = QGroupBox("Copernicus DEM (Höhendaten)")
+        box = QGroupBox(tr("Copernicus DEM (Höhendaten)"))
         box_layout = QVBoxLayout(box)
         self._elevation_status_label = _wrapped_label("…")
         box_layout.addWidget(self._elevation_status_label)
-        invalidate_btn = QPushButton("Invalidieren")
+        invalidate_btn = QPushButton(tr("Invalidieren"))
         invalidate_btn.clicked.connect(self._invalidate_elevation)
         row = QHBoxLayout()
         row.addWidget(invalidate_btn)
@@ -12552,14 +12553,14 @@ class CacheManagerDialog(QDialog):
         return box
 
     def _build_radiohorizon_cache_box(self) -> QGroupBox:
-        box = QGroupBox("Radiohorizont")
+        box = QGroupBox(tr("Radiohorizont"))
         box_layout = QVBoxLayout(box)
         self._radiohorizon_cache_status_label = _wrapped_label("…")
         box_layout.addWidget(self._radiohorizon_cache_status_label)
         row = QHBoxLayout()
-        path_btn = QPushButton("Dämpfungswerte invalidieren")
+        path_btn = QPushButton(tr("Dämpfungswerte invalidieren"))
         path_btn.clicked.connect(self._invalidate_radiohorizon_path_loss)
-        membership_btn = QPushButton("Zugehörigkeiten invalidieren")
+        membership_btn = QPushButton(tr("Zugehörigkeiten invalidieren"))
         membership_btn.clicked.connect(self._invalidate_radiohorizon_membership)
         row.addWidget(path_btn)
         row.addWidget(membership_btn)
@@ -12568,16 +12569,16 @@ class CacheManagerDialog(QDialog):
         return box
 
     def _build_last_heard_box(self) -> QGroupBox:
-        box = QGroupBox("BrandMeister Last Heard (Tagesläufe)")
+        box = QGroupBox(tr("BrandMeister Last Heard (Tagesläufe)"))
         box_layout = QVBoxLayout(box)
-        box_layout.addWidget(_wrapped_label(
+        box_layout.addWidget(_wrapped_label(tr(
             "Pro Tag und Abfrage wird ein Snapshot 90 Tage aufbewahrt. Die Codeplug-"
             "Erstellung verwendet die Vereinigungsmenge aller Snapshots. Wird der heutige "
             "Lauf gelöscht, ist bei der nächsten Erstellung eine neue Live-Abfrage möglich."
-        ))
+        )))
         day_row = QHBoxLayout()
         self._last_heard_day_combo = QComboBox()
-        delete_day_btn = QPushButton("Ausgewählten Tag löschen")
+        delete_day_btn = QPushButton(tr("Ausgewählten Tag löschen"))
         delete_day_btn.clicked.connect(self._invalidate_last_heard_day)
         day_row.addWidget(self._last_heard_day_combo, 1)
         day_row.addWidget(delete_day_btn)
@@ -12585,13 +12586,13 @@ class CacheManagerDialog(QDialog):
 
         repeater_row = QHBoxLayout()
         self._last_heard_repeater_combo = QComboBox()
-        delete_repeater_btn = QPushButton("Ausgewähltes Relais löschen")
+        delete_repeater_btn = QPushButton(tr("Ausgewähltes Relais löschen"))
         delete_repeater_btn.clicked.connect(self._invalidate_last_heard_repeater)
         repeater_row.addWidget(self._last_heard_repeater_combo, 1)
         repeater_row.addWidget(delete_repeater_btn)
         box_layout.addLayout(repeater_row)
 
-        delete_all_btn = QPushButton("Alle Last-Heard-Läufe löschen")
+        delete_all_btn = QPushButton(tr("Alle Last-Heard-Läufe löschen"))
         delete_all_btn.clicked.connect(self._invalidate_all_last_heard)
         all_row = QHBoxLayout()
         all_row.addWidget(delete_all_btn)
@@ -12605,13 +12606,18 @@ class CacheManagerDialog(QDialog):
 
     def _show_last_heard_deleted(self, deleted: int) -> None:
         self._refresh_status()
-        QMessageBox.information(self, "Gelöscht", f"{deleted} Last-Heard-Snapshot-Datei(en) gelöscht.")
+        QMessageBox.information(
+            self, tr("Gelöscht"),
+            tr("{count} Last-Heard-Snapshot-Datei(en) gelöscht.").format(count=deleted),
+        )
 
     def _invalidate_last_heard_day(self) -> None:
         import cache_admin
         day = self._last_heard_day_combo.currentData()
         if not day:
-            QMessageBox.information(self, "Keine Auswahl", "Es ist kein gecachter Tag zum Löschen vorhanden.")
+            QMessageBox.information(
+                self, tr("Keine Auswahl"), tr("Es ist kein gecachter Tag zum Löschen vorhanden.")
+            )
             return
         self._show_last_heard_deleted(cache_admin.invalidate_last_heard_day(day, self._last_heard_config()))
 
@@ -12619,7 +12625,9 @@ class CacheManagerDialog(QDialog):
         import cache_admin
         repeater_id = self._last_heard_repeater_combo.currentData()
         if repeater_id is None:
-            QMessageBox.information(self, "Keine Auswahl", "Es ist kein gecachtes Relais zum Löschen vorhanden.")
+            QMessageBox.information(
+                self, tr("Keine Auswahl"), tr("Es ist kein gecachtes Relais zum Löschen vorhanden.")
+            )
             return
         self._show_last_heard_deleted(
             cache_admin.invalidate_last_heard_repeater(repeater_id, self._last_heard_config())
@@ -12634,7 +12642,9 @@ class CacheManagerDialog(QDialog):
 
         deleted = cache_admin.elevation_invalidate_all()
         self._refresh_status()
-        QMessageBox.information(self, "Invalidiert", f"{deleted} Cache-Datei(en) gelöscht.")
+        QMessageBox.information(
+            self, tr("Invalidiert"), tr("{count} Cache-Datei(en) gelöscht.").format(count=deleted)
+        )
 
     def _invalidate_radiohorizon_path_loss(self) -> None:
         import cache_admin
@@ -12642,7 +12652,10 @@ class CacheManagerDialog(QDialog):
 
         deleted = cache_admin.invalidate_radiohorizon_path_loss(config_module.CpgenConfig.load().cache_dir)
         self._refresh_status()
-        QMessageBox.information(self, "Invalidiert", f"{deleted} Dämpfungs-Cache-Datei(en) gelöscht.")
+        QMessageBox.information(
+            self, tr("Invalidiert"),
+            tr("{count} Dämpfungs-Cache-Datei(en) gelöscht.").format(count=deleted),
+        )
 
     def _invalidate_radiohorizon_membership(self) -> None:
         import cache_admin
@@ -12650,7 +12663,10 @@ class CacheManagerDialog(QDialog):
 
         deleted = cache_admin.invalidate_radiohorizon_membership(config_module.CpgenConfig.load().cache_dir)
         self._refresh_status()
-        QMessageBox.information(self, "Invalidiert", f"{deleted} Zugehörigkeits-Cache-Datei(en) gelöscht.")
+        QMessageBox.information(
+            self, tr("Invalidiert"),
+            tr("{count} Zugehörigkeits-Cache-Datei(en) gelöscht.").format(count=deleted),
+        )
 
     def _refresh_status(self) -> None:
         import cache_admin
@@ -12698,22 +12714,29 @@ class CacheManagerDialog(QDialog):
                         list_item.setSelected(True)
             else:
                 status = cache_admin.cache_status(source, repeatermap_config=repeatermap_config)
-                widgets["status_label"].setText(f"repeatermap.de: {_format_cache_status(status)}")
+                widgets["status_label"].setText(
+                    tr("repeatermap.de: {status}").format(status=_format_cache_status(status))
+                )
 
         elevation_status = cache_admin.elevation_cache_status(cpgen_config.copernicus_dem_config())
         size_mb = elevation_status["total_bytes"] / 1_000_000
         self._elevation_status_label.setText(
-            f"{elevation_status['tile_count']} Kachel(n) gecacht ({size_mb:.1f} MB)"
-            + (f", {elevation_status['missing_count']} bekanntermaßen ohne Daten" if elevation_status["missing_count"] else "")
+            tr("{count} Kachel(n) gecacht ({size:.1f} MB)").format(count=elevation_status["tile_count"], size=size_mb)
+            + (
+                tr(", {count} bekanntermaßen ohne Daten").format(count=elevation_status["missing_count"])
+                if elevation_status["missing_count"] else ""
+            )
         )
         radiohorizon_status = cache_admin.radiohorizon_cache_status(cpgen_config.cache_dir)
         path_status = radiohorizon_status["path_loss"]
         membership_status = radiohorizon_status["membership"]
         self._radiohorizon_cache_status_label.setText(
-            f"Dämpfungswerte: {path_status['file_count']} Datei(en), "
-            f"{path_status['total_bytes'] / 1_000_000:.1f} MB; Zugehörigkeiten: "
-            f"{membership_status['file_count']} Datei(en), "
-            f"{membership_status['total_bytes'] / 1_000_000:.1f} MB"
+            tr("Dämpfungswerte: {path_count} Datei(en), {path_mb:.1f} MB; Zugehörigkeiten: "
+               "{membership_count} Datei(en), {membership_mb:.1f} MB").format(
+                path_count=path_status["file_count"], path_mb=path_status["total_bytes"] / 1_000_000,
+                membership_count=membership_status["file_count"],
+                membership_mb=membership_status["total_bytes"] / 1_000_000,
+            )
         )
         entries = cache_admin.last_heard_cache_entries(brandmeister_config)
         selected_day = self._last_heard_day_combo.currentData()
@@ -12746,7 +12769,9 @@ class CacheManagerDialog(QDialog):
 
         countries = self._selected_countries(source, selection_only)
         if selection_only and not countries:
-            QMessageBox.information(self, "Keine Auswahl", "Bitte zuerst mindestens ein Land in der Liste auswählen.")
+            QMessageBox.information(
+                self, tr("Keine Auswahl"), tr("Bitte zuerst mindestens ein Land in der Liste auswählen.")
+            )
             return
         cpgen_config = config_module.CpgenConfig.load()
         try:
@@ -12756,10 +12781,12 @@ class CacheManagerDialog(QDialog):
                 cpgen_config.repeatermap_config(),
             )
         except cache_admin.CacheAdminError as exc:
-            QMessageBox.warning(self, "Invalidieren nicht möglich", str(exc))
+            QMessageBox.warning(self, tr("Invalidieren nicht möglich"), str(exc))
             return
         self._refresh_status()
-        QMessageBox.information(self, "Invalidiert", f"{deleted} Cache-Datei(en) gelöscht.")
+        QMessageBox.information(
+            self, tr("Invalidiert"), tr("{count} Cache-Datei(en) gelöscht.").format(count=deleted)
+        )
 
     def _refresh(self, source: str, selection_only: bool) -> None:
         import cache_admin
@@ -12767,23 +12794,27 @@ class CacheManagerDialog(QDialog):
 
         countries = self._selected_countries(source, selection_only)
         if selection_only and not countries:
-            QMessageBox.information(self, "Keine Auswahl", "Bitte zuerst mindestens ein Land in der Liste auswählen.")
+            QMessageBox.information(
+                self, tr("Keine Auswahl"), tr("Bitte zuerst mindestens ein Land in der Liste auswählen.")
+            )
             return
         if countries:
             cpgen_config = config_module.CpgenConfig.load()
             unused = sorted(set(countries) - cache_admin.expected_countries(cpgen_config))
             if unused:
                 answer = QMessageBox.question(
-                    self, "Nicht in der Konfiguration verwendet",
-                    "Folgende(s) Land/Länder wird/werden aktuell in keiner Zonen-/"
-                    f"Codeplug-Konfiguration referenziert: {', '.join(unused)}.\n\n"
-                    "Trotzdem aktualisieren?",
+                    self, tr("Nicht in der Konfiguration verwendet"),
+                    tr(
+                        "Folgende(s) Land/Länder wird/werden aktuell in keiner Zonen-/"
+                        "Codeplug-Konfiguration referenziert: {countries}.\n\n"
+                        "Trotzdem aktualisieren?"
+                    ).format(countries=", ".join(unused)),
                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No,
                 )
                 if answer != QMessageBox.StandardButton.Yes:
                     return
         self.setEnabled(False)
-        self.setWindowTitle("Cache-Management - aktualisiere…")
+        self.setWindowTitle(tr("Cache-Management - aktualisiere…"))
         self._worker = CacheRefreshWorker(source, countries, self)
         self._worker.finished_refresh.connect(self._on_refreshed)
         self._worker.failed.connect(self._on_refresh_failed)
@@ -12791,17 +12822,18 @@ class CacheManagerDialog(QDialog):
 
     def _on_refreshed(self, countries: list) -> None:
         self.setEnabled(True)
-        self.setWindowTitle("Cache-Management")
+        self.setWindowTitle(tr("Cache-Management"))
         self._refresh_status()
         QMessageBox.information(
-            self, "Aktualisiert",
-            f"Aktualisiert: {', '.join(countries)}" if countries else "Nichts zu aktualisieren."
+            self, tr("Aktualisiert"),
+            tr("Aktualisiert: {countries}").format(countries=", ".join(countries)) if countries
+            else tr("Nichts zu aktualisieren.")
         )
 
     def _on_refresh_failed(self, message: str) -> None:
         self.setEnabled(True)
-        self.setWindowTitle("Cache-Management")
-        QMessageBox.warning(self, "Fehler beim Aktualisieren", message)
+        self.setWindowTitle(tr("Cache-Management"))
+        QMessageBox.warning(self, tr("Fehler beim Aktualisieren"), message)
 
 
 #: Widget types that consume a wheel scroll for their OWN purpose (adjusting a value/

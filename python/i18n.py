@@ -781,4 +781,89 @@ _CATALOG_EN: dict[str, str] = {
     "Fehler": "Error",
     "\n--- Fertig (Exit-Code {exit_code}) ---\n": "\n--- Done (exit code {exit_code}) ---\n",
     "\n--- Abgebrochen ---\n": "\n--- Cancelled ---\n",
+
+    # --- Duration/ETA/cache-status formatting (_format_duration/_format_eta/_format_cache_status) ---
+    "{count} Tag": "{count} day",
+    "{count} Tage": "{count} days",
+    "{count} Stunde": "{count} hour",
+    "{count} Stunden": "{count} hours",
+    "{count} Minute": "{count} minute",
+    "{count} Minuten": "{count} minutes",
+    "{count} Sekunde": "{count} second",
+    "{count} Sekunden": "{count} seconds",
+    "kein Cache": "no cache",
+    "abgelaufen (vor {duration})": "expired ({duration} ago)",
+    "noch {duration} gültig": "valid for {duration} more",
+
+    # --- Cache management (CacheManagerDialog) ---
+    "Cache-Management": "Cache Management",
+    "\"Invalidieren\" löscht nur die Cache-Datei(en) - die jeweilige Quelle wird "
+    "erst bei der nächsten tatsächlichen Nutzung (Codeplug generieren, \"Kanäle "
+    "berechnen\", Kanäle-Quellenvergleich, ...) neu abgerufen. \"Aktualisieren\" "
+    "ruft die Daten sofort live neu ab. Der Rate-Limit-Schutz von RepeaterBook "
+    "bleibt in beiden Fällen unberührt. Mehrfachauswahl in den Länderlisten über "
+    "Strg/Umschalt-Klick. Schriftschnitt in den Länderlisten: <b>fett</b> = wird "
+    "aktuell in \"Zonen (global)\" oder einem Codeplug verwendet, <i>kursiv</i> = "
+    "hat einen Cache, wird aber aktuell nirgends verwendet, normal = weder "
+    "verwendet noch gecacht. repeatermap.de hat keine Länderliste (nur die eine "
+    "gemeinsame Datei) und wird deshalb immer fett angezeigt.":
+        "\"Invalidate\" only deletes the cache file(s) - that source is re-fetched "
+        "only the next time it's actually used (generating a codeplug, "
+        "\"Calculate channels\", channel source comparison, ...). \"Refresh\" "
+        "fetches the data live right now. RepeaterBook's rate-limit protection "
+        "stays unaffected either way. Multi-select in the country lists via "
+        "Ctrl/Shift-click. Font style in the country lists: <b>bold</b> = "
+        "currently used in \"Zones (global)\" or a codeplug, <i>italic</i> = has "
+        "a cache but is currently used nowhere, normal = neither used nor "
+        "cached. repeatermap.de has no country list (just the one shared file) "
+        "and is therefore always shown bold.",
+    "Invalidieren (Auswahl)": "Invalidate (selection)",
+    "Aktualisieren (Auswahl)": "Refresh (selection)",
+    "Alle invalidieren": "Invalidate all",
+    "Invalidieren": "Invalidate",
+    "Alle aktualisieren": "Refresh all",
+    "Aktualisieren": "Refresh",
+    "Copernicus DEM (Höhendaten)": "Copernicus DEM (elevation data)",
+    "Radiohorizont": "Radio Horizon",
+    "Dämpfungswerte invalidieren": "Invalidate path-loss values",
+    "Zugehörigkeiten invalidieren": "Invalidate memberships",
+    "BrandMeister Last Heard (Tagesläufe)": "BrandMeister Last Heard (daily runs)",
+    "Pro Tag und Abfrage wird ein Snapshot 90 Tage aufbewahrt. Die Codeplug-"
+    "Erstellung verwendet die Vereinigungsmenge aller Snapshots. Wird der heutige "
+    "Lauf gelöscht, ist bei der nächsten Erstellung eine neue Live-Abfrage möglich.":
+        "One snapshot per day and query is kept for 90 days. Codeplug generation "
+        "uses the union of all snapshots. Deleting today's run allows a new live "
+        "query on the next generation.",
+    "Ausgewählten Tag löschen": "Delete selected day",
+    "Ausgewähltes Relais löschen": "Delete selected repeater",
+    "Alle Last-Heard-Läufe löschen": "Delete all Last Heard runs",
+    "Gelöscht": "Deleted",
+    "{count} Last-Heard-Snapshot-Datei(en) gelöscht.": "{count} Last Heard snapshot file(s) deleted.",
+    "Keine Auswahl": "No selection",
+    "Es ist kein gecachter Tag zum Löschen vorhanden.": "There is no cached day to delete.",
+    "Es ist kein gecachtes Relais zum Löschen vorhanden.": "There is no cached repeater to delete.",
+    "Invalidiert": "Invalidated",
+    "{count} Cache-Datei(en) gelöscht.": "{count} cache file(s) deleted.",
+    "{count} Dämpfungs-Cache-Datei(en) gelöscht.": "{count} path-loss cache file(s) deleted.",
+    "{count} Zugehörigkeits-Cache-Datei(en) gelöscht.": "{count} membership cache file(s) deleted.",
+    "repeatermap.de: {status}": "repeatermap.de: {status}",
+    "{count} Kachel(n) gecacht ({size:.1f} MB)": "{count} tile(s) cached ({size:.1f} MB)",
+    ", {count} bekanntermaßen ohne Daten": ", {count} known to have no data",
+    "Dämpfungswerte: {path_count} Datei(en), {path_mb:.1f} MB; Zugehörigkeiten: "
+    "{membership_count} Datei(en), {membership_mb:.1f} MB":
+        "Path-loss values: {path_count} file(s), {path_mb:.1f} MB; Memberships: "
+        "{membership_count} file(s), {membership_mb:.1f} MB",
+    "Bitte zuerst mindestens ein Land in der Liste auswählen.": "Please first select at least one country in the list.",
+    "Invalidieren nicht möglich": "Cannot invalidate",
+    "Nicht in der Konfiguration verwendet": "Not used in the configuration",
+    "Folgende(s) Land/Länder wird/werden aktuell in keiner Zonen-/"
+    "Codeplug-Konfiguration referenziert: {countries}.\n\n"
+    "Trotzdem aktualisieren?":
+        "The following countries are not referenced by any zones/codeplug "
+        "configuration right now: {countries}.\n\nRefresh anyway?",
+    "Cache-Management - aktualisiere…": "Cache Management - refreshing…",
+    "Aktualisiert": "Refreshed",
+    "Aktualisiert: {countries}": "Refreshed: {countries}",
+    "Nichts zu aktualisieren.": "Nothing to refresh.",
+    "Fehler beim Aktualisieren": "Error refreshing",
 }

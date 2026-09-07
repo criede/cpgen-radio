@@ -698,6 +698,10 @@ that already relied on those exact strings as keys.
 **Localization: the codeplug viewer window and the "generating codeplugs" progress dialog
 now go through `tr()`.**
 
+**Localization: the Cache Management dialog now goes through `tr()`,** including the
+shared duration/ETA/cache-status formatting helpers (also used by the channel-comparison
+tab), with correct singular/plural in both languages.
+
 ## v0.0.17 (2026-08-31)
 
 **Geo-zones can collect recent BrandMeister contacts.** The new optional

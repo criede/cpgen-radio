@@ -5437,3 +5437,39 @@ codeplug directories (generic "Codeplug View" title) and with one real directory
 ("Codeplug: DB9CR-878", the callsign-device_id name substituted into the translated
 template); rebuilt under "de" and confirmed the original German title is unchanged.
 `python -m pyright python/i18n.py python/config_gui.py` reports 0 errors/warnings.
+
+275. **Next incremental i18n migration slice: `CacheManagerDialog` wrapped in `tr()`,
+including the shared `_format_duration()`/`_format_eta()`/`_format_cache_status()`
+module-level helpers.** Continuing #262/#264-274's incremental plan, at the user's own
+explicit "bau die lokalisierung schrittweise fertig" (keep building out the localization
+step by step until done).
+
+`_format_duration()`/`_format_eta()` build a German singular/plural string
+("1 Tag"/"2 Tage", "1 Minute"/"2 Minuten", ...) piece by piece - each piece now picks
+between two SEPARATE catalog entries (`"{count} Tag"` vs `"{count} Tage"`, etc.) based on
+the same singular/plural branch the German text itself already used, rather than trying to
+express English's own (different, but here coincidentally identical-shaped: bare word vs.
+"+s") pluralization rule as a single parameterized template - keeping each exact
+count-word pair a plain, independently-editable catalog entry rather than introducing any
+plural-handling logic into `tr()` itself, consistent with this module's own "plain
+source-text-keyed dict, no template engine" design (see `i18n.py`'s own module docstring).
+Both helpers are also used by `ChannelComparisonTab` (per their own docstrings) - a future
+slice for that tab inherits this translation for free, needing no changes of its own.
+
+`cache_admin.SOURCE_LABELS[source]` (the per-source group-box titles: "radioid.net /
+BrandMeister", "RepeaterBook", "repeatermap.de") stays untouched - defined in cache_admin.py,
+out of scope for this config_gui.py-focused migration, same boundary already drawn for
+anytone.py's `OPTIONAL_SETTINGS_IMPORT_WARNING` in #271.
+
+Verified: a headless Qt test called `_format_duration()`/`_format_cache_status()` directly
+under "en" and confirmed correct singular/plural output ("1 day"/"2 days", "no cache",
+"valid for 2 days more", "expired (1 day ago)"); built `CacheManagerDialog` and confirmed
+its window title and three group-box titles (Copernicus DEM/Radio Horizon/BrandMeister
+Last Heard) translate while the out-of-scope `cache_admin`-sourced ones stay German;
+rebuilt under "de" and confirmed the original German window title and `_format_duration()`
+output are unchanged. A first draft accidentally left a broken `.replace("{ies}", ...)`
+hack in the "country/countries" confirmation message's own catalog entry (an attempt at
+English singular/plural agreement that produced nonsense grammar) - caught and fixed
+before verification, rewritten as a single plain sentence that reads correctly regardless
+of how many countries are listed. `python -m pyright python/i18n.py python/config_gui.py`
+reports 0 errors/warnings.
