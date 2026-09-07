@@ -714,6 +714,12 @@ default it's compared against.
 **Localization: the Radio Horizon device/repeater link-budget settings now go through
 `tr()`.**
 
+**Localization: the Radio Horizon terrain-profile chart and its map legend now go through
+`tr()`.** Caught and fixed an f-string escaping bug introduced during this same change
+(the map's own embedded JavaScript has many single braces an f-string would have
+misparsed) before it was ever committed - fixed by using targeted string replacement
+instead.
+
 ## v0.0.17 (2026-08-31)
 
 **Geo-zones can collect recent BrandMeister contacts.** The new optional

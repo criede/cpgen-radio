@@ -9488,16 +9488,18 @@ class TerrainProfileWidget(QWidget):
             f"{self._station_a.receiver_sensitivity_dbm:g} dBm" if self._station_a else "–"
         )
         self._link_legend.setText(
-            "<b>FM-Skala (Linkreserve → Qualität):</b> ≤ 0 dB = 0 % keine Verbindung · "
-            "&gt;0–&lt;5 dB = 1–24 % sehr unsicher/kaum verständlich · "
-            "5–&lt;10 dB = 25–49 % schwach/stark verrauscht · "
-            "10–&lt;15 dB = 50–74 % brauchbar/deutliches Rauschen · "
-            "15–&lt;20 dB = 75–99 % gut/wenig Rauschen · "
-            "≥ 20 dB = 100 % modelliert rauschfrei (5 Prozentpunkte je dB)<br>"
-            "<b>Digitaler Grenzwert (DMR/C4FM/D-Star):</b> unter der jeweils konfigurierten "
-            f"Empfängerempfindlichkeit nicht nutzbar; hier Funkgerät {radio_sensitivity} und "
-            f"Relais {repeater_sensitivity}. Direkt am Grenzwert können Fading und Störungen "
-            "trotz rechnerisch ausreichendem Pegel zu Aussetzern führen."
+            tr(
+                "<b>FM-Skala (Linkreserve → Qualität):</b> ≤ 0 dB = 0 % keine Verbindung · "
+                "&gt;0–&lt;5 dB = 1–24 % sehr unsicher/kaum verständlich · "
+                "5–&lt;10 dB = 25–49 % schwach/stark verrauscht · "
+                "10–&lt;15 dB = 50–74 % brauchbar/deutliches Rauschen · "
+                "15–&lt;20 dB = 75–99 % gut/wenig Rauschen · "
+                "≥ 20 dB = 100 % modelliert rauschfrei (5 Prozentpunkte je dB)<br>"
+                "<b>Digitaler Grenzwert (DMR/C4FM/D-Star):</b> unter der jeweils konfigurierten "
+                "Empfängerempfindlichkeit nicht nutzbar; hier Funkgerät {radio} und "
+                "Relais {repeater}. Direkt am Grenzwert können Fading und Störungen "
+                "trotz rechnerisch ausreichendem Pegel zu Aussetzern führen."
+            ).format(radio=radio_sensitivity, repeater=repeater_sensitivity)
         )
         self._layout_link_legend()
 
@@ -9529,13 +9531,17 @@ class TerrainProfileWidget(QWidget):
             painter.setPen(QColor("#a00000"))
             painter.drawText(
                 self.rect(), Qt.AlignmentFlag.AlignCenter,
-                f"✗ Außerhalb des geometrischen Funkhorizonts ({horizon_km:.1f} km) – "
-                f"Entfernung {result.distance_km:.1f} km, keine Geländeberechnung.",
+                tr(
+                    "✗ Außerhalb des geometrischen Funkhorizonts ({horizon_km:.1f} km) – "
+                    "Entfernung {distance_km:.1f} km, keine Geländeberechnung."
+                ).format(horizon_km=horizon_km, distance_km=result.distance_km),
             )
             return
         if result is None or not result.profile:
             painter.setPen(QColor("#666666"))
-            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "Geländeprofil erscheint nach der Berechnung.")
+            painter.drawText(
+                self.rect(), Qt.AlignmentFlag.AlignCenter, tr("Geländeprofil erscheint nach der Berechnung.")
+            )
             return
         import radiohorizon
 
@@ -9622,29 +9628,33 @@ class TerrainProfileWidget(QWidget):
             painter.setPen(color)
             painter.drawText(int(text_x), int(text_y), text)
 
-        draw_endpoint(profile[-1], QColor("#1565c0"), "Funkgerät", False)
-        draw_endpoint(profile[0], QColor("#c62828"), "Relais", True)
+        draw_endpoint(profile[-1], QColor("#1565c0"), tr("Funkgerät"), False)
+        draw_endpoint(profile[0], QColor("#c62828"), tr("Relais"), True)
 
         painter.setPen(QColor("#333333"))
         painter.drawText(4, int(top + 10), f"{high:.0f} m")
-        baseline_label = "0 m N.N." if low == 0.0 else f"{low:.0f} m N.N."
+        baseline_label = (
+            tr("0 m N.N.") if low == 0.0 else tr("{low:.0f} m N.N.").format(low=low)
+        )
         painter.drawText(4, int(top + height), baseline_label)
-        painter.drawText(int(left), self.height() - 8, "Funkgerät")
+        painter.drawText(int(left), self.height() - 8, tr("Funkgerät"))
         painter.drawText(
             int(left + width - 65), self.height() - 8,
-            f"{max_distance / 1000:.1f} km · Relais",
+            tr("{distance:.1f} km · Relais").format(distance=max_distance / 1000),
         )
 
         los_ok = result.line_of_sight
         painter.setPen(QColor("#2e7d32") if los_ok else QColor("#c62828"))
-        painter.drawText(int(left + 8), int(top + 15), f"Sichtlinie {'✓' if los_ok else '✗'}")
+        painter.drawText(
+            int(left + 8), int(top + 15), tr("Sichtlinie {mark}").format(mark="✓" if los_ok else "✗")
+        )
         painter.setPen(QColor("#1976d2"))
         painter.drawText(
             int(left + 100), int(top + 15),
-            f"1. Fresnelzone ({result.minimum_fresnel_clearance_percent:.0f} %)",
+            tr("1. Fresnelzone ({percent:.0f} %)").format(percent=result.minimum_fresnel_clearance_percent),
         )
         painter.setPen(QColor("#4e342e"))
-        painter.drawText(int(left + 250), int(top + 15), "Gelände inkl. Erdkrümmung")
+        painter.drawText(int(left + 250), int(top + 15), tr("Gelände inkl. Erdkrümmung"))
 
         # Tightest clearance point of the actual profile, marked in place with a small
         # double-headed arrow instead of a separate "minimum clearance" text figure.
@@ -9688,8 +9698,10 @@ class TerrainProfileWidget(QWidget):
             if self._station_a is not None and self._station_b is not None:
                 usable = radiohorizon.digital_quality_label(direction.link_margin_db) == "rechnerisch nutzbar"
             rx_line = (
-                f"RX {direction.received_power_dbm:.1f} dBm · {direction.quality_percent:.0f} % · "
-                f"{direction.link_margin_db:.1f} dB Reserve"
+                tr("RX {power:.1f} dBm · {quality:.0f} % · {margin:.1f} dB Reserve").format(
+                    power=direction.received_power_dbm, quality=direction.quality_percent,
+                    margin=direction.link_margin_db,
+                )
                 + (f" · {'✓' if usable else '✗'} digital" if usable is not None else "")
             )
             lines.append((self._quality_color(direction.quality_percent).name(), rx_line))
@@ -9704,7 +9716,13 @@ class TerrainProfileWidget(QWidget):
 
 
 def _radiohorizon_map_html() -> str:
-    return """<!doctype html><html><head><meta charset="utf-8">
+    # A plain (non-f) string, deliberately - the embedded JS below is full of single
+    # `{`/`}` braces (object literals, function bodies) that an f-string (or .format())
+    # would try to parse as its own format fields, unlike the small, brace-free .replace()
+    # substitutions below - each targets a full, uniquely-shaped substring (JS string
+    # literal quotes included where relevant), not a bare word, so translating one piece
+    # can never accidentally clobber an unrelated occurrence elsewhere in this page.
+    html = """<!doctype html><html><head><meta charset="utf-8">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>html,body,#map{height:100%;margin:0}.hint,.legend{position:fixed;z-index:1000;
@@ -9777,6 +9795,25 @@ map.on('click',function(e){
  document.title='cpgen-radiohorizon:'+e.latlng.lat+','+e.latlng.lng+','+Date.now();
 });
 </script></body></html>"""
+    for original, translated in (
+        ("Klick: Position des Funkgeräts", tr("Klick: Position des Funkgeräts")),
+        ("<b>Zonenrelais</b>", f"<b>{tr('Zonenrelais')}</b>"),
+        ("</span>unbearbeitet<br>", f"</span>{tr('unbearbeitet')}<br>"),
+        ("</span>innerhalb der Zone<br>", f"</span>{tr('innerhalb der Zone')}<br>"),
+        ("</span>außerhalb, erreichbar<br>", f"</span>{tr('außerhalb, erreichbar')}<br>"),
+        ("</span>außerhalb, nicht erreichbar<br>", f"</span>{tr('außerhalb, nicht erreichbar')}<br>"),
+        ("</span>Zonengrenze &nbsp;", f"</span>{tr('Zonengrenze')} &nbsp;"),
+        ("</span>Maximalabstand\n", f"</span>{tr('Maximalabstand')}\n"),
+        ("bindTooltip('Relais',", f"bindTooltip('{tr('Relais')}',"),
+        ("bindTooltip('Funkgerät',", f"bindTooltip('{tr('Funkgerät')}',"),
+        (
+            "legend.innerHTML='<br><b>Funkhorizont ohne Hindernisse</b><br>';",
+            f"legend.innerHTML='<br><b>{tr('Funkhorizont ohne Hindernisse')}</b><br>';",
+        ),
+    ):
+        if translated != original:
+            html = html.replace(original, translated)
+    return html
 
 
 class RadioHorizonDialog(QDialog):

@@ -1044,4 +1044,48 @@ _CATALOG_EN: dict[str, str] = {
     "Mast": "Mast",
     "Relais": "Repeater",
     "Relais 15 W ERP": "Repeater 15 W ERP",
+
+    # --- Radio Horizon terrain profile chart (TerrainProfileWidget / _radiohorizon_map_html) ---
+    "<b>FM-Skala (Linkreserve → Qualität):</b> ≤ 0 dB = 0 % keine Verbindung · "
+    "&gt;0–&lt;5 dB = 1–24 % sehr unsicher/kaum verständlich · "
+    "5–&lt;10 dB = 25–49 % schwach/stark verrauscht · "
+    "10–&lt;15 dB = 50–74 % brauchbar/deutliches Rauschen · "
+    "15–&lt;20 dB = 75–99 % gut/wenig Rauschen · "
+    "≥ 20 dB = 100 % modelliert rauschfrei (5 Prozentpunkte je dB)<br>"
+    "<b>Digitaler Grenzwert (DMR/C4FM/D-Star):</b> unter der jeweils konfigurierten "
+    "Empfängerempfindlichkeit nicht nutzbar; hier Funkgerät {radio} und "
+    "Relais {repeater}. Direkt am Grenzwert können Fading und Störungen "
+    "trotz rechnerisch ausreichendem Pegel zu Aussetzern führen.":
+        "<b>FM scale (link margin → quality):</b> ≤ 0 dB = 0 % no connection · "
+        "&gt;0–&lt;5 dB = 1–24 % very unreliable/barely intelligible · "
+        "5–&lt;10 dB = 25–49 % weak/heavily noisy · "
+        "10–&lt;15 dB = 50–74 % usable/noticeable noise · "
+        "15–&lt;20 dB = 75–99 % good/little noise · "
+        "≥ 20 dB = 100 % modeled noise-free (5 percentage points per dB)<br>"
+        "<b>Digital threshold (DMR/C4FM/D-Star):</b> unusable below the "
+        "respectively configured receiver sensitivity; here radio {radio} and "
+        "repeater {repeater}. Right at the threshold, fading and interference can "
+        "still cause dropouts despite a computationally sufficient level.",
+    "✗ Außerhalb des geometrischen Funkhorizonts ({horizon_km:.1f} km) – "
+    "Entfernung {distance_km:.1f} km, keine Geländeberechnung.":
+        "✗ Outside the geometric radio horizon ({horizon_km:.1f} km) – "
+        "distance {distance_km:.1f} km, no terrain calculation.",
+    "Geländeprofil erscheint nach der Berechnung.": "Terrain profile appears after calculation.",
+    "{distance:.1f} km · Relais": "{distance:.1f} km · Repeater",
+    "0 m N.N.": "0 m AMSL",
+    "{low:.0f} m N.N.": "{low:.0f} m AMSL",
+    "Sichtlinie {mark}": "Line of sight {mark}",
+    "1. Fresnelzone ({percent:.0f} %)": "1st Fresnel zone ({percent:.0f} %)",
+    "Gelände inkl. Erdkrümmung": "Terrain incl. Earth curvature",
+    "RX {power:.1f} dBm · {quality:.0f} % · {margin:.1f} dB Reserve":
+        "RX {power:.1f} dBm · {quality:.0f} % · {margin:.1f} dB margin",
+    "Klick: Position des Funkgeräts": "Click: position of the radio",
+    "Zonenrelais": "Zone repeaters",
+    "unbearbeitet": "unprocessed",
+    "innerhalb der Zone": "inside the zone",
+    "außerhalb, erreichbar": "outside, reachable",
+    "außerhalb, nicht erreichbar": "outside, unreachable",
+    "Zonengrenze": "Zone boundary",
+    "Maximalabstand": "Maximum distance",
+    "Funkhorizont ohne Hindernisse": "Radio horizon without obstacles",
 }

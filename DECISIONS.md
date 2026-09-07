@@ -5564,3 +5564,46 @@ preset combo's own labels (e.g. "Handheld radio (1.5 m)"), and the power-mode co
 stable `"components"` key; rebuilt under "de" and confirmed the original German group-box
 titles are unchanged. `python -m pyright python/i18n.py python/config_gui.py` reports 0
 errors/warnings.
+
+279. **Next incremental i18n migration slice: `TerrainProfileWidget` (the paintEvent-drawn
+terrain/Fresnel chart) and `_radiohorizon_map_html()` wrapped in `tr()`.** Continuing
+#262/#264-278's incremental plan, at the user's own explicit "bau die lokalisierung
+schrittweise fertig".
+
+Found and fixed a real bug INTRODUCED during this same change, caught before it was ever
+committed: `_radiohorizon_map_html()` builds a large Leaflet HTML/JS page as one triple-
+quoted string; a first attempt converted its opening `"""` to an f-string (`f"""`) so the
+handful of German legend/hint/tooltip strings inside it could use `{tr(...)}` inline - but
+the SAME string's own embedded JavaScript (object literals, function bodies) is full of
+single `{`/`}` braces that an f-string tries to parse as its own format fields, which would
+have raised (or silently mangled) the page at first real use. Caught via a direct
+`_radiohorizon_map_html()` unit check confirming the JS body's own braces (e.g.
+`{scrollWheelZoom:false...}`) survived intact - fixed by reverting to a PLAIN (non-f)
+string with the original literal German text unchanged, and applying a short list of
+targeted `.replace(original, translated)` pairs afterward instead - each keyed to a full,
+uniquely-shaped substring (JS string-literal quotes included where relevant, e.g.
+`"bindTooltip('Relais',"` not bare `"Relais"`), so translating one piece can never
+accidentally clobber an unrelated occurrence elsewhere on the same page. General lesson
+for the rest of this migration: an f-string (or `.format()`) is only safe on a string
+that's ENTIRELY free of literal braces outside the intended `{}` interpolation - anything
+embedding real JS/CSS/JSON needs the `.replace()` (or explicit brace-doubling) approach
+instead.
+
+`TerrainProfileWidget`'s own drawn strings needed no such restructuring - each `drawText()`
+call already receives a small, self-contained Python string built via ordinary f-strings
+(no embedded braces of its own), so wrapping each with `tr("...").format(...)` was a direct,
+uneventful substitution, same as every other slice. `radiohorizon.fm_quality_label()`/
+`radiohorizon.digital_quality_label()` calls (both from a different module, `radiohorizon.py`)
+stay untouched - out of scope for this config_gui.py-focused migration, same boundary as
+`anytone.OPTIONAL_SETTINGS_IMPORT_WARNING` in #271. "N.N." (Normalnull, the German
+geodetic sea-level reference) is translated to "AMSL" (Above Mean Sea Level), the closest
+real English equivalent, rather than left as an untranslatable abbreviation.
+
+Verified: a headless Qt test called `_radiohorizon_map_html()` directly under "en" and
+confirmed the JS body's own single-brace object literals survived unmangled (the actual
+regression the fix targets), the hint/legend/tooltip text translates ("Repeater"/"Radio"
+tooltips, English legend labels), and no sanity-check string appeared where it shouldn't;
+rebuilt under "de" and confirmed the original German HTML is byte-for-byte unchanged from
+before this slice. Separately built `TerrainProfileWidget` and confirmed its own FM-scale/
+digital-threshold legend text translates; rebuilt under "de" and confirmed it reverts.
+`python -m pyright python/i18n.py python/config_gui.py` reports 0 errors/warnings.
