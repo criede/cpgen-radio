@@ -10,6 +10,14 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Fix Hytera radio reads getting stuck and re-prompting when CPS parents its own
+  "Read successfully" alert to the Read dialog instead of the main window. Stop
+  contact export/import and channel export from silently accepting CPS rejections
+  disguised behind the same "CPS" dialog title used for success. Truncate and
+  deduplicate contact aliases to CPS's real 16-character, no-duplicates limit, and
+  declare its real 1024-contact ceiling so oversized codeplugs get an early, clear
+  warning instead of a failed live import.
+
 - Fix Hytera contact references with duplicate names (e.g. TG 1 and TG 9 both named
   Local): import, RX groups and TX channels share canonical aliases by ID. Verify the
   imported contact roster before continuing; wait for RX membership changes and stop

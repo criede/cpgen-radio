@@ -6187,3 +6187,55 @@ another destructive click. Multiple equally close navigation bars are rejected.
 Verified with the user's generated CSVs and isolated simulated CPS transitions, including
 reordered rosters, delayed/blocked deletion, empty targets and incomplete contact import.
 No live CPS interaction was performed for this change.
+
+294. **#291's `read_from_radio()` fix was itself wrong; found and fixed live, plus four
+more real bugs found by actually driving CPS end-to-end against a connected radio.** At
+the user's own explicit direction ("geh den kompletten weg durch und fixe alle
+auftretenden fehler") this session drove a real, running Hytera CPS and a real connected
+PD755 UHF radio directly via standalone scripts calling into `hytera_automation.py`
+(Qt widgets can't be clicked directly), peeling back one masked bug at a time:
+
+(1) #291's `exclude=read_dialog` fix checked only `_dismiss_error_dialog_if_any(main_hwnd,
+exclude=read_dialog)`, which never finds a "CPS" success alert owned by the Read dialog
+itself rather than by `main_hwnd` - confirmed live via direct `GW_OWNER` inspection that
+this is exactly what happens. `read_from_radio()` now also checks
+`_dismiss_error_dialog_if_any(read_dialog)` (no exclude) every iteration, and polls
+`has_codeplug_loaded(main_hwnd)` for up to 10s after the dialogs clear before declaring
+success, rather than trusting dialog dismissal alone. Confirmed live: reads a real
+codeplug from a real connected radio without cpgen re-prompting "kein Codeplug im CPS
+geladen".
+
+(2) Every CPS operation that blindly clicked OK on a "CPS"-titled dialog was masking
+real rejections - CPS reuses that exact window title for both success confirmations and
+failure messages, distinguishable only by the Static text inside. Fixed via
+`_click_cps_dialog_or_raise()` (reads the message, raises with it if it contains "fail",
+applied at contact export/import and channel export - channel import already had its own
+equivalent check).
+
+(3) Once (2) stopped masking errors, contact import failed live with "The length of Call
+Alias in row: 32 ... is too long!". Bisected CPS's real limit at exactly 16 characters
+(`probe_alias_length.py`, minimal single-row imports; 16 = accepted, 17 = the whole import
+rejected, not just the offending row). Fixed via `HYTERA_CONTACT_ALIAS_MAX_LENGTH = 16` +
+`_truncate_contact_alias()`, applied in `build_reconciled_contact_rows()` and (for
+consistency with what CPS actually stores) in #293's own `_group_contact_aliases()`.
+
+(4) Truncation alone then surfaced CPS's "already exists!" rejection for two manual
+contacts sharing one truncated alias - a real, pre-existing risk since the same
+callsign can legitimately hold multiple DMR IDs (radioid.net). Fixed via
+`_dedupe_contact_alias()`, appending a numeric suffix and shrinking the base string to
+stay within 16 chars.
+
+(5) With (2)-(4) fixed, the user's actual codeplug (1073 manual contacts + 81
+talkgroups = 1185) still failed: CPS has a hard, previously-undeclared 1024-contact
+ceiling on the DMR Services Contact sheet. `HyteraModel.max_contacts = 1024` added,
+activating `cpgen.py`'s existing generic `_check_device_limits()` warning for Hytera the
+same way it already fires for AnyTone/OpenGD77 - this turns a deep, confusing live-CPS
+failure into an early, actionable pre-generation warning, but does NOT itself shrink the
+user's contact list; the user's current config still exceeds the limit by 161 contacts
+and needs `collect_heard_contacts`/`read_static_talkgroups` scope reduced, or manual
+`contacts:`/`talkgroups:` trimming, before Contact sync can succeed end-to-end.
+
+Bugs (1)-(4) confirmed live against the real CPS/radio; (4) additionally has an offline
+unit test. `python -m pyright python/hytera_automation.py python/hytera.py` reports 0
+errors/warnings. Rx Group List/Digital/Analog Channel/Zone sync stages were not yet
+exercised live in this session - blocked on the still-open 1024-contact overflow in (5).
