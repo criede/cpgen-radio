@@ -1088,4 +1088,67 @@ _CATALOG_EN: dict[str, str] = {
     "Zonengrenze": "Zone boundary",
     "Maximalabstand": "Maximum distance",
     "Funkhorizont ohne Hindernisse": "Radio horizon without obstacles",
+    "Globale Geräte-Standardwerte": "Global device defaults",
+    "Relaislisten werden geladen …": "Loading repeater lists …",
+    "Zonen werden nach dem Laden der Relais ermittelt …":
+        "Zones are determined after the repeaters have loaded …",
+    "Relais der Zone ermitteln": "Determine zone repeaters",
+    "Funkgerät Breitengrad:": "Radio latitude:",
+    "Funkgerät Längengrad:": "Radio longitude:",
+    "Relaisliste wird geladen. Danach ein Relais wählen und die Funkgerätposition anklicken.":
+        "Loading repeater list. Then pick a repeater and click the radio position.",
+    "Funkgerät/Codeplug:": "Radio/codeplug:",
+    "Bekanntes Relais:": "Known repeater:",
+    "GEO-/DOK-/Distriktzone:": "GEO/DOK/district zone:",
+    "Qt WebEngine ist nicht installiert; Koordinaten können manuell eingegeben werden.":
+        "Qt WebEngine is not installed; coordinates can be entered manually.",
+    "Keine Länder konfiguriert und keine bekannten Ländercaches vorhanden.":
+        "No countries configured and no known country caches present.",
+    "Funkgerät-\nparameter …\n{power:g} W · {height:g} m":
+        "Radio\nparameters …\n{power:g} W · {height:g} m",
+    "Relais-\nparameter …\n{power:g} W · {height:g} m":
+        "Repeater\nparameters …\n{power:g} W · {height:g} m",
+    "Funkgerät-Parameter": "Radio parameters",
+    "Relais-Parameter": "Repeater parameters",
+    "{count} bekannte Relais mit Koordinaten geladen. "
+    "Relais wählen und die Funkgerätposition auf der Karte anklicken.":
+        "{count} known repeaters with coordinates loaded. "
+        "Pick a repeater and click the radio position on the map.",
+    "Keine bekannten Relais mit Frequenz und Koordinaten gefunden.":
+        "No known repeaters with frequency and coordinates found.",
+    "Relaislisten konnten nicht geladen werden": "Repeater lists could not be loaded",
+    "Relaislisten konnten nicht geladen werden: {message}":
+        "Repeater lists could not be loaded: {message}",
+    "Keine Relais für diese Zone ermittelt": "No repeaters determined for this zone",
+    "Zonen werden ermittelt …": "Determining zones …",
+    "Keine aktivierte GEO-, DOK- oder Distriktzone vorhanden":
+        "No enabled GEO, DOK, or district zone present",
+    "Zonen konnten nicht ermittelt werden": "Zones could not be determined",
+    "Zonenkatalog fehlgeschlagen: {message}": "Zone catalog failed: {message}",
+    "Zonenraster und Funkabdeckung werden berechnet. Das kann beim ersten Lauf "
+    "wegen vieler Geländeprofile lange dauern …":
+        "Zone grid and radio coverage are being calculated. This can take a long time on "
+        "the first run due to many terrain profiles …",
+    "Ergebnis: {total} Relais; {inside} innerhalb, "
+    "{outside} außerhalb per Funkabdeckung. "
+    "Dämpfungen: {cached} aus Cache, "
+    "{calculated} neu berechnet, "
+    "{assumed} nach Funkhorizont-Vorfilter "
+    "als 0 %/200 dB angenommen.":
+        "Result: {total} repeaters; {inside} inside, "
+        "{outside} outside via radio coverage. "
+        "Attenuations: {cached} from cache, "
+        "{calculated} newly calculated, "
+        "{assumed} assumed as 0 %/200 dB after the radio-horizon pre-filter.",
+    "Cache-Hitrate: Relaiserreichbarkeit {reachability}; Dämpfungswerte {attenuation}.":
+        "Cache hit rate: repeater reachability {reachability}; attenuation values {attenuation}.",
+    "Zonenberechnung fehlgeschlagen: {message}": "Zone calculation failed: {message}",
+    "Zuerst wird der geometrische Funkhorizont geprüft. Nur wenn die Entfernung "
+    "innerhalb dieser Grenze liegt, wird das Geländeprofil aus Copernicus DEM geladen.":
+        "The geometric radio horizon is checked first. Only if the distance is within "
+        "this limit is the terrain profile loaded from Copernicus DEM.",
+    "Berechnung fehlgeschlagen: {message}": "Calculation failed: {message}",
+    "Hintergrundarbeit läuft": "Background work in progress",
+    "Bitte warten, bis Relaislisten beziehungsweise Geländeprofil geladen sind.":
+        "Please wait until the repeater lists or terrain profile have loaded.",
 }

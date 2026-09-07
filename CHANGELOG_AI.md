@@ -720,6 +720,10 @@ default it's compared against.
 misparsed) before it was ever committed - fixed by using targeted string replacement
 instead.
 
+**Localization: the Radio Horizon dialog itself now goes through `tr()`,** closing out the
+feature - window title, device/repeater/zone selectors, coordinate form labels, and every
+status/progress/failure message in the results panel all translate to English now.
+
 ## v0.0.17 (2026-08-31)
 
 **Geo-zones can collect recent BrandMeister contacts.** The new optional

@@ -9824,7 +9824,7 @@ class RadioHorizonDialog(QDialog):
         import config as config_module
         import radiohorizon
 
-        self.setWindowTitle("Radiohorizont")
+        self.setWindowTitle(tr("Radiohorizont"))
         self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint, True)
         self.resize(1100, 960)
         self._worker: RadioHorizonWorker | None = None
@@ -9860,7 +9860,7 @@ class RadioHorizonDialog(QDialog):
                 label = f"{entry.get('callsign') or '?'}-{entry.get('device_id') or '?'}"
                 self.device_combo.addItem(label, index)
         else:
-            self.device_combo.addItem("Globale Geräte-Standardwerte", 0)
+            self.device_combo.addItem(tr("Globale Geräte-Standardwerte"), 0)
         self.device_combo.currentIndexChanged.connect(self._device_selected)
 
         self.repeater_combo = QComboBox()
@@ -9868,23 +9868,23 @@ class RadioHorizonDialog(QDialog):
         self.repeater_combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         self.repeater_combo.setMinimumWidth(500)
         self.repeater_combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.repeater_combo.addItem("Relaislisten werden geladen …", None)
+        self.repeater_combo.addItem(tr("Relaislisten werden geladen …"), None)
         self.repeater_combo.setEnabled(False)
         self.repeater_combo.currentIndexChanged.connect(self._repeater_selected)
         self.zone_combo = QComboBox()
         self.zone_combo.setMinimumWidth(350)
         self.zone_combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.zone_combo.addItem("Zonen werden nach dem Laden der Relais ermittelt …", None)
+        self.zone_combo.addItem(tr("Zonen werden nach dem Laden der Relais ermittelt …"), None)
         self.zone_combo.setEnabled(False)
         self.zone_combo.currentIndexChanged.connect(self._zone_selected)
-        self.zone_repeaters_btn = QPushButton("Relais der Zone ermitteln")
+        self.zone_repeaters_btn = QPushButton(tr("Relais der Zone ermitteln"))
         self.zone_repeaters_btn.clicked.connect(self._calculate_zone_repeaters)
         self.zone_repeaters_btn.setEnabled(False)
         self.radio_coordinates = []
         coordinates_form = QFormLayout()
         for label, minimum, maximum in (
-            ("Funkgerät Breitengrad:", -90.0, 90.0),
-            ("Funkgerät Längengrad:", -180.0, 180.0),
+            (tr("Funkgerät Breitengrad:"), -90.0, 90.0),
+            (tr("Funkgerät Längengrad:"), -180.0, 180.0),
         ):
             spin = QDoubleSpinBox()
             spin.setRange(minimum, maximum)
@@ -9900,7 +9900,7 @@ class RadioHorizonDialog(QDialog):
         self.result_text.setMinimumHeight(60)
         self.result_text.setMaximumHeight(90)
         self.result_text.setPlainText(
-            "Relaisliste wird geladen. Danach ein Relais wählen und die Funkgerätposition anklicken."
+            tr("Relaisliste wird geladen. Danach ein Relais wählen und die Funkgerätposition anklicken.")
         )
         self.profile_widget = TerrainProfileWidget()
         self.profile_widget.set_endpoint_parameters(self._station_a, self._station_b)
@@ -9919,12 +9919,12 @@ class RadioHorizonDialog(QDialog):
         controls_layout.setContentsMargins(4, 4, 4, 4)
         bottom = QHBoxLayout()
         repeater_form = QFormLayout()
-        repeater_form.addRow("Funkgerät/Codeplug:", self.device_combo)
-        repeater_form.addRow("Bekanntes Relais:", self.repeater_combo)
+        repeater_form.addRow(tr("Funkgerät/Codeplug:"), self.device_combo)
+        repeater_form.addRow(tr("Bekanntes Relais:"), self.repeater_combo)
         zone_row = QHBoxLayout()
         zone_row.addWidget(self.zone_combo, 1)
         zone_row.addWidget(self.zone_repeaters_btn)
-        repeater_form.addRow("GEO-/DOK-/Distriktzone:", zone_row)
+        repeater_form.addRow(tr("GEO-/DOK-/Distriktzone:"), zone_row)
         bottom.addLayout(repeater_form, 1)
         bottom.addLayout(coordinates_form)
         controls_layout.addLayout(bottom)
@@ -9948,7 +9948,7 @@ class RadioHorizonDialog(QDialog):
         else:
             self.map_view = None
             map_unavailable = _wrapped_label(
-                "Qt WebEngine ist nicht installiert; Koordinaten können manuell eingegeben werden."
+                tr("Qt WebEngine ist nicht installiert; Koordinaten können manuell eingegeben werden.")
             )
             map_unavailable.setMinimumHeight(120)
             content_splitter.addWidget(map_unavailable)
@@ -9983,7 +9983,7 @@ class RadioHorizonDialog(QDialog):
             self._repeaters_fetched(known_repeaters)
         elif not countries:
             self.result_text.setPlainText(
-                "Keine Länder konfiguriert und keine bekannten Ländercaches vorhanden."
+                tr("Keine Länder konfiguriert und keine bekannten Ländercaches vorhanden.")
             )
         else:
             self._repeater_worker = RadioHorizonRepeaterWorker(
@@ -10048,16 +10048,20 @@ class RadioHorizonDialog(QDialog):
         if not hasattr(self, "radio_parameters_btn"):
             return
         self.radio_parameters_btn.setText(
-            f"Funkgerät-\nparameter …\n{self._station_b.power_w:g} W · {self._radio_height:g} m"
+            tr("Funkgerät-\nparameter …\n{power:g} W · {height:g} m").format(
+                power=self._station_b.power_w, height=self._radio_height
+            )
         )
         self.repeater_parameters_btn.setText(
-            f"Relais-\nparameter …\n{self._station_a.power_w:g} W · {self._repeater_height:g} m"
+            tr("Relais-\nparameter …\n{power:g} W · {height:g} m").format(
+                power=self._station_a.power_w, height=self._repeater_height
+            )
         )
 
     def _edit_endpoint_parameters(self, endpoint: str) -> None:
         dialog = QDialog(self)
         dialog.setWindowTitle(
-            "Funkgerät-Parameter" if endpoint == "radio" else "Relais-Parameter"
+            tr("Funkgerät-Parameter") if endpoint == "radio" else tr("Relais-Parameter")
         )
         if endpoint == "radio":
             editor = RadioHorizonDeviceSettingsEditor(
@@ -10209,18 +10213,22 @@ class RadioHorizonDialog(QDialog):
             self.repeater_combo.blockSignals(False)
             self._repeater_selected(selected_index)
             self.result_text.setPlainText(
-                f"{len(seen)} bekannte Relais mit Koordinaten geladen. "
-                "Relais wählen und die Funkgerätposition auf der Karte anklicken."
+                tr(
+                    "{count} bekannte Relais mit Koordinaten geladen. "
+                    "Relais wählen und die Funkgerätposition auf der Karte anklicken."
+                ).format(count=len(seen))
             )
             self._build_zone_catalog()
         else:
             self.repeater_combo.blockSignals(False)
-            self.result_text.setPlainText("Keine bekannten Relais mit Frequenz und Koordinaten gefunden.")
+            self.result_text.setPlainText(tr("Keine bekannten Relais mit Frequenz und Koordinaten gefunden."))
 
     def _repeaters_failed(self, message: str) -> None:
         self.repeater_combo.clear()
-        self.repeater_combo.addItem("Relaislisten konnten nicht geladen werden", None)
-        self.result_text.setPlainText(f"Relaislisten konnten nicht geladen werden: {message}")
+        self.repeater_combo.addItem(tr("Relaislisten konnten nicht geladen werden"), None)
+        self.result_text.setPlainText(
+            tr("Relaislisten konnten nicht geladen werden: {message}").format(message=message)
+        )
 
     def _show_repeaters_in_selector(self, repeaters_to_show: list) -> None:
         """Replace the visible selector without changing the full zone-candidate inventory."""
@@ -10256,7 +10264,7 @@ class RadioHorizonDialog(QDialog):
             self.repeater_combo.setCurrentIndex(selected_index)
             self.repeater_combo.setEnabled(True)
         else:
-            self.repeater_combo.addItem("Keine Relais für diese Zone ermittelt", None)
+            self.repeater_combo.addItem(tr("Keine Relais für diese Zone ermittelt"), None)
             self.repeater_combo.setEnabled(False)
         self.repeater_combo.blockSignals(False)
         self._repeater_selected(selected_index if ordered else -1)
@@ -10317,7 +10325,7 @@ class RadioHorizonDialog(QDialog):
         self._zone_catalog_generation += 1
         generation = self._zone_catalog_generation
         self.zone_combo.clear()
-        self.zone_combo.addItem("Zonen werden ermittelt …", None)
+        self.zone_combo.addItem(tr("Zonen werden ermittelt …"), None)
         self.zone_combo.setEnabled(False)
         self.zone_repeaters_btn.setEnabled(False)
         self._zone_catalog_worker = RadioHorizonZoneCatalogWorker(
@@ -10342,14 +10350,14 @@ class RadioHorizonDialog(QDialog):
         self.zone_combo.setEnabled(bool(catalog))
         self.zone_repeaters_btn.setEnabled(bool(catalog))
         if not catalog:
-            self.zone_combo.addItem("Keine aktivierte GEO-, DOK- oder Distriktzone vorhanden", None)
+            self.zone_combo.addItem(tr("Keine aktivierte GEO-, DOK- oder Distriktzone vorhanden"), None)
 
     def _zone_catalog_failed(self, generation: int, message: str) -> None:
         if generation != self._zone_catalog_generation:
             return
         self.zone_combo.clear()
-        self.zone_combo.addItem("Zonen konnten nicht ermittelt werden", None)
-        self.result_text.appendPlainText(f"Zonenkatalog fehlgeschlagen: {message}")
+        self.zone_combo.addItem(tr("Zonen konnten nicht ermittelt werden"), None)
+        self.result_text.appendPlainText(tr("Zonenkatalog fehlgeschlagen: {message}").format(message=message))
 
     def _zone_filters(self) -> dict[str, Any]:
         definitions = self._cpgen_config.codeplugs()
@@ -10398,8 +10406,10 @@ class RadioHorizonDialog(QDialog):
         self.zone_combo.setEnabled(False)
         self.device_combo.setEnabled(False)
         self.result_text.setPlainText(
-            "Zonenraster und Funkabdeckung werden berechnet. Das kann beim ersten Lauf "
-            "wegen vieler Geländeprofile lange dauern …"
+            tr(
+                "Zonenraster und Funkabdeckung werden berechnet. Das kann beim ersten Lauf "
+                "wegen vieler Geländeprofile lange dauern …"
+            )
         )
         self._zone_worker = RadioHorizonZoneWorker(
             zone_name, polygons, candidates, self._station_a, self._station_b,
@@ -10429,25 +10439,36 @@ class RadioHorizonDialog(QDialog):
                 statuses[self._repeater_state_key(repeater)] = "unreachable"
             self.map_view.page().runJavaScript(f"setZoneStatuses({json.dumps(statuses)});")
         self.result_text.appendPlainText(
-            f"Ergebnis: {len(result.repeaters)} Relais; {result.inside_count} innerhalb, "
-            f"{result.accepted_outside_count} außerhalb per Funkabdeckung. "
-            f"Dämpfungen: {result.cached_link_count} aus Cache, "
-            f"{result.calculated_link_count} neu berechnet, "
-            f"{result.assumed_unreachable_link_count} nach Funkhorizont-Vorfilter "
-            "als 0 %/200 dB angenommen."
+            tr(
+                "Ergebnis: {total} Relais; {inside} innerhalb, "
+                "{outside} außerhalb per Funkabdeckung. "
+                "Dämpfungen: {cached} aus Cache, "
+                "{calculated} neu berechnet, "
+                "{assumed} nach Funkhorizont-Vorfilter "
+                "als 0 %/200 dB angenommen."
+            ).format(
+                total=len(result.repeaters), inside=result.inside_count,
+                outside=result.accepted_outside_count, cached=result.cached_link_count,
+                calculated=result.calculated_link_count,
+                assumed=result.assumed_unreachable_link_count,
+            )
         )
         self.result_text.appendPlainText(
-            "Cache-Hitrate: Relaiserreichbarkeit "
-            f"{radiohorizon_zones.cache_hit_summary(int(result.cache_hit), int(not result.cache_hit))}; "
-            "Dämpfungswerte "
-            f"{radiohorizon_zones.cache_hit_summary(result.cached_link_count, result.calculated_link_count)}."
+            tr("Cache-Hitrate: Relaiserreichbarkeit {reachability}; Dämpfungswerte {attenuation}.").format(
+                reachability=radiohorizon_zones.cache_hit_summary(
+                    int(result.cache_hit), int(not result.cache_hit)
+                ),
+                attenuation=radiohorizon_zones.cache_hit_summary(
+                    result.cached_link_count, result.calculated_link_count
+                ),
+            )
         )
 
     def _zone_repeaters_failed(self, message: str) -> None:
         self.zone_repeaters_btn.setEnabled(True)
         self.zone_combo.setEnabled(True)
         self.device_combo.setEnabled(True)
-        self.result_text.appendPlainText(f"Zonenberechnung fehlgeschlagen: {message}")
+        self.result_text.appendPlainText(tr("Zonenberechnung fehlgeschlagen: {message}").format(message=message))
 
     def _calculate(self) -> None:
         import h3
@@ -10468,8 +10489,10 @@ class RadioHorizonDialog(QDialog):
             self._radio_height,
         )
         self.result_text.setPlainText(
-            "Zuerst wird der geometrische Funkhorizont geprüft. Nur wenn die Entfernung "
-            "innerhalb dieser Grenze liegt, wird das Geländeprofil aus Copernicus DEM geladen."
+            tr(
+                "Zuerst wird der geometrische Funkhorizont geprüft. Nur wenn die Entfernung "
+                "innerhalb dieser Grenze liegt, wird das Geländeprofil aus Copernicus DEM geladen."
+            )
         )
         self._worker = RadioHorizonWorker(
             a, b, self._station_a, self._station_b, self._frequency,
@@ -10487,7 +10510,7 @@ class RadioHorizonDialog(QDialog):
         self.profile_widget.set_result(result, self._station_a, self._station_b)
 
     def _failed(self, message: str) -> None:
-        self.result_text.setPlainText(f"Berechnung fehlgeschlagen: {message}")
+        self.result_text.setPlainText(tr("Berechnung fehlgeschlagen: {message}").format(message=message))
 
     def closeEvent(self, event) -> None:
         running = (
@@ -10498,8 +10521,8 @@ class RadioHorizonDialog(QDialog):
         )
         if running:
             QMessageBox.information(
-                self, "Hintergrundarbeit läuft",
-                "Bitte warten, bis Relaislisten beziehungsweise Geländeprofil geladen sind."
+                self, tr("Hintergrundarbeit läuft"),
+                tr("Bitte warten, bis Relaislisten beziehungsweise Geländeprofil geladen sind.")
             )
             event.ignore()
             return

@@ -5607,3 +5607,39 @@ rebuilt under "de" and confirmed the original German HTML is byte-for-byte uncha
 before this slice. Separately built `TerrainProfileWidget` and confirmed its own FM-scale/
 digital-threshold legend text translates; rebuilt under "de" and confirmed it reverts.
 `python -m pyright python/i18n.py python/config_gui.py` reports 0 errors/warnings.
+
+280. **`RadioHorizonDialog` (the whole dialog class, closing out the Radio Horizon feature's
+i18n migration started in #278/#279) wrapped in `tr()`.** Continuing #262/#264-279's
+incremental plan, at the user's own explicit "bau die lokalisierung schrittweise fertig".
+
+Covers every hardcoded German string in the class: window title (reusing the existing
+"Radiohorizont" catalog entry from `CacheManagerDialog`), the device/repeater/zone combo
+placeholder and empty-state entries, the "Relais der Zone ermitteln" button, the coordinate
+form row labels, `result_text`'s many status/progress/failure messages (loading, no
+countries configured, per-country counts, zone-catalog build/failure, zone-repeater
+calculation progress/result/failure, geometric-horizon-first-then-DEM notice, calculation
+failure), the "Funkgerät-/Relais-Parameter" dialog titles and their two-line parameter
+button labels (`"Funkgerät-\nparameter …\n{power:g} W · {height:g} m"` etc. - `\n` kept
+inside the translated string itself, not appended separately), and the close-while-running
+`QMessageBox.information`. Zone names threaded through `zone_combo`'s `(name, polygons,
+scoped, circle)` payload stay untouched - real GEO/DOK/Distrikt zone identifiers are user
+data, not UI chrome (same boundary as #-prior slices' zone/contact name handling).
+
+No new bug class this time - every string here is either a static label/button/placeholder
+assigned once, or a small f-string-built status message with no embedded literal braces of
+its own, so straightforward `tr("...").format(...)` substitution sufficed throughout (same
+pattern as `TerrainProfileWidget` in #279, unlike `_radiohorizon_map_html()`'s embedded-JS
+case in the same entry). This closes out `RadioHorizonDialog`'s own container class; its
+constituent widgets (`RadioStationSettingsWidget`, `RadioHorizonDeviceSettingsEditor`,
+`RadioHorizonRepeaterSettingsEditor`, `TerrainProfileWidget`, `_radiohorizon_map_html()`)
+were already migrated in #278/#279.
+
+Verified via a headless Qt test constructing `RadioHorizonDialog` with an empty, isolated
+`cache_dir` (never the real on-disk cache, to avoid touching genuinely cached country data
+or spinning up a live network-fetching `RadioHorizonRepeaterWorker` during a test run) and
+exercising both the `known_repeaters=[]` (empty-result) and `known_repeaters=None` +
+no-countries construction paths, plus `_zone_catalog_ready`/`_zone_catalog_failed`/
+`_show_repeaters_in_selector`/`_repeaters_failed`/`_update_parameter_buttons` directly,
+under "en" (confirming translated text) and "de" (confirming the original German is
+unchanged). `python -m pyright python/config_gui.py` reports 0 errors/warnings. Duplicate-
+key check against the full `_CATALOG_EN` (486 keys after this slice) found no duplicates.
