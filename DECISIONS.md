@@ -6099,3 +6099,61 @@ environment has no access to. `python -m pyright python/hytera_automation.py` re
 errors/warnings (syntactic/type correctness only). Needs the user's own live confirmation
 that a real "Read" -> "Read successfully!" sequence now completes without cpgen re-
 prompting for "kein Codeplug im CPS geladen".
+
+292. **`MainWindow` (the whole main editor window: top-level tabs, "Datei"/"Tools"/"Über"
+menus, toolbar, load/save/reload flows, the "keine Länder konfiguriert" validation, the
+about dialog) wrapped in `tr()`.** Continuing #262/#264-291's incremental plan, at the
+user's own explicit "bau die lokalisierung schrittweise fertig" - this closes out
+`config_gui.py`'s own top-level tab bar and window-chrome text; the "Datei"/"Tools" menu
+actions and the "Sprache" submenu were already `tr()`-wrapped from the original i18n
+infrastructure work, before this slice-by-slice migration began.
+
+Covers the 8 top-level tab labels (reusing "Geräte-Standardwerte"/"Manuelle Kanäle" from
+earlier slices), the status bar's initial/loaded/saved/new-file messages, every "Datei"-menu
+confirmation dialog (unsaved-changes prompts before opening/generating/closing/reloading,
+each reusing one shared "Ungespeicherte Änderungen"/"Speichern"/"Verwerfen"/"Abbrechen" set
+of catalog entries across all four call sites), the "Neue Konfiguration"/"Konfigurationsdatei
+öffnen"/"...speichern unter" dialog titles, the "unbekannte Konfigurationsbereiche" recovery
+prompt, the "keine Länder konfiguriert" validation warning, load/save error dialogs, the
+"Kein Codeplug gefunden"/"Nicht verfügbar" informational popups, the toolbar (including its
+own `QToolBar("Aktionen", ...)` title-for-customization-dialogs string), and the About
+dialog's licensing/issue-reporting text (its own tagline and copyright line stay as-is:
+already-English and a proper name/year respectively).
+
+Found and fixed one real stable-key-vs-display-label bug (the same class as #267/#(map
+panel filters)/#280's `CodeplugViewerWidget`): `_TabLabelStyle` (a `QProxyStyle` paint-time
+override giving specific tab labels bold/italic by EXACT TEXT MATCH against the tab bar's
+own real, currently-displayed text - see its own class docstring) was constructed with
+`bold_labels={"Codeplugs"}, italic_labels={"Kanäle (Quellenvergleich)"}` - raw German
+literals that would silently stop matching the moment the SAME tab's own `addTab()` call
+got wrapped in `tr()` and started showing "Channels (Source Comparison)" under English
+instead, quietly dropping the italic styling with no error or warning anywhere. Fixed by
+constructing both sets with `tr(...)` too, at the exact same call site, so both sides of the
+later per-paint text comparison always agree regardless of active language - "Codeplugs"
+happens to be identical in both languages, but "Kanäle (Quellenvergleich)" is not.
+
+Verified two ways, since a full `MainWindow()` construction is impractical to test headlessly
+here: (1) a plain `tr()` catalog test covering all 26 non-format-string keys plus 6 dynamic
+format-string ones from this slice, confirming correct English translation and unchanged
+German defaults; (2) a direct, standalone test of `_TabLabelStyle` (no `MainWindow` needed -
+it's a self-contained `QProxyStyle`) confirming its own `_italic_labels`/`_bold_labels` sets
+contain the CORRECTLY TRANSLATED text under "en" (`{"Channels (Source Comparison)"}`, not
+the raw German) and the original German text under "de", proving the stable-key fix actually
+holds under both languages. Constructing `MainWindow()` itself was not attempted - an
+earlier, unrelated investigation this session already confirmed live that it can hang
+indefinitely, almost certainly on `GeneralTab`'s own live country-cache network lookup when
+no local cache exists yet, which this sandboxed environment has no path to complete.
+`python -m pyright python/config_gui.py python/i18n.py` reports 0 errors/warnings.
+Duplicate-key check against the full `_CATALOG_EN` (620 keys after this slice, after
+deleting one accidentally re-added "Nicht verfügbar" entry already catalogued earlier in
+this migration) found no further duplicates.
+
+This closes out the config_gui.py-focused i18n migration's originally-scoped surface -
+every top-level tab, dialog, and menu built directly by this file now goes through `tr()`.
+Genuinely remaining, explicitly out-of-scope-by-design text: other-module strings
+(anytone.py/radiohorizon.py/repeaterbook.py/... - #271/#279/#281's own boundary), user DATA
+rather than UI chrome (zone/contact/codeplug names throughout), and proper nouns/brand names
+(manufacturer names, data-source domains). A remaining, not-yet-investigated area is
+whether any dynamically-built widget content elsewhere in this file (e.g. per-manufacturer
+settings editors reached only conditionally) still has an untouched corner - a final full-
+file grep sweep would be the natural next step if further slices are wanted.

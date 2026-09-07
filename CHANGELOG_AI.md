@@ -788,6 +788,13 @@ automation never expected, leaving its own progress dialog open with a disabled 
 timeout, then cpgen re-asked for a codeplug as if nothing had been read. Now dismisses that
 confirmation the same way every other CPS operation in this automation already does.
 
+**Localization: the main editor window itself now goes through `tr()`,** closing out
+config_gui.py's own top-level surface - tab labels, the "Datei"/"Tools"/"Über" menus and
+toolbar, every load/save/reload confirmation and error dialog, and the About box. Also
+fixed a real bug this surfaced: the bold "Codeplugs"/italic "Kanäle (Quellenvergleich)" tab
+styling matched tab text by exact string, which would have silently stopped working under
+English once that tab's own label got translated - both now translate together.
+
 ## v0.0.17 (2026-08-31)
 
 **Geo-zones can collect recent BrandMeister contacts.** The new optional

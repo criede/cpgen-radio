@@ -13742,12 +13742,12 @@ class MainWindow(QMainWindow):
         general_scroll = QScrollArea()
         general_scroll.setWidgetResizable(True)
         general_scroll.setWidget(self.general_tab)
-        tabs.addTab(general_scroll, "Allgemein")
+        tabs.addTab(general_scroll, tr("Allgemein"))
         device_defaults_scroll = QScrollArea()
         device_defaults_scroll.setWidgetResizable(True)
         device_defaults_scroll.setWidget(self.device_defaults_tab)
-        tabs.addTab(device_defaults_scroll, "Geräte-Standardwerte")
-        tabs.addTab(self.manual_channels_tab, "Manuelle Kanäle")
+        tabs.addTab(device_defaults_scroll, tr("Geräte-Standardwerte"))
+        tabs.addTab(self.manual_channels_tab, tr("Manuelle Kanäle"))
         # ZonesEditor is a plain QWidget stacking several group boxes (Länder, Filter,
         # Aufteilung, Lizenzfreie Zonen, Geo-Zonen mit einer mindestens 320px hohen
         # Tabelle, Hotspot-Zonen) - their combined preferred height regularly exceeds the
@@ -13760,18 +13760,18 @@ class MainWindow(QMainWindow):
         # Kept on self - _apply_startup_tab_selection() needs to switch to this specific
         # tab page (not just self.zones_tab, which is wrapped inside it here).
         self._zones_tab_scroll = zones_scroll
-        tabs.addTab(zones_scroll, "Zonen (global)")
-        tabs.addTab(self.contacts_tab, "Kontakte (global)")
-        tabs.addTab(self.talkgroups_tab, "Talkgroups (global)")
-        tabs.addTab(self.aprs_talkgroups_tab, "APRS-Talkgroups (global)")
-        tabs.addTab(self.codeplugs_tab, "Codeplugs")
-        tabs.addTab(self.channel_comparison_tab, "Kanäle (Quellenvergleich)")
+        tabs.addTab(zones_scroll, tr("Zonen (global)"))
+        tabs.addTab(self.contacts_tab, tr("Kontakte (global)"))
+        tabs.addTab(self.talkgroups_tab, tr("Talkgroups (global)"))
+        tabs.addTab(self.aprs_talkgroups_tab, tr("APRS-Talkgroups (global)"))
+        tabs.addTab(self.codeplugs_tab, tr("Codeplugs"))
+        tabs.addTab(self.channel_comparison_tab, tr("Kanäle (Quellenvergleich)"))
         # setStyle() doesn't take Qt-level ownership of the style object, so a plain local
         # variable here would get garbage-collected by Python once __init__ returns (with
         # every tab label silently reverting to the default style) - keeping it on self
         # instead ties its lifetime to MainWindow's own.
         self._tab_bar_style = _TabLabelStyle(
-            bold_labels={"Codeplugs"}, italic_labels={"Kanäle (Quellenvergleich)"}
+            bold_labels={tr("Codeplugs")}, italic_labels={tr("Kanäle (Quellenvergleich)")}
         )
         tabs.tabBar().setStyle(self._tab_bar_style)
 
@@ -13796,7 +13796,7 @@ class MainWindow(QMainWindow):
 
         self._build_menu()
         self._build_toolbar()
-        self.statusBar().showMessage("Keine Datei geladen.")
+        self.statusBar().showMessage(tr("Keine Datei geladen."))
 
         self._ensure_settings_loaded()
         startup_path = self._most_recent_existing_file()
@@ -13857,7 +13857,7 @@ class MainWindow(QMainWindow):
             return
         self._recent_files_menu.clear()
         if not self._recent_files:
-            empty_action = self._recent_files_menu.addAction("(keine)")
+            empty_action = self._recent_files_menu.addAction(tr("(keine)"))
             empty_action.setEnabled(False)
             return
         for path_str in self._recent_files:
@@ -13876,11 +13876,11 @@ class MainWindow(QMainWindow):
             return True
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
-        box.setWindowTitle("Ungespeicherte Änderungen")
-        box.setText("Es gibt ungespeicherte Änderungen. Vor dem Öffnen speichern?")
-        save_btn = box.addButton("Speichern", QMessageBox.ButtonRole.AcceptRole)
-        discard_btn = box.addButton("Verwerfen", QMessageBox.ButtonRole.DestructiveRole)
-        box.addButton("Abbrechen", QMessageBox.ButtonRole.RejectRole)
+        box.setWindowTitle(tr("Ungespeicherte Änderungen"))
+        box.setText(tr("Es gibt ungespeicherte Änderungen. Vor dem Öffnen speichern?"))
+        save_btn = box.addButton(tr("Speichern"), QMessageBox.ButtonRole.AcceptRole)
+        discard_btn = box.addButton(tr("Verwerfen"), QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(tr("Abbrechen"), QMessageBox.ButtonRole.RejectRole)
         box.setDefaultButton(save_btn)
         box.exec()
         clicked = box.clickedButton()
@@ -13903,12 +13903,12 @@ class MainWindow(QMainWindow):
         if self.is_dirty():
             box = QMessageBox(self)
             box.setIcon(QMessageBox.Icon.Warning)
-            box.setWindowTitle("Ungespeicherte Änderungen")
+            box.setWindowTitle(tr("Ungespeicherte Änderungen"))
             box.setText(
-                "Es gibt ungespeicherte Änderungen - beim erneuten Einlesen gehen sie verloren."
+                tr("Es gibt ungespeicherte Änderungen - beim erneuten Einlesen gehen sie verloren.")
             )
-            reload_btn = box.addButton("Neu einlesen", QMessageBox.ButtonRole.DestructiveRole)
-            cancel_btn = box.addButton("Abbrechen", QMessageBox.ButtonRole.RejectRole)
+            reload_btn = box.addButton(tr("Neu einlesen"), QMessageBox.ButtonRole.DestructiveRole)
+            cancel_btn = box.addButton(tr("Abbrechen"), QMessageBox.ButtonRole.RejectRole)
             box.setDefaultButton(cancel_btn)
             box.exec()
             if box.clickedButton() is not reload_btn:
@@ -13933,7 +13933,7 @@ class MainWindow(QMainWindow):
         than silently deciding it for the user."""
         if confirm and not self._confirm_discard_before_opening():
             return False
-        callsign, ok = QInputDialog.getText(self, "Neue Konfiguration", "Rufzeichen:")
+        callsign, ok = QInputDialog.getText(self, tr("Neue Konfiguration"), tr("Rufzeichen:"))
         callsign = callsign.strip().upper()
         if not ok or not callsign:
             return False
@@ -13945,9 +13945,13 @@ class MainWindow(QMainWindow):
         self._update_window_title()
         self._apply_startup_tab_selection()
         self.statusBar().showMessage(
-            f"Neue Standardkonfiguration für {callsign} angelegt - noch nicht gespeichert "
-            f"(Speichern fragt zuerst nach einem Dateinamen, Vorschlag: "
-            f"{USER_CONFIG_PATH.parent / f'cpgen-config-{callsign}.yaml'})."
+            tr(
+                "Neue Standardkonfiguration für {callsign} angelegt - noch nicht gespeichert "
+                "(Speichern fragt zuerst nach einem Dateinamen, Vorschlag: {suggested_path})."
+            ).format(
+                callsign=callsign,
+                suggested_path=USER_CONFIG_PATH.parent / f"cpgen-config-{callsign}.yaml",
+            )
         )
         return True
 
@@ -14109,15 +14113,14 @@ class MainWindow(QMainWindow):
         QMessageBox already opens such links in the system browser on its own (no
         linkActivated wiring needed, unlike a bare QLabel elsewhere in this file)."""
         box = QMessageBox(self)
-        box.setWindowTitle("Über cpgen Radio")
+        box.setWindowTitle(tr("Über cpgen Radio"))
         box.setTextFormat(Qt.TextFormat.RichText)
         box.setText(
             "<h3>cpgen Radio</h3>"
             "<p>Codeplug Generator for Amateur Radio</p>"
             f'<p><a href="https://{REPOSITORY_URL}">{REPOSITORY_URL}</a></p>'
-            "<p>Lizenziert unter der GNU General Public License v3 (GPLv3) - siehe die "
-            "LICENSE-Datei im Repository.</p>"
-            "<p>Fehler oder Feature-Wünsche bitte als Issue im GitHub-Repository melden.</p>"
+            f"<p>{tr('Lizenziert unter der GNU General Public License v3 (GPLv3) - siehe die LICENSE-Datei im Repository.')}</p>"
+            f"<p>{tr('Fehler oder Feature-Wünsche bitte als Issue im GitHub-Repository melden.')}</p>"
             "<p>© 2026 Christian Riede, DB9CR</p>"
         )
         box.setStandardButtons(QMessageBox.StandardButton.Ok)
@@ -14132,7 +14135,8 @@ class MainWindow(QMainWindow):
         codeplug_dirs = _find_codeplug_dirs(output_dir)
         if not codeplug_dirs:
             QMessageBox.information(
-                self, "Kein Codeplug gefunden", f"Keine generierten CSV-Dateien unter {output_dir} gefunden."
+                self, tr("Kein Codeplug gefunden"),
+                tr("Keine generierten CSV-Dateien unter {output_dir} gefunden.").format(output_dir=output_dir),
             )
             return
         codeplug_dirs = _prune_orphaned_codeplug_dirs(
@@ -14166,8 +14170,10 @@ class MainWindow(QMainWindow):
         )
         if not has_output:
             QMessageBox.information(
-                self, "Kein Codeplug gefunden",
-                f'"{name}" wurde noch nicht generiert (kein Ordner unter {codeplug_dir}).',
+                self, tr("Kein Codeplug gefunden"),
+                tr('"{name}" wurde noch nicht generiert (kein Ordner unter {codeplug_dir}).').format(
+                    name=name, codeplug_dir=codeplug_dir,
+                ),
             )
             return
         # Non-modal, fresh instance each time - same reasoning as _view_codeplugs() above.
@@ -14183,15 +14189,17 @@ class MainWindow(QMainWindow):
         output_dir = default_output_dir()
         if platform.system() != "Windows":
             QMessageBox.information(
-                self, "Nicht verfügbar",
-                f"Automatisches Öffnen wird nur unter Windows unterstützt. Codeplug-Ordner: {output_dir}",
+                self, tr("Nicht verfügbar"),
+                tr("Automatisches Öffnen wird nur unter Windows unterstützt. Codeplug-Ordner: {output_dir}").format(
+                    output_dir=output_dir,
+                ),
             )
             return
         output_dir.mkdir(parents=True, exist_ok=True)
         try:
             os.startfile(str(output_dir))  # noqa: S606 - Windows-only, guarded above
         except OSError as exc:
-            QMessageBox.warning(self, "Ordner öffnen fehlgeschlagen", str(exc))
+            QMessageBox.warning(self, tr("Ordner öffnen fehlgeschlagen"), str(exc))
 
     def _all_known_callsigns(self) -> list[str]:
         """Union of every codeplug tab's own channel list (see
@@ -14208,17 +14216,17 @@ class MainWindow(QMainWindow):
         return sorted(callsigns)
 
     def _build_toolbar(self) -> None:
-        toolbar = QToolBar("Aktionen", self)
+        toolbar = QToolBar(tr("Aktionen"), self)
         toolbar.setMovable(False)
         self.addToolBar(toolbar)
-        save_action = toolbar.addAction("💾 Speichern")
+        save_action = toolbar.addAction(tr("💾 Speichern"))
         save_action.triggered.connect(self.save_file)
         generate_action = toolbar.addAction(tr("▶ Alle Codeplugs generieren"))
         # See generate_menu_action's own comment above on why this can't be a direct connection.
         generate_action.triggered.connect(lambda checked=False: self._generate_codeplugs())
-        view_action = toolbar.addAction("📄 Codeplugs anzeigen")
+        view_action = toolbar.addAction(tr("📄 Codeplugs anzeigen"))
         view_action.triggered.connect(self._view_codeplugs)
-        open_folder_action = toolbar.addAction("📂 Codeplug-Ordner öffnen")
+        open_folder_action = toolbar.addAction(tr("📂 Codeplug-Ordner öffnen"))
         open_folder_action.triggered.connect(self._open_codeplug_folder)
 
     def is_dirty(self) -> bool:
@@ -14239,13 +14247,15 @@ class MainWindow(QMainWindow):
         there's no separate place that could fall out of sync with it. Disabled while
         current_path is None: a brand-new, never-saved config has nothing on disk yet to
         discard the in-memory form and reload from."""
-        suffix = str(self.current_path) if self.current_path is not None else "Neue Konfiguration"
+        suffix = str(self.current_path) if self.current_path is not None else tr("Neue Konfiguration")
         self.setWindowTitle(f"{suffix} - cpgen-config.yaml Editor")
         if self.current_path is not None:
-            self._reload_action.setText(f"&Konfiguration neu einlesen ({self.current_path})")
+            self._reload_action.setText(
+                tr("&Konfiguration neu einlesen ({path})").format(path=self.current_path)
+            )
             self._reload_action.setEnabled(True)
         else:
-            self._reload_action.setText("&Konfiguration neu einlesen")
+            self._reload_action.setText(tr("&Konfiguration neu einlesen"))
             self._reload_action.setEnabled(False)
 
     def _restore_window_geometry(self) -> None:
@@ -14298,16 +14308,18 @@ class MainWindow(QMainWindow):
             return
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
-        box.setWindowTitle("Ungespeicherte Änderungen")
+        box.setWindowTitle(tr("Ungespeicherte Änderungen"))
         box.setText(
-            "Es gibt ungespeicherte Änderungen. Vor dem Beenden speichern?\n\n"
-            "Der Unterschied zwischen gespeicherter und aktueller Konfiguration steht "
-            "unter „Details anzeigen“."
+            tr(
+                "Es gibt ungespeicherte Änderungen. Vor dem Beenden speichern?\n\n"
+                "Der Unterschied zwischen gespeicherter und aktueller Konfiguration steht "
+                "unter „Details anzeigen“."
+            )
         )
         box.setDetailedText(config_snapshot_diff(self._saved_snapshot, self.collect()))
-        save_btn = box.addButton("Speichern", QMessageBox.ButtonRole.AcceptRole)
-        discard_btn = box.addButton("Verwerfen", QMessageBox.ButtonRole.DestructiveRole)
-        box.addButton("Abbrechen", QMessageBox.ButtonRole.RejectRole)
+        save_btn = box.addButton(tr("Speichern"), QMessageBox.ButtonRole.AcceptRole)
+        discard_btn = box.addButton(tr("Verwerfen"), QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(tr("Abbrechen"), QMessageBox.ButtonRole.RejectRole)
         box.setDefaultButton(save_btn)
         box.exec()
         clicked = box.clickedButton()
@@ -14347,10 +14359,10 @@ class MainWindow(QMainWindow):
         if self.is_dirty():
             box = QMessageBox(self)
             box.setIcon(QMessageBox.Icon.Warning)
-            box.setWindowTitle("Ungespeicherte Änderungen")
-            box.setText("Es gibt ungespeicherte Änderungen. Vor dem Generieren speichern?")
-            save_btn = box.addButton("Speichern", QMessageBox.ButtonRole.AcceptRole)
-            box.addButton("Abbrechen", QMessageBox.ButtonRole.RejectRole)
+            box.setWindowTitle(tr("Ungespeicherte Änderungen"))
+            box.setText(tr("Es gibt ungespeicherte Änderungen. Vor dem Generieren speichern?"))
+            save_btn = box.addButton(tr("Speichern"), QMessageBox.ButtonRole.AcceptRole)
+            box.addButton(tr("Abbrechen"), QMessageBox.ButtonRole.RejectRole)
             box.setDefaultButton(save_btn)
             box.exec()
             if box.clickedButton() is not save_btn or not self.save_file():
@@ -14366,7 +14378,7 @@ class MainWindow(QMainWindow):
 
     def _open_other(self) -> None:
         path_str, _ = QFileDialog.getOpenFileName(
-            self, "Konfigurationsdatei öffnen", str(Path.home()), "YAML (*.yaml *.yml)"
+            self, tr("Konfigurationsdatei öffnen"), str(Path.home()), "YAML (*.yaml *.yml)"
         )
         if path_str:
             self.load_file(Path(path_str))
@@ -14385,7 +14397,7 @@ class MainWindow(QMainWindow):
                 USER_CONFIG_PATH.parent / f"cpgen-config-{callsign}.yaml" if callsign else USER_CONFIG_PATH
             )
         path_str, _ = QFileDialog.getSaveFileName(
-            self, "Konfigurationsdatei speichern unter", str(default_path),
+            self, tr("Konfigurationsdatei speichern unter"), str(default_path),
             "YAML (*.yaml *.yml)",
         )
         if path_str:
@@ -14402,7 +14414,7 @@ class MainWindow(QMainWindow):
         try:
             data = load_yaml(path)
         except Exception as exc:  # noqa: BLE001 - surfaced to the user, not a crash
-            QMessageBox.critical(self, "Fehler beim Laden", f"{path}:\n{exc}")
+            QMessageBox.critical(self, tr("Fehler beim Laden"), f"{path}:\n{exc}")
             return
         data = self._check_structure(path, data)
         self.current_path = path
@@ -14411,7 +14423,10 @@ class MainWindow(QMainWindow):
         self._saved_snapshot = self.collect()
         if path.exists():
             self._add_recent_file(path)
-        self.statusBar().showMessage(f"Geladen: {path}" if path.exists() else f"Neu (Datei existiert noch nicht): {path}")
+        self.statusBar().showMessage(
+            tr("Geladen: {path}").format(path=path) if path.exists()
+            else tr("Neu (Datei existiert noch nicht): {path}").format(path=path)
+        )
 
     def _check_structure(self, path: Path, data: dict[str, Any]) -> dict[str, Any]:
         """If `data` has a top-level key this editor doesn't understand (KNOWN_TOP_LEVEL_KEYS)
@@ -14427,15 +14442,19 @@ class MainWindow(QMainWindow):
         backup_path = backup_path_for(path)
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
-        box.setWindowTitle("Unbekannte Konfigurationsbereiche")
+        box.setWindowTitle(tr("Unbekannte Konfigurationsbereiche"))
         box.setText(
-            f"{path} enthält Bereiche, die dieser Editor nicht kennt:\n\n  "
-            + "\n  ".join(unknown)
-            + "\n\nBeim Speichern würden sie sonst stillschweigend verloren gehen. Vor dem "
-            f"Entfernen wird die Originaldatei gesichert unter:\n\n  {backup_path}"
+            tr("{path} enthält Bereiche, die dieser Editor nicht kennt:\n\n  {unknown_list}").format(
+                path=path, unknown_list="\n  ".join(unknown)
+            )
+            + "\n\n"
+            + tr(
+                "Beim Speichern würden sie sonst stillschweigend verloren gehen. Vor dem "
+                "Entfernen wird die Originaldatei gesichert unter:\n\n  {backup_path}"
+            ).format(backup_path=backup_path)
         )
-        remove_btn = box.addButton("Entfernen und fortfahren", QMessageBox.ButtonRole.AcceptRole)
-        box.addButton("Abbrechen (Programm beenden)", QMessageBox.ButtonRole.RejectRole)
+        remove_btn = box.addButton(tr("Entfernen und fortfahren"), QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(tr("Abbrechen (Programm beenden)"), QMessageBox.ButtonRole.RejectRole)
         box.setDefaultButton(remove_btn)
         box.exec()
 
@@ -14526,8 +14545,8 @@ class MainWindow(QMainWindow):
             if not (own_countries or global_countries):
                 label = f"{widget.callsign_edit.text().strip() or '?'}-{widget.device_id_edit.text().strip() or '?'}"
                 errors.append(
-                    f"Codeplug {label!r} hat keine Länder - weder in seiner eigenen "
-                    f"Zonen-Überschreibung noch global."
+                    tr("Codeplug {label!r} hat keine Länder - weder in seiner eigenen "
+                       "Zonen-Überschreibung noch global.").format(label=label)
                 )
         return errors
 
@@ -14536,9 +14555,11 @@ class MainWindow(QMainWindow):
         if errors:
             QMessageBox.warning(
                 self,
-                "Keine Länder konfiguriert",
-                "Jede Zonen-Definition (global oder je Codeplug) braucht mindestens ein Land "
-                "- ohne das wird beim Erzeugen gar nichts generiert:\n\n" + "\n".join(errors),
+                tr("Keine Länder konfiguriert"),
+                tr(
+                    "Jede Zonen-Definition (global oder je Codeplug) braucht mindestens ein Land "
+                    "- ohne das wird beim Erzeugen gar nichts generiert:\n\n{errors}"
+                ).format(errors="\n".join(errors)),
             )
             return False
         if self.current_path is None:
@@ -14548,7 +14569,7 @@ class MainWindow(QMainWindow):
         try:
             save_yaml(self.current_path, data)
         except Exception as exc:  # noqa: BLE001 - surfaced to the user, not a crash
-            QMessageBox.critical(self, "Fehler beim Speichern", f"{self.current_path}:\n{exc}")
+            QMessageBox.critical(self, tr("Fehler beim Speichern"), f"{self.current_path}:\n{exc}")
             return False
         self._saved_snapshot = data
         # A freshly typed token/key was just written to disk (see values()'s own
@@ -14562,7 +14583,9 @@ class MainWindow(QMainWindow):
         # übernommen".
         _reset_geoapi_world_client()
         self._add_recent_file(self.current_path)
-        self.statusBar().showMessage(f"Gespeichert: {self.current_path} (vorherige Version als .bak gesichert)")
+        self.statusBar().showMessage(
+            tr("Gespeichert: {path} (vorherige Version als .bak gesichert)").format(path=self.current_path)
+        )
         return True
 
 

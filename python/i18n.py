@@ -1318,4 +1318,76 @@ _CATALOG_EN: dict[str, str] = {
         "Largest automatically detected scan list - a preliminary estimate before "
         "country splitting, see cpgen._check_device_limits() for the "
         "final check during actual generation.",
+    "Allgemein": "General",
+    "Zonen (global)": "Zones (global)",
+    "Kontakte (global)": "Contacts (global)",
+    "Talkgroups (global)": "Talkgroups (global)",
+    "APRS-Talkgroups (global)": "APRS Talkgroups (global)",
+    "Codeplugs": "Codeplugs",
+    "Kanäle (Quellenvergleich)": "Channels (Source Comparison)",
+    "Keine Datei geladen.": "No file loaded.",
+    "Kein Codeplug gefunden": "No codeplug found",
+    "Keine generierten CSV-Dateien unter {output_dir} gefunden.":
+        "No generated CSV files found under {output_dir}.",
+    '"{name}" wurde noch nicht generiert (kein Ordner unter {codeplug_dir}).':
+        '"{name}" has not been generated yet (no folder under {codeplug_dir}).',
+    "Automatisches Öffnen wird nur unter Windows unterstützt. Codeplug-Ordner: {output_dir}":
+        "Automatic opening is only supported on Windows. Codeplug folder: {output_dir}",
+    "Aktionen": "Actions",
+    "💾 Speichern": "💾 Save",
+    "Neue Konfiguration": "New Configuration",
+    "&Konfiguration neu einlesen ({path})": "&Reload Configuration ({path})",
+    "Ungespeicherte Änderungen": "Unsaved Changes",
+    "Es gibt ungespeicherte Änderungen. Vor dem Beenden speichern?\n\n"
+    "Der Unterschied zwischen gespeicherter und aktueller Konfiguration steht "
+    "unter „Details anzeigen“.":
+        "There are unsaved changes. Save before exiting?\n\n"
+        "The difference between the saved and current configuration is shown "
+        "under \"Show Details\".",
+    "Speichern": "Save",
+    "Verwerfen": "Discard",
+    "Es gibt ungespeicherte Änderungen. Vor dem Generieren speichern?":
+        "There are unsaved changes. Save before generating?",
+    "Konfigurationsdatei öffnen": "Open configuration file",
+    "Konfigurationsdatei speichern unter": "Save configuration file as",
+    "Fehler beim Laden": "Error loading",
+    "Geladen: {path}": "Loaded: {path}",
+    "Neu (Datei existiert noch nicht): {path}": "New (file does not exist yet): {path}",
+    "Unbekannte Konfigurationsbereiche": "Unknown configuration sections",
+    "{path} enthält Bereiche, die dieser Editor nicht kennt:\n\n  {unknown_list}":
+        "{path} contains sections this editor doesn't know:\n\n  {unknown_list}",
+    "Beim Speichern würden sie sonst stillschweigend verloren gehen. Vor dem "
+    "Entfernen wird die Originaldatei gesichert unter:\n\n  {backup_path}":
+        "Otherwise they would be silently lost when saving. Before removing them, "
+        "the original file is backed up to:\n\n  {backup_path}",
+    "Entfernen und fortfahren": "Remove and continue",
+    "Abbrechen (Programm beenden)": "Cancel (exit program)",
+    "Codeplug {label!r} hat keine Länder - weder in seiner eigenen "
+    "Zonen-Überschreibung noch global.":
+        "Codeplug {label!r} has no countries - neither in its own "
+        "zones override nor globally.",
+    "Keine Länder konfiguriert": "No countries configured",
+    "Jede Zonen-Definition (global oder je Codeplug) braucht mindestens ein Land "
+    "- ohne das wird beim Erzeugen gar nichts generiert:\n\n{errors}":
+        "Every zone definition (global or per codeplug) needs at least one country "
+        "- without one, nothing at all gets generated:\n\n{errors}",
+    "Fehler beim Speichern": "Error saving",
+    "Gespeichert: {path} (vorherige Version als .bak gesichert)":
+        "Saved: {path} (previous version backed up as .bak)",
+    "Es gibt ungespeicherte Änderungen - beim erneuten Einlesen gehen sie verloren.":
+        "There are unsaved changes - they will be lost when reloading.",
+    "Neu einlesen": "Reload",
+    "Über cpgen Radio": "About cpgen Radio",
+    "Lizenziert unter der GNU General Public License v3 (GPLv3) - siehe die "
+    "LICENSE-Datei im Repository.":
+        "Licensed under the GNU General Public License v3 (GPLv3) - see the "
+        "LICENSE file in the repository.",
+    "Fehler oder Feature-Wünsche bitte als Issue im GitHub-Repository melden.":
+        "Please report bugs or feature requests as an issue in the GitHub repository.",
+    "Es gibt ungespeicherte Änderungen. Vor dem Öffnen speichern?":
+        "There are unsaved changes. Save before opening?",
+    "Neue Standardkonfiguration für {callsign} angelegt - noch nicht gespeichert "
+    "(Speichern fragt zuerst nach einem Dateinamen, Vorschlag: {suggested_path}).":
+        "New default configuration created for {callsign} - not yet saved "
+        "(Save will first ask for a filename, suggestion: {suggested_path}).",
 }
