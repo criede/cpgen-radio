@@ -1151,4 +1151,78 @@ _CATALOG_EN: dict[str, str] = {
     "Hintergrundarbeit läuft": "Background work in progress",
     "Bitte warten, bis Relaislisten beziehungsweise Geländeprofil geladen sind.":
         "Please wait until the repeater lists or terrain profile have loaded.",
+    "Expert-Modus (zeigt Codeplug-eigene Überschreibungen der globalen Einstellungen "
+    "und macht sie bei der Codeplug-Generierung nutzbar)":
+        "Expert mode (shows codeplug-specific overrides of the global settings "
+        "and makes them usable during codeplug generation)",
+    "Ausführliches Generierungsprotokoll": "Verbose generation log",
+    "Detaillierte Zonen- und Rust-Meldungen. Fortschrittsbalken bleiben immer aktiv.":
+        "Detailed zone and Rust messages. Progress bars always stay active.",
+    "Aus: blendet auf Codeplug-Ebene alle Bereiche aus, in denen globale "
+    "Einstellungen überschrieben werden können (inkl. deren Aktivieren-Checkbox), "
+    "und die eigentliche Codeplug-Generierung baut jedes Codeplug so, als gäbe es "
+    "diese Überschreibungen gar nicht - nur die globalen Einstellungen zählen dann. "
+    "Bereits konfigurierte Überschreibungen bleiben dabei unverändert in der "
+    "gespeicherten Konfiguration erhalten, sie werden nur nicht angezeigt und nicht "
+    "verwendet, solange der Expert-Modus aus ist.":
+        "Off: hides every codeplug-level area where global settings can be overridden "
+        "(including their own enable checkbox), and codeplug generation itself builds "
+        "every codeplug as if these overrides didn't exist at all - only the global "
+        "settings count then. Already-configured overrides stay unchanged in the saved "
+        "configuration; they're just not shown and not used while expert mode is off.",
+    "Durchsuchen…": "Browse…",
+    "Reset auf Standard": "Reset to default",
+    "Setzt zurück auf {default} - denselben Wert, den eine neu angelegte Konfiguration verwendet.":
+        "Resets to {default} - the same value a newly created configuration uses.",
+    " Tage": " days",
+    "🔒 Token hinterlegt (zum Ändern neues eingeben)": "🔒 Token stored (enter a new one to change it)",
+    "🔒 Key hinterlegt (zum Ändern neuen eingeben)": "🔒 Key stored (enter a new one to change it)",
+    "Ortsnamen in geo_zones/OV-Frequenzen": "place names in geo_zones/OV frequencies",
+    "Quelle": "Source",
+    "Status": "Status",
+    "noch nicht geprüft": "not yet checked",
+    "🔌 Zugänge prüfen": "🔌 Check connectivity",
+    "Prüft live, ob jede Datenquelle mit den aktuellen Zugangsdaten erreichbar ist - "
+    "eine kleine, gezielte Anfrage je Quelle, kein voller Datenabruf. Läuft nur auf "
+    "Knopfdruck, nie automatisch.":
+        "Live-checks whether every data source is reachable with the currently entered "
+        "credentials - one small, targeted request per source, never a full data fetch. "
+        "Only runs on an explicit click, never automatically.",
+    "Überschreibt den Standard-User-Agent (\"{default}\") bei JEDER "
+    "Anfrage an repeaterbook.com, repeatermap.de, radioid.net, geoapi.world und "
+    "BrandMeister - nicht nur eine einzelne Quelle.":
+        "Overrides the default User-Agent (\"{default}\") on EVERY "
+        "request to repeaterbook.com, repeatermap.de, radioid.net, geoapi.world, and "
+        "BrandMeister - not just a single source.",
+    "Ein neu eingegebener Token/Key wird erst beim nächsten Speichern der Konfiguration "
+    "übernommen - bis dahin zeigt \"🔒 ... hinterlegt\" weiterhin den zuletzt gespeicherten "
+    "Stand.":
+        "A newly entered token/key only takes effect the next time the configuration is "
+        "saved - until then, \"🔒 ... stored\" still shows the last saved state.",
+    "Ohne Token wird repeaterbook.com als Quelle übersprungen (keine Anfrage, kein "
+    "Cache) - die anderen Quellen (BrandMeister, radioid.net, repeatermap.de) "
+    "liefern weiterhin Daten.":
+        "Without a token, repeaterbook.com is skipped as a source (no request, no "
+        "cache) - the other sources (BrandMeister, radioid.net, repeatermap.de) "
+        "keep providing data.",
+    "parallel zu repeaterbook.com, nur Deutschland": "parallel to repeaterbook.com, Germany only",
+    "Token auf Anfrage über das Kontaktformular auf repeatermap.de - keine "
+    "Selbstregistrierung. Ohne Token wird diese Quelle einfach übersprungen.":
+        "Token on request via the contact form on repeatermap.de - no "
+        "self-registration. Without a token, this source is simply skipped.",
+    "Optional - radioid.net liefert auch ohne Token Ergebnisse (anonyme Anfrage). "
+    "Ein Token erhöht nur das Anfragelimit.":
+        "Optional - radioid.net also returns results without a token (anonymous "
+        "request). A token only raises the request limit.",
+    "Optional - geoapi.world liefert auch ohne Key Ergebnisse (anonyme Anfrage). "
+    "Ein Key erhöht nur das Anfragelimit.":
+        "Optional - geoapi.world also returns results without a key (anonymous "
+        "request). A key only raises the request limit.",
+    "Zugänge zu den Datenquellen": "Access to the data sources",
+    "prüfe…": "checking…",
+    "✓ erreichbar": "✓ reachable",
+    "○ übersprungen": "○ skipped",
+    "✗ nicht erreichbar": "✗ not reachable",
+    "Cache-Verzeichnis wählen": "Select cache directory",
+    "Codeplug-Ausgabeverzeichnis wählen": "Select codeplug output directory",
 }

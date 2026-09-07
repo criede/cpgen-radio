@@ -5643,3 +5643,42 @@ no-countries construction paths, plus `_zone_catalog_ready`/`_zone_catalog_faile
 under "en" (confirming translated text) and "de" (confirming the original German is
 unchanged). `python -m pyright python/config_gui.py` reports 0 errors/warnings. Duplicate-
 key check against the full `_CATALOG_EN` (486 keys after this slice) found no duplicates.
+
+281. **`GeneralTab` (the main "Allgemein" settings tab: expert mode, output/cache
+directories, API tokens/keys, Radio Horizon repeater defaults, connectivity check) wrapped
+in `tr()`.** Continuing #262/#264-280's incremental plan, at the user's own explicit "bau
+die lokalisierung schrittweise fertig".
+
+Covers the expert-mode/verbose-log checkboxes and their tooltips, the output-/cache-
+directory browse and reset buttons (reusing one shared "Durchsuchen…"/"Reset auf Standard"
+catalog entry across both rows, since both use the identical German text), the max-cache-
+age spinbox's " Tage" suffix, every stored-secret hint label and its tooltip
+(repeaterbook.com/repeatermap.de/radioid.net/geoapi.world - the brand names themselves stay
+untranslated, only the German parenthetical/tooltip text around them goes through `tr()`),
+the Radio Horizon repeater-defaults group box (reusing the existing "Radiohorizont" catalog
+entry from `CacheManagerDialog`/`RadioHorizonDialog`) and its explanatory hint, and the
+"Zugänge prüfen" connectivity-check group box/button/tooltip/table.
+
+Found the same frozen-at-import-time bug class as #264/#266/#267 elsewhere in this
+migration, this time in `_CONNECTIVITY_STATUS_LABELS = {"ok": "✓ erreichbar", ...}` - a
+CLASS-LEVEL dict literal, so calling `tr()` on its values directly at the dict-literal site
+would freeze them to whatever language was active at class-body-execution time (i.e.
+import time, always "de"). Left the dict itself holding the raw German values unchanged and
+instead wrapped the read side: `_on_connectivity_checked()` now does
+`label = tr(self._CONNECTIVITY_STATUS_LABELS.get(status, status))`, resolving `tr()` fresh
+on every call (same fix pattern as `ChannelComparisonTab.SEVERITY_LABELS`/
+`SOURCE_DISPLAY_NAMES` in #276). The per-source `check_connectivity()` failure/success
+`message` text itself (from `repeaterbook.py`/`repeatermapde.py`/`radioid.py`/
+`geoapi_world.py`/`brandmeister.py`, each a different module) stays untouched - out of
+scope for this config_gui.py-focused migration, same boundary as `anytone.
+OPTIONAL_SETTINGS_IMPORT_WARNING` in #271 and `radiohorizon.fm_quality_label()` in #279.
+`CONNECTIVITY_SOURCES`' own keys ("repeaterbook.com", "repeatermap.de", "radioid.net",
+"geoapi.world", "BrandMeister") are real service/brand names, never translated.
+
+Verified via a headless Qt test building `GeneralTab()` directly and confirming the
+checkbox/button/suffix/table-header text translates under "en" (including calling
+`_on_connectivity_checked()` with synthetic "ok" results and confirming the resolved status
+label - not the raw dict value - appears in the table); rebuilt under "de" and confirmed the
+original German is unchanged. `python -m pyright python/config_gui.py` reports 0 errors/
+warnings. Duplicate-key check against the full `_CATALOG_EN` (516 keys after this slice)
+found no duplicates.

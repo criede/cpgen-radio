@@ -724,6 +724,11 @@ instead.
 feature - window title, device/repeater/zone selectors, coordinate form labels, and every
 status/progress/failure message in the results panel all translate to English now.
 
+**Localization: the main "Allgemein" settings tab (expert mode, output/cache directories,
+API tokens/keys, Radio Horizon repeater defaults, connectivity check) now goes through
+`tr()`.** Service/brand names (repeaterbook.com, repeatermap.de, radioid.net, geoapi.world,
+BrandMeister) stay as-is; only the German text around them translates.
+
 ## v0.0.17 (2026-08-31)
 
 **Geo-zones can collect recent BrandMeister contacts.** The new optional

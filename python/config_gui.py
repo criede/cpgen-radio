@@ -10546,37 +10546,49 @@ class GeneralTab(QWidget):
         # MainWindow._generate_codeplugs()/cpgen.main()'s own "expert_mode"-derived default
         # for a plain CLI run of the same file).
         self.expert_mode_check = QCheckBox(
-            "Expert-Modus (zeigt Codeplug-eigene Überschreibungen der globalen Einstellungen "
-            "und macht sie bei der Codeplug-Generierung nutzbar)"
+            tr(
+                "Expert-Modus (zeigt Codeplug-eigene Überschreibungen der globalen Einstellungen "
+                "und macht sie bei der Codeplug-Generierung nutzbar)"
+            )
         )
-        self.verbose_log_check = QCheckBox("Ausführliches Generierungsprotokoll")
-        self.verbose_log_check.setToolTip("Detaillierte Zonen- und Rust-Meldungen. Fortschrittsbalken bleiben immer aktiv.")
+        self.verbose_log_check = QCheckBox(tr("Ausführliches Generierungsprotokoll"))
+        self.verbose_log_check.setToolTip(
+            tr("Detaillierte Zonen- und Rust-Meldungen. Fortschrittsbalken bleiben immer aktiv.")
+        )
         self.expert_mode_check.setChecked(True)
         self.expert_mode_check.setToolTip(
-            "Aus: blendet auf Codeplug-Ebene alle Bereiche aus, in denen globale "
-            "Einstellungen überschrieben werden können (inkl. deren Aktivieren-Checkbox), "
-            "und die eigentliche Codeplug-Generierung baut jedes Codeplug so, als gäbe es "
-            "diese Überschreibungen gar nicht - nur die globalen Einstellungen zählen dann. "
-            "Bereits konfigurierte Überschreibungen bleiben dabei unverändert in der "
-            "gespeicherten Konfiguration erhalten, sie werden nur nicht angezeigt und nicht "
-            "verwendet, solange der Expert-Modus aus ist."
+            tr(
+                "Aus: blendet auf Codeplug-Ebene alle Bereiche aus, in denen globale "
+                "Einstellungen überschrieben werden können (inkl. deren Aktivieren-Checkbox), "
+                "und die eigentliche Codeplug-Generierung baut jedes Codeplug so, als gäbe es "
+                "diese Überschreibungen gar nicht - nur die globalen Einstellungen zählen dann. "
+                "Bereits konfigurierte Überschreibungen bleiben dabei unverändert in der "
+                "gespeicherten Konfiguration erhalten, sie werden nur nicht angezeigt und nicht "
+                "verwendet, solange der Expert-Modus aus ist."
+            )
         )
         self.callsign_edit = QLineEdit()
         self.output_dir_edit = QLineEdit()
-        output_browse_btn = QPushButton("Durchsuchen…")
+        output_browse_btn = QPushButton(tr("Durchsuchen…"))
         output_browse_btn.clicked.connect(self._browse_output_dir)
-        output_reset_btn = QPushButton("Reset auf Standard")
-        output_reset_btn.setToolTip(f"Setzt zurück auf {DEFAULT_OUTPUT_DIR} - denselben Wert, den eine neu angelegte Konfiguration verwendet.")
+        output_reset_btn = QPushButton(tr("Reset auf Standard"))
+        output_reset_btn.setToolTip(
+            tr("Setzt zurück auf {default} - denselben Wert, den eine neu angelegte Konfiguration verwendet.")
+            .format(default=DEFAULT_OUTPUT_DIR)
+        )
         output_reset_btn.clicked.connect(lambda: self.output_dir_edit.setText(str(DEFAULT_OUTPUT_DIR)))
         output_dir_row = QHBoxLayout()
         output_dir_row.addWidget(self.output_dir_edit)
         output_dir_row.addWidget(output_browse_btn)
         output_dir_row.addWidget(output_reset_btn)
         self.cache_dir_edit = QLineEdit()
-        browse_btn = QPushButton("Durchsuchen…")
+        browse_btn = QPushButton(tr("Durchsuchen…"))
         browse_btn.clicked.connect(self._browse_cache_dir)
-        cache_reset_btn = QPushButton("Reset auf Standard")
-        cache_reset_btn.setToolTip(f"Setzt zurück auf {DEFAULT_CACHE_DIR} - denselben Wert, den eine neu angelegte Konfiguration verwendet.")
+        cache_reset_btn = QPushButton(tr("Reset auf Standard"))
+        cache_reset_btn.setToolTip(
+            tr("Setzt zurück auf {default} - denselben Wert, den eine neu angelegte Konfiguration verwendet.")
+            .format(default=DEFAULT_CACHE_DIR)
+        )
         cache_reset_btn.clicked.connect(lambda: self.cache_dir_edit.setText(str(DEFAULT_CACHE_DIR)))
         cache_dir_row = QHBoxLayout()
         cache_dir_row.addWidget(self.cache_dir_edit)
@@ -10585,7 +10597,7 @@ class GeneralTab(QWidget):
 
         self.max_cache_age_spin = QSpinBox()
         self.max_cache_age_spin.setRange(0, 3650)
-        self.max_cache_age_spin.setSuffix(" Tage")
+        self.max_cache_age_spin.setSuffix(tr(" Tage"))
 
         self.request_timeout_spin = QDoubleSpinBox()
         self.request_timeout_spin.setRange(1, 600)
@@ -10615,22 +10627,22 @@ class GeneralTab(QWidget):
         # nothing left to fall back to and values() genuinely omits this token/key on the
         # next save, rather than silently keeping the old one - see _delete_stored_secret().
         self.repeaterbook_token_edit = QLineEdit()
-        self.repeaterbook_token_hint = QLabel("🔒 Token hinterlegt (zum Ändern neues eingeben)")
+        self.repeaterbook_token_hint = QLabel(tr("🔒 Token hinterlegt (zum Ändern neues eingeben)"))
         self.repeaterbook_token_hint.setVisible(False)
         self.repeaterbook_token_delete_btn = QPushButton(tr("🗑 Löschen"))
         self.repeaterbook_token_delete_btn.setVisible(False)
         self.repeatermap_token_edit = QLineEdit()
-        self.repeatermap_token_hint = QLabel("🔒 Token hinterlegt (zum Ändern neues eingeben)")
+        self.repeatermap_token_hint = QLabel(tr("🔒 Token hinterlegt (zum Ändern neues eingeben)"))
         self.repeatermap_token_hint.setVisible(False)
         self.repeatermap_token_delete_btn = QPushButton(tr("🗑 Löschen"))
         self.repeatermap_token_delete_btn.setVisible(False)
         self.radioid_token_edit = QLineEdit()
-        self.radioid_token_hint = QLabel("🔒 Token hinterlegt (zum Ändern neues eingeben)")
+        self.radioid_token_hint = QLabel(tr("🔒 Token hinterlegt (zum Ändern neues eingeben)"))
         self.radioid_token_hint.setVisible(False)
         self.radioid_token_delete_btn = QPushButton(tr("🗑 Löschen"))
         self.radioid_token_delete_btn.setVisible(False)
         self.geoapi_world_key_edit = QLineEdit()
-        self.geoapi_world_key_hint = QLabel("🔒 Key hinterlegt (zum Ändern neuen eingeben)")
+        self.geoapi_world_key_hint = QLabel(tr("🔒 Key hinterlegt (zum Ändern neuen eingeben)"))
         self.geoapi_world_key_hint.setVisible(False)
         self.geoapi_world_key_delete_btn = QPushButton(tr("🗑 Löschen"))
         self.geoapi_world_key_delete_btn.setVisible(False)
@@ -10645,15 +10657,15 @@ class GeneralTab(QWidget):
             )
 
         self.radiohorizon_repeater_editor = RadioHorizonRepeaterSettingsEditor()
-        radiohorizon_box = QGroupBox("Radiohorizont")
+        radiohorizon_box = QGroupBox(tr("Radiohorizont"))
         radiohorizon_layout = QVBoxLayout(radiohorizon_box)
-        radiohorizon_layout.addWidget(_wrapped_label(
+        radiohorizon_layout.addWidget(_wrapped_label(tr(
             "Relaisseitige Standardannahmen für die Reichweitenberechnung. Die Werte des "
             "Funkgeräts stehen unter Geräte-Standardwerte und sind pro Codeplug überschreibbar. "
             "ERP/EIRP können "
             "direkt angegeben werden; bei Komponenten gilt Sendeleistung minus Kabelverlust "
             "plus Antennengewinn. Die Preset-Kabelverluste sind Näherungen für 430 MHz."
-        ))
+        )))
         radiohorizon_layout.addWidget(self.radiohorizon_repeater_editor)
         self._radiohorizon_box = radiohorizon_box
 
@@ -10665,27 +10677,31 @@ class GeneralTab(QWidget):
         # deliberately asking for one.
         self._connectivity_worker: "ConnectivityCheckWorker | None" = None
         self.connectivity_table = QTableWidget(len(CONNECTIVITY_SOURCES), 2)
-        self.connectivity_table.setHorizontalHeaderLabels(["Quelle", "Status"])
+        self.connectivity_table.setHorizontalHeaderLabels([tr("Quelle"), tr("Status")])
         self.connectivity_table.verticalHeader().setVisible(False)
         self.connectivity_table.horizontalHeader().setStretchLastSection(True)
         self.connectivity_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.connectivity_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         for row, source_name in enumerate(CONNECTIVITY_SOURCES):
             self.connectivity_table.setItem(row, 0, QTableWidgetItem(source_name))
-            self.connectivity_table.setItem(row, 1, QTableWidgetItem("noch nicht geprüft"))
+            self.connectivity_table.setItem(row, 1, QTableWidgetItem(tr("noch nicht geprüft")))
         self.connectivity_table.resizeRowsToContents()
-        self.connectivity_check_btn = QPushButton("🔌 Zugänge prüfen")
+        self.connectivity_check_btn = QPushButton(tr("🔌 Zugänge prüfen"))
         self.connectivity_check_btn.setToolTip(
-            "Prüft live, ob jede Datenquelle mit den aktuellen Zugangsdaten erreichbar ist - "
-            "eine kleine, gezielte Anfrage je Quelle, kein voller Datenabruf. Läuft nur auf "
-            "Knopfdruck, nie automatisch."
+            tr(
+                "Prüft live, ob jede Datenquelle mit den aktuellen Zugangsdaten erreichbar ist - "
+                "eine kleine, gezielte Anfrage je Quelle, kein voller Datenabruf. Läuft nur auf "
+                "Knopfdruck, nie automatisch."
+            )
         )
         self.connectivity_check_btn.clicked.connect(self._check_connectivity)
 
         self._form = QFormLayout(self)
         self._cache_dir_row = cache_dir_row
         self._radioid_header = QLabel("<b>radioid.net</b>")
-        self._geoapi_header = QLabel("<b>geoapi.world</b> (Ortsnamen in geo_zones/OV-Frequenzen)")
+        self._geoapi_header = QLabel(
+            f"<b>geoapi.world</b> ({tr('Ortsnamen in geo_zones/OV-Frequenzen')})"
+        )
 
         self._form.addRow(self.expert_mode_check)
         self._form.addRow(self.verbose_log_check)
@@ -10695,9 +10711,11 @@ class GeneralTab(QWidget):
         self._form.addRow(tr("Max. Cache-Alter:"), self.max_cache_age_spin)
         self._form.addRow(tr("HTTP-Timeout:"), self.request_timeout_spin)
         self.user_agent_override_edit.setToolTip(
-            f"Überschreibt den Standard-User-Agent (\"{DEFAULT_USER_AGENT}\") bei JEDER "
-            "Anfrage an repeaterbook.com, repeatermap.de, radioid.net, geoapi.world und "
-            "BrandMeister - nicht nur eine einzelne Quelle."
+            tr(
+                "Überschreibt den Standard-User-Agent (\"{default}\") bei JEDER "
+                "Anfrage an repeaterbook.com, repeatermap.de, radioid.net, geoapi.world und "
+                "BrandMeister - nicht nur eine einzelne Quelle."
+            ).format(default=DEFAULT_USER_AGENT)
         )
         self._form.addRow(tr("User-Agent-Override (optional, für alle Quellen):"), self.user_agent_override_edit)
         # Explicitly requested: "hinweis, dass man speichern muss, um die neuen tokens zu
@@ -10706,16 +10724,18 @@ class GeneralTab(QWidget):
         # currently typed here - BEFORE writing to disk) - until then, the "🔒 ... hinterlegt"
         # hint below still describes whatever was last saved, not what's currently typed,
         # which could otherwise read as "my new token wasn't accepted".
-        self._form.addRow(_wrapped_label(
+        self._form.addRow(_wrapped_label(tr(
             "Ein neu eingegebener Token/Key wird erst beim nächsten Speichern der Konfiguration "
             "übernommen - bis dahin zeigt \"🔒 ... hinterlegt\" weiterhin den zuletzt gespeicherten "
             "Stand."
-        ))
+        )))
         self._form.addRow(QLabel("<b>repeaterbook.com</b>"))
         self.repeaterbook_token_edit.setToolTip(
-            "Ohne Token wird repeaterbook.com als Quelle übersprungen (keine Anfrage, kein "
-            "Cache) - die anderen Quellen (BrandMeister, radioid.net, repeatermap.de) "
-            "liefern weiterhin Daten."
+            tr(
+                "Ohne Token wird repeaterbook.com als Quelle übersprungen (keine Anfrage, kein "
+                "Cache) - die anderen Quellen (BrandMeister, radioid.net, repeatermap.de) "
+                "liefern weiterhin Daten."
+            )
         )
         repeaterbook_api_link = QLabel(f'<a href="https://www.repeaterbook.com/user/api_apps.php">{tr("Token anfordern")}</a>')
         repeaterbook_api_link.setOpenExternalLinks(True)
@@ -10726,10 +10746,14 @@ class GeneralTab(QWidget):
         repeaterbook_token_row.addWidget(repeaterbook_api_link)
         repeaterbook_token_row.addWidget(self.repeaterbook_token_edit)
         self._form.addRow(tr("App-Token (optional):"), repeaterbook_token_row)
-        self._form.addRow(QLabel("<b>repeatermap.de</b> (parallel zu repeaterbook.com, nur Deutschland)"))
+        self._form.addRow(QLabel(
+            f"<b>repeatermap.de</b> ({tr('parallel zu repeaterbook.com, nur Deutschland')})"
+        ))
         self.repeatermap_token_edit.setToolTip(
-            "Token auf Anfrage über das Kontaktformular auf repeatermap.de - keine "
-            "Selbstregistrierung. Ohne Token wird diese Quelle einfach übersprungen."
+            tr(
+                "Token auf Anfrage über das Kontaktformular auf repeatermap.de - keine "
+                "Selbstregistrierung. Ohne Token wird diese Quelle einfach übersprungen."
+            )
         )
         repeatermap_api_link = QLabel(f'<a href="https://repeatermap.de/Imprint.php">{tr("Token anfordern")}</a>')
         repeatermap_api_link.setOpenExternalLinks(True)
@@ -10747,8 +10771,10 @@ class GeneralTab(QWidget):
         # token hinterlegt. bei geoapi auch nicht. ... ist bei denen beiden auch nicht
         # notwendig. sie können auch so abgefragt werden."
         self.radioid_token_edit.setToolTip(
-            "Optional - radioid.net liefert auch ohne Token Ergebnisse (anonyme Anfrage). "
-            "Ein Token erhöht nur das Anfragelimit."
+            tr(
+                "Optional - radioid.net liefert auch ohne Token Ergebnisse (anonyme Anfrage). "
+                "Ein Token erhöht nur das Anfragelimit."
+            )
         )
         self._radioid_token_row = QHBoxLayout()
         self._radioid_token_row.addWidget(self.radioid_token_hint)
@@ -10757,8 +10783,10 @@ class GeneralTab(QWidget):
         self._form.addRow(tr("API-Token (optional):"), self._radioid_token_row)
         self._form.addRow(self._geoapi_header)
         self.geoapi_world_key_edit.setToolTip(
-            "Optional - geoapi.world liefert auch ohne Key Ergebnisse (anonyme Anfrage). "
-            "Ein Key erhöht nur das Anfragelimit."
+            tr(
+                "Optional - geoapi.world liefert auch ohne Key Ergebnisse (anonyme Anfrage). "
+                "Ein Key erhöht nur das Anfragelimit."
+            )
         )
         self._geoapi_key_row = QHBoxLayout()
         self._geoapi_key_row.addWidget(self.geoapi_world_key_hint)
@@ -10767,7 +10795,7 @@ class GeneralTab(QWidget):
         self._form.addRow(tr("API-Key (optional):"), self._geoapi_key_row)
         self._form.addRow(self._radiohorizon_box)
 
-        connectivity_box = QGroupBox("Zugänge zu den Datenquellen")
+        connectivity_box = QGroupBox(tr("Zugänge zu den Datenquellen"))
         connectivity_layout = QVBoxLayout(connectivity_box)
         connectivity_layout.addWidget(self.connectivity_check_btn)
         connectivity_layout.addWidget(self.connectivity_table)
@@ -10816,7 +10844,7 @@ class GeneralTab(QWidget):
         cpgen_config = config_module.CpgenConfig.from_dict(self.values())
         self.connectivity_check_btn.setEnabled(False)
         for row in range(self.connectivity_table.rowCount()):
-            self.connectivity_table.setItem(row, 1, QTableWidgetItem("prüfe…"))
+            self.connectivity_table.setItem(row, 1, QTableWidgetItem(tr("prüfe…")))
         self._connectivity_worker = ConnectivityCheckWorker(cpgen_config, self)
         self._connectivity_worker.finished_check.connect(self._on_connectivity_checked)
         self._connectivity_worker.start()
@@ -10825,7 +10853,7 @@ class GeneralTab(QWidget):
         self.connectivity_check_btn.setEnabled(True)
         for row, source_name in enumerate(CONNECTIVITY_SOURCES):
             status, message = results.get(source_name, ("error", "?"))
-            label = self._CONNECTIVITY_STATUS_LABELS.get(status, status)
+            label = tr(self._CONNECTIVITY_STATUS_LABELS.get(status, status))
             item = QTableWidgetItem(f"{label} - {message}")
             item.setForeground(QColor(self._CONNECTIVITY_STATUS_COLORS.get(status, "#000000")))
             # An "error" message now includes the actual request headers (see each data-
@@ -10837,13 +10865,13 @@ class GeneralTab(QWidget):
         self.connectivity_table.resizeRowsToContents()
 
     def _browse_cache_dir(self) -> None:
-        directory = QFileDialog.getExistingDirectory(self, "Cache-Verzeichnis wählen", self.cache_dir_edit.text())
+        directory = QFileDialog.getExistingDirectory(self, tr("Cache-Verzeichnis wählen"), self.cache_dir_edit.text())
         if directory:
             self.cache_dir_edit.setText(directory)
 
     def _browse_output_dir(self) -> None:
         directory = QFileDialog.getExistingDirectory(
-            self, "Codeplug-Ausgabeverzeichnis wählen", self.output_dir_edit.text()
+            self, tr("Codeplug-Ausgabeverzeichnis wählen"), self.output_dir_edit.text()
         )
         if directory:
             self.output_dir_edit.setText(directory)
