@@ -866,4 +866,88 @@ _CATALOG_EN: dict[str, str] = {
     "Aktualisiert: {countries}": "Refreshed: {countries}",
     "Nichts zu aktualisieren.": "Nothing to refresh.",
     "Fehler beim Aktualisieren": "Error refreshing",
+
+    # --- Channel comparison (ChannelComparisonTab) ---
+    "Konflikte kritisch": "Critical conflicts",
+    "Konflikte mittel": "Medium conflicts",
+    "Konflikte harmlos": "Harmless conflicts",
+    "Alle Konflikte": "All conflicts",
+    "Alle Kanäle": "All channels",
+    "RX-Frequenz": "RX frequency",
+    "TX-Frequenz": "TX frequency",
+    "RX/TX vertauscht": "RX/TX swapped",
+    "Color Code": "Color Code",
+    "Sonstige": "Other",
+    "Kritisch": "Critical",
+    "Mittel": "Medium",
+    "Harmlos": "Harmless",
+    "Kein Konflikt": "No conflict",
+    "Quellen:": "Sources:",
+    "Konflikttyp:": "Conflict type:",
+    "Noch nicht berechnet.": "Not yet calculated.",
+    "Anzeige:": "View:",
+    "Schweregrad": "Severity",
+    "Quellen": "Sources",
+    "Details": "Details",
+    "Warnungen": "Warnings",
+    "Vergleicht dieselben Länder über radioid.net/BrandMeister, RepeaterBook und "
+    "repeatermap.de hinweg, ohne sie zu einem einzigen Kanal zusammenzuführen wie "
+    "es die eigentliche Codeplug-Generierung tut - Widersprüche zwischen den "
+    "Quellen bleiben so sichtbar. \"Kritisch\" (rot) = unterschiedliche RX-Frequenz, "
+    "TX-Frequenz oder Farbcode zwischen den Quellen - würde den Kanal auf die "
+    "falsche Frequenz bzw. den falschen Farbcode legen. \"Mittel\" (gelb) = "
+    "RX/TX sind zwischen Quellen vertauscht, aber eine Mehrheit bestimmt die Richtung. "
+    "\"Harmlos\" (grün) = z.B. nur die Rufzeichen-Schreibweise oder der Ortsname "
+    "weicht ab. \"Warnungen\" sind kein Konflikt (z.B. dieselbe Quelle listet dasselbe "
+    "Rufzeichen nochmal bei einer anderen Frequenz - vermutlich ein eigenständiger "
+    "weiterer Kanal). Manuelle Kanäle sind hier nicht enthalten - es gibt nichts, "
+    "womit sie im Widerspruch stehen könnten. Verglichen werden die Länder aus "
+    "\"Zonen (global)\" und den Codeplugs - fehlt oder ist der Cache für eines davon "
+    "veraltet, wird er dabei automatisch aktualisiert. Über \"🗄️ Cache-Management\" "
+    "lässt sich der Cache auch unabhängig davon verwalten. Das Ergebnis wird pro "
+    "Land dauerhaft zwischengespeichert - beim Betreten dieses Reiters oder "
+    "Schließen des Cache-Management-Fensters wird nur für Länder neu gerechnet, "
+    "deren Quelldaten sich seitdem tatsächlich geändert haben; alles andere "
+    "erscheint sofort aus dem Zwischenspeicher. Läuft eine Neuberechnung, geschieht "
+    "das im Hintergrund - andere Reiter bleiben währenddessen normal nutzbar, mit "
+    "einer laufend aktualisierten Fortschritts- und Restzeitschätzung oben.":
+        "Compares the same countries across radioid.net/BrandMeister, RepeaterBook "
+        "and repeatermap.de without merging them into a single channel the way "
+        "actual codeplug generation does - disagreements between sources stay "
+        "visible this way. \"Critical\" (red) = differing RX frequency, TX "
+        "frequency or color code between sources - would put the channel on the "
+        "wrong frequency or color code. \"Medium\" (yellow) = RX/TX are swapped "
+        "between sources, but a majority decides the direction. \"Harmless\" "
+        "(green) = e.g. only the callsign spelling or place name differs. "
+        "\"Warnings\" are not a conflict (e.g. the same source lists the same "
+        "callsign again on a different frequency - probably a genuinely separate "
+        "channel). Manual channels are not included here - there is nothing they "
+        "could conflict with. The countries from \"Zones (global)\" and the "
+        "codeplugs are compared - if the cache for one of them is missing or "
+        "stale, it's automatically refreshed. \"🗄️ Cache Management\" can also "
+        "manage the cache independently of this. The result is persisted per "
+        "country - entering this tab or closing the Cache Management window only "
+        "recomputes countries whose source data has actually changed since; "
+        "everything else appears immediately from the cache. If a recalculation "
+        "is running, it happens in the background - other tabs stay normally "
+        "usable meanwhile, with a continuously updated progress/remaining-time "
+        "estimate above.",
+    "Prüfe {count} Land/Länder…": "Checking {count} countries…",
+    "Aktualisiere {done} von {total} Ländern… (noch ca. {eta})": "Refreshing {done} of {total} countries… (about {eta} left)",
+    "Aktualisiere {done} von {total} Ländern…": "Refreshing {done} of {total} countries…",
+    "Fehler bei der Berechnung.": "Error during calculation.",
+    "Fehler beim Kanalvergleich": "Error comparing channels",
+    "{label} ({count} von {total} · {pct_total:.1f}% aller Kanäle · "
+    "{pct_conflicts:.1f}% aller Konflikte)":
+        "{label} ({count} of {total} · {pct_total:.1f}% of all channels · "
+        "{pct_conflicts:.1f}% of all conflicts)",
+    "{label} (0 von 0)": "{label} (0 of 0)",
+    "Verwaiste Codeplug-Ordner gefunden": "Orphaned codeplug folders found",
+    "Diese bereits erzeugten Codeplug-Ordner gehören zu keinem Codeplug mehr in der "
+    "aktuellen Konfiguration:\n\n{listing}\n\nLöschen?":
+        "These already-generated codeplug folders no longer belong to any "
+        "codeplug in the current configuration:\n\n{listing}\n\nDelete?",
+    "Behalten": "Keep",
+    "Löschen": "Delete",
+    "Löschen fehlgeschlagen": "Delete failed",
 }

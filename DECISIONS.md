@@ -5473,3 +5473,31 @@ English singular/plural agreement that produced nonsense grammar) - caught and f
 before verification, rewritten as a single plain sentence that reads correctly regardless
 of how many countries are listed. `python -m pyright python/i18n.py python/config_gui.py`
 reports 0 errors/warnings.
+
+276. **Next incremental i18n migration slice: `ChannelComparisonTab` (config_gui.py) wrapped
+in `tr()`, plus `_prune_orphaned_codeplug_dirs()` (missed by #274's CodeplugViewerDialog
+slice - it lives in the same file region but wasn't part of either class).** Continuing
+#262/#264-275's incremental plan, at the user's own explicit "bau die lokalisierung
+schrittweise fertig".
+
+Unlike `CodeplugChannelsMapPanel` (#273), this class's own `FILTER_OPTIONS`/
+`CONFLICT_TYPE_OPTIONS` (already `(key, label)` pairs) and `SOURCE_DISPLAY_NAMES`/
+`SEVERITY_LABELS` (key -> label dicts) needed NO structural refactor at all: every one of
+them is a plain class-level constant whose VALUES are only ever read and displayed inside
+a method (`tr(label)` at the point of use), never baked into the constant's own definition
+- so there is no frozen-at-import risk (see #269/#272's docstrings on that bug class) and
+no risk to the filtering logic either, since every comparison elsewhere in the class
+already worked against the KEY half of these pairs, never the label. This class's own
+design already followed the "separate stable key from displayed label" rule from the
+start (see its own pre-existing "(key, base label)" comment) - #273's `MultiSelectFilterButton`
+refactor exists specifically because `CodeplugChannelsMapPanel` did NOT already follow it;
+here nothing needed retrofitting.
+
+Verified: a headless Qt test built `ChannelComparisonTab` under "en" and confirmed table
+headers, the status label, conflict-type checkboxes, and the filter combo's own per-entry
+labels (e.g. "Critical conflicts (0 of 0)") all translate, while the three source-name
+checkboxes (radioid.net/BrandMeister, RepeaterBook, repeatermap.de - real product names)
+correctly stay unchanged as expected; rebuilt under "de" and confirmed the original German
+table headers are unchanged. Separately exercised `_prune_orphaned_codeplug_dirs()` under
+"en" and confirmed it constructs without error. `python -m pyright python/i18n.py
+python/config_gui.py` reports 0 errors/warnings.

@@ -702,6 +702,9 @@ now go through `tr()`.**
 shared duration/ETA/cache-status formatting helpers (also used by the channel-comparison
 tab), with correct singular/plural in both languages.
 
+**Localization: the channel source comparison tab (filters, table, progress status) now
+goes through `tr()`.**
+
 ## v0.0.17 (2026-08-31)
 
 **Geo-zones can collect recent BrandMeister contacts.** The new optional

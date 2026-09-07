@@ -11126,7 +11126,7 @@ class ChannelComparisonTab(QWidget):
         # ChannelComparisonWorker's own persistent per-country result cache) and
         # _on_cache_management() (re-checks right after the Cache-Management dialog closes,
         # since that's the one place cache state can change while this tab is open).
-        cache_management_btn = QPushButton("🗄️ Cache-Management")
+        cache_management_btn = QPushButton(tr("🗄️ Cache-Management"))
         cache_management_btn.clicked.connect(self._on_cache_management)
         top_buttons = QHBoxLayout()
         top_buttons.addWidget(cache_management_btn)
@@ -11139,9 +11139,9 @@ class ChannelComparisonTab(QWidget):
         # says about it.
         self.source_checkboxes: dict[str, QCheckBox] = {}
         source_row = QHBoxLayout()
-        source_row.addWidget(QLabel("Quellen:"))
+        source_row.addWidget(QLabel(tr("Quellen:")))
         for key in ("radioid", "repeaterbook", "repeatermap"):
-            checkbox = QCheckBox(self.SOURCE_DISPLAY_NAMES[key])
+            checkbox = QCheckBox(tr(self.SOURCE_DISPLAY_NAMES[key]))
             checkbox.setChecked(True)
             checkbox.toggled.connect(self._on_source_filter_changed)
             self.source_checkboxes[key] = checkbox
@@ -11153,9 +11153,9 @@ class ChannelComparisonTab(QWidget):
         # what other conflicts it may also have - see _type_filtered_comparisons().
         self.type_checkboxes: dict[str, QCheckBox] = {}
         type_row = QHBoxLayout()
-        type_row.addWidget(QLabel("Konflikttyp:"))
+        type_row.addWidget(QLabel(tr("Konflikttyp:")))
         for key, label in self.CONFLICT_TYPE_OPTIONS:
-            checkbox = QCheckBox(label)
+            checkbox = QCheckBox(tr(label))
             checkbox.setChecked(True)
             checkbox.toggled.connect(self._on_source_filter_changed)
             self.type_checkboxes[key] = checkbox
@@ -11164,16 +11164,18 @@ class ChannelComparisonTab(QWidget):
 
         self.filter_combo = NoWheelComboBox()
         self.filter_combo.currentIndexChanged.connect(self._refresh_table)
-        self.status_label = QLabel("Noch nicht berechnet.")
+        self.status_label = QLabel(tr("Noch nicht berechnet."))
 
         filter_row = QHBoxLayout()
-        filter_row.addWidget(QLabel("Anzeige:"))
+        filter_row.addWidget(QLabel(tr("Anzeige:")))
         filter_row.addWidget(self.filter_combo)
         filter_row.addWidget(self.status_label)
         filter_row.addStretch(1)
 
         self.table = QTableWidget(0, 6, self)
-        self.table.setHorizontalHeaderLabels(["Schweregrad", "Rufzeichen", "Land", "Quellen", "Details", "Warnungen"])
+        self.table.setHorizontalHeaderLabels(
+            [tr("Schweregrad"), tr("Rufzeichen"), tr("Land"), tr("Quellen"), tr("Details"), tr("Warnungen")]
+        )
         self.table.verticalHeader().setVisible(False)
         header = self.table.horizontalHeader()
         # "Schweregrad"/"Rufzeichen"/"Land"/"Quellen" (columns 0-3) always fit their own
@@ -11198,7 +11200,7 @@ class ChannelComparisonTab(QWidget):
         self.table.installEventFilter(self)
 
         layout = QVBoxLayout(self)
-        layout.addWidget(_wrapped_label(
+        layout.addWidget(_wrapped_label(tr(
             "Vergleicht dieselben Länder über radioid.net/BrandMeister, RepeaterBook und "
             "repeatermap.de hinweg, ohne sie zu einem einzigen Kanal zusammenzuführen wie "
             "es die eigentliche Codeplug-Generierung tut - Widersprüche zwischen den "
@@ -11220,7 +11222,7 @@ class ChannelComparisonTab(QWidget):
             "erscheint sofort aus dem Zwischenspeicher. Läuft eine Neuberechnung, geschieht "
             "das im Hintergrund - andere Reiter bleiben währenddessen normal nutzbar, mit "
             "einer laufend aktualisierten Fortschritts- und Restzeitschätzung oben."
-        ))
+        )))
         layout.addLayout(top_buttons)
         layout.addLayout(source_row)
         layout.addLayout(type_row)
@@ -11285,7 +11287,7 @@ class ChannelComparisonTab(QWidget):
             if country in countries
         }
         self._rebuild_comparisons()
-        self.status_label.setText(f"Prüfe {len(countries)} Land/Länder…")
+        self.status_label.setText(tr("Prüfe {count} Land/Länder…").format(count=len(countries)))
 
     def _on_country_ready(self, country: str, comparisons: list, was_cache_hit: bool) -> None:
         self._comparisons_by_country[country] = comparisons
@@ -11296,17 +11298,19 @@ class ChannelComparisonTab(QWidget):
             return  # _on_finished() sets the final status text instead
         if eta_seconds is not None:
             self.status_label.setText(
-                f"Aktualisiere {done} von {total} Ländern… (noch ca. {_format_eta(eta_seconds)})"
+                tr("Aktualisiere {done} von {total} Ländern… (noch ca. {eta})").format(
+                    done=done, total=total, eta=_format_eta(eta_seconds)
+                )
             )
         else:
-            self.status_label.setText(f"Aktualisiere {done} von {total} Ländern…")
+            self.status_label.setText(tr("Aktualisiere {done} von {total} Ländern…").format(done=done, total=total))
 
     def _on_finished(self) -> None:
         self.status_label.setText("")
 
     def _on_failed(self, message: str) -> None:
-        self.status_label.setText("Fehler bei der Berechnung.")
-        QMessageBox.warning(self, "Fehler beim Kanalvergleich", message)
+        self.status_label.setText(tr("Fehler bei der Berechnung."))
+        QMessageBox.warning(self, tr("Fehler beim Kanalvergleich"), message)
 
     def _rebuild_comparisons(self) -> None:
         self._comparisons = [
@@ -11382,12 +11386,12 @@ class ChannelComparisonTab(QWidget):
             if total:
                 pct_total = count / total * 100
                 pct_conflicts = (count / conflict_total * 100) if conflict_total else 0.0
-                text = (
-                    f"{label} ({count} von {total} · {pct_total:.1f}% aller Kanäle · "
-                    f"{pct_conflicts:.1f}% aller Konflikte)"
+                text = tr("{label} ({count} von {total} · {pct_total:.1f}% aller Kanäle · "
+                          "{pct_conflicts:.1f}% aller Konflikte)").format(
+                    label=tr(label), count=count, total=total, pct_total=pct_total, pct_conflicts=pct_conflicts,
                 )
             else:
-                text = f"{label} (0 von 0)"
+                text = tr("{label} (0 von 0)").format(label=tr(label))
             texts.append(text)
             self.filter_combo.addItem(text, key)
         # Preserve the current selection across a rebuild; the very first call (nothing
@@ -11419,10 +11423,10 @@ class ChannelComparisonTab(QWidget):
             color = self.SEVERITY_COLORS.get(severity)
             details = "\n".join(conflict.description for conflict in comparison.conflicts)
             values = [
-                self.SEVERITY_LABELS.get(severity, severity),
+                tr(self.SEVERITY_LABELS.get(severity, severity)),
                 comparison.callsign,
                 comparison.country,
-                ", ".join(self.SOURCE_DISPLAY_NAMES.get(s, s) for s in sorted(comparison.per_source)),
+                ", ".join(tr(self.SOURCE_DISPLAY_NAMES.get(s, s)) for s in sorted(comparison.per_source)),
                 details,
                 "\n".join(comparison.warnings),
             ]
@@ -11567,14 +11571,16 @@ def _prune_orphaned_codeplug_dirs(
     if not orphans:
         return codeplug_dirs
     box = QMessageBox(parent)
-    box.setWindowTitle("Verwaiste Codeplug-Ordner gefunden")
+    box.setWindowTitle(tr("Verwaiste Codeplug-Ordner gefunden"))
     listing = "\n".join(f"  - {path}" for path in orphans)
     box.setText(
-        "Diese bereits erzeugten Codeplug-Ordner gehören zu keinem Codeplug mehr in der "
-        f"aktuellen Konfiguration:\n\n{listing}\n\nLöschen?"
+        tr(
+            "Diese bereits erzeugten Codeplug-Ordner gehören zu keinem Codeplug mehr in der "
+            "aktuellen Konfiguration:\n\n{listing}\n\nLöschen?"
+        ).format(listing=listing)
     )
-    delete_btn = box.addButton("Löschen", QMessageBox.ButtonRole.DestructiveRole)
-    keep_btn = box.addButton("Behalten", QMessageBox.ButtonRole.RejectRole)
+    delete_btn = box.addButton(tr("Löschen"), QMessageBox.ButtonRole.DestructiveRole)
+    keep_btn = box.addButton(tr("Behalten"), QMessageBox.ButtonRole.RejectRole)
     box.setDefaultButton(keep_btn)
     box.exec()
     if box.clickedButton() is not delete_btn:
@@ -11588,7 +11594,7 @@ def _prune_orphaned_codeplug_dirs(
                 zip_path.unlink()
             deleted.add(path)
         except OSError as exc:
-            QMessageBox.warning(parent, "Löschen fehlgeschlagen", f"{path}:\n{exc}")
+            QMessageBox.warning(parent, tr("Löschen fehlgeschlagen"), f"{path}:\n{exc}")
     return [path for path in codeplug_dirs if path not in deleted]
 
 
