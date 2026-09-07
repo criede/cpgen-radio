@@ -6062,3 +6062,40 @@ cross-country total fits `max_channels_per_roaming_zone`, and confirms the Germa
 subset (simulating Phase 3's later split) also fits - the concrete "does shrinking the
 total actually protect the later per-country piece" question this whole investigation
 turned on. `python -m pyright python/codeplug.py` reports 0 errors/warnings.
+
+291. **Likely fix for `hytera_automation.read_from_radio()` getting stuck/timing out after
+a real Hytera CPS "Read successfully!" confirmation** - real-world reported: CPS's own
+toolbar "Read" completes and shows this separate success alert, but the automation's own
+"Read" progress dialog stays open behind it with a disabled OK, so the existing polling
+loop (which only ever checked THAT dialog's own OK button) spun until timeout and cpgen
+re-asked "kein Codeplug im CPS geladen" as if nothing had been read at all.
+
+Every OTHER CPS operation in this module (export/import contact, export/import channel)
+already expects and dismisses this exact same separate top-level "CPS"-titled success
+alert as its own explicit step (`_wait_for_window(lambda h, t: t == "CPS", ...)` +
+`_click_dialog_button(success_dlg, "OK")`) - `read_from_radio()` was the one function that
+never did, apparently written against (or tested live against) a CPS build/flow that didn't
+show it, or that enabled the "Read" dialog's own OK directly instead.
+
+Fix: `_dismiss_error_dialog_if_any()` (previously specific to CPS's own "The alias exist!"
+validation popup, but already a generic "find any owned dialog and click its OK via a real
+click" mechanism - BM_CLICK is confirmed live NOT reliable against this class of dialog,
+see that function's own docstring) gained an `exclude` parameter, passed through to its own
+`_find_owned_dialog()` call. `read_from_radio()`'s final polling loop now calls it with
+`exclude=read_dialog` on every iteration BEFORE checking the "Read" dialog's own OK button -
+`exclude` is needed because BOTH the "Read" dialog and the success alert are owned by
+`main_hwnd` at once, and a plain `_find_owned_dialog(main_hwnd)` call could return either
+one depending on EnumWindows' own (not z-order) enumeration order; without it, the function
+could easily "find" the "Read" dialog itself again and do nothing useful. Also handles the
+alert closing the "Read" dialog along with itself (rather than leaving it open for its own
+now-enabled OK to additionally be clicked) by checking `win32gui.IsWindow(read_dialog)`
+after each dismissal - if the whole thing is simply gone, that's success too, not a
+still-pending state to keep polling for.
+
+NOT verified live against a real Hytera CPS instance/connected radio - this whole module's
+own established convention (see its many "confirmed live" docstring notes) is that
+correctness here can only really be confirmed against the genuine application, which this
+environment has no access to. `python -m pyright python/hytera_automation.py` reports 0
+errors/warnings (syntactic/type correctness only). Needs the user's own live confirmation
+that a real "Read" -> "Read successfully!" sequence now completes without cpgen re-
+prompting for "kein Codeplug im CPS geladen".

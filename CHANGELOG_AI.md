@@ -782,6 +782,12 @@ members"), even though the exact same AnyTone-side check already worked - the sh
 was only ever looking for AnyTone's own attribute name, not Hytera's differently-named
 equivalent.
 
+**Likely fix (not yet live-verified) for the Hytera CPS "Read" automation getting stuck
+after a real radio read** - CPS shows a separate "Read successfully!" confirmation the
+automation never expected, leaving its own progress dialog open with a disabled OK until
+timeout, then cpgen re-asked for a codeplug as if nothing had been read. Now dismisses that
+confirmation the same way every other CPS operation in this automation already does.
+
 ## v0.0.17 (2026-08-31)
 
 **Geo-zones can collect recent BrandMeister contacts.** The new optional

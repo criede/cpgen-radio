@@ -430,7 +430,7 @@ def _find_owned_dialog(main_hwnd: int, exclude: int | None = None) -> int | None
     return found[0] if found else None
 
 
-def _dismiss_error_dialog_if_any(main_hwnd: int) -> str | None:
+def _dismiss_error_dialog_if_any(main_hwnd: int, exclude: int | None = None) -> str | None:
     """Checks for (and safely dismisses, via OK) an unexpected error dialog owned by
     main_hwnd - e.g. Hytera CPS's own "The alias exist!" validation popup, confirmed live to
     appear when a Channel Alias write would collide with another channel that already has the
@@ -440,6 +440,14 @@ def _dismiss_error_dialog_if_any(main_hwnd: int) -> str | None:
     was found and dismissed, else None. A no-op, single EnumWindows pass in the near-certain
     case that no such dialog is open - cheap enough to call after every Channel Alias write
     without meaningfully slowing a normal run down.
+
+    `exclude` (default None), passed straight through to _find_owned_dialog(), skips one
+    specific hwnd - used by read_from_radio() to tell CPS's own separate "Read successfully!"
+    success alert apart from the "Read" progress dialog underneath it, both owned by
+    main_hwnd at once: without this, a plain _find_owned_dialog(main_hwnd) call could return
+    either one (EnumWindows order, not z-order) - and while the "Read" dialog is still the
+    one found, its own OK button never actually dismisses the alert sitting on top of it, so
+    nothing here would ever make progress.
 
     Dismisses via a REAL coordinate click (_real_click()), NOT BM_CLICK - confirmed live, the
     hard way, that BM_CLICK does NOT reliably dismiss this specific dialog (unlike most other
@@ -451,7 +459,7 @@ def _dismiss_error_dialog_if_any(main_hwnd: int) -> str | None:
     #32770") - a real error dialog left open cascades into failures far away from where it
     actually came from. Polls briefly afterward to confirm the dialog is REALLY gone before
     returning, rather than assuming one real click was enough."""
-    dialog = _find_owned_dialog(main_hwnd)
+    dialog = _find_owned_dialog(main_hwnd, exclude=exclude)
     if dialog is None:
         return None
     message = ""
@@ -569,6 +577,19 @@ def read_from_radio(
         raise HyteraAutomationError('Lese-Fortschrittsdialog ("Read") wurde nicht gefunden.')
 
     while time.monotonic() < deadline:
+        # CPS shows a SEPARATE "CPS" success alert ("Read successfully!") once the read
+        # actually finishes, stacked on top of the "Read" progress dialog rather than
+        # enabling that dialog's own OK button - confirmed live, real-world report: the
+        # "Read" dialog's own OK/Cancel stayed disabled the whole time this alert was up,
+        # so the loop below alone spun until timeout, never having anything of its own to
+        # click. Dismissed here via the same real-click mechanism
+        # _dismiss_error_dialog_if_any() already uses for CPS's other unexpected popups
+        # (BM_CLICK is not reliable against this class of dialog - see that function's own
+        # docstring) - `exclude=read_dialog` so it can only ever find this OTHER dialog,
+        # never mistake the "Read" dialog itself for it.
+        if _dismiss_error_dialog_if_any(main_hwnd, exclude=read_dialog) is not None:
+            time.sleep(0.3)
+            continue
         ok_hwnd = None
         for hwnd in _child_windows(read_dialog):
             if win32gui.GetClassName(hwnd) == "Button" and win32gui.GetWindowText(hwnd) == "OK":
@@ -576,6 +597,14 @@ def read_from_radio(
                 break
         if ok_hwnd is not None and win32gui.IsWindowEnabled(ok_hwnd):
             win32gui.SendMessage(ok_hwnd, BM_CLICK, 0, 0)
+            if progress:
+                progress("Lesen vom Funkgerät abgeschlossen.")
+            return
+        if not win32gui.IsWindow(read_dialog):
+            # The success alert's own OK (just clicked above, possibly on a previous
+            # iteration) closed the "Read" dialog along with it, rather than leaving it
+            # behind for its own OK to also be clicked - CPS's alert IS the real
+            # confirmation in that case, nothing further to wait for.
             if progress:
                 progress("Lesen vom Funkgerät abgeschlossen.")
             return
