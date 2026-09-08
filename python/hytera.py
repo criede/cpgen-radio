@@ -128,6 +128,14 @@ class HyteraModel:
     max_scan_lists: int = 32
     max_scan_list_channels: int = 32
     max_contacts: int = 1024
+    # CONFIRMED LIVE: CPS's "Common > Setting > Radio Alias" field (hytera_automation.
+    # set_radio_identity()'s own second half) also caps at 16 characters, same as Channel
+    # Alias/Contact Alias - hit live after renaming a device_id long enough that codeplug.
+    # Codeplug.name (f"{callsign}-{device_id}") passed 16 characters. Checked generically by
+    # cpgen._check_device_limits() the same way max_contacts is (getattr-gated, so this only
+    # ever applies to Hytera), catching it as an early, clear pre-generation error instead of
+    # a live automation failure deep inside set_radio_identity().
+    radio_alias_max_length: int = 16
     channel_name_max_length: int = 16
     channel_name_allowed_chars: str = DEFAULT_NAME_CHARS
     modes: tuple[str, ...] = ("FM", "DMR")

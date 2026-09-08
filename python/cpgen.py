@@ -164,6 +164,11 @@ def _check_device_limits(codeplug, model, label: str) -> None:
     - (Hytera only, via getattr) any one roaming-flagged zone's own BrandMeister DMR channel
       count > model.max_channels_per_roaming_zone - Hytera uses those normal member channels
       directly rather than AnyTone's deduplicated RoamingChannel mechanism.
+    - (Hytera only, via getattr) len(codeplug.name) ("<callsign>-<device_id>") >
+      model.radio_alias_max_length - CPS's own "Common > Setting > Radio Alias" field caps at
+      16 characters same as Channel/Contact Alias (see HyteraModel.radio_alias_max_length's
+      own docstring); a long enough device_id can push this past that unnoticed until a live
+      CPS sync run.
     - (AnyTone/Hytera only, via getattr - OpenGD77 has no scan-list concept at all) any one
       scan list's own member count > model.max_scan_list_channels, or the total number of
       scan lists > model.max_scan_lists (both read from codeplug.built_scan_lists, set by
@@ -204,6 +209,14 @@ def _check_device_limits(codeplug, model, label: str) -> None:
             f"generated (pinned 'talkgroups:' + 'contacts:' + BrandMeister's own global list + any geo-"
             f"zone static talkgroups read live). Affects: the whole codeplug. Fix: shrink 'talkgroups:'/"
             f"'contacts:', or disable 'read_static_talkgroups' on the geo_zones entries that set it."
+        )
+
+    radio_alias_max_length = getattr(model, "radio_alias_max_length", None)
+    if radio_alias_max_length is not None and len(codeplug.name) > radio_alias_max_length:
+        violations.append(
+            f"{model.name} supports at most {radio_alias_max_length} characters for the radio's own "
+            f"Alias, but {codeplug.name!r} has {len(codeplug.name)}. Affects: the whole codeplug. "
+            f"Fix: shorten 'device_id' (the radio Alias is '<callsign>-<device_id>')."
         )
 
     max_roaming_channels = getattr(model, "max_roaming_channels", None)

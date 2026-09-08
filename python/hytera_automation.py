@@ -872,12 +872,28 @@ def _navigate_to_settings_page(
     )
 
 
+HYTERA_RADIO_ALIAS_MAX_LENGTH = 16
+
+
 def set_radio_identity(main_hwnd: int, model_name: str, radio_id: str, radio_alias: str) -> None:
     """Set both identity pages and force each edit to commit by navigating to the other page.
 
     Both tree paths and field labels are confirmed from real PD755 CPS screenshots; notably,
     the ID label includes the otherwise easy-to-miss literal ``[Digital]`` suffix.
-    """
+
+    CONFIRMED LIVE: "Radio Alias" caps at HYTERA_RADIO_ALIAS_MAX_LENGTH (16) characters, same
+    as Channel Alias/Contact Alias (see HYTERA_CONTACT_ALIAS_MAX_LENGTH's own docstring) - hit
+    live after renaming a device_id long enough that codeplug.Codeplug.name
+    (f"{callsign}-{device_id}", this function's own `radio_alias`) passed 16 characters.
+    cpgen._check_device_limits() now also catches this early, as a pre-generation error via
+    HyteraModel.radio_alias_max_length - this is a second, defensive check at the point of the
+    actual live write, for a codeplug directory generated before that check existed."""
+    if len(radio_alias) > HYTERA_RADIO_ALIAS_MAX_LENGTH:
+        raise HyteraAutomationError(
+            f"Radio Alias {radio_alias!r} hat {len(radio_alias)} Zeichen, Hytera CPS erlaubt "
+            f"höchstens {HYTERA_RADIO_ALIAS_MAX_LENGTH}. Fix: 'device_id' in der Config kürzen "
+            "('<callsign>-<device_id>' ergibt den Radio Alias)."
+        )
     basic_path = ["Conventional", "Digital Common", "Basic"]
     setting_path = ["Common", "Setting"]
     radio_id_label = "Radio ID [Digital]"
