@@ -3067,6 +3067,28 @@ def load_contacts_from_csv(codeplug_dir: Path) -> list[HyteraContactValues]:
     return contacts
 
 
+def _default_contact_id_from_channels_csv(codeplug_dir: Path) -> str | None:
+    """The one talkgroup ID every digital channel in this codeplug shares as its Tx Contact
+    (cpsprogrammer.py's own module docstring: "Only ONE contact per DMR channel exists
+    anywhere in cpgen's own channel model" - every "d"-type Channels.csv row's own
+    "txcontact2" is the exact same "<id>/<name>" value already, so the first one found
+    already identifies it). None if Channels.csv doesn't exist yet or has no digital
+    channel at all (e.g. an analog-only codeplug) - callers treat that as "no default
+    contact to single out"."""
+    csv_path = codeplug_dir / "Channels.csv"
+    if not csv_path.exists():
+        return None
+    with csv_path.open(encoding="utf-8", newline="") as fh:
+        for row in csv.DictReader(fh, delimiter=";"):
+            if row.get("type") != "d":
+                continue
+            raw_tx_contact = row.get("txcontact2") or ""
+            if raw_tx_contact:
+                talkgroup_id, _ = _split_talkgroup_member(raw_tx_contact)
+                return talkgroup_id or None
+    return None
+
+
 def _group_contact_aliases(codeplug_dir: Path) -> dict[str, str]:
     """One ID-to-alias mapping for contact import, RX members and TX references.
 
@@ -3079,9 +3101,19 @@ def _group_contact_aliases(codeplug_dir: Path) -> dict[str, str]:
     build_reconciled_contact_rows()'s own used_aliases tracking does - two distinct
     talkgroup IDs sharing the exact same (possibly truncated) name is a narrower, not yet
     confirmed live, edge case left as a known gap rather than threading shared dedup state
-    across two independently-called functions under time pressure."""
-    return {contact.call_id: _truncate_contact_alias(CONTACT_TG_PREFIX + contact.name)
-            for contact in load_contacts_from_csv(codeplug_dir)}
+    across two independently-called functions under time pressure.
+
+    The codeplug's own single default contact (see _default_contact_id_from_channels_csv())
+    gets CONTACT_DEFAULT_PREFIX here too, matching the alias build_reconciled_contact_rows()
+    actually assigns it in the real roster - otherwise an RX Group List Member/TX Contact Name
+    lookup for that one talkgroup would look for the wrong ("!"-only) alias and never find it."""
+    default_contact_id = _default_contact_id_from_channels_csv(codeplug_dir)
+    return {
+        contact.call_id: _truncate_contact_alias(
+            (CONTACT_DEFAULT_PREFIX if contact.call_id == default_contact_id else CONTACT_TG_PREFIX) + contact.name
+        )
+        for contact in load_contacts_from_csv(codeplug_dir)
+    }
 
 
 # --- Contact grid automation: native Export/Import, not live grid-clicking ----------------
@@ -3126,6 +3158,15 @@ def _group_contact_aliases(codeplug_dir: Path) -> dict[str, str]:
 # click for those specifically, since it targets a known HWND directly rather than a screen
 # coordinate (see _click_dialog_button()'s own docstring on why coordinate-based real clicks
 # need an explicit foreground check first).
+#
+# Setting a channel's own Tx Contact Name in CPS is slow when the Contact list is long,
+# because that combo (like the live Contact grid itself) lists Contacts in plain "No."/import
+# order, NOT alphabetically - see _set_contact_list_sort()'s own docstring: alphabetical
+# sorting is a DEVICE-only runtime flag, CPS's own editor never re-sorts on screen. So on top
+# of CONTACT_DEFAULT_PREFIX below (which wins the device's own alphabetical sort), the codeplug's
+# one shared default contact (see cpsprogrammer.py's "_default_contact()") is always placed as
+# the very FIRST row of the reconciled roster - see build_reconciled_contact_rows() - so it's
+# also right at the top, with no scrolling, in every CPS-side Contact list/combo.
 
 # Prepended to every Contact's own Call Alias this module creates/renames, so an operator (or
 # the radio's own device-side alphabetical Contact List Sort - see _set_contact_list_sort()'s
@@ -3140,6 +3181,17 @@ def _group_contact_aliases(codeplug_dir: Path) -> dict[str, str]:
 # individual contacts second, matching the order explicitly requested.
 CONTACT_TG_PREFIX = "!"
 CONTACT_MANUAL_PREFIX = "%"
+
+# The codeplug's own single shared default/Tx-contact talkgroup (cpsprogrammer.py's
+# "_default_contact()" - every DMR channel in a cpgen codeplug shares exactly one Tx Contact,
+# see that module's own docstring) gets this prefix instead of the plain CONTACT_TG_PREFIX, so
+# it sorts before every OTHER pinned talkgroup under the device's own alphabetical Contact List
+# Sort too, not just before CONTACT_MANUAL_PREFIX ("!!" = 0x21,0x21 < "!<anything else>", since
+# no real talkgroup name legitimately starts with "!" itself) - explicitly requested so an
+# operator can get back to the default contact quickly while operating the radio, on top of
+# build_reconciled_contact_rows() also always placing it as the very first row for CPS's own
+# unsorted Contact list/Tx Contact Name combo (see this section's own header comment).
+CONTACT_DEFAULT_PREFIX = "!!"
 
 # CONFIRMED LIVE (bisected against a real CPS instance, real-world report: bulk Contact
 # import failing outright on a 20-character alias with no earlier warning): CPS's own
@@ -3595,10 +3647,18 @@ def build_reconciled_contact_rows(
     existing: list[HyteraContactRosterEntry],
     talkgroup_contacts: list[HyteraContactValues],
     manual_contacts: list[HyteraContactValues],
+    default_contact_id: str | None = None,
 ) -> list[HyteraContactRosterEntry]:
     """Computes the full, final Contact roster this module wants - see the module's own Contact
     sync policy (explicitly agreed with the operator, not this module's own invention):
 
+    - If `default_contact_id` (see _default_contact_id_from_channels_csv()) matches one of
+      `talkgroup_contacts`, that ONE entry always becomes row No. 1, aliased with
+      CONTACT_DEFAULT_PREFIX instead of CONTACT_TG_PREFIX - explicitly requested: setting a
+      channel's Tx Contact in CPS is slow with a long Contact list because that combo lists
+      Contacts in plain import/"No." order, not alphabetically (see this section's own header
+      comment), so the codeplug's one shared default contact needs to be first in THAT order,
+      on top of also winning the device's own alphabetical sort via its prefix.
     - Every existing "Group Call" row is dropped unconditionally, then EVERY `talkgroup_contacts`
       entry (this codeplug's own pinned talkgroups - see load_contacts_from_csv()) is added back
       fresh as "<CONTACT_TG_PREFIX><name>" - a full rebuild every run, not a diff, since Call ID
@@ -3624,6 +3684,9 @@ def build_reconciled_contact_rows(
     column has no meaning of its own beyond display order, confirmed live safe to renumber
     freely (an unmodified re-export/re-import round trip already proved numbering survives a
     full rewrite intact)."""
+    default_contact = next(
+        (contact for contact in talkgroup_contacts if contact.call_id == default_contact_id), None
+    )
     manual_by_id = {contact.call_id: contact for contact in manual_contacts}
     matched_manual_ids: set[str] = set()
     kept: list[HyteraContactRosterEntry] = []
@@ -3652,10 +3715,18 @@ def build_reconciled_contact_rows(
 
     result: list[HyteraContactRosterEntry] = []
     next_no = 0
+    if default_contact is not None:
+        next_no += 1
+        alias = _dedupe_contact_alias(
+            _truncate_contact_alias(CONTACT_DEFAULT_PREFIX + default_contact.name), used_aliases
+        )
+        result.append(HyteraContactRosterEntry(next_no, alias, "Group Call", default_contact.call_id))
     for entry in kept:
         next_no += 1
         result.append(HyteraContactRosterEntry(next_no, entry.alias, entry.call_type, entry.call_id))
     for contact in talkgroup_contacts:
+        if contact is default_contact:
+            continue
         next_no += 1
         alias = _dedupe_contact_alias(_truncate_contact_alias(CONTACT_TG_PREFIX + contact.name), used_aliases)
         result.append(HyteraContactRosterEntry(next_no, alias, "Group Call", contact.call_id))
@@ -3674,7 +3745,16 @@ def build_reconciled_contact_rows(
 def _contact_rosters_match(
     current: list[HyteraContactRosterEntry], target: list[HyteraContactRosterEntry]
 ) -> bool:
-    """Ignores row order because alias prefixes, not XLS numbering, drive display sorting."""
+    """Ignores row order for THIS "does anything actually need to change" comparison only -
+    build_reconciled_contact_rows() always recomputes "No." deterministically from scratch
+    anyway (default contact first, see its own docstring), so a real reorder there still shows
+    up as a semantic difference once the mismatched entry's alias itself changes (e.g.
+    CONTACT_TG_PREFIX <-> CONTACT_DEFAULT_PREFIX). Device-side display order depends only on
+    alias prefixes (see CONTACT_DEFAULT_PREFIX/CONTACT_TG_PREFIX/CONTACT_MANUAL_PREFIX's own
+    docstrings); CPS's own unsorted Contact list/Tx Contact Name combo depends only on row/"No."
+    order instead (see _set_contact_list_sort()'s own docstring) - this function's own
+    order-blindness only concerns whether re-importing is worth doing at all, not either of
+    those two real, order-sensitive on-screen behaviors."""
     from collections import Counter
 
     def semantic_rows(rows: list[HyteraContactRosterEntry]) -> Counter[tuple[str, str, str]]:
@@ -3728,6 +3808,7 @@ def sync_contacts_via_import(
     after, or every one of them will end up looking emptied out until that happens."""
     talkgroup_contacts = load_contacts_from_csv(codeplug_dir)
     manual_contacts = load_manual_contacts_from_csv(codeplug_dir)
+    default_contact_id = _default_contact_id_from_channels_csv(codeplug_dir)
     if progress:
         progress("Contact: exportiere aktuellen Bestand ...")
 
@@ -3742,7 +3823,7 @@ def sync_contacts_via_import(
                 f"Talkgroups und {len(manual_contacts)} manuelle Kontakte aus dem Codeplug - "
                 "berechne neuen Bestand ..."
             )
-        new_rows = build_reconciled_contact_rows(existing, talkgroup_contacts, manual_contacts)
+        new_rows = build_reconciled_contact_rows(existing, talkgroup_contacts, manual_contacts, default_contact_id)
         if _contact_rosters_match(existing, new_rows):
             # Explicitly requested: "Prüf auch bei den Contacts, ob alles ok ist, bevor du neu
             # importierst." `existing` (read_contact_roster()'s own structured result) and

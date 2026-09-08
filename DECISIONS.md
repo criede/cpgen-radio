@@ -6239,3 +6239,31 @@ Bugs (1)-(4) confirmed live against the real CPS/radio; (4) additionally has an 
 unit test. `python -m pyright python/hytera_automation.py python/hytera.py` reports 0
 errors/warnings. Rx Group List/Digital/Analog Channel/Zone sync stages were not yet
 exercised live in this session - blocked on the still-open 1024-contact overflow in (5).
+
+295. **Setting a channel's Tx Contact in CPS is slow with a long Contact list - the
+codeplug's one shared default contact now always sorts to the very top, both in CPS and
+on the device.** Explicitly requested ("das setzen des TX-Kontakts im hytera-CPS ist sehr
+langsam, wenn die Kontaktliste lang ist"), then clarified live: the device already sorts
+its own Contacts menu alphabetically, but CPS's own Contact grid/Tx Contact Name combo
+does NOT re-sort at all (see `_set_contact_list_sort()`'s own docstring - that checkbox is
+a device-only runtime flag) - it lists rows in plain import/"No." order, so a text prefix
+alone can't move anything to the top of THAT list; only actual row position can.
+
+Two independent fixes, since the two lists (CPS's own unsorted grid vs. the device's
+alphabetically-sorted Contacts menu) are ordered completely differently:
+
+- `CONTACT_DEFAULT_PREFIX = "!!"` (vs. the existing `CONTACT_TG_PREFIX = "!"` every other
+  pinned talkgroup gets) wins the device's own alphabetical sort against every other
+  talkgroup too, not just against `CONTACT_MANUAL_PREFIX = "%"` contacts.
+- `build_reconciled_contact_rows()` now takes `default_contact_id` and always places that
+  one entry as row No. 1, ahead of every kept/manual/other talkgroup row - the actual fix
+  for CPS's own unsorted Tx Contact Name combo.
+
+The default contact's ID is found via the new `_default_contact_id_from_channels_csv()`:
+since cpsprogrammer.py's own module docstring already establishes that every DMR channel
+in a cpgen codeplug shares the exact same Tx Contact, the first `type == "d"` row's own
+`txcontact2` already identifies it - no need to re-derive `codeplug.resolved_default_talkgroup`
+from a live `Codeplug` object this file-based automation module never has access to.
+`_group_contact_aliases()` (RX Group List Member/TX Contact Name lookups) applies the same
+prefix substitution, otherwise it would compute the wrong, no-longer-real alias for that one
+talkgroup and every reference into it would fail to resolve.
