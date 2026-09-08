@@ -697,14 +697,21 @@ def _navigate_to_channel_resilient(
     Poll for up to roughly 15 seconds instead, at a fixed cadence, and verify BOTH the
     requested content dialog and its navigation bar: an unrelated editor left open from a
     previous category must not count as a successful navigation."""
-    last_error: HyteraAutomationError | None = None
+    last_error: Exception | None = None
     for _attempt in range(1, attempts + 1):
         try:
             name = navigate_to_channel(main_hwnd, model_name, category, index, parent)
             content_hwnd = _find_content_dialog(main_hwnd, category, timeout=0.2)
             _find_nav_bar(main_hwnd, content_hwnd)
             return name
-        except HyteraAutomationError as exc:
+        except Exception as exc:
+            # Not narrowed to HyteraAutomationError - confirmed live that a still-settling
+            # window-activation state right after a ComboBoxEx32 dropdown interaction
+            # elsewhere (see _set_comboex_by_text()'s own docstring) can make pywinauto's own
+            # top_window() resolution briefly latch onto an unrelated, invisible popup,
+            # raising its own ElementNotFoundError/TimeoutError instead - a transient
+            # condition exactly like the ones this function already retries, not a real,
+            # permanent failure worth ending the whole run over on the very first hit.
             last_error = exc
             time.sleep(settle)
     assert last_error is not None
@@ -1059,8 +1066,9 @@ CB_GETDROPPEDCONTROLRECT = 0x0152
 
 
 def _set_comboex_by_text(content_hwnd: int, control_hwnd: int, value: str) -> None:
-    """The _set_combo_by_text() equivalent for a ComboBoxEx32 control (Tx Contact Name is the
-    only one in this module) - CONFIRMED LIVE that neither CB_SELECTSTRING nor CB_SETCURSEL
+    """The _set_combo_by_text() equivalent for a ComboBoxEx32 control (Tx Contact Name and Rx
+    Group List on the Digital Channel form both use this control type) - CONFIRMED LIVE that
+    neither CB_SELECTSTRING nor CB_SETCURSEL
     work on this control type at all: CB_SELECTSTRING (sent to the ComboBoxEx32 wrapper's own
     hwnd, or to its own embedded plain-ComboBox child found via EnumChildWindows - NOT
     CBEM_GETCOMBOCONTROL, which returned a bare 0/unsupported through pywin32's own
@@ -1083,12 +1091,20 @@ def _set_comboex_by_text(content_hwnd: int, control_hwnd: int, value: str) -> No
     own index (found via a plain CB_GETLBTEXT scan - exact text match, case-sensitive, matching
     _select_listbox_item()'s own convention).
 
-    Only handles a target within the FIRST screenful of the dropdown (no scrolling implemented)
-    - raises HyteraAutomationError if the index would need scrolling to reach, or if `value`
-    isn't a real item at all. Every real target this module ever passes here (a CONTACT_TG_
-    PREFIX-prefixed talkgroup Contact) sorts within the first few items already (right after
-    the fixed "None" placeholder), so this has never actually been a practical limitation - but
-    it IS a real one, not something incidentally worked around.
+    A target beyond the first screenful is reached via plain {DOWN} keystrokes instead of a
+    screen-position click - confirmed live necessary: a real codeplug's own Rx Group List can
+    easily have 20-30+ entries, well past the ~14 rows visible without scrolling, and this
+    was the actual root cause of every Digital Channel's own service-field correction failing
+    in one full live run (correct_digital_channel_service_fields() never got past its own
+    first field for any of 69 channels as a result). CB_SETCURSEL(0) before opening the
+    dropdown (see below) puts the highlight at item 0, so `target_index` {DOWN} presses move
+    it exactly onto the target row, auto-scrolling the native list the same way a sighted
+    user's own keyboard navigation would; {ENTER} then commits it. This is plain positional
+    arrow-key navigation, NOT the incremental type-ahead search this docstring's own history
+    above already found unreliable - a different, much simpler keyboard interaction with the
+    same control, not a retry of that abandoned approach.
+
+    Raises HyteraAutomationError if `value` isn't a real item at all.
 
     Verifies the result via _get_combo_text() afterward (CB_GETCURSEL/CB_GETLBTEXT - NOT
     _get_control_text()/WM_GETTEXT, which was ALSO confirmed live to not reflect this control's
@@ -1151,15 +1167,43 @@ def _set_comboex_by_text(content_hwnd: int, control_hwnd: int, value: str) -> No
         ctypes.windll.user32.SendMessageW(control_hwnd, CB_GETDROPPEDCONTROLRECT, 0, ctypes.byref(dropped_rect))
         max_visible_rows = max(0, (dropped_rect.bottom - list_top) // _COMBOEX_DROPDOWN_ROW_HEIGHT)
         if target_index >= max_visible_rows:
-            send_keys("{ESC}", pause=0.05)
-            raise HyteraAutomationError(
-                f"{value!r} is item {target_index} in this ComboBox, past the "
-                f"{max_visible_rows} rows visible without scrolling - _set_comboex_by_text() "
-                "doesn't support scrolling the dropdown yet."
-            )
-        click_y = list_top + target_index * _COMBOEX_DROPDOWN_ROW_HEIGHT + _COMBOEX_DROPDOWN_ROW_HEIGHT // 2
-        _real_click(list_center_x, click_y, double=False)
-        time.sleep(0.2)
+            # CB_SETCURSEL(0) above already put the highlight at item 0 - {DOWN} moves it one
+            # row at a time onto the target, auto-scrolling the native list as needed; {ENTER}
+            # commits the selection and closes the dropdown, the same as a sighted user's own
+            # keyboard-driven selection would.
+            for _ in range(target_index):
+                send_keys("{DOWN}", pause=0.03)
+            send_keys("{ENTER}", pause=0.1)
+            time.sleep(0.2)
+            # {ENTER} can fail to close the dropdown under a long run of {DOWN} presses
+            # (confirmed live) - a still-open ComboLBox popup left behind then gets mistaken
+            # for the real main window by pywinauto's own top_window() resolution in EVERY
+            # later call, corrupting far more than just this one field. Force it shut and
+            # fail loudly rather than ever return with it left open.
+            if win32gui.SendMessage(control_hwnd, CB_GETDROPPEDSTATE, 0, 0):
+                send_keys("{ESC}", pause=0.05)
+                time.sleep(0.2)
+                raise HyteraAutomationError(
+                    f"Dropdown for this ComboBoxEx32 did not close after selecting {value!r} - "
+                    "aborted before it could corrupt later window resolution."
+                )
+            # The dropdown's own now-hidden ComboLBox popup can still be what Windows itself
+            # considers the process's "last active" top-level window for a moment after it
+            # closes (confirmed live: pywinauto's own top_window() resolution then latched onto
+            # that invisible popup instead of the real main window for the NEXT, unrelated
+            # navigation call, which failed looking for a tree control under it). Explicitly
+            # re-assert the real main window now, rather than trusting that settles in time on
+            # its own before the caller's very next call.
+            win32gui.BringWindowToTop(main_hwnd)
+            try:
+                win32gui.SetForegroundWindow(main_hwnd)
+            except Exception:
+                pass
+            time.sleep(0.2)
+        else:
+            click_y = list_top + target_index * _COMBOEX_DROPDOWN_ROW_HEIGHT + _COMBOEX_DROPDOWN_ROW_HEIGHT // 2
+            _real_click(list_center_x, click_y, double=False)
+            time.sleep(0.2)
     finally:
         _detach_foreground(current_tid, target_tid)
 
@@ -1274,9 +1318,17 @@ def navigate_to_channel(main_hwnd: int, model_name: str, category: str, index: i
     editor - the same real tree-double-click commit mechanism open_first_channel()/
     commit_current_channel() rely on, so this ALSO commits whatever record was open before.
     Returns that channel's own tree label. Raises HyteraAutomationError if `index` is out of
-    range."""
+    range.
+
+    Uses `app.window(handle=main_hwnd)` rather than the more common `app.top_window()` -
+    confirmed live that this specific call runs often enough right after a ComboBoxEx32
+    dropdown interaction elsewhere (_set_comboex_by_text()'s own scroll path, used by digital
+    channel service-field correction, right before the next channel's own navigation) that
+    top_window()'s own "guess the active window" heuristic can latch onto that dropdown's own
+    still-registered-as-recently-active (though already invisible) popup instead of the real
+    main window - `main_hwnd` is already known for certain here, so there's no need to guess."""
     app = Application(backend="win32").connect(handle=main_hwnd)
-    win = app.top_window()
+    win = app.window(handle=main_hwnd)
     win.set_focus()
     node = _channel_category_tree_node(win, model_name, category, parent)
     children = node.children()
@@ -2503,7 +2555,13 @@ def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
         current_members = names(members)
         if member_key in [_roam_member_key(name) for name in current_members]:
             continue
-        available_names = names(available)
+        # CPS can still be populating this record's own Available list right after Channel
+        # Import/Servicefelder just finished (confirmed live: an immediate, single read of
+        # Available failed for the very first member of the very first Roam List record) -
+        # poll briefly instead of judging a channel missing from a list that hasn't loaded yet.
+        _matched, available_names = _wait_for_listview_state(
+            available, lambda current: member_key in [_roam_member_key(name) for name in current], attempts=100
+        )
         available_aliases = [_roam_member_key(name) for name in available_names]
         if member_key not in available_aliases:
             # CPS updates these two ListViews independently. Re-read Members once more before
@@ -2575,15 +2633,34 @@ def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
         )
 
 
-def _wait_for_roam_roster(main_hwnd: int, model_name: str, expected: list[str]) -> list[str]:
-    """CPS tree updates can lag a completed edit; never repeat the mutation while waiting."""
-    matched, actual = _wait_for_names(
-        lambda: roam_list_names(main_hwnd, model_name), lambda names: _same_alias_roster(names, expected))
-    if not matched:
-        raise HyteraAutomationError(
-            f"Roam-Listenbestand nach ?nderung nicht best?tigt: Ist={actual!r}, Soll={expected!r}."
-        )
-    return actual
+def _find_roam_list_index_by_alias(main_hwnd: int, model_name: str, alias: str, count: int) -> int | None:
+    """Finds `alias`'s real current tree position by opening each record and reading its own
+    Alias field - never the tree's own child caption, which can lag a just-committed rename
+    by 30s+ (confirmed live) while the field itself is already correct. Also safe against the
+    tree simply having reordered since a position was last recorded (confirmed live: the
+    Roam tree's own on-screen order isn't guaranteed stable across mutations here)."""
+    for index in range(count):
+        if _roam_list_field_aliases_one(main_hwnd, model_name, index) == alias:
+            return index
+    return None
+
+
+def _roam_list_field_aliases(main_hwnd: int, model_name: str, count: int) -> list[str]:
+    """Every Roam List record's TRUE current Alias, read from its own field - never
+    roam_list_names()'s tree caption (see _find_roam_list_index_by_alias()'s own docstring).
+    Re-running reconciliation against an already-partially-fixed device (confirmed live: a
+    prior aborted run had already renamed a record at the field level, caption still stale)
+    needs this from the very first read, not just for later navigation - otherwise a stale
+    caption looks like the wanted Alias is still missing, and the old Alias it's still
+    misreported under is no longer found anywhere to "reuse", so the reconciliation cannot
+    even identify its own already-done work."""
+    return [_roam_list_field_aliases_one(main_hwnd, model_name, index) for index in range(count)]
+
+
+def _roam_list_field_aliases_one(main_hwnd: int, model_name: str, index: int) -> str:
+    navigate_to_roam_list(main_hwnd, model_name, index)
+    content = _find_content_dialog(main_hwnd, "Roam List")
+    return _get_control_text(_find_value_control(content, "Roam List Alias"))
 
 
 def _reconcile_roam_aliases(
@@ -2591,46 +2668,118 @@ def _reconcile_roam_aliases(
     progress: Callable[[str], None] | None,
 ) -> int:
     targets = [value.name for value in values]
-    names = roam_list_names(main_hwnd, model_name)
-    if len({name.casefold() for name in targets}) != len(targets) or len({name.casefold() for name in names}) != len(names):
-        raise HyteraAutomationError("Roam-Listenaliase sind nicht eindeutig; Abgleich abgebrochen.")
-    for wanted in targets:
-        if wanted in names:
-            continue
-        # Reuse a stale record before adding anything. This avoids both unnecessary
-        # deletions of referenced records and exceeding CPS's list capacity temporarily.
-        stale = next((name for name in names if name not in targets), None)
-        if stale is not None:
-            index = names.index(stale)
-            navigate_to_roam_list(main_hwnd, model_name, index)
-            expected = [wanted if name == stale else name for name in names]
-        else:
-            _add_roam_list(main_hwnd, model_name)
-            expected = names + [wanted]
-        _set_roam_list_alias(main_hwnd, wanted)
-        navigate_to_roam_list(main_hwnd, model_name, 0)
-        names = _wait_for_roam_roster(main_hwnd, model_name, expected)
-        if progress:
-            progress(f"Roam List Alias abgeglichen: {wanted}")
+    if len({name.casefold() for name in targets}) != len(targets):
+        raise HyteraAutomationError(
+            f"Mehrere Roaming-Zonen mit demselben Namen konfiguriert: {targets!r}; Abgleich abgebrochen."
+        )
+    names = _roam_list_field_aliases(main_hwnd, model_name, len(roam_list_names(main_hwnd, model_name)))
     deleted = 0
-    while len(names) > max(1, len(targets)):
-        index = next(i for i in range(len(names) - 1, -1, -1) if names[i] not in targets)
-        stale = names[index]
-        navigate_to_roam_list(main_hwnd, model_name, index)
+    # A real device can already carry two Roam Lists with the exact same alias (confirmed
+    # live: an existing PD755 UHF codeplug had "$+BAYREUTH MAX" twice, apparently from an
+    # older/partial write) - the reconciliation below assumes `name in names` identifies one
+    # unique record, so collapse casefold duplicates up front rather than refusing outright;
+    # a duplicate among our OWN configured target names above is a real config bug and still
+    # fails hard. Deleting one of a duplicate-looking pair can remove BOTH tree rows at once
+    # (confirmed live: the second row didn't survive either, suggesting CPS's own tree
+    # rendered one underlying record twice rather than genuinely holding two) - re-read the
+    # actual tree after each delete instead of asserting a predicted roster, and keep going
+    # until no casefold duplicate remains.
+    while True:
+        seen_names: set[str] = set()
+        dup_index = None
+        for candidate_index, name in enumerate(names):
+            key = name.casefold()
+            if key in seen_names:
+                dup_index = candidate_index
+                break
+            seen_names.add(key)
+        if dup_index is None:
+            break
+        stale = names[dup_index]
+        stale_key = stale.casefold()
+        previous_count = sum(1 for name in names if name.casefold() == stale_key)
+        navigate_to_roam_list(main_hwnd, model_name, dup_index)
         content = _find_content_dialog(main_hwnd, "Roam List")
         actual_alias = _get_control_text(_find_value_control(content, "Roam List Alias"))
         if actual_alias != stale:
             raise HyteraAutomationError(
-                f"Roam-Liste {stale!r} nicht ge?ffnet (angezeigt: {actual_alias!r}); nichts gel?scht."
+                f"Roam-Liste {stale!r} nicht geöffnet (angezeigt: {actual_alias!r}); nichts gelöscht."
             )
         with _watch_for_alias_error(main_hwnd) as errors:
             delete_current_channel(main_hwnd, "Roam List")
         if errors:
             raise HyteraAutomationError(f"Roam-Liste {stale!r}: {errors[0]}")
-        names = _wait_for_roam_roster(main_hwnd, model_name, names[:index] + names[index + 1:])
+        matched, names = _wait_for_names(
+            lambda: roam_list_names(main_hwnd, model_name),
+            lambda current: sum(1 for name in current if name.casefold() == stale_key) < previous_count,
+            attempts=100,
+        )
+        if not matched:
+            raise HyteraAutomationError(f"Doppelte Roam-Liste {stale!r} nach Löschen weiter vorhanden: {names!r}.")
         deleted += 1
         if progress:
-            progress(f"?berz?hlige Roam-Liste gel?scht: {stale}")
+            progress(f"Doppelte Roam-Liste entfernt: {stale}")
+    for wanted in targets:
+        if wanted in names:
+            continue
+        # Reuse a stale record before adding anything. This avoids both unnecessary
+        # deletions of referenced records and exceeding CPS's list capacity temporarily.
+        # Found by field, not by a stored position or the tree's own caption - see
+        # _find_roam_list_index_by_alias()'s own docstring for why either would be unsafe
+        # here (confirmed live, both a caption-lag case and a genuine reorder case).
+        stale = next((name for name in names if name not in targets), None)
+        if stale is not None:
+            stale_index = _find_roam_list_index_by_alias(main_hwnd, model_name, stale, len(names))
+            if stale_index is None:
+                raise HyteraAutomationError(f"Roam-Liste {stale!r} nicht gefunden; nichts umbenannt.")
+            expected = [wanted if name == stale else name for name in names]
+        else:
+            _add_roam_list(main_hwnd, model_name)
+            expected = names + [wanted]
+        _set_roam_list_alias(main_hwnd, wanted)
+        # CPS's own Roam tree caption for the just-renamed record can lag the real,
+        # already-committed write far beyond any reasonable wait (confirmed live: reopening
+        # this exact record's own Alias field showed the new name correctly and reliably
+        # right after the write and stayed correct 30s+ later, while roam_list_names()'s
+        # tree caption for that same slot never updated in that window) - verify the field
+        # of the still-open record directly instead of trusting the tree text
+        # roam_list_names()/_same_alias_roster() would otherwise wait on forever.
+        content = _find_content_dialog(main_hwnd, "Roam List")
+        actual_alias = _get_control_text(_find_value_control(content, "Roam List Alias"))
+        if actual_alias != wanted:
+            raise HyteraAutomationError(
+                f"Roam List Alias {wanted!r} nach dem Schreiben nicht bestätigt (angezeigt: {actual_alias!r})."
+            )
+        names = expected
+        if progress:
+            progress(f"Roam List Alias abgeglichen: {wanted}")
+    while len(names) > max(1, len(targets)):
+        # Found by field, not by a stored position or the tree's own caption - same
+        # reasoning as the rename loop above (_find_roam_list_index_by_alias()'s own
+        # docstring): the alias phase can leave a just-renamed record's tree caption stale,
+        # and the tree's own order isn't guaranteed stable across mutations either.
+        stale = next(name for name in reversed(names) if name not in targets)
+        index = _find_roam_list_index_by_alias(main_hwnd, model_name, stale, len(names))
+        if index is None:
+            raise HyteraAutomationError(f"Roam-Liste {stale!r} nicht gefunden; nichts gelöscht.")
+        with _watch_for_alias_error(main_hwnd) as errors:
+            delete_current_channel(main_hwnd, "Roam List")
+        if errors:
+            raise HyteraAutomationError(f"Roam-Liste {stale!r}: {errors[0]}")
+        # A delete is a real structural tree change (unlike a caption update) - confirmed
+        # live that this reliably shows up as a child-count drop, so wait on the count alone
+        # rather than a full alias-set match against captions that can still be stale.
+        target_count = len(names) - 1
+        matched, current = _wait_for_names(
+            lambda: roam_list_names(main_hwnd, model_name), lambda current: len(current) == target_count,
+            attempts=100,
+        )
+        if not matched:
+            raise HyteraAutomationError(f"Roam-Liste {stale!r} nach Löschen nicht bestätigt: {current!r}.")
+        names.remove(stale)
+        deleted += 1
+        if progress:
+            progress(f"Überzählige Roam-Liste gelöscht: {stale}")
     return deleted
 
 
@@ -2647,15 +2796,21 @@ def sync_roam_lists(
 ) -> tuple[int, int]:
     """Phase 2: resolve members by alias after channel import; keep CPS's mandatory last list."""
     deleted = _reconcile_roam_aliases(main_hwnd, model_name, values, progress)
-    names = roam_list_names(main_hwnd, model_name)
+    count = len(roam_list_names(main_hwnd, model_name))
     targets = {value.name: value for value in values}
-    for index, name in enumerate(names):
+    for index in range(count):
         navigate_to_roam_list(main_hwnd, model_name, index)
+        # The tree's own caption for a record Phase 1 just renamed can still be stale here
+        # (confirmed live, 30s+) even though the record's own field is already correct -
+        # read the field directly rather than trusting roam_list_names() for identity, same
+        # reasoning as _find_roam_list_index_by_alias()'s own docstring above.
+        content = _find_content_dialog(main_hwnd, "Roam List")
+        name = _get_control_text(_find_value_control(content, "Roam List Alias"))
         # With no targets, clear the one mandatory placeholder's stale members too.
         set_roam_list_fields(main_hwnd, targets[name] if targets else HyteraZoneValues(name=name, members=[]))
         if progress:
-            progress(f"Roam-Liste {index + 1}/{len(names)}: Mitglieder abgeglichen: {name}")
-    if names:
+            progress(f"Roam-Liste {index + 1}/{count}: Mitglieder abgeglichen: {name}")
+    if count:
         navigate_to_roam_list(main_hwnd, model_name, 0)
     return len(values), deleted
 
@@ -2774,7 +2929,7 @@ def set_rx_group_list_fields(main_hwnd: int, values: HyteraRxGroupListValues) ->
     if not ready:
         missing = sorted(wanted - {name.casefold() for name in available})
         raise HyteraAutomationError(
-            f"Rx Group List {values.name!r}: Kontakte fehlen nach Import: {missing!r}; Mitglieder unver?ndert."
+            f"Rx Group List {values.name!r}: Kontakte fehlen nach Import: {missing!r}; Mitglieder unverändert."
         )
     current = _listbox_items(members_hwnd)
     while current:
@@ -2784,20 +2939,20 @@ def set_rx_group_list_fields(main_hwnd: int, values: HyteraRxGroupListValues) ->
         changed, actual = _wait_for_names(
             lambda: _listbox_items(members_hwnd), lambda names: names == current[1:])
         if not changed:
-            raise HyteraAutomationError(f"Rx Group List {values.name!r}: Entfernen nicht best?tigt: {actual!r}.")
+            raise HyteraAutomationError(f"Rx Group List {values.name!r}: Entfernen nicht bestätigt: {actual!r}.")
         current = actual
     for member in values.members:
         ready, _ = _wait_for_names(
             lambda: _listbox_items(available_hwnd), lambda names: member.casefold() in {n.casefold() for n in names})
         if not ready:
-            raise HyteraAutomationError(f"Rx Group List {values.name!r}: Contact {member!r} nicht verf?gbar.")
+            raise HyteraAutomationError(f"Rx Group List {values.name!r}: Contact {member!r} nicht verfügbar.")
         _select_listbox_item(content_hwnd, available_hwnd, member)
         win32gui.SendMessage(add_btn, BM_CLICK, 0, 0)
         expected = current + [member]
         changed, actual = _wait_for_names(
             lambda: _listbox_items(members_hwnd), lambda names: names == expected)
         if not changed:
-            raise HyteraAutomationError(f"Rx Group List {values.name!r}: Hinzuf?gen nicht best?tigt: {actual!r}.")
+            raise HyteraAutomationError(f"Rx Group List {values.name!r}: Hinzufügen nicht bestätigt: {actual!r}.")
         current = actual
 
 
@@ -4211,10 +4366,23 @@ def correct_digital_channel_service_fields(
                         _find_value_control(content_hwnd, labels["tx_contact_name"]),
                         target.tx_contact_name,
                     )
+                if known.ip_multi_site_connect != target.ip_multi_site_connect:
+                    _set_checkbox(
+                        content_hwnd,
+                        _find_value_control(content_hwnd, labels["ip_multi_site_connect"]),
+                        target.ip_multi_site_connect,
+                    )
                 if known.roam_list != target.roam_list or known.auto_start_roam != target.auto_start_roam:
                     # Enabling writes the real list before Auto Start Roam because the checkbox
                     # is disabled while the combo is None. Clearing must use the reverse order
                     # for exactly the same reason. Treat both fields as one state transition.
+                    #
+                    # IP Multi-site Connect must already be set BEFORE this - confirmed live
+                    # (the user found this directly in CPS): the Roam List combo's own item
+                    # list only ever contains "None" while IP Multi-site Connect is unchecked,
+                    # and only shows the real configured roam lists once it's checked. Setting
+                    # Roam List first (the original order) always failed to find any real
+                    # target list as a result.
                     if target.roam_list is None:
                         # Auto Start Roam becomes disabled as soon as the combo is set to None,
                         # so clear the checkbox first while the old real list is still selected.
@@ -4246,12 +4414,6 @@ def correct_digital_channel_service_fields(
                         content_hwnd,
                         _find_value_control(content_hwnd, labels["pseudo_trunk_designated_tx"]),
                         target.pseudo_trunk_designated_tx,
-                    )
-                if known.ip_multi_site_connect != target.ip_multi_site_connect:
-                    _set_checkbox(
-                        content_hwnd,
-                        _find_value_control(content_hwnd, labels["ip_multi_site_connect"]),
-                        target.ip_multi_site_connect,
                     )
             except HyteraAutomationError as exc:
                 write_error = exc
@@ -4861,7 +5023,7 @@ def clear_and_fill_from_csv(
         )
         if rx_group_result[-1]:
             raise HyteraAutomationError(
-                "Rx Group Lists unvollst?ndig; Channel-Import abgebrochen: " + ", ".join(rx_group_result[-1]))
+                "Rx Group Lists unvollständig; Channel-Import abgebrochen: " + ", ".join(rx_group_result[-1]))
     else:
         rx_group_result = (0, 0, 0, 0, 0, [])
         if progress:
