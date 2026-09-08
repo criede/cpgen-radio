@@ -27,7 +27,6 @@ import sys
 import threading
 import time
 import zipfile
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -962,28 +961,23 @@ def _collect_geo_zone_heard_contacts(
         ).strip()
         return (f"{callsign} {first_name}".strip(), source_id) if callsign else None
 
-    # radioid.net exposes one lookup per ID. A small bounded pool removes the several-minute
-    # serial wait for a few hundred heard users without opening an abusive number of
-    # simultaneous connections. Each ID has its own cache file, so concurrent writes never
-    # target the same path.
+    # radioid.net exposes one lookup per ID. Sequential, not a parallel pool - explicitly
+    # requested after a real live run's own several-hundred-ID resolution risked tripping
+    # radioid.net's own request-rate limit when up to 8 requests went out at once.
     contacts: list[tuple[str, int]] = []
     if source_ids:
         total_sources = len(source_ids)
         progress_step = max(10, total_sources // 10)
-        print(
-            f"[{label}] RadioID-Auflösung startet: {total_sources} DMR-IDs, bis zu 8 parallel."
-        )
-        with ThreadPoolExecutor(max_workers=min(8, len(source_ids))) as executor:
-            futures = {executor.submit(resolve_source, source_id): source_id for source_id in source_ids}
-            for completed_count, future in enumerate(as_completed(futures), start=1):
-                contact = future.result()
-                if contact is not None:
-                    contacts.append(contact)
-                if completed_count == total_sources or completed_count % progress_step == 0:
-                    print(
-                        f"[{label}] RadioID-Auflösung: {completed_count}/{total_sources} geprüft, "
-                        f"{len(contacts)} bekannte Kontakte."
-                    )
+        print(f"[{label}] RadioID-Auflösung startet: {total_sources} DMR-IDs, sequenziell.")
+        for completed_count, source_id in enumerate(source_ids, start=1):
+            contact = resolve_source(source_id)
+            if contact is not None:
+                contacts.append(contact)
+            if completed_count == total_sources or completed_count % progress_step == 0:
+                print(
+                    f"[{label}] RadioID-Auflösung: {completed_count}/{total_sources} geprüft, "
+                    f"{len(contacts)} bekannte Kontakte."
+                )
     contacts.sort(key=lambda contact: (contact[0].casefold(), contact[1]))
     print(
         f"[{label}] Last Heard contacts: {len(contacts)} radioid.net users from "
