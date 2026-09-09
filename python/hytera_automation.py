@@ -1529,8 +1529,8 @@ def set_general_accessories_settings(main_hwnd: int, model_name: str) -> None:
     )
     for label, target in GPS_ACCESSORIES_FIELDS.items():
         _set_static_field(content_hwnd, label, target)
-    _set_row_fields(content_hwnd, "Report Interval Time", GPS_REPORT_INTERVAL_TIME)
-    _set_row_fields(content_hwnd, "The Longest Report Time", GPS_LONGEST_REPORT_TIME)
+    _set_row_fields(content_hwnd, "Report Interval Time [day]", GPS_REPORT_INTERVAL_TIME)
+    _set_row_fields(content_hwnd, "The Longest Report Time [day]", GPS_LONGEST_REPORT_TIME)
 
 
 def set_general_network_settings(main_hwnd: int, model_name: str) -> None:

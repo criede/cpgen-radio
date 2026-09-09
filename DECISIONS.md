@@ -6488,3 +6488,14 @@ dialog titled exactly "Menu" and raised, failing the whole CPS run's very first 
 'Menu' record editor found"). A real PD985 tree screenshot afterward showed "Menu" as its own
 distinct item directly below "One Touch Call / Menu" in the General Setting group. Fixed by
 targeting that real sibling tree item text directly.
+
+305. **#304's fix worked (Menu: 55/61 enabled live on a real PD985) - the very next step then
+failed on "Report Interval Time [day]" being one combined Static label, not "Report Interval
+Time" alone.** Confirmed live: this CPS form's own convention (already correctly guessed for
+"GPS Update Time [s]"/"Report Interval Distance[m]", both single-value fields) also applies to
+a MULTI-part row's own anchor - the bracketed FIRST unit ("[day]") is part of the SAME Static
+control as the row's leading text, while the remaining units ("[hour]"/"[minute]"/"[second]")
+are separate short Static labels of their own. `_find_row_value_controls()`'s own generic
+row-matching logic needed no change, only the two literal anchor strings
+(`_set_row_fields(content_hwnd, "Report Interval Time", ...)`/`"The Longest Report Time"`)
+did - now `"Report Interval Time [day]"`/`"The Longest Report Time [day]"`.
