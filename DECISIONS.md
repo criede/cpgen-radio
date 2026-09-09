@@ -6640,3 +6640,22 @@ repeaters) stays intact, cpsprogrammer's own RoamList.csv output reflects the na
 roaming_channels directly, and a dropped repeater's channel is removed from
 `codeplug.channels` when no other zone exists but correctly KEPT once a country zone (or any
 other zone) also happens to reference the same repeater.
+
+313. **A plain, network-less "DMR" channel is now dropped when the same repeater site also
+produced a real networked one (BrandMeister, DMR+, ...).** Explicitly requested: "DMR und
+Brandmeister -> Brandmeister, DMR und DMR+ -> DMR+, etc." `_build_channels()` itself only
+ever generates EITHER networked channels (one per matched network) OR a single network-less
+one for a given `Repeater` object's own `mode` - never both from the SAME repeater (see its
+own docstring) - so this situation can only arise when the cross-source repeater merge
+(RepeaterBook/radioid.net/BrandMeister/RepeaterMap.de) leaves two DIFFERENT `Repeater`
+objects representing the same physical site un-unified: one source's own data knows this
+repeater's network membership, another's doesn't, and both survived as separate objects
+into the final filtered list. New `_prefer_networked_dmr_channels()`, called at the end of
+`_build_channels()` itself (so both the regular-repeater and hotspot-pool calls in
+`generate_zones()` get it), groups `channels` by `(repeater.callsign, rx_frequency,
+tx_frequency)` and drops the network-less one(s) from any group that also has at least one
+real network - never picks between two GENUINELY different real networks (e.g. BrandMeister
+and DMR+ both matched for the same site), which stay exactly as they were. Verified with a
+synthetic `_build_channels()` smoke test covering all three cases: networked+network-less ->
+only the networked channel survives; two different real networks -> both kept; a lone,
+genuinely network-less repeater with no duplicate -> still gets its normal plain channel.

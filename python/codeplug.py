@@ -1508,7 +1508,38 @@ def _build_channels(
             else:
                 name = name_builder(repeater, mode, None, model)
                 channels.append(GeneratedChannel(name=name, repeater=repeater, mode=mode, wide_band=repeater.wide_band))
-    return channels
+    return _prefer_networked_dmr_channels(channels)
+
+
+def _prefer_networked_dmr_channels(channels: list[GeneratedChannel]) -> list[GeneratedChannel]:
+    """Drops a plain, network-less "DMR" channel for a repeater that ALSO produced a real
+    networked one (BrandMeister, DMR+, ...) at the exact same site - explicitly requested:
+    "DMR und Brandmeister -> Brandmeister, DMR und DMR+ -> DMR+, etc." Per repeater/mode,
+    _build_channels() itself only ever produces EITHER networked channels (>=1, one per
+    network) OR a single network-less one, never both (see its own docstring) - so this
+    situation can only arise from two DIFFERENT Repeater objects (same site: same callsign
+    and rx/tx frequency pair) that a merge across data sources (RepeaterBook/radioid.net/
+    BrandMeister/RepeaterMap.de) left un-unified - one source knows this repeater's network
+    membership, another doesn't, and both survived as separate objects. Two channels on
+    genuinely DIFFERENT real networks (e.g. BrandMeister and DMR+ both matched) are both
+    kept regardless of this function - it only ever removes the network-LESS one, never
+    picks between two real, different networks."""
+    by_site: dict[tuple[str, float, float], list[GeneratedChannel]] = {}
+    for channel in channels:
+        if channel.mode != "DMR":
+            continue
+        key = (channel.repeater.callsign, channel.repeater.rx_frequency, channel.repeater.tx_frequency)
+        by_site.setdefault(key, []).append(channel)
+    drop_ids = {
+        id(channel)
+        for group in by_site.values()
+        if len(group) > 1 and any(c.network for c in group)
+        for channel in group
+        if not channel.network
+    }
+    if not drop_ids:
+        return channels
+    return [c for c in channels if id(c) not in drop_ids]
 
 
 def _combined_fm_network_label(networks: list[str]) -> str:

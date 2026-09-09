@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- A plain, network-less "DMR" channel is now dropped whenever the same repeater site
+  also produced a real networked one (DMR + BrandMeister -> BrandMeister, DMR + DMR+ ->
+  DMR+, etc.) - this only happens when a cross-source repeater merge left two separate
+  records for the same site un-unified. Two genuinely different real networks at the
+  same site (e.g. BrandMeister and DMR+ both matched) are both kept as before.
+
 - A single-point geo-zone ("area", or a 1-point "waypoints" entry) too large for the
   target device now aborts generation with a clear error by default, instead of
   silently auto-shrinking its own radius. Turning on "Kanäle nach Abstand zu diesem
