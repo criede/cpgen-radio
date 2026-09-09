@@ -6323,3 +6323,16 @@ instead of `get_user_by_id()` per ID; verified byte-for-byte identical results a
 real 2000+-entry production cache before and after. `on_error`/`progress` callback
 parameters keep the exact same per-ID error-reporting and wall-clock-gated progress printing
 the old inline loop had.
+
+298. **A 1750-Hz repeater-access burst must not become Hytera RX/TX CTCSS.**
+The failing PD985 dataset contained five analog rows with `ctcss=1750.0`.
+The shared Hytera CSV reader previously accepted any positive number and wrote it
+as CTCSS on both sides. Exclude this known tone-burst value in that reader, which
+also protects already-generated files and listen-only input. Keep the channel and
+warn that the operator must trigger the burst on the radio; do not invent a
+replacement CTCSS frequency. Tone-burst access and continuous-tone access are
+separate mechanisms (https://ukrepeater.net/access.html). Offline regression
+checks cover both input files, ordinary CTCSS, no-tone rows and XLS fields.
+The full live-import result still needs verification. The initially suspected
+`Monitor Squelch Mode` value was accepted in a live one-channel round trip and
+is deliberately unchanged.

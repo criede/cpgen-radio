@@ -6,6 +6,9 @@ new ones under the appropriate category, or create a new category when necessary
 
 ## qdmr export
 
+- [ ] Separate repeater-access tone bursts from CTCSS in shared source data and
+  all exporters; the Hytera CSV reader already excludes the observed 1750-Hz value.
+
 - [x] Add a shared YAML exporter alongside native CSV/ZIP output for supported devices.
 - [ ] Map automatic APRS reporting and supported device-specific settings to qdmr
   extensions; validate against actual device firmware before claiming CPS parity.

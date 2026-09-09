@@ -110,6 +110,7 @@ import shutil
 import tempfile
 import threading
 import time
+import warnings
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Callable
@@ -1930,7 +1931,17 @@ def _parse_channels_csv_rows(
                 )
             elif row.get("type") == "a":
                 ctcss_raw = row.get("ctcss") or "0"
-                ctcss_tone = None if float(ctcss_raw) <= 0 else f"{float(ctcss_raw):.1f}"
+                ctcss_frequency = float(ctcss_raw)
+                # Older/generated CSVs can put the European tone burst in this column.
+                # 1750 Hz is not a continuous squelch tone; never send it to CPS as CTCSS.
+                if ctcss_frequency == 1750:
+                    warnings.warn(
+                        f"{row['callsign']}: 1750-Hz-Tonruf ist kein CTCSS; "
+                        "CTCSS bleibt aus. Tonruf bei Bedarf am Funkgerät auslösen.",
+                        stacklevel=2,
+                    )
+                    ctcss_frequency = 0
+                ctcss_tone = None if ctcss_frequency <= 0 else f"{ctcss_frequency:.1f}"
                 analog.append(
                     HyteraAnalogChannelValues(
                         name=row["callsign"],

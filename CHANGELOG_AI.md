@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Hytera CSV import no longer treats a 1750-Hz repeater-access tone burst as
+  RX/TX CTCSS. Keep these channels without CTCSS and warn that the tone burst
+  must be triggered on the radio. Applies to existing generated CSVs and
+  listen-only channels as well; ordinary CTCSS tones remain unchanged.
+
 - Fix Hytera radio reads getting stuck and re-prompting when CPS parents its own
   "Read successfully" alert to the Read dialog instead of the main window. Stop
   contact export/import and channel export from silently accepting CPS rejections
