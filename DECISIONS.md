@@ -6521,3 +6521,18 @@ screenshots of what should otherwise be an identical page), not something this p
 generic GPS/RRS automation has any business overwriting. NETWORK_PORT_ROWS/NETWORK_IP_ROWS
 removed entirely rather than fixed - there was never a right set of values for this module to
 write there in the first place.
+
+308. **Location Info Revert Channel/RRS Revert Channel writes moved to AFTER the Roam
+List/Auto Start Roam block, not interleaved between IP Multi-site Connect and Roam List.** A
+live PD985 run after #303-#307 showed a real channel's own Roam List still "None" (should
+have been a real list) with Auto Start Roam left off - the operator's own diagnosis, matching
+this exact code's own pre-existing comment almost verbatim ("Auto Start Roam ist grau, solange
+keine Roam List gesetzt ist. Also erst Roam List setzen, dann Auto Start Roam"): the Roam
+List combo's own item list only shows real configured lists once IP Multi-site Connect is
+already checked (see that block's own docstring, itself from an earlier live debugging
+session). #303 had inserted the two new Revert Channel writes RIGHT BETWEEN IP Multi-site
+Connect and Roam List - not proven to be the actual cause (the target roam_list value itself
+was never independently checked), but a needless risk regardless: that exact three-field
+ordering was already fragile enough to need one real live-debugging session of its own, so
+nothing unrelated gets inserted into the middle of it again. Both fields now write after the
+whole Roam List/Auto Start Roam block completes instead.

@@ -4852,18 +4852,6 @@ def correct_digital_channel_service_fields(
                         _find_value_control(content_hwnd, labels["ip_multi_site_connect"]),
                         target.ip_multi_site_connect,
                     )
-                if known.location_info_revert_channel != target.location_info_revert_channel:
-                    _set_combo_by_text(
-                        content_hwnd,
-                        _find_value_control(content_hwnd, labels["location_info_revert_channel"]),
-                        target.location_info_revert_channel,
-                    )
-                if known.rrs_revert_channel != target.rrs_revert_channel:
-                    _set_combo_by_text(
-                        content_hwnd,
-                        _find_value_control(content_hwnd, labels["rrs_revert_channel"]),
-                        target.rrs_revert_channel,
-                    )
                 if known.roam_list != target.roam_list or known.auto_start_roam != target.auto_start_roam:
                     # Enabling writes the real list before Auto Start Roam because the checkbox
                     # is disabled while the combo is None. Clearing must use the reverse order
@@ -4874,7 +4862,11 @@ def correct_digital_channel_service_fields(
                     # list only ever contains "None" while IP Multi-site Connect is unchecked,
                     # and only shows the real configured roam lists once it's checked. Setting
                     # Roam List first (the original order) always failed to find any real
-                    # target list as a result.
+                    # target list as a result. Location Info Revert Channel/RRS Revert Channel
+                    # are deliberately written AFTER this whole block, not interleaved between
+                    # IP Multi-site Connect and Roam List - this exact three-field sequence was
+                    # already fragile enough to need its own live debugging once; nothing
+                    # unrelated gets inserted into the middle of it again.
                     if target.roam_list is None:
                         # Auto Start Roam becomes disabled as soon as the combo is set to None,
                         # so clear the checkbox first while the old real list is still selected.
@@ -4897,6 +4889,18 @@ def correct_digital_channel_service_fields(
                             _find_value_control(content_hwnd, labels["auto_start_roam"]),
                             target.auto_start_roam,
                         )
+                if known.location_info_revert_channel != target.location_info_revert_channel:
+                    _set_combo_by_text(
+                        content_hwnd,
+                        _find_value_control(content_hwnd, labels["location_info_revert_channel"]),
+                        target.location_info_revert_channel,
+                    )
+                if known.rrs_revert_channel != target.rrs_revert_channel:
+                    _set_combo_by_text(
+                        content_hwnd,
+                        _find_value_control(content_hwnd, labels["rrs_revert_channel"]),
+                        target.rrs_revert_channel,
+                    )
                 if known.slot_operation != target.slot_operation:
                     _set_combo_by_text(
                         content_hwnd, _find_value_control(content_hwnd, labels["slot_operation"]), target.slot_operation
