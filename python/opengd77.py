@@ -30,8 +30,10 @@ isn't one - timeslot is a per-repeater setting, not a network-wide talkgroup pro
 TG_Lists.csv gets one row per codeplug.build_receive_group_lists() entry (five fixed named
 lists - see that function's own docstring), each capped at 32 members
 (codeplug.MAX_RECEIVE_GROUP_LIST_MEMBERS); every digital channel's own "TG List" column
-references "Brandmeister Pinned TS2" specifically, if it has any members. DTMF.csv has no
-corresponding cpgen config concept at all, so it's always header-only.
+references "Brandmeister Pinned" (every pinned talkgroup regardless of timeslot - explicitly
+requested over the narrower, TS2-only "Brandmeister Pinned TS2" this used to default to)
+specifically, if it has any members. DTMF.csv has no corresponding cpgen config concept at
+all, so it's always header-only.
 
 Device capacity limits (OPENGD77_MODELS below) are firmware-wide constants shared by every
 supported radio - confirmed against the firmware's own codeplug.h
@@ -56,7 +58,7 @@ from dataclasses import dataclass
 
 from codeplug import (
     APRS_FREQUENCIES,
-    RX_GROUP_PINNED_TS2,
+    RX_GROUP_PINNED,
     Codeplug,
     DEFAULT_CONTACT_TALKGROUP_ID,
     DEFAULT_CONTACT_TALKGROUP_NAME,
@@ -150,8 +152,8 @@ CONTACTS_CSV_HEADER = ["Contact Name", "ID", "ID Type", "TS Override"]
 # Confirmed from a real CPS-exported TG_Lists.csv sample - one row per RX group list, up to
 # 32 member contacts (OpenGD77Model.max_contacts_per_tg_list), referenced by name from a
 # digital channel's own "TG List" column. Rows come from codeplug.build_receive_group_lists()
-# (see build_tg_list_rows() below) - RX_GROUP_PINNED_TS2 is the one every digital channel's
-# own "TG List" column actually references.
+# (see build_tg_list_rows() below) - RX_GROUP_PINNED is the one every digital channel's own
+# "TG List" column actually references.
 TG_LIST_CSV_HEADER = ["TG List Name"] + [f"Contact{n}" for n in range(1, 33)]
 
 # Confirmed from a real CPS-exported DTMF.csv sample - always header-only here (see the
@@ -336,17 +338,18 @@ def _default_aprs_channel_name(codeplug: Codeplug) -> str:
 def build_channels(config: OpenGD77Config, codeplug: Codeplug) -> list[dict[str, str]]:
     """Build Channels.csv rows from codeplug.channels (see Codeplug.generate_zones)."""
     aprs_channel_name = _default_aprs_channel_name(codeplug)
-    # Every digital channel's own "TG List" references RX_GROUP_PINNED_TS2 - but only if
+    # Every digital channel's own "TG List" references RX_GROUP_PINNED (every one of this
+    # codeplug's own pinned talkgroups, regardless of timeslot - explicitly requested over the
+    # narrower, TS2-only RX_GROUP_PINNED_TS2 this used to default to) - but only if
     # codeplug.receive_group_list_enabled (default True; see its own docstring) is set, AND
     # that list is only ever built (codeplug.build_receive_group_lists()) if it actually has
-    # members (e.g. no config "talkgroups:" entries and nothing pinned happens to fall on TS2
-    # by _assign_timeslot()'s own convention), so this checks once, up front, rather than
-    # referencing a TG_Lists.csv row that might not exist. Disabled (or no members) leaves
-    # every digital channel receiving only its own configured contact.
+    # members (e.g. no config "talkgroups:" entries at all), so this checks once, up front,
+    # rather than referencing a TG_Lists.csv row that might not exist. Disabled (or no
+    # members) leaves every digital channel receiving only its own configured contact.
     receive_group_names = {group.name for group in build_receive_group_lists(codeplug)}
     tg_list_name = (
-        RX_GROUP_PINNED_TS2
-        if codeplug.receive_group_list_enabled and RX_GROUP_PINNED_TS2 in receive_group_names
+        RX_GROUP_PINNED
+        if codeplug.receive_group_list_enabled and RX_GROUP_PINNED in receive_group_names
         else "None"
     )
     channels: list[dict[str, str]] = []

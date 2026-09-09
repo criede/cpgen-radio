@@ -2212,7 +2212,7 @@ class ContactsTab(QWidget):
 
     receive_group_list_enabled controls whether every digital channel's own "Receive Group
     List" (anytone.py)/"TG List" (opengd77.py)/"rxgroup2" (cpsprogrammer.py, Hytera) gets set
-    to the "Brandmeister Pinned TS2" receive-group list, or left empty so the radio only
+    to the "Brandmeister Pinned" receive-group list, or left empty so the radio only
     receives that channel's own configured contact - see codeplug.py's own
     Codeplug.receive_group_list_enabled docstring. Defaults checked (True), matching the
     previously-unconditional behavior - explicitly kept as the default, this is an opt-out,
@@ -2222,7 +2222,7 @@ class ContactsTab(QWidget):
         super().__init__(parent)
         self.contacts_editor = ContactsEditor()
         self.receive_group_list_check = QCheckBox(tr(
-            "Gepinnte TS2-Talkgroups (\"Brandmeister Pinned TS2\") als Receive Group List/"
+            "Gepinnte Talkgroups (\"Brandmeister Pinned\") als Receive Group List/"
             "TG List auf jedem digitalen Kanal setzen"
         ))
         self.receive_group_list_check.setChecked(True)
@@ -2230,7 +2230,7 @@ class ContactsTab(QWidget):
             "Aus: jeder digitale Kanal empfängt nur seinen eigenen Kontakt (kein \"Receive "
             "Group List\"/\"TG List\"-Feld gesetzt) - der Normalfall in einem von Hand "
             "gebauten Codeplug. An (Standard): jeder Kanal empfängt zusätzlich alle "
-            "angepinnten Talkgroups, die normalerweise auf Zeitschlitz 2 laufen."
+            "angepinnten Talkgroups, unabhängig vom Zeitschlitz."
         ))
         layout = QVBoxLayout(self)
         layout.addWidget(self.contacts_editor)
@@ -8217,12 +8217,12 @@ class CodeplugWidget(QScrollArea):
         self.receive_group_list_combo.setToolTip(
             tr(
                 "Ob jeder digitale Kanal seine \"Receive Group List\"/\"TG List\" auf die "
-                "gepinnten TS2-Talkgroups setzt (globaler Schalter im \"Kontakte "
+                "gepinnten Talkgroups setzt (globaler Schalter im \"Kontakte "
                 "(global)\"-Tab) oder leer lässt (nur der Kanal-Kontakt selbst wird empfangen)."
             )
         )
         receive_group_row = QHBoxLayout()
-        receive_group_row.addWidget(QLabel(tr("Gepinnte TS2-Talkgroups als Receive Group List/TG List:")))
+        receive_group_row.addWidget(QLabel(tr("Gepinnte Talkgroups als Receive Group List/TG List:")))
         receive_group_row.addWidget(self.receive_group_list_combo)
         receive_group_row.addStretch(1)
         self.contacts_container = QWidget()

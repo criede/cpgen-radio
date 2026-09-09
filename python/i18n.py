@@ -610,18 +610,18 @@ _CATALOG_EN: dict[str, str] = {
         "DMR ID: fixed entry without lookup, e.g. for a reflector module.",
     "Typ": "Type",
     "DMR-ID": "DMR ID",
-    "Gepinnte TS2-Talkgroups (\"Brandmeister Pinned TS2\") als Receive Group List/"
+    "Gepinnte Talkgroups (\"Brandmeister Pinned\") als Receive Group List/"
     "TG List auf jedem digitalen Kanal setzen":
-        "Set pinned TS2 talkgroups (\"Brandmeister Pinned TS2\") as Receive Group "
+        "Set pinned talkgroups (\"Brandmeister Pinned\") as Receive Group "
         "List/TG List on every digital channel",
     "Aus: jeder digitale Kanal empfängt nur seinen eigenen Kontakt (kein \"Receive "
     "Group List\"/\"TG List\"-Feld gesetzt) - der Normalfall in einem von Hand "
     "gebauten Codeplug. An (Standard): jeder Kanal empfängt zusätzlich alle "
-    "angepinnten Talkgroups, die normalerweise auf Zeitschlitz 2 laufen.":
+    "angepinnten Talkgroups, unabhängig vom Zeitschlitz.":
         "Off: every digital channel only receives its own contact (no \"Receive "
         "Group List\"/\"TG List\" field set) - the normal case in a hand-built "
         "codeplug. On (default): every channel additionally receives every pinned "
-        "talkgroup, which normally run on time slot 2.",
+        "talkgroup, regardless of timeslot.",
     "Name (optional, überschreibt BrandMeister)": "Name (optional, overrides BrandMeister)",
 
     # --- Manual channels (ManualChannelDialog / ManualChannelsEditor) ---
@@ -1260,13 +1260,13 @@ _CATALOG_EN: dict[str, str] = {
     "An": "On",
     "Aus": "Off",
     "Ob jeder digitale Kanal seine \"Receive Group List\"/\"TG List\" auf die "
-    "gepinnten TS2-Talkgroups setzt (globaler Schalter im \"Kontakte "
+    "gepinnten Talkgroups setzt (globaler Schalter im \"Kontakte "
     "(global)\"-Tab) oder leer lässt (nur der Kanal-Kontakt selbst wird empfangen).":
         "Whether every digital channel sets its \"Receive Group List\"/\"TG List\" to the "
-        "pinned TS2 talkgroups (global switch in the \"Contacts "
+        "pinned talkgroups (global switch in the \"Contacts "
         "(global)\" tab) or leaves it empty (only the channel's own contact is received).",
-    "Gepinnte TS2-Talkgroups als Receive Group List/TG List:":
-        "Pinned TS2 talkgroups as Receive Group List/TG List:",
+    "Gepinnte Talkgroups als Receive Group List/TG List:":
+        "Pinned talkgroups as Receive Group List/TG List:",
     "Eigene Talkgroup-Liste (statt der globalen)": "Own talkgroup list (instead of the global one)",
     "Geräte-Standardwerte": "Device defaults",
     "Zonen": "Zones",

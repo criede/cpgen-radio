@@ -528,8 +528,9 @@ class Codeplug:
     resolved_default_talkgroup: tuple[int, str] | None = None
     # Whether every digital channel's own "Receive Group List" (anytone.py)/"TG List"
     # (opengd77.py)/"rxgroup2" (cpsprogrammer.py, Hytera's only output format) gets set to
-    # the "Brandmeister Pinned TS2" receive-group list build_receive_group_lists() below
-    # builds (RX_GROUP_PINNED_TS2, if it has any members) - True (default, today's own
+    # the "Brandmeister Pinned" receive-group list build_receive_group_lists() below builds
+    # (RX_GROUP_PINNED, if it has any members - explicitly requested over the narrower,
+    # TS2-only RX_GROUP_PINNED_TS2 this used to default to) - True (default, today's own
     # previously-unconditional behavior, kept as the default on request) - or left empty/
     # "None" so the radio only ever receives that channel's own configured contact, the more
     # common shape of a hand-built codeplug. Resolved from the global

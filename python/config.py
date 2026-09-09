@@ -417,7 +417,7 @@ class CpgenConfig:
         global "receive_group_list_enabled" (self.receive_group_list_enabled, default True)
         to become that Codeplug's own field of the same name - whether every digital
         channel's own "Receive Group List"/"TG List"/Hytera's "rxgroup2" gets set to the
-        "Brandmeister Pinned TS2" receive-group list (anytone.py/opengd77.py/cpsprogrammer.py
+        "Brandmeister Pinned" receive-group list (anytone.py/opengd77.py/cpsprogrammer.py
         all read this the same way) or left empty/"None" so the radio only ever receives that
         channel's own configured contact - the more common shape of a hand-built codeplug.
 

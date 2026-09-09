@@ -97,7 +97,7 @@ from __future__ import annotations
 from anytone import _csv_safe_value, build_roaming_channel_rows
 from codeplug import (
     MAX_RECEIVE_GROUP_LIST_MEMBERS,
-    RX_GROUP_PINNED_TS2,
+    RX_GROUP_PINNED,
     Codeplug,
     DEFAULT_CONTACT_TALKGROUP_ID,
     DEFAULT_CONTACT_TALKGROUP_NAME,
@@ -151,7 +151,7 @@ def _channel_display_name(generated: GeneratedChannel, callext: str) -> str:
 
 
 def build_channel_rows(
-    codeplug: Codeplug, rx_group_ts2_name: str, exclude_aprs_channels: bool = False, listen_only_only: bool = False
+    codeplug: Codeplug, rx_group_name: str, exclude_aprs_channels: bool = False, listen_only_only: bool = False
 ) -> tuple[list[dict[str, str]], dict[int, str]]:
     """Build Channels.csv rows from codeplug.channels, plus a lookup from id(GeneratedChannel)
     to that channel's own resulting display name (see _channel_display_name()) - every other
@@ -159,10 +159,12 @@ def build_channel_rows(
     name, since codeplug.zones/built_scan_lists/roaming_zones all hold the identical
     GeneratedChannel objects codeplug.channels does (never copies).
 
-    `rx_group_ts2_name` is "Brandmeister Pinned TS2" if codeplug.build_receive_group_lists()
-    actually built one (it can come out empty and so be omitted - see that function's own
-    docstring), else "" - every digital channel's own "rxgroup2" references it, or stays
-    blank rather than pointing at an RXGroups.csv row that doesn't exist.
+    `rx_group_name` is "Brandmeister Pinned" (every pinned talkgroup regardless of timeslot -
+    explicitly requested over the narrower, TS2-only "Brandmeister Pinned TS2" this used to
+    default to) if codeplug.build_receive_group_lists() actually built one (it can come out
+    empty and so be omitted - see that function's own docstring), else "" - every digital
+    channel's own "rxgroup2" references it, or stays blank rather than pointing at an
+    RXGroups.csv row that doesn't exist.
 
     A generated.listen_only channel (license-free/SWL/no registered DMR-ID - see
     codeplug.GeneratedChannel's own docstring) is skipped by DEFAULT (listen_only_only=False) -
@@ -227,7 +229,7 @@ def build_channel_rows(
             row["ctcss"] = f"{repeater.ctcss_uplink:.1f}" if repeater.ctcss_uplink else "0"
             row["callext2"] = callext2
             row["txcontact2"] = contact_name
-            row["rxgroup2"] = rx_group_ts2_name
+            row["rxgroup2"] = rx_group_name
             row["scanlist1"] = row["scanlist2"] = ""
             row["scanlistfm"] = ""
             display_name = _channel_display_name(generated, callext2)
@@ -492,12 +494,12 @@ def build_files(
     # disabled leaves every digital channel's own "rxgroup2" empty, receiving only its own
     # configured contact.
     receive_group_names = {group.name for group in build_receive_group_lists(codeplug, max_receive_group_members)}
-    rx_group_ts2_name = (
-        RX_GROUP_PINNED_TS2
-        if codeplug.receive_group_list_enabled and RX_GROUP_PINNED_TS2 in receive_group_names
+    rx_group_name = (
+        RX_GROUP_PINNED
+        if codeplug.receive_group_list_enabled and RX_GROUP_PINNED in receive_group_names
         else ""
     )
-    channel_rows, display_names = build_channel_rows(codeplug, rx_group_ts2_name, exclude_aprs_channels)
+    channel_rows, display_names = build_channel_rows(codeplug, rx_group_name, exclude_aprs_channels)
     # Bonus, cpgen-only file (like Contacts.csv below - NOT part of CPSProgrammer's own real
     # format, never fed to real CPSProgrammer.exe) listing every listen_only channel
     # (SWL/no-DMR-ID/license-free/marine - see build_channel_rows()'s own docstring) in the
@@ -506,7 +508,7 @@ def build_files(
     # column - always written, even empty, same "missing file means not generated yet"
     # convention as Contacts.csv/RXGroups.csv.
     listen_only_rows, listen_only_display_names = build_channel_rows(
-        codeplug, rx_group_ts2_name, exclude_aprs_channels, listen_only_only=True
+        codeplug, rx_group_name, exclude_aprs_channels, listen_only_only=True
     )
     # Merged, not just the first call's own dict: a Zone/ScanList/RoamList member that's a
     # listen_only channel needs its id(GeneratedChannel) resolvable too, since that channel DOES

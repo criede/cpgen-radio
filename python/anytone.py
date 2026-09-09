@@ -49,7 +49,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from codeplug import (
-    RX_GROUP_PINNED_TS2,
+    RX_GROUP_PINNED,
     Codeplug,
     DEFAULT_CONTACT_CALL_TYPE,
     DEFAULT_CONTACT_TALKGROUP_ID,
@@ -586,13 +586,15 @@ def build_talkgroup_rows(codeplug: Codeplug) -> list[dict[str, str]]:
 def build_receive_group_rows(codeplug: Codeplug) -> list[dict[str, str]]:
     """Build DMRReceiveGroupCallList.CSV rows: one row per codeplug.build_receive_group_lists()
     entry (see its own docstring for what each of the five named lists holds, and
-    codeplug.RX_GROUP_PINNED_TS2/etc. for why their own names are shorter than the
-    conceptual "Brandmeister Pinned TS2" etc. labels the rest of this project's own comments
-    still use for readability) - see RECEIVE_GROUP_CSV_HEADER's own comment for why "Contact"/
-    "Contact TG/DMR ID" are each a single PIPE-joined list of every member's own Name/ID, not
-    one row per member or one column per member. Every digital channel's own "Receive Group
-    List" column references RX_GROUP_PINNED_TS2 specifically, if it has any members (see
-    _digital_channel()). Already capped at 32 members each
+    codeplug.RX_GROUP_PINNED/etc. for why their own names are shorter than the conceptual
+    "Brandmeister Pinned" etc. labels the rest of this project's own comments still use for
+    readability) - see RECEIVE_GROUP_CSV_HEADER's own comment for why "Contact"/"Contact
+    TG/DMR ID" are each a single PIPE-joined list of every member's own Name/ID, not one row
+    per member or one column per member. Every digital channel's own "Receive Group List"
+    column references RX_GROUP_PINNED specifically (every pinned talkgroup regardless of
+    timeslot - explicitly requested over the narrower, TS2-only RX_GROUP_PINNED_TS2 this used
+    to default to), if it has any members (see _digital_channel()). Already capped at 32
+    members each
     (codeplug.MAX_RECEIVE_GROUP_LIST_MEMBERS, matching AnytoneModel.max_contacts_per_tg_list)
     and well under AnytoneModel.max_tg_lists (250) at only five rows."""
     rows = [
@@ -941,18 +943,20 @@ def build_channels(config: AnytoneConfig, codeplug: Codeplug, radio_id_name: str
     transmitter to do that with; the every-channel listen-only flagging alone
     (cpgen._apply_dmr_id_policy()) wouldn't stop these being generated in the first place,
     since they're built here from codeplug.aprs_* config, not from codeplug.channels."""
-    # Every digital channel's own "Receive Group List" references RX_GROUP_PINNED_TS2 - but
-    # only if codeplug.receive_group_list_enabled (default True; see its own docstring) is
-    # set, AND that list is only ever built (codeplug.build_receive_group_lists()) if it
-    # actually has members, so this checks once, up front, rather than referencing a
+    # Every digital channel's own "Receive Group List" references RX_GROUP_PINNED (every one
+    # of this codeplug's own pinned talkgroups, regardless of timeslot - explicitly requested
+    # over the narrower, TS2-only RX_GROUP_PINNED_TS2 this used to default to) - but only if
+    # codeplug.receive_group_list_enabled (default True; see its own docstring) is set, AND
+    # that list is only ever built (codeplug.build_receive_group_lists()) if it actually has
+    # members, so this checks once, up front, rather than referencing a
     # ReceiveGroupCallList.CSV row that might not exist. Disabled (or no members) leaves
     # every digital channel receiving only its own configured contact - the more common
     # shape of a hand-built codeplug, explicitly requested as an opt-out of the previously
     # unconditional default.
     receive_group_names = {group.name for group in build_receive_group_lists(codeplug)}
     receive_group_list_name = (
-        RX_GROUP_PINNED_TS2
-        if codeplug.receive_group_list_enabled and RX_GROUP_PINNED_TS2 in receive_group_names
+        RX_GROUP_PINNED
+        if codeplug.receive_group_list_enabled and RX_GROUP_PINNED in receive_group_names
         else "None"
     )
     channels: list[dict[str, str]] = []

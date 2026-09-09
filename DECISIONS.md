@@ -6411,3 +6411,22 @@ already-cached, pre-fix country file) rather than ever recomputing it later agai
 wall-clock "now" that could be arbitrarily far from when the underlying snapshot was
 actually taken. `get_hotspots()` (BrandMeister's own live device-registry-backed "My
 Hotspots" default) applies the identical fix for the same reason.
+
+302. **Every digital channel's default Receive Group List/TG List now references "BM
+Pinned" (every pinned talkgroup, any timeslot), not "BM Pinned TS2" (only the ones normally
+running on TS2, plus manual entries).** Explicitly requested, and explicitly NOT resolved by
+renaming a label: `RX_GROUP_PINNED` ("BM Pinned") and `RX_GROUP_PINNED_TS2` ("BM Pinned
+TS2") are two genuinely different, independently useful lists build_receive_group_lists()
+already built (see its own docstring) - renaming one to collide with the other would have
+broken whichever CPS reconcile/import relies on every list name being unique. Rewired
+instead: `anytone.build_channels()`, `opengd77.build_channels()`, and
+`cpsprogrammer.build_channel_rows()` (Hytera's own "rxgroup2") all now check for and
+reference `RX_GROUP_PINNED` where they used to reference `RX_GROUP_PINNED_TS2` -
+`cpsprogrammer.py`'s own `rx_group_ts2_name` parameter/variable renamed to `rx_group_name`
+throughout to stop implying a TS2-specific meaning it no longer has. `RX_GROUP_PINNED_TS2`
+itself, and its own `_assign_timeslot()`-based computation, are UNCHANGED - it's still built
+and still exported as a selectable list on the radio, just no longer the one any channel
+references by default. User-facing strings (config_gui.py's global/per-codeplug
+"receive_group_list_enabled" checkbox/combo labels and tooltips, plus their i18n.py
+translations) updated to say "gepinnte Talkgroups"/"Brandmeister Pinned" rather than the now
+inaccurate "TS2"-qualified wording.
