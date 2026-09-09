@@ -125,6 +125,7 @@ import win32process
 from pywinauto import Application
 from pywinauto.controls.common_controls import ListViewWrapper
 from pywinauto.keyboard import send_keys
+from cpsprogrammer import decode_channel_text
 
 WM_SETTEXT = 0x000C
 WM_GETTEXT = 0x000D
@@ -1914,7 +1915,7 @@ def _parse_channels_csv_rows(
                 tx_contact_name = contact_aliases[_split_talkgroup_member(raw_tx_contact)[0]] if raw_tx_contact else None
                 digital.append(
                     HyteraChannelValues(
-                        name=row["callsign"],
+                        name=decode_channel_text(row["callsign"]),
                         color_code=row.get("cc") or "1",
                         rx_frequency_mhz=f"{rx:.5f}",
                         tx_frequency_mhz=f"{tx:.5f}",
@@ -1944,7 +1945,7 @@ def _parse_channels_csv_rows(
                 ctcss_tone = None if ctcss_frequency <= 0 else f"{ctcss_frequency:.1f}"
                 analog.append(
                     HyteraAnalogChannelValues(
-                        name=row["callsign"],
+                        name=decode_channel_text(row["callsign"]),
                         rx_frequency_mhz=f"{rx:.5f}",
                         tx_frequency_mhz=f"{tx:.5f}",
                         power_level=power_level,
@@ -4161,7 +4162,10 @@ def write_channel_roster(
             for row_values in rows:
                 r = sheet.max_row + 1
                 for c, value in enumerate(row_values, start=1):
-                    sheet.cell(row=r, column=c, value=value)
+                    # Decoded radio aliases can start with '='. XLSX has a native
+                    # text type, so no CSV protection prefix belongs in this cell.
+                    cell = sheet.cell(row=r, column=c, value=value)
+                    cell.data_type = "s"
         workbook.save(dest_xls_path)
     finally:
         xlsx_copy.unlink(missing_ok=True)

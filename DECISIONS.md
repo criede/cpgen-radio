@@ -6340,3 +6340,21 @@ The original 69 digital / 3 analog rows were restored and verified afterward.
 The full 182-channel target import still needs verification. The initially suspected
 `Monitor Squelch Mode` value was accepted in a live one-channel round trip and
 is deliberately unchanged.
+
+299. **CSV formula protection is transport encoding, not part of a Hytera alias.**
+The OV names `-B11NURNBERG-SUD`, `-B25NURNBERG-NOR`, and `-B40HERZOGENAURA`
+already fill the 16-character Channel Alias field. CPSProgrammer's CSV writer
+prefixes them with an apostrophe because they start with `-`. Hytera automation
+previously copied that prefix literally, producing 17-character aliases. Live
+CPS accepted the shorter prefixed OV name but silently rejected the long one;
+removing only the transport apostrophe made the same simplex channel import and
+re-export exactly. Simplex and the OV frequency were unchanged in this comparison.
+This is a second issue beyond the 1750-Hz tone-burst bug in #298.
+
+Keep CSV protection in the writer. Its shared decoder recognizes the writer's
+own prefix using `_csv_safe_value`; both digital and analog CSV paths apply it
+to aliases. Native XLSX cells explicitly use string type so decoded `=` names
+cannot turn into formulas. Do not truncate the protected string: that would
+still leave a bogus apostrophe and break ZoneList references to the original
+name. Offline tests cover the real dataset's 251 unique aliases, both CSV input
+files, OV zone membership and literal formula-like XLSX text.

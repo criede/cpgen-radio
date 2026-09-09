@@ -422,6 +422,18 @@ def _write_channels_csv(rows: list[dict[str, str]]) -> str:
     return _write_semicolon_csv(CHANNELS_CSV_HEADER, sanitized)
 
 
+def decode_channel_text(value: str) -> str:
+    """Undo our CSV transport prefix before writing native radio fields.
+
+    Keeping it makes a 16-character OV alias 17 characters long and breaks
+    references to the unescaped names in ZoneList.csv. Ordinary apostrophes stay.
+    Native spreadsheet writers must store the result as text, never as a formula.
+    """
+    if value.startswith("'") and _csv_safe_value(value[1:]) == value:
+        return value[1:]
+    return value
+
+
 def _write_semicolon_csv(fieldnames: list[str], rows: list[dict[str, str]]) -> str:
     """CPSProgrammer's own CSV dialect: semicolon-delimited, no quoting at all - confirmed
     from every real sample file (see the module docstring). Deliberately not run through

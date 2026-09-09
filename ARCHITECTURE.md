@@ -15,6 +15,11 @@ alias reconciliation routine: preserve matching names independently of tree orde
 obsolete records, add missing records and delete only surplus records after verifying the
 open alias. The membership phase also clears the mandatory placeholder for an empty target.
 
+Hytera's channel reader decodes CPSProgrammer's CSV formula-protection prefix before
+using a channel alias in CPS. The CSV remains protected for spreadsheet viewing, while
+native XLSX import cells are explicitly text. Thus OV aliases retain their device-sized
+names and match the unescaped member names in ZoneList.csv.
+
 `RepeaterMap.get_country()` partitions its shared, multinational response by fixed-station
 callsign allocation before `build_country_repeaters()` merges country-specific sources.
 The same filtering applies to cached responses and the comparison view. The allocation

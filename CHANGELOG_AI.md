@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Fix Hytera OV-channel imports rejected silently when CSV formula protection
+  adds an apostrophe to an already 16-character alias. Decode that transport
+  prefix before native import, preserving names and ZoneList references; write
+  native XLSX values explicitly as text. A failing OV simplex channel was
+  successfully imported and re-exported with the corrected alias.
+
 - Hytera CSV import no longer treats a 1750-Hz repeater-access tone burst as
   RX/TX CTCSS. Keep these channels without CTCSS and warn that the tone burst
   must be triggered on the radio. Applies to existing generated CSVs and
