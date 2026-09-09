@@ -66,14 +66,18 @@ this - see their own docstrings - and every other function in this module that a
 records goes through them rather than the nav-bar's own Add button.
 
 Field coverage: only what cpgen's own Codeplug/GeneratedChannel model actually has data for,
-PLUS 3 fixed-for-every-channel fields with no per-channel cpgen concept at all (Slot
+PLUS 5 fixed-for-every-channel fields with no per-channel cpgen concept at all (Slot
 Operation/Pseudo Trunk Designated TX/IP Multi-site Connect - see
 DIGITAL_CHANNEL_SLOT_OPERATION's own module-level docstring for why those specifically are
 worth setting anyway: standard BrandMeister/IPSC2-style multi-site DMR repeater-link
-configuration, confirmed live to NOT already be a freshly-Added record's own factory default).
+configuration, confirmed live to NOT already be a freshly-Added record's own factory default -
+plus Location Info Revert Channel/RRS Revert Channel, see
+DIGITAL_CHANNEL_LOCATION_INFO_REVERT_CHANNEL's own module-level docstring, GPS/RRS
+position-reporting support).
 Digital Channel: Channel Alias, Color Code, Receive/Transmit Frequency, Power Level, Rx Only,
 Rx Group List, Tx Contact Name, Scan List/Roam List, Auto Start Roam, Slot Operation, Pseudo
-Trunk Designated TX, IP Multi-site Connect. Analog Channel: Channel Alias, Receive/Transmit
+Trunk Designated TX, IP Multi-site Connect, Location Info Revert Channel, RRS Revert Channel.
+Analog Channel: Channel Alias, Receive/Transmit
 Frequency, Power Level, Rx+Tx CTCSS Type/Tone (see HyteraAnalogChannelValues' own docstring on
 why a single CSV-sourced tone applies to both). The combined "Scan List/Roam List" combo is
 only ever driven with a ROAM list name (a channel's own membership in a
@@ -203,6 +207,16 @@ class HyteraChannelValues:
     slot_operation: str
     pseudo_trunk_designated_tx: str
     ip_multi_site_connect: bool
+    # "Location Info Revert Channel"/"RRS Revert Channel" - confirmed live, real screenshot:
+    # both a custom combo (same colored-circle-icon control type as Scan List/Roam List, not
+    # a plain checkbox) whose only real value seen so far is "Selected". Fixed for every
+    # digital channel this module generates, same "no per-channel cpgen config concept, just
+    # the one value every real GPS/RRS-enabled channel needs" reasoning as slot_operation/
+    # pseudo_trunk_designated_tx/ip_multi_site_connect above - see
+    # DIGITAL_CHANNEL_LOCATION_INFO_REVERT_CHANNEL/DIGITAL_CHANNEL_RRS_REVERT_CHANNEL's own
+    # module-level docstring.
+    location_info_revert_channel: str
+    rrs_revert_channel: str
 
 
 @dataclass(frozen=True)
@@ -1253,6 +1267,287 @@ def _set_checkbox(content_hwnd: int, control_hwnd: int, checked: bool) -> None:
     win32gui.SendMessage(content_hwnd, win32con.WM_COMMAND, wparam, control_hwnd)
 
 
+def _find_row_value_controls(content_hwnd: int, label_text: str, count: int, *, occurrence: int = 1) -> list[int]:
+    """Finds the first `count` Edit/ComboBox/ComboBoxEx32 controls in the SAME row as
+    `label_text`'s own Static control, ordered left to right - for a multi-part row sharing
+    one leading label (e.g. "Report Interval Time [day] [hour] [minute] [second]", four
+    separate Edit-with-spinner controls; or "Radio Control Station IP", four separate octet
+    Edits; or "RRS Port"/"Identifier", two controls) where `_find_value_control()`'s own
+    single-nearest-control shape can't tell the parts apart, and the short bracketed/repeated
+    sub-labels ("[hour]", "Identifier") aren't unique enough on their own to search by text
+    (the same short label can appear once per row, several rows down the same page). Anchors
+    on `label_text` instead, which only needs to be unique for ITS OWN row. Same row-band
+    tolerance as `_find_value_control()`.
+
+    `occurrence` (1-based, default 1) picks which match of `label_text` itself to anchor on
+    when the WHOLE PAGE has more than one row sharing that exact label (e.g. "Netmask" under
+    both "Radio to PC Network" and "Radio to Radio Network" on the Network page) - matches are
+    ordered top to bottom (ascending Y). Raises HyteraAutomationError if the label isn't found
+    (at all, or `occurrence` times), or fewer than `count` value controls share its row."""
+    children = _child_windows(content_hwnd)
+    label_matches = sorted(
+        (h for h in children if win32gui.GetClassName(h) == "Static" and win32gui.GetWindowText(h) == label_text),
+        key=lambda h: _rect(h)[1],
+    )
+    if len(label_matches) < occurrence:
+        raise HyteraAutomationError(
+            f"Field label {label_text!r} found {len(label_matches)}x on the current form, "
+            f"occurrence {occurrence} requested."
+        )
+    label_hwnd = label_matches[occurrence - 1]
+    _, ly1, lx2, ly2 = _rect(label_hwnd)
+    label_mid_y = (ly1 + ly2) / 2
+    candidates: list[tuple[int, int]] = []
+    for hwnd in children:
+        if hwnd == label_hwnd:
+            continue
+        if win32gui.GetClassName(hwnd) not in ("Edit", "ComboBox", "ComboBoxEx32"):
+            continue
+        vx1, vy1, vx2, vy2 = _rect(hwnd)
+        if abs(((vy1 + vy2) / 2) - label_mid_y) > 15 or vx1 < lx2:
+            continue
+        candidates.append((vx1, hwnd))
+    candidates.sort(key=lambda pair: pair[0])
+    if len(candidates) < count:
+        raise HyteraAutomationError(
+            f"Nur {len(candidates)} Wertefelder in derselben Zeile wie {label_text!r} gefunden, {count} erwartet."
+        )
+    return [hwnd for _, hwnd in candidates[:count]]
+
+
+def _set_static_field(content_hwnd: int, label: str, target: bool | str) -> None:
+    """Sets one labeled field on a non-record settings page (Accessories/Network - see
+    set_general_accessories_settings()/set_general_network_settings()) to `target`, detecting
+    the control's own class to decide how: a checkbox (Button, `target` a bool), a combo
+    (ComboBox/ComboBoxEx32, `target` an existing item's exact text), or a plain Edit (anything
+    else, `target` compared/written as its str() form - covers both free text and a numeric
+    spinner's own Edit half). Skips the write entirely when the current value already
+    matches, same "don't touch what's already correct" reasoning as every other field-setter
+    in this module."""
+    ctrl = _find_value_control(content_hwnd, label)
+    cls = win32gui.GetClassName(ctrl)
+    if cls == "Button":
+        if _get_checkbox_checked(ctrl) != bool(target):
+            _set_checkbox(content_hwnd, ctrl, bool(target))
+    elif cls in ("ComboBox", "ComboBoxEx32"):
+        if _get_combo_text(ctrl) != target:
+            _set_combo_by_text(content_hwnd, ctrl, str(target))
+    else:
+        if _get_control_text(ctrl) != str(target):
+            _set_edit_text(content_hwnd, ctrl, str(target))
+
+
+def _set_row_fields(
+    content_hwnd: int, label_text: str, targets: tuple[str, ...], *, occurrence: int = 1
+) -> None:
+    """_set_static_field()'s counterpart for a _find_row_value_controls() row - writes each of
+    `targets` into its own positional Edit, skipping any that's already correct. `occurrence`
+    is passed straight through - see _find_row_value_controls()'s own docstring."""
+    controls = _find_row_value_controls(content_hwnd, label_text, len(targets), occurrence=occurrence)
+    for ctrl, target in zip(controls, targets):
+        if _get_control_text(ctrl) != target:
+            _set_edit_text(content_hwnd, ctrl, target)
+
+
+# --- Conventional > General Setting > Accessories/Network: GPS/RRS position reporting -------
+#
+# Explicitly requested, every target value below CONFIRMED LIVE via real screenshots of an
+# already-configured PD755 (not derived from any cpgen config concept - fixed, identical for
+# every codeplug this module writes, same "no per-codeplug concept, just the one value every
+# real GPS/RRS-enabled radio needs" reasoning as DIGITAL_CHANNEL_SLOT_OPERATION etc.). "PC IP"
+# and "Control Center IP" are deliberately never written - both rendered visually distinct
+# from every real editable field around them in the same screenshots (no digit-group box
+# styling), consistent with being read-only/auto-derived display fields, not real settings -
+# NOT independently confirmed live one way or the other, since neither could be tested by
+# attempting a write without risking a rejected/no-op edit derailing everything after it.
+GPS_ACCESSORIES_FIELDS: dict[str, bool | str] = {
+    "GPS": True,
+    "GPS Data Compression": False,
+    "Speed Unit": "Km/h",
+    "GPS Update Time [s]": "5",
+    "GPS Display Unit": "ddd.mm.ss",
+    # GPS Trigger group - explicitly NOT "Button" (the physical GPS-request button), the
+    # other four trigger conditions all on.
+    "Button": False,
+    "Power On": True,
+    "Power Off": True,
+    "Time": True,
+    "Distance": True,
+    "Relationship Between Time and Distance": "Time Or Distance",
+    "Report Start Time": False,
+    "Report Stop Time": False,
+    "Report Interval Distance[m]": "100",
+}
+# Both four-part [day]/[hour]/[minute]/[second] rows - see _set_row_fields()'s own docstring
+# on why these can't be plain GPS_ACCESSORIES_FIELDS entries (the bracketed sub-labels repeat
+# once per row, not unique enough to find directly).
+GPS_REPORT_INTERVAL_TIME = ("0", "0", "5", "0")  # 5 minutes
+GPS_LONGEST_REPORT_TIME = ("0", "1", "0", "0")  # 1 hour
+
+NETWORK_SETTINGS_FIELDS: dict[str, bool | str] = {
+    "Forward To PC": False,
+    "Radio's USB Network communication protocol": "RNDIS",
+    "Send USB Serial Number": False,
+    "Subnet": "10",
+    "Control Center ID": "262999",
+    "Beacon Interval[s]": "600",
+}
+# RRS Port/Location Port/RCP Port/Telemetry Port/Data Transfer Port/Self-Defined Message Port
+# each pair a port number with its own "Identifier" field in the same row (see
+# _set_row_fields()'s own docstring on why "Identifier" alone can't be searched directly - it
+# repeats once per port row); TMS Port has no Identifier field at all.
+NETWORK_PORT_ROWS: dict[str, tuple[str, ...]] = {
+    "RRS Port": ("3002", "115"),
+    "Location Port": ("3003", "116"),
+    "TMS Port": ("5016",),
+    "RCP Port": ("3005", "119"),
+    "Telemetry Port": ("3006", "117"),
+    "Data Transfer Port": ("3007", "118"),
+    "Self-Defined Message Port": ("3009", "120"),
+}
+# Dotted IPv4 fields on the Network page - each four separate octet Edits sharing one leading
+# label (see _set_row_fields()'s own docstring), not a single free-text field. Each entry is
+# (label, occurrence, targets) - "Netmask" appears TWICE on this page (once under "Radio to PC
+# Network", once under "Radio to Radio Network") with two DIFFERENT target values; occurrence
+# is 1-based, top to bottom (see _find_row_value_controls()'s own docstring) - confirmed live
+# "Radio to PC Network" is the FIRST (occurrence 1) of the two in every real screenshot.
+NETWORK_IP_ROWS: list[tuple[str, int, tuple[str, ...]]] = [
+    ("Radio Control Station IP", 1, ("192", "168", "10", "1")),
+    ("Netmask", 1, ("255", "255", "255", "0")),  # under "Radio to PC Network"
+    ("Radio IP", 1, ("10", "40", "42", "64")),
+    ("Netmask", 2, ("255", "0", "0", "0")),  # under "Radio to Radio Network"
+]
+
+
+# --- Conventional > General Setting > "One Touch Call / Menu": enable every Menu item -------
+#
+# Explicitly requested: enable every checkbox on this page except "Rent" (e.g. "Rent A
+# Channel"). The exact checkbox SET is genuinely device-model-specific (the operator's own
+# direct observation, comparing more than one real Hytera model) - there is no fixed per-model
+# list to hardcode here, unlike every other page this module automates. Some checkboxes start
+# disabled (greyed out) until a PARENT checkbox is checked first.
+#
+# NOT YET CONFIRMED LIVE, unlike every other function in this section: the tree path itself
+# (["Conventional", "General Setting", "One Touch Call / Menu"]) is confirmed from a real
+# screenshot, but the CONTENT dialog's own title once that tree item is opened is not - it may
+# be "Menu" (this module's own first guess, matching how every other page's title is just its
+# own last tree segment), the full "One Touch Call / Menu", or a page with its own internal
+# nav-bar splitting "One Touch Call" and "Menu" into two separately-selectable sections (the
+# same "hidden/inactive sibling pages" shape Zone/Roam/Rx Group List already have - see
+# _find_nav_bar()'s own docstring) - in which case this would need a follow-up nav-bar
+# selection step this first pass doesn't have. Needs a live run to confirm/correct.
+_MENU_CHECKBOX_STYLE_MASK = 0x0F
+# BS_CHECKBOX, BS_AUTOCHECKBOX, BS_3STATE, BS_AUTO3STATE - real checkbox styles, excluding
+# BS_PUSHBUTTON (0x00) and BS_RADIOBUTTON/BS_AUTORADIOBUTTON (0x04/0x09), so a real push
+# button elsewhere on the page (this page might not have one, but others do - see "&Add") is
+# never mistaken for a Menu item.
+_MENU_CHECKBOX_STYLES = {0x02, 0x03, 0x05, 0x06}
+_MENU_EXCLUDE_PATTERN = "rent"
+_MENU_MAX_PASSES = 10
+
+
+def _menu_checkboxes(content_hwnd: int) -> list[int]:
+    """Every real checkbox (not push button) directly on `content_hwnd` - Hytera's own "One
+    Touch Call/Menu" page lists each menu item as its own standalone checkbox carrying its own
+    caption, unlike every other field this module automates (which pairs a separate Static
+    label with an adjacent value control - see the module docstring). Filtered by the
+    control's own BS_CHECKBOX/BS_AUTOCHECKBOX/BS_3STATE/BS_AUTO3STATE style bits, not class
+    "Button" alone (a plain push button is also class "Button")."""
+    result = []
+    for hwnd in _child_windows(content_hwnd):
+        if win32gui.GetClassName(hwnd) != "Button":
+            continue
+        style = win32gui.GetWindowLong(hwnd, win32con.GWL_STYLE)
+        if (style & _MENU_CHECKBOX_STYLE_MASK) in _MENU_CHECKBOX_STYLES:
+            result.append(hwnd)
+    return result
+
+
+def set_general_menu_settings(main_hwnd: int, model_name: str) -> tuple[int, int]:
+    """Enables every checkbox on Conventional > General Setting > "One Touch Call / Menu"
+    EXCEPT any whose own caption contains "Rent" (case-insensitive - e.g. "Rent A Channel") -
+    see this section's own header comment for why the checkbox set is discovered live
+    (_menu_checkboxes()) instead of any hardcoded per-model list.
+
+    A checkbox that starts disabled (greyed out, a parent item not checked yet) is skipped
+    THIS pass and revisited on the next one - the whole scan-and-check pass repeats up to
+    _MENU_MAX_PASSES times, stopping early once a full pass makes no further change, since
+    checking a parent can only newly enable children starting the NEXT pass (IsWindowEnabled()
+    reflects the state at read time, not predicted future state).
+
+    Returns (checked_count, still_disabled_count) - the second only ever reflects checkboxes
+    that stayed disabled through every single pass (parent chains that never got fully
+    activated, or "Rent" itself gating something - nothing this function could do anything
+    about) - not a failure by itself. A checkbox that IS enabled but still unchecked after the
+    last pass raises HyteraAutomationError instead, since that's an actual, actionable
+    problem (e.g. a click that silently didn't register)."""
+    content_hwnd = _navigate_to_settings_page(
+        main_hwnd, model_name, ["Conventional", "General Setting", "One Touch Call / Menu"], "Menu"
+    )
+    checked_count = 0
+    for _pass_index in range(_MENU_MAX_PASSES):
+        changed = False
+        for hwnd in _menu_checkboxes(content_hwnd):
+            if not win32gui.IsWindowEnabled(hwnd):
+                continue
+            caption = win32gui.GetWindowText(hwnd)
+            if _MENU_EXCLUDE_PATTERN in caption.casefold():
+                continue
+            if not _get_checkbox_checked(hwnd):
+                _set_checkbox(content_hwnd, hwnd, True)
+                checked_count += 1
+                changed = True
+        if not changed:
+            break
+    still_disabled = 0
+    unexpected: list[str] = []
+    for hwnd in _menu_checkboxes(content_hwnd):
+        caption = win32gui.GetWindowText(hwnd)
+        if _MENU_EXCLUDE_PATTERN in caption.casefold():
+            continue
+        if not win32gui.IsWindowEnabled(hwnd):
+            still_disabled += 1
+            continue
+        if not _get_checkbox_checked(hwnd):
+            unexpected.append(caption)
+    if unexpected:
+        raise HyteraAutomationError(
+            "Folgende Menü-Punkte blieben trotz Aktivierungsversuch deaktiviert: " + ", ".join(unexpected)
+        )
+    return checked_count, still_disabled
+
+
+def set_general_accessories_settings(main_hwnd: int, model_name: str) -> None:
+    """Sets Conventional > General Setting > Accessories' own GPS/RRS position-reporting
+    fields to GPS_ACCESSORIES_FIELDS/GPS_REPORT_INTERVAL_TIME/GPS_LONGEST_REPORT_TIME - see
+    their own module-level docstring/comments for where these fixed values come from. Same
+    "navigate to a static settings page, read/compare/write each field, don't touch what's
+    already correct" shape as set_radio_identity()."""
+    content_hwnd = _navigate_to_settings_page(
+        main_hwnd, model_name, ["Conventional", "General Setting", "Accessories"], "Accessories"
+    )
+    for label, target in GPS_ACCESSORIES_FIELDS.items():
+        _set_static_field(content_hwnd, label, target)
+    _set_row_fields(content_hwnd, "Report Interval Time", GPS_REPORT_INTERVAL_TIME)
+    _set_row_fields(content_hwnd, "The Longest Report Time", GPS_LONGEST_REPORT_TIME)
+
+
+def set_general_network_settings(main_hwnd: int, model_name: str) -> None:
+    """Sets Conventional > General Setting > Network's own GPS/RRS-related fields to
+    NETWORK_SETTINGS_FIELDS/NETWORK_PORT_ROWS/NETWORK_IP_ROWS - see their own module-level
+    comments for where these fixed values come from and what's deliberately left untouched
+    (PC IP/Control Center IP)."""
+    content_hwnd = _navigate_to_settings_page(
+        main_hwnd, model_name, ["Conventional", "General Setting", "Network"], "Network"
+    )
+    for label, target in NETWORK_SETTINGS_FIELDS.items():
+        _set_static_field(content_hwnd, label, target)
+    for label, targets in NETWORK_PORT_ROWS.items():
+        _set_row_fields(content_hwnd, label, targets)
+    for label, occurrence, targets in NETWORK_IP_ROWS:
+        _set_row_fields(content_hwnd, label, targets, occurrence=occurrence)
+
+
 # Digital Channel's own field-label text, verified live against a real open record (see the
 # module docstring) - values are the exact Static text _find_value_control() searches for.
 DIGITAL_CHANNEL_LABELS = {
@@ -1269,6 +1564,8 @@ DIGITAL_CHANNEL_LABELS = {
     "slot_operation": "Slot Operation",
     "pseudo_trunk_designated_tx": "Pseudo Trunk Designated TX",
     "ip_multi_site_connect": "IP Multi-site Connect",
+    "location_info_revert_channel": "Location Info Revert Channel",
+    "rrs_revert_channel": "RRS Revert Channel",
 }
 
 # Fixed values every digital channel this module generates gets for 3 fields cpgen has no
@@ -1282,6 +1579,14 @@ DIGITAL_CHANNEL_LABELS = {
 DIGITAL_CHANNEL_SLOT_OPERATION = "Pseudo Trunk"
 DIGITAL_CHANNEL_PSEUDO_TRUNK_DESIGNATED_TX = "Slot 2"
 DIGITAL_CHANNEL_IP_MULTI_SITE_CONNECT = True
+
+# GPS/RRS position-reporting support - explicitly requested, confirmed live via a real
+# screenshot of an already-configured Digital Channel record. Every digital channel this
+# module generates is a candidate GPS/RRS revert channel (a channel CPS may briefly switch to
+# in order to actually transmit a queued location/RRS report) - "Selected" is the only real
+# value confirmed against that live record.
+DIGITAL_CHANNEL_LOCATION_INFO_REVERT_CHANNEL = "Selected"
+DIGITAL_CHANNEL_RRS_REVERT_CHANNEL = "Selected"
 
 # Analog Channel's own field-label text, verified live against a real open record (see
 # set_analog_channel_fields()'s own docstring) - "CTCSS" appears TWICE on the real form (once
@@ -1719,6 +2024,14 @@ def set_digital_channel_fields(main_hwnd: int, values: HyteraChannelValues) -> N
     _set_checkbox(
         content_hwnd, _find_value_control(content_hwnd, labels["ip_multi_site_connect"]), values.ip_multi_site_connect
     )
+    _set_combo_by_text(
+        content_hwnd,
+        _find_value_control(content_hwnd, labels["location_info_revert_channel"]),
+        values.location_info_revert_channel,
+    )
+    _set_combo_by_text(
+        content_hwnd, _find_value_control(content_hwnd, labels["rrs_revert_channel"]), values.rrs_revert_channel
+    )
 
 
 def set_analog_channel_fields(main_hwnd: int, values: HyteraAnalogChannelValues) -> None:
@@ -1809,6 +2122,13 @@ def read_digital_channel_fields(main_hwnd: int) -> HyteraChannelValues:
         ip_multi_site_connect=_get_checkbox_checked(
             _find_value_control(content_hwnd, labels["ip_multi_site_connect"])
         ),
+        # Same colored-circle-icon combo type as Scan List/Roam List above (confirmed live,
+        # real screenshot) - read via _get_combo_text() for the same WM_GETTEXT-doesn't-work
+        # reason, not _get_combo_or_control_text().
+        location_info_revert_channel=_get_combo_text(
+            _find_value_control(content_hwnd, labels["location_info_revert_channel"])
+        ),
+        rrs_revert_channel=_get_combo_text(_find_value_control(content_hwnd, labels["rrs_revert_channel"])),
     )
 
 
@@ -1928,6 +2248,8 @@ def _parse_channels_csv_rows(
                         slot_operation=DIGITAL_CHANNEL_SLOT_OPERATION,
                         pseudo_trunk_designated_tx=DIGITAL_CHANNEL_PSEUDO_TRUNK_DESIGNATED_TX,
                         ip_multi_site_connect=DIGITAL_CHANNEL_IP_MULTI_SITE_CONNECT,
+                        location_info_revert_channel=DIGITAL_CHANNEL_LOCATION_INFO_REVERT_CHANNEL,
+                        rrs_revert_channel=DIGITAL_CHANNEL_RRS_REVERT_CHANNEL,
                     )
                 )
             elif row.get("type") == "a":
@@ -2394,7 +2716,7 @@ def _roam_tree_node(win, model_name: str):
 
 def roam_list_names(main_hwnd: int, model_name: str) -> list[str]:
     app = Application(backend="win32").connect(handle=main_hwnd)
-    node = _roam_tree_node(app.top_window(), model_name)
+    node = _roam_tree_node(app.window(handle=main_hwnd), model_name)
     return [child.text() for child in node.children()]
 
 
@@ -2412,9 +2734,12 @@ def navigate_to_roam_list(main_hwnd: int, model_name: str, index: int, attempts:
     tree category and content dialog happen to share the exact same title "Zone")."""
     last_error: HyteraAutomationError | None = None
     for _attempt in range(1, attempts + 1):
+        alias_error = _dismiss_error_dialog_if_any(main_hwnd)
+        if alias_error is not None:
+            raise HyteraAutomationError(f"Hytera CPS hat die Roam-Listenänderung abgelehnt: {alias_error}")
         try:
             app = Application(backend="win32").connect(handle=main_hwnd)
-            win = app.top_window()
+            win = app.window(handle=main_hwnd)
             win.set_focus()
             children = _roam_tree_node(win, model_name).children()
             if index >= len(children):
@@ -2422,7 +2747,14 @@ def navigate_to_roam_list(main_hwnd: int, model_name: str, index: int, attempts:
                     f"Keine Roam-Liste an Position {index} vorhanden (nur {len(children)} vorhanden)."
                 )
             name = children[index].text()
-            children[index].click_input(double=True)
+            with _watch_for_alias_error(main_hwnd) as errors:
+                children[index].click_input(double=True)
+            alias_error = errors[0] if errors else _dismiss_error_dialog_if_any(main_hwnd)
+            if alias_error is not None:
+                last_error = HyteraAutomationError(
+                    f"Hytera CPS hat die Roam-Listenänderung abgelehnt: {alias_error}"
+                )
+                break
             content_hwnd = _find_content_dialog(main_hwnd, "Roam List", timeout=0.2)
             _find_nav_bar(main_hwnd, content_hwnd)
             return name
@@ -2437,7 +2769,7 @@ def _add_roam_list(main_hwnd: int, model_name: str) -> None:
     """Adds one Roam List through the "Roam" category's real right-click Add command - see
     this section's own header comment; mirrors _add_zone() exactly."""
     app = Application(backend="win32").connect(handle=main_hwnd)
-    win = app.top_window()
+    win = app.window(handle=main_hwnd)
     win.set_focus()
     node = _roam_tree_node(win, model_name)
     before = [child.text() for child in node.children()]
@@ -2737,13 +3069,19 @@ def _reconcile_roam_aliases(
             delete_current_channel(main_hwnd, "Roam List")
         if errors:
             raise HyteraAutomationError(f"Roam-Liste {stale!r}: {errors[0]}")
-        matched, names = _wait_for_names(
+        previous_total = len(names)
+        matched, captions = _wait_for_names(
             lambda: roam_list_names(main_hwnd, model_name),
-            lambda current: sum(1 for name in current if name.casefold() == stale_key) < previous_count,
+            lambda current: len(current) < previous_total,
             attempts=100,
         )
         if not matched:
-            raise HyteraAutomationError(f"Doppelte Roam-Liste {stale!r} nach Löschen weiter vorhanden: {names!r}.")
+            raise HyteraAutomationError(f"Doppelte Roam-Liste {stale!r} nach Löschen weiter vorhanden: {captions!r}.")
+        # Deletion can leave every caption shifted by one record. Captions prove
+        # only the structural count change, never which aliases still exist.
+        names = _roam_list_field_aliases(main_hwnd, model_name, len(captions))
+        if sum(name.casefold() == stale_key for name in names) >= previous_count:
+            raise HyteraAutomationError(f"Doppelte Roam-Liste {stale!r} nach Löschen nicht reduziert: {names!r}.")
         deleted += 1
         if progress:
             progress(f"Doppelte Roam-Liste entfernt: {stale}")
@@ -2778,7 +3116,13 @@ def _reconcile_roam_aliases(
             raise HyteraAutomationError(
                 f"Roam List Alias {wanted!r} nach dem Schreiben nicht bestätigt (angezeigt: {actual_alias!r})."
             )
-        names = expected
+        # Reading the edited text alone does not prove CPS committed the alias.
+        # Reopen records so deferred validation runs before reporting success.
+        names = _roam_list_field_aliases(main_hwnd, model_name, len(expected))
+        if not _same_alias_roster(names, expected):
+            raise HyteraAutomationError(
+                f"Roam-Listen nach Umbenennen nicht bestätigt: Ist={names!r}, Soll={expected!r}."
+            )
         if progress:
             progress(f"Roam List Alias abgeglichen: {wanted}")
     while len(names) > max(1, len(targets)):
@@ -2804,7 +3148,9 @@ def _reconcile_roam_aliases(
         )
         if not matched:
             raise HyteraAutomationError(f"Roam-Liste {stale!r} nach Löschen nicht bestätigt: {current!r}.")
-        names.remove(stale)
+        names = _roam_list_field_aliases(main_hwnd, model_name, len(current))
+        if stale in names:
+            raise HyteraAutomationError(f"Roam-Liste {stale!r} nach Löschen noch im Datensatz vorhanden.")
         deleted += 1
         if progress:
             progress(f"Überzählige Roam-Liste gelöscht: {stale}")
@@ -4383,6 +4729,8 @@ def _digital_service_field_differences(
         "slot_operation",
         "pseudo_trunk_designated_tx",
         "ip_multi_site_connect",
+        "location_info_revert_channel",
+        "rrs_revert_channel",
     ):
         current_value = getattr(current, field)
         target_value = getattr(target, field)
@@ -4398,9 +4746,10 @@ def correct_digital_channel_service_fields(
     progress: Callable[[str], None] | None = None,
 ) -> tuple[int, list[str]]:
     """Sets five safely repairable XLS fields (Rx Only, Color Code, frequencies, Power) plus
-    the 7 Digital Channel fields the XLS format doesn't cover - rx_group_list, tx_contact_name,
+    the 9 Digital Channel fields the XLS format doesn't cover - rx_group_list, tx_contact_name,
     roam_list, auto_start_roam, slot_operation, pseudo_trunk_designated_tx,
-    ip_multi_site_connect - assuming that call already ran first and
+    ip_multi_site_connect, location_info_revert_channel, rrs_revert_channel - assuming that
+    call already ran first and
     rebuilt every position in `values`' own order with a matching Channel Alias (see its own
     docstring). `values` and the
     live tree MUST already be the same length/order for this to make sense - this never adds,
@@ -4423,7 +4772,7 @@ def correct_digital_channel_service_fields(
     time a channel isn't already fully correct" pass: (1) each retry attempt only writes the
     SPECIFIC fields still wrong against the latest known state (starting from the initial read,
     then each attempt's own post-navigate recheck) - "Beim manuellen durchklicken nur das
-    klicken, was falsch ist" - rather than reissuing all 7 combo/checkbox writes whenever even
+    klicken, was falsch ist" - rather than reissuing all 9 combo/checkbox writes whenever even
     one of them differs; (2) Channel Alias remains the positional safety check and a mismatch
     still requires the XLS import, because renaming live can collide with another Alias and
     deadlock CPS. With the Alias confirmed, Color Code, both frequencies, and Power are safe to
@@ -4465,6 +4814,8 @@ def correct_digital_channel_service_fields(
             and current.slot_operation == target.slot_operation
             and current.pseudo_trunk_designated_tx == target.pseudo_trunk_designated_tx
             and current.ip_multi_site_connect == target.ip_multi_site_connect
+            and current.location_info_revert_channel == target.location_info_revert_channel
+            and current.rrs_revert_channel == target.rrs_revert_channel
         )
         if already_ok:
             corrected += 1
@@ -4516,6 +4867,18 @@ def correct_digital_channel_service_fields(
                         content_hwnd,
                         _find_value_control(content_hwnd, labels["ip_multi_site_connect"]),
                         target.ip_multi_site_connect,
+                    )
+                if known.location_info_revert_channel != target.location_info_revert_channel:
+                    _set_combo_by_text(
+                        content_hwnd,
+                        _find_value_control(content_hwnd, labels["location_info_revert_channel"]),
+                        target.location_info_revert_channel,
+                    )
+                if known.rrs_revert_channel != target.rrs_revert_channel:
+                    _set_combo_by_text(
+                        content_hwnd,
+                        _find_value_control(content_hwnd, labels["rrs_revert_channel"]),
+                        target.rrs_revert_channel,
                     )
                 if known.roam_list != target.roam_list or known.auto_start_roam != target.auto_start_roam:
                     # Enabling writes the real list before Auto Start Roam because the checkbox
@@ -4579,6 +4942,8 @@ def correct_digital_channel_service_fields(
                 and recheck.slot_operation == target.slot_operation
                 and recheck.pseudo_trunk_designated_tx == target.pseudo_trunk_designated_tx
                 and recheck.ip_multi_site_connect == target.ip_multi_site_connect
+                and recheck.location_info_revert_channel == target.location_info_revert_channel
+                and recheck.rrs_revert_channel == target.rrs_revert_channel
             )
             if committed_ok or attempt == _MAX_COMMIT_ATTEMPTS:
                 break
@@ -5097,7 +5462,11 @@ def clear_and_fill_from_csv(
     than retry blindly (see the module docstring's own crash-avoidance notes on why this
     project treats this application as fragile).
 
-    Writes Radio ID/Radio Alias, then runs Contact, Rx Group List, Digital/Analog Channel import, Digital Channel
+    Enables every "One Touch Call / Menu" item (except "Rent" - see set_general_menu_settings())
+    and sets GPS/RRS position reporting (Accessories/Network - see set_general_accessories_settings()/
+    set_general_network_settings()) FIRST, before every other edit - explicitly requested, no
+    technical ordering dependency forces this, it's purely the operator's own priority. Then
+    writes Radio ID/Radio Alias, then runs Contact, Rx Group List, Digital/Analog Channel import, Digital Channel
     service-field correction, Roam List membership, and finally Zone, in that fixed order - deliberately NOT the order
     those categories appear in the tree: a Digital Channel's own "Rx Group List"/"Tx Contact
     Name"/"Scan List/Roam List" fields (set_digital_channel_fields()) are ComboBoxes that only
@@ -5132,6 +5501,20 @@ def clear_and_fill_from_csv(
     bigger, easier-to-trigger blast radius than this project's own "position-based overwrite"
     decision for a NON-empty target list was ever meant to cover."""
     line = hytera_model_line(model_name)
+
+    # Explicitly requested to run before every other edit in this whole function: Menu first,
+    # then GPS/RRS (Accessories+Network) - neither depends on anything CSV-derived (Contact/
+    # Channel/Zone/...), so there's no ordering dependency forcing this position technically,
+    # only the operator's own explicit priority.
+    menu_checked, menu_still_disabled = set_general_menu_settings(main_hwnd, line)
+    menu_summary = f"Menü: {menu_checked} Punkte aktiviert, {menu_still_disabled} weiterhin gesperrt."
+    if progress:
+        progress(f"Menü fertig - {menu_summary}")
+
+    set_general_accessories_settings(main_hwnd, line)
+    set_general_network_settings(main_hwnd, line)
+    if progress:
+        progress("GPS/RRS (Accessories/Network) fertig.")
 
     set_radio_identity(main_hwnd, line, radio_id, radio_alias)
     identity_summary = f"Radio: ID {radio_id}, Alias {radio_alias}."
@@ -5240,7 +5623,8 @@ def clear_and_fill_from_csv(
     zones_written, zones_deleted = sync_zones(main_hwnd, line, zone_values, progress)
     zone_summary = f"Zone: {zones_written} Zonen programmiert, {zones_deleted} alte Zonen gelöscht."
     return (
-        identity_summary
+        menu_summary
+        + " " + identity_summary
         + " " + contact_summary
         + " " + _format_sync_summary("Rx Group List", rx_group_result)
         + " " + roam_summary

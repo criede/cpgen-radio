@@ -6430,3 +6430,49 @@ references by default. User-facing strings (config_gui.py's global/per-codeplug
 "receive_group_list_enabled" checkbox/combo labels and tooltips, plus their i18n.py
 translations) updated to say "gepinnte Talkgroups"/"Brandmeister Pinned" rather than the now
 inaccurate "TS2"-qualified wording.
+
+303. **Hytera GPS/RRS position reporting and "One Touch Call / Menu" automation, run before
+every other CPS edit.** Explicitly requested in stages: first a general spec typed from
+memory (field names like "RRS & GPS Radio ID"), then corrected against three real screenshots
+of an already-configured PD755 once it became clear the typed spec didn't match the real CPS
+field names/layout at all (the real field is "Control Center ID", not "RRS & GPS Radio ID" -
+exactly the kind of mismatch this project's own history keeps finding whenever a spec is
+typed from memory instead of read off a live screen). Implemented once, from the screenshots,
+not guessed beforehand.
+
+Three genuinely different UI shapes needed three different helpers, none of which existed
+yet: (1) `_set_static_field()` auto-detects checkbox/combo/edit by control class for the many
+plain "label: value" fields on Accessories/Network; (2) `_find_row_value_controls()` (plus
+`_set_row_fields()`) anchors on a row's own UNIQUE leading label (e.g. "Report Interval Time",
+"RRS Port") to reach several Edit controls sharing one row whose own short sub-labels
+("[hour]", "Identifier") repeat once per row and can't be searched by text alone - extended
+with an `occurrence` parameter because "Netmask" itself repeats TWICE on the whole Network
+page (Radio to PC Network vs. Radio to Radio Network) with two different target values; (3)
+`_menu_checkboxes()`/`set_general_menu_settings()` discovers the Menu page's own checkboxes
+live by BS_CHECKBOX/BS_AUTOCHECKBOX/BS_3STATE/BS_AUTO3STATE style bits rather than a
+hardcoded list - the operator's own direct observation is that the checkbox SET differs
+between real Hytera models, unlike every other page this module automates. Enabling repeats
+in passes (up to 10) since checking a parent checkbox can only newly enable a child starting
+the NEXT pass; a checkbox still disabled after every pass is tolerated (nothing this function
+can do), but one that's enabled and still unchecked raises an error.
+
+Two digital-channel-level fields (Location Info Revert Channel, RRS Revert Channel) were
+added to the ALREADY-EXISTING `correct_digital_channel_service_fields()` pass alongside IP
+Multi-site Connect - both show the same colored-circle-icon combo control as Scan List/Roam
+List in the real screenshot, both fixed at "Selected" for every channel this module
+generates, no per-codeplug config concept.
+
+The user's own direct question - "does 262999 need to exist as a Contact?" - is answered by
+the screenshot itself: "Control Center ID" is a plain numeric Edit field, not a combo tied to
+the Contact list (unlike a channel's own Tx Contact Name), so no.
+
+NOT YET CONFIRMED LIVE (flagged directly in the code, unlike everything else in this
+session): the "One Touch Call / Menu" tree item's own CONTENT DIALOG TITLE once opened - "Menu"
+is this module's own first guess (matching how every other page's title is just its own last
+tree segment), but it could be the full "One Touch Call / Menu", or a page with its own
+internal nav-bar splitting the two into separate sections the way Zone/Roam/Rx Group List
+already do - needs a live run to confirm or correct. "PC IP"/"Control Center IP" (Network
+page) are deliberately never written, based on their own visibly different (non-editable-
+looking) rendering in the same screenshots relative to every real editable field around them -
+not independently confirmed either way, since testing a write risks a rejected/no-op edit
+derailing every subsequent field write on that same page.

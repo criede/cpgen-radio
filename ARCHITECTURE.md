@@ -14,6 +14,16 @@ unresolved groups stop the pipeline before channel import. Both Roam phases shar
 alias reconciliation routine: preserve matching names independently of tree order, reuse
 obsolete records, add missing records and delete only surplus records after verifying the
 open alias. The membership phase also clears the mandatory placeholder for an empty target.
+Roam reconciliation uses tree captions only to observe structural count changes;
+it re-reads record fields after deletion or rename. Reopening records verifies
+deferred alias validation before the next mutation. Roam navigation targets the
+known main-window handle, so a CPS error popup cannot become the tree's parent.
+
+The full Hytera sync run enables every "One Touch Call / Menu" checkbox except "Rent"
+(discovered live, not a hardcoded per-model list) and sets GPS/RRS position reporting
+(Accessories/Network) before every other CPS edit. Digital channels also get a Location
+Info Revert Channel/RRS Revert Channel value alongside the existing IP Multi-site Connect,
+Slot Operation, and Pseudo Trunk Designated TX fields the XLS channel import doesn't cover.
 
 Hytera's channel reader decodes CPSProgrammer's CSV formula-protection prefix before
 using a channel alias in CPS. The CSV remains protected for spreadsheet viewing, while

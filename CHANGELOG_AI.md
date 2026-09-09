@@ -10,6 +10,44 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Hytera: automate GPS/RRS position reporting (Conventional > General Setting >
+  Accessories/Network) and enable every "One Touch Call / Menu" item except
+  "Rent", all run before every other CPS edit. Digital channels also get their
+  own "Location Info Revert Channel"/"RRS Revert Channel" fields alongside the
+  existing "IP Multi-site Connect". Menu items are discovered live (checkbox
+  set is device-model-specific) rather than a hardcoded list; GPS/RRS target
+  values are confirmed from real screenshots of an already-configured PD755.
+
+- Pin the Hytera codeplug's shared default contact to the top of both the
+  device's own alphabetically-sorted Contacts menu and CPS's unsorted Tx
+  Contact Name combo, instead of relying on the device sort alone.
+
+- Verify a Hytera Digital/Analog Channel XLS import actually created every
+  target channel by re-exporting and comparing afterward, instead of trusting
+  CPS's own success dialog alone - a live PD985 run had one analog channel
+  silently missing despite a reported-successful import. Also fixes Zone/
+  ScanList/RoamList generation silently dropping any listen-only member.
+
+- Every digital channel's default Receive Group List/TG List now references
+  every pinned talkgroup ("BM Pinned"), not just the ones normally running on
+  TS2 ("BM Pinned TS2") - rewired rather than renamed, since both lists are
+  independently useful and already exported.
+
+- A repeater's "BrandMeister" network tag now requires an actively connected
+  device (checked against the registry's own fetch time, not wall-clock "now"
+  - the local device-registry cache is itself cached for up to 90 days), not
+  just presence in BrandMeister's device registry.
+
+- Speed up radioid.net DMR-ID resolution for a large Last Heard sweep: cache
+  freshness for the whole batch is now determined from one directory scan
+  instead of a stat() call pair per ID.
+
+- Fix Hytera Roam reconciliation mixing stale tree captions with real record
+  aliases after duplicate deletion. Re-read actual fields after every mutation
+  and verify renamed records after reopening them. Roam navigation binds to the
+  known main window and reports CPS alias rejection instead of searching for the
+  navigation tree inside the error popup.
+
 - Fix Hytera OV-channel imports rejected silently when CSV formula protection
   adds an apostrophe to an already 16-character alias. Decode that transport
   prefix before native import, preserving names and ZoneList references; write
