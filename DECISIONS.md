@@ -6499,3 +6499,13 @@ are separate short Static labels of their own. `_find_row_value_controls()`'s ow
 row-matching logic needed no change, only the two literal anchor strings
 (`_set_row_fields(content_hwnd, "Report Interval Time", ...)`/`"The Longest Report Time"`)
 did - now `"Report Interval Time [day]"`/`"The Longest Report Time [day]"`.
+
+306. **"The Longest Report Time" dropped from set_general_accessories_settings() entirely,
+not just re-anchored.** #305's `"The Longest Report Time [day]"` guess still failed live
+("found 0x") - explained by the operator directly: on the real device this whole row is
+greyed out (only editable while Report Start/Stop Time is enabled, and GPS_ACCESSORIES_FIELDS
+explicitly turns both off), so its own real label text was never actually confirmable live at
+all. Rather than keep guessing at a disabled control's own text, dropped the write entirely
+per the operator's own explicit "die Einstellung ist grau, kannst du weglassen" -
+GPS_LONGEST_REPORT_TIME constant removed, "Report Interval Time" (which IS live, GPS Trigger
+having Time/Distance enabled) kept as the only four-part time row this function still sets.

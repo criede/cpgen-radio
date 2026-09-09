@@ -1378,11 +1378,13 @@ GPS_ACCESSORIES_FIELDS: dict[str, bool | str] = {
     "Report Stop Time": False,
     "Report Interval Distance[m]": "100",
 }
-# Both four-part [day]/[hour]/[minute]/[second] rows - see _set_row_fields()'s own docstring
-# on why these can't be plain GPS_ACCESSORIES_FIELDS entries (the bracketed sub-labels repeat
-# once per row, not unique enough to find directly).
+# Four-part [day]/[hour]/[minute]/[second] row - see _set_row_fields()'s own docstring on why
+# this can't be a plain GPS_ACCESSORIES_FIELDS entry (the bracketed sub-labels repeat once per
+# row, not unique enough to find directly). "The Longest Report Time" is the same shape but
+# deliberately not set at all - explicitly requested: it's greyed out (only editable while
+# Report Start/Stop Time is enabled, both explicitly off above) on the operator's own real
+# device, so left completely untouched instead - see set_general_accessories_settings().
 GPS_REPORT_INTERVAL_TIME = ("0", "0", "5", "0")  # 5 minutes
-GPS_LONGEST_REPORT_TIME = ("0", "1", "0", "0")  # 1 hour
 
 NETWORK_SETTINGS_FIELDS: dict[str, bool | str] = {
     "Forward To PC": False,
@@ -1520,8 +1522,9 @@ def set_general_menu_settings(main_hwnd: int, model_name: str) -> tuple[int, int
 
 def set_general_accessories_settings(main_hwnd: int, model_name: str) -> None:
     """Sets Conventional > General Setting > Accessories' own GPS/RRS position-reporting
-    fields to GPS_ACCESSORIES_FIELDS/GPS_REPORT_INTERVAL_TIME/GPS_LONGEST_REPORT_TIME - see
-    their own module-level docstring/comments for where these fixed values come from. Same
+    fields to GPS_ACCESSORIES_FIELDS/GPS_REPORT_INTERVAL_TIME - see their own module-level
+    docstring/comments for where these fixed values come from, and for why "The Longest
+    Report Time" is deliberately never touched. Same
     "navigate to a static settings page, read/compare/write each field, don't touch what's
     already correct" shape as set_radio_identity()."""
     content_hwnd = _navigate_to_settings_page(
@@ -1530,7 +1533,11 @@ def set_general_accessories_settings(main_hwnd: int, model_name: str) -> None:
     for label, target in GPS_ACCESSORIES_FIELDS.items():
         _set_static_field(content_hwnd, label, target)
     _set_row_fields(content_hwnd, "Report Interval Time [day]", GPS_REPORT_INTERVAL_TIME)
-    _set_row_fields(content_hwnd, "The Longest Report Time [day]", GPS_LONGEST_REPORT_TIME)
+    # "The Longest Report Time" is greyed out (only editable while Report Start/Stop Time is
+    # enabled, both explicitly off - see GPS_ACCESSORIES_FIELDS) - explicitly left untouched,
+    # not just skipped as "not confirmed yet": a disabled row's own real label text couldn't
+    # even be confirmed live before this was dropped, so a leftover call here would only ever
+    # have raised or, worse, silently done nothing useful.
 
 
 def set_general_network_settings(main_hwnd: int, model_name: str) -> None:
