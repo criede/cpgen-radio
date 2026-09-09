@@ -6333,6 +6333,10 @@ warn that the operator must trigger the burst on the radio; do not invent a
 replacement CTCSS frequency. Tone-burst access and continuous-tone access are
 separate mechanisms (https://ukrepeater.net/access.html). Offline regression
 checks cover both input files, ordinary CTCSS, no-tone rows and XLS fields.
-The full live-import result still needs verification. The initially suspected
+Live CPS rejected a single 1750-Hz test row with `The "CTCSS" in row: 5 of sheet:
+Analog Channel is not valid!`. All five affected real channels then imported
+successfully with the correction; a fresh export matched every XLS field.
+The original 69 digital / 3 analog rows were restored and verified afterward.
+The full 182-channel target import still needs verification. The initially suspected
 `Monitor Squelch Mode` value was accepted in a live one-channel round trip and
 is deliberately unchanged.
