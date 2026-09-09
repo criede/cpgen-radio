@@ -6509,3 +6509,15 @@ all. Rather than keep guessing at a disabled control's own text, dropped the wri
 per the operator's own explicit "die Einstellung ist grau, kannst du weglassen" -
 GPS_LONGEST_REPORT_TIME constant removed, "Report Interval Time" (which IS live, GPS Trigger
 having Time/Distance enabled) kept as the only four-part time row this function still sets.
+
+307. **set_general_network_settings() now touches ONLY "Control Center ID" - every IP/
+netmask/subnet/port/identifier/checkbox field #303 originally tried to set there was wrong to
+ever touch at all.** The `_find_row_value_controls(content_hwnd, "Radio Control Station IP",
+4)` attempt failed live ("Nur 0 Wertefelder ... gefunden") before the deeper problem ever
+surfaced: explicitly requested, "In dieser Maske ausschließlich die Control Center ID setzen,
+alles andere so lassen wie es ist" - every other field on this page is real per-radio network
+configuration (confirmed live: "Radio IP"/"Control Center IP" differ between two real
+screenshots of what should otherwise be an identical page), not something this project's
+generic GPS/RRS automation has any business overwriting. NETWORK_PORT_ROWS/NETWORK_IP_ROWS
+removed entirely rather than fixed - there was never a right set of values for this module to
+write there in the first place.

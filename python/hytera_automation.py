@@ -1386,39 +1386,19 @@ GPS_ACCESSORIES_FIELDS: dict[str, bool | str] = {
 # device, so left completely untouched instead - see set_general_accessories_settings().
 GPS_REPORT_INTERVAL_TIME = ("0", "0", "5", "0")  # 5 minutes
 
+# Explicitly requested to be the ONLY field this module ever touches on the Network page -
+# "In dieser Maske ausschließlich die Control Center ID setzen, alles andere so lassen wie es
+# ist": every IP/netmask/subnet/port/identifier/checkbox field on that page is real per-radio
+# network configuration (confirmed live: "Radio IP"/"Control Center IP" differ from one real
+# device's own screenshot to another), not something this project's own generic GPS/RRS
+# automation should ever overwrite. An earlier version of this module also tried to set
+# "Radio Control Station IP" and friends as four-part dotted-octet rows the same way
+# "Report Interval Time" works on the Accessories page - that failed live ("Nur 0 Wertefelder
+# ... gefunden") before ever reaching the real reason it should never have tried in the first
+# place.
 NETWORK_SETTINGS_FIELDS: dict[str, bool | str] = {
-    "Forward To PC": False,
-    "Radio's USB Network communication protocol": "RNDIS",
-    "Send USB Serial Number": False,
-    "Subnet": "10",
     "Control Center ID": "262999",
-    "Beacon Interval[s]": "600",
 }
-# RRS Port/Location Port/RCP Port/Telemetry Port/Data Transfer Port/Self-Defined Message Port
-# each pair a port number with its own "Identifier" field in the same row (see
-# _set_row_fields()'s own docstring on why "Identifier" alone can't be searched directly - it
-# repeats once per port row); TMS Port has no Identifier field at all.
-NETWORK_PORT_ROWS: dict[str, tuple[str, ...]] = {
-    "RRS Port": ("3002", "115"),
-    "Location Port": ("3003", "116"),
-    "TMS Port": ("5016",),
-    "RCP Port": ("3005", "119"),
-    "Telemetry Port": ("3006", "117"),
-    "Data Transfer Port": ("3007", "118"),
-    "Self-Defined Message Port": ("3009", "120"),
-}
-# Dotted IPv4 fields on the Network page - each four separate octet Edits sharing one leading
-# label (see _set_row_fields()'s own docstring), not a single free-text field. Each entry is
-# (label, occurrence, targets) - "Netmask" appears TWICE on this page (once under "Radio to PC
-# Network", once under "Radio to Radio Network") with two DIFFERENT target values; occurrence
-# is 1-based, top to bottom (see _find_row_value_controls()'s own docstring) - confirmed live
-# "Radio to PC Network" is the FIRST (occurrence 1) of the two in every real screenshot.
-NETWORK_IP_ROWS: list[tuple[str, int, tuple[str, ...]]] = [
-    ("Radio Control Station IP", 1, ("192", "168", "10", "1")),
-    ("Netmask", 1, ("255", "255", "255", "0")),  # under "Radio to PC Network"
-    ("Radio IP", 1, ("10", "40", "42", "64")),
-    ("Netmask", 2, ("255", "0", "0", "0")),  # under "Radio to Radio Network"
-]
 
 
 # --- Conventional > General Setting > Menu: enable every Menu item -------------------------
@@ -1541,19 +1521,15 @@ def set_general_accessories_settings(main_hwnd: int, model_name: str) -> None:
 
 
 def set_general_network_settings(main_hwnd: int, model_name: str) -> None:
-    """Sets Conventional > General Setting > Network's own GPS/RRS-related fields to
-    NETWORK_SETTINGS_FIELDS/NETWORK_PORT_ROWS/NETWORK_IP_ROWS - see their own module-level
-    comments for where these fixed values come from and what's deliberately left untouched
-    (PC IP/Control Center IP)."""
+    """Sets Conventional > General Setting > Network's own "Control Center ID" (see
+    NETWORK_SETTINGS_FIELDS' own comment for why that's the ONLY field this touches) - the
+    RRS & GPS position-report target ID, plain numeric, not a Contact-linked combo (confirmed
+    live: it's a plain Edit, so 262999 does NOT also need to exist as a real Contact)."""
     content_hwnd = _navigate_to_settings_page(
         main_hwnd, model_name, ["Conventional", "General Setting", "Network"], "Network"
     )
     for label, target in NETWORK_SETTINGS_FIELDS.items():
         _set_static_field(content_hwnd, label, target)
-    for label, targets in NETWORK_PORT_ROWS.items():
-        _set_row_fields(content_hwnd, label, targets)
-    for label, occurrence, targets in NETWORK_IP_ROWS:
-        _set_row_fields(content_hwnd, label, targets, occurrence=occurrence)
 
 
 # Digital Channel's own field-label text, verified live against a real open record (see the
