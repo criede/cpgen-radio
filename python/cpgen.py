@@ -57,6 +57,7 @@ from codeplug import (
     ROAMING_CLUSTER_ZONE_NAME_MARKER,
     Codeplug,
     CodeplugError,
+    GeoZoneCapacityError,
     GeneratedChannel,
     GeneratedZone,
     is_swl_callsign,
@@ -1448,7 +1449,7 @@ def build_codeplug_channels(
                 **codeplug.zone_filters
             )
             return True
-        except (CodeplugError, TypeError) as exc:
+        except (CodeplugError, GeoZoneCapacityError, TypeError) as exc:
             print(f"[{label}] zone generation failed: {exc}", file=sys.stderr)
             return False
 

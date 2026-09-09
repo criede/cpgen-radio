@@ -356,11 +356,17 @@ def build_roam_rows_from_zones(
     manufacturer is even chosen) are deliberately never read here. `max_width` is the target
     device's own real max_channels_per_roaming_zone (see _zone_member_rows()). The shared
     codeplug.is_roaming_channel() rule excludes DMR+, other digital networks, and FM from
-    every manufacturer's roaming output while leaving them in the normal zone."""
+    every manufacturer's roaming output while leaving them in the normal zone - EXCEPT when
+    `zone.roaming_channels` is already set (a single-point geo-zone whose own roaming-eligible
+    subset exceeded this exact max_width and GeoZoneSpec.sort_by_distance narrowed it down by
+    distance already - see GeneratedZone.roaming_channels' own docstring), which is used
+    directly instead of re-deriving is_roaming_channel() over the whole zone."""
     entries = [
         (
             zone.name,
-            [
+            [display_names[id(c)] for c in zone.roaming_channels if id(c) in display_names]
+            if zone.roaming_channels is not None
+            else [
                 display_names[id(c)] for c in zone.channels
                 if id(c) in display_names and is_roaming_channel(c)
             ],

@@ -10,6 +10,17 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- A single-point geo-zone ("area", or a 1-point "waypoints" entry) too large for the
+  target device now aborts generation with a clear error by default, instead of
+  silently auto-shrinking its own radius. Turning on "Kanäle nach Abstand zu diesem
+  Punkt sortieren" switches this to an automatic distance-based truncation instead
+  (farthest channels dropped first), applied separately to the zone's own channel
+  count and, for a roaming-flagged zone, to its roaming-eligible subset - the latter
+  narrows only which channels count as roaming members, never removes them from the
+  zone. A dropped channel disappears from the codeplug entirely only if no other zone
+  (country, hotspot, another geo-zone, ...) still needs it. Multi-point "waypoints"
+  routes are unaffected - they keep their existing route-splitting behavior.
+
 - Hytera: automate GPS/RRS position reporting (Conventional > General Setting >
   Accessories/Network) and enable every "One Touch Call / Menu" item except
   "Rent", all run before every other CPS edit. Digital channels also get their

@@ -6590,3 +6590,53 @@ dialog classes also gained a Python-side `kind == "gps" and not self._gps_roamin
 return` guard in their own `_on_title_changed()` before invoking `on_roaming_toggle` -
 defense in depth against the JS `disabled` attribute somehow being bypassed, not something
 believed to be reachable in practice.
+
+312. **A single-point geo-zone ("area", or a 1-point "waypoints" entry - a genuine center
+point) that's too big for the target device now hard-aborts generation by default, instead
+of automatically shrinking its own radius - GeoZoneSpec.sort_by_distance (already existed,
+previously only an output-ordering hint) now also switches this to an automatic, distance-
+based truncation instead.** Explicitly requested across several messages, converging on:
+"Wenn zu viele Kanäle in der Zone oder zu viele Roaming-Kanäle in der Roaming-Zone für das
+Gerät [sind], dann abbrechen mit Fehlermeldung ... [sort_by_distance an ->] weiter entfernte
+Kanäle, die nicht in die Zone passen, automatisch weglassen ... nach Abschneiden der
+überzähligen weiter außen." A real, >=2-point "waypoints" ROUTE is completely unaffected -
+its own existing country/size-split-along-the-route behavior (`_resolve_oversized_geo_zone()`)
+is unchanged, and never raises the new `GeoZoneCapacityError` - a route has no single "center
+point" to abort or truncate around in the first place, and splitting it never risks losing
+the specific place the zone was built to cover the way shrinking a center-point zone's own
+radius could.
+
+Two independent capacity checks, both now living directly in `_build_geo_zones()`'s own
+per-piece loop (removed `_resolve_oversized_roaming_zone()`/`_count_roaming_repeaters()`/
+`is_roaming_repeater()` entirely - all three were only ever called from the old radius-shrink
+path this replaces): (1) the zone's own total channel count against
+`model.max_channels_per_zone` - truncating (closest-first, via the existing
+`_zone_channel_sort_key()`) removes a repeater's channel from the zone ENTIRELY; (2) for a
+`roaming_zone=True` piece, its own roaming-ELIGIBLE subset (BrandMeister DMR channels, via
+the shared `is_roaming_channel()`) against whichever of AnyTone's
+`max_roaming_channels_per_zone`/Hytera's `max_channels_per_roaming_zone` the model has -
+truncating this one only narrows which channels count as ROAMING members, via a new
+`GeneratedZone.roaming_channels: list[GeneratedChannel] | None` override field (None = derive
+the old way, filter `zone.channels` by `is_roaming_channel()` at build time) - the excluded
+channels stay completely normal, transmittable zone members, never removed from the zone
+itself. `cpsprogrammer.build_roam_rows_from_zones()` (Hytera) and `_build_roaming()`
+(AnyTone) both prefer `zone.roaming_channels` over deriving it themselves when set.
+
+Third piece, explicitly requested separately ("nur Kanäle anlegen, die entweder in der Zone
+oder in der Roamingzone gelandet sind", then "Global prüfen: nur entfernen, wenn in KEINER
+Zone Mitglied" over the simpler "just check this one geo-zone" alternative): a repeater a
+center-point zone's own truncation dropped doesn't necessarily lose its channel altogether -
+some OTHER, independent zone (country zone, hotspot zone, another geo-zone, ...) might still
+legitimately want one. `_build_geo_zones()` now returns the set of dropped repeater ids
+alongside its usual results; `Codeplug.generate_zones()` does the actual, whole-codeplug
+pruning itself, right before its own final `self.channels = channels` assignment - the one
+point every zone kind (not just geo-zones) has already been built into `zones` - removing a
+dropped repeater's channel(s) only if NO zone anywhere in the final codeplug still references
+it. Verified with a synthetic Codeplug/FakeModel/Repeater smoke test (not a checked-in test
+file - this project doesn't have a test suite): confirmed the hard-abort fires without
+sort_by_distance, closest-N truncation with call-channel budget subtracted correctly with it
+on, a roaming-only overflow narrows only `roaming_channels` while the full zone (all 6 test
+repeaters) stays intact, cpsprogrammer's own RoamList.csv output reflects the narrowed
+roaming_channels directly, and a dropped repeater's channel is removed from
+`codeplug.channels` when no other zone exists but correctly KEPT once a country zone (or any
+other zone) also happens to reference the same repeater.

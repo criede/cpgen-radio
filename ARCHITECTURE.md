@@ -260,20 +260,28 @@ otherwise re-parse the same ~7500-line file each.
 
 ## Geo-zone capacity handling
 
-A geo-zone that doesn't fit `max_channels_per_zone` is resolved automatically, in
-`codeplug._resolve_oversized_geo_zone()`:
+Only a real, >=2-point `"waypoints"` ROUTE gets auto-shrunk to fit `max_channels_per_zone`
+(`codeplug._resolve_oversized_geo_zone()`): split into 2, 3, 4, ... contiguous pieces
+(interpolating new points where a cut falls mid-leg) until every piece fits or splitting
+stops helping, radius-shrink in 5&nbsp;km steps as a fallback if splitting doesn't (or can't)
+help, and - if neither works - generate it oversized anyway with a warning. The resulting
+adjustment is reported (`Codeplug.geo_zone_adjustments`) and, for a codeplug-local zone
+override (never a shared global one), written back into `cpgen-config.yaml` so the next run
+starts from a value already known to fit.
 
-1. If it's a multi-point `"waypoints"` route, try splitting it into 2, 3, 4, ... contiguous
-   pieces (interpolating new points where a cut falls mid-leg) until every piece fits, or
-   splitting stops helping.
-2. Otherwise (or if splitting didn't help), shrink `radius_km` in 5&nbsp;km steps until it
-   fits.
-3. If neither helps, generate it oversized anyway with a warning - correctness over silently
-   dropping configured coverage.
-
-The resulting adjustment is reported (`Codeplug.geo_zone_adjustments`) and, for a
-codeplug-local zone override (never a shared global one), written back into
-`cpgen-config.yaml` so the next run starts from a value already known to fit.
+A single-point zone (`"area"`, or a 1-point `"waypoints"` entry - a genuine center point)
+NEVER auto-shrinks its own radius: an oversized one hard-aborts generation
+(`codeplug.GeoZoneCapacityError`, caught in `cpgen.build_codeplug_channels()` the same way as
+an invalid config) unless its own `sort_by_distance` is on, in which case the farthest
+channels (by distance to that one point) are truncated off instead, down to
+`max_channels_per_zone`. A `roaming_zone: true` piece's own roaming-eligible (BrandMeister
+DMR) subset gets the identical treatment against whichever of AnyTone's
+`max_roaming_channels_per_zone`/Hytera's `max_channels_per_roaming_zone` applies - but
+truncating there only narrows `GeneratedZone.roaming_channels` (which channels count as
+roaming members), never removes anything from the zone itself. A repeater a center-point
+zone's own truncation drops loses its channel entirely only if no OTHER zone anywhere in the
+final codeplug (country zone, hotspot zone, another geo-zone, ...) still references it -
+checked once, globally, at the very end of `Codeplug.generate_zones()`.
 
 **`split_by_country: true`** (only meaningful for `mode: waypoints`) reorders the above:
 country comes first, size second - `codeplug._resolve_geo_zone_by_country()` splits the
