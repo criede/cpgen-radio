@@ -962,39 +962,45 @@ def _collect_geo_zone_heard_contacts(
             f"{row_count} Einträge, {user_count} Nutzer innerhalb 90 Tagen."
         )
 
-    def resolve_source(source_id: int) -> tuple[str, int] | None:
-        try:
-            record = radioid_client.get_user_by_id(source_id)
-        except radioid.RadioidError as exc:
-            print(f"[{label}] could not resolve heard DMR ID {source_id}: {exc}", file=sys.stderr)
-            return None
+    def contact_from_record(source_id: int, record: dict | None) -> tuple[str, int] | None:
         callsign = str((record or {}).get("callsign") or "").strip().upper()
         first_name = str(
             (record or {}).get("fname") or (record or {}).get("first_name") or ""
         ).strip()
         return (f"{callsign} {first_name}".strip(), source_id) if callsign else None
 
-    # radioid.net exposes one lookup per ID. Sequential, not a parallel pool - explicitly
-    # requested after a real live run's own several-hundred-ID resolution risked tripping
-    # radioid.net's own request-rate limit when up to 8 requests went out at once.
+    def on_resolve_error(source_id: int, exc: radioid.RadioidError) -> None:
+        print(f"[{label}] could not resolve heard DMR ID {source_id}: {exc}", file=sys.stderr)
+
+    # A genuine cache MISS is still resolved one at a time, never a parallel pool - a real
+    # live run once tripped radioid.net's own request-rate limit when up to 8 lookups went
+    # out at once. get_users_by_ids() itself determines the whole batch's cache freshness
+    # from a single directory scan up front instead of a stat() call pair per ID (see its own
+    # docstring) - explicitly requested after a real ~2500-ID sweep still felt slow even
+    # though nearly all of them were already same-day cache hits.
     contacts: list[tuple[str, int]] = []
     if source_ids:
         total_sources = len(source_ids)
         # Wall-clock cadence, not a fixed step count - see radiohorizon_zones._time_gated()'s
-        # own docstring/AGENTS.md's "Hard rules": sequential resolution (see above) can take
-        # long enough on a slow/rate-limited connection that a step-count-based cadence would
-        # go silent for minutes at a time.
+        # own docstring/AGENTS.md's "Hard rules": a genuine cache-miss run can take long enough
+        # on a slow/rate-limited connection that a step-count-based cadence would go silent for
+        # minutes at a time.
         report_due = radiohorizon_zones._time_gated()
         print(f"[{label}] RadioID-Auflösung startet: {total_sources} DMR-IDs, sequenziell.")
-        for completed_count, source_id in enumerate(source_ids, start=1):
-            contact = resolve_source(source_id)
+
+        def report(completed_count: int, total: int, known_count: int) -> None:
+            if completed_count == total or report_due():
+                print(
+                    f"[{label}] RadioID-Auflösung: {completed_count}/{total} geprüft, "
+                    f"{known_count} bekannte Kontakte."
+                )
+
+        sorted_source_ids = sorted(source_ids)
+        records = radioid_client.get_users_by_ids(sorted_source_ids, progress=report, on_error=on_resolve_error)
+        for source_id in sorted_source_ids:
+            contact = contact_from_record(source_id, records.get(source_id))
             if contact is not None:
                 contacts.append(contact)
-            if completed_count == total_sources or report_due():
-                print(
-                    f"[{label}] RadioID-Auflösung: {completed_count}/{total_sources} geprüft, "
-                    f"{len(contacts)} bekannte Kontakte."
-                )
     contacts.sort(key=lambda contact: (contact[0].casefold(), contact[1]))
     print(
         f"[{label}] Last Heard contacts: {len(contacts)} radioid.net users from "

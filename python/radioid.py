@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import warnings
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -127,6 +129,62 @@ class Radioid:
         )
         return next((record for record in records if int(record.get("id", -1)) == int(dmr_id)), None)
 
+    def get_users_by_ids(
+        self,
+        dmr_ids: Sequence[int],
+        progress: Callable[[int, int, int], None] | None = None,
+        on_error: Callable[[int, "RadioidError"], None] | None = None,
+    ) -> dict[int, dict[str, Any] | None]:
+        """Batch counterpart to get_user_by_id() for resolving many DMR IDs at once (cpgen.py's
+        own Last Heard contact resolution can pass several thousand) - identical per-ID result,
+        but determines the WHOLE batch's cache freshness from one os.scandir() of cache_dir up
+        front instead of get_user_by_id()'s own path.exists()+path.stat() pair issued once per
+        ID. os.scandir()'s own DirEntry.stat() is served from the directory-listing data the
+        scan itself already fetched (no extra per-file stat syscall on Windows, and cached on
+        POSIX too), so this turns thousands of individual filesystem round-trips - worse yet
+        under Windows' real-time AV scanning of each individual file access - into one bulk
+        directory read. Explicitly requested after a real ~2500-ID Last Heard sweep still felt
+        slow even though nearly all of them were already same-day cache hits.
+
+        Still resolves exactly like repeated get_user_by_id() calls otherwise: a cache hit reads
+        that ID's own JSON file exactly once (unavoidable - the actual record still has to come
+        from somewhere), a genuine miss falls through to get_user_by_id() itself for the real
+        network fetch, keeping that call's own sequential, one-at-a-time, rate-limit-safe
+        behavior (see this module's own history - up to 8 concurrent requests once tripped a
+        real radioid.net 429) untouched. A miss that raises RadioidError is reported to
+        `on_error(dmr_id, exc)` if given and resolves to None, matching a caller's own previous
+        per-ID try/except instead of aborting the whole batch. `progress`, if given, is called
+        with (completed, total, known_so_far) after every ID."""
+        cutoff = time.time() - self.config.max_cache_age_days * 86400
+        try:
+            with os.scandir(self.config.cache_dir) as entries:
+                mtimes = {entry.name: entry.stat().st_mtime for entry in entries if entry.is_file()}
+        except FileNotFoundError:
+            mtimes = {}
+        results: dict[int, dict[str, Any] | None] = {}
+        total = len(dmr_ids)
+        known_count = 0
+        for completed, dmr_id in enumerate(dmr_ids, start=1):
+            cache_path = self._cache_path(f"user_id_{dmr_id}")
+            mtime = mtimes.get(cache_path.name)
+            if mtime is not None and mtime > cutoff:
+                record = next(
+                    (r for r in self._read_cache(cache_path) if int(r.get("id", -1)) == int(dmr_id)), None
+                )
+            else:
+                try:
+                    record = self.get_user_by_id(dmr_id)
+                except RadioidError as exc:
+                    record = None
+                    if on_error:
+                        on_error(dmr_id, exc)
+            results[dmr_id] = record
+            if record:
+                known_count += 1
+            if progress:
+                progress(completed, total, known_count)
+        return results
+
     def invalidate_country(self, country: str) -> bool:
         """Deletes this country's own cache file, if any - used by
         Brandmeister.invalidate_country() to make sure both cache layers (the outer
@@ -170,10 +228,11 @@ class Radioid:
         return self.config.cache_dir / f"{_slugify(key)}.json"
 
     def _is_cache_fresh(self, path: Path) -> bool:
-        if not path.exists():
+        try:
+            mtime = path.stat().st_mtime
+        except FileNotFoundError:
             return False
-        age_seconds = time.time() - path.stat().st_mtime
-        return age_seconds < self.config.max_cache_age_days * 86400
+        return time.time() - mtime < self.config.max_cache_age_days * 86400
 
     def _read_cache(self, path: Path) -> list[dict[str, Any]]:
         return json.loads(path.read_text(encoding="utf-8"))

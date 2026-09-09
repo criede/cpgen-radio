@@ -6304,3 +6304,22 @@ any Zone/ScanList/RoamList member that happened to be a listen_only (SWL/license
 channel, even though that channel DOES become a real, importable device channel via Hytera CPS's
 native "Rx Only" column - leaving it real but orphaned, referenced by no Zone. Fixed by merging
 both dicts before calling build_zone_rows()/build_scan_rows()/build_roam_rows().
+
+297. **radioid.net DMR-ID caching was already correct (confirmed live: 2805 of 2486+ cached
+`user_id_*.json` files were from the previous day, only ~161 genuinely new that day) - the
+operator's own "die wurden gestern schon runtergeladen, werden die nicht gecacht?" was solved by
+explaining the existing cache, then asked to be made faster regardless.** `get_user_by_id()`'s
+own freshness check (`_is_cache_fresh()`) issued TWO filesystem syscalls per ID
+(`path.exists()` then `path.stat()`) - fixed to one (`stat()` in a try/except), a small but
+universal win. The bigger one: a ~2500-ID Last Heard sweep - almost entirely cache hits -
+still issued that stat pair once per ID sequentially, worse under Windows' real-time AV
+scanning of individual file opens. New `Radioid.get_users_by_ids()` determines the WHOLE
+batch's freshness from one `os.scandir()` of `cache_dir` up front (its own `DirEntry.stat()`
+is served from the directory-listing data the scan already fetched, no extra per-file
+syscall), then still reads each hit's own JSON content exactly once and still resolves a
+genuine miss one at a time via `get_user_by_id()` itself (this module's own "no parallel
+pool" rate-limit history untouched). `cpgen.py`'s Last Heard resolution loop now calls this
+instead of `get_user_by_id()` per ID; verified byte-for-byte identical results against the
+real 2000+-entry production cache before and after. `on_error`/`progress` callback
+parameters keep the exact same per-ID error-reporting and wall-clock-gated progress printing
+the old inline loop had.
