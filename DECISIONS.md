@@ -6659,3 +6659,36 @@ and DMR+ both matched for the same site), which stay exactly as they were. Verif
 synthetic `_build_channels()` smoke test covering all three cases: networked+network-less ->
 only the networked channel survives; two different real networks -> both kept; a lone,
 genuinely network-less repeater with no duplicate -> still gets its normal plain channel.
+
+314. **Hytera: a channel shared across two or more `roaming_zone=True` zones now gets a
+distinct copy per zone instead of one ambiguous shared object.** Explicitly requested:
+"wenn bei hytera ein kanal in mehreren zonen mitglied ist, für die eine Roamingzone gebaut
+werden soll, dann leg für den Kanal Kopien an und füge Kopien des Kanals in die Roaminglists
+und die Zone ein, damit ein Kanal eindeutig einer Roamingzone zugeordnet werden kann.
+Fehlermeldung, wenn das die gesamtzahl der Kanäle sprengt." Unlike AnyTone's own
+deduplicated-by-frequency RoamingChannel/RoamingZone.CSV table, Hytera's RoamList.csv
+references a roaming-flagged zone's own regular member channels DIRECTLY
+(cpsprogrammer.build_roam_rows_from_zones()) - one Channels.csv row/device channel can only
+ever carry a single "Roam List" value, so a `GeneratedChannel` object shared (by reference,
+the same multi-zone-membership pattern used throughout `generate_zones()`) across two
+roaming-flagged zones at once left it ambiguous which Roam List it actually belongs to on
+the real device. New `Codeplug.duplicate_multi_roaming_zone_channels(model)`, called by
+`Hytera.build_codeplug()` right before `cpsprogrammer.build_files()` renders RoamList.csv:
+for every channel that's a roaming member (via `is_roaming_channel()`, or the zone's own
+already-truncated `roaming_channels` override if set) of 2+ `roaming_zone=True` zones, the
+first such zone keeps the original object untouched (so any OTHER zone also referencing it -
+e.g. a plain country zone - is unaffected), and every additional zone gets a fresh
+`dataclasses.replace()` copy swapped into just that zone's own `channels`/`roaming_channels`
+list. Every copy starts out sharing the original's exact name; `_dedupe_channel_names()`
+(same call shape as `add_cluster_roaming_zones()`) assigns the disambiguating "-2"/"-3"/...
+suffix. Deliberately raises nothing itself for the "Fehlermeldung" half - the extra copies
+simply grow `codeplug.channels`, and `cpgen._check_device_limits()`'s own pre-existing "total
+channels > model.max_channels" check (already running right after `Hytera.build_codeplug()`
+returns) already refuses generation with a clear violation message, reused as-is rather than
+inventing a second, redundant capacity error. Verified with a synthetic
+`Codeplug`/`GeneratedZone`/`FakeModel` smoke test: two roaming zones sharing one channel ->
+exactly one extra copy, correctly renamed, first zone's own reference untouched; a third,
+non-roaming zone also referencing the same original channel keeps pointing at the
+untouched original; no shared channel at all -> no-op; a zone's own `roaming_channels`
+override list gets kept in sync with its `channels` list; and shrinking `max_channels` below
+the post-duplication total is correctly caught by the existing `_check_device_limits()`.

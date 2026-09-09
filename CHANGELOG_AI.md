@@ -10,6 +10,14 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Hytera: a channel that ends up a roaming member of two or more `roaming_zone: true`
+  zones at once now gets a distinct copy per zone (inserted into that zone's own
+  channel list and Roam List) instead of one ambiguous shared channel - Hytera's
+  RoamList.csv references a zone's regular member channels directly, so a shared
+  channel could only ever belong to one Roam List on the real device. Generation is
+  refused with a clear error if the extra copies push the codeplug over the device's
+  total channel limit.
+
 - A plain, network-less "DMR" channel is now dropped whenever the same repeater site
   also produced a real networked one (DMR + BrandMeister -> BrandMeister, DMR + DMR+ ->
   DMR+, etc.) - this only happens when a cross-source repeater merge left two separate

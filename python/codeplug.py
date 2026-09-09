@@ -107,7 +107,7 @@ import math
 import re
 import warnings
 import zipfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import germany_border
@@ -1258,6 +1258,79 @@ class Codeplug:
             self.channels.extend(zone.channels)
         self.zones.extend(cluster_zones)
         self.roaming_channels, self.roaming_zones, self.roaming_zone_points = _build_roaming(self.zones, model)
+
+    def duplicate_multi_roaming_zone_channels(self, model) -> None:
+        """Hytera-only fixup, called by hytera.Hytera.build_codeplug() right before it renders
+        RoamList.csv: unlike AnyTone's own deduplicated-by-frequency RoamingChannel table,
+        Hytera's RoamList.csv references a roaming-flagged zone's own regular member channels
+        directly (see hytera.py's own module docstring and
+        cpsprogrammer.build_roam_rows_from_zones()) - one Channels.csv row/one physical device
+        channel can only ever carry a single "Roam List" value. A channel that ends up a
+        genuine roaming member of two or more `roaming_zone=True` zones at once - two
+        overlapping geo-zones both flagged roaming_zone: true, or a geo-zone and an OV/Distrikt
+        zone covering the same repeater, both roaming-flagged; see generate_zones()' own
+        docstring on how a channel can legitimately belong to several zones simultaneously -
+        would otherwise leave that ambiguous on the real device. Explicitly requested: "wenn
+        bei hytera ein kanal in mehreren zonen mitglied ist, für die eine Roamingzone gebaut
+        werden soll, dann leg für den Kanal Kopien an und füge Kopien des Kanals in die
+        Roaminglists und die Zone ein, damit ein Kanal eindeutig einer Roamingzone zugeordnet
+        werden kann."
+
+        For each such channel, the first roaming zone it belongs to (stable - self.zones'
+        own existing order) keeps the original GeneratedChannel object untouched, so any
+        OTHER zone that also happens to reference it (e.g. a non-roaming country zone - the
+        same multi-zone-membership pattern) is completely unaffected. Every ADDITIONAL
+        roaming zone gets its own fresh copy (dataclasses.replace()), swapped into just that
+        zone's own `channels` (and `roaming_channels`, if set - see GeneratedZone.
+        roaming_channels' own docstring) list, in place of the shared original - never
+        touching any other zone's membership. Every copy starts out sharing the original's
+        exact name; _dedupe_channel_names() (run once at the end, over the combined list,
+        same call shape as add_cluster_roaming_zones() above) assigns each one its own
+        disambiguating "-2"/"-3"/... suffix, the same mechanism every other channel-name
+        collision in this codebase already goes through.
+
+        Deliberately raises nothing itself if the extra copies push this codeplug over
+        model.max_channels - cpgen._check_device_limits()'s own existing "total channels >
+        model.max_channels" check, which already runs right after Hytera.build_codeplug()
+        returns, catches that for free, with its own clear violation message ("Fehlermeldung,
+        wenn das die gesamtzahl der Kanäle sprengt")."""
+        roaming_zones = [zone for zone in self.zones if zone.roaming_zone]
+        if len(roaming_zones) < 2:
+            return  # a channel needs at least two roaming zones to ever collide
+
+        membership: dict[int, list[GeneratedZone]] = {}
+        channel_by_id: dict[int, GeneratedChannel] = {}
+        for zone in roaming_zones:
+            members = (
+                zone.roaming_channels if zone.roaming_channels is not None
+                else [c for c in zone.channels if is_roaming_channel(c)]
+            )
+            for channel in members:
+                channel_by_id[id(channel)] = channel
+                membership.setdefault(id(channel), []).append(zone)
+
+        extra_channels: list[GeneratedChannel] = []
+        for channel_id, zones in membership.items():
+            if len(zones) < 2:
+                continue
+            original = channel_by_id[channel_id]
+            for zone in zones[1:]:
+                copy = replace(original)
+                for index, existing in enumerate(zone.channels):
+                    if existing is original:
+                        zone.channels[index] = copy
+                        break
+                if zone.roaming_channels is not None:
+                    for index, existing in enumerate(zone.roaming_channels):
+                        if existing is original:
+                            zone.roaming_channels[index] = copy
+                            break
+                extra_channels.append(copy)
+
+        if not extra_channels:
+            return
+        _dedupe_channel_names(self.channels + extra_channels, model)
+        self.channels.extend(extra_channels)
 
     def to_zip_bytes(self) -> bytes:
         buffer = io.BytesIO()

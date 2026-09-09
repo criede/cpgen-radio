@@ -250,6 +250,13 @@ class Hytera:
         # docstring.
         codeplug.built_scan_lists = cpsprogrammer.scan_zones(codeplug)
 
+        # Must run before build_files() renders RoamList.csv below - see its own docstring on
+        # why a channel shared (by reference) across two or more roaming_zone=True zones is
+        # ambiguous for Hytera specifically, unlike AnyTone's own deduplicated RoamingChannel
+        # table. Explicitly requested: "wenn bei hytera ein kanal in mehreren zonen mitglied
+        # ist, für die eine Roamingzone gebaut werden soll, dann leg für den Kanal Kopien an".
+        codeplug.duplicate_multi_roaming_zone_channels(model)
+
         codeplug.files = cpsprogrammer.build_files(
             codeplug,
             max_zone_channels=model.max_channels_per_zone,

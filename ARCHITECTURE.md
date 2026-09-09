@@ -435,6 +435,23 @@ palette, and skips the per-repeater point markers/circles a real geo-zone gets (
 real per-point radius to show, since a roaming zone's own "points" are just its member
 repeaters).
 
+Hytera has no AnyTone-style deduplicated RoamingChannel table at all - its RoamList.csv
+references a `roaming_zone: true` zone's own regular member channels directly
+(`cpsprogrammer.build_roam_rows_from_zones()`), so one `GeneratedChannel` can only ever carry
+a single Roam List membership. The same channel object CAN legitimately end up shared (by
+reference) across several `roaming_zone: true` zones at once - two overlapping geo-zones, or
+a geo-zone and an OV/Distrikt zone both covering the same repeater, both roaming-flagged -
+which would otherwise be ambiguous on the real device. `Codeplug.
+duplicate_multi_roaming_zone_channels(model)`, called by `Hytera.build_codeplug()` right
+before `build_files()` renders RoamList.csv, resolves this: the first such zone (by
+`codeplug.zones` order) keeps the original channel object, every additional one gets its own
+`dataclasses.replace()` copy swapped into just that zone's own `channels`/`roaming_channels`
+list (any other, non-roaming zone still referencing the original is untouched), with
+`_dedupe_channel_names()` assigning the copy its own name. The extra copies simply grow
+`codeplug.channels`; no separate error type is needed for an over-capacity result -
+`cpgen._check_device_limits()`'s existing "total channels > model.max_channels" check already
+refuses generation with a clear message.
+
 ## SWL and no-DMR-ID handling
 
 `codeplug.is_swl_callsign()` - a blank callsign or the literal `"SWL"` (case-insensitive) -
