@@ -493,7 +493,18 @@ def build_files(
     # load_channels_from_csv() to re-enable them through Hytera CPS's own native "Rx Only"
     # column - always written, even empty, same "missing file means not generated yet"
     # convention as Contacts.csv/RXGroups.csv.
-    listen_only_rows, _ = build_channel_rows(codeplug, rx_group_ts2_name, exclude_aprs_channels, listen_only_only=True)
+    listen_only_rows, listen_only_display_names = build_channel_rows(
+        codeplug, rx_group_ts2_name, exclude_aprs_channels, listen_only_only=True
+    )
+    # Merged, not just the first call's own dict: a Zone/ScanList/RoamList member that's a
+    # listen_only channel needs its id(GeneratedChannel) resolvable too, since that channel DOES
+    # end up as a real, importable device channel (via Channels_ListenOnly.csv above - unlike
+    # AnyTone/OpenGD77, Hytera CPS's own native Import has a real "Rx Only" column for it), just
+    # not through the regular Channels.csv. Before this merge, build_zone_rows()/build_scan_rows()/
+    # build_roam_rows()'s own `id(c) in display_names` filter silently dropped every such member
+    # from every list that referenced it, leaving that channel real but orphaned - unreferenced
+    # by any Zone even though the operator's own config asked for it in one.
+    display_names = {**display_names, **listen_only_display_names}
     files = {
         f"{prefix}Channels.csv": _write_channels_csv(channel_rows).encode("utf-8"),
         f"{prefix}Channels_ListenOnly.csv": _write_channels_csv(listen_only_rows).encode("utf-8"),

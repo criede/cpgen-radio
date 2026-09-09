@@ -4249,6 +4249,19 @@ def sync_channels_via_import(
     self-cleaning temp files into (`cpgen_channel_export.xls`/`cpgen_channel_import.xls`) - same
     convention as sync_contacts_via_import().
 
+    Re-exports and re-compares against the target once more after import_channel_list() returns
+    - explicitly added after a real live run silently ended up missing one specific Analog
+    Channel (a Zone sync step further downstream then failed with a channel "neither in
+    Available nor already in Members", the row genuinely never having been created) even though
+    CPS's own "CPS" success dialog never mentioned "fail"/"not valid" - _check_channel_import_result()
+    only catches a wording it already knows, same class of gap the module's own "Erasure" header
+    comment documents (a whole-workbook rejection once slipped through the exact same way, fixed
+    there by reading the final dialog text - this fixes the narrower case where CPS accepts the
+    import but still doesn't end up creating every row). Trusting the dialog text alone is not
+    enough; only a fresh export can confirm the real device-side result matches what was
+    requested, catching a silent partial failure immediately as a clear Channel-Import error
+    instead of a confusing one several steps later in Zone sync.
+
     Returns (digital_count, analog_count) written - this whole operation either fully succeeds
     or raises HyteraAutomationError partway through, same all-or-nothing semantics as
     sync_contacts_via_import()."""
@@ -4275,7 +4288,27 @@ def sync_channels_via_import(
             )
         import_channel_list(main_hwnd, import_path)
         if progress:
-            progress("Channel: XLS-Import fertig.")
+            progress("Channel: XLS-Import fertig - verifiziere Ergebnis ...")
+        export_channel_list(main_hwnd, export_path)
+        final_rows = _read_exported_channel_rows(export_path)
+        if final_rows is not None and final_rows != (digital_rows, analog_rows):
+            final_digital, final_analog = final_rows
+            missing_digital = [row[1] for row in digital_rows if row not in final_digital]
+            missing_analog = [row[1] for row in analog_rows if row not in final_analog]
+            detail = []
+            if missing_digital:
+                detail.append(f"{len(missing_digital)} digitale Kanäle fehlen/weichen ab: {', '.join(missing_digital[:10])}")
+            if missing_analog:
+                detail.append(f"{len(missing_analog)} analoge Kanäle fehlen/weichen ab: {', '.join(missing_analog[:10])}")
+            if not detail:
+                detail.append("Reihenfolge oder ein anderes XLS-Feld weicht ab, ohne dass ein einzelner Alias fehlt.")
+            raise HyteraAutomationError(
+                "Hytera CPS hat den Channel-Import als erfolgreich gemeldet, aber der reale Bestand "
+                "weicht danach vom Ziel ab (CPS hat vermutlich einzelne Zeilen still verworfen): "
+                + "; ".join(detail)
+            )
+        if progress:
+            progress("Channel: XLS-Import verifiziert.")
     finally:
         export_path.unlink(missing_ok=True)
         import_path.unlink(missing_ok=True)

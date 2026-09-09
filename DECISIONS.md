@@ -6267,3 +6267,40 @@ from a live `Codeplug` object this file-based automation module never has access
 `_group_contact_aliases()` (RX Group List Member/TX Contact Name lookups) applies the same
 prefix substitution, otherwise it would compute the wrong, no-longer-real alias for that one
 talkgroup and every reference into it would fail to resolve.
+
+296. **A real PD985 Zone sync failed with "Kanal 'DB0BT-70FM' ist weder in CPS Available noch
+bereits in Members vorhanden" - the generation side was already correct; the gap was a silent
+partial Channel-import failure with no post-import verification.** Investigated on the
+operator's own request to re-check Zone generation ordering ("zonen erst, wenn digitale und
+analoge kanäle stimmen"). Two findings, only one of which explains the live crash:
+
+(1) `clear_and_fill_from_csv()`'s own order was already correct - `sync_channels_via_import()`
+(Digital+Analog Channel, full "Erasure" reconcile) already runs strictly before
+`load_zones_from_csv()`/`sync_zones()`. Directly inspecting this operator's own real generated
+output (`Documents/cpgen-Radio/DB9CR-1 PD985/`) confirmed both `DB0BT-70BRANDMEI` (digital) and
+`DB0BT-70FM` (analog) are legitimately, consistently present in both `Channels.csv` and
+`ZoneList.csv` - no naming collision (checked every alias in `Channels.csv`+
+`Channels_ListenOnly.csv` case-insensitively, all unique), no stale reference. Not a generation
+bug.
+
+(2) The actual root cause: CPS reported the Channel-Import as successful (no "fail"/"not valid"
+text `_check_channel_import_result()` already knows to catch - the same narrow-wording gap the
+module's own "Erasure" header comment already documents for a DIFFERENT, whole-workbook
+rejection once caught the same way), yet apparently didn't actually create every target row -
+Zone sync then failed several steps later trying to reference a channel that was never really
+there, a confusing place to first surface a Channel-Import problem. `sync_channels_via_import()`
+now re-exports and re-compares the full roster against the target immediately after
+`import_channel_list()` returns (reusing the same `_read_exported_channel_rows()` comparison
+already used to skip a no-op import), raising an immediate, actionable
+error naming exactly which digital/analog Channel Aliases are missing instead of trusting the
+dialog text alone.
+
+Separately, while reading this code: `cpsprogrammer.build_files()` computed a SECOND
+`display_names` dict from its own listen_only `build_channel_rows()` call (Channels_ListenOnly.csv)
+and discarded it (`listen_only_rows, _ = build_channel_rows(..., listen_only_only=True)`) - a
+real, if unrelated to today's crash (DB0BT isn't listen_only), bug: `build_zone_rows()`/
+`build_scan_rows()`/`build_roam_rows()`'s own `id(c) in display_names` filter silently dropped
+any Zone/ScanList/RoamList member that happened to be a listen_only (SWL/license-free/marine)
+channel, even though that channel DOES become a real, importable device channel via Hytera CPS's
+native "Rx Only" column - leaving it real but orphaned, referenced by no Zone. Fixed by merging
+both dicts before calling build_zone_rows()/build_scan_rows()/build_roam_rows().
