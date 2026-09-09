@@ -4296,7 +4296,7 @@ _DOK_ZONE_GPS_ROAMING_COLOR = "#1e6fff"
 _DOK_ZONE_HATCH_PATTERN_ID = "cpgen-dok-roaming-hatch"
 
 
-def _dok_roaming_map_script(message_prefix: str) -> str:
+def _dok_roaming_map_script(message_prefix: str, gps_roaming_supported: bool = True) -> str:
     """Shared JS for both DokMapPickerDialog's and DistriktMapPickerDialog's own map: the
     4-state fill (unselected/normal/DMR-roaming/GPS-roaming-or-both), the one-time hatch
     <pattern> definition for the "both" case, and the right-click context menu toggling a
@@ -4307,7 +4307,14 @@ def _dok_roaming_map_script(message_prefix: str) -> str:
     reasoning as their existing "cpgen-dok-picker:"/"cpgen-distrikt-picker:" selection
     messages. Assumes the embedding page already defines `map`, `selectedKeys` (a JS `Set`),
     `dmrRoaming`/`gpsRoaming` (JS `Set`s), and `cellLayers` (key -> a single layer OR an
-    array of layers, both handled - see `asLayerArray()` below) before this script runs."""
+    array of layers, both handled - see `asLayerArray()` below) before this script runs.
+
+    `gps_roaming_supported` (default True) greys out the GPS-Roaming checkbox in the
+    right-click popup - matches RoamingZonesEditor.set_gps_roaming_supported()'s own "grey
+    out, don't hide" choice for Hytera (no GPS-Roaming concept at all): the checkbox stays
+    visible (still shows a previously-set flag, consistent with the checklists' own
+    unchanged-but-disabled state) but gets a real `disabled` attribute, so it can't be
+    (re-)toggled while a manufacturer with no use for it is selected."""
     return f"""
   // Forces Leaflet to create its SVG renderer/root <svg> immediately, before any polygon
   // is added - needed so the hatch <pattern> def below always has a real <svg> to attach
@@ -4383,8 +4390,8 @@ def _dok_roaming_map_script(message_prefix: str) -> str:
       '<label style="display:block;margin-bottom:4px">' +
       '<input type="checkbox" ' + dmrChecked + ' onchange="toggleRoaming(' +
       JSON.stringify(key) + ', \\'dmr\\', this.checked)"> DMR-Roaming</label>' +
-      '<label style="display:block">' +
-      '<input type="checkbox" ' + gpsChecked + ' onchange="toggleRoaming(' +
+      '<label style="display:block{"" if gps_roaming_supported else ";color:#999"}">' +
+      '<input type="checkbox" ' + gpsChecked + ' {"" if gps_roaming_supported else "disabled "}onchange="toggleRoaming(' +
       JSON.stringify(key) + ', \\'gps\\', this.checked)"> GPS-Roaming</label>' +
       '</div>';
     L.popup({{closeButton: true}}).setLatLng(latlng).setContent(html).openOn(map);
@@ -4418,7 +4425,7 @@ _DOK_ROAMING_LEGEND_CSS = """
 
 def _build_dok_picker_map_html(
     cells: list[tuple[str, str, list[tuple[float, float]]]], selected_doks: set[str],
-    dmr_roaming: set[str], gps_roaming: set[str],
+    dmr_roaming: set[str], gps_roaming: set[str], gps_roaming_supported: bool = True,
 ) -> str:
     """A dedicated Leaflet map for DokMapPickerDialog - one clickable polygon per known
     Ortsverband's own real Voronoi cell (`cells`: (dok, label, polygon) triples, from
@@ -4478,7 +4485,7 @@ def _build_dok_picker_map_html(
   var gpsRoaming = new Set({json.dumps(sorted(gps_roaming))});
   var cellLayers = {{}};
   var bounds = [];
-{_dok_roaming_map_script("cpgen-dok-roaming")}
+{_dok_roaming_map_script("cpgen-dok-roaming", gps_roaming_supported)}
   var cells = {json.dumps(payload)};
   cells.forEach(function(c) {{
     var selected = selectedKeys.has(c.dok);
@@ -4535,7 +4542,7 @@ class DokMapPickerDialog(QDialog):
     def __init__(
         self, cells: list[tuple[str, str, list[tuple[float, float]]]],
         check_by_dok: dict[str, QCheckBox], dmr_roaming: set[str], gps_roaming: set[str],
-        on_roaming_toggle: Callable[[str, str, bool], None], parent=None,
+        on_roaming_toggle: Callable[[str, str, bool], None], parent=None, gps_roaming_supported: bool = True,
     ):
         super().__init__(parent)
         self.setWindowTitle(tr("DOK-Auswahl auf der Karte"))
@@ -4543,13 +4550,14 @@ class DokMapPickerDialog(QDialog):
         self.resize(1000, 750)
         self._check_by_dok = check_by_dok
         self._on_roaming_toggle = on_roaming_toggle
+        self._gps_roaming_supported = gps_roaming_supported
         layout = QVBoxLayout(self)
         if QWebEngineView is not None:
             self.map_view = QWebEngineView()
             self.map_view.titleChanged.connect(self._on_title_changed)
             selected = {dok for dok, check in check_by_dok.items() if check.isChecked()}
             self.map_view.setHtml(
-                _build_dok_picker_map_html(cells, selected, dmr_roaming, gps_roaming),
+                _build_dok_picker_map_html(cells, selected, dmr_roaming, gps_roaming, gps_roaming_supported),
                 baseUrl=QUrl("https://cpgen.local/"),
             )
             layout.addWidget(self.map_view)
@@ -4575,12 +4583,14 @@ class DokMapPickerDialog(QDialog):
                 self.map_view.page().runJavaScript(f"setCellSelected({json.dumps(dok)}, {selected_js});")
         elif title.startswith("cpgen-dok-roaming:"):
             _prefix, kind, dok, flag, _timestamp = title.split(":", 4)
+            if kind == "gps" and not self._gps_roaming_supported:
+                return  # defense in depth - the checkbox is already `disabled` in the JS itself
             self._on_roaming_toggle(dok, kind, flag == "1")
 
 
 def _build_distrikt_picker_map_html(
     cells: list[tuple[str, str, list[list[tuple[float, float]]]]], selected_distrikte: set[str],
-    dmr_roaming: set[str], gps_roaming: set[str],
+    dmr_roaming: set[str], gps_roaming: set[str], gps_roaming_supported: bool = True,
 ) -> str:
     """A dedicated Leaflet map for DistriktMapPickerDialog - one clickable territory per
     DARC-Distrikt (`cells`: (distrikt, label, polygons) triples, `polygons` a LIST since
@@ -4639,7 +4649,7 @@ def _build_distrikt_picker_map_html(
   var gpsRoaming = new Set({json.dumps(sorted(gps_roaming))});
   var cellLayers = {{}};
   var bounds = [];
-{_dok_roaming_map_script("cpgen-distrikt-roaming")}
+{_dok_roaming_map_script("cpgen-distrikt-roaming", gps_roaming_supported)}
   var cells = {json.dumps(payload)};
   cells.forEach(function(c) {{
     var selected = selectedKeys.has(c.distrikt);
@@ -4699,7 +4709,7 @@ class DistriktMapPickerDialog(QDialog):
     def __init__(
         self, cells: list[tuple[str, str, list[list[tuple[float, float]]]]],
         check_by_distrikt: dict[str, QCheckBox], dmr_roaming: set[str], gps_roaming: set[str],
-        on_roaming_toggle: Callable[[str, str, bool], None], parent=None,
+        on_roaming_toggle: Callable[[str, str, bool], None], parent=None, gps_roaming_supported: bool = True,
     ):
         super().__init__(parent)
         self.setWindowTitle(tr("Distrikt-Auswahl auf der Karte"))
@@ -4707,13 +4717,14 @@ class DistriktMapPickerDialog(QDialog):
         self.resize(1000, 750)
         self._check_by_distrikt = check_by_distrikt
         self._on_roaming_toggle = on_roaming_toggle
+        self._gps_roaming_supported = gps_roaming_supported
         layout = QVBoxLayout(self)
         if QWebEngineView is not None:
             self.map_view = QWebEngineView()
             self.map_view.titleChanged.connect(self._on_title_changed)
             selected = {distrikt for distrikt, check in check_by_distrikt.items() if check.isChecked()}
             self.map_view.setHtml(
-                _build_distrikt_picker_map_html(cells, selected, dmr_roaming, gps_roaming),
+                _build_distrikt_picker_map_html(cells, selected, dmr_roaming, gps_roaming, gps_roaming_supported),
                 baseUrl=QUrl("https://cpgen.local/"),
             )
             layout.addWidget(self.map_view)
@@ -4739,6 +4750,8 @@ class DistriktMapPickerDialog(QDialog):
                 self.map_view.page().runJavaScript(f"setCellSelected({json.dumps(distrikt)}, {selected_js});")
         elif title.startswith("cpgen-distrikt-roaming:"):
             _prefix, kind, distrikt, flag, _timestamp = title.split(":", 4)
+            if kind == "gps" and not self._gps_roaming_supported:
+                return  # defense in depth - the checkbox is already `disabled` in the JS itself
             self._on_roaming_toggle(distrikt, kind, flag == "1")
 
 
@@ -5037,6 +5050,7 @@ class DokZonesEditor(QWidget):
         roaming_editor = self._roaming_zones_editor
         dmr_roaming = set(roaming_editor.roaming_dok_zones()) if roaming_editor else set()
         gps_roaming = set(roaming_editor.gps_roaming_dok_zones()) if roaming_editor else set()
+        gps_roaming_supported = roaming_editor.gps_roaming_supported() if roaming_editor else True
 
         def _on_roaming_toggle(dok: str, kind: str, value: bool) -> None:
             if roaming_editor is None:
@@ -5049,7 +5063,8 @@ class DokZonesEditor(QWidget):
                 )
 
         dialog = DokMapPickerDialog(
-            self._dok_picker_cells, self._check_by_dok, dmr_roaming, gps_roaming, _on_roaming_toggle, self
+            self._dok_picker_cells, self._check_by_dok, dmr_roaming, gps_roaming, _on_roaming_toggle, self,
+            gps_roaming_supported,
         )
         dialog.exec()
 
@@ -5077,6 +5092,7 @@ class DokZonesEditor(QWidget):
         roaming_editor = self._roaming_zones_editor
         dmr_roaming = set(roaming_editor.roaming_distrikt_zones()) if roaming_editor else set()
         gps_roaming = set(roaming_editor.gps_roaming_distrikt_zones()) if roaming_editor else set()
+        gps_roaming_supported = roaming_editor.gps_roaming_supported() if roaming_editor else True
 
         def _on_roaming_toggle(distrikt: str, kind: str, value: bool) -> None:
             if roaming_editor is None:
@@ -5092,7 +5108,8 @@ class DokZonesEditor(QWidget):
                 )
 
         dialog = DistriktMapPickerDialog(
-            self._distrikt_picker_cells, self._zone_checks, dmr_roaming, gps_roaming, _on_roaming_toggle, self
+            self._distrikt_picker_cells, self._zone_checks, dmr_roaming, gps_roaming, _on_roaming_toggle, self,
+            gps_roaming_supported,
         )
         dialog.exec()
 
@@ -5350,6 +5367,8 @@ class RoamingZonesEditor(QWidget):
         self._max_roaming_channels_per_zone: int | None = None
         self._max_roaming_zones: int | None = None
         self._max_gps_roaming_zones: int | None = None
+        # Cached by set_gps_roaming_supported() - see its own docstring/gps_roaming_supported().
+        self._gps_roaming_supported = True
 
         # Two INDEPENDENT selections per zone kind - explicitly requested, correcting an
         # earlier design that reused one shared "roaming_zone" flag for both: "dagehts um DMR
@@ -5559,13 +5578,19 @@ class RoamingZonesEditor(QWidget):
         Disables the whole QGroupBox (title included, via Qt's own automatic disabled-widget
         greying), not just the inner checklist - a gray title reads as "this whole box is
         inactive" more clearly than an active-looking title over greyed-out checkboxes.
-        Does NOT touch the DOK/Distrikt map pickers' own right-click GPS-Roaming toggle
-        (_on_roaming_toggle) - that's a separate, JS-driven path onto the exact same
-        gps_roaming_dok_zones/gps_roaming_distrikt_zones values this doesn't block yet, a
-        known gap versus these three checklists."""
+        Also cached (gps_roaming_supported()) so the DOK/Distrikt map pickers' own right-click
+        GPS-Roaming toggle can grey itself out to match - see _open_dok_map_picker()/
+        _open_distrikt_map_picker()."""
         self._gps_geo_zones_box.setEnabled(supported)
         self._gps_dok_zones_box.setEnabled(supported)
         self._gps_distrikt_zones_box.setEnabled(supported)
+        self._gps_roaming_supported = supported
+
+    def gps_roaming_supported(self) -> bool:
+        """The value set_gps_roaming_supported() last cached (True until ever called - GPS-
+        Roaming is supported by default, e.g. AnyTone, or before any manufacturer is known
+        yet)."""
+        return self._gps_roaming_supported
 
     def _refresh_device_limits_label(self) -> None:
         """(Re)draws device_limits_label from the model limits set_device_limits() last

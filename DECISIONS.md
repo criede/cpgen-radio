@@ -6575,3 +6575,18 @@ same manufacturer-change handler that already toggles `roaming_zones_box`'s own 
 OpenGD77. Known gap left open: the DOK/Distrikt map pickers' own right-click GPS-Roaming
 toggle (`_on_roaming_toggle`, JS-driven) reaches the exact same config keys and isn't blocked
 yet.
+
+311. **#310's own "known gap" closed: the DOK/Distrikt map pickers' right-click GPS-Roaming
+checkbox is now greyed out for Hytera too, not just the three static checklists.**
+`RoamingZonesEditor` gained a `gps_roaming_supported()` getter alongside #310's own
+`set_gps_roaming_supported()` so `_open_dok_map_picker()`/`_open_distrikt_map_picker()` can
+read the same manufacturer-driven flag when building `DokMapPickerDialog`/
+`DistriktMapPickerDialog`. `_dok_roaming_map_script()` (shared by both pickers' own right-
+click popup) takes a new `gps_roaming_supported` parameter: the GPS-Roaming `<label>`/
+`<input>` in the popup stay visible (same "grey out, don't hide" choice as the checklists -
+still shows a previously-set flag) but get a real HTML `disabled` attribute plus greyed
+label text when False, so the checkbox can't be (re-)toggled while Hytera is selected. Both
+dialog classes also gained a Python-side `kind == "gps" and not self._gps_roaming_supported:
+return` guard in their own `_on_title_changed()` before invoking `on_roaming_toggle` -
+defense in depth against the JS `disabled` attribute somehow being bypassed, not something
+believed to be reachable in practice.
