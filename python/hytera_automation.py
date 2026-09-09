@@ -1419,7 +1419,7 @@ NETWORK_IP_ROWS: list[tuple[str, int, tuple[str, ...]]] = [
 ]
 
 
-# --- Conventional > General Setting > "One Touch Call / Menu": enable every Menu item -------
+# --- Conventional > General Setting > Menu: enable every Menu item -------------------------
 #
 # Explicitly requested: enable every checkbox on this page except "Rent" (e.g. "Rent A
 # Channel"). The exact checkbox SET is genuinely device-model-specific (the operator's own
@@ -1427,15 +1427,15 @@ NETWORK_IP_ROWS: list[tuple[str, int, tuple[str, ...]]] = [
 # list to hardcode here, unlike every other page this module automates. Some checkboxes start
 # disabled (greyed out) until a PARENT checkbox is checked first.
 #
-# NOT YET CONFIRMED LIVE, unlike every other function in this section: the tree path itself
-# (["Conventional", "General Setting", "One Touch Call / Menu"]) is confirmed from a real
-# screenshot, but the CONTENT dialog's own title once that tree item is opened is not - it may
-# be "Menu" (this module's own first guess, matching how every other page's title is just its
-# own last tree segment), the full "One Touch Call / Menu", or a page with its own internal
-# nav-bar splitting "One Touch Call" and "Menu" into two separately-selectable sections (the
-# same "hidden/inactive sibling pages" shape Zone/Roam/Rx Group List already have - see
-# _find_nav_bar()'s own docstring) - in which case this would need a follow-up nav-bar
-# selection step this first pass doesn't have. Needs a live run to confirm/correct.
+# CONFIRMED LIVE, the hard way: "Menu" is its OWN tree item, a SIBLING of "One Touch Call /
+# Menu" (a completely different page - a One-Touch-Call/numeric-keypad speed-dial grid, not a
+# checkbox list at all), not a combined page as this module's own first guess assumed. A real
+# PD985 run first tried tree path ["Conventional", "General Setting", "One Touch Call / Menu"]
+# and failed outright ("No open 'Menu' record editor found") - double-clicking that tree item
+# opens the speed-dial grid, whose own tab title is literally "One Touch Call / Menu", not
+# "Menu", so no dialog titled "Menu" was ever going to appear from it. Fixed to the real
+# sibling tree item text, "Menu", confirmed present (and visually distinct from "One Touch
+# Call / Menu") in a real PD985 tree screenshot.
 _MENU_CHECKBOX_STYLE_MASK = 0x0F
 # BS_CHECKBOX, BS_AUTOCHECKBOX, BS_3STATE, BS_AUTO3STATE - real checkbox styles, excluding
 # BS_PUSHBUTTON (0x00) and BS_RADIOBUTTON/BS_AUTORADIOBUTTON (0x04/0x09), so a real push
@@ -1464,10 +1464,11 @@ def _menu_checkboxes(content_hwnd: int) -> list[int]:
 
 
 def set_general_menu_settings(main_hwnd: int, model_name: str) -> tuple[int, int]:
-    """Enables every checkbox on Conventional > General Setting > "One Touch Call / Menu"
-    EXCEPT any whose own caption contains "Rent" (case-insensitive - e.g. "Rent A Channel") -
-    see this section's own header comment for why the checkbox set is discovered live
-    (_menu_checkboxes()) instead of any hardcoded per-model list.
+    """Enables every checkbox on Conventional > General Setting > Menu EXCEPT any whose own
+    caption contains "Rent" (case-insensitive - e.g. "Rent A Channel") - see this section's
+    own header comment for why the checkbox set is discovered live (_menu_checkboxes())
+    instead of any hardcoded per-model list, and for why the tree path targets the standalone
+    "Menu" item rather than the similarly-named sibling "One Touch Call / Menu".
 
     A checkbox that starts disabled (greyed out, a parent item not checked yet) is skipped
     THIS pass and revisited on the next one - the whole scan-and-check pass repeats up to
@@ -1482,7 +1483,7 @@ def set_general_menu_settings(main_hwnd: int, model_name: str) -> tuple[int, int
     last pass raises HyteraAutomationError instead, since that's an actual, actionable
     problem (e.g. a click that silently didn't register)."""
     content_hwnd = _navigate_to_settings_page(
-        main_hwnd, model_name, ["Conventional", "General Setting", "One Touch Call / Menu"], "Menu"
+        main_hwnd, model_name, ["Conventional", "General Setting", "Menu"], "Menu"
     )
     checked_count = 0
     for _pass_index in range(_MENU_MAX_PASSES):
@@ -5462,7 +5463,7 @@ def clear_and_fill_from_csv(
     than retry blindly (see the module docstring's own crash-avoidance notes on why this
     project treats this application as fragile).
 
-    Enables every "One Touch Call / Menu" item (except "Rent" - see set_general_menu_settings())
+    Enables every "Menu" item (except "Rent" - see set_general_menu_settings())
     and sets GPS/RRS position reporting (Accessories/Network - see set_general_accessories_settings()/
     set_general_network_settings()) FIRST, before every other edit - explicitly requested, no
     technical ordering dependency forces this, it's purely the operator's own priority. Then

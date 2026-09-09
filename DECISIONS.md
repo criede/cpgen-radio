@@ -6476,3 +6476,15 @@ page) are deliberately never written, based on their own visibly different (non-
 looking) rendering in the same screenshots relative to every real editable field around them -
 not independently confirmed either way, since testing a write risks a rejected/no-op edit
 derailing every subsequent field write on that same page.
+
+304. **#303's Menu tree path guess was wrong: "Menu" is its own standalone tree item, a
+SIBLING of "One Touch Call / Menu" - not the same page under two names.** Confirmed live, the
+hard way, on a real PD985: `set_general_menu_settings()` targeted tree path
+`["Conventional", "General Setting", "One Touch Call / Menu"]`, which opened a real page (a
+One-Touch-Call/numeric-keypad speed-dial grid - Call Mode/Call List/Call Type/Menu-Feature-
+List columns, nothing resembling a checkbox list at all) whose own tab title is literally "One
+Touch Call / Menu" - so `_find_content_dialog(main_hwnd, "Menu", ...)` correctly found no
+dialog titled exactly "Menu" and raised, failing the whole CPS run's very first step ("No open
+'Menu' record editor found"). A real PD985 tree screenshot afterward showed "Menu" as its own
+distinct item directly below "One Touch Call / Menu" in the General Setting group. Fixed by
+targeting that real sibling tree item text directly.
