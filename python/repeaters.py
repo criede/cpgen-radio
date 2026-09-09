@@ -1020,7 +1020,17 @@ def _from_radioid(record: dict[str, Any]) -> Repeater | None:
 
     device = record.get("brandmeister") or {}
     networks = _networks_from_text(record.get("ipsc_network") or "")
-    if device:
+    # "brandmeister_active" is Brandmeister._build()'s own precomputed
+    # device_actively_connected() result (see its own docstring on why this can't just be
+    # recomputed here against wall-clock "now" instead: get_country()'s own per-country cache
+    # holding this very record can be read back up to max_cache_age_days after _build()
+    # actually ran, long after the devices.json snapshot it was computed against was "now").
+    # Only an actively connected device gets to add the "BrandMeister" network tag, which in
+    # turn (see _build_channels()) is what decides whether this repeater gets a real
+    # BrandMeister-labeled DMR channel instead of falling back to a plain, network-less one.
+    # .get(..., bool(device)) falls back to plain presence for a record built before this
+    # field existed (an already-cached country file from an older cpgen version).
+    if record.get("brandmeister_active", bool(device)):
         networks.add("BrandMeister")
 
     lat, lon = _plausible_coordinates(_to_float(device.get("lat")), _to_float(device.get("lng")))

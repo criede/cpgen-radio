@@ -6364,3 +6364,50 @@ A subsequent running automation imported the full dataset: a read-only CPS tree
 comparison matched all 69 digital and 182 analog target aliases in order, with
 no test aliases remaining. The one-channel corrected OV test also verified every
 native XLS field by export; the full-tree check verifies aliases, not every field.
+
+300. **Roam tree captions must never replace the field-based alias roster.**
+After duplicate deletion on a PD755, the visible captions were OBERFRANKEN,
+BMCL BAYERN OBE, BMCL FRANKEN, BMCL INGOLSTADT and BMCL MNCHEN, but opening
+records showed BAYREUTH MAX, OBERFRANKEN, BMCL BAYERN OBE, BMCL FRANKEN and
+BMCL INGOLSTADT. The old duplicate-removal loop assigned those stale captions
+back into `names`, undoing its own initial field-based read. Subsequent rename
+and surplus-deletion decisions therefore used a false roster. An alias popup
+then became `app.top_window()`, causing a misleading SysTreeView32 lookup error.
+
+Observe structural deletion by count, then re-read all actual alias fields and
+verify that the duplicate count fell. Apply the same field-based refresh after
+surplus deletion and rename; reopening records catches deferred validation or
+rollback before declaring a rename successful. Pin Roam tree lookups to the
+known main-window handle and surface pending/navigation-time CPS errors directly.
+The field refresh belongs in the shared reconciliation used by both Roam phases.
+Offline replay demonstrates that the previous code fails with shifted captions;
+it covers single/both duplicate disappearance, rename rollback, unchanged second
+runs, popup error reporting and main-window binding.
+
+301. **A repeater's "BrandMeister" network tag must reflect an ACTIVE connection, not mere
+presence in BrandMeister's own device registry - and the freshness check needed the
+registry's own fetch time as its reference, not real wall-clock "now".** Explicitly
+requested ("bei der Quelle Brandmeister nicht nur prüfen, ob vorhanden, sondern auch ob
+aktiv verbunden"), as part of a broader "majority vote across sources" ask for DMR repeater
+network affiliation. `repeaters._from_radioid()` used to add "BrandMeister" the moment
+`Brandmeister._build()`'s own device-registry lookup found ANY match at all
+(`devices.get(repeater.get("locator"))`), regardless of how stale that match's own
+"last_seen" was.
+
+First attempt compared a device's own "last_seen" against `datetime.utcnow()` directly -
+wrong, confirmed against the real cached `devices.json` (33124 devices): that file is itself
+cached for up to `max_cache_age_days` (90), so every device's own `last_seen` ages together
+with the LOCAL COPY of the registry, not with the device's real connection state. Against a
+real 9-day-old cache, this made 0 of 33124 devices look "connected" - a regression, not a
+fix. The correct comparison is against the registry's own FETCH time (`Brandmeister.
+_devices_as_of()` - the `devices.json` cache file's own mtime), not real "now" - against
+that reference, all 33124 devices had a "last_seen" under 24h old (median ~2 minutes, max
+23.9996h), suggesting BrandMeister's own endpoint already applies roughly that same cutoff
+internally. `Brandmeister._build()` now computes `device_actively_connected(device, as_of)`
+ONCE, at the one point it actually knows the registry's own fetch time, and bakes the result
+into the merged/cached per-country record as `"brandmeister_active"` - `_from_radioid()`
+just reads that precomputed field back (falling back to plain presence for an
+already-cached, pre-fix country file) rather than ever recomputing it later against a
+wall-clock "now" that could be arbitrarily far from when the underlying snapshot was
+actually taken. `get_hotspots()` (BrandMeister's own live device-registry-backed "My
+Hotspots" default) applies the identical fix for the same reason.

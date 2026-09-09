@@ -74,6 +74,50 @@ COMPARABLE_FIELD_SEVERITY = {
     "frequency": "critical",
 }
 
+# How recently a device (one entry from _download_devices()'s own live global registry) must
+# have reported its own "last_seen" heartbeat, AS OF THE MOMENT THAT REGISTRY WAS ACTUALLY
+# FETCHED (see device_actively_connected()'s own `as_of` parameter - never real wall-clock
+# "now"), to count as ACTIVELY connected, not just present in that registry at all. CONFIRMED
+# against a real 33124-device snapshot: relative to that snapshot's own fetch time, every
+# single device's own "last_seen" was under 24h old (median ~2 minutes, max 23.9996h) -
+# BrandMeister's own device-list endpoint evidently already applies a hard ~24h cutoff of its
+# own, so this window matches its own apparent definition rather than being arbitrary. The
+# actual bug this whole `as_of` mechanism guards against isn't BrandMeister returning stale
+# entries - it's THIS PROJECT's own devices.json cache being reused for up to
+# max_cache_age_days (90): comparing "last_seen" against real wall-clock "now" instead of the
+# cache's own fetch time made a real 9-day-old cache show 0 of 33124 devices as "connected",
+# just from the cache itself having aged past this window.
+DEVICE_ACTIVE_WINDOW = timedelta(hours=24)
+
+
+def device_actively_connected(device: dict[str, Any] | None, as_of: datetime) -> bool:
+    """Whether `device` (one raw device dict from _download_devices()'s own registry, or {}/
+    None for a repeater with no BrandMeister device at all) was ACTIVELY connected as of
+    `as_of`, not merely a device that's ever been registered - see DEVICE_ACTIVE_WINDOW's own
+    docstring. `as_of` MUST be when that registry snapshot was actually fetched (see
+    Brandmeister._devices_as_of()), never real wall-clock "now" - devices.json is itself
+    cached for up to max_cache_age_days (90 by default), so comparing against true "now"
+    would make every device in an otherwise still-fresh-by-policy cache look "disconnected"
+    the instant the CACHE FILE ITSELF turns older than DEVICE_ACTIVE_WINDOW, conflating this
+    project's own caching policy with the device's real connection state (confirmed live: a
+    real 9-day-old devices.json cache made 0 of 33124 devices look "connected" under that
+    mistake). A missing or unparseable "last_seen" counts as not connected (a genuinely live
+    device reports one on every real heartbeat, so its absence already means something is
+    wrong with treating this as live). Used by get_hotspots() (a stale-but-listed hotspot
+    shouldn't count as "currently online") and _build() (a repeater's own BrandMeister network
+    tag should reflect an active link, not a historical one)."""
+    if not device:
+        return False
+    last_seen = device.get("last_seen")
+    if not last_seen:
+        return False
+    try:
+        seen_at = datetime.strptime(str(last_seen), "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return False
+    return as_of - seen_at < DEVICE_ACTIVE_WINDOW
+
+
 class BrandmeisterError(RuntimeError):
     """Raised when repeater data cannot be fetched from or parsed from BrandMeister."""
 
@@ -151,21 +195,28 @@ class Brandmeister:
 
     def get_hotspots(self, callsigns: list[str], force_refresh: bool = False) -> list[dict[str, Any]]:
         """Return the live BrandMeister hotspot device (HOTSPOT_LINKNAME) for each of
-        `callsigns` that currently has one online, from the same global device registry
-        get_country() enriches repeaters with. A callsign with none online right now (or
-        that only has a real repeater, not a hotspot) is silently skipped - not every
-        operator runs one. Cached like get_country() (one shared file - see
-        _download_devices()) - every codeplug defaults to a "My Hotspots" hotspot_zones
-        entry (see config.CpgenConfig.codeplugs()), so this runs on essentially every
-        generation/live-preview call; it used to always be a live fetch of BrandMeister's
+        `callsigns` that currently has one ACTIVELY connected as of this registry's own last
+        fetch (see device_actively_connected() - a locally cached devices.json can be read
+        back for up to max_cache_age_days, so "present in it at all" alone stopped being
+        reliable evidence of a live connection the moment the CACHE ITSELF ages past
+        DEVICE_ACTIVE_WINDOW), from the same global device registry get_country() enriches
+        repeaters with. A callsign with none actively connected as of that fetch (or that
+        only has a real repeater, not a hotspot) is silently skipped - not every operator
+        runs one. Cached like get_country() (one shared
+        file - see _download_devices()) - every codeplug defaults to a "My Hotspots"
+        hotspot_zones entry (see config.CpgenConfig.codeplugs()), so this runs on essentially
+        every generation/live-preview call; it used to always be a live fetch of BrandMeister's
         entire global device registry on every single one of those.
         """
         devices = self._download_devices(force_refresh=force_refresh)
+        as_of = self._devices_as_of()
         wanted = {callsign.strip().upper() for callsign in callsigns}
         return [
             device
             for device in devices.values()
-            if device.get("linkname") == HOTSPOT_LINKNAME and (device.get("callsign") or "").strip().upper() in wanted
+            if device.get("linkname") == HOTSPOT_LINKNAME
+            and (device.get("callsign") or "").strip().upper() in wanted
+            and device_actively_connected(device, as_of)
         ]
 
     def get_talkgroups(self, force_refresh: bool = False) -> dict[int, str]:
@@ -617,14 +668,37 @@ class Brandmeister:
     def _build(self, country: str, force_refresh: bool) -> list[dict[str, Any]]:
         repeaters = self._radioid.get_country(country, force_refresh=force_refresh)
         devices = self._download_devices(force_refresh=force_refresh)
+        # Computed ONCE here, at the one point this class actually knows the devices.json
+        # snapshot's own real fetch time, and baked into the merged/cached repeater record as
+        # "brandmeister_active" - not recomputed later against wall-clock "now" from a
+        # possibly much-older cached copy of this very record (get_country()'s own per-country
+        # cache can itself be read back up to max_cache_age_days later) - see
+        # device_actively_connected()'s own docstring on why that distinction matters.
+        as_of = self._devices_as_of()
         enriched = []
         for repeater in repeaters:
             device = devices.get(repeater.get("locator"))
             merged = dict(repeater)
             merged["brandmeister"] = device
+            merged["brandmeister_active"] = device_actively_connected(device, as_of)
             merged["brandmeister_differences"] = self._diff(repeater, device) if device else None
             enriched.append(merged)
         return enriched
+
+    def _devices_as_of(self) -> datetime:
+        """The real-world moment _download_devices()'s own current result reflects - its
+        devices.json cache file's own mtime, always present by the time this is called (a
+        fresh fetch writes that file via _write_cache() before returning). Comparing a
+        device's own "last_seen" against this, not true wall-clock "now", is what
+        device_actively_connected() needs to stay correct against a merely-aging (but still
+        within max_cache_age_days) cached snapshot."""
+        try:
+            return datetime.utcfromtimestamp(self._devices_cache_path().stat().st_mtime)
+        except FileNotFoundError:
+            return datetime.utcnow()
+
+    def _devices_cache_path(self) -> Path:
+        return self.config.cache_dir / "devices.json"
 
     def _diff(self, repeater: dict[str, Any], device: dict[str, Any]) -> dict[str, dict[str, Any]]:
         differences: dict[str, dict[str, Any]] = {}
@@ -640,11 +714,16 @@ class Brandmeister:
         return differences
 
     def _download_devices(self, force_refresh: bool = False) -> dict[Any, dict[str, Any]]:
-        """BrandMeister's entire global device registry (every online repeater/hotspot),
-        keyed by device id - cached as one shared file (same age convention as every other
-        cache here), not a live fetch on every call anymore. Feeds both get_hotspots() and
-        _build()'s own repeater-enrichment path, so caching it here benefits both at once."""
-        cache_path = self.config.cache_dir / "devices.json"
+        """BrandMeister's entire global device registry, keyed by device id - cached as one
+        shared file (same age convention as every other cache here), not a live fetch on
+        every call anymore. Feeds both get_hotspots() and _build()'s own repeater-enrichment
+        path, so caching it here benefits both at once. This endpoint's own devices all had a
+        "last_seen" under 24h old relative to their own fetch time in a real 33124-device
+        snapshot - genuinely reflecting active connections as of that fetch - but the LOCAL
+        copy of that snapshot is itself cached for up to max_cache_age_days: being present
+        here says nothing about connection state as of whenever a caller actually reads this
+        cached copy back, only as of the original fetch - see device_actively_connected()."""
+        cache_path = self._devices_cache_path()
         if not force_refresh and self._is_cache_fresh(cache_path):
             devices = self._read_cache(cache_path)
         else:
