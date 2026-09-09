@@ -6536,3 +6536,42 @@ was never independently checked), but a needless risk regardless: that exact thr
 ordering was already fragile enough to need one real live-debugging session of its own, so
 nothing unrelated gets inserted into the middle of it again. Both fields now write after the
 whole Roam List/Auto Start Roam block completes instead.
+
+309. **A leftover Hytera Roam List keeps a stale zone's own real name after that zone's
+"roaming_zone" flag is removed entirely, and "IP Multi-site Connect" was unconditionally True
+for every digital channel regardless of whether it's actually a roaming member.** Explicitly
+requested after the operator renamed a zone ("Bayreuth Max" -> "Franken Max") and discovered
+no zone was flagged `roaming_zone` at all this run: `RoamList.csv` then goes entirely missing
+(build_roam_rows_from_zones() returns `[]`), so `_reconcile_roam_aliases()`'s own targets list
+is empty - its existing delete loop already deletes every roaming zone down to `max(1,
+len(targets))` == 1 (CPS won't let the very last Roam List record be deleted at all, same as
+Contact/Zone/Rx Group List), but that ONE surviving record keeps whatever name it happened to
+have (the stale "$+BAYREUTH MAX"), which reads as real, still-active roaming configuration.
+Fixed: once `targets` is empty and exactly one record remains, it's renamed to a fixed,
+unmistakably-inert sentinel (`ROAM_LIST_EMPTY_PLACEHOLDER_NAME = "KEIN ROAMING"`) via the
+same field-verified rename path `_reconcile_roam_aliases()` already uses elsewhere.
+
+Separately, `ip_multi_site_connect` (a `HyteraChannelValues` field previously hardcoded True
+for every generated digital channel - see #303/DIGITAL_CHANNEL_IP_MULTI_SITE_CONNECT) is now
+tied to the SAME per-channel `roam_list` membership `auto_start_roam` already depends on: True
+only when `load_channels_from_csv()`'s own `roam_list_by_channel` lookup finds a real target
+for that channel, False otherwise (including the "no roaming zone at all" case, where every
+channel now correctly gets it unchecked instead of forced on). Explicitly requested: "im Fall,
+dass keine Roaminzone im cpgen selektiert ist ... IP Multisite connect aus."
+
+310. **Hytera has no "GPS-Roaming" concept at all (AnyTone's own "GPS Ranging" feature) -
+its three checklists ("Geo-/DOK-/Distrikt-Zonen: GPS-Roamingzone aktivieren") are now greyed
+out, not just silently ineffective, when the config editor's manufacturer is Hytera.**
+Confirmed by grep: hytera.py has zero references to "gps_roaming" anywhere -
+`codeplug._build_gps_roaming_zones()` only ever gets called from AnyTone's own build path, so
+a Hytera codeplug's own `gps_roaming_zone_names`/`gps_roaming_dok_zones`/
+`gps_roaming_distrikt_zones` config would be silently read and then simply never acted on -
+the exact same class of gap `set_analog_aprs_supported()` (Hytera has no analog APRS) and
+`set_country_zones_supported()` (no alphabetical country/prefix zones) already close for
+their own manufacturer-specific dead ends. New `RoamingZonesEditor.set_gps_roaming_supported()`
+disables (Qt's own automatic title-and-contents greying, not just hiding - DMR-Roaming stays
+fully usable for Hytera via RoamList.csv) the three GPS-Roaming QGroupBoxes, called from the
+same manufacturer-change handler that already toggles `roaming_zones_box`'s own visibility for
+OpenGD77. Known gap left open: the DOK/Distrikt map pickers' own right-click GPS-Roaming
+toggle (`_on_roaming_toggle`, JS-driven) reaches the exact same config keys and isn't blocked
+yet.

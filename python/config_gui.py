@@ -5377,29 +5377,32 @@ class RoamingZonesEditor(QWidget):
         self.geo_zones_list.setMinimumHeight(100)
         self.gps_geo_zones_list = _RoamingNameChecklist()
         self.gps_geo_zones_list.setMinimumHeight(100)
+        self._gps_geo_zones_box = _build_roaming_checklist_box(tr("Geo-Zonen: GPS-Roamingzone aktivieren"), self.gps_geo_zones_list)
         geo_zones_row = QHBoxLayout()
         geo_zones_row.addWidget(_build_roaming_checklist_box(tr("Geo-Zonen: DMR-Roamingzone aktivieren"), self.geo_zones_list))
-        geo_zones_row.addWidget(_build_roaming_checklist_box(tr("Geo-Zonen: GPS-Roamingzone aktivieren"), self.gps_geo_zones_list))
+        geo_zones_row.addWidget(self._gps_geo_zones_box)
 
         self.dok_zones_list = _RoamingNameChecklist()
         self.dok_zones_list.setMinimumHeight(100)
         self.gps_dok_zones_list = _RoamingNameChecklist()
         self.gps_dok_zones_list.setMinimumHeight(100)
+        self._gps_dok_zones_box = _build_roaming_checklist_box(tr("DOK-Zonen: GPS-Roamingzone aktivieren"), self.gps_dok_zones_list)
         dok_zones_row = QHBoxLayout()
         dok_zones_row.addWidget(_build_roaming_checklist_box(tr("DOK-Zonen: DMR-Roamingzone aktivieren"), self.dok_zones_list))
-        dok_zones_row.addWidget(_build_roaming_checklist_box(tr("DOK-Zonen: GPS-Roamingzone aktivieren"), self.gps_dok_zones_list))
+        dok_zones_row.addWidget(self._gps_dok_zones_box)
 
         self.distrikt_zones_list = _RoamingNameChecklist()
         self.distrikt_zones_list.setMinimumHeight(100)
         self.gps_distrikt_zones_list = _RoamingNameChecklist()
         self.gps_distrikt_zones_list.setMinimumHeight(100)
+        self._gps_distrikt_zones_box = _build_roaming_checklist_box(
+            tr("Distrikt-Zonen: GPS-Roamingzone aktivieren"), self.gps_distrikt_zones_list
+        )
         distrikt_zones_row = QHBoxLayout()
         distrikt_zones_row.addWidget(
             _build_roaming_checklist_box(tr("Distrikt-Zonen: DMR-Roamingzone aktivieren"), self.distrikt_zones_list)
         )
-        distrikt_zones_row.addWidget(
-            _build_roaming_checklist_box(tr("Distrikt-Zonen: GPS-Roamingzone aktivieren"), self.gps_distrikt_zones_list)
-        )
+        distrikt_zones_row.addWidget(self._gps_distrikt_zones_box)
 
         self.device_limits_label = QLabel()
         self.device_limits_label.setStyleSheet("color: gray;")
@@ -5540,6 +5543,29 @@ class RoamingZonesEditor(QWidget):
         self._max_roaming_zones = max_roaming_zones
         self._max_gps_roaming_zones = max_gps_roaming_zones
         self._refresh_device_limits_label()
+
+    def set_gps_roaming_supported(self, supported: bool) -> None:
+        """Greys out (never hides - DMR-Roaming stays fully usable, only GPS-Roaming is
+        manufacturer-specific) the three "... GPS-Roamingzone aktivieren" boxes when
+        `supported` is False - explicitly requested: "Hytera kennt kein GPS Roaming. Die
+        entsprechenden Bereiche im Hytera Codeplug grau machen." Confirmed by this project's
+        own generation pipeline, not just the request itself: hytera.py has zero references
+        to "gps_roaming" anywhere (grep-confirmed) - codeplug._build_gps_roaming_zones() is
+        AnyTone's own "GPS Ranging" feature exclusively (see GeneratedZone.gps_roaming_zone's
+        own docstring), so a Hytera codeplug's own gps_roaming_zone_names/gps_roaming_dok_zones/
+        gps_roaming_distrikt_zones config would always be silently read and then never acted
+        on by anything downstream.
+
+        Disables the whole QGroupBox (title included, via Qt's own automatic disabled-widget
+        greying), not just the inner checklist - a gray title reads as "this whole box is
+        inactive" more clearly than an active-looking title over greyed-out checkboxes.
+        Does NOT touch the DOK/Distrikt map pickers' own right-click GPS-Roaming toggle
+        (_on_roaming_toggle) - that's a separate, JS-driven path onto the exact same
+        gps_roaming_dok_zones/gps_roaming_distrikt_zones values this doesn't block yet, a
+        known gap versus these three checklists."""
+        self._gps_geo_zones_box.setEnabled(supported)
+        self._gps_dok_zones_box.setEnabled(supported)
+        self._gps_distrikt_zones_box.setEnabled(supported)
 
     def _refresh_device_limits_label(self) -> None:
         """(Re)draws device_limits_label from the model limits set_device_limits() last
@@ -8399,6 +8425,10 @@ class CodeplugWidget(QScrollArea):
         # requested: hide the whole "DMR- und GPS-Roamingzonen" section rather than show a
         # picker that would silently do nothing for this manufacturer.
         self.roaming_zones_box.setVisible(manufacturer != "OpenGD77")
+        # Hytera has DMR-Roaming (RoamList.csv) but no GPS-Roaming concept at all (AnyTone's
+        # own "GPS Ranging" feature) - see RoamingZonesEditor.set_gps_roaming_supported()'s
+        # own docstring.
+        self.roaming_zones_editor.set_gps_roaming_supported(manufacturer != "Hytera")
         self._refresh_scan_list_capacity(self.model_combo.currentText())
         self._update_device_defaults_tab_label()
 

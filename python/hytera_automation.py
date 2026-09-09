@@ -1552,17 +1552,24 @@ DIGITAL_CHANNEL_LABELS = {
     "rrs_revert_channel": "RRS Revert Channel",
 }
 
-# Fixed values every digital channel this module generates gets for 3 fields cpgen has no
+# Fixed values every digital channel this module generates gets for 2 fields cpgen has no
 # per-channel config concept for at all - standard BrandMeister/IPSC2-style multi-site DMR
 # repeater-link configuration, explicitly requested rather than left at a freshly-Added
 # record's own factory default (confirmed live: a fresh record leaves "Pseudo Trunk Designated
-# TX" at "None" and "IP Multi-site Connect" unchecked - neither correct for how this project's
-# own generated channels are meant to operate on a real multi-site BrandMeister network. "Slot
-# Operation" already read "Pseudo Trunk" on the real, already-configured channel this was
-# checked against, confirming that's the right real ComboBox item text either way).
+# TX" at "None" - not correct for how this project's own generated channels are meant to
+# operate on a real multi-site BrandMeister network. "Slot Operation" already read "Pseudo
+# Trunk" on the real, already-configured channel this was checked against, confirming that's
+# the right real ComboBox item text either way).
 DIGITAL_CHANNEL_SLOT_OPERATION = "Pseudo Trunk"
 DIGITAL_CHANNEL_PSEUDO_TRUNK_DESIGNATED_TX = "Slot 2"
-DIGITAL_CHANNEL_IP_MULTI_SITE_CONNECT = True
+# "IP Multi-site Connect" is deliberately NOT a fixed value like the two above - explicitly
+# requested: it must track whether this SPECIFIC channel is actually a roaming-zone member
+# (see load_channels_from_csv()'s own roam_list_by_channel handling), same as roam_list/
+# auto_start_roam. A channel with no roam_list has no real multi-site/roaming need at all;
+# forcing it on unconditionally (this constant's own previous value, always True) left a real
+# codeplug with IP Multi-site Connect checked on every channel even after every roaming zone
+# was removed from the config entirely - explicitly reported as wrong ("im Fall, dass keine
+# Roamingzone im cpgen selektiert ist ... IP Multisite connect aus").
 
 # GPS/RRS position-reporting support - explicitly requested, confirmed live via a real
 # screenshot of an already-configured Digital Channel record. Every digital channel this
@@ -2231,7 +2238,7 @@ def _parse_channels_csv_rows(
                         auto_start_roam=False,  # ditto
                         slot_operation=DIGITAL_CHANNEL_SLOT_OPERATION,
                         pseudo_trunk_designated_tx=DIGITAL_CHANNEL_PSEUDO_TRUNK_DESIGNATED_TX,
-                        ip_multi_site_connect=DIGITAL_CHANNEL_IP_MULTI_SITE_CONNECT,
+                        ip_multi_site_connect=False,  # ditto - True only for an actual roam_list member
                         location_info_revert_channel=DIGITAL_CHANNEL_LOCATION_INFO_REVERT_CHANNEL,
                         rrs_revert_channel=DIGITAL_CHANNEL_RRS_REVERT_CHANNEL,
                     )
@@ -2299,7 +2306,7 @@ def load_channels_from_csv(
     roam_list_by_channel = _load_roam_list_membership(codeplug_dir, {value.name for value in digital})
     if roam_list_by_channel:
         digital = [
-            replace(value, roam_list=roam_list, auto_start_roam=True)
+            replace(value, roam_list=roam_list, auto_start_roam=True, ip_multi_site_connect=True)
             if (roam_list := roam_list_by_channel.get(value.name)) is not None
             else value
             for value in digital
@@ -3007,6 +3014,12 @@ def _roam_list_field_aliases_one(main_hwnd: int, model_name: str, index: int) ->
     return _get_control_text(_find_value_control(content, "Roam List Alias"))
 
 
+# See _reconcile_roam_aliases()'s own end-of-function comment: the name the one mandatory
+# Roam List placeholder gets renamed to when this codeplug has no roaming zone at all, so it
+# never reads as a real, still-active roaming target under some stale old zone name.
+ROAM_LIST_EMPTY_PLACEHOLDER_NAME = "KEIN ROAMING"
+
+
 def _reconcile_roam_aliases(
     main_hwnd: int, model_name: str, values: list[HyteraZoneValues],
     progress: Callable[[str], None] | None,
@@ -3138,6 +3151,32 @@ def _reconcile_roam_aliases(
         deleted += 1
         if progress:
             progress(f"Überzählige Roam-Liste gelöscht: {stale}")
+    if not targets and names and names[0] != ROAM_LIST_EMPTY_PLACEHOLDER_NAME:
+        # No roaming zone at all this run (`targets` empty) - CPS still won't let the very
+        # last Roam List record be deleted outright (same "always keep one mandatory
+        # placeholder" constraint Contact/Zone/Rx Group List already have), but leaving it
+        # under a stale REAL zone's own old name (e.g. "$+BAYREUTH MAX" after the operator
+        # later renamed that zone and removed its own roaming flag) reads as genuine,
+        # still-active roaming configuration, which it no longer is - explicitly requested:
+        # "es wird weiterhin eine Roam Liste Bayreuth Max angelegt, dies gar nicht mehr geben
+        # sollte." Renamed to this fixed, unmistakably-inert sentinel instead. Only one record
+        # can possibly remain here (the loop above already enforced `max(1, len(targets))` ==
+        # 1), so a plain navigate to index 0 is enough - no alias search needed.
+        stale = names[0]
+        navigate_to_roam_list(main_hwnd, model_name, 0)
+        _set_roam_list_alias(main_hwnd, ROAM_LIST_EMPTY_PLACEHOLDER_NAME)
+        content = _find_content_dialog(main_hwnd, "Roam List")
+        actual_alias = _get_control_text(_find_value_control(content, "Roam List Alias"))
+        if actual_alias != ROAM_LIST_EMPTY_PLACEHOLDER_NAME:
+            raise HyteraAutomationError(
+                f"Roam List Alias {ROAM_LIST_EMPTY_PLACEHOLDER_NAME!r} nach dem Schreiben nicht "
+                f"bestätigt (angezeigt: {actual_alias!r})."
+            )
+        if progress:
+            progress(
+                f"Keine Roaming-Zone konfiguriert - letzte Roam-Liste umbenannt: "
+                f"{stale} -> {ROAM_LIST_EMPTY_PLACEHOLDER_NAME}"
+            )
     return deleted
 
 
