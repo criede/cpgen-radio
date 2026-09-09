@@ -14,7 +14,8 @@ before the tag is pushed, not after.
   adds an apostrophe to an already 16-character alias. Decode that transport
   prefix before native import, preserving names and ZoneList references; write
   native XLSX values explicitly as text. A failing OV simplex channel was
-  successfully imported and re-exported with the corrected alias.
+  successfully imported and re-exported with the corrected alias. The subsequent
+  full import's CPS tree matched all 69 digital and 182 analog target aliases.
 
 - Hytera CSV import no longer treats a 1750-Hz repeater-access tone burst as
   RX/TX CTCSS. Keep these channels without CTCSS and warn that the tone burst

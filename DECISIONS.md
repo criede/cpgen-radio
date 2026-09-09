@@ -6337,7 +6337,8 @@ Live CPS rejected a single 1750-Hz test row with `The "CTCSS" in row: 5 of sheet
 Analog Channel is not valid!`. All five affected real channels then imported
 successfully with the correction; a fresh export matched every XLS field.
 The original 69 digital / 3 analog rows were restored and verified afterward.
-The full 182-channel target import still needs verification. The initially suspected
+This test did not verify the full 182-channel target import; see #299 for the
+additional OV-alias defect. The initially suspected
 `Monitor Squelch Mode` value was accepted in a live one-channel round trip and
 is deliberately unchanged.
 
@@ -6358,3 +6359,8 @@ cannot turn into formulas. Do not truncate the protected string: that would
 still leave a bogus apostrophe and break ZoneList references to the original
 name. Offline tests cover the real dataset's 251 unique aliases, both CSV input
 files, OV zone membership and literal formula-like XLSX text.
+
+A subsequent running automation imported the full dataset: a read-only CPS tree
+comparison matched all 69 digital and 182 analog target aliases in order, with
+no test aliases remaining. The one-channel corrected OV test also verified every
+native XLS field by export; the full-tree check verifies aliases, not every field.
