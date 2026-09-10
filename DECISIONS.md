@@ -6729,3 +6729,20 @@ case) and from RoamList.csv's own member list (untruncated/fallback case) in bot
 remaining a normal zone member; and a plain `_channel_supports_frequency_roaming()` unit
 check confirming an AnyTone-shaped model (`max_roaming_channels_per_zone` instead of
 `max_channels_per_roaming_zone`) is completely unaffected.
+
+316. **Raised the Hytera Channel import/export round trip's own dialog-wait timeout from 20s
+to 90s.** After #315 above, the next live sync (a real, large codeplug - 160+ Digital Channels
+alone) got past the "Import successfully, please re-check the parameters related with
+channel!" dialog but then failed with the generic "Timeout beim Warten auf ein erwartetes
+Dialogfenster." - `_wait_for_window()`'s own 20-second default, already proven fine for
+Contact and for smaller Channel rosters, wasn't enough for CPS to finish
+validating/reconciling this many rows before showing its own next dialog (either the
+post-import success dialog itself or one of the dialogs in the immediately-following
+re-verification export - the generic error message doesn't say which). Explicitly requested:
+"hier länger warten". New `_CHANNEL_IMPORT_TIMEOUT = 90.0` module constant, passed explicitly
+to all three `export_channel_list()`/`import_channel_list()`/`export_channel_list()` calls
+inside `sync_channels_via_import()` (the only caller whose own duration scales with codeplug
+size) rather than raising `_wait_for_window()`'s module-wide default - Contact's own
+`sync_contacts_via_import()` keeps the original 20s unchanged, since it hasn't shown this
+symptom. No live-confirmed exact duration needed - generously sized rather than tuned to the
+one observed failure; raise further if a real run still times out at this value.

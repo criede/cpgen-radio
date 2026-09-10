@@ -154,6 +154,19 @@ MAIN_WINDOW_TITLE = "Customer Programming Software"
 # verify-and-retry loop.
 _MAX_COMMIT_ATTEMPTS = 3
 
+# export_channel_list()/import_channel_list()'s own default _wait_for_window() timeout (20s,
+# fine for Contact and for a small Channel roster) proved too short for a large real codeplug
+# (160+ Digital Channels alone) - confirmed live: "Timeout beim Warten auf ein erwartetes
+# Dialogfenster." while waiting on the "Import Conventional Channel"/"CPS" success dialog, or
+# the post-import re-verification export's own dialogs, CPS genuinely needing longer than 20s
+# to finish validating/reconciling that many rows at once. sync_channels_via_import() passes
+# this explicitly to all three of its own Export/Import calls instead of raising the module-
+# wide default - Contact's own sync_contacts_via_import() keeps the original 20s, since a
+# contact list this large hasn't been reported as an issue. Explicitly requested: "hier länger
+# warten" - no live-confirmed exact duration this needs, so generously sized rather than tuned
+# to the one failure observed; raise further if a real run still times out at this value.
+_CHANNEL_IMPORT_TIMEOUT = 90.0
+
 # The real Start Menu shortcut this application installs, confirmed live (v2.06.01.001.EM5) -
 # NOT the raw CPS.exe path under Program Files: an earlier version of this module guessed at
 # that path directly, which turned out to point at a DIFFERENT, wrong CPS install entirely
@@ -4656,7 +4669,7 @@ def sync_channels_via_import(
     export_path = scratch_dir / "cpgen_channel_export.xls"
     import_path = scratch_dir / "cpgen_channel_import.xls"
     try:
-        export_channel_list(main_hwnd, export_path)
+        export_channel_list(main_hwnd, export_path, timeout=_CHANNEL_IMPORT_TIMEOUT)
         digital_rows = [_build_digital_channel_xls_row(i, v) for i, v in enumerate(digital_values, start=1)]
         analog_rows = [_build_analog_channel_xls_row(i, v) for i, v in enumerate(analog_values, start=1)]
         current_rows = _read_exported_channel_rows(export_path)
@@ -4670,10 +4683,10 @@ def sync_channels_via_import(
                 f"Channel: importiere {len(digital_rows)} digitale und {len(analog_rows)} analoge "
                 "Kanäle (volle Ersetzung) ..."
             )
-        import_channel_list(main_hwnd, import_path)
+        import_channel_list(main_hwnd, import_path, timeout=_CHANNEL_IMPORT_TIMEOUT)
         if progress:
             progress("Channel: XLS-Import fertig - verifiziere Ergebnis ...")
-        export_channel_list(main_hwnd, export_path)
+        export_channel_list(main_hwnd, export_path, timeout=_CHANNEL_IMPORT_TIMEOUT)
         final_rows = _read_exported_channel_rows(export_path)
         if final_rows is not None and final_rows != (digital_rows, analog_rows):
             final_digital, final_analog = final_rows

@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Hytera: the Channel import/export round trip now waits up to 90s (was 20s) for each of
+  CPS's own dialogs, instead of timing out - a large codeplug (160+ Digital Channels)
+  needs longer than 20s for CPS to finish validating/reconciling that many rows.
+
 - Hytera: a simplex repeater (rx frequency == tx frequency) is no longer offered as a
   DMR roaming member - confirmed live that Hytera CPS cannot enable "IP Multi-site
   Connect" on such a channel at all, and then refuses to show it in a Roam List's own
