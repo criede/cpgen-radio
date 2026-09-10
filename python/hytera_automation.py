@@ -1322,8 +1322,24 @@ def _find_row_value_controls(content_hwnd: int, label_text: str, count: int, *, 
         candidates.append((vx1, hwnd))
     candidates.sort(key=lambda pair: pair[0])
     if len(candidates) < count:
+        # Confirmed live: a PD755 Accessories page reports 0 candidates for a row (e.g.
+        # "Report Interval Time [day]") that visibly HAS 4 populated value fields on screen -
+        # unlike PD985, where the exact same class/position filter above already works.
+        # Rather than fail with no further clue a second time, dump every OTHER child within
+        # the same vertical band regardless of class or X position - the class filter above
+        # (Edit/ComboBox/ComboBoxEx32) or the "strictly right of the label" cutoff is the
+        # most likely mismatch for a model whose form uses a different underlying control
+        # type or layout for this row, and this turns the next live failure into the exact
+        # evidence needed to fix it (real class names/text/coordinates) instead of another
+        # guess.
+        same_row_any = [
+            (win32gui.GetClassName(h), win32gui.GetWindowText(h), _rect(h))
+            for h in children
+            if h != label_hwnd and abs(((_rect(h)[1] + _rect(h)[3]) / 2) - label_mid_y) <= 15
+        ]
         raise HyteraAutomationError(
-            f"Nur {len(candidates)} Wertefelder in derselben Zeile wie {label_text!r} gefunden, {count} erwartet."
+            f"Nur {len(candidates)} Wertefelder in derselben Zeile wie {label_text!r} gefunden, {count} erwartet. "
+            f"Alle Controls in dieser Zeile (Klasse, Text, Rect): {same_row_any!r}"
         )
     return [hwnd for _, hwnd in candidates[:count]]
 

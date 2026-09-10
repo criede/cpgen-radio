@@ -6746,3 +6746,48 @@ size) rather than raising `_wait_for_window()`'s module-wide default - Contact's
 `sync_contacts_via_import()` keeps the original 20s unchanged, since it hasn't shown this
 symptom. No live-confirmed exact duration needed - generously sized rather than tuned to the
 one observed failure; raise further if a real run still times out at this value.
+
+317. **Fixed the DOK/Distrikt map picker's right-click DMR-/GPS-Roaming checkboxes: they had
+NO effect at all, ever.** Reported live: "wenn ich hier DMR Roaming wähle, dann wird die
+Schraffur/Farbe nicht angepasst. hat der Haken überhaupt eine Wirkung? unten bei DOK-Zonen:
+DMR-Roamingzone aktivieren jedenfalls nicht" - neither the map's own live color/hatch repaint
+nor the underlying RoamingZonesEditor checklist ever reflected a checkbox toggle in the
+right-click popup, for either DMR or GPS. Root-caused by actually driving the real generated
+HTML end-to-end in a live `QWebEngineView` (`QT_QPA_PLATFORM=offscreen`, no display needed) -
+programmatically opening the popup and `.click()`-ing its checkbox - rather than guessing from
+a static read: `openRoamingContextMenu()`'s `onchange="toggleRoaming(" + JSON.stringify(key) +
+...")"` embeds `JSON.stringify(key)`'s own DOUBLE-quoted output (e.g. `"B19"`) directly inside
+an `onchange="..."` attribute ALSO delimited by double quotes - the browser's own HTML parser
+treats the first embedded quote as the attribute's closing quote, silently truncating the
+handler down to just `toggleRoaming(` and turning the rest of the intended text into bogus
+extra attributes on the `<input>`. This bug predates this session entirely (not something
+#310/#311 introduced) and, since neither checkbox's onchange ever parsed correctly, has
+apparently never worked since this whole roaming-toggle-popup feature was first built - a live
+DevTools inspection would have shown the same mangled attribute at any point. Fixed with a new
+`attrKey(key)` JS helper (`JSON.stringify(key).replace(/"/g, '&quot;')`) used in place of the
+bare `JSON.stringify(key)` call for both the DMR and GPS onchange attributes - HTML-entity-
+escaping the embedded quotes lets the browser decode them back to real `"` characters before
+ever parsing the attribute text as JS, with no change to the attribute's own delimiter or
+quoting convention anywhere else. Shared by both DokMapPickerDialog and DistriktMapPickerDialog
+(`_dok_roaming_map_script()`), so one fix covers both. Verified via the same live
+`QWebEngineView` harness: after the fix, clicking the DMR checkbox correctly updates the
+`dmrRoaming` JS Set, repaints the polygon fill to the real DMR-Roaming red, and fires the
+`document.title` message Python's `_on_title_changed()` reads - confirmed the GPS checkbox
+stays properly `disabled` throughout (Hytera - see #311) and is unaffected by this fix.
+
+318. **`_find_row_value_controls()` now dumps every other same-row control's class/text/rect
+into its own error when it comes up short.** Reported live: PD755's Accessories page failed
+"Nur 0 Wertefelder in derselben Zeile wie 'Report Interval Time [day]' gefunden, 4 erwartet" -
+the exact same row/label/field-count that already works confirmed-live on PD985 (#309) found
+ZERO matching controls here, even though the row visibly has 4 populated spinboxes on screen.
+Most likely cause: PD755's own Accessories page is laid out differently from PD985's (the
+live screenshot shows GPIO Pins/Multi-PTT Buttons sections that don't appear to exist on
+PD985's version of this page at all), so its four day/hour/minute/second value fields may use
+a different underlying Win32 control class, or sit outside the existing ±15px row-band/
+strictly-right-of-label position filter - but which, exactly, can't be determined without
+seeing the real live control list. Rather than guess a third time, `_find_row_value_controls()`
+now includes every OTHER child within the same vertical band (ignoring the existing class
+filter and the "strictly right of the label" X cutoff entirely) in its own error message -
+real class names, text, and rects - so the next live failure hands over the exact evidence
+needed to adjust the class filter/position logic correctly on the first try instead of another
+round of speculation.

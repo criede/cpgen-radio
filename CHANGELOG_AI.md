@@ -10,6 +10,16 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Fixed the DOK/Distrikt map picker's right-click DMR-/GPS-Roaming checkboxes: an HTML-
+  attribute quoting bug (`JSON.stringify()`'s double quotes colliding with the
+  double-quoted `onchange="..."` attribute they were embedded in) meant clicking either
+  checkbox silently did nothing at all - no map repaint, no effect on the underlying
+  checklist. Fixed for both pickers at once (shared JS).
+
+- Hytera: `_find_row_value_controls()`'s "not enough value fields found" error now lists
+  every other control in that same row (class/text/position), to help diagnose a model
+  (e.g. PD755) whose Accessories page lays out a multi-part row differently than PD985's.
+
 - Hytera: the Channel import/export round trip now waits up to 90s (was 20s) for each of
   CPS's own dialogs, instead of timing out - a large codeplug (160+ Digital Channels)
   needs longer than 20s for CPS to finish validating/reconciling that many rows.

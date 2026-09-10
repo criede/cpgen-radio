@@ -4376,6 +4376,20 @@ def _dok_roaming_map_script(message_prefix: str, gps_roaming_supported: bool = T
     document.title = '{message_prefix}:' + kind + ':' + key + ':' + (checked ? '1' : '0') + ':' + Date.now();
   }}
 
+  function attrKey(key) {{
+    // JSON.stringify() always double-quotes its output - embedding that raw inside an
+    // onchange="..." attribute (itself double-quote-delimited) let the browser's own HTML
+    // parser treat the FIRST embedded quote as the attribute's own closing quote, silently
+    // truncating onchange down to just "toggleRoaming(" and dumping the rest of the intended
+    // handler text as bogus extra attributes on the <input> instead - confirmed live (real
+    // DevTools inspection of the parsed DOM) as the reason a right-click popup's DMR-/GPS-
+    // Roaming checkbox had NO effect at all, however it was clicked: "hat der Haken überhaupt
+    // eine Wirkung?" HTML-entity-escaping the embedded quotes here (decoded back to real `"`
+    // by the browser before the attribute text is ever parsed as JS) fixes it without
+    // changing the attribute's own delimiter or quoting convention anywhere else.
+    return JSON.stringify(key).replace(/"/g, '&quot;');
+  }}
+
   function openRoamingContextMenu(key, label, latlng) {{
     if (!selectedKeys.has(key)) {{
       L.popup().setLatLng(latlng).setContent(
@@ -4389,10 +4403,10 @@ def _dok_roaming_map_script(message_prefix: str, gps_roaming_supported: bool = T
       '<div style="font-weight:bold;margin-bottom:6px">' + label + '</div>' +
       '<label style="display:block;margin-bottom:4px">' +
       '<input type="checkbox" ' + dmrChecked + ' onchange="toggleRoaming(' +
-      JSON.stringify(key) + ', \\'dmr\\', this.checked)"> DMR-Roaming</label>' +
+      attrKey(key) + ', \\'dmr\\', this.checked)"> DMR-Roaming</label>' +
       '<label style="display:block{"" if gps_roaming_supported else ";color:#999"}">' +
       '<input type="checkbox" ' + gpsChecked + ' {"" if gps_roaming_supported else "disabled "}onchange="toggleRoaming(' +
-      JSON.stringify(key) + ', \\'gps\\', this.checked)"> GPS-Roaming</label>' +
+      attrKey(key) + ', \\'gps\\', this.checked)"> GPS-Roaming</label>' +
       '</div>';
     L.popup({{closeButton: true}}).setLatLng(latlng).setContent(html).openOn(map);
   }}
