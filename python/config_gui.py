@@ -13485,6 +13485,13 @@ class CodeplugStatusBar(QWidget):
                         stats["roaming_zones"], stats["max_roaming_zones"], used_max_width=width_roaming_zones,
                     ),
                 )
+            elif stats.get("max_roaming_channels_per_zone") is not None:
+                # Hytera: a real Roam List count exists (see _build_view_snapshot()'s own
+                # Hytera-specific roaming_zones computation), but there's no known hard cap on
+                # how many Roam Lists CPS itself allows - plain count instead of "-", same
+                # "nothing to show a bar against, but still something real" treatment
+                # Kontakte/TGs already gives max_contacts=None.
+                self.table.setItem(row, 6, QTableWidgetItem(str(stats["roaming_zones"])))
             else:
                 self.table.setItem(row, 6, QTableWidgetItem("-"))
 

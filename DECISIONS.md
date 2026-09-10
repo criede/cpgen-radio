@@ -6855,3 +6855,36 @@ win32gui calls #319 already mocked) - the `keep_one=False` path is a byte-identi
 of the function's own pre-existing, already-live-verified removal logic, so the only new
 behavior is the early, defensively-guarded pre-pass call; verification is via the next live
 sync run, per this module's established workflow throughout this whole file.
+
+321. **Fixed CodeplugStatusBar showing "-" for Hytera's "Roaming-Zonen"/"Max. Roaming-Kanäle
+je Zone" columns.** Reported: "Roaming-Kanäle gibt's nicht bei Hytera, das ist ok. aber
+Roaming-Zonen = Roam Lists und max Roaming-Kanäle je Zone = max Kanäle je Roaming List sollte
+angezeigt werden." Root cause, found by reading rather than guessing: AnyToneModel names its
+own per-zone roaming-member cap `max_roaming_channels_per_zone`; HyteraModel names the
+identical concept `max_channels_per_roaming_zone` - swapped word order, a genuine attribute-
+name mismatch. `cpgen._build_view_snapshot()`'s stats dict only ever looked up the AnyTone
+name via `getattr(model, "max_roaming_channels_per_zone", None)`, silently returning None for
+every Hytera codeplug and blanking both columns (the second column's own "used" value,
+`largest_roaming_zone.channel_indexes`, would ALSO have been wrong for Hytera even with the
+name fixed - AnyTone's own deduplicated-by-frequency RoamingChannel/RoamingZone.CSV table,
+which `codeplug.roaming_zones` is shaped around, has no Hytera meaning at all - see hytera.py's
+own module docstring on why Hytera never reads it). Fixed both together:
+`max_roaming_channels_per_zone` now falls back to HyteraModel's own attribute name (same
+`or getattr(...)` pattern `codeplug._build_geo_zones()`'s own `max_roaming_per_zone` lookup
+already uses); a Hytera codeplug's own `roaming_zones`/`roaming_zone_channel_max` are now
+computed directly from `codeplug.zones` (count of `zone.roaming_zone=True` zones, and the
+largest one's real BrandMeister roaming-member count via `zone.roaming_channels` or
+`is_roaming_channel()` - the same rule `cpsprogrammer.build_roam_rows_from_zones()`'s own
+fallback branch and `_check_device_limits()`'s own Hytera-only per-zone check already use)
+instead of reading the AnyTone-shaped `codeplug.roaming_zones` list at all. Since Hytera has
+no known hard cap on how many Roam Lists CPS itself allows (only on members per list),
+`CodeplugStatusBar` now shows a plain count for "Roaming-Zonen" (same "no bar, but a real
+number, not a dash" treatment already used for Kontakte/TGs when `max_contacts` is None) for
+any manufacturer where `max_roaming_channels_per_zone` resolves but `max_roaming_zones`
+doesn't - which today only means Hytera; "Max. Roaming-Kanäle je Zone" needed no separate
+config_gui.py change at all, since it was already correctly gated on the now-fixed stats key.
+Verified with a synthetic `_build_view_snapshot()` smoke test: two Hytera roaming-flagged
+zones (2 and 1 real BrandMeister members respectively) correctly report `roaming_zones=2`,
+`max_roaming_zones=None`, `roaming_zone_channel_max=2` (naming the right zone), and
+`max_roaming_channels_per_zone=32`, entirely independent of `codeplug.roaming_zones` (left
+empty in the test to prove the Hytera path never reads it).

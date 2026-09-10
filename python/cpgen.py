@@ -60,6 +60,7 @@ from codeplug import (
     GeoZoneCapacityError,
     GeneratedChannel,
     GeneratedZone,
+    is_roaming_channel,
     is_swl_callsign,
     sanitize_channel_name,
     _channel_name_builder,
@@ -326,9 +327,34 @@ def _build_view_snapshot(codeplug, model) -> dict:
     """
     zone_sizes = [len(zone.channels) for zone in codeplug.zones]
     largest_zone = max(codeplug.zones, key=lambda zone: len(zone.channels), default=None)
-    largest_roaming_zone = max(
-        codeplug.roaming_zones, key=lambda zone: len(zone.channel_indexes), default=None
-    )
+    # Hytera has no AnyTone-style deduplicated RoamingChannel/RoamingZone.CSV table at all
+    # (see hytera.py's own module docstring - codeplug.roaming_zones/its own channel_indexes
+    # are populated by the shared, manufacturer-agnostic generate_zones() core regardless,
+    # but Hytera's REAL RoamList.csv output never reads them), so codeplug.roaming_zones'
+    # own channel_indexes count would silently show AnyTone's deduplicated-by-frequency
+    # count here, not Hytera's real per-Roam-List member count - counted directly from
+    # codeplug.zones instead, same rule cpsprogrammer.build_roam_rows_from_zones()'s own
+    # fallback branch and cpgen._check_device_limits()'s own Hytera-only per-zone check use.
+    if codeplug.manufacturer == "Hytera":
+        hytera_roaming_zones = [zone for zone in codeplug.zones if zone.roaming_zone]
+
+        def _hytera_roaming_member_count(zone) -> int:
+            source = zone.roaming_channels if zone.roaming_channels is not None else [
+                c for c in zone.channels if is_roaming_channel(c)
+            ]
+            return len(source)
+
+        largest_roaming_zone = max(hytera_roaming_zones, key=_hytera_roaming_member_count, default=None)
+        roaming_zones_count = len(hytera_roaming_zones)
+        roaming_zone_channel_max = (
+            _hytera_roaming_member_count(largest_roaming_zone) if largest_roaming_zone is not None else 0
+        )
+    else:
+        largest_roaming_zone = max(
+            codeplug.roaming_zones, key=lambda zone: len(zone.channel_indexes), default=None
+        )
+        roaming_zones_count = len(codeplug.roaming_zones)
+        roaming_zone_channel_max = len(largest_roaming_zone.channel_indexes) if largest_roaming_zone else 0
     scan_list_sizes = [len(scan_list.channels) for scan_list in codeplug.built_scan_lists]
     adjustments_by_name = {adjustment.name: adjustment for adjustment in codeplug.geo_zone_adjustments}
     map_zones = []
@@ -395,11 +421,20 @@ def _build_view_snapshot(codeplug, model) -> dict:
             "max_contacts": getattr(model, "max_contacts", None),
             "roaming_channels": len(codeplug.roaming_channels),
             "max_roaming_channels": getattr(model, "max_roaming_channels", None),
-            "roaming_zones": len(codeplug.roaming_zones),
+            "roaming_zones": roaming_zones_count,
             "max_roaming_zones": getattr(model, "max_roaming_zones", None),
-            "roaming_zone_channel_max": len(largest_roaming_zone.channel_indexes) if largest_roaming_zone else 0,
+            "roaming_zone_channel_max": roaming_zone_channel_max,
             "roaming_zone_channel_max_name": largest_roaming_zone.name if largest_roaming_zone else "",
-            "max_roaming_channels_per_zone": getattr(model, "max_roaming_channels_per_zone", None),
+            # Hytera's own real per-Roam-List member cap is named max_channels_per_roaming_zone
+            # (word order swapped from AnyTone's max_roaming_channels_per_zone - a real
+            # attribute-name mismatch, confirmed live: this column silently showed "-" for
+            # every Hytera codeplug, looking up a name that only ever exists on AnyToneModel)
+            # - checked second, same fallback order _build_geo_zones()'s own
+            # max_roaming_per_zone lookup already uses.
+            "max_roaming_channels_per_zone": (
+                getattr(model, "max_roaming_channels_per_zone", None)
+                or getattr(model, "max_channels_per_roaming_zone", None)
+            ),
             "scan_lists": len(scan_list_sizes),
             "max_scan_lists": getattr(model, "max_scan_lists", None),
             "scan_list_channel_max": max(scan_list_sizes) if scan_list_sizes else 0,

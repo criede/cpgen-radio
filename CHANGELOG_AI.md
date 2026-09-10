@@ -16,6 +16,12 @@ before the tag is pushed, not after.
   checkbox silently did nothing at all - no map repaint, no effect on the underlying
   checklist. Fixed for both pickers at once (shared JS).
 
+- Fixed the codeplug status bar showing "-" for Hytera's "Roaming-Zonen"/"Max. Roaming-
+  Kanäle je Zone" - an attribute-name mismatch (AnyTone's max_roaming_channels_per_zone
+  vs. Hytera's max_channels_per_roaming_zone) meant the stat was never looked up
+  correctly; the "used" value is now also computed the Hytera-appropriate way (real
+  BrandMeister roaming-zone member counts) instead of AnyTone's deduplicated table.
+
 - Hytera: fixed a Roam List membership sync failure ("Kanal ... konnte der Roam-Liste
   ... nicht hinzugefügt werden") when a Roam List is already at the device's real
   member cap and needs both a new member added and a stale one removed - stale
