@@ -21,6 +21,11 @@ before the tag is pushed, not after.
   even though the field already showed the correct value; unverified/speculative, flag
   if the same rejection persists across retries.
 
+- Hytera: `_navigate_to_settings_page()` now dismisses any stray CPS error dialog before
+  and after its own tree navigation, fixing a cascading "SysTreeView32 ... parent 'CPS'"
+  failure that occurred whenever an earlier step's validation dialog (e.g. the Radio ID
+  one above) was still open when the next settings page was opened.
+
 - Fixed the codeplug status bar showing "-" for Hytera's "Roaming-Zonen"/"Max. Roaming-
   Kanäle je Zone" - an attribute-name mismatch (AnyTone's max_roaming_channels_per_zone
   vs. Hytera's max_channels_per_roaming_zone) meant the stat was never looked up

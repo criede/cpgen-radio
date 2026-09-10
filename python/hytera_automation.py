@@ -902,16 +902,29 @@ def _navigate_to_settings_page(
     main_hwnd: int, model_name: str, tree_path: list[str], page_title: str,
     attempts: int = 10, settle: float = 0.5,
 ) -> int:
-    """Open a non-record settings page whose edits commit when another tree page opens."""
+    """Open a non-record settings page whose edits commit when another tree page opens.
+
+    Dismisses any stray error dialog owned by main_hwnd BEFORE each attempt - confirmed live:
+    a validation dialog left open by an earlier step (e.g. set_radio_identity()'s own Radio ID
+    write, or its own re-validation firing again on THIS navigation's focus-loss) makes
+    Application(...).top_window() pick up that dialog itself as the "top window" instead of
+    the real main frame (both are class "#32770", both can be titled "CPS"), so the very next
+    child_window(class_name="SysTreeView32") lookup fails with a confusing, unrelated-looking
+    ElementNotFoundError ("SysTreeView32 ... parent: 'CPS' #32770") - exactly the class of
+    cascading failure _dismiss_error_dialog_if_any()'s own docstring already warns a leftover
+    dialog causes elsewhere in this module. Clearing it first, every attempt, fixes navigation
+    regardless of why the dialog appeared in the first place."""
     last_error: Exception | None = None
     for _attempt in range(attempts):
         try:
+            _dismiss_error_dialog_if_any(main_hwnd)
             app = Application(backend="win32").connect(handle=main_hwnd)
             win = app.top_window()
             win.set_focus()
             win.child_window(class_name="SysTreeView32").get_item(
                 [model_name, *tree_path]
             ).click_input(double=True)
+            _dismiss_error_dialog_if_any(main_hwnd)
             return _find_content_dialog(main_hwnd, page_title, timeout=0.2)
         except Exception as exc:
             last_error = exc

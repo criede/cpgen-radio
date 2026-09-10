@@ -6911,3 +6911,36 @@ mocking seam for this exact live dialog-rejection sequence) and NOT confirmed to
 the real failure - purely a reasonable, low-risk retry matching this module's own established
 pattern; report back if the same error persists across all `_MAX_COMMIT_ATTEMPTS` retries, so
 the real mechanism can be diagnosed from a fresh, more specific live symptom.
+
+323. **Found the real timing of #322's PD785 Radio ID rejection, and fixed the cascading
+failure it caused - `_navigate_to_settings_page()` now dismisses a stray dialog before AND
+after its own tree click.** Live evidence from two simultaneous dialogs settled it: the
+"Please enter a Radio ID between 1 and 16776415" dialog was STILL open (never dismissed) at
+the exact moment a SEPARATE error appeared - "CPS-Seite 'Common > Setting' konnte nicht
+geöffnet werden: {'class_name': 'SysTreeView32', ... 'parent': <HwndElementInfo - 'CPS',
+#32770, ...>}". This is precisely the cascading-failure class `_dismiss_error_dialog_if_any()`'s
+own docstring already documents for a DIFFERENT dialog ("The alias exist!"): a still-open
+dialog owned by main_hwnd is ALSO class "#32770" and ALSO titled "CPS", so
+`Application(...).top_window()` picks IT UP as the app's own top window instead of the real
+main frame, and the very next `child_window(class_name="SysTreeView32")` lookup fails with a
+confusing, unrelated-looking ElementNotFoundError. This reveals #322's own retry loop was
+solving the wrong problem: `_set_edit_text()` (WM_SETTEXT + EM_SETMODIFY) never moves focus
+away from the field it just wrote, so Hytera CPS's real per-field validation - which typically
+only runs on FOCUS LOSS, not immediately on WM_SETTEXT - had no reason to fire yet during that
+retry loop at all. It fires instead on the VERY NEXT navigation
+(`_navigate_to_settings_page(..., setting_path, "Setting")`, called right after, which moves
+focus away from the Basic page as part of its own tree double-click) - explaining why the
+Radio ID dialog was still open precisely when the "Common > Setting" navigation failed.
+`_navigate_to_settings_page()` had no dismiss-check of its own at all before this. Fixed by
+calling `_dismiss_error_dialog_if_any(main_hwnd)` both immediately before `app.top_window()`
+(clears anything left over from an earlier step) and immediately after the tree double-click
+(clears a validation dialog THIS click's own focus-loss just triggered) - on every retry
+attempt, not just once. This does not by itself explain WHY CPS rejects "2632448" (a value
+well inside the stated range) for a device profile never programmed before - that remains
+unconfirmed, unlike this project's usual live-verified fixes - but it turns the confusing
+cascading crash into either a successful write (if dismissing is all that was needed to let
+CPS re-settle) or `set_radio_identity()`'s own EXISTING final Ist/Soll verification correctly
+catching a genuine silent-revert instead, either way a strict improvement over an unrelated-
+looking crash. Kept #322's retry loop alongside this as harmless defense in depth. Not
+verified with a synthetic test (no clean mocking seam for this live dialog-timing sequence);
+report back with the exact next symptom if Radio ID still doesn't end up set correctly.
