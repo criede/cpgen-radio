@@ -452,6 +452,19 @@ list (any other, non-roaming zone still referencing the original is untouched), 
 `cpgen._check_device_limits()`'s existing "total channels > model.max_channels" check already
 refuses generation with a clear message.
 
+A simplex repeater (rx_frequency == tx_frequency) can never actually roam on Hytera, confirmed
+live: CPS's own "IP Multi-site Connect" checkbox - what Hytera's roaming depends on entirely -
+cannot be enabled on one at all, and its Roam List editor then refuses to even list such a
+channel in its own "Available" pool, breaking the live membership sync outright.
+`codeplug._channel_supports_frequency_roaming(channel, model)` is `is_roaming_channel()` plus
+this one extra check, gated via `getattr(model, "max_channels_per_roaming_zone", None)` (unique
+to `HyteraModel`, so AnyTone's own roaming - a different, non-IP-Multi-site-Connect mechanism -
+is unaffected). Used both in `_build_geo_zones()`'s own `roaming_eligible` computation (so a
+truncated single-point zone's distance-based top-N cutoff skips a simplex repeater and lets the
+next-farther eligible one fill its slot instead) and inline in `cpsprogrammer.
+build_roam_rows_from_zones()`'s own `is_roaming_channel()` fallback filter (the untruncated
+case). Either way the excluded repeater keeps its completely normal, non-roaming zone channel.
+
 ## SWL and no-DMR-ID handling
 
 `codeplug.is_swl_callsign()` - a blank callsign or the literal `"SWL"` (case-insensitive) -

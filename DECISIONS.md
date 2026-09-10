@@ -6692,3 +6692,40 @@ non-roaming zone also referencing the same original channel keeps pointing at th
 untouched original; no shared channel at all -> no-op; a zone's own `roaming_channels`
 override list gets kept in sync with its `channels` list; and shrinking `max_channels` below
 the post-duplication total is correctly caught by the existing `_check_device_limits()`.
+
+315. **A simplex repeater (rx_frequency == tx_frequency) is now excluded from Hytera DMR
+roaming entirely.** Discovered live, the hard way, immediately after #314 above: a real Hytera
+sync run consistently failed at the exact same channel across two independent full attempts -
+its "Scan List/Roam List" combo never offered the real Roam List item, and Roam List Phase 2
+then hard-crashed with "Kanal ... ist weder in CPS Available noch bereits in Members
+vorhanden". Direct inspection of the actual generated files (Channels.csv, RoamList.csv,
+`hytera_automation.load_channels_from_csv()` run against the real output directory) confirmed
+the generated data itself was completely correct - roam_list/ip_multi_site_connect targets
+were exactly right, the Roam List was at exactly 32/32 members, nothing overflowed - ruling
+out both a generation bug and the #314 duplication feature (which never even triggers here,
+this codeplug has only one roaming-flagged zone). The project owner then supplied the missing
+fact directly from CPS: "Bei simplex-Kanälen (TX=RX) kann die Funktion IP Multisite connect
+nicht aktiviert werden. Solche Kanäle bekommen dann Scan-list/Roam-List none, IP Multisite
+connect off (grau), auto start roam off (grau). Sie werden auch nicht in die Roaminglist
+aufgenommen. Stattdessen können ggf weiter entfernte Relais in die Roaminglist aufgenommen
+werden." - a real Hytera CPS/hardware constraint, not a cpgen bug: IP Multi-site Connect (the
+mechanism Hytera's roaming depends on entirely) simply cannot be enabled on a simplex
+channel, and CPS's own live Roam List editor then refuses to even list such a channel in its
+"Available" pool at all, which is exactly what broke hytera_automation.py's membership sync.
+New `codeplug._channel_supports_frequency_roaming(channel, model)` - `is_roaming_channel()`
+plus this one additional check, gated via `getattr(model, "max_channels_per_roaming_zone",
+None)` (the attribute name unique to HyteraModel, so AnyTone's own roaming - a different
+mechanism entirely, no "IP Multi-site Connect" concept at all - stays completely unaffected).
+Used in `_build_geo_zones()`'s own `roaming_eligible` computation (so a single-point zone's
+distance-based top-N truncation skips a simplex repeater and correctly lets the next-farther
+eligible one take its slot instead, exactly as the project owner described) and, for the
+untruncated case, directly inline in `cpsprogrammer.build_roam_rows_from_zones()`'s own
+`is_roaming_channel()` fallback filter. Either way the excluded channel stays a completely
+normal, non-roaming zone member - only its roaming eligibility is affected. Verified with a
+synthetic `_build_geo_zones()`/`cpsprogrammer.build_roam_rows_from_zones()` smoke test: a
+simplex repeater 2nd-closest to a roaming zone's center point is excluded from
+`roaming_channels` while a farther, non-simplex repeater fills the freed slot (truncated
+case) and from RoamList.csv's own member list (untruncated/fallback case) in both cases
+remaining a normal zone member; and a plain `_channel_supports_frequency_roaming()` unit
+check confirming an AnyTone-shaped model (`max_roaming_channels_per_zone` instead of
+`max_channels_per_roaming_zone`) is completely unaffected.

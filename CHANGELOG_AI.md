@@ -10,6 +10,13 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Hytera: a simplex repeater (rx frequency == tx frequency) is no longer offered as a
+  DMR roaming member - confirmed live that Hytera CPS cannot enable "IP Multi-site
+  Connect" on such a channel at all, and then refuses to show it in a Roam List's own
+  "Available" pool, breaking the live sync outright. The channel stays a normal, non-
+  roaming zone member; a distance-truncated roaming zone now lets the next-farther
+  eligible repeater fill the freed slot instead. AnyTone's own roaming is unaffected.
+
 - Hytera: a channel that ends up a roaming member of two or more `roaming_zone: true`
   zones at once now gets a distinct copy per zone (inserted into that zone's own
   channel list and Roam List) instead of one ambiguous shared channel - Hytera's

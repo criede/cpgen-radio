@@ -245,6 +245,37 @@ def is_roaming_channel(channel: GeneratedChannel) -> bool:
     return channel.mode == "DMR" and channel.network == ROAMING_NETWORK
 
 
+def _channel_supports_frequency_roaming(channel: GeneratedChannel, model) -> bool:
+    """is_roaming_channel() plus one additional, Hytera-only hardware/CPS constraint,
+    confirmed live by the project owner: a simplex repeater (rx_frequency == tx_frequency -
+    a real, if unusual, BrandMeister configuration) can never actually take part in Hytera's
+    own DMR roaming, because Hytera CPS's "IP Multi-site Connect" checkbox - the mechanism
+    its roaming depends on entirely, see hytera.py's own module docstring - cannot be enabled
+    at all on such a channel. Left in RoamList.csv anyway, it doesn't merely sit unused: CPS's
+    own live Roam List editor refuses to even show it in its own "Available" pool, which
+    breaks hytera_automation.py's membership sync outright ("Kanal ... ist weder in CPS
+    Available noch bereits in Members vorhanden"). Explicitly requested: "Bei simplex-Kanälen
+    (TX=RX) kann die Funktion IP Multisite connect nicht aktiviert werden. Solche Kanäle
+    bekommen dann Scan-list/Roam-List none... Stattdessen könenn ggf weiter entfernte Relais
+    in die Roaminglist aufgenommen werden" - excluding such a channel from roaming eligibility
+    here (before any distance-based top-N truncation runs - see _build_geo_zones()) lets a
+    farther-but-usable repeater take the roaming slot it would otherwise occupy uselessly; the
+    excluded channel itself stays a completely normal, non-roaming zone member, same as any
+    other channel a roaming-capacity truncation excludes (see GeneratedZone.roaming_channels'
+    own docstring).
+
+    Gated on `max_channels_per_roaming_zone` - the attribute name unique to HyteraModel
+    (AnyTone's own equivalent cap is named `max_roaming_channels_per_zone` instead, and has no
+    such simplex restriction reported) - via getattr, the same manufacturer-branching-without-
+    importing-hytera.py pattern this module already uses throughout (e.g. _build_geo_zones()'s
+    own `max_roaming_per_zone` lookup) - so AnyTone's own roaming stays entirely unaffected."""
+    if not is_roaming_channel(channel):
+        return False
+    if getattr(model, "max_channels_per_roaming_zone", None) is None:
+        return True
+    return channel.repeater.rx_frequency != channel.repeater.tx_frequency
+
+
 @dataclass
 class GeneratedZone:
     """A named group of channels, sized to fit within one device zone."""
@@ -3046,7 +3077,9 @@ def _build_geo_zones(
                         or getattr(model, "max_channels_per_roaming_zone", None)
                     )
                     if max_roaming_per_zone is not None:
-                        roaming_eligible = [c for c in zone_channels if is_roaming_channel(c)]
+                        roaming_eligible = [
+                            c for c in zone_channels if _channel_supports_frequency_roaming(c, model)
+                        ]
                         if len(roaming_eligible) > max_roaming_per_zone:
                             if sub_spec.sort_by_distance:
                                 # zone_channels is already distance-sorted (sort_by_distance

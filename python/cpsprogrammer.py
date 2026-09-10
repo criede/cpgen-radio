@@ -360,7 +360,17 @@ def build_roam_rows_from_zones(
     `zone.roaming_channels` is already set (a single-point geo-zone whose own roaming-eligible
     subset exceeded this exact max_width and GeoZoneSpec.sort_by_distance narrowed it down by
     distance already - see GeneratedZone.roaming_channels' own docstring), which is used
-    directly instead of re-deriving is_roaming_channel() over the whole zone."""
+    directly instead of re-deriving is_roaming_channel() over the whole zone.
+
+    A simplex repeater (rx_frequency == tx_frequency) is additionally excluded here even
+    though is_roaming_channel() alone would accept it - confirmed live by the project owner:
+    Hytera CPS's own "IP Multi-site Connect" checkbox, the mechanism its roaming depends on
+    entirely, cannot be enabled at all on such a channel, and CPS's own Roam List editor then
+    refuses to even show it in its own "Available" pool, breaking hytera_automation.py's
+    membership sync outright. `zone.roaming_channels` (when set) already excludes it - see
+    codeplug._channel_supports_frequency_roaming(), applied before that list's own distance-
+    based top-N truncation - so this only ever actually filters anything out in the plain
+    is_roaming_channel() fallback branch below."""
     entries = [
         (
             zone.name,
@@ -368,7 +378,9 @@ def build_roam_rows_from_zones(
             if zone.roaming_channels is not None
             else [
                 display_names[id(c)] for c in zone.channels
-                if id(c) in display_names and is_roaming_channel(c)
+                if id(c) in display_names
+                and is_roaming_channel(c)
+                and c.repeater.rx_frequency != c.repeater.tx_frequency
             ],
         )
         for zone in codeplug.zones
