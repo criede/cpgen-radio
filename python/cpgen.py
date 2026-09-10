@@ -406,7 +406,11 @@ def _build_view_snapshot(codeplug, model) -> dict:
     # drawn by config_gui.py's own live "🛰️ Kanäle berechnen" map preview.
     map_zones.extend(_gps_roaming_zones_to_map_payload(codeplug.gps_roaming_zones))
     return {
-        "schema_version": 2,
+        "schema_version": 3,
+        "identity": {
+            "radio_id": str(codeplug.dmr_id),
+            "radio_alias": codeplug.name,
+        },
         "stats": {
             "channels": len(codeplug.channels),
             "max_channels": model.max_channels,

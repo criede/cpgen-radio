@@ -11657,7 +11657,7 @@ def _load_view_snapshot(codeplug_dir: Path) -> dict[str, Any] | None:
         snapshot = json.loads(snapshot_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return None
-    if snapshot.get("schema_version") not in (1, 2):
+    if snapshot.get("schema_version") not in (1, 2, 3):
         return None
     return snapshot
 
@@ -12259,10 +12259,14 @@ class CodeplugViewerWidget(QWidget):
                         resolved_codeplug = None
                     if resolved_codeplug is not None and resolved_codeplug.manufacturer == "Hytera":
                         assert hytera_model is not None
+                        identity = snapshot.get("identity") if isinstance(snapshot, dict) else None
+                        snapshot_radio_id = identity.get("radio_id") if isinstance(identity, dict) else None
+                        snapshot_radio_alias = identity.get("radio_alias") if isinstance(identity, dict) else None
                         file_tabs.addTab(
                             HyteraActionsWidget(
                                 codeplug_dir, hytera_model.name,
-                                str(resolved_codeplug.dmr_id), resolved_codeplug.name,
+                                str(snapshot_radio_id or resolved_codeplug.dmr_id),
+                                str(snapshot_radio_alias or resolved_codeplug.name),
                             ), tr("Actions")
                         )
                 map_panel = CodeplugChannelsMapPanel(show_open_window_button=False)

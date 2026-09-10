@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Hytera: the CPS import action now uses the Radio ID and alias captured from the exact
+  generation run. Profiles whose DMR ID is resolved through radioid.net no longer pass an
+  empty ID from the raw YAML configuration to CPS. Newly generated view snapshots store
+  this identity alongside the existing map and capacity data.
+
 - Hytera: restore retrying while a non-record settings page is still loading.
   The Radio-ID validation fix had accidentally made a transient missing
   Accessories page fatal because both conditions use `HyteraAutomationError`.
