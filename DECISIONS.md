@@ -6829,3 +6829,29 @@ correctly anchor on the visible row/field and ignore the parked duplicate entire
 single-occurrence case (PD985's own normal shape) is provably unaffected; and the "nothing at
 all is visible" edge case still falls back to the exact prior behavior rather than newly
 raising, since there is no live evidence such a case exists or should behave differently.
+
+320. **Fixed `set_roam_list_fields()`'s Phase 2 membership sync failing on a Roam List
+already at CPS's own real hard member cap.** Reported live on a PD755: "Kanal
+'OK0BL-70BRANDMEI' konnte der Roam-Liste '-B06BAYREUTH' nicht hinzugefügt werden" on exactly
+the LAST of that Distrikt zone's real target members - independently confirmed the generated
+RoamList.csv itself has no more than `model.max_channels_per_roaming_zone` (32) real members
+for this zone, ruling out a generation bug; the live Members list already held that many rows
+before the failed add. Root cause: this function's own "add missing targets first, then
+remove stale ones" ordering (kept specifically because CPS refuses to remove a Roam List's
+last remaining row) breaks down precisely when the list is ALREADY at real capacity with
+genuine churn needed (at least one truly new target plus at least one now-unwanted stale
+member) - there is no room to add before something stale is removed. Refactored the removal
+loop into `remove_stale_members(*, keep_one: bool)`, called BOTH before the add loop
+(`keep_one=True` - removes stale members but stops rather than ever touching the last
+remaining row, leaving anything it couldn't safely remove for later) AND after (`keep_one=
+False`, byte-for-byte the function's original single removal pass, unconditional). This frees
+room for the pre-pass to run without reintroducing the exact "remove the last member" failure
+the original ordering existed to avoid in the first place (a fresh/mostly-different Roam List
+whose CURRENT members are entirely stale) - the final pass, now safe since the add loop will
+have grown the list past one member whenever there was anything real left to add, cleans up
+whatever the pre-pass had to leave behind. Not verified with a synthetic test (this function's
+own win32/pywinauto ListView interactions have no clean mocking seam, unlike the plain
+win32gui calls #319 already mocked) - the `keep_one=False` path is a byte-identical extraction
+of the function's own pre-existing, already-live-verified removal logic, so the only new
+behavior is the early, defensively-guarded pre-pass call; verification is via the next live
+sync run, per this module's established workflow throughout this whole file.

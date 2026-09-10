@@ -16,6 +16,12 @@ before the tag is pushed, not after.
   checkbox silently did nothing at all - no map repaint, no effect on the underlying
   checklist. Fixed for both pickers at once (shared JS).
 
+- Hytera: fixed a Roam List membership sync failure ("Kanal ... konnte der Roam-Liste
+  ... nicht hinzugefügt werden") when a Roam List is already at the device's real
+  member cap and needs both a new member added and a stale one removed - stale
+  members are now removed first (stopping short of ever touching the list's last
+  row) to make room, before the usual add pass runs.
+
 - Hytera: fixed a PD755-specific Accessories-page failure ("Nur 0 Wertefelder ... 'Report
   Interval Time [day]' ... gefunden") - its much larger Accessories page reuses that exact
   label for a second, unrelated Telemetry field, and the currently-inactive one's controls

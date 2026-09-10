@@ -2970,9 +2970,67 @@ def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
         rect = wrapper.get_item_rect(index)
         wrapper.click_input(coords=(rect.left + 10, rect.top + 9))
 
-    # CPS refuses to remove the last member of a Roam List. Add missing targets first, then
-    # remove stale ones; a fresh/default Roam List therefore always keeps at least one member
-    # throughout - same reasoning as set_zone_fields()'s own identical comment.
+    # "Selected" is a CPS-owned sentinel row, not a real channel. The form refuses to remove
+    # it, so preserve it wherever CPS placed it and compare only actual channel rows.
+    target_keys = {name.casefold() for name in values.members}
+
+    def remove_stale_members(*, keep_one: bool) -> None:
+        """Removes every current Member not in `target_keys`. `keep_one=True` stops (leaves
+        the rest for later) the moment only one row would remain, rather than ever attempting
+        to remove CPS's own last row - see this function's own second call site below for why
+        that's still safe overall. `keep_one=False` (the final, post-add pass) removes
+        everything stale unconditionally and raises on a genuine failure, same as this
+        function's own original single removal pass always did."""
+        while any(
+            _roam_member_key(member) is not None and _roam_member_key(member) not in target_keys
+            for member in names(members)
+        ):
+            current = names(members)
+            if keep_one and len(current) <= 1:
+                return
+            stale_index = next(
+                index for index, member in enumerate(current)
+                if _roam_member_key(member) is not None
+                and _roam_member_key(member) not in target_keys
+            )
+            select(members, stale_index)
+            app.window(handle=buttons["<< &Remove"]).click_input()
+            time.sleep(0.05)
+            action_error = _dismiss_error_dialog_if_any(main_hwnd)
+            removed_key = _roam_member_key(current[stale_index])
+            remove_succeeded, _actual = _wait_for_listview_state(
+                members,
+                lambda actual, stale=removed_key:
+                    stale not in [_roam_member_key(name) for name in actual],
+            )
+            if action_error is not None and not (
+                remove_succeeded and action_error.strip().casefold() == "the alias exist!"
+            ):
+                raise HyteraAutomationError(
+                    f"Altes Roam-Listenmitglied {current[stale_index]!r} konnte nicht entfernt werden: {action_error}"
+                )
+            if not remove_succeeded:
+                raise HyteraAutomationError(
+                    f"Altes Roam-Listenmitglied {current[stale_index]!r} konnte nicht entfernt werden."
+                )
+
+    # A Roam List already at CPS's own real hard member cap, needing BOTH a genuinely new
+    # member added AND a stale one removed to reach the new target set, cannot make room by
+    # adding first - confirmed live: "Kanal ... konnte der Roam-Liste ... nicht hinzugefügt
+    # werden" on the LAST of exactly `max_channels_per_roaming_zone` real targets, with the
+    # live Members list already holding that many rows before the add was even attempted (a
+    # generated RoamList.csv confirmed independently to have no more than that many members -
+    # this is a live reconciliation-ordering gap, not a generation bug). Removing stale
+    # members FIRST, but stopping (keep_one=True) rather than ever attempting to remove CPS's
+    # own last remaining row, frees up room for this pass without reintroducing the exact
+    # failure the original "add first" ordering existed to avoid (a fresh/mostly-different
+    # Roam List whose current members are ALL stale - removing them all before adding
+    # anything would eventually hit "remove the last member" and fail). The unconditional
+    # final pass after the add loop (same as this function always had) then cleans up
+    # whatever this first pass had to leave behind, which is safe by then since the add loop
+    # will have grown the list past one member if there was anything real left to add.
+    remove_stale_members(keep_one=True)
+
     for member in values.members:
         member_key = member.casefold()
         current_members = names(members)
@@ -3014,39 +3072,7 @@ def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
         if not add_succeeded:
             raise HyteraAutomationError(f"Kanal {member!r} konnte der Roam-Liste {values.name!r} nicht hinzugefügt werden.")
 
-    # "Selected" is a CPS-owned sentinel row, not a real channel. The form refuses to remove
-    # it, so preserve it wherever CPS placed it and compare only actual channel rows.
-    target_names = set(values.members)
-    target_keys = {name.casefold() for name in target_names}
-    while any(
-        _roam_member_key(member) is not None
-        and _roam_member_key(member) not in target_keys
-        for member in names(members)
-    ):
-        current = names(members)
-        stale_index = next(
-            index for index, member in enumerate(current)
-            if _roam_member_key(member) is not None
-            and _roam_member_key(member) not in target_keys
-        )
-        select(members, stale_index)
-        app.window(handle=buttons["<< &Remove"]).click_input()
-        time.sleep(0.05)
-        action_error = _dismiss_error_dialog_if_any(main_hwnd)
-        removed_key = _roam_member_key(current[stale_index])
-        remove_succeeded, _actual = _wait_for_listview_state(
-            members,
-            lambda actual, stale=removed_key:
-                stale not in [_roam_member_key(name) for name in actual],
-        )
-        if action_error is not None and not (
-            remove_succeeded and action_error.strip().casefold() == "the alias exist!"
-        ):
-            raise HyteraAutomationError(
-                f"Altes Roam-Listenmitglied {current[stale_index]!r} konnte nicht entfernt werden: {action_error}"
-            )
-        if not remove_succeeded:
-            raise HyteraAutomationError(f"Altes Roam-Listenmitglied {current[stale_index]!r} konnte nicht entfernt werden.")
+    remove_stale_members(keep_one=False)
 
     actual_members = names(members)
     if not _roam_members_match(actual_members, values.members):
