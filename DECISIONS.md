@@ -6791,3 +6791,41 @@ filter and the "strictly right of the label" X cutoff entirely) in its own error
 real class names, text, and rects - so the next live failure hands over the exact evidence
 needed to adjust the class filter/position logic correctly on the first try instead of another
 round of speculation.
+
+319. **Root cause of #318's PD755 "Report Interval Time [day]" failure found and fixed:
+`_find_row_value_controls()`/`_find_value_control()` didn't prefer a VISIBLE label match over
+an invisible one.** The diagnostic dump #318 added came back live and was immediately
+conclusive: hundreds of controls from completely unrelated PD755-only sections (Ignition
+Sense, GPIO Pins x6, Multi-PTT Buttons, Time Zone, GPS Generator, Man Down, LIP, Call
+Recording, ...) all reported the exact same degenerate corner rect (258, 123, ...) - exactly
+the module docstring's own already-documented "every hidden/inactive sibling page's own
+controls stay parked at the exact same corner position (258, 123) until their own page
+becomes active" phenomenon, previously assumed harmless because "this module scopes every
+lookup to the ONE currently-named '#32770' content dialog specifically... those parked
+siblings are never even visible to it." That assumption was PD985-specific and wrong for
+PD755: its own much larger Accessories page reuses the exact label "Report Interval Time
+[day]" for a SECOND, unrelated field under a "Periodical Report"/"Smart Battery Report"
+telemetry section, visible right next to it in the dump - a currently-inactive/parked
+duplicate of that exact label sitting at the tiny Y≈123 corner sorts BEFORE any real, further-
+down-the-page active row under the previous plain ascending-Y sort, so `occurrence=1` (the
+default, used for this field) could silently anchor on the wrong, parked copy - whose own
+value controls are ALSO parked at that same corner, well outside the row-band/position check
+once the real label's coordinates are used, producing exactly the observed "Nur 0 Wertefelder
+... gefunden."
+
+Fixed in both `_find_row_value_controls()` (the label search AND its own value-control
+candidate list) and `_find_value_control()` (the label search AND its own best-match search):
+each now computes the VISIBLE-only subset first and uses that if non-empty, falling back to
+the full (possibly-invisible) set only if NOTHING is visible - a strict refinement, not a
+behavior change, for any page where the label was already unique or already disambiguated via
+`min_x`/`max_x` (a visible-only page's own visible subset already equals its full set).
+`_find_row_value_controls()`'s own diagnostic dump (#318) is kept as a defensive fallback for
+any future, still-unknown mismatch, now also reporting each entry's own visibility flag.
+
+Verified with a `unittest.mock.patch`-based reconstruction of the exact live scenario from the
+diagnostic dump (a parked/invisible duplicate "Report Interval Time [day]" row at the
+degenerate corner alongside a real, visible one further down the page): both functions now
+correctly anchor on the visible row/field and ignore the parked duplicate entirely; a plain,
+single-occurrence case (PD985's own normal shape) is provably unaffected; and the "nothing at
+all is visible" edge case still falls back to the exact prior behavior rather than newly
+raising, since there is no live evidence such a case exists or should behave differently.

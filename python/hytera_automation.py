@@ -837,9 +837,19 @@ def _find_value_control(content_hwnd: int, label_text: str, *, min_x: int | None
     internal coordinate space) falls within [min_x, max_x] is considered - the Rx group's own
     labels sit around x=273, Tx's around x=762 (see set_analog_channel_fields()'s own
     _RX_MAX_X/_TX_MIN_X constants), confirmed live and stable across every field pair checked
-    this way."""
+    this way.
+
+    Prefers a VISIBLE label match over an invisible one when both exist - see
+    _find_row_value_controls()'s own docstring for why: a currently-inactive sibling section's
+    controls (a PD755's much larger "Accessories" page can have several, alongside GPS - not
+    something a PD985's own simpler page ever exercises) stay "parked" at a fixed corner
+    position rather than being absent, so an UNqualified (no min_x/max_x) label search could
+    otherwise silently anchor on a parked, wrong-section duplicate instead of the real, active
+    one. No effect on a page where the label is genuinely unique, or where min_x/max_x already
+    disambiguates it - a strict refinement of "the first candidate that reaches here", not a
+    behavior change for either of those already-working cases."""
     children = _child_windows(content_hwnd)
-    label_hwnd = None
+    label_candidates = []
     for hwnd in children:
         if win32gui.GetClassName(hwnd) != "Static" or win32gui.GetWindowText(hwnd) != label_text:
             continue
@@ -848,16 +858,23 @@ def _find_value_control(content_hwnd: int, label_text: str, *, min_x: int | None
             continue
         if max_x is not None and label_x > max_x:
             continue
-        label_hwnd = hwnd
-        break
+        label_candidates.append(hwnd)
+    visible_label_candidates = [h for h in label_candidates if win32gui.IsWindowVisible(h)]
+    label_hwnd = (visible_label_candidates or label_candidates)[0] if label_candidates else None
     if label_hwnd is None:
         raise HyteraAutomationError(f"Field label {label_text!r} not found on the current form.")
 
     lx1, ly1, lx2, ly2 = _rect(label_hwnd)
     label_mid_y = (ly1 + ly2) / 2
 
+    # Tracks the best (nearest) candidate overall AND the best VISIBLE one separately - the
+    # visible one wins if any exists (same parked-sibling-section reasoning as the label
+    # search above), falling back to the overall best only if literally nothing in the row
+    # is visible, so a page that never had this ambiguity keeps its exact previous behavior.
     best_hwnd = None
     best_dx = None
+    best_visible_hwnd = None
+    best_visible_dx = None
     for hwnd in children:
         if hwnd == label_hwnd:
             continue
@@ -873,6 +890,9 @@ def _find_value_control(content_hwnd: int, label_text: str, *, min_x: int | None
         dx = vx1 - lx2
         if best_dx is None or dx < best_dx:
             best_dx, best_hwnd = dx, hwnd
+        if win32gui.IsWindowVisible(hwnd) and (best_visible_dx is None or dx < best_visible_dx):
+            best_visible_dx, best_visible_hwnd = dx, hwnd
+    best_hwnd = best_visible_hwnd or best_hwnd
     if best_hwnd is None:
         raise HyteraAutomationError(f"No value control found to the right of field {label_text!r}.")
     return best_hwnd
@@ -1295,13 +1315,33 @@ def _find_row_value_controls(content_hwnd: int, label_text: str, count: int, *, 
     `occurrence` (1-based, default 1) picks which match of `label_text` itself to anchor on
     when the WHOLE PAGE has more than one row sharing that exact label (e.g. "Netmask" under
     both "Radio to PC Network" and "Radio to Radio Network" on the Network page) - matches are
-    ordered top to bottom (ascending Y). Raises HyteraAutomationError if the label isn't found
-    (at all, or `occurrence` times), or fewer than `count` value controls share its row."""
+    ordered top to bottom (ascending Y), VISIBLE ones first (see below). Raises
+    HyteraAutomationError if the label isn't found (at all, or `occurrence` times), or fewer
+    than `count` value controls share its row.
+
+    VISIBLE matches only, unless that yields none at all: confirmed live on a PD755's much
+    larger "Accessories" page (GPIO Pins/Multi-PTT Buttons/Telemetry-style "Periodical
+    Report"/Ignition Sense/... alongside GPS, none of which exist on a PD985's own simpler
+    Accessories page - see module docstring on why a PD985-only assumption bit here) that
+    "Report Interval Time [day]" is NOT unique to the GPS section at all - a "Periodical
+    Report"/"Smart Battery Report" telemetry section elsewhere on the SAME page reuses the
+    exact same label text for its own, unrelated day/hour/minute/second fields. Every
+    currently-inactive sibling section's own controls stay "parked" at the exact same corner
+    position (258, 123) - see the module docstring's own note - which, being a very SMALL Y
+    value, sorts BEFORE any real, further-down-the-page active row, so the previous plain
+    ascending-Y sort could silently anchor on a parked, wrong-section copy instead of the real
+    one (observed live as "Nur 0 Wertefelder ... gefunden" - the parked copy's own value
+    controls are ALSO parked at that same corner, well outside this row-band/x-position check
+    once real coordinates are involved). Filtering to win32gui.IsWindowVisible() first, same
+    as _navigate_to_channel_resilient()'s own established "only a visible empty-titled
+    control counts" precedent, resolves this without weakening anything: a page that never
+    had this ambiguity in the first place only ever produced visible matches anyway."""
     children = _child_windows(content_hwnd)
-    label_matches = sorted(
-        (h for h in children if win32gui.GetClassName(h) == "Static" and win32gui.GetWindowText(h) == label_text),
-        key=lambda h: _rect(h)[1],
-    )
+    all_label_matches = [
+        h for h in children if win32gui.GetClassName(h) == "Static" and win32gui.GetWindowText(h) == label_text
+    ]
+    visible_label_matches = [h for h in all_label_matches if win32gui.IsWindowVisible(h)]
+    label_matches = sorted(visible_label_matches or all_label_matches, key=lambda h: _rect(h)[1])
     if len(label_matches) < occurrence:
         raise HyteraAutomationError(
             f"Field label {label_text!r} found {len(label_matches)}x on the current form, "
@@ -1310,7 +1350,11 @@ def _find_row_value_controls(content_hwnd: int, label_text: str, count: int, *, 
     label_hwnd = label_matches[occurrence - 1]
     _, ly1, lx2, ly2 = _rect(label_hwnd)
     label_mid_y = (ly1 + ly2) / 2
+    # Same "prefer visible, fall back to all if none" symmetry as the label search above -
+    # a page that never had a parked duplicate in the first place only ever produced visible
+    # candidates anyway, so this changes nothing there.
     candidates: list[tuple[int, int]] = []
+    visible_candidates: list[tuple[int, int]] = []
     for hwnd in children:
         if hwnd == label_hwnd:
             continue
@@ -1320,26 +1364,25 @@ def _find_row_value_controls(content_hwnd: int, label_text: str, count: int, *, 
         if abs(((vy1 + vy2) / 2) - label_mid_y) > 15 or vx1 < lx2:
             continue
         candidates.append((vx1, hwnd))
+        if win32gui.IsWindowVisible(hwnd):
+            visible_candidates.append((vx1, hwnd))
+    candidates = visible_candidates or candidates
     candidates.sort(key=lambda pair: pair[0])
     if len(candidates) < count:
-        # Confirmed live: a PD755 Accessories page reports 0 candidates for a row (e.g.
-        # "Report Interval Time [day]") that visibly HAS 4 populated value fields on screen -
-        # unlike PD985, where the exact same class/position filter above already works.
-        # Rather than fail with no further clue a second time, dump every OTHER child within
-        # the same vertical band regardless of class or X position - the class filter above
-        # (Edit/ComboBox/ComboBoxEx32) or the "strictly right of the label" cutoff is the
-        # most likely mismatch for a model whose form uses a different underlying control
-        # type or layout for this row, and this turns the next live failure into the exact
-        # evidence needed to fix it (real class names/text/coordinates) instead of another
-        # guess.
+        # Kept as a defensive diagnostic (this is what actually revealed the visibility-
+        # filtering gap fixed above, live, on a PD755) even though the visible-match
+        # preference should make this unreachable for the known "duplicate label across an
+        # active and a parked sibling section" cause now - includes invisible controls too
+        # (unlike the `candidates` search above) so any FUTURE mismatch still surfaces every
+        # class name/text/coordinate available to fix it from, in one round trip.
         same_row_any = [
-            (win32gui.GetClassName(h), win32gui.GetWindowText(h), _rect(h))
+            (win32gui.GetClassName(h), win32gui.GetWindowText(h), _rect(h), win32gui.IsWindowVisible(h))
             for h in children
             if h != label_hwnd and abs(((_rect(h)[1] + _rect(h)[3]) / 2) - label_mid_y) <= 15
         ]
         raise HyteraAutomationError(
             f"Nur {len(candidates)} Wertefelder in derselben Zeile wie {label_text!r} gefunden, {count} erwartet. "
-            f"Alle Controls in dieser Zeile (Klasse, Text, Rect): {same_row_any!r}"
+            f"Alle Controls in dieser Zeile (Klasse, Text, Rect, Sichtbar): {same_row_any!r}"
         )
     return [hwnd for _, hwnd in candidates[:count]]
 

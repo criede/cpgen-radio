@@ -16,9 +16,15 @@ before the tag is pushed, not after.
   checkbox silently did nothing at all - no map repaint, no effect on the underlying
   checklist. Fixed for both pickers at once (shared JS).
 
+- Hytera: fixed a PD755-specific Accessories-page failure ("Nur 0 Wertefelder ... 'Report
+  Interval Time [day]' ... gefunden") - its much larger Accessories page reuses that exact
+  label for a second, unrelated Telemetry field, and the currently-inactive one's controls
+  stay "parked" at a fixed corner position, sorting ahead of the real, active one. Both
+  label-matching helpers now prefer a visible match over a parked/invisible one.
+
 - Hytera: `_find_row_value_controls()`'s "not enough value fields found" error now lists
-  every other control in that same row (class/text/position), to help diagnose a model
-  (e.g. PD755) whose Accessories page lays out a multi-part row differently than PD985's.
+  every other control in that same row (class/text/position/visibility), to help diagnose
+  any future model-specific Accessories-page layout difference in one round trip.
 
 - Hytera: the Channel import/export round trip now waits up to 90s (was 20s) for each of
   CPS's own dialogs, instead of timing out - a large codeplug (160+ Digital Channels)
