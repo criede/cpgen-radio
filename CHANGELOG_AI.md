@@ -16,6 +16,11 @@ before the tag is pushed, not after.
   checkbox silently did nothing at all - no map repaint, no effect on the underlying
   checklist. Fixed for both pickers at once (shared JS).
 
+- Hytera: `set_radio_identity()`'s Radio ID write now retries a few times before giving
+  up - reported on a PD785 UHF (never programmed before) rejecting a well-in-range ID
+  even though the field already showed the correct value; unverified/speculative, flag
+  if the same rejection persists across retries.
+
 - Fixed the codeplug status bar showing "-" for Hytera's "Roaming-Zonen"/"Max. Roaming-
   Kanäle je Zone" - an attribute-name mismatch (AnyTone's max_roaming_channels_per_zone
   vs. Hytera's max_channels_per_roaming_zone) meant the stat was never looked up

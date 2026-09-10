@@ -950,10 +950,32 @@ def set_radio_identity(main_hwnd: int, model_name: str, radio_id: str, radio_ali
     basic = _navigate_to_settings_page(main_hwnd, model_name, basic_path, "Basic")
     radio_id_ctrl = _find_value_control(basic, radio_id_label)
     if _get_control_text(radio_id_ctrl).strip() != str(radio_id):
-        _set_edit_text(basic, radio_id_ctrl, str(radio_id))
-        error = _dismiss_error_dialog_if_any(main_hwnd)
-        if error is not None:
-            raise HyteraAutomationError(f"Hytera CPS hat Radio ID {radio_id!r} abgelehnt: {error}")
+        # Confirmed live on a device never programmed before: CPS rejected a well-in-range
+        # Radio ID ("Please enter a Radio ID between 1 and 16776415") even though the field's
+        # own visible text already showed the correct value at the moment the dialog appeared
+        # - this Edit is very likely paired with an msctls_updown32 spinner buddy (same pattern
+        # already confirmed elsewhere on this app, e.g. the Accessories page's day/hour/
+        # minute/second rows - see _find_row_value_controls()'s own docstring), and a plain
+        # WM_SETTEXT on the Edit half doesn't necessarily update that buddy's own internal
+        # numeric position/range, which real per-app initialization apparently only sets up
+        # lazily on first real interaction with a field that's never been touched before.
+        # Retried the same way _MAX_COMMIT_ATTEMPTS already covers other "confirmed live,
+        # sometimes just needs a retry" Hytera CPS field writes elsewhere in this module: a
+        # genuinely still-invalid value keeps failing every attempt and still raises; a lazy-
+        # init-only hiccup should resolve itself once dismissing the first rejection has
+        # given CPS a chance to catch up.
+        last_error: str | None = None
+        for attempt in range(1, _MAX_COMMIT_ATTEMPTS + 1):
+            _set_edit_text(basic, radio_id_ctrl, str(radio_id))
+            last_error = _dismiss_error_dialog_if_any(main_hwnd)
+            if last_error is None:
+                break
+            time.sleep(0.3)
+        if last_error is not None:
+            raise HyteraAutomationError(
+                f"Hytera CPS hat Radio ID {radio_id!r} abgelehnt (nach {_MAX_COMMIT_ATTEMPTS} "
+                f"Versuchen): {last_error}"
+            )
 
     setting = _navigate_to_settings_page(main_hwnd, model_name, setting_path, "Setting")
     radio_alias_ctrl = _find_value_control(setting, "Radio Alias")

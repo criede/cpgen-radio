@@ -6888,3 +6888,26 @@ zones (2 and 1 real BrandMeister members respectively) correctly report `roaming
 `max_roaming_zones=None`, `roaming_zone_channel_max=2` (naming the right zone), and
 `max_roaming_channels_per_zone=32`, entirely independent of `codeplug.roaming_zones` (left
 empty in the test to prove the Hytera path never reads it).
+
+322. **`set_radio_identity()`'s Radio ID write now retries on rejection - UNVERIFIED,
+speculative fix, flag if it doesn't hold up live.** Reported live on a PD785 UHF, a model
+never programmed by this project before: CPS rejected "Please enter a Radio ID between 1 and
+16776415" for a write of "2632448" (well in range) - and the field's own visible text ALREADY
+showed the correct value at the moment the rejection dialog appeared. Best-effort hypothesis
+(not independently confirmed, unlike this project's usual live-confirmed fixes): "Radio ID
+[Digital]" is very likely an Edit paired with an `msctls_updown32` spinner buddy - the same
+pattern already confirmed live elsewhere on this app (e.g. the Accessories page's day/hour/
+minute/second rows, see `_find_row_value_controls()`'s own docstring) - and a plain WM_SETTEXT
+on the Edit half may not update that buddy's own internal numeric position/range, which real
+per-app initialization might only set up lazily on a field's first genuine interaction; a
+device "noch nie programmiert" (never programmed before) would hit exactly this lazy-init gap
+where an already-programmed device's own prior real edit had already primed it. Fixed by
+retrying the write up to `_MAX_COMMIT_ATTEMPTS` times (same constant/reasoning as every other
+"confirmed live, sometimes just needs a retry" Hytera field write in this module) before
+raising - a genuinely still-invalid value keeps failing every attempt and still raises with a
+clear error; a lazy-init-only hiccup should resolve itself once dismissing the first
+rejection has given CPS a chance to catch up. Not verified with a synthetic test (no clean
+mocking seam for this exact live dialog-rejection sequence) and NOT confirmed to actually fix
+the real failure - purely a reasonable, low-risk retry matching this module's own established
+pattern; report back if the same error persists across all `_MAX_COMMIT_ATTEMPTS` retries, so
+the real mechanism can be diagnosed from a fresh, more specific live symptom.
