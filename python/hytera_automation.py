@@ -904,7 +904,7 @@ def _navigate_to_settings_page(
 ) -> int:
     """Open a non-record settings page whose edits commit when another tree page opens.
 
-    Dismisses any stray error dialog owned by main_hwnd BEFORE each attempt - confirmed live:
+    Rejects any stray error dialog owned by main_hwnd BEFORE each attempt - confirmed live:
     a validation dialog left open by an earlier step (e.g. set_radio_identity()'s own Radio ID
     write, or its own re-validation firing again on THIS navigation's focus-loss) makes
     Application(...).top_window() pick up that dialog itself as the "top window" instead of
@@ -912,20 +912,27 @@ def _navigate_to_settings_page(
     child_window(class_name="SysTreeView32") lookup fails with a confusing, unrelated-looking
     ElementNotFoundError ("SysTreeView32 ... parent: 'CPS' #32770") - exactly the class of
     cascading failure _dismiss_error_dialog_if_any()'s own docstring already warns a leftover
-    dialog causes elsewhere in this module. Clearing it first, every attempt, fixes navigation
-    regardless of why the dialog appeared in the first place."""
+    dialog causes elsewhere in this module. The dialog is dismissed, but its message must be
+    raised rather than silently discarded: settings validation runs on focus loss, so the tree
+    click itself can be the operation that rejects the preceding field write."""
     last_error: Exception | None = None
     for _attempt in range(attempts):
         try:
-            _dismiss_error_dialog_if_any(main_hwnd)
+            validation_error = _dismiss_error_dialog_if_any(main_hwnd)
+            if validation_error is not None:
+                raise HyteraAutomationError(f"Hytera CPS hat den Einstellungswert abgelehnt: {validation_error}")
             app = Application(backend="win32").connect(handle=main_hwnd)
-            win = app.top_window()
+            win = app.window(handle=main_hwnd)
             win.set_focus()
             win.child_window(class_name="SysTreeView32").get_item(
                 [model_name, *tree_path]
             ).click_input(double=True)
-            _dismiss_error_dialog_if_any(main_hwnd)
+            validation_error = _dismiss_error_dialog_if_any(main_hwnd)
+            if validation_error is not None:
+                raise HyteraAutomationError(f"Hytera CPS hat den Einstellungswert abgelehnt: {validation_error}")
             return _find_content_dialog(main_hwnd, page_title, timeout=0.2)
+        except HyteraAutomationError:
+            raise
         except Exception as exc:
             last_error = exc
             time.sleep(settle)
@@ -960,37 +967,31 @@ def set_radio_identity(main_hwnd: int, model_name: str, radio_id: str, radio_ali
     setting_path = ["Common", "Setting"]
     radio_id_label = "Radio ID [Digital]"
 
-    basic = _navigate_to_settings_page(main_hwnd, model_name, basic_path, "Basic")
-    radio_id_ctrl = _find_value_control(basic, radio_id_label)
-    if _get_control_text(radio_id_ctrl).strip() != str(radio_id):
-        # Confirmed live on a device never programmed before: CPS rejected a well-in-range
-        # Radio ID ("Please enter a Radio ID between 1 and 16776415") even though the field's
-        # own visible text already showed the correct value at the moment the dialog appeared
-        # - this Edit is very likely paired with an msctls_updown32 spinner buddy (same pattern
-        # already confirmed elsewhere on this app, e.g. the Accessories page's day/hour/
-        # minute/second rows - see _find_row_value_controls()'s own docstring), and a plain
-        # WM_SETTEXT on the Edit half doesn't necessarily update that buddy's own internal
-        # numeric position/range, which real per-app initialization apparently only sets up
-        # lazily on first real interaction with a field that's never been touched before.
-        # Retried the same way _MAX_COMMIT_ATTEMPTS already covers other "confirmed live,
-        # sometimes just needs a retry" Hytera CPS field writes elsewhere in this module: a
-        # genuinely still-invalid value keeps failing every attempt and still raises; a lazy-
-        # init-only hiccup should resolve itself once dismissing the first rejection has
-        # given CPS a chance to catch up.
-        last_error: str | None = None
-        for attempt in range(1, _MAX_COMMIT_ATTEMPTS + 1):
-            _set_edit_text(basic, radio_id_ctrl, str(radio_id))
-            last_error = _dismiss_error_dialog_if_any(main_hwnd)
-            if last_error is None:
-                break
+    setting: int | None = None
+    last_id_error: HyteraAutomationError | None = None
+    for attempt in range(1, _MAX_COMMIT_ATTEMPTS + 1):
+        basic = _navigate_to_settings_page(main_hwnd, model_name, basic_path, "Basic")
+        radio_id_ctrl = _find_value_control(basic, radio_id_label)
+        if _get_control_text(radio_id_ctrl).strip() == str(radio_id):
+            setting = _navigate_to_settings_page(main_hwnd, model_name, setting_path, "Setting")
+            break
+        _set_edit_text(basic, radio_id_ctrl, str(radio_id))
+        try:
+            # CPS validates this field only when focus leaves the Basic page.
+            setting = _navigate_to_settings_page(main_hwnd, model_name, setting_path, "Setting")
+            break
+        except HyteraAutomationError as exc:
+            last_id_error = exc
+            if attempt == _MAX_COMMIT_ATTEMPTS:
+                raise HyteraAutomationError(
+                    f"Hytera CPS hat Radio ID {radio_id!r} nach {_MAX_COMMIT_ATTEMPTS} "
+                    f"Schreib-/Validierungsversuchen abgelehnt: {exc}"
+                ) from exc
             time.sleep(0.3)
-        if last_error is not None:
-            raise HyteraAutomationError(
-                f"Hytera CPS hat Radio ID {radio_id!r} abgelehnt (nach {_MAX_COMMIT_ATTEMPTS} "
-                f"Versuchen): {last_error}"
-            )
+    if setting is None:
+        assert last_id_error is not None
+        raise last_id_error
 
-    setting = _navigate_to_settings_page(main_hwnd, model_name, setting_path, "Setting")
     radio_alias_ctrl = _find_value_control(setting, "Radio Alias")
     if _get_control_text(radio_alias_ctrl) != radio_alias:
         _set_edit_text(setting, radio_alias_ctrl, radio_alias)
@@ -999,7 +1000,13 @@ def set_radio_identity(main_hwnd: int, model_name: str, radio_id: str, radio_ali
             raise HyteraAutomationError(f"Hytera CPS hat Radio Alias {radio_alias!r} abgelehnt: {error}")
 
     basic = _navigate_to_settings_page(main_hwnd, model_name, basic_path, "Basic")
-    actual_id = _get_control_text(_find_value_control(basic, radio_id_label)).strip()
+    radio_id_ctrl = _find_value_control(basic, radio_id_label)
+    actual_id = ""
+    for _attempt in range(10):
+        actual_id = _get_control_text(radio_id_ctrl).strip()
+        if actual_id:
+            break
+        time.sleep(0.1)
     setting = _navigate_to_settings_page(main_hwnd, model_name, setting_path, "Setting")
     actual_alias = _get_control_text(_find_value_control(setting, "Radio Alias"))
     if actual_id != str(radio_id) or actual_alias != radio_alias:

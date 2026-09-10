@@ -6944,3 +6944,21 @@ catching a genuine silent-revert instead, either way a strict improvement over a
 looking crash. Kept #322's retry loop alongside this as harmless defense in depth. Not
 verified with a synthetic test (no clean mocking seam for this live dialog-timing sequence);
 report back with the exact next symptom if Radio ID still doesn't end up set correctly.
+
+324. **The PD785G Radio ID retry must include CPS's focus-loss validation, and settings
+navigation must never swallow that validation result.** A DK0BT run ended with `Radio ID
+Ist='', Soll='2632448'`, although live inspection immediately afterward showed the real
+`Digital Common > Basic > Radio ID [Digital]` field contained `2632448` and a full identity
+sync completed successfully. The control is a plain Edit, not the spinner buddy guessed in
+#322. The prior retry wrote the same text repeatedly without leaving the field, so none of
+those attempts caused CPS to validate it. The next tree-page click did; #323 then dismissed
+the resulting dialog without returning its message to the writer.
+
+`set_radio_identity()` now treats write plus navigation to `Common > Setting` as one attempt.
+A focus-loss rejection is dismissed, surfaced, and retried from a freshly reopened Basic
+page. `_navigate_to_settings_page()` binds to the known main frame instead of pywinauto's
+modal-sensitive `top_window()` heuristic, and raises any validation text it dismisses. Final
+Radio ID verification tolerates a short asynchronous empty-read interval after navigation.
+A synthetic test forces the first focus-loss validation to fail and confirms the second
+attempt and final values; repository compile and Pyright checks pass. The finished path was
+also verified live against the open PD785G as `2632448 / DK0BT-Shack`.

@@ -16,15 +16,12 @@ before the tag is pushed, not after.
   checkbox silently did nothing at all - no map repaint, no effect on the underlying
   checklist. Fixed for both pickers at once (shared JS).
 
-- Hytera: `set_radio_identity()`'s Radio ID write now retries a few times before giving
-  up - reported on a PD785 UHF (never programmed before) rejecting a well-in-range ID
-  even though the field already showed the correct value; unverified/speculative, flag
-  if the same rejection persists across retries.
-
-- Hytera: `_navigate_to_settings_page()` now dismisses any stray CPS error dialog before
-  and after its own tree navigation, fixing a cascading "SysTreeView32 ... parent 'CPS'"
-  failure that occurred whenever an earlier step's validation dialog (e.g. the Radio ID
-  one above) was still open when the next settings page was opened.
+- Hytera: fix PD785G Radio ID programming and verification. CPS validates the
+  ID only when focus leaves its Basic page; retries now include that page change
+  instead of repeating an unvalidated write. Settings navigation reports the
+  validation message instead of silently dismissing it, binds to the known main
+  window, and waits briefly for a newly opened ID field to populate before the
+  final comparison. Verified live with `2632448 / DK0BT-Shack`.
 
 - Fixed the codeplug status bar showing "-" for Hytera's "Roaming-Zonen"/"Max. Roaming-
   Kanäle je Zone" - an attribute-name mismatch (AnyTone's max_roaming_channels_per_zone
