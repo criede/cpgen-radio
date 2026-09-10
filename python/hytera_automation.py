@@ -187,6 +187,10 @@ class HyteraAutomationError(RuntimeError):
     profile needs a human to look at the actual CPS window and decide what to do next."""
 
 
+class _SettingsValidationError(HyteraAutomationError):
+    """A settings-page write rejected when navigation moves focus away from its field."""
+
+
 @dataclass(frozen=True)
 class HyteraChannelValues:
     """The subset of a digital channel's own fields this module actually sets - see the
@@ -917,10 +921,10 @@ def _navigate_to_settings_page(
     click itself can be the operation that rejects the preceding field write."""
     last_error: Exception | None = None
     for _attempt in range(attempts):
+        validation_error = _dismiss_error_dialog_if_any(main_hwnd)
+        if validation_error is not None:
+            raise _SettingsValidationError(f"Hytera CPS hat den Einstellungswert abgelehnt: {validation_error}")
         try:
-            validation_error = _dismiss_error_dialog_if_any(main_hwnd)
-            if validation_error is not None:
-                raise HyteraAutomationError(f"Hytera CPS hat den Einstellungswert abgelehnt: {validation_error}")
             app = Application(backend="win32").connect(handle=main_hwnd)
             win = app.window(handle=main_hwnd)
             win.set_focus()
@@ -929,11 +933,11 @@ def _navigate_to_settings_page(
             ).click_input(double=True)
             validation_error = _dismiss_error_dialog_if_any(main_hwnd)
             if validation_error is not None:
-                raise HyteraAutomationError(f"Hytera CPS hat den Einstellungswert abgelehnt: {validation_error}")
+                raise _SettingsValidationError(f"Hytera CPS hat den Einstellungswert abgelehnt: {validation_error}")
             return _find_content_dialog(main_hwnd, page_title, timeout=0.2)
-        except HyteraAutomationError:
-            raise
         except Exception as exc:
+            if isinstance(exc, _SettingsValidationError):
+                raise
             last_error = exc
             time.sleep(settle)
     raise HyteraAutomationError(

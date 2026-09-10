@@ -6962,3 +6962,20 @@ Radio ID verification tolerates a short asynchronous empty-read interval after n
 A synthetic test forces the first focus-loss validation to fail and confirms the second
 attempt and final values; repository compile and Pyright checks pass. The finished path was
 also verified live against the open PD785G as `2632448 / DK0BT-Shack`.
+
+325. **Settings validation failures and transient page-loading failures require distinct
+error types.** After #324, a PD785G run opened the visible Accessories page but failed with
+`No open "Accessories" record editor found`. Live inspection confirmed that the page's real
+dialog title was exactly `Accessories` and its GPS controls were present. The failure was a
+normal timing race: `_find_content_dialog(..., timeout=0.2)` ran before CPS finished swapping
+the page. Before #324, `_navigate_to_settings_page()` retried that
+`HyteraAutomationError`; #324's broad `except HyteraAutomationError: raise` accidentally
+made it fatal while ensuring a Radio-ID validation rejection was not swallowed.
+
+Use `_SettingsValidationError` only for a CPS dialog found and dismissed during settings
+navigation. That subtype propagates immediately to the field writer; ordinary navigation
+and content-dialog errors retain the established retry loop. A synthetic regression forces
+the first Accessories lookup to fail and the second to succeed, while separately confirming
+that validation still propagates. The completed Accessories writer was then verified live
+on the PD785G after a Network-page commit: all fourteen GPS/RRS fields and the four-part
+`0 day / 0 hour / 5 minute / 0 second` interval read back exactly.

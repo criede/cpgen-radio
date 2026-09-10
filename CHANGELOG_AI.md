@@ -10,6 +10,13 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Hytera: restore retrying while a non-record settings page is still loading.
+  The Radio-ID validation fix had accidentally made a transient missing
+  Accessories page fatal because both conditions use `HyteraAutomationError`.
+  A dedicated validation-error subtype now propagates CPS rejections while page
+  lookup failures keep retrying. Verified live on PD785G with every GPS/RRS
+  Accessories value read back after commit.
+
 - Fixed the DOK/Distrikt map picker's right-click DMR-/GPS-Roaming checkboxes: an HTML-
   attribute quoting bug (`JSON.stringify()`'s double quotes colliding with the
   double-quoted `onchange="..."` attribute they were embedded in) meant clicking either
