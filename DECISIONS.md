@@ -6981,10 +6981,11 @@ on the PD785G after a Network-page commit: all fourteen GPS/RRS fields and the f
 `0 day / 0 hour / 5 minute / 0 second` interval read back exactly.
 
 326. **Hytera CPS actions take radio identity from the completed-run snapshot.** The raw
-configuration may intentionally omit `dmr_id`: generation then resolves it from radioid.net
-and applies the result only to the in-memory `Codeplug`. Reconstructing that codeplug later
-from YAML in the generated-output viewer therefore produced an empty ID and made CPS reject
-the write, even though generation had correctly selected a real ID. Snapshot schema 3 stores
-the final Radio ID and alias used by the run. The Hytera action consumes those captured
-values, keeping the device write tied to the same artifact as its CSV files. Older snapshots
-remain readable and fall back to an explicitly configured identity.
+configuration may intentionally omit `dmr_id`: generation then gets all registered IDs from
+radioid.net. Previously the shared policy left `codeplug.dmr_id` empty in that normal case;
+only AnyTone's backend selected the smallest ID later, while the Hytera viewer received an
+empty value and made CPS reject the write. The shared policy now materializes the smallest
+registered ID before any backend runs. Snapshot schema 3 stores that final Radio ID and
+alias, and the Hytera action consumes those captured values, keeping the device write tied
+to the same artifact as its CSV files. Older snapshots remain readable and fall back to an
+explicitly configured identity.

@@ -622,6 +622,9 @@ def _apply_dmr_id_policy(codeplug, label: str) -> None:
         codeplug.roaming_zones = []
         codeplug.roaming_zone_points = {}
         return
+    if not codeplug.dmr_id and codeplug.available_dmr_ids:
+        codeplug.dmr_id = str(min(codeplug.available_dmr_ids))
+        return
     if not codeplug.available_dmr_ids and not codeplug.dmr_id:
         print(
             f"[{label}] Keine DMR-ID für Rufzeichen {codeplug.callsign!r} bei radioid.net gefunden - "
