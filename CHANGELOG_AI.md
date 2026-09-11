@@ -10,11 +10,13 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
-- Hytera CPS automation: Scan List aliases are now reconciled to the current codeplug (create/
-  rename/delete, same mechanism Roam List already used) right after Roam List's own first pass
-  and before Channel clicking/import begins, so the Scan List/Roam List picker stays short and
-  correct while channels are being edited. Membership (assigning a channel to a Scan List) is
-  not implemented yet - only the list names themselves are kept in sync for now.
+- Hytera CPS automation: Scan Lists are now fully synced in two passes, mirroring Roam List -
+  aliases reconciled right after Roam List's own first pass (before Channel clicking/import,
+  so the Scan List/Roam List picker stays short and correct), then real membership
+  (Available/Members) reconciled right after Roam List's own second pass. Any pre-existing
+  Scan List not in the current codeplug is deleted, including one built manually outside
+  cpgen - every run fully replaces CPS's own Scan List roster. A per-channel Scan List
+  reference (the kind Roam List also writes per digital channel) is not written yet.
 
 - Hytera and AnyTone: scan lists are now opt-in per geo-/OV-/Distrikt-zone ("Scanlist
   aktivieren" in the zone editor), replacing the old fit-based automatic assignment

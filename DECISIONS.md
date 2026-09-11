@@ -7094,3 +7094,44 @@ translation, missing-file-raises, and empty-file-is-valid cases) and full-repo c
 checks; the live CPS path itself (tree navigation, Alias field writes) was NOT exercised
 against a real device in this change - AGENTS.md requires asking before any such live
 interaction test, every time.
+
+330. **Scan List's content dialog is titled "Scan", not "Scan List"; Scan List Phase 2
+(membership) added, replacing unrelated Scan Lists outright.** The first live run of #329's
+own Phase 1 crashed immediately: `_navigate_to_list_record()` searched for a "#32770" dialog
+titled "Scan List" (guessed by naming analogy with Roam List, where tree category "Roam" and
+content dialog "Roam List" genuinely differ) and never found one. A read-only win32gui
+inspection of the operator's own already-open "Scan Simplex" record (`EnumChildWindows`/
+`GetWindowText` only - no clicks, no writes, same safe pattern this module already uses
+everywhere) confirmed the real dialog title is plain `"Scan"` - Scan behaves like Zone (tree
+category and content dialog share one name), not like Roam. The `"Scan List Alias"` field
+label guess was correct; only `content_title` needed fixing, in `sync_scan_list_aliases()`'s
+own `_reconcile_list_aliases(...)` call.
+
+The same inspection also surfaced a real safety question before it could cause any damage:
+CPS's own `"Scan"` category held 15+ manually-built scan lists (`Scan Simplex`, `Scan Bayern`,
+`Scan Hamburg`, ...) entirely unrelated to cpgen - unlike Roam List, where every existing Roam
+List is assumed cpgen-managed. `_reconcile_list_aliases()`'s existing "delete anything not in
+the current target list" behavior would have started deleting these the moment the title bug
+was fixed. Asked the operator directly rather than assuming a safety net was wanted: explicit
+answer was **"schmeiss die fremden scanlists einfach weg"** - every run should fully replace
+CPS's own Scan List roster with exactly this codeplug's own selection, no exceptions. No
+`$`-prefix or other ownership-marker filtering was added; the destructive default from #329
+stands, now documented as deliberate rather than an oversight.
+
+Scan List Phase 2 (`sync_scan_lists()`, `set_scan_list_fields()`) was then explicitly
+requested too: "den phase 2 membership run auf die scanlist brauchen wir auch. machs direkt
+nach dem phase 2 durchgang auf die roam list." The same read-only inspection had already
+confirmed the Scan record editor carries the exact same 2-`SysListView32` Available/Members
+pair plus `"&Add >>"`/`"<< &Remove"` buttons as Roam List's own form - enough live confirmation
+to implement it confidently. `set_roam_list_fields()`'s own ~130-line Available/Members
+reconciliation body was generalized into `_reconcile_list_membership()` (category/
+content_title/alias_label-parametrized, same shape as #329's own alias-reconciliation
+generalization) rather than duplicated a second time; `set_roam_list_fields()`/
+`set_scan_list_fields()` are now thin wrappers, and `sync_scan_lists()` is a direct structural
+mirror of `sync_roam_lists()`, called from `clear_and_fill_from_csv()` right after it.
+
+Scope still deliberately stops at the Scan List record's own Available/Members - neither phase
+writes a channel's own Scan List combo value or the Analog Channel's own separate "Scan List"
+field, mirroring the exact scope Roam List Phase 2 has for Roam List's own record. Whether a
+channel also needs its own per-channel reference for the real device to actually scan using
+these lists remains unconfirmed and is tracked as open in TODO.md.

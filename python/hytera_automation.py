@@ -95,10 +95,14 @@ hytera.py's own module docstring on cpsprogrammer.py leaving fields it has no da
 manufacturer default). This includes the Digital Channel combo's own SCAN option and the
 Analog Channel's own separate "Scan List" field: codeplug.py's own opt-in
 "scan_zone_names"/"scan_dok_zones"/"scan_distrikt_zones" mechanism (see
-Codeplug.generate_zones()'s own docstring) now has real Scan List *aliases* reconciled into
-CPS before Channel clicking (sync_scan_list_aliases() - see clear_and_fill_from_csv()'s own
-docstring), but no per-channel Scan List *membership* is written by this module yet - neither
-of these two fields is ever set to a Scan List value here.
+Codeplug.generate_zones()'s own docstring) now has real Scan List aliases AND each Scan
+List's own Available/Members reconciled into CPS (sync_scan_list_aliases()/sync_scan_lists() -
+see clear_and_fill_from_csv()'s own docstring), same two-phase shape as Roam List - but
+neither phase ever sets a CHANNEL's own field to a Scan List value (this Digital Channel
+combo, or the Analog Channel's own separate field): only the Scan List record's own
+membership is written, same scope Roam List Phase 2 has for Roam List's own record. Whether a
+channel also needs its own Scan List reference for the real device to actually scan on it
+hasn't been confirmed live.
 
 Digital Channel's own record-editor form is a TALL, SCROLLABLE page (confirmed live - "Channel
 Alias"/"Color Code" sit far above the visible viewport once scrolled down to, e.g., the "Mix
@@ -2840,8 +2844,12 @@ def sync_zones(main_hwnd: int, model_name: str, values: list[HyteraZoneValues], 
 #
 # Scan List Phase 1 (alias-only reconciliation, before Channel import/clicking - see
 # sync_scan_list_aliases()'s own docstring) reuses this exact mechanism under its own tree
-# category, also confirmed live by the project owner: "Scan" -> "Scan List" -> "Scan List
-# Alias", the same naming shape one step over from "Roam" -> "Roam List" -> "Roam List Alias".
+# category. Tree path CONFIRMED LIVE (via direct win32gui inspection of a real open "Scan
+# Simplex" record, after an initial "Scan List" guess by naming analogy with Roam turned out
+# wrong and crashed a live run): "Scan" -> content dialog ALSO titled "Scan" (unlike Roam,
+# where tree category "Roam" and content dialog "Roam List" differ - Scan behaves like Zone
+# instead, tree category and content dialog sharing one name) -> alias field "Scan List
+# Alias" (this part's naming-by-analogy guess WAS correct).
 # Every alias-only helper below (_list_category_tree_node/_list_category_names/
 # _navigate_to_list_record/_add_list_record/_set_list_record_alias/
 # _find_list_record_index_by_alias/_list_record_field_aliases[_one]/_reconcile_list_aliases) is
@@ -2854,9 +2862,10 @@ def sync_zones(main_hwnd: int, model_name: str, values: list[HyteraZoneValues], 
 # _roam_list_field_aliases[_one]/_reconcile_roam_aliases) is now a thin wrapper passing
 # `category="Roam"`, `content_title="Roam List"`, `alias_label="Roam List Alias"` into the
 # generic version - same external names/signatures as before this refactor, so every existing
-# Roam List Phase 2 call site (sync_roam_lists()/set_roam_list_fields(), both still
-# Roam-specific and untouched - Scan List has no Phase 2/membership sync yet, see
-# sync_scan_list_aliases()'s own docstring) keeps working unmodified.
+# Roam List Phase 2 call site (sync_roam_lists()/set_roam_list_fields()) keeps working
+# unmodified. Phase 2's own membership-reconciliation body (_reconcile_list_membership(), see
+# its own docstring) is generalized the exact same way - set_roam_list_fields()/
+# set_scan_list_fields() are its own thin, category-specific wrappers.
 #
 # Every function below is otherwise a direct structural mirror of its Zone counterpart
 # (_zone_tree_node/zone_names/navigate_to_zone/_add_zone/_zone_listviews/set_zone_fields/
@@ -2884,12 +2893,15 @@ def _navigate_to_list_record(
     runs immediately after the Channel XLS import, right in CPS's own asynchronous
     post-import tree-rebuild window.
 
-    The record editor's own "#32770" content dialog is titled `content_title` ("Roam List"/
-    "Scan List"), NOT the tree category's own name ("Roam"/"Scan") - confirmed live via direct
-    win32gui inspection of a real open Roam List record (a real live run first hit "No open
-    'Roam' record editor found" with the wrong title here, even with the editor genuinely open,
-    because "Roam" is only the TREE category's own name, unlike Zone where the tree category
-    and content dialog happen to share the exact same title "Zone")."""
+    The record editor's own "#32770" content dialog is titled `content_title`, which is NOT
+    always the tree category's own name: confirmed live via direct win32gui inspection that
+    Roam's own content dialog is titled "Roam List", not "Roam" (a real live run first hit
+    "No open 'Roam' record editor found" with the wrong title here, even with the editor
+    genuinely open) - but Scan's own content dialog is titled plain "Scan", the SAME as its
+    tree category (confirmed live the same way, after an initial "Scan List" guess by analogy
+    with Roam turned out wrong and crashed a live run) - it behaves like Zone instead, where
+    tree category and content dialog also share one name. Always pass the real, live-confirmed
+    title for a given category - never assume the Roam/Scan distinction generalizes further."""
     last_error: HyteraAutomationError | None = None
     for _attempt in range(1, attempts + 1):
         alias_error = _dismiss_error_dialog_if_any(main_hwnd)
@@ -2971,24 +2983,28 @@ def _add_roam_list(main_hwnd: int, model_name: str) -> None:
     _add_list_record(main_hwnd, model_name, "Roam", "Roam List")
 
 
-def _roam_listviews(content_hwnd: int) -> tuple[int, int]:
+def _list_record_listviews(content_hwnd: int, content_title: str) -> tuple[int, int]:
+    """(available_hwnd, members_hwnd) - sorted left-to-right, same convention as
+    _rx_group_listboxes() - shared by Roam List and Scan List's own Phase 2 membership form,
+    both confirmed live to carry exactly 2 SysListView32 children in this same Available/
+    Members shape (see this section's own header comment)."""
     views = sorted(_find_descendants_by_class(content_hwnd, "SysListView32"), key=lambda hwnd: _rect(hwnd)[0])
     if len(views) != 2:
-        raise HyteraAutomationError(f"Erwarte genau 2 Kanallisten im Roam-Formular, gefunden: {len(views)}.")
+        raise HyteraAutomationError(f"Erwarte genau 2 Kanallisten im {content_title}-Formular, gefunden: {len(views)}.")
     return views[0], views[1]
 
 
 def _set_list_record_alias(main_hwnd: int, content_title: str, alias_label: str, name: str) -> None:
     """Sets ONLY the currently-open `category` record's own `alias_label` field (Roam List's
-    own "Roam List Alias", or Scan List's own "Scan List Alias") - for Roam List, the Phase 1
-    half of set_roam_list_fields() (see sync_roam_list_aliases()'s own docstring for why Roam
-    List programming needs two separate passes), deliberately skipping the Available/Members
-    manipulation entirely; Scan List has no Phase 2 at all yet (see
-    sync_scan_list_aliases()'s own docstring), so this is its ONLY write.
+    own "Roam List Alias", or Scan List's own "Scan List Alias") - the Phase 1 half of
+    _reconcile_list_membership() (see sync_roam_list_aliases()'s/sync_scan_list_aliases()'s
+    own docstrings for why this programming needs two separate passes), deliberately skipping
+    the Available/Members manipulation entirely - that's Phase 2's own job
+    (_reconcile_list_membership(), called from set_roam_list_fields()/set_scan_list_fields()).
 
-    The content dialog is titled `content_title` ("Roam List"/"Scan List"), NOT the tree
-    category's own name ("Roam"/"Scan") - confirmed live via direct win32gui inspection for
-    Roam List (see _navigate_to_list_record()'s own docstring). The "Roam List Alias" label
+    The content dialog is titled `content_title` - "Roam List" for Roam, but plain "Scan" for
+    Scan (NOT "Scan List") - see _navigate_to_list_record()'s own docstring for both, confirmed
+    live via direct win32gui inspection. The "Roam List Alias" label
     itself sits BELOW the Available/Members tables on the real Roam List form (confirmed
     live) - unlike Zone's own "Zone Alias", which sits above them - but this doesn't affect
     _find_value_control()'s own label-to-the-right proximity search, which only cares about the
@@ -3012,23 +3028,28 @@ def _set_roam_list_alias(main_hwnd: int, name: str) -> None:
     _set_list_record_alias(main_hwnd, "Roam List", "Roam List Alias", name)
 
 
-def _canonical_roam_member_name(name: str) -> str | None:
-    """Removes CPS-only decorations before membership comparisons."""
+def _canonical_list_member_name(name: str) -> str | None:
+    """Removes CPS-only decorations before membership comparisons - shared by Roam List and
+    Scan List's own Phase 2 (see this section's own header comment). The trailing "+" strip
+    was confirmed live for Roam List specifically; applying the same rule to Scan List members
+    is a safe no-op if that decoration never actually appears there (removesuffix() on a
+    string with no such suffix returns it unchanged)."""
     stripped = name.strip()
     if stripped.casefold() == "selected":
         return None
     return stripped.removesuffix("+")
 
 
-def _roam_member_key(name: str) -> str | None:
-    canonical = _canonical_roam_member_name(name)
+def _list_member_key(name: str) -> str | None:
+    canonical = _canonical_list_member_name(name)
     return canonical.casefold() if canonical is not None else None
 
 
-def _roam_members_match(actual: list[str], target: list[str]) -> bool:
-    """Uses presence rather than form order because roaming member order has no effect."""
+def _list_members_match(actual: list[str], target: list[str]) -> bool:
+    """Uses presence rather than form order because member order has no effect for either
+    Roam List or Scan List."""
     return {
-        key for name in actual if (key := _roam_member_key(name)) is not None
+        key for name in actual if (key := _list_member_key(name)) is not None
     } == {name.casefold() for name in target}
 
 
@@ -3070,18 +3091,21 @@ def _wait_for_listview_state(
     return _wait_for_names(lambda: _listview_names_resilient(hwnd), predicate, attempts)
 
 
-def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
-    """Reconciles the current Roam List through its Alias and Available/Members controls.
-    Unlike set_zone_fields(), it deliberately leaves retained members in CPS's existing order
-    because only presence matters for roaming. The content dialog is "Roam List" (see
-    _set_roam_list_alias()'s own docstring on why that's not "Roam"). This is Phase 2 - see
-    sync_roam_list_aliases()'s own docstring for Phase 1 (alias only, no membership)."""
-    _set_roam_list_alias(main_hwnd, values.name)
-    content = _find_content_dialog(main_hwnd, "Roam List")
-    available, members = _roam_listviews(content)
+def _reconcile_list_membership(
+    main_hwnd: int, category: str, content_title: str, alias_label: str, values: HyteraZoneValues,
+) -> None:
+    """Reconciles the current `category` record through its Alias and Available/Members
+    controls - Phase 2, shared by Roam List and Scan List (see this section's own header
+    comment for why this is one generic function instead of two independently-drifting
+    copies). Unlike set_zone_fields(), it deliberately leaves retained members in CPS's
+    existing order because only presence matters here. See _set_list_record_alias()'s own
+    docstring on why the content dialog title isn't always the tree category's own name."""
+    _set_list_record_alias(main_hwnd, content_title, alias_label, values.name)
+    content = _find_content_dialog(main_hwnd, content_title)
+    available, members = _list_record_listviews(content, content_title)
     buttons = {text: _find_button_by_text(content, text) for text in ("&Add >>", "<< &Remove")}
     if any(button is None for button in buttons.values()):
-        raise HyteraAutomationError("Add/Remove im Roam-Formular nicht vollständig gefunden.")
+        raise HyteraAutomationError(f"Add/Remove im {content_title}-Formular nicht vollständig gefunden.")
     app = Application(backend="win32").connect(handle=main_hwnd)
 
     def names(hwnd: int) -> list[str]:
@@ -3105,7 +3129,7 @@ def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
         everything stale unconditionally and raises on a genuine failure, same as this
         function's own original single removal pass always did."""
         while any(
-            _roam_member_key(member) is not None and _roam_member_key(member) not in target_keys
+            _list_member_key(member) is not None and _list_member_key(member) not in target_keys
             for member in names(members)
         ):
             current = names(members)
@@ -3113,65 +3137,66 @@ def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
                 return
             stale_index = next(
                 index for index, member in enumerate(current)
-                if _roam_member_key(member) is not None
-                and _roam_member_key(member) not in target_keys
+                if _list_member_key(member) is not None
+                and _list_member_key(member) not in target_keys
             )
             select(members, stale_index)
             app.window(handle=buttons["<< &Remove"]).click_input()
             time.sleep(0.05)
             action_error = _dismiss_error_dialog_if_any(main_hwnd)
-            removed_key = _roam_member_key(current[stale_index])
+            removed_key = _list_member_key(current[stale_index])
             remove_succeeded, _actual = _wait_for_listview_state(
                 members,
                 lambda actual, stale=removed_key:
-                    stale not in [_roam_member_key(name) for name in actual],
+                    stale not in [_list_member_key(name) for name in actual],
             )
             if action_error is not None and not (
                 remove_succeeded and action_error.strip().casefold() == "the alias exist!"
             ):
                 raise HyteraAutomationError(
-                    f"Altes Roam-Listenmitglied {current[stale_index]!r} konnte nicht entfernt werden: {action_error}"
+                    f"Altes {category}-Listenmitglied {current[stale_index]!r} konnte nicht entfernt werden: {action_error}"
                 )
             if not remove_succeeded:
                 raise HyteraAutomationError(
-                    f"Altes Roam-Listenmitglied {current[stale_index]!r} konnte nicht entfernt werden."
+                    f"Altes {category}-Listenmitglied {current[stale_index]!r} konnte nicht entfernt werden."
                 )
 
-    # A Roam List already at CPS's own real hard member cap, needing BOTH a genuinely new
-    # member added AND a stale one removed to reach the new target set, cannot make room by
-    # adding first - confirmed live: "Kanal ... konnte der Roam-Liste ... nicht hinzugefügt
-    # werden" on the LAST of exactly `max_channels_per_roaming_zone` real targets, with the
-    # live Members list already holding that many rows before the add was even attempted (a
-    # generated RoamList.csv confirmed independently to have no more than that many members -
-    # this is a live reconciliation-ordering gap, not a generation bug). Removing stale
-    # members FIRST, but stopping (keep_one=True) rather than ever attempting to remove CPS's
-    # own last remaining row, frees up room for this pass without reintroducing the exact
-    # failure the original "add first" ordering existed to avoid (a fresh/mostly-different
-    # Roam List whose current members are ALL stale - removing them all before adding
-    # anything would eventually hit "remove the last member" and fail). The unconditional
-    # final pass after the add loop (same as this function always had) then cleans up
-    # whatever this first pass had to leave behind, which is safe by then since the add loop
-    # will have grown the list past one member if there was anything real left to add.
+    # A list already at CPS's own real hard member cap, needing BOTH a genuinely new member
+    # added AND a stale one removed to reach the new target set, cannot make room by adding
+    # first - confirmed live for Roam List: "Kanal ... konnte der Roam-Liste ... nicht
+    # hinzugefügt werden" on the LAST of exactly `max_channels_per_roaming_zone` real targets,
+    # with the live Members list already holding that many rows before the add was even
+    # attempted (a generated RoamList.csv confirmed independently to have no more than that
+    # many members - this is a live reconciliation-ordering gap, not a generation bug).
+    # Removing stale members FIRST, but stopping (keep_one=True) rather than ever attempting to
+    # remove CPS's own last remaining row, frees up room for this pass without reintroducing
+    # the exact failure the original "add first" ordering existed to avoid (a fresh/mostly-
+    # different list whose current members are ALL stale - removing them all before adding
+    # anything would eventually hit "remove the last member" and fail). The unconditional final
+    # pass after the add loop (same as this function always had) then cleans up whatever this
+    # first pass had to leave behind, which is safe by then since the add loop will have grown
+    # the list past one member if there was anything real left to add.
     remove_stale_members(keep_one=True)
 
     for member in values.members:
         member_key = member.casefold()
         current_members = names(members)
-        if member_key in [_roam_member_key(name) for name in current_members]:
+        if member_key in [_list_member_key(name) for name in current_members]:
             continue
         # CPS can still be populating this record's own Available list right after Channel
-        # Import/Servicefelder just finished (confirmed live: an immediate, single read of
-        # Available failed for the very first member of the very first Roam List record) -
-        # poll briefly instead of judging a channel missing from a list that hasn't loaded yet.
+        # Import/Servicefelder just finished (confirmed live for Roam List: an immediate,
+        # single read of Available failed for the very first member of the very first Roam
+        # List record) - poll briefly instead of judging a channel missing from a list that
+        # hasn't loaded yet.
         _matched, available_names = _wait_for_listview_state(
-            available, lambda current: member_key in [_roam_member_key(name) for name in current], attempts=100
+            available, lambda current: member_key in [_list_member_key(name) for name in current], attempts=100
         )
-        available_aliases = [_roam_member_key(name) for name in available_names]
+        available_aliases = [_list_member_key(name) for name in available_names]
         if member_key not in available_aliases:
             # CPS updates these two ListViews independently. Re-read Members once more before
             # rejecting a channel that may already have moved out of Available.
             current_members = names(members)
-            if member_key in [_roam_member_key(name) for name in current_members]:
+            if member_key in [_list_member_key(name) for name in current_members]:
                 continue
             raise HyteraAutomationError(
                 f"Kanal {member!r} ist weder in CPS Available noch bereits in Members vorhanden; "
@@ -3184,25 +3209,42 @@ def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
         add_succeeded, _actual = _wait_for_listview_state(
             members,
             lambda current, wanted=member_key:
-                wanted in [_roam_member_key(name) for name in current],
+                wanted in [_list_member_key(name) for name in current],
         )
         if action_error is not None and not (
             add_succeeded and action_error.strip().casefold() == "the alias exist!"
         ):
             raise HyteraAutomationError(
-                f"Kanal {member!r} konnte der Roam-Liste {values.name!r} nicht hinzugefügt werden: {action_error}"
+                f"Kanal {member!r} konnte der {category}-Liste {values.name!r} nicht hinzugefügt werden: {action_error}"
             )
         if not add_succeeded:
-            raise HyteraAutomationError(f"Kanal {member!r} konnte der Roam-Liste {values.name!r} nicht hinzugefügt werden.")
+            raise HyteraAutomationError(
+                f"Kanal {member!r} konnte der {category}-Liste {values.name!r} nicht hinzugefügt werden."
+            )
 
     remove_stale_members(keep_one=False)
 
     actual_members = names(members)
-    if not _roam_members_match(actual_members, values.members):
+    if not _list_members_match(actual_members, values.members):
         raise HyteraAutomationError(
-            f"Roam-Liste {values.name!r} hat nach dem Schreiben nicht die erwarteten Mitglieder: "
+            f"{category}-Liste {values.name!r} hat nach dem Schreiben nicht die erwarteten Mitglieder: "
             f"Ist={actual_members!r}, Soll={values.members!r}; Reihenfolge und CPS-'Selected' werden ignoriert."
         )
+
+
+def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
+    """Reconciles the current Roam List through its Alias and Available/Members controls -
+    Phase 2, see sync_roam_list_aliases()'s own docstring for Phase 1 (alias only, no
+    membership). Thin wrapper over _reconcile_list_membership() - see this section's own
+    header comment."""
+    _reconcile_list_membership(main_hwnd, "Roam", "Roam List", "Roam List Alias", values)
+
+
+def set_scan_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
+    """Reconciles the current Scan List through its Alias and Available/Members controls -
+    Scan List's own Phase 2, see sync_scan_lists()'s own docstring. Thin wrapper over
+    _reconcile_list_membership() - see this section's own header comment."""
+    _reconcile_list_membership(main_hwnd, "Scan", "Scan", "Scan List Alias", values)
 
 
 def _find_list_record_index_by_alias(
@@ -3274,10 +3316,10 @@ def _reconcile_list_aliases(
     values: list[HyteraZoneValues], empty_placeholder_name: str,
     progress: Callable[[str], None] | None,
 ) -> int:
-    """Alias-only reconciliation shared by Roam List (both its Phase 1 and, as the first half
-    of Phase 2, sync_roam_lists()) and Scan List's own Phase 1 (sync_scan_list_aliases() - Scan
-    List has no Phase 2/membership sync yet) - see this section's own header comment for why
-    this is one generic function instead of two independently-drifting copies."""
+    """Alias-only reconciliation shared by Roam List and Scan List, both its own Phase 1
+    (sync_roam_list_aliases()/sync_scan_list_aliases()) and, as the first half of Phase 2
+    (sync_roam_lists()/sync_scan_lists()) - see this section's own header comment for why this
+    is one generic function instead of two independently-drifting copies."""
     targets = [value.name for value in values]
     if len({name.casefold() for name in targets}) != len(targets):
         raise HyteraAutomationError(
@@ -3474,15 +3516,26 @@ def sync_scan_list_aliases(
     clicking/import begins. Run directly after sync_roam_list_aliases(), before
     sync_channels_via_import() - see clear_and_fill_from_csv()'s own docstring.
 
-    Unlike Roam List, Scan List has NO Phase 2/membership sync yet (nothing in this module
-    ever adds a channel to a Scan List's own Available/Members, or writes a channel's own
-    Scan List combo value) - how Scan List membership is actually represented in CPS hasn't
-    been confirmed live. This function only ever creates/renames/deletes Scan List ALIAS
-    records to match `values`' own names, exactly like Roam List Phase 1 does, so the picker
-    stays short and correct while Channel clicking/import happens; it never touches
-    membership."""
+    This function only ever creates/renames/deletes Scan List ALIAS records to match `values`'
+    own names, exactly like Roam List Phase 1 does, so the picker stays short and correct
+    while Channel clicking/import happens; it never touches membership - see sync_scan_lists()
+    for Scan List's own Phase 2 (Available/Members, run after Channel import, same position as
+    Roam List's own Phase 2). Neither phase writes a channel's own Scan List combo value or
+    the Analog Channel's own separate "Scan List" field - only the Scan List record's own
+    membership, same scope Roam List Phase 2 has for Roam List's own record.
+
+    Deletes ANY existing Scan List alias not in `values` - including one this module never
+    created, e.g. a manually-built "Scan Bayern"/"Scan Simplex" the operator maintains
+    entirely by hand outside cpgen, unlike Roam List where every existing Roam List is assumed
+    cpgen-managed. Explicitly requested despite that: "schmeiss die fremden scanlists einfach
+    weg" - the operator wants every run to fully replace CPS's own Scan List roster with
+    exactly this codeplug's own selection, not preserve anything unrelated. The content dialog
+    for a Scan record is titled plain "Scan", NOT "Scan List" - confirmed live via direct
+    win32gui inspection (see _navigate_to_list_record()'s own docstring); an initial "Scan
+    List" guess by analogy with Roam List crashed a real live run before it ever reached this
+    deletion behavior."""
     deleted = _reconcile_list_aliases(
-        main_hwnd, model_name, "Scan", "Scan List", "Scan List Alias", values,
+        main_hwnd, model_name, "Scan", "Scan", "Scan List Alias", values,
         SCAN_LIST_EMPTY_PLACEHOLDER_NAME, progress,
     )
     return len(values), deleted
@@ -3509,6 +3562,42 @@ def sync_roam_lists(
             progress(f"Roam-Liste {index + 1}/{count}: Mitglieder abgeglichen: {name}")
     if count:
         navigate_to_roam_list(main_hwnd, model_name, 0)
+    return len(values), deleted
+
+
+def sync_scan_lists(
+    main_hwnd: int, model_name: str, values: list[HyteraZoneValues], progress: Callable[[str], None] | None = None
+) -> tuple[int, int]:
+    """Scan List's own Phase 2: resolve members by alias after channel import; keep CPS's
+    mandatory last list. Direct structural mirror of sync_roam_lists() - see this section's
+    own header comment. Run directly after sync_roam_lists() - see
+    clear_and_fill_from_csv()'s own docstring - explicitly requested ("den phase 2 membership
+    run auf die scanlist... machs direkt nach dem phase 2 durchgang auf die roam list").
+
+    Deletes any pre-existing Scan List not in `values`, same as sync_scan_list_aliases()'s own
+    Phase 1 - see its own docstring on why that's intentional here (unlike Roam List, CPS's
+    "Scan" category can hold scan lists this module never created, e.g. manually-built ones
+    the operator maintains outside cpgen; explicitly requested to replace all of them anyway:
+    "schmeiss die fremden scanlists einfach weg")."""
+    deleted = _reconcile_list_aliases(
+        main_hwnd, model_name, "Scan", "Scan", "Scan List Alias", values, SCAN_LIST_EMPTY_PLACEHOLDER_NAME, progress
+    )
+    count = len(_list_category_names(main_hwnd, model_name, "Scan"))
+    targets = {value.name: value for value in values}
+    for index in range(count):
+        _navigate_to_list_record(main_hwnd, model_name, "Scan", "Scan", index)
+        # The tree's own caption for a record Phase 1 just renamed can still be stale here
+        # (confirmed live for Roam List, 30s+) even though the record's own field is already
+        # correct - read the field directly rather than trusting the tree caption for
+        # identity, same reasoning as _find_list_record_index_by_alias()'s own docstring.
+        content = _find_content_dialog(main_hwnd, "Scan")
+        name = _get_control_text(_find_value_control(content, "Scan List Alias"))
+        # With no targets, clear the one mandatory placeholder's stale members too.
+        set_scan_list_fields(main_hwnd, targets[name] if targets else HyteraZoneValues(name=name, members=[]))
+        if progress:
+            progress(f"Scan-Liste {index + 1}/{count}: Mitglieder abgeglichen: {name}")
+    if count:
+        _navigate_to_list_record(main_hwnd, model_name, "Scan", "Scan", 0)
     return len(values), deleted
 
 
@@ -5818,10 +5907,14 @@ def clear_and_fill_from_csv(
     project owner: every channel (digital AND analog) always has both Scan List and Roam List
     selectable in CPS, and that picker gets long - and less reliable for this module's own
     click-by-text automation - if stale Scan Lists from an earlier run are still present once
-    Channel clicking/import begins. Unlike Roam List, Scan List has NO Phase 2 yet - nothing
-    here writes Scan List *membership* (a channel's own Scan List combo value, or a Scan
-    List's own Available/Members) - see sync_scan_list_aliases()'s own docstring for why:
-    exactly how Scan List membership is represented in CPS hasn't been confirmed live yet.
+    Channel clicking/import begins. Scan List's own Phase 2 (sync_scan_lists()) runs directly
+    after Roam List's own Phase 2, same "channels must exist first" reasoning and same
+    Available/Members mechanism (confirmed live: the "Scan" record editor has the exact same
+    2-SysListView32 Available/Members + Add/Remove shape as "Roam List"). Neither phase writes
+    a channel's own Scan List combo value or the Analog Channel's own separate "Scan List"
+    field - only the Scan List record's own membership, same scope Roam List Phase 2 has for
+    Roam List's own record; whether a channel also needs its own Scan List reference to
+    actually scan on the real device hasn't been confirmed live.
 
     Zone deliberately comes after Roam List/the Digital Channel service-field correction pass
     because every Zone member is likewise a reference to an already-existing Channel Alias, and
@@ -5915,10 +6008,10 @@ def clear_and_fill_from_csv(
     # Scan List Phase 1: same reasoning as Roam List Phase 1 just above, run directly after it
     # and still before the Channel import/clicking - see sync_scan_list_aliases()'s own
     # docstring and this function's own docstring for why (keeps the Scan List/Roam List
-    # picker short and correct during Channel clicking; no membership sync exists yet).
+    # picker short and correct during Channel clicking). Phase 2 (membership) runs later,
+    # directly after Roam List's own Phase 2 - see sync_scan_lists()'s own docstring.
     scan_values = load_scan_lists_from_csv(codeplug_dir, available_channel_names)
-    scan_written, scan_alias_deleted = sync_scan_list_aliases(main_hwnd, line, scan_values, progress)
-    scan_summary = f"Scan List: {scan_written} Aliase abgeglichen, {scan_alias_deleted} alte gelöscht (nur Aliase, keine Mitglieder)."
+    _, scan_alias_deleted = sync_scan_list_aliases(main_hwnd, line, scan_values, progress)
     if progress:
         progress("Scan List Phase 1 fertig - starte Channel-Import ...")
     # Digital/Analog Channel sync via the native Export/Import Conventional Channel XLS
@@ -5952,6 +6045,13 @@ def clear_and_fill_from_csv(
         progress("Channel-Servicefelder fertig - starte Roam List Phase 2 (Mitglieder) ...")
     roam_written, roam_deleted = sync_roam_lists(main_hwnd, line, roam_values, progress)
     roam_summary = f"Roam List: {roam_written} Roam-Listen programmiert, {roam_alias_deleted + roam_deleted} alte gelöscht."
+    # Scan List Phase 2 runs directly after Roam List's own Phase 2 - explicitly requested
+    # ("machs direkt nach dem phase 2 durchgang auf die roam list") - see sync_scan_lists()'s
+    # own docstring.
+    if progress:
+        progress("Roam List Phase 2 fertig - starte Scan List Phase 2 (Mitglieder) ...")
+    scan_written, scan_member_deleted = sync_scan_lists(main_hwnd, line, scan_values, progress)
+    scan_summary = f"Scan List: {scan_written} Scan-Listen programmiert, {scan_alias_deleted + scan_member_deleted} alte gelöscht."
     channel_summary = (
         f"Channel: {digital_count} digitale und {analog_count} analoge Kanäle per XLS-Import "
         f"ersetzt, {digital_corrected} von {len(digital_values)} digitalen Kanälen mit "

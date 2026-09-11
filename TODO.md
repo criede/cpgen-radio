@@ -210,11 +210,20 @@ new ones under the appropriate category, or create a new category when necessary
   List's own Phase 1 and before Channel import/clicking, same mechanism as Roam List Phase 1
   (generalized into shared `_reconcile_list_aliases()`/friends - see `hytera_automation.py`'s
   own "Roam List / Scan List alias automation" section header). Confirmed live tree path:
-  `Conventional > Scan > Scan List > Scan List Alias`.
-- [ ] Scan List Phase 2 (real membership - a channel's own Scan List combo value, and/or a
-  Scan List's own Available/Members) - exact mechanism still needs to be confirmed live before
-  implementing (unlike Roam List, nothing about how CPS represents Scan List membership has
-  been verified yet).
+  `Conventional > Scan` - content dialog titled plain `"Scan"` (NOT `"Scan List"`, unlike a
+  first, unconfirmed guess that crashed a live run - Scan behaves like Zone, tree category and
+  content dialog sharing one name, not like Roam where they differ) - alias field `"Scan List
+  Alias"`. Deletes any pre-existing Scan List alias not in the current codeplug's own
+  selection, including a manually-built one unrelated to cpgen - explicitly requested.
+- [x] Scan List Phase 2 (real membership) - `sync_scan_lists()`, run directly after Roam
+  List's own Phase 2, same Available/Members mechanism confirmed live for Scan too (same
+  2-SysListView32 + Add/Remove shape as Roam List's own form) - generalized into shared
+  `_reconcile_list_membership()`. Deletes any pre-existing Scan List not in the current
+  codeplug's own selection, including a manually-built one - explicitly requested.
+- [ ] Whether a channel also needs its own per-channel Scan List reference (the Digital
+  Channel combo, or the Analog Channel's own separate "Scan List" field) for the real device
+  to actually scan using these lists - not written by this module yet; unconfirmed whether
+  populating the Scan List record's own Available/Members alone is enough.
 - [x] Re-enable receive-only channels through XLS for both channel types. Also verify and
   correct Digital `Rx Only` during the already-required service pass; do not add an Analog
   pass whose sole purpose would be checking that checkbox.
