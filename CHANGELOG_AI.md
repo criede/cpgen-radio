@@ -10,6 +10,14 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Hytera: corrected the real per-list channel capacity for Roam Lists and Scan Lists from 32
+  to 31 - CPS's own "Members" list always reserves its first row for a permanent, non-removable
+  "Selected" placeholder, so only 31 of the 32 rows are ever available to real channels
+  (confirmed live for Roam List after a generated 32-member list failed to program). OV/
+  Distrikt scan-list zones now also get the same `$` marker a scan-flagged geo-zone's name
+  already had, so a zone that's both a roaming zone and a scan list no longer shows the exact
+  same name for both.
+
 - Hytera CPS automation: Scan Lists are now fully synced in two passes, mirroring Roam List -
   aliases reconciled right after Roam List's own first pass (before Channel clicking/import,
   so the Scan List/Roam List picker stays short and correct), then real membership

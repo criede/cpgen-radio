@@ -3916,7 +3916,13 @@ def _zones_from_groups(
         key_roams = key in roaming_keys
         key_gps_roams = key in gps_roaming_keys
         key_scans = key in scan_keys
-        base_name = name_for_key(key)
+        # Same SCAN_LIST_NAME_MARKER ("$") prefix _build_geo_zones() already applies to a
+        # scan-flagged geo-zone's own name - explicitly requested for OV/Distrikt zones too,
+        # after a live Roam List and Scan List sharing the exact same name (both derived from
+        # this same base_name/zone.name, marker-less until now) made them indistinguishable
+        # when both flags applied to the same zone ("im Moment für roam lists und scan lists
+        # der gleiche Prefix -. unterschiedliche Prefixe verwenden").
+        base_name = (SCAN_LIST_NAME_MARKER if key_scans else "") + name_for_key(key)
         cell = cell_by_key.get(key)
         anchor = label_anchor_by_key.get(key)
         # Computed once per key, shared by reference across every chunk this key's own zone

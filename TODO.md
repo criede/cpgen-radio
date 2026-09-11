@@ -41,6 +41,16 @@ new ones under the appropriate category, or create a new category when necessary
   leaving it unselected/refusing generation; duplicate a channel shared by several selected
   AnyTone scan lists so `Channel.CSV`'s single "Scan List" field stays correct for each one
   (see ARCHITECTURE.md's "Opt-in Hytera/AnyTone scan-list selection", DECISIONS.md #327/#328).
+- [x] Hytera `max_channels_per_roaming_zone`/`max_scan_list_channels` corrected 32 -> 31: a
+  live Roam List's own "Members" ListView always carries CPS's own permanent "Selected"
+  sentinel row as entry 1, leaving only 31 of the 32 real slots for actual channels (confirmed
+  live - a generated 32-member RoamList failed CPS's own live Add on the last channel); Scan
+  List's own Members form has the identical shape, lowered the same way (not yet independently
+  crash-confirmed for Scan List).
+- [x] OV/Distrikt scan-list zones now get the same `$` `SCAN_LIST_NAME_MARKER` prefix a
+  scan-flagged geo-zone's own name already got, closing a gap where a Roam List and Scan List
+  sourced from the same OV/Distrikt zone were indistinguishable (both plain `-<name>`) -
+  explicitly requested.
 - [x] Visualize roaming zones on the map.
 - [x] Split large roaming zones like geo-zones, after country splitting - a waypoint-route
   zone splits along its own route, any other zone shape (OV/Distrikt DOK Voronoi zones

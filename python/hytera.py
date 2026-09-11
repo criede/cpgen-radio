@@ -90,19 +90,34 @@ class HyteraModel:
     every number here is user-provided, not independently verified (see the module
     docstring).
 
-    max_channels_per_roaming_zone (32): the most member channels a single RoamList.csv entry
+    max_channels_per_roaming_zone (31): the most member channels a single RoamList.csv entry
     can hold - see the module docstring on how this is checked (zone.channels directly, not
-    AnyTone's own roaming_zone.channel_indexes).
+    AnyTone's own roaming_zone.channel_indexes). CONFIRMED LIVE (the hard way): a real Roam
+    List's own "Members" ListView always carries CPS's own permanent "Selected" sentinel row
+    as its first entry (see hytera_automation.py's own _canonical_roam_member_name() - a real
+    channel is never removable from position 1, that row is CPS-owned) - a generated RoamList
+    with 32 real members left no room for it, and hytera_automation.set_roam_list_fields()'s
+    own live Add loop failed outright on the last one ("Kanal ... konnte der Roam-Liste ...
+    nicht hinzugefügt werden"). The device's own real per-list capacity is still 32 rows total,
+    just one of them permanently spoken for.
     max_tg_lists/max_contacts_per_tg_list (32/64): passed to
     codeplug.build_receive_group_lists() via cpsprogrammer.build_files() - this radio's own
     real receive-group-list capacity is double AnyTone/OpenGD77's own uniform 32-member limit,
     though still only five lists are ever built regardless (see that function's own
     docstring), well under either number.
-    max_scan_lists/max_scan_list_channels (32/32): checked via cpgen._check_device_limits()'s
+    max_scan_lists/max_scan_list_channels (32/31): checked via cpgen._check_device_limits()'s
     existing, manufacturer-generic max_scan_lists/max_scan_list_channels logic against
     codeplug.built_scan_lists - build_codeplug() below populates that itself
     (cpsprogrammer.scan_zones()), since Hytera has no manufacturer-specific scan-list builder
-    of its own the way AnyTone's build_scan_list_rows() is.
+    of its own the way AnyTone's build_scan_list_rows() is. max_scan_list_channels lowered
+    from 32 to 31 the same way max_channels_per_roaming_zone was (see its own docstring for
+    the confirmed-live "Selected" sentinel reasoning) - a live Scan List record's own
+    "Members" list was directly observed carrying that same permanent "Selected" row as its
+    first entry (same 2-SysListView32 Available/Members form as Roam List - see
+    hytera_automation.py's own "Roam List / Scan List alias automation" section header), so
+    the same off-by-one applies; not yet independently confirmed by an actual "list full"
+    failure for Scan List the way max_channels_per_roaming_zone was - flag for correction if
+    31 turns out wrong.
 
     max_contacts (1024) - UNLIKE every other number here, this one IS confirmed live, the
     hard way: hytera_automation.import_contact_list() had no way to know about it at all
@@ -122,11 +137,11 @@ class HyteraModel:
     max_channels: int = 1024
     max_zones: int = 64
     max_channels_per_zone: int = 256
-    max_channels_per_roaming_zone: int = 32
+    max_channels_per_roaming_zone: int = 31
     max_tg_lists: int = 32
     max_contacts_per_tg_list: int = 64
     max_scan_lists: int = 32
-    max_scan_list_channels: int = 32
+    max_scan_list_channels: int = 31
     max_contacts: int = 1024
     # CONFIRMED LIVE: CPS's "Common > Setting > Radio Alias" field (hytera_automation.
     # set_radio_identity()'s own second half) also caps at 16 characters, same as Channel

@@ -7135,3 +7135,33 @@ writes a channel's own Scan List combo value or the Analog Channel's own separat
 field, mirroring the exact scope Roam List Phase 2 has for Roam List's own record. Whether a
 channel also needs its own per-channel reference for the real device to actually scan using
 these lists remains unconfirmed and is tracked as open in TODO.md.
+
+331. **Hytera roaming-zone/scan-list capacity lowered 32 -> 31 for CPS's own permanent
+"Selected" sentinel row; OV/Distrikt scan-list zones now get the `$` marker geo-zones already
+had.** The very first live run of Scan List Phase 2 (#330) hit `HyteraModel.
+max_channels_per_roaming_zone = 32` head-on: `set_roam_list_fields()`'s live Add loop failed
+on the LAST of 32 generated members ("Kanal 'OK0BL-70BRANDMEI' konnte der Roam-Liste
+'-B06BAYREUTH' nicht hinzugefügt werden"). The operator's own diagnosis, confirmed against the
+live Members list: entry 1 is always CPS's own "Selected" sentinel (already documented in
+`_canonical_roam_member_name()` as non-removable, never a real channel) - the real usable
+capacity for actual channels is 31, not 32. `max_channels_per_roaming_zone` lowered to 31.
+`max_scan_list_channels` lowered the same way, by inference rather than an independent crash:
+the Scan record editor's own Members list was directly observed (via the read-only inspection
+in #330) carrying that identical "Selected" sentinel in the identical 2-`SysListView32` form
+shape - flagged in its own docstring as not yet independently confirmed, in case 31 also turns
+out wrong there.
+
+Also explicitly requested in the same exchange: "im Moment für roam lists und scan lists der
+gleiche Prefix -. unterschiedliche Prefixe verwenden." `_zones_from_groups()` (OV/Distrikt
+zones) had never applied `SCAN_LIST_NAME_MARKER` ("$") the way `_build_geo_zones()` already
+does for a scan-flagged geo-zone - an OV/Distrikt zone that was both `roaming_zone=True` and
+`scan_list=True` produced the exact same plain `-<name>` for its Roam List and Scan List
+entries (both ultimately just `zone.name`), unlike a geo-zone's own already-distinguishable
+`+<name>` (roaming-only) vs. `$+<name>` (also scan-flagged). Fixed by prefixing
+`SCAN_LIST_NAME_MARKER` onto `base_name` in `_zones_from_groups()` whenever `key_scans`,
+mirroring the geo-zone convention exactly (`$-<name>` now, same marker-before-kind-prefix
+order) - verified with a synthetic OV zone flagged both scan and roaming, producing
+`$-A01TESTVERBAND` instead of the previous bare `-A01TESTVERBAND`. Deliberately scoped to
+closing this one gap, not a broader redesign that would decouple a dual-flagged zone's own
+Roam List name from its Scan List name entirely (they still share one `zone.name`, same as a
+dual-flagged geo-zone already did) - not what was asked.
