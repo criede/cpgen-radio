@@ -7165,3 +7165,34 @@ order) - verified with a synthetic OV zone flagged both scan and roaming, produc
 closing this one gap, not a broader redesign that would decouple a dual-flagged zone's own
 Roam List name from its Scan List name entirely (they still share one `zone.name`, same as a
 dual-flagged geo-zone already did) - not what was asked.
+
+332. **An oversized OV/Distrikt roaming zone is truncated instead of hard-refused, same as an
+oversized scan-list selection already is.** #331's own 32 -> 31 capacity fix immediately
+surfaced the next real problem: a live PD785 UHF run hard-refused to generate at all -
+"allows at most 31 channels per roaming zone, but zone '$-B06BAYREUTH' has 32 BrandMeister DMR
+members" - because `_zones_from_groups()` (OV/Distrikt zones) had no truncation mechanism for
+oversized roaming membership at all, unlike `_build_geo_zones()`'s own single-point geo-zone
+case (`roaming_channels_override`, gated behind `GeoZoneSpec.sort_by_distance`). Explicitly
+asked to confirm this wasn't a hardcoded limit and should check the device's own real value
+("sollte das limit vom Gerät prüfen") - confirmed it already did
+(`getattr(model, "max_channels_per_roaming_zone", ...)`, not a literal number) - the actual
+gap was that nothing truncated this zone kind's own oversized roaming selection at all.
+
+Added `_roaming_channels_for()` in `_zones_from_groups()`, a direct structural sibling of the
+`_scan_channels_for()` helper already there: filters to `_channel_supports_frequency_roaming()`-
+eligible channels, and if still over `max_roaming_channels_per_zone`/
+`max_channels_per_roaming_zone`, truncates via the same `_project_distance_along_spread_axis()`
+ordering `_scan_channels_for()` already uses for the no-route case. Unlike the geo-zone case,
+this truncation is **unconditional** - no `sort_by_distance`-equivalent opt-in exists for a
+DOK/Distrikt zone, and doesn't need one: `roaming_dok_zones`/`roaming_distrikt_zones` is
+already itself an explicit per-zone selection, the same reasoning `scan_dok_zones`/
+`scan_distrikt_zones` truncation (#327) already established. Verified with a synthetic
+32-BrandMeister-repeater Distrikt: `zone.roaming_channels` truncates to exactly 31.
+
+Also fixed a related bug this exposed: `cpgen._check_device_limits()`'s own
+`max_channels_per_roaming_zone` hard check re-derived roaming membership from
+`zone.channels` directly instead of preferring `zone.roaming_channels` when set - the
+existing preview-stats helper (`_hytera_roaming_member_count()`, same function) already got
+this right, but the actual hard check didn't, so even a correctly-truncated zone would still
+have failed this check afterward. Now prefers `zone.roaming_channels`, matching
+`_build_roaming()`'s and `_hytera_roaming_member_count()`'s own existing preference.

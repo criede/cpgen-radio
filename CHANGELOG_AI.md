@@ -18,6 +18,13 @@ before the tag is pushed, not after.
   already had, so a zone that's both a roaming zone and a scan list no longer shows the exact
   same name for both.
 
+- Hytera: an oversized OV/Distrikt roaming zone (more BrandMeister DMR repeaters than the
+  device's own per-roaming-zone limit) is now truncated to fit instead of refusing to
+  generate the codeplug at all - the same treatment an oversized scan-list selection already
+  gets. Also fixed the device-limit check itself to evaluate a zone's own already-truncated
+  membership instead of re-deriving it from scratch, which could still fail even after
+  truncation had already fixed it.
+
 - Hytera CPS automation: Scan Lists are now fully synced in two passes, mirroring Roam List -
   aliases reconciled right after Roam List's own first pass (before Channel clicking/import,
   so the Scan List/Roam List picker stays short and correct), then real membership

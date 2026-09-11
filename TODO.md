@@ -51,6 +51,14 @@ new ones under the appropriate category, or create a new category when necessary
   scan-flagged geo-zone's own name already got, closing a gap where a Roam List and Scan List
   sourced from the same OV/Distrikt zone were indistinguishable (both plain `-<name>`) -
   explicitly requested.
+- [x] An oversized OV/Distrikt roaming zone's own BrandMeister DMR membership is now
+  truncated to `max_channels_per_roaming_zone`/`max_roaming_channels_per_zone` instead of
+  hard-refusing generation - same "wie bei DMR-Roamingzonen" truncation an oversized scan-list
+  selection already gets, applied unconditionally (no `sort_by_distance`-style opt-in exists
+  for a DOK/Distrikt zone) unlike `_build_geo_zones()`'s own single-point case. Also fixed
+  `cpgen._check_device_limits()`'s own hard check to prefer `zone.roaming_channels` when set,
+  so an already-truncated zone isn't re-evaluated against its untruncated `zone.channels` and
+  fail anyway.
 - [x] Visualize roaming zones on the map.
 - [x] Split large roaming zones like geo-zones, after country splitting - a waypoint-route
   zone splits along its own route, any other zone shape (OV/Distrikt DOK Voronoi zones

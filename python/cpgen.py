@@ -265,13 +265,20 @@ def _check_device_limits(codeplug, model, label: str) -> None:
     # roaming uses a roaming-flagged zone's own BrandMeister DMR member channels directly (see
     # hytera.py's own module docstring on why - "normale Channels", not AnyTone's own
     # deduplicated-by-frequency RoamingChannel/roaming_zone.channel_indexes mechanism), so this
-    # checks the filtered zone.channels directly rather than codeplug.roaming_zones.
+    # checks the filtered zone.channels directly rather than codeplug.roaming_zones. Prefers
+    # zone.roaming_channels when set - the same "wie bei DMR-Roamingzonen" truncation
+    # _build_geo_zones()/_zones_from_groups() already apply to an oversized roaming selection
+    # (geo-zone: single-point + sort_by_distance; DOK/Distrikt: unconditional, since the
+    # selection itself is already an explicit opt-in) - so an already-truncated zone is
+    # correctly evaluated against its own real, final membership instead of the untruncated
+    # zone.channels this used to recompute, which would otherwise still fail this check even
+    # after truncation already fixed it. Same fallback/preference _hytera_roaming_member_count()
+    # above and _build_roaming() itself both already use.
     max_channels_per_roaming_zone = getattr(model, "max_channels_per_roaming_zone", None)
     if max_channels_per_roaming_zone is not None:
         for zone in codeplug.zones:
-            roaming_members = [
-                channel for channel in zone.channels
-                if channel.mode == "DMR" and channel.network == "BrandMeister"
+            roaming_members = zone.roaming_channels if zone.roaming_channels is not None else [
+                channel for channel in zone.channels if is_roaming_channel(channel)
             ]
             if zone.roaming_zone and len(roaming_members) > max_channels_per_roaming_zone:
                 violations.append(

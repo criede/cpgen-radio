@@ -3827,7 +3827,15 @@ def _zones_from_groups(
     _build_dok_voronoi_zones()/_build_dok_distrikt_zones() for how each resolves its own
     config-level selection (roaming_dok_zones/roaming_distrikt_zones) into this same `key`
     space (a Distrikt's own synthetic oversized-split sub-keys included, so splitting a
-    roaming Distrikt for capacity never silently drops the flag from some of its pieces).
+    roaming Distrikt for capacity never silently drops the flag from some of its pieces). Its
+    own BrandMeister DMR membership is truncated to `max_roaming_channels_per_zone`/
+    `max_channels_per_roaming_zone` when oversized (`GeneratedZone.roaming_channels` -
+    `_roaming_channels_for()` below), unconditionally (no `sort_by_distance`-style opt-in
+    flag exists for a DOK/Distrikt zone - the roaming selection itself is already one) unlike
+    `_build_geo_zones()`'s own single-point case, which still hard-refuses via
+    GeoZoneCapacityError when that flag is off - explicitly requested after a live run
+    hard-refused a 32-member Distrikt roaming zone instead of truncating it the way an
+    oversized scan-list selection already does.
 
     `gps_roaming_keys` (default empty): the entirely independent GPS-Roaming counterpart
     (see GeneratedZone.gps_roaming_zone's own docstring on the DMR-roaming/GPS-roaming
@@ -3897,6 +3905,13 @@ def _zones_from_groups(
     already tolerates. `_build_dok_voronoi_zones()` leaves the default True - unchanged,
     per-OV chunking behavior."""
     max_scan_list_channels = getattr(model, "max_scan_list_channels", None)
+    # Same "prefer AnyTone's own attribute name, fall back to Hytera's" lookup
+    # _build_geo_zones() already uses for its own single-point roaming truncation - see
+    # GeneratedZone.roaming_channels' own docstring.
+    max_roaming_per_zone = (
+        getattr(model, "max_roaming_channels_per_zone", None)
+        or getattr(model, "max_channels_per_roaming_zone", None)
+    )
 
     def _scan_channels_for(chunk_channels: list[GeneratedChannel]) -> list[GeneratedChannel]:
         """FM/analog-only, truncated to `max_scan_list_channels` - see this function's own
@@ -3906,6 +3921,27 @@ def _zones_from_groups(
             axis_projection = _project_distance_along_spread_axis([c.repeater for c in candidates])
             candidates = sorted(candidates, key=lambda c: axis_projection[id(c.repeater)])[:max_scan_list_channels]
         return candidates
+
+    def _roaming_channels_for(chunk_channels: list[GeneratedChannel]) -> list[GeneratedChannel] | None:
+        """BrandMeister-DMR-only, truncated to `max_roaming_per_zone` - same "wie bei DMR-
+        Roamingzonen" truncation _build_geo_zones() already applies for a single-point
+        geo-zone's own oversized roaming selection (there gated behind
+        GeoZoneSpec.sort_by_distance, raising GeoZoneCapacityError instead when that's off -
+        no such opt-in flag exists for a DOK/Distrikt zone, whose own selection
+        (roaming_dok_zones/roaming_distrikt_zones) is already itself an explicit per-zone
+        opt-in the same way scan_dok_zones/scan_distrikt_zones is, so truncation applies
+        unconditionally here rather than needing a second flag on top - explicitly requested
+        after a live PD785 UHF run hard-refused to generate a 32-BrandMeister-member Distrikt
+        roaming zone against a 31-member cap instead of truncating it the way scan lists
+        already do). Returns None (not an empty list) when nothing needs truncating, so
+        GeneratedZone.roaming_channels stays unset and _build_roaming() keeps deriving
+        membership from `channels` directly, same as it always did for a DOK/Distrikt zone
+        that fits without help. Only ever called for a key_roams=True chunk."""
+        candidates = [c for c in chunk_channels if _channel_supports_frequency_roaming(c, model)]
+        if max_roaming_per_zone is None or len(candidates) <= max_roaming_per_zone:
+            return None
+        axis_projection = _project_distance_along_spread_axis([c.repeater for c in candidates])
+        return sorted(candidates, key=lambda c: axis_projection[id(c.repeater)])[:max_roaming_per_zone]
 
     zones: list[GeneratedZone] = []
     cells: dict[int, list[list[tuple[float, float]]]] = {}
@@ -3935,6 +3971,7 @@ def _zones_from_groups(
                 scan_list=key_scans,
                 roaming_zone=key_roams, gps_roaming_zone=key_gps_roams, gps_roaming_circle=gps_roaming_circle,
                 scan_channels=_scan_channels_for(member_channels) if key_scans else None,
+                roaming_channels=_roaming_channels_for(member_channels) if key_roams else None,
             )
             zones.append(zone)
             if cell:
@@ -3964,6 +4001,7 @@ def _zones_from_groups(
                 roaming_zone=key_roams,
                 gps_roaming_zone=key_gps_roams, gps_roaming_circle=gps_roaming_circle,
                 scan_channels=_scan_channels_for(chunk) if key_scans else None,
+                roaming_channels=_roaming_channels_for(chunk) if key_roams else None,
             )
             zones.append(zone)
             if cell:
