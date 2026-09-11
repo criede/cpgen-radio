@@ -7048,3 +7048,49 @@ behavior (replacing the old automatic one), channel duplication across two overl
 selected scan zones (confirmed zero shared channel objects and distinct `ScanList.CSV` member
 names after `duplicate_multi_scan_list_channels()` runs), and that OpenGD77 output is
 unaffected.
+
+329. **Hytera Scan List Phase 1 (aliases) reuses Roam List's own alias-reconciliation
+mechanism, generalized rather than duplicated.** `hytera_automation.py`'s Roam List
+programming was already split into two passes around the Channel XLS import
+(`sync_roam_list_aliases()` Phase 1, `sync_roam_lists()` Phase 2) because of a real,
+live-confirmed mutual dependency: a Roam List Alias must exist before a Digital Channel's own
+"Scan List/Roam List" combo can reference it, but membership needs the channels to already
+exist. Scan List sync itself had never been implemented at all (`clear_and_fill_from_csv()`'s
+own docstring said so outright). Explicitly requested, confirmed live by the project owner:
+every channel (digital AND analog) always has both Scan List and Roam List selectable in CPS,
+and that picker gets long - and less reliable for this module's own click-by-text
+automation - if stale Scan Lists from an earlier run are still present once Channel clicking
+begins. Tree path/field names confirmed live the same naming shape as Roam: `"Scan"` ->
+`"Scan List"` -> `"Scan List Alias"`.
+
+Rather than copy `_reconcile_roam_aliases()` and its own support functions (`_roam_tree_node`,
+`roam_list_names`, `navigate_to_roam_list`, `_add_roam_list`, `_set_roam_list_alias`,
+`_find_roam_list_index_by_alias`, `_roam_list_field_aliases[_one]` - ~250 lines of hard-won,
+live-debugged reliability logic: duplicate-alias collapsing, stale-tree-caption workarounds,
+deferred-validation re-reads, the "CPS always keeps >= 1 record" placeholder-rename rule) a
+second time for Scan List (`AGENTS.md`'s own "never duplicate the same algorithm" rule), every
+one of those functions gained a `category`/`content_title`/`alias_label` parameter set -
+verified none are called from outside `hytera_automation.py` first, so this was a safe
+in-module generalization - the same "generic function parametrized by category" shape this
+file already used for Digital/Analog Channel (`_channel_category_tree_node(...,
+category, parent)`). The original Roam-specific names/signatures became thin wrappers over the
+new generic versions (`category="Roam"`, `content_title="Roam List"`,
+`alias_label="Roam List Alias"`), so every existing Roam List Phase 2 call site keeps working
+completely unmodified. `sync_scan_list_aliases()` is the new Scan-specific wrapper
+(`category="Scan"`, `SCAN_LIST_EMPTY_PLACEHOLDER_NAME = "KEIN SCAN"`, mirroring
+`ROAM_LIST_EMPTY_PLACEHOLDER_NAME`), called from `clear_and_fill_from_csv()` directly after
+`sync_roam_list_aliases()`, still before the Channel XLS import. `load_scan_lists_from_csv()`
+reuses the already-generic `_load_named_channel_list_csv()` reader against `ScanList.csv`
+(written unconditionally by `cpsprogrammer.build_files()`, unlike the conditional
+`RoamList.csv`, so a missing file raises rather than being treated as "nothing to program",
+matching `load_zones_from_csv()`'s own contract instead).
+
+**Deliberately scoped to Phase 1 (aliases) only** - Scan List has no Phase 2/membership sync:
+nothing writes a channel's own Scan List combo value or a Scan List's own Available/Members
+yet, since exactly how Scan List membership is represented in CPS hasn't been confirmed live
+(unlike Roam List, which was explicitly walked through with the project owner). Verified
+offline with a synthetic `ScanList.csv` fixture (`load_scan_lists_from_csv()`'s member-name
+translation, missing-file-raises, and empty-file-is-valid cases) and full-repo compile/Pyright
+checks; the live CPS path itself (tree navigation, Alias field writes) was NOT exercised
+against a real device in this change - AGENTS.md requires asking before any such live
+interaction test, every time.

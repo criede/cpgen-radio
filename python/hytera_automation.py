@@ -83,16 +83,22 @@ why a single CSV-sourced tone applies to both). The combined "Scan List/Roam Lis
 only ever driven with a ROAM list name (a channel's own membership in a
 codeplug.zones/roaming_zone=True-flagged Hytera zone - see hytera.py's own module docstring and
 load_channels_from_csv()'s "_load_roam_list_membership()" helper for how that's derived from
-RoamList.csv) - cpgen has no separate Hytera Scan List concept, so this combo is left at its
-"None" default for a channel that isn't any roaming zone's member; "Auto Start Roam" likewise
-only ever gets set (confirmed live: greyed out/un-settable otherwise) when a Roam List is also
-being set. Every other field visible on either real form (Digital: VOX, Option Board, Emergency
-System, Phone System, Tx Admit, Tx Time-out Time, encryption, Mix Receive's own analog-style
-squelch sub-fields, ...; Analog: CDCSS, Signaling Type, Scan List, Squelch modes, Auto Reset,
-encryption, ...) is deliberately left untouched at whatever default a freshly-Added record gets
-- cpgen has no config concept mapping to any of them, matching this project's own established
-convention elsewhere (see e.g. hytera.py's own module docstring on cpsprogrammer.py leaving
-fields it has no data for at the manufacturer default).
+RoamList.csv) - this combo is left at its "None" default for a channel that isn't any roaming
+zone's member; "Auto Start Roam" likewise only ever gets set (confirmed live: greyed out/
+un-settable otherwise) when a Roam List is also being set. Every other field visible on either
+real form (Digital: VOX, Option Board, Emergency System, Phone System, Tx Admit, Tx Time-out
+Time, encryption, Mix Receive's own analog-style squelch sub-fields, ...; Analog: CDCSS,
+Signaling Type, Scan List, Squelch modes, Auto Reset, encryption, ...) is deliberately left
+untouched at whatever default a freshly-Added record gets - cpgen has no config concept
+mapping to any of them, matching this project's own established convention elsewhere (see e.g.
+hytera.py's own module docstring on cpsprogrammer.py leaving fields it has no data for at the
+manufacturer default). This includes the Digital Channel combo's own SCAN option and the
+Analog Channel's own separate "Scan List" field: codeplug.py's own opt-in
+"scan_zone_names"/"scan_dok_zones"/"scan_distrikt_zones" mechanism (see
+Codeplug.generate_zones()'s own docstring) now has real Scan List *aliases* reconciled into
+CPS before Channel clicking (sync_scan_list_aliases() - see clear_and_fill_from_csv()'s own
+docstring), but no per-channel Scan List *membership* is written by this module yet - neither
+of these two fields is ever set to a Scan List value here.
 
 Digital Channel's own record-editor form is a TALL, SCROLLABLE page (confirmed live - "Channel
 Alias"/"Color Code" sit far above the visible viewport once scrolled down to, e.g., the "Mix
@@ -2541,6 +2547,24 @@ def load_roam_lists_from_csv(codeplug_dir: Path, available_channel_names: set[st
     return _load_named_channel_list_csv(csv_path, "RoamList", available_channel_names)
 
 
+def load_scan_lists_from_csv(codeplug_dir: Path, available_channel_names: set[str]) -> list[HyteraZoneValues]:
+    """Loads ScanList.csv via _load_named_channel_list_csv() - same CSV shape/member-name
+    translation as load_zones_from_csv()/load_roam_lists_from_csv()
+    (cpsprogrammer.build_scan_rows() writes it via the exact same shared display-name dict as
+    ZoneList.csv/RoamList.csv - see cpsprogrammer.py's own module docstring). Unlike
+    RoamList.csv, ScanList.csv is written unconditionally (same fixed position as
+    ZoneList.csv in cpsprogrammer.build_files()'s own `files` dict, confirmed by reading its
+    source - RoamList.csv alone is a separate, conditional assignment), so a missing file
+    means this codeplug hasn't been generated yet (same "raise, don't treat as empty" contract
+    as load_zones_from_csv()) - an EXISTING file with zero scan lists at all (the codeplug has
+    no "scan_zone_names"/"scan_dok_zones"/"scan_distrikt_zones" selection - see
+    codeplug.Codeplug.generate_zones()'s own docstring) is valid and simply yields no rows."""
+    csv_path = codeplug_dir / "ScanList.csv"
+    if not csv_path.exists():
+        raise HyteraAutomationError(f"{csv_path} nicht gefunden - dieses Codeplug wurde noch nicht generiert.")
+    return _load_named_channel_list_csv(csv_path, "ScanList", available_channel_names)
+
+
 def _zone_tree_node(win, model_name: str):
     return win.child_window(class_name="SysTreeView32").get_item([model_name, "Conventional", "Zone"])
 
@@ -2800,7 +2824,8 @@ def sync_zones(main_hwnd: int, model_name: str, values: list[HyteraZoneValues], 
     return len(values), max(0, original_count - 1)
 
 
-# --- Roam List automation: identical mechanism to Zone above, different tree category ---------
+# --- Roam List / Scan List alias automation: identical mechanism to Zone above, different tree
+# category --------------------------------------------------------------------------------------
 #
 # Explicitly requested: "die roamingzonen (im menü unter Roam) wie die normalen zonen
 # eintragen" - confirmed live by the project owner that a Roam List is entered through the same
@@ -2813,47 +2838,71 @@ def sync_zones(main_hwnd: int, model_name: str, values: list[HyteraZoneValues], 
 # convention every other category here follows (Zone Alias/Rx Group List Alias/...) but turned
 # out wrong for this one.
 #
-# Every function below is a direct structural mirror of its Zone counterpart (_zone_tree_node/
-# zone_names/navigate_to_zone/_add_zone/_zone_listviews/set_zone_fields/sync_zones) - see each
-# one's own docstring for the parts that differ (only the tree category name and the Alias
-# field's own label text).
+# Scan List Phase 1 (alias-only reconciliation, before Channel import/clicking - see
+# sync_scan_list_aliases()'s own docstring) reuses this exact mechanism under its own tree
+# category, also confirmed live by the project owner: "Scan" -> "Scan List" -> "Scan List
+# Alias", the same naming shape one step over from "Roam" -> "Roam List" -> "Roam List Alias".
+# Every alias-only helper below (_list_category_tree_node/_list_category_names/
+# _navigate_to_list_record/_add_list_record/_set_list_record_alias/
+# _find_list_record_index_by_alias/_list_record_field_aliases[_one]/_reconcile_list_aliases) is
+# therefore generic, parametrized by `category`/`content_title`/`alias_label` - per AGENTS.md's
+# "never duplicate the same algorithm" rule, rather than a second, independently-drifting copy
+# of this same hard-won reliability logic (duplicate-alias collapsing, stale-tree-caption
+# workarounds, deferred-validation re-reads, the "CPS always keeps >= 1 record" placeholder-
+# rename rule). Every ROAM-specific function below (_roam_tree_node/roam_list_names/
+# navigate_to_roam_list/_add_roam_list/_set_roam_list_alias/_find_roam_list_index_by_alias/
+# _roam_list_field_aliases[_one]/_reconcile_roam_aliases) is now a thin wrapper passing
+# `category="Roam"`, `content_title="Roam List"`, `alias_label="Roam List Alias"` into the
+# generic version - same external names/signatures as before this refactor, so every existing
+# Roam List Phase 2 call site (sync_roam_lists()/set_roam_list_fields(), both still
+# Roam-specific and untouched - Scan List has no Phase 2/membership sync yet, see
+# sync_scan_list_aliases()'s own docstring) keeps working unmodified.
+#
+# Every function below is otherwise a direct structural mirror of its Zone counterpart
+# (_zone_tree_node/zone_names/navigate_to_zone/_add_zone/_zone_listviews/set_zone_fields/
+# sync_zones) - see each one's own docstring for the parts that differ (only the tree category
+# name and the Alias field's own label text).
 
 
-def _roam_tree_node(win, model_name: str):
-    return win.child_window(class_name="SysTreeView32").get_item([model_name, "Conventional", "Roam"])
+def _list_category_tree_node(win, model_name: str, category: str):
+    return win.child_window(class_name="SysTreeView32").get_item([model_name, "Conventional", category])
 
 
-def roam_list_names(main_hwnd: int, model_name: str) -> list[str]:
+def _list_category_names(main_hwnd: int, model_name: str, category: str) -> list[str]:
     app = Application(backend="win32").connect(handle=main_hwnd)
-    node = _roam_tree_node(app.window(handle=main_hwnd), model_name)
+    node = _list_category_tree_node(app.window(handle=main_hwnd), model_name, category)
     return [child.text() for child in node.children()]
 
 
-def navigate_to_roam_list(main_hwnd: int, model_name: str, index: int, attempts: int = 15, settle: float = 1.0) -> str:
-    """Double-clicks the Roam tree's own child at `index` and waits for its record editor to
+def _navigate_to_list_record(
+    main_hwnd: int, model_name: str, category: str, content_title: str, index: int,
+    attempts: int = 15, settle: float = 1.0,
+) -> str:
+    """Double-clicks `category`'s own tree child at `index` and waits for its record editor to
     open - same resilient retry-the-whole-cycle mechanism as navigate_to_zone() (see its own
     docstring); needed here for the exact same reason - Roam List Phase 2 (sync_roam_lists())
     runs immediately after the Channel XLS import, right in CPS's own asynchronous
     post-import tree-rebuild window.
 
-    The record editor's own "#32770" content dialog is titled "Roam List", NOT "Roam" -
-    confirmed live via direct win32gui inspection of a real open record (a real live run first
-    hit "No open 'Roam' record editor found" with the wrong title here, even with the editor
-    genuinely open, because "Roam" is only the TREE category's own name, unlike Zone where the
-    tree category and content dialog happen to share the exact same title "Zone")."""
+    The record editor's own "#32770" content dialog is titled `content_title` ("Roam List"/
+    "Scan List"), NOT the tree category's own name ("Roam"/"Scan") - confirmed live via direct
+    win32gui inspection of a real open Roam List record (a real live run first hit "No open
+    'Roam' record editor found" with the wrong title here, even with the editor genuinely open,
+    because "Roam" is only the TREE category's own name, unlike Zone where the tree category
+    and content dialog happen to share the exact same title "Zone")."""
     last_error: HyteraAutomationError | None = None
     for _attempt in range(1, attempts + 1):
         alias_error = _dismiss_error_dialog_if_any(main_hwnd)
         if alias_error is not None:
-            raise HyteraAutomationError(f"Hytera CPS hat die Roam-Listenänderung abgelehnt: {alias_error}")
+            raise HyteraAutomationError(f"Hytera CPS hat die {category}-Listenänderung abgelehnt: {alias_error}")
         try:
             app = Application(backend="win32").connect(handle=main_hwnd)
             win = app.window(handle=main_hwnd)
             win.set_focus()
-            children = _roam_tree_node(win, model_name).children()
+            children = _list_category_tree_node(win, model_name, category).children()
             if index >= len(children):
                 raise HyteraAutomationError(
-                    f"Keine Roam-Liste an Position {index} vorhanden (nur {len(children)} vorhanden)."
+                    f"Keine {category}-Liste an Position {index} vorhanden (nur {len(children)} vorhanden)."
                 )
             name = children[index].text()
             with _watch_for_alias_error(main_hwnd) as errors:
@@ -2861,10 +2910,10 @@ def navigate_to_roam_list(main_hwnd: int, model_name: str, index: int, attempts:
             alias_error = errors[0] if errors else _dismiss_error_dialog_if_any(main_hwnd)
             if alias_error is not None:
                 last_error = HyteraAutomationError(
-                    f"Hytera CPS hat die Roam-Listenänderung abgelehnt: {alias_error}"
+                    f"Hytera CPS hat die {category}-Listenänderung abgelehnt: {alias_error}"
                 )
                 break
-            content_hwnd = _find_content_dialog(main_hwnd, "Roam List", timeout=0.2)
+            content_hwnd = _find_content_dialog(main_hwnd, content_title, timeout=0.2)
             _find_nav_bar(main_hwnd, content_hwnd)
             return name
         except HyteraAutomationError as exc:
@@ -2874,32 +2923,52 @@ def navigate_to_roam_list(main_hwnd: int, model_name: str, index: int, attempts:
     raise last_error
 
 
-def _add_roam_list(main_hwnd: int, model_name: str) -> None:
-    """Adds one Roam List through the "Roam" category's real right-click Add command - see
-    this section's own header comment; mirrors _add_zone() exactly."""
+def _add_list_record(main_hwnd: int, model_name: str, category: str, content_title: str) -> None:
+    """Adds one `category` record through that tree category's own real right-click Add
+    command - see this section's own header comment; mirrors _add_zone() exactly."""
     app = Application(backend="win32").connect(handle=main_hwnd)
     win = app.window(handle=main_hwnd)
     win.set_focus()
-    node = _roam_tree_node(win, model_name)
+    node = _list_category_tree_node(win, model_name, category)
     before = [child.text() for child in node.children()]
     node.click_input(button="right")
     time.sleep(0.25)
     menu = app.top_window().menu()
     item = next((entry for entry in menu.items() if "Add" in entry.text()), None) if menu else None
     if item is None:
-        raise HyteraAutomationError('Menüpunkt "Add" im Kontextmenü von "Roam" nicht gefunden.')
+        raise HyteraAutomationError(f'Menüpunkt "Add" im Kontextmenü von "{category}" nicht gefunden.')
     item.click_input()
     time.sleep(0.35)
-    after = roam_list_names(main_hwnd, model_name)
+    after = _list_category_names(main_hwnd, model_name, category)
     if len(after) != len(before) + 1:
-        raise HyteraAutomationError(f'"Add" in "Roam" hat keinen Eintrag angelegt ({len(before)} -> {len(after)}).')
+        raise HyteraAutomationError(
+            f'"Add" in "{category}" hat keinen Eintrag angelegt ({len(before)} -> {len(after)}).'
+        )
     if after[1:] == before:
         index = 0
     elif after[:-1] == before:
         index = len(after) - 1
     else:
         index = next((i for i, name in enumerate(after) if i >= len(before) or name != before[i]), len(after) - 1)
-    navigate_to_roam_list(main_hwnd, model_name, index)
+    _navigate_to_list_record(main_hwnd, model_name, category, content_title, index)
+
+
+def _roam_tree_node(win, model_name: str):
+    return _list_category_tree_node(win, model_name, "Roam")
+
+
+def roam_list_names(main_hwnd: int, model_name: str) -> list[str]:
+    return _list_category_names(main_hwnd, model_name, "Roam")
+
+
+def navigate_to_roam_list(main_hwnd: int, model_name: str, index: int, attempts: int = 15, settle: float = 1.0) -> str:
+    """Roam List's own wrapper around _navigate_to_list_record() - see its own docstring for
+    the shared mechanism (identical behavior to before this function was generalized)."""
+    return _navigate_to_list_record(main_hwnd, model_name, "Roam", "Roam List", index, attempts, settle)
+
+
+def _add_roam_list(main_hwnd: int, model_name: str) -> None:
+    _add_list_record(main_hwnd, model_name, "Roam", "Roam List")
 
 
 def _roam_listviews(content_hwnd: int) -> tuple[int, int]:
@@ -2909,30 +2978,38 @@ def _roam_listviews(content_hwnd: int) -> tuple[int, int]:
     return views[0], views[1]
 
 
-def _set_roam_list_alias(main_hwnd: int, name: str) -> None:
-    """Sets ONLY the currently-open Roam List's own "Roam List Alias" field - the Phase 1 half
-    of set_roam_list_fields() (see sync_roam_list_aliases()'s own docstring for why Roam List
-    programming needs two separate passes), deliberately skipping the Available/Members
-    manipulation entirely.
+def _set_list_record_alias(main_hwnd: int, content_title: str, alias_label: str, name: str) -> None:
+    """Sets ONLY the currently-open `category` record's own `alias_label` field (Roam List's
+    own "Roam List Alias", or Scan List's own "Scan List Alias") - for Roam List, the Phase 1
+    half of set_roam_list_fields() (see sync_roam_list_aliases()'s own docstring for why Roam
+    List programming needs two separate passes), deliberately skipping the Available/Members
+    manipulation entirely; Scan List has no Phase 2 at all yet (see
+    sync_scan_list_aliases()'s own docstring), so this is its ONLY write.
 
-    The content dialog is titled "Roam List", NOT "Roam" (confirmed live via direct win32gui
-    inspection - see navigate_to_roam_list()'s own docstring). The "Roam List Alias" label
-    itself sits BELOW the Available/Members tables on the real form (confirmed live) - unlike
-    Zone's own "Zone Alias", which sits above them - but this doesn't affect
+    The content dialog is titled `content_title` ("Roam List"/"Scan List"), NOT the tree
+    category's own name ("Roam"/"Scan") - confirmed live via direct win32gui inspection for
+    Roam List (see _navigate_to_list_record()'s own docstring). The "Roam List Alias" label
+    itself sits BELOW the Available/Members tables on the real Roam List form (confirmed
+    live) - unlike Zone's own "Zone Alias", which sits above them - but this doesn't affect
     _find_value_control()'s own label-to-the-right proximity search, which only cares about the
     label's immediate Y band, not its position relative to the tables."""
-    content = _find_content_dialog(main_hwnd, "Roam List")
-    alias_ctrl = _find_value_control(content, "Roam List Alias")
+    content = _find_content_dialog(main_hwnd, content_title)
+    alias_ctrl = _find_value_control(content, alias_label)
     # CPS can validate an unchanged Alias asynchronously and later raise "The alias exist!"
-    # while the following Members action is already running. Never generate that duplicate
-    # validation event when Phase 2 has opened the already-correct record by name.
+    # while the following Members action is already running (Roam List Phase 2 only). Never
+    # generate that duplicate validation event when a later pass reopens the already-correct
+    # record by name.
     if _get_control_text(alias_ctrl) == name:
         return
     with _watch_for_alias_error(main_hwnd) as alias_errors:
         _set_edit_text(content, alias_ctrl, name)
     alias_error = alias_errors[0] if alias_errors else _dismiss_error_dialog_if_any(main_hwnd)
     if alias_error is not None:
-        raise HyteraAutomationError(f"Hytera CPS hat den Roam List Alias {name!r} abgelehnt: {alias_error}")
+        raise HyteraAutomationError(f"Hytera CPS hat den {alias_label} {name!r} abgelehnt: {alias_error}")
+
+
+def _set_roam_list_alias(main_hwnd: int, name: str) -> None:
+    _set_list_record_alias(main_hwnd, "Roam List", "Roam List Alias", name)
 
 
 def _canonical_roam_member_name(name: str) -> str | None:
@@ -3128,63 +3205,99 @@ def set_roam_list_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
         )
 
 
-def _find_roam_list_index_by_alias(main_hwnd: int, model_name: str, alias: str, count: int) -> int | None:
+def _find_list_record_index_by_alias(
+    main_hwnd: int, model_name: str, category: str, content_title: str, alias_label: str, alias: str, count: int,
+) -> int | None:
     """Finds `alias`'s real current tree position by opening each record and reading its own
     Alias field - never the tree's own child caption, which can lag a just-committed rename
-    by 30s+ (confirmed live) while the field itself is already correct. Also safe against the
-    tree simply having reordered since a position was last recorded (confirmed live: the
-    Roam tree's own on-screen order isn't guaranteed stable across mutations here)."""
+    by 30s+ (confirmed live for Roam List) while the field itself is already correct. Also
+    safe against the tree simply having reordered since a position was last recorded
+    (confirmed live for Roam List: this category's own on-screen order isn't guaranteed
+    stable across mutations)."""
     for index in range(count):
-        if _roam_list_field_aliases_one(main_hwnd, model_name, index) == alias:
+        if _list_record_field_aliases_one(main_hwnd, model_name, category, content_title, alias_label, index) == alias:
             return index
     return None
 
 
-def _roam_list_field_aliases(main_hwnd: int, model_name: str, count: int) -> list[str]:
-    """Every Roam List record's TRUE current Alias, read from its own field - never
-    roam_list_names()'s tree caption (see _find_roam_list_index_by_alias()'s own docstring).
-    Re-running reconciliation against an already-partially-fixed device (confirmed live: a
+def _list_record_field_aliases(
+    main_hwnd: int, model_name: str, category: str, content_title: str, alias_label: str, count: int,
+) -> list[str]:
+    """Every `category` record's TRUE current Alias, read from its own field - never the tree's
+    own caption (see _find_list_record_index_by_alias()'s own docstring). Re-running
+    reconciliation against an already-partially-fixed device (confirmed live for Roam List: a
     prior aborted run had already renamed a record at the field level, caption still stale)
     needs this from the very first read, not just for later navigation - otherwise a stale
     caption looks like the wanted Alias is still missing, and the old Alias it's still
     misreported under is no longer found anywhere to "reuse", so the reconciliation cannot
     even identify its own already-done work."""
-    return [_roam_list_field_aliases_one(main_hwnd, model_name, index) for index in range(count)]
+    return [
+        _list_record_field_aliases_one(main_hwnd, model_name, category, content_title, alias_label, index)
+        for index in range(count)
+    ]
+
+
+def _list_record_field_aliases_one(
+    main_hwnd: int, model_name: str, category: str, content_title: str, alias_label: str, index: int,
+) -> str:
+    _navigate_to_list_record(main_hwnd, model_name, category, content_title, index)
+    content = _find_content_dialog(main_hwnd, content_title)
+    return _get_control_text(_find_value_control(content, alias_label))
+
+
+def _find_roam_list_index_by_alias(main_hwnd: int, model_name: str, alias: str, count: int) -> int | None:
+    return _find_list_record_index_by_alias(main_hwnd, model_name, "Roam", "Roam List", "Roam List Alias", alias, count)
+
+
+def _roam_list_field_aliases(main_hwnd: int, model_name: str, count: int) -> list[str]:
+    return _list_record_field_aliases(main_hwnd, model_name, "Roam", "Roam List", "Roam List Alias", count)
 
 
 def _roam_list_field_aliases_one(main_hwnd: int, model_name: str, index: int) -> str:
-    navigate_to_roam_list(main_hwnd, model_name, index)
-    content = _find_content_dialog(main_hwnd, "Roam List")
-    return _get_control_text(_find_value_control(content, "Roam List Alias"))
+    return _list_record_field_aliases_one(main_hwnd, model_name, "Roam", "Roam List", "Roam List Alias", index)
 
 
-# See _reconcile_roam_aliases()'s own end-of-function comment: the name the one mandatory
+# See _reconcile_list_aliases()'s own end-of-function comment: the name the one mandatory
 # Roam List placeholder gets renamed to when this codeplug has no roaming zone at all, so it
 # never reads as a real, still-active roaming target under some stale old zone name.
 ROAM_LIST_EMPTY_PLACEHOLDER_NAME = "KEIN ROAMING"
 
+# Same idea as ROAM_LIST_EMPTY_PLACEHOLDER_NAME above, for Scan List's own mandatory last
+# record when this codeplug has no "scan_zone_names"/"scan_dok_zones"/"scan_distrikt_zones"
+# selection at all (see codeplug.Codeplug.generate_zones()'s own docstring on that opt-in
+# mechanism) - see sync_scan_list_aliases()'s own docstring.
+SCAN_LIST_EMPTY_PLACEHOLDER_NAME = "KEIN SCAN"
 
-def _reconcile_roam_aliases(
-    main_hwnd: int, model_name: str, values: list[HyteraZoneValues],
+
+def _reconcile_list_aliases(
+    main_hwnd: int, model_name: str, category: str, content_title: str, alias_label: str,
+    values: list[HyteraZoneValues], empty_placeholder_name: str,
     progress: Callable[[str], None] | None,
 ) -> int:
+    """Alias-only reconciliation shared by Roam List (both its Phase 1 and, as the first half
+    of Phase 2, sync_roam_lists()) and Scan List's own Phase 1 (sync_scan_list_aliases() - Scan
+    List has no Phase 2/membership sync yet) - see this section's own header comment for why
+    this is one generic function instead of two independently-drifting copies."""
     targets = [value.name for value in values]
     if len({name.casefold() for name in targets}) != len(targets):
         raise HyteraAutomationError(
-            f"Mehrere Roaming-Zonen mit demselben Namen konfiguriert: {targets!r}; Abgleich abgebrochen."
+            f"Mehrere {category}-Listen mit demselben Namen konfiguriert: {targets!r}; Abgleich abgebrochen."
         )
-    names = _roam_list_field_aliases(main_hwnd, model_name, len(roam_list_names(main_hwnd, model_name)))
+    names = _list_record_field_aliases(
+        main_hwnd, model_name, category, content_title, alias_label,
+        len(_list_category_names(main_hwnd, model_name, category)),
+    )
     deleted = 0
-    # A real device can already carry two Roam Lists with the exact same alias (confirmed
-    # live: an existing PD755 UHF codeplug had "$+BAYREUTH MAX" twice, apparently from an
-    # older/partial write) - the reconciliation below assumes `name in names` identifies one
-    # unique record, so collapse casefold duplicates up front rather than refusing outright;
-    # a duplicate among our OWN configured target names above is a real config bug and still
-    # fails hard. Deleting one of a duplicate-looking pair can remove BOTH tree rows at once
-    # (confirmed live: the second row didn't survive either, suggesting CPS's own tree
-    # rendered one underlying record twice rather than genuinely holding two) - re-read the
-    # actual tree after each delete instead of asserting a predicted roster, and keep going
-    # until no casefold duplicate remains.
+    # A real device can already carry two records with the exact same alias (confirmed live
+    # for Roam List: an existing PD755 UHF codeplug had "$+BAYREUTH MAX" twice, apparently
+    # from an older/partial write) - the reconciliation below assumes `name in names`
+    # identifies one unique record, so collapse casefold duplicates up front rather than
+    # refusing outright; a duplicate among our OWN configured target names above is a real
+    # config bug and still fails hard. Deleting one of a duplicate-looking pair can remove
+    # BOTH tree rows at once (confirmed live for Roam List: the second row didn't survive
+    # either, suggesting CPS's own tree rendered one underlying record twice rather than
+    # genuinely holding two) - re-read the actual tree after each delete instead of asserting
+    # a predicted roster, and keep going until no casefold duplicate remains.
     while True:
         seen_names: set[str] = set()
         dup_index = None
@@ -3199,129 +3312,146 @@ def _reconcile_roam_aliases(
         stale = names[dup_index]
         stale_key = stale.casefold()
         previous_count = sum(1 for name in names if name.casefold() == stale_key)
-        navigate_to_roam_list(main_hwnd, model_name, dup_index)
-        content = _find_content_dialog(main_hwnd, "Roam List")
-        actual_alias = _get_control_text(_find_value_control(content, "Roam List Alias"))
+        _navigate_to_list_record(main_hwnd, model_name, category, content_title, dup_index)
+        content = _find_content_dialog(main_hwnd, content_title)
+        actual_alias = _get_control_text(_find_value_control(content, alias_label))
         if actual_alias != stale:
             raise HyteraAutomationError(
-                f"Roam-Liste {stale!r} nicht geöffnet (angezeigt: {actual_alias!r}); nichts gelöscht."
+                f"{category}-Liste {stale!r} nicht geöffnet (angezeigt: {actual_alias!r}); nichts gelöscht."
             )
         with _watch_for_alias_error(main_hwnd) as errors:
-            delete_current_channel(main_hwnd, "Roam List")
+            delete_current_channel(main_hwnd, content_title)
         if errors:
-            raise HyteraAutomationError(f"Roam-Liste {stale!r}: {errors[0]}")
+            raise HyteraAutomationError(f"{category}-Liste {stale!r}: {errors[0]}")
         previous_total = len(names)
         matched, captions = _wait_for_names(
-            lambda: roam_list_names(main_hwnd, model_name),
+            lambda: _list_category_names(main_hwnd, model_name, category),
             lambda current: len(current) < previous_total,
             attempts=100,
         )
         if not matched:
-            raise HyteraAutomationError(f"Doppelte Roam-Liste {stale!r} nach Löschen weiter vorhanden: {captions!r}.")
+            raise HyteraAutomationError(
+                f"Doppelte {category}-Liste {stale!r} nach Löschen weiter vorhanden: {captions!r}."
+            )
         # Deletion can leave every caption shifted by one record. Captions prove
         # only the structural count change, never which aliases still exist.
-        names = _roam_list_field_aliases(main_hwnd, model_name, len(captions))
+        names = _list_record_field_aliases(main_hwnd, model_name, category, content_title, alias_label, len(captions))
         if sum(name.casefold() == stale_key for name in names) >= previous_count:
-            raise HyteraAutomationError(f"Doppelte Roam-Liste {stale!r} nach Löschen nicht reduziert: {names!r}.")
+            raise HyteraAutomationError(f"Doppelte {category}-Liste {stale!r} nach Löschen nicht reduziert: {names!r}.")
         deleted += 1
         if progress:
-            progress(f"Doppelte Roam-Liste entfernt: {stale}")
+            progress(f"Doppelte {category}-Liste entfernt: {stale}")
     for wanted in targets:
         if wanted in names:
             continue
         # Reuse a stale record before adding anything. This avoids both unnecessary
         # deletions of referenced records and exceeding CPS's list capacity temporarily.
         # Found by field, not by a stored position or the tree's own caption - see
-        # _find_roam_list_index_by_alias()'s own docstring for why either would be unsafe
-        # here (confirmed live, both a caption-lag case and a genuine reorder case).
+        # _find_list_record_index_by_alias()'s own docstring for why either would be unsafe
+        # here (confirmed live for Roam List, both a caption-lag case and a genuine reorder
+        # case).
         stale = next((name for name in names if name not in targets), None)
         if stale is not None:
-            stale_index = _find_roam_list_index_by_alias(main_hwnd, model_name, stale, len(names))
+            stale_index = _find_list_record_index_by_alias(
+                main_hwnd, model_name, category, content_title, alias_label, stale, len(names)
+            )
             if stale_index is None:
-                raise HyteraAutomationError(f"Roam-Liste {stale!r} nicht gefunden; nichts umbenannt.")
+                raise HyteraAutomationError(f"{category}-Liste {stale!r} nicht gefunden; nichts umbenannt.")
             expected = [wanted if name == stale else name for name in names]
         else:
-            _add_roam_list(main_hwnd, model_name)
+            _add_list_record(main_hwnd, model_name, category, content_title)
             expected = names + [wanted]
-        _set_roam_list_alias(main_hwnd, wanted)
-        # CPS's own Roam tree caption for the just-renamed record can lag the real,
-        # already-committed write far beyond any reasonable wait (confirmed live: reopening
-        # this exact record's own Alias field showed the new name correctly and reliably
-        # right after the write and stayed correct 30s+ later, while roam_list_names()'s
-        # tree caption for that same slot never updated in that window) - verify the field
-        # of the still-open record directly instead of trusting the tree text
-        # roam_list_names()/_same_alias_roster() would otherwise wait on forever.
-        content = _find_content_dialog(main_hwnd, "Roam List")
-        actual_alias = _get_control_text(_find_value_control(content, "Roam List Alias"))
+        _set_list_record_alias(main_hwnd, content_title, alias_label, wanted)
+        # CPS's own tree caption for the just-renamed record can lag the real, already-
+        # committed write far beyond any reasonable wait (confirmed live for Roam List:
+        # reopening this exact record's own Alias field showed the new name correctly and
+        # reliably right after the write and stayed correct 30s+ later, while the tree
+        # caption for that same slot never updated in that window) - verify the field of the
+        # still-open record directly instead of trusting the tree text
+        # _list_category_names()/_same_alias_roster() would otherwise wait on forever.
+        content = _find_content_dialog(main_hwnd, content_title)
+        actual_alias = _get_control_text(_find_value_control(content, alias_label))
         if actual_alias != wanted:
             raise HyteraAutomationError(
-                f"Roam List Alias {wanted!r} nach dem Schreiben nicht bestätigt (angezeigt: {actual_alias!r})."
+                f"{alias_label} {wanted!r} nach dem Schreiben nicht bestätigt (angezeigt: {actual_alias!r})."
             )
         # Reading the edited text alone does not prove CPS committed the alias.
         # Reopen records so deferred validation runs before reporting success.
-        names = _roam_list_field_aliases(main_hwnd, model_name, len(expected))
+        names = _list_record_field_aliases(main_hwnd, model_name, category, content_title, alias_label, len(expected))
         if not _same_alias_roster(names, expected):
             raise HyteraAutomationError(
-                f"Roam-Listen nach Umbenennen nicht bestätigt: Ist={names!r}, Soll={expected!r}."
+                f"{category}-Listen nach Umbenennen nicht bestätigt: Ist={names!r}, Soll={expected!r}."
             )
         if progress:
-            progress(f"Roam List Alias abgeglichen: {wanted}")
+            progress(f"{alias_label} abgeglichen: {wanted}")
     while len(names) > max(1, len(targets)):
         # Found by field, not by a stored position or the tree's own caption - same
-        # reasoning as the rename loop above (_find_roam_list_index_by_alias()'s own
+        # reasoning as the rename loop above (_find_list_record_index_by_alias()'s own
         # docstring): the alias phase can leave a just-renamed record's tree caption stale,
         # and the tree's own order isn't guaranteed stable across mutations either.
         stale = next(name for name in reversed(names) if name not in targets)
-        index = _find_roam_list_index_by_alias(main_hwnd, model_name, stale, len(names))
+        index = _find_list_record_index_by_alias(main_hwnd, model_name, category, content_title, alias_label, stale, len(names))
         if index is None:
-            raise HyteraAutomationError(f"Roam-Liste {stale!r} nicht gefunden; nichts gelöscht.")
+            raise HyteraAutomationError(f"{category}-Liste {stale!r} nicht gefunden; nichts gelöscht.")
         with _watch_for_alias_error(main_hwnd) as errors:
-            delete_current_channel(main_hwnd, "Roam List")
+            delete_current_channel(main_hwnd, content_title)
         if errors:
-            raise HyteraAutomationError(f"Roam-Liste {stale!r}: {errors[0]}")
+            raise HyteraAutomationError(f"{category}-Liste {stale!r}: {errors[0]}")
         # A delete is a real structural tree change (unlike a caption update) - confirmed
-        # live that this reliably shows up as a child-count drop, so wait on the count alone
-        # rather than a full alias-set match against captions that can still be stale.
+        # live for Roam List that this reliably shows up as a child-count drop, so wait on the
+        # count alone rather than a full alias-set match against captions that can still be
+        # stale.
         target_count = len(names) - 1
         matched, current = _wait_for_names(
-            lambda: roam_list_names(main_hwnd, model_name), lambda current: len(current) == target_count,
+            lambda: _list_category_names(main_hwnd, model_name, category), lambda current: len(current) == target_count,
             attempts=100,
         )
         if not matched:
-            raise HyteraAutomationError(f"Roam-Liste {stale!r} nach Löschen nicht bestätigt: {current!r}.")
-        names = _roam_list_field_aliases(main_hwnd, model_name, len(current))
+            raise HyteraAutomationError(f"{category}-Liste {stale!r} nach Löschen nicht bestätigt: {current!r}.")
+        names = _list_record_field_aliases(main_hwnd, model_name, category, content_title, alias_label, len(current))
         if stale in names:
-            raise HyteraAutomationError(f"Roam-Liste {stale!r} nach Löschen noch im Datensatz vorhanden.")
+            raise HyteraAutomationError(f"{category}-Liste {stale!r} nach Löschen noch im Datensatz vorhanden.")
         deleted += 1
         if progress:
-            progress(f"Überzählige Roam-Liste gelöscht: {stale}")
-    if not targets and names and names[0] != ROAM_LIST_EMPTY_PLACEHOLDER_NAME:
-        # No roaming zone at all this run (`targets` empty) - CPS still won't let the very
-        # last Roam List record be deleted outright (same "always keep one mandatory
+            progress(f"Überzählige {category}-Liste gelöscht: {stale}")
+    if not targets and names and names[0] != empty_placeholder_name:
+        # No target at all this run (`targets` empty) - CPS still won't let the very last
+        # record of this category be deleted outright (same "always keep one mandatory
         # placeholder" constraint Contact/Zone/Rx Group List already have), but leaving it
-        # under a stale REAL zone's own old name (e.g. "$+BAYREUTH MAX" after the operator
-        # later renamed that zone and removed its own roaming flag) reads as genuine,
-        # still-active roaming configuration, which it no longer is - explicitly requested:
-        # "es wird weiterhin eine Roam Liste Bayreuth Max angelegt, dies gar nicht mehr geben
-        # sollte." Renamed to this fixed, unmistakably-inert sentinel instead. Only one record
-        # can possibly remain here (the loop above already enforced `max(1, len(targets))` ==
-        # 1), so a plain navigate to index 0 is enough - no alias search needed.
+        # under a stale REAL name (e.g. "$+BAYREUTH MAX" after the operator later renamed that
+        # zone and removed its own roaming flag - confirmed live for Roam List) reads as
+        # genuine, still-active configuration, which it no longer is - explicitly requested for
+        # Roam List: "es wird weiterhin eine Roam Liste Bayreuth Max angelegt, dies gar nicht
+        # mehr geben sollte." Renamed to this fixed, unmistakably-inert sentinel instead. Only
+        # one record can possibly remain here (the loop above already enforced
+        # `max(1, len(targets))` == 1), so a plain navigate to index 0 is enough - no alias
+        # search needed.
         stale = names[0]
-        navigate_to_roam_list(main_hwnd, model_name, 0)
-        _set_roam_list_alias(main_hwnd, ROAM_LIST_EMPTY_PLACEHOLDER_NAME)
-        content = _find_content_dialog(main_hwnd, "Roam List")
-        actual_alias = _get_control_text(_find_value_control(content, "Roam List Alias"))
-        if actual_alias != ROAM_LIST_EMPTY_PLACEHOLDER_NAME:
+        _navigate_to_list_record(main_hwnd, model_name, category, content_title, 0)
+        _set_list_record_alias(main_hwnd, content_title, alias_label, empty_placeholder_name)
+        content = _find_content_dialog(main_hwnd, content_title)
+        actual_alias = _get_control_text(_find_value_control(content, alias_label))
+        if actual_alias != empty_placeholder_name:
             raise HyteraAutomationError(
-                f"Roam List Alias {ROAM_LIST_EMPTY_PLACEHOLDER_NAME!r} nach dem Schreiben nicht "
+                f"{alias_label} {empty_placeholder_name!r} nach dem Schreiben nicht "
                 f"bestätigt (angezeigt: {actual_alias!r})."
             )
         if progress:
             progress(
-                f"Keine Roaming-Zone konfiguriert - letzte Roam-Liste umbenannt: "
-                f"{stale} -> {ROAM_LIST_EMPTY_PLACEHOLDER_NAME}"
+                f"Kein Ziel für {category}-Liste konfiguriert - letzte Liste umbenannt: "
+                f"{stale} -> {empty_placeholder_name}"
             )
     return deleted
+
+
+def _reconcile_roam_aliases(
+    main_hwnd: int, model_name: str, values: list[HyteraZoneValues],
+    progress: Callable[[str], None] | None,
+) -> int:
+    return _reconcile_list_aliases(
+        main_hwnd, model_name, "Roam", "Roam List", "Roam List Alias", values,
+        ROAM_LIST_EMPTY_PLACEHOLDER_NAME, progress,
+    )
 
 
 def sync_roam_list_aliases(
@@ -3329,6 +3459,32 @@ def sync_roam_list_aliases(
 ) -> tuple[int, int]:
     """Phase 1: preserve/reconcile aliases before channel import, independently of tree order."""
     deleted = _reconcile_roam_aliases(main_hwnd, model_name, values, progress)
+    return len(values), deleted
+
+
+def sync_scan_list_aliases(
+    main_hwnd: int, model_name: str, values: list[HyteraZoneValues], progress: Callable[[str], None] | None = None
+) -> tuple[int, int]:
+    """Scan List's own Phase 1 - alias-only reconciliation before Channel import/clicking,
+    same mechanism and same reason as Roam List's own sync_roam_list_aliases() (see its own
+    docstring and this section's own header comment): CONFIRMED LIVE by the project owner that
+    every channel (digital AND analog) always has both Scan List and Roam List selectable in
+    CPS, and that picker gets very long - and harder to use reliably from this module's own
+    automation - if stale Scan Lists from an old run are still present once Channel
+    clicking/import begins. Run directly after sync_roam_list_aliases(), before
+    sync_channels_via_import() - see clear_and_fill_from_csv()'s own docstring.
+
+    Unlike Roam List, Scan List has NO Phase 2/membership sync yet (nothing in this module
+    ever adds a channel to a Scan List's own Available/Members, or writes a channel's own
+    Scan List combo value) - how Scan List membership is actually represented in CPS hasn't
+    been confirmed live. This function only ever creates/renames/deletes Scan List ALIAS
+    records to match `values`' own names, exactly like Roam List Phase 1 does, so the picker
+    stays short and correct while Channel clicking/import happens; it never touches
+    membership."""
+    deleted = _reconcile_list_aliases(
+        main_hwnd, model_name, "Scan", "Scan List", "Scan List Alias", values,
+        SCAN_LIST_EMPTY_PLACEHOLDER_NAME, progress,
+    )
     return len(values), deleted
 
 
@@ -5657,10 +5813,19 @@ def clear_and_fill_from_csv(
     The channel's "Scan List/Roam List" combo can resolve because Phase 1 already created each
     real Roam List Alias before the import.
 
+    Scan List's own Phase 1 (sync_scan_list_aliases()) runs directly after Roam List's own
+    Phase 1, also before the Channel import - explicitly requested, confirmed live by the
+    project owner: every channel (digital AND analog) always has both Scan List and Roam List
+    selectable in CPS, and that picker gets long - and less reliable for this module's own
+    click-by-text automation - if stale Scan Lists from an earlier run are still present once
+    Channel clicking/import begins. Unlike Roam List, Scan List has NO Phase 2 yet - nothing
+    here writes Scan List *membership* (a channel's own Scan List combo value, or a Scan
+    List's own Available/Members) - see sync_scan_list_aliases()'s own docstring for why:
+    exactly how Scan List membership is represented in CPS hasn't been confirmed live yet.
+
     Zone deliberately comes after Roam List/the Digital Channel service-field correction pass
     because every Zone member is likewise a reference to an already-existing Channel Alias, and
-    nothing else downstream depends on Zone existing first. Scan List sync remains
-    unimplemented.
+    nothing else downstream depends on Zone existing first.
 
     Rx Group List sync is SKIPPED ENTIRELY (existing Rx Group Lists left completely untouched)
     if RXGroups.csv has no members at all (e.g. no pinned talkgroups configured for this
@@ -5746,7 +5911,16 @@ def clear_and_fill_from_csv(
     # Members-need-existing-Channels dependency between this and Phase 2 below).
     _, roam_alias_deleted = sync_roam_list_aliases(main_hwnd, line, roam_values, progress)
     if progress:
-        progress("Roam List Phase 1 fertig - starte Channel-Import ...")
+        progress("Roam List Phase 1 fertig - starte Scan List Phase 1 (nur Aliase) ...")
+    # Scan List Phase 1: same reasoning as Roam List Phase 1 just above, run directly after it
+    # and still before the Channel import/clicking - see sync_scan_list_aliases()'s own
+    # docstring and this function's own docstring for why (keeps the Scan List/Roam List
+    # picker short and correct during Channel clicking; no membership sync exists yet).
+    scan_values = load_scan_lists_from_csv(codeplug_dir, available_channel_names)
+    scan_written, scan_alias_deleted = sync_scan_list_aliases(main_hwnd, line, scan_values, progress)
+    scan_summary = f"Scan List: {scan_written} Aliase abgeglichen, {scan_alias_deleted} alte gelöscht (nur Aliase, keine Mitglieder)."
+    if progress:
+        progress("Scan List Phase 1 fertig - starte Channel-Import ...")
     # Digital/Analog Channel sync via the native Export/Import Conventional Channel XLS
     # round-trip (sync_channels_via_import()) instead of _sync_channel_category()'s own
     # live-clicking overwrite loop - see sync_channels_via_import()'s own docstring for why:
@@ -5799,6 +5973,7 @@ def clear_and_fill_from_csv(
         + " " + contact_summary
         + " " + _format_sync_summary("Rx Group List", rx_group_result)
         + " " + roam_summary
+        + " " + scan_summary
         + " " + channel_summary
         + " " + zone_summary
     )

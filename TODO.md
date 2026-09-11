@@ -206,9 +206,15 @@ new ones under the appropriate category, or create a new category when necessary
   Digital/Analog channel membership; confirmed live against PD755 CPS).
 - [x] Resolve a Zone editor's navigation bar through its nearest shared page ancestor when
   CPS nests content and navigation under different sibling containers; reject stale/tied bars.
-- [ ] Scan List sync - channels must exist before their Scan List references; place this
-  after the combined Digital/Analog native import and before Zone sync. Exact mechanism and
-  mapping still need to be discussed before implementing.
+- [x] Scan List Phase 1 (aliases only) - `sync_scan_list_aliases()`, run directly after Roam
+  List's own Phase 1 and before Channel import/clicking, same mechanism as Roam List Phase 1
+  (generalized into shared `_reconcile_list_aliases()`/friends - see `hytera_automation.py`'s
+  own "Roam List / Scan List alias automation" section header). Confirmed live tree path:
+  `Conventional > Scan > Scan List > Scan List Alias`.
+- [ ] Scan List Phase 2 (real membership - a channel's own Scan List combo value, and/or a
+  Scan List's own Available/Members) - exact mechanism still needs to be confirmed live before
+  implementing (unlike Roam List, nothing about how CPS represents Scan List membership has
+  been verified yet).
 - [x] Re-enable receive-only channels through XLS for both channel types. Also verify and
   correct Digital `Rx Only` during the already-required service pass; do not add an Analog
   pass whose sole purpose would be checking that checkbox.
