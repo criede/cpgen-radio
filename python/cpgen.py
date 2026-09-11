@@ -288,9 +288,11 @@ def _check_device_limits(codeplug, model, label: str) -> None:
                 violations.append(
                     f"{model.name} allows at most {max_scan_list_channels} channels per scan list, but "
                     f"scan list {scan_list.name!r} has {len(scan_list.channels)}. Affects: scan list "
-                    f"{scan_list.name!r}. Fix: shrink the underlying geo-zone geographically, or split it "
-                    f"into several smaller geo_zones so it no longer qualifies as one automatic scan list "
-                    f"(see codeplug._determine_geo_zone_scan_lists())."
+                    f"{scan_list.name!r}. Fix: this shouldn't normally happen for a "
+                    f"'scan_zone_names'/'scan_dok_zones'/'scan_distrikt_zones' selection (an oversized one "
+                    f"is truncated automatically, not rejected here) - shrink the underlying geo-zone "
+                    f"geographically instead, or check codeplug.GeneratedZone.scan_channels for why the "
+                    f"truncation didn't apply."
                 )
 
     max_scan_lists = getattr(model, "max_scan_lists", None)
@@ -298,8 +300,8 @@ def _check_device_limits(codeplug, model, label: str) -> None:
         violations.append(
             f"{model.name} supports at most {max_scan_lists} scan lists, but "
             f"{len(codeplug.built_scan_lists)} were generated. Affects: the whole codeplug. Fix: "
-            f"configure fewer geo_zones whose channels qualify as an automatic scan list "
-            f"(see codeplug._determine_geo_zone_scan_lists())."
+            f"select fewer zones in 'scan_zone_names'/'scan_dok_zones'/'scan_distrikt_zones' "
+            f"('Scanlist aktivieren' in config_gui.py)."
         )
 
     if violations:

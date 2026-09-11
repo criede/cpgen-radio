@@ -10,6 +10,15 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Hytera and AnyTone: scan lists are now opt-in per geo-/OV-/Distrikt-zone ("Scanlist
+  aktivieren" in the zone editor), replacing the old fit-based automatic assignment
+  entirely. An oversized selection is truncated to the device's own per-list channel
+  capacity instead of simply not becoming a scan list. AnyTone additionally duplicates a
+  channel shared by more than one selected scan list, so each one keeps its own distinct
+  `Channel.CSV` "Scan List" value instead of the channel being assigned to only one of them
+  (Hytera's own `ScanList.csv` format has no such per-channel constraint and needs no
+  duplication).
+
 - Hytera: the CPS import action now uses the Radio ID and alias captured from the exact
   generation run. Profiles whose DMR ID is resolved through radioid.net no longer pass an
   empty ID from the raw YAML configuration to CPS. Newly generated view snapshots store

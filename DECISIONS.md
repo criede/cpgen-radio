@@ -6989,3 +6989,62 @@ registered ID before any backend runs. Snapshot schema 3 stores that final Radio
 alias, and the Hytera action consumes those captured values, keeping the device write tied
 to the same artifact as its CSV files. Older snapshots remain readable and fall back to an
 explicitly configured identity.
+
+327. **Hytera scan lists became opt-in per zone, truncated like DMR-roaming, instead of
+automatic and fit-gated.** Hytera's own `ScanList.csv` (via `cpsprogrammer.scan_zones()`)
+had been picking up the SAME automatic, all-or-nothing scan-list determination AnyTone's
+`ScanList.CSV` always used (`codeplug._determine_geo_zone_scan_lists()`/`_fits_scan_list()` -
+every geo-/OV-/Distrikt-zone that fit `max_scan_list_channels` became a scan list, one that
+didn't simply got none), with no documented decision behind it applying to Hytera at all -
+`TODO.md`'s own "Document how geo-zones are selected automatically as scan lists" item had
+sat unchecked. Explicitly requested instead: "Im Hytera-CPS die Scanlisten behandeln wir wie
+Roam-Lists" - a per-zone opt-in selection (`scan_zone_names`/`scan_dok_zones`/
+`scan_distrikt_zones`, mirroring the existing `roaming_zone_names` trio), analog/FM-only
+membership ("In die Scanlisten kommen nur analoge Kanäle"), and an oversized selection
+truncated to fit `max_scan_list_channels` rather than the whole zone silently not becoming
+one ("wie bei DMR-Roamingzonen" truncation). New `GeneratedZone.scan_channels` holds that
+truncated override, same shape as the existing `roaming_channels` override for an oversized
+single-point roaming geo-zone. Applied only for `manufacturer == "Hytera"` at the time
+(generalized to AnyTone too in #328) - `config_gui.py`'s `RoamingZonesEditor` gained three
+matching "... Scanlist aktivieren" checklists, gated to Hytera by
+`set_hytera_scan_zones_supported()` (renamed in #328). Verified with synthetic scratch
+scripts (no pytest suite exists) covering geo-zone and OV/Distrikt truncation, the
+manufacturer gate, and that a stale selection can't leak into AnyTone/OpenGD77 output after a
+codeplug's manufacturer is switched away from Hytera.
+
+328. **Generalized #327's opt-in scan-list mechanism to AnyTone; removed the now-dead
+automatic path; duplicate a channel instead of picking one scan list over another.**
+Explicitly requested: "anytone-scanlists analog zum hytera bauen. aktivierung einer zone geo,
+dok, distrikt. overflow handling. kanäle duplizieren bei überlappung." AnyTone's own
+`_determine_geo_zone_scan_lists()`/`_fits_scan_list()` (the automatic mechanism #327 already
+replaced for Hytera) became unreachable for every real manufacturer the moment AnyTone
+adopted the same opt-in selection - OpenGD77 never had a scan-list concept at all - so both
+functions were deleted outright rather than left wired-but-dead, and the `automatic_scan_lists`
+parameter threaded through `_build_geo_zones()`/`_zones_from_groups()`/
+`_build_dok_voronoi_zones()`/`_build_dok_distrikt_zones()` for it went with them.
+
+AnyTone's `Channel.CSV`, unlike Hytera's own CPSProgrammer-format `ScanList.csv` (which lists
+a scan list's members by name per row, with no per-channel field to conflict over), has a
+single "Scan List" value per channel row - `anytone._resolve_channel_scan_lists()` used to
+resolve a channel landing in several scan lists at once by picking whichever had the fewest
+members, silently dropping that channel's membership in every other one. Replaced with
+duplication instead - the same fix already shipped for Hytera's own `RoamList.csv`
+(`Codeplug.duplicate_multi_roaming_zone_channels()`, commit 8392cb5): every scan list beyond
+a channel's first gets its own physical channel copy
+(`Codeplug.duplicate_multi_scan_list_channels()`, called from `anytone.Anytone.build_codeplug()`
+right before `build_channels()` renders `Channel.CSV` - a copy created any later would never
+get its own row). Both duplication methods now share one private helper,
+`Codeplug._duplicate_shared_zone_channels()`, extracted from the original roaming-only
+implementation rather than copy-pasting the algorithm a second time (`AGENTS.md`'s own "never
+duplicate the same algorithm" rule). Gated on `model.scan_lists_supported` so the AT-D890UV
+(scan-list generation disabled outright - see `build_scan_list_rows()`'s own docstring) never
+wastes `max_channels` headroom on copies that would never be rendered anyway. Also fixed:
+`GeneratedZone.scan_channels`' own truncation had been computed from `zone_channels` alone,
+silently dropping a geo-zone's own two always-added CALL/APRS calling channels from an
+explicitly-selected scan list - they're now included as truncation candidates, same as the
+old automatic FM-filter-over-`zone.channels` path always included them. Verified with
+synthetic scratch scripts covering AnyTone truncation, the "no selection -> no scan list"
+behavior (replacing the old automatic one), channel duplication across two overlapping
+selected scan zones (confirmed zero shared channel objects and distinct `ScanList.CSV` member
+names after `duplicate_multi_scan_list_channels()` runs), and that OpenGD77 output is
+unaffected.

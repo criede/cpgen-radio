@@ -495,9 +495,10 @@ class CpgenConfig:
             codeplug_fields["zone_filters"] = _deep_merge(self.zone_settings, zone_overrides)
             # Removed zone settings are discarded here so older saved configurations remain
             # loadable even though zone_filters is passed directly to generate_zones().
-            # "ov_scan_list" (the OV zone's own manual scan-list toggle) was removed - a geo-
-            # zone's own membership now decides scan lists automatically (see codeplug.py's
-            # _determine_geo_zone_scan_lists()), and the OV zone itself is never one. Dropped
+            # "ov_scan_list" (the OV zone's own manual scan-list toggle) was removed when
+            # scan-list assignment briefly became automatic/fit-based (since replaced again by
+            # the current opt-in "scan_dok_zones" selection - see codeplug.py's
+            # Codeplug.generate_zones()). Dropped
             # here (rather than left for generate_zones() to reject) so an old saved config
             # that still has it under "zones:" keeps working instead of raising a
             # TypeError - zone_filters is passed straight through as **kwargs.

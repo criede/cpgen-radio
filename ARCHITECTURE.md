@@ -297,29 +297,47 @@ Bypasses the normal geometric re-match every other piece goes through (`_repeate
 per sub-spec) - a country isn't expressible as geometry, so `_resolve_geo_zone_by_country()`
 returns already-matched (spec, channels) pairs directly instead of bare specs.
 
-## Automatic AnyTone scan-list selection
+## Opt-in Hytera/AnyTone scan-list selection
 
-Every geo-zone AND every OV/Distrikt zone (both a selected per-Ortsverband Voronoi zone and
-a selected per-Distrikt Voronoi zone) becomes an AnyTone `ScanList.CSV` entry automatically -
-never a manual per-zone option - unless it's already over the device's own
-`max_scan_list_channels` on its own (`codeplug._determine_geo_zone_scan_lists()`/
-`_fits_scan_list()`). Scan lists are explicitly allowed to overlap: the same channel can be
-a genuine member of several `ScanList.CSV` rows at once (e.g. a geo-zone and a DOK Voronoi
-zone both covering the same repeater) - there used to be a whole set-containment
-computation here specifically to avoid that (disjoint/properly-nested/tied-then-random-pick
-rules, since AnyTone's own scan lists previously had to be non-overlapping by construction),
-removed entirely, explicitly requested.
+A geo-zone or an OV/Distrikt zone (both a selected per-Ortsverband Voronoi zone and a
+selected per-Distrikt Voronoi zone) becomes a device scan list (AnyTone's `ScanList.CSV`, or
+Hytera's own CPSProgrammer-format `ScanList.csv`) only when individually selected via
+`"scan_zone_names"`/`"scan_dok_zones"`/`"scan_distrikt_zones"` (`Codeplug.generate_zones()`,
+`config_gui.py`'s `RoamingZonesEditor` "... Scanlist aktivieren" checklists) - OpenGD77 has
+no scan-list concept at all, so these three parameters are simply ignored for it.
 
-What still needs exactly one answer is each channel's own single `Channel.CSV` "Scan List"
-field (previously always left at its template default, "None", since a channel only ever
-had at most one real candidate before) - `anytone._resolve_channel_scan_lists()` picks,
-for a channel that ended up in several scan lists, whichever one has the FEWEST members
-overall (spreads membership across the codeplug's own zone structure rather than one large,
-early-built scan list absorbing everything it happens to also cover); a tie resolves to
-whichever scan list comes first in `Codeplug.built_scan_lists`' own fixed build order, not
-randomly. Runs after `anytone.build_scan_list_rows()` (which sets `built_scan_lists`, the
-real, final, post-country-split shape) but before `Channel.CSV` is serialized, mutating the
-already-built channel rows in place.
+This started Hytera-only ("Im Hytera-CPS die Scanlisten behandeln wir wie Roam-Lists") and
+was later generalized to AnyTone the same way ("anytone-scanlists analog zum hytera bauen"),
+which retired AnyTone's own earlier automatic, fit-based determination
+(`codeplug._determine_geo_zone_scan_lists()`/`_fits_scan_list()` - every geo-/OV-zone that
+happened to fit `max_scan_list_channels` became an automatic scan list) entirely, since it
+had become unreachable for every real manufacturer once AnyTone adopted the opt-in
+mechanism too - both functions were deleted rather than left dead.
+
+An oversized selection is truncated (analog/FM channels only, farthest-first for a
+single-point geo-zone with `sort_by_distance` on) to fit `max_scan_list_channels` instead of
+the whole zone simply not becoming one - same "wie bei DMR-Roamingzonen" treatment an
+oversized DMR-roaming selection already gets (see `GeneratedZone.roaming_channels`) - the
+truncated membership is stored on `GeneratedZone.scan_channels`, consumed by
+`anytone.build_scan_list_rows()`/`cpsprogrammer.scan_zones()` in place of re-deriving it from
+`zone.channels`. Scan lists are explicitly allowed to overlap: the same channel can be a
+genuine member of several `ScanList.CSV` rows at once (e.g. a geo-zone and a DOK Voronoi zone
+both covering the same repeater, both individually selected) - there used to be a whole
+set-containment computation here specifically to avoid that (disjoint/properly-nested/
+tied-then-random-pick rules, since AnyTone's own scan lists previously had to be
+non-overlapping by construction), removed entirely, explicitly requested.
+
+AnyTone's `Channel.CSV` still needs exactly one answer for each channel's own single "Scan
+List" field, though - unlike Hytera's `ScanList.csv`, which lists a scan list's own members
+by name per row and so has no per-channel constraint to resolve at all.
+`Codeplug.duplicate_multi_scan_list_channels()` (called from `anytone.Anytone.build_codeplug()`
+right before `build_channels()` renders `Channel.CSV`, the same shape as
+`duplicate_multi_roaming_zone_channels()` already uses for Hytera's own `RoamList.csv` - both
+share one private helper, `Codeplug._duplicate_shared_zone_channels()`) gives every scan list
+beyond a channel's first its own physical channel copy, rather than picking one scan list
+over another the way `anytone._resolve_channel_scan_lists()` used to (that function still
+exists as a deterministic fallback for anything duplication doesn't already resolve, e.g. a
+channel shared with the combined `extra_scan_lists` license-free entry).
 
 A resulting scan-list zone's name gets a `$` prefix (before the usual `+`/`-`), and
 `Codeplug.geo_zone_channels`/`Codeplug.geo_zone_scan_lists` expose the per-zone membership/
@@ -338,11 +356,11 @@ is separate from, and applied before, `_resolve_channel_scan_lists()`'s scan-lis
 concerns above - it never affects a zone's own `DMRZone.CSV`/`Channel.CSV` membership,
 which still includes both FM and DMR channels as normal.
 
-`max_scan_list_channels` above caps how many channels *one* scan list may hold, and only
-affects which geo-/OV zones are candidates in the first place. The device's own total
-scan-list *count* is a separate, independent limit (`max_scan_lists`), checked the same way
-as every other real capacity limit in `cpgen._check_device_limits()` (see "End-to-end
-pipeline" above) against `Codeplug.built_scan_lists` - the actual, final,
+`max_scan_list_channels` above caps how many channels *one* scan list may hold, applied
+directly as a truncation (see above) rather than as an eligibility filter now. The device's
+own total scan-list *count* is a separate, independent limit (`max_scan_lists`), checked the
+same way as every other real capacity limit in `cpgen._check_device_limits()` (see
+"End-to-end pipeline" above) against `Codeplug.built_scan_lists` - the actual, final,
 post-country-split scan-list shape `anytone.build_scan_list_rows()` produces.
 
 ## Recent BrandMeister contacts

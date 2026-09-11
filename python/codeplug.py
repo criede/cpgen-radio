@@ -26,15 +26,20 @@ a single mixed one (name suffixed with that country's amateur-radio prefix, e.g.
 DL"/"+ALPINE OE") - different countries permit different frequency ranges on the same band
 (70cm notably differs between e.g. Sweden and Germany), so a single zone listing a repeater
 from each could offer a channel that isn't actually licensed for use in every country it
-covers - see _build_geo_zones(). Every geo-zone becomes a device scan list too (e.g.
-AnyTone's ScanList.CSV - see anytone.build_scan_list_rows()), automatically, not a manual
-per-entry option - see _determine_geo_zone_scan_lists() - except one already too big for
-the device's own max_scan_list_channels on its own; country/prefix and hotspot zones never
-get one either way. Scan lists can freely overlap (a channel can be a member of more than
-one) - each channel's own single Channel.CSV "Scan List" field still needs exactly one
-answer though, so anytone.py's own _resolve_channel_scan_lists() picks, for a channel in
-several, whichever scan list has the fewest members overall. A geo-zone entry's optional
-"roaming_zone" flag (default false)
+covers - see _build_geo_zones(). A geo-zone can also become a device scan list (e.g.
+AnyTone's ScanList.CSV - see anytone.build_scan_list_rows() - or, for Hytera, CPSProgrammer's
+own ScanList.csv via cpsprogrammer.scan_zones()), for Hytera and AnyTone only (the two
+manufacturers with a scan-list concept), individually opt-in per zone via "scan_zone_names"
+(see Codeplug.generate_zones()' own docstring) - never automatic. A selection oversized past
+the device's own max_scan_list_channels is truncated to fit (analog/FM channels only,
+farthest-first for a single-point zone with "sort_by_distance" on - see GeneratedZone.
+scan_channels), never simply skipped; country/prefix and hotspot zones can never become scan
+lists at all. Scan lists can freely overlap (a channel can be a member of more than one) -
+AnyTone's Channel.CSV still needs exactly one "Scan List" value per channel row though, so
+Codeplug.duplicate_multi_scan_list_channels() gives an extra physical channel to every scan
+list beyond a channel's first (CPSProgrammer's own ScanList.csv lists members by name per
+row instead, so Hytera has no such per-channel constraint to begin with). A geo-zone entry's
+optional "roaming_zone" flag (default false)
 additionally adds a codeplug.roaming_zones entry referencing a codeplug.roaming_channels
 entry for each distinct frequency/color-code combination among its BrandMeister repeaters
 (regular or hotspot) - see _build_roaming(). Since the geo-zone itself is already split by
@@ -144,11 +149,12 @@ LICENSE_FREE_ZONE_NAME_MARKER = "_"
 # reason "_" was chosen for LICENSE_FREE_ZONE_NAME_MARKER: unconfirmed against a real
 # export, but already in DEFAULT_NAME_CHARS and not yet used as a marker.
 CALL_APRS_ZONE_NAME_MARKER = "."
-# Prepended (before GEO_ZONE_NAME_MARKER) to a geo-zone's own name when
-# _determine_geo_zone_scan_lists() decided it should be an AnyTone scan list - see its own
-# docstring. Not itself a full zone-type marker like the others above (it never appears
-# without GEO_ZONE_NAME_MARKER right after it - only geo-zones are ever auto-decided this
-# way), just a visible "this one is a scan list" flag in the zone name itself.
+# Prepended (before GEO_ZONE_NAME_MARKER/OV_ZONE_NAME_MARKER - see below) to a zone's own
+# name whenever it was individually selected via "scan_zone_names"/"scan_dok_zones"/
+# "scan_distrikt_zones" (Hytera/AnyTone opt-in "Scanlist aktivieren" - see
+# GeneratedZone.scan_list's own docstring). Not itself a full zone-type marker like the
+# others above (it never appears without another marker right after it), just a visible
+# "this one is a scan list" flag in the zone name itself.
 SCAN_LIST_NAME_MARKER = "$"
 # Prefix marking a per-Ortsverband or per-Distrikt Voronoi zone (see
 # _build_dok_voronoi_zones()/_build_dok_distrikt_zones()) - "-" for the same
@@ -283,16 +289,20 @@ class GeneratedZone:
     name: str
     channels: list[GeneratedChannel]
     # True if this zone should also become a device scan list (e.g. AnyTone's ScanList.CSV -
-    # see anytone.build_scan_list_rows()) alongside its normal zone entry. Automatic (no
-    # manual per-zone option) for a geo-zone (_determine_geo_zone_scan_lists(), see
-    # _build_geo_zones()) and for an OV/Distrikt zone of either kind (_fits_scan_list(), see
-    # _build_dok_voronoi_zones()/_build_dok_distrikt_zones()) - every one becomes a scan list unless
-    # too big for the device's own max_scan_list_channels; scan lists are allowed to
-    # overlap, see anytone._resolve_channel_scan_lists() for how a channel in several still
-    # gets exactly one Channel.CSV "Scan List" value. Also set for the license-free bands'
-    # own manual scan-list toggles (marine_scan_list/pmr_scan_list/freenet_scan_list/
-    # lpd_scan_list - see Codeplug.generate_zones()); never for a country/prefix or hotspot
-    # zone.
+    # see anytone.build_scan_list_rows() - or Hytera's own CPSProgrammer-format ScanList.csv -
+    # see cpsprogrammer.scan_zones()) alongside its normal zone entry. Opt-in only, for Hytera
+    # and AnyTone (the only two manufacturers with a scan-list concept - OpenGD77 has none):
+    # a geo-zone via "scan_zone_names", an OV/Distrikt zone via "scan_dok_zones"/
+    # "scan_distrikt_zones" (see Codeplug.generate_zones()'s own docstring on all three) - no
+    # automatic, fit-based determination exists any more (both manufacturers used to have
+    # their own version of that; removed once this opt-in mechanism replaced both). Scan
+    # lists are allowed to overlap - see anytone._resolve_channel_scan_lists()/
+    # Codeplug.duplicate_multi_scan_list_channels() for how AnyTone's own single-valued
+    # Channel.CSV "Scan List" field handles a channel that ended up in several (Hytera's own
+    # ScanList.csv lists members by name per scan-list row instead, so has no equivalent
+    # per-channel constraint to resolve). Also set for the license-free bands' own manual
+    # scan-list toggles (marine_scan_list/pmr_scan_list/freenet_scan_list/lpd_scan_list - see
+    # Codeplug.generate_zones()); never for a country/prefix or hotspot zone.
     scan_list: bool = False
     # License-free zones retain their concise DMRZone.CSV name while ScanList.CSV appends
     # the fixed channel count. None means both outputs use `name`.
@@ -396,17 +406,14 @@ class GeoZoneSpec:
     mode: str  # "waypoints" or "area"
     radius_km: float
     points: list[tuple[float, float]]  # (latitude, longitude), WGS84 degrees
-    # Whether this zone becomes an AnyTone scan list is decided automatically, per geo-zone,
-    # by _determine_geo_zone_scan_lists() - there used to be a manual "scan_list" option
-    # here; removed in favor of that automatic decision, so GeoZoneSpec no longer carries an
-    # opinion of its own about it. For Hytera specifically, that automatic decision is
-    # replaced entirely by `scan_zone` below - see its own docstring.
     roaming_zone: bool = False  # also generate DMR roaming channels for this zone's BrandMeister repeaters
-    # Hytera-only opt-in scan-list selection - "scan_zone_names" in config_gui.py's own
-    # RoamingZonesEditor ("Scanlist aktivieren"), same per-zone-kind selection mechanism as
-    # roaming_zone above. Set (via _parse_geo_zone()) whenever this zone's own name appears
-    # in generate_zones()'s "scan_zone_names" parameter. See GeneratedZone.scan_channels'
-    # own docstring for how an oversized selection gets truncated instead of dropped.
+    # Opt-in scan-list selection, for Hytera and AnyTone (the only two manufacturers with a
+    # scan-list concept) - "scan_zone_names" in config_gui.py's own RoamingZonesEditor
+    # ("Scanlist aktivieren"), same per-zone-kind selection mechanism as roaming_zone above.
+    # Set (via _parse_geo_zone()) whenever this zone's own name appears in generate_zones()'s
+    # "scan_zone_names" parameter - the only way a geo-zone ever becomes a scan list; there is
+    # no automatic, fit-based fallback. See GeneratedZone.scan_channels' own docstring for how
+    # an oversized selection gets truncated instead of dropped.
     scan_zone: bool = False
     # Also become an AnyTone GPS Roaming entry - independent of roaming_zone above, see
     # GeneratedZone.gps_roaming_zone's own docstring on the DMR-roaming/GPS-roaming
@@ -716,8 +723,8 @@ class Codeplug:
     # lifecycle as channels/zones above; empty whenever every geo-zone already fit as
     # configured.
     geo_zone_adjustments: list[GeoZoneAdjustment] = field(default_factory=list)
-    # {geo-zone piece name -> whether _determine_geo_zone_scan_lists() made it an AnyTone
-    # scan list} - keyed by each piece's own pre-sanitization name (a plain geo_zones
+    # {geo-zone piece name -> whether its own "scan_zone" selection made it a scan list} -
+    # keyed by each piece's own pre-sanitization name (a plain geo_zones
     # entry's own "name", or, for a split piece, its own "<name> <N>" - see
     # _build_geo_zones()'s own docstring), not the final GeneratedZone.name (already
     # sanitized/marker-prefixed/country-suffixed by the time it's built) - lets a consumer
@@ -835,9 +842,8 @@ class Codeplug:
         the `bands`/`modes`/`networks` parameters above, just scoped to this one zone) - see
         GeoZoneSpec's own docstring on those fields. These narrow the zone further; they can
         never re-include a repeater the codeplug-wide filter above already excluded.
-        Whether a geo-zone becomes a device scan list is never configured directly - see
-        _determine_geo_zone_scan_lists()/_build_geo_zones() for how it's decided
-        automatically instead.
+        Whether a geo-zone becomes a device scan list is not an inline entry field - see
+        `scan_zone_names` below.
 
         `roaming_zone_names` (default None/none): geo_zones entries whose own "name" appears
         here ALSO become a DMR (frequency-)roaming zone, in addition to (not instead of) any
@@ -886,24 +892,34 @@ class Codeplug:
         can be flagged for DMR roaming, GPS roaming, both, or neither, independently of each
         other - see GeneratedZone.roaming_zone/gps_roaming_zone's own docstrings.
 
-        `scan_zone_names`/`scan_dok_zones`/`scan_distrikt_zones` (default None/none): a
-        Hytera-only, opt-in scan-list selection - same per-zone-kind selection mechanism as
-        the DMR-roaming trio above (geo-zone name / raw DOK code / raw Distrikt name), same
-        "only a zone ALSO otherwise being generated can be selected here" rule - see
-        GeoZoneSpec.scan_zone/GeneratedZone.scan_channels' own docstrings. Explicitly
-        requested: "Im Hytera-CPS die Scanlisten behandeln wir wie Roam-Lists" - config_gui.py's
-        own RoamingZonesEditor only ever offers these three lists for a Hytera codeplug (see
-        its own set_hytera_scan_zones_supported()). For manufacturer == "Hytera" specifically,
-        this selection REPLACES the automatic per-zone scan-list determination every other
-        manufacturer still uses (_fits_scan_list()/_determine_geo_zone_scan_lists() - every
-        geo-/OV-/Distrikt-zone that happens to fit model.max_scan_list_channels becomes an
-        automatic scan list) - a Hytera zone becomes a scan list if and only if it's selected
-        here, with its own analog membership truncated (never dropped) to fit capacity instead
-        of the whole zone being silently skipped for not fitting - "In die Scanlisten kommen
-        nur analoge Kanäle", "wie bei DMR-Roamingzonen" truncation. AnyTone/OpenGD77 ignore
-        these three parameters entirely and keep today's automatic behavior, since they
-        already build their own scan lists a different way and have no use for this opt-in
-        mechanism.
+        `scan_zone_names`/`scan_dok_zones`/`scan_distrikt_zones` (default None/none): the
+        opt-in scan-list selection for Hytera AND AnyTone (the only two manufacturers with a
+        scan-list concept at all - OpenGD77 has none) - same per-zone-kind selection
+        mechanism as the DMR-roaming trio above (geo-zone name / raw DOK code / raw Distrikt
+        name), same "only a zone ALSO otherwise being generated can be selected here" rule -
+        see GeoZoneSpec.scan_zone/GeneratedZone.scan_channels' own docstrings. Originally
+        built Hytera-only ("Im Hytera-CPS die Scanlisten behandeln wir wie Roam-Lists"), then
+        generalized to AnyTone the same way ("anytone-scanlists analog zum hytera bauen") -
+        config_gui.py's own RoamingZonesEditor offers these three lists for both
+        manufacturers (see its own set_manual_scan_zones_supported()). This is now the ONLY
+        way a geo-/OV-/Distrikt-zone becomes a scan list for either manufacturer - the
+        earlier automatic, fit-based determination (`_fits_scan_list()`/
+        `_determine_geo_zone_scan_lists()`, "every zone that happens to fit
+        model.max_scan_list_channels becomes an automatic scan list") is gone entirely, since
+        it became unreachable for every real manufacturer once AnyTone adopted this same
+        opt-in mechanism. A zone becomes a scan list if and only if it's selected here, with
+        its own analog membership truncated (never dropped) to fit capacity instead of the
+        whole zone being silently skipped for not fitting - "In die Scanlisten kommen nur
+        analoge Kanäle", "wie bei DMR-Roamingzonen" truncation. For AnyTone specifically,
+        Channel.CSV's single "Scan List" field per channel means a channel selected into more
+        than one scan list needs its own copy per extra list -
+        Codeplug.duplicate_multi_scan_list_channels() (called from anytone.py, analogous to
+        duplicate_multi_roaming_zone_channels() for Hytera's own RoamList.csv) - since
+        CPSProgrammer's own ScanList.csv (Hytera's real output) lists members by name per
+        scan-list row instead and has no such per-channel constraint, duplication is
+        AnyTone-only. OpenGD77 ignores these three parameters entirely - it has no
+        max_scan_list_channels/scan-list concept for GeoZoneSpec.scan_zone to mean anything
+        against.
 
         `max_channels_per_zone` caps how large an auto-generated country/prefix zone is
         allowed to get - it can only make that cap smaller than model.max_channels_per_zone,
@@ -1064,25 +1080,26 @@ class Codeplug:
         channels.sort(key=lambda c: c.name)
         _dedupe_channel_names(channels, model)
 
-        # See generate_zones()'s own "scan_zone_names" docstring: for Hytera specifically,
-        # the opt-in scan-zone selection below REPLACES the automatic per-zone scan-list
-        # determination every other manufacturer still gets. The three scan_zone_names/
-        # scan_dok_zones/scan_distrikt_zones selections themselves are ignored outright for
-        # any other manufacturer - not merely left without effect via automatic_scan_lists
-        # staying True - so a codeplug's own saved selection surviving a manufacturer switch
-        # away from Hytera (config_gui.py never clears it, same "zones:" data just stops
-        # being editable) can never leak into AnyTone/OpenGD77's own automatic scan lists.
-        is_hytera = self.manufacturer == "Hytera"
-        automatic_scan_lists = not is_hytera
-        effective_scan_zone_names = scan_zone_names if is_hytera else None
-        effective_scan_dok_zones = scan_dok_zones if is_hytera else None
-        effective_scan_distrikt_zones = scan_distrikt_zones if is_hytera else None
+        # See generate_zones()'s own "scan_zone_names" docstring: Hytera and AnyTone both
+        # use this opt-in, per-zone scan-list selection (their only mechanism now - see
+        # GeneratedZone.scan_list's own docstring on the now-removed automatic
+        # determination). The three scan_zone_names/scan_dok_zones/scan_distrikt_zones
+        # selections themselves are ignored outright for any other manufacturer (OpenGD77,
+        # which has no scan-list concept at all) - not silently harmless-by-construction, so
+        # a codeplug's own saved selection surviving a manufacturer switch to OpenGD77
+        # (config_gui.py never clears it, same "zones:" data just stops being editable) can
+        # never mark an OpenGD77 zone's name with SCAN_LIST_NAME_MARKER for a feature that
+        # doesn't apply to it.
+        manual_scan_zones = self.manufacturer in ("Hytera", "Anytone")
+        effective_scan_zone_names = scan_zone_names if manual_scan_zones else None
+        effective_scan_dok_zones = scan_dok_zones if manual_scan_zones else None
+        effective_scan_distrikt_zones = scan_distrikt_zones if manual_scan_zones else None
 
         geo_zone_list, geo_zone_adjustments, geo_zone_scan_lists, geo_zone_channels, geo_zone_dropped_repeater_ids = (
             _build_geo_zones(
                 channels, geo_zones or [], model, call_channels, roaming_zone_names=roaming_zone_names,
                 gps_roaming_zone_names=gps_roaming_zone_names, extra_repeaters=geo_zone_extra_repeaters,
-                scan_zone_names=effective_scan_zone_names, automatic_scan_lists=automatic_scan_lists,
+                scan_zone_names=effective_scan_zone_names,
             )
         )
         geo_zone_list.sort(key=lambda z: z.name)
@@ -1136,7 +1153,7 @@ class Codeplug:
             dok_groups, cell_by_dok, ortsverband_by_dok, site_by_dok, set(dok_zones or []), model,
             roaming_doks=frozenset(roaming_dok_zones or ()),
             gps_roaming_doks=frozenset(gps_roaming_dok_zones or ()),
-            scan_doks=frozenset(effective_scan_dok_zones or ()), automatic_scan_lists=automatic_scan_lists,
+            scan_doks=frozenset(effective_scan_dok_zones or ()),
         )
         dok_voronoi_zone_list.sort(key=lambda z: z.name)
         dok_distrikt_zone_list, dok_distrikt_zone_cells_by_id, dok_distrikt_zone_label_anchors_by_id = _build_dok_distrikt_zones(
@@ -1146,7 +1163,7 @@ class Codeplug:
             candidate_channels=country_channels,
             roaming_distrikte=frozenset(roaming_distrikt_zones or ()),
             gps_roaming_distrikte=frozenset(gps_roaming_distrikt_zones or ()),
-            scan_distrikte=frozenset(effective_scan_distrikt_zones or ()), automatic_scan_lists=automatic_scan_lists,
+            scan_distrikte=frozenset(effective_scan_distrikt_zones or ()),
         )
         dok_distrikt_zone_list.sort(key=lambda z: z.name)
         other_zone_list = (
@@ -1351,53 +1368,48 @@ class Codeplug:
         self.zones.extend(cluster_zones)
         self.roaming_channels, self.roaming_zones, self.roaming_zone_points = _build_roaming(self.zones, model)
 
-    def duplicate_multi_roaming_zone_channels(self, model) -> None:
-        """Hytera-only fixup, called by hytera.Hytera.build_codeplug() right before it renders
-        RoamList.csv: unlike AnyTone's own deduplicated-by-frequency RoamingChannel table,
-        Hytera's RoamList.csv references a roaming-flagged zone's own regular member channels
-        directly (see hytera.py's own module docstring and
-        cpsprogrammer.build_roam_rows_from_zones()) - one Channels.csv row/one physical device
-        channel can only ever carry a single "Roam List" value. A channel that ends up a
-        genuine roaming member of two or more `roaming_zone=True` zones at once - two
-        overlapping geo-zones both flagged roaming_zone: true, or a geo-zone and an OV/Distrikt
-        zone covering the same repeater, both roaming-flagged; see generate_zones()' own
-        docstring on how a channel can legitimately belong to several zones simultaneously -
-        would otherwise leave that ambiguous on the real device. Explicitly requested: "wenn
-        bei hytera ein kanal in mehreren zonen mitglied ist, für die eine Roamingzone gebaut
-        werden soll, dann leg für den Kanal Kopien an und füge Kopien des Kanals in die
-        Roaminglists und die Zone ein, damit ein Kanal eindeutig einer Roamingzone zugeordnet
-        werden kann."
+    def _duplicate_shared_zone_channels(self, candidate_zones, get_members, get_override) -> list[GeneratedChannel]:
+        """Shared algorithm behind duplicate_multi_roaming_zone_channels()/
+        duplicate_multi_scan_list_channels() - both manufacturer-specific fixups hit the
+        exact same underlying problem: a device CSV format that references a flagged zone's
+        own member channels directly (Hytera's RoamList.csv - one channel object, one "Roam
+        List" value; AnyTone's Channel.CSV "Scan List" field - one channel row, one value)
+        can't represent a single physical channel belonging to more than one such list at
+        once, even though generate_zones()'s own multi-zone-membership pattern lets a channel
+        legitimately end up a member of several `roaming_zone=True`/`scan_list=True` zones
+        simultaneously (two overlapping geo-zones both flagged, or a geo-zone and an
+        OV/Distrikt zone covering the same repeater, both flagged).
 
-        For each such channel, the first roaming zone it belongs to (stable - self.zones'
-        own existing order) keeps the original GeneratedChannel object untouched, so any
-        OTHER zone that also happens to reference it (e.g. a non-roaming country zone - the
-        same multi-zone-membership pattern) is completely unaffected. Every ADDITIONAL
-        roaming zone gets its own fresh copy (dataclasses.replace()), swapped into just that
-        zone's own `channels` (and `roaming_channels`, if set - see GeneratedZone.
-        roaming_channels' own docstring) list, in place of the shared original - never
-        touching any other zone's membership. Every copy starts out sharing the original's
-        exact name; _dedupe_channel_names() (run once at the end, over the combined list,
-        same call shape as add_cluster_roaming_zones() above) assigns each one its own
-        disambiguating "-2"/"-3"/... suffix, the same mechanism every other channel-name
-        collision in this codebase already goes through.
+        `candidate_zones` is the caller's own already-flagged zone list (>= 2 zones needed
+        for anything to ever collide - checked by the caller, not here). `get_members(zone)`
+        returns that zone's own current "counts as a member here" channel list (an override
+        list like roaming_channels/scan_channels when set, else a filtered `zone.channels`).
+        `get_override(zone)` returns the zone's own override list object itself (not a copy)
+        if it has one, else None - mutated in place alongside `zone.channels` so a duplicate
+        replaces the original in both places at once.
 
-        Deliberately raises nothing itself if the extra copies push this codeplug over
-        model.max_channels - cpgen._check_device_limits()'s own existing "total channels >
-        model.max_channels" check, which already runs right after Hytera.build_codeplug()
-        returns, catches that for free, with its own clear violation message ("Fehlermeldung,
-        wenn das die gesamtzahl der Kanäle sprengt")."""
-        roaming_zones = [zone for zone in self.zones if zone.roaming_zone]
-        if len(roaming_zones) < 2:
-            return  # a channel needs at least two roaming zones to ever collide
+        For each channel that turns out to be a member of >= 2 candidate zones, the FIRST
+        zone it belongs to (stable - `candidate_zones`' own order) keeps the original
+        GeneratedChannel object untouched, so any OTHER zone that also happens to reference it
+        (e.g. a non-flagged country zone - the same multi-zone-membership pattern) is
+        completely unaffected. Every ADDITIONAL flagged zone gets its own fresh copy
+        (dataclasses.replace()), swapped into just that zone's own `channels` (and its own
+        override list, if any) in place of the shared original - never touching any other
+        zone's membership. Every copy starts out sharing the original's exact name; the
+        caller runs _dedupe_channel_names() once, over the combined list, to assign each one
+        its own disambiguating "-2"/"-3"/... suffix, the same mechanism every other
+        channel-name collision in this codebase already goes through.
 
+        Returns the list of newly-created copies (empty if nothing collided) - the caller
+        decides what to do with them (dedupe + append to self.channels). Deliberately raises
+        nothing itself if the extra copies push this codeplug over model.max_channels -
+        cpgen._check_device_limits()'s own existing "total channels > model.max_channels"
+        check, which already runs right after the manufacturer builder returns, catches that
+        for free."""
         membership: dict[int, list[GeneratedZone]] = {}
         channel_by_id: dict[int, GeneratedChannel] = {}
-        for zone in roaming_zones:
-            members = (
-                zone.roaming_channels if zone.roaming_channels is not None
-                else [c for c in zone.channels if is_roaming_channel(c)]
-            )
-            for channel in members:
+        for zone in candidate_zones:
+            for channel in get_members(zone):
                 channel_by_id[id(channel)] = channel
                 membership.setdefault(id(channel), []).append(zone)
 
@@ -1412,13 +1424,71 @@ class Codeplug:
                     if existing is original:
                         zone.channels[index] = copy
                         break
-                if zone.roaming_channels is not None:
-                    for index, existing in enumerate(zone.roaming_channels):
+                override = get_override(zone)
+                if override is not None:
+                    for index, existing in enumerate(override):
                         if existing is original:
-                            zone.roaming_channels[index] = copy
+                            override[index] = copy
                             break
                 extra_channels.append(copy)
+        return extra_channels
 
+    def duplicate_multi_roaming_zone_channels(self, model) -> None:
+        """Hytera-only fixup, called by hytera.Hytera.build_codeplug() right before it renders
+        RoamList.csv: unlike AnyTone's own deduplicated-by-frequency RoamingChannel table,
+        Hytera's RoamList.csv references a roaming-flagged zone's own regular member channels
+        directly (see hytera.py's own module docstring and
+        cpsprogrammer.build_roam_rows_from_zones()) - one Channels.csv row/one physical device
+        channel can only ever carry a single "Roam List" value. Explicitly requested: "wenn
+        bei hytera ein kanal in mehreren zonen mitglied ist, für die eine Roamingzone gebaut
+        werden soll, dann leg für den Kanal Kopien an und füge Kopien des Kanals in die
+        Roaminglists und die Zone ein, damit ein Kanal eindeutig einer Roamingzone zugeordnet
+        werden kann." See _duplicate_shared_zone_channels() for the shared algorithm this and
+        duplicate_multi_scan_list_channels() (AnyTone's own analogous "Scan List"-field fixup)
+        both run."""
+        roaming_zones = [zone for zone in self.zones if zone.roaming_zone]
+        if len(roaming_zones) < 2:
+            return  # a channel needs at least two roaming zones to ever collide
+        extra_channels = self._duplicate_shared_zone_channels(
+            roaming_zones,
+            lambda zone: (
+                zone.roaming_channels if zone.roaming_channels is not None
+                else [c for c in zone.channels if is_roaming_channel(c)]
+            ),
+            lambda zone: zone.roaming_channels,
+        )
+        if not extra_channels:
+            return
+        _dedupe_channel_names(self.channels + extra_channels, model)
+        self.channels.extend(extra_channels)
+
+    def duplicate_multi_scan_list_channels(self, model) -> None:
+        """AnyTone-only fixup, called by anytone.Anytone.build_codeplug() before
+        build_channels() renders Channel.CSV: unlike Hytera's own CPSProgrammer-format
+        ScanList.csv (which lists a scan list's members by name per row - see
+        cpsprogrammer.scan_zones()), AnyTone's Channel.CSV has a single "Scan List" field per
+        channel row (see anytone.build_scan_list_rows()/_resolve_channel_scan_lists()) - one
+        physical channel can only ever carry one such value. Explicitly requested
+        ("anytone-scanlists analog zum hytera bauen... kanäle duplizieren bei überlappung"),
+        the same fix already shipped for Hytera's own RoamList.csv - see
+        _duplicate_shared_zone_channels() for the shared algorithm and
+        duplicate_multi_roaming_zone_channels() for that other case.
+
+        Covers `self.zones` AND `self.extra_scan_lists` (the combined "license_free_scan_list"
+        entry, which has no zone of its own in `self.zones` - see GeneratedZone.scan_list's
+        own docstring) - the same zone universe anytone.build_scan_list_rows()/
+        cpsprogrammer.scan_zones() both iterate, so nothing scan-list-eligible is missed."""
+        scan_zones = [zone for zone in self.zones + self.extra_scan_lists if zone.scan_list]
+        if len(scan_zones) < 2:
+            return  # a channel needs at least two scan lists to ever collide
+        extra_channels = self._duplicate_shared_zone_channels(
+            scan_zones,
+            lambda zone: (
+                zone.scan_channels if zone.scan_channels is not None
+                else [c for c in zone.channels if c.mode == "FM"]
+            ),
+            lambda zone: zone.scan_channels,
+        )
         if not extra_channels:
             return
         _dedupe_channel_names(self.channels + extra_channels, model)
@@ -2616,7 +2686,7 @@ def _project_distance_along_spread_axis(repeaters: list[Repeater]) -> dict[int, 
     its own to project onto - an "area"/single-point geo-zone, or (the common case in
     practice) an OV/Distrikt DOK Voronoi-cell zone, neither of which carries a polyline
     (`GeneratedZone.route_points` is only ever set for a real, >=2-point "waypoints" geo-zone
-    - see _build_geo_zones()'s own Phase 3). Without this, `_build_roaming()` had no way to
+    - see _build_geo_zones()'s own Phase 2). Without this, `_build_roaming()` had no way to
     split such a zone at all once oversized: it always left it as one single, still-oversized
     GeneratedRoamingZone, silently failing to honor model.max_roaming_channels_per_zone for
     exactly the zone shapes DOK/Distrikt roaming almost always uses.
@@ -2817,7 +2887,7 @@ def _resolve_geo_zone_by_country(
       then the kept channels are radius-shrunk like the normal escalation if still
       oversized on their own.
     - A multi-point route is split into one piece per country its matched repeaters belong
-      to (country-suffixed name, like Phase 3's own by-country split - see
+      to (country-suffixed name, like Phase 2's own by-country split - see
       _build_geo_zones()'s docstring there); a country whose own piece is still oversized is
       further split into contiguous route segments via _project_distance_along_route() +
       _split_sorted_into_chunks(), instead of _split_waypoints_into() (which splits the
@@ -2973,25 +3043,6 @@ def _zone_channel_sort_key(spec: GeoZoneSpec):
     return lambda channel: (channel.repeater.callsign, channel.mode, channel.network or "")
 
 
-def _determine_geo_zone_scan_lists(count: int, size_ok: list[bool] | None = None) -> list[bool]:
-    """Every one of `count` geo-zone pieces becomes an AnyTone scan list, except one already
-    too big for the device's own max_scan_list_channels on its own (`size_ok` - default:
-    every piece eligible - see _build_geo_zones()'s own call) - such a piece simply doesn't
-    get one, there is no further attempt to reconcile it.
-
-    Scan lists ARE allowed to overlap - a channel can genuinely be a member of more than
-    one at once (there used to be a whole set-containment computation here specifically to
-    AVOID that, since AnyTone's ScanList.CSV rows previously had to be non-overlapping by
-    construction - removed, explicitly requested: a channel simply doesn't have "the" one
-    scan list any more, the way a country/prefix zone still has exactly one zone). What DOES
-    still need exactly one answer is each channel's own Channel.CSV "Scan List" field - see
-    anytone._resolve_channel_scan_lists(), which picks, for a channel that ended up in
-    several scan lists, whichever of them has the fewest members overall."""
-    if size_ok is None:
-        size_ok = [True] * count
-    return list(size_ok)
-
-
 def _geo_zone_circle(spec: GeoZoneSpec) -> tuple[float, float, float]:
     """The real geo-fence circle (center_lat, center_lon, radius_km) a GPS-Roaming-flagged
     geo-zone's own GPSRoamingZone entry should use - see GeneratedZone.gps_roaming_circle's
@@ -3022,7 +3073,6 @@ def _build_geo_zones(
     gps_roaming_zone_names: list[str] | None = None,
     extra_repeaters: dict[str, list[Repeater]] | None = None,
     scan_zone_names: list[str] | None = None,
-    automatic_scan_lists: bool = True,
 ) -> tuple[list[GeneratedZone], list[GeoZoneAdjustment], dict[str, bool], dict[str, list[str]], set[int]]:
     if not geo_zone_entries:
         return [], [], {}, {}, set()
@@ -3043,15 +3093,13 @@ def _build_geo_zones(
 
     # Phase 1: resolve every geo_zones entry (including any capacity-driven split/shrink)
     # down to its own list of (sub_spec, geographically-matched channels) pieces, without
-    # building any GeneratedZone yet - _determine_geo_zone_scan_lists() (phase 2, right
-    # after) needs every piece's own channel set available at once to compare them against
-    # each other, which isn't possible while still building zones one entry at a time.
-    # Each piece also carries the ORIGINAL, un-split geo_zones entry's own name
-    # (`original_name`, identical for every piece of one entry) - Phase 3 needs it
-    # separately from sub_spec.name (which, for a size-split piece, already has its own
-    # " 1"/" 2"/... suffix baked in by _split_waypoints_into()/_resolve_oversized_geo_zone())
-    # to build the final name with the country prefix ALWAYS right after the base name,
-    # before any size-split suffix - see Phase 3's own comment on this.
+    # building any GeneratedZone yet. Each piece also carries the ORIGINAL, un-split
+    # geo_zones entry's own name (`original_name`, identical for every piece of one entry) -
+    # Phase 2 needs it separately from sub_spec.name (which, for a size-split piece, already
+    # has its own " 1"/" 2"/... suffix baked in by
+    # _split_waypoints_into()/_resolve_oversized_geo_zone()) to build the final name with the
+    # country prefix ALWAYS right after the base name, before any size-split suffix - see
+    # Phase 2's own comment on this.
     pieces: list[
         tuple[GeoZoneSpec, list[GeneratedChannel], str, list[GeneratedChannel] | None, list[GeneratedChannel] | None]
     ] = []
@@ -3180,8 +3228,16 @@ def _build_geo_zones(
 
                 if sub_spec.scan_zone:
                     max_scan_list_channels = getattr(model, "max_scan_list_channels", None)
+                    # Includes call_channels (appended last, same order the final
+                    # GeneratedZone.channels below uses: "country_channels + call_channels")
+                    # so the two FM calling channels - always members of every geo-zone
+                    # regardless of geography, see this module's own docstring - are also
+                    # candidates for this zone's own scan list, same as the old automatic
+                    # FM-filter-over-zone.channels path (which included them unconditionally)
+                    # did; only dropped here if the truncation below genuinely has no room
+                    # left for them.
                     scan_channels_override = [
-                        c for c in zone_channels if c.mode == "FM" and not c.listen_only
+                        c for c in zone_channels + call_channels if c.mode == "FM" and not c.listen_only
                     ]
                     if max_scan_list_channels is not None and len(scan_channels_override) > max_scan_list_channels:
                         scan_channels_override = scan_channels_override[:max_scan_list_channels]
@@ -3190,29 +3246,13 @@ def _build_geo_zones(
                 (sub_spec, zone_channels, spec.name, roaming_channels_override, scan_channels_override)
             )
 
-    # Phase 2: every piece becomes a scan list, except one already too big for the device's
-    # own max_scan_list_channels on its own (total size, including the two always-added
-    # calling channels - the same count _check_device_limits() would reject on) - see
-    # _determine_geo_zone_scan_lists()'s own docstring. Only for a model that actually has
-    # scan lists at all (AnyTone - see AnytoneModel.max_scan_list_channels; OpenGD77 has no
-    # such attribute at all, since its own firmware has no scan-list concept, scanning
-    # zone-wise instead) - marking an OpenGD77 zone's name with SCAN_LIST_NAME_MARKER for a
-    # feature that doesn't apply to it at all would just be confusing, not merely unused.
-    # `automatic_scan_lists=False` (Hytera - see Codeplug.generate_zones()'s own docstring on
-    # "scan_zone_names") skips this automatic determination entirely - every piece's own
-    # scan-list membership then comes exclusively from its own `scan_zone` selection instead
-    # (see the per-piece `is_scan_list` below), never from fit alone.
-    if hasattr(model, "max_scan_list_channels") and automatic_scan_lists:
-        size_ok = [
-            len(zone_channels) + len(call_channels) <= model.max_scan_list_channels
-            for _, zone_channels, _, _, _ in pieces
-        ]
-        scan_list_flags = _determine_geo_zone_scan_lists(len(pieces), size_ok=size_ok)
-    else:
-        scan_list_flags = [False] * len(pieces)
-
-    # Phase 3: build the actual GeneratedZone(s) for each piece, same per-country split as
-    # before, now also prefixing SCAN_LIST_NAME_MARKER onto a scan-list piece's own name.
+    # Phase 2: build the actual GeneratedZone(s) for each piece, same per-country split as
+    # before, now also prefixing SCAN_LIST_NAME_MARKER onto a scan-list piece's own name -
+    # is_scan_list comes exclusively from sub_spec.scan_zone (the "scan_zone_names" opt-in
+    # selection - see Codeplug.generate_zones()'s own docstring) - there is no more automatic,
+    # fit-based determination (removed: _determine_geo_zone_scan_lists() decided this instead,
+    # for every model with a max_scan_list_channels at all, until AnyTone adopted this same
+    # opt-in mechanism made that path unreachable for every real manufacturer).
     # scan_list_by_piece/channels_by_piece (both keyed by sub_spec.name - the ORIGINAL
     # entry's own name, or, for a split piece, GeoZoneAdjustment.sub_zones' own naming,
     # e.g. "ROUTE 1") let a consumer that only has each piece's own pre-sanitization name
@@ -3226,11 +3266,8 @@ def _build_geo_zones(
     scan_list_by_piece: dict[str, bool] = {}
     channels_by_piece: dict[str, list[str]] = {}
     zones = []
-    for (
-        (sub_spec, zone_channels, original_name, roaming_channels_override, scan_channels_override),
-        automatic_is_scan_list,
-    ) in zip(pieces, scan_list_flags):
-        is_scan_list = sub_spec.scan_zone or automatic_is_scan_list
+    for sub_spec, zone_channels, original_name, roaming_channels_override, scan_channels_override in pieces:
+        is_scan_list = sub_spec.scan_zone
         scan_list_by_piece[sub_spec.name] = is_scan_list
         channels_by_piece[sub_spec.name] = [c.name for c in zone_channels] + [c.name for c in call_channels]
         marker = (SCAN_LIST_NAME_MARKER if is_scan_list else "") + GEO_ZONE_NAME_MARKER
@@ -3294,10 +3331,18 @@ def _build_geo_zones(
                 else [c for c in roaming_channels_override if id(c) in {id(cc) for cc in country_channels}]
             )
             # Same country-intersection as zone_roaming_channels above, for
-            # scan_channels_override - see GeneratedZone.scan_channels' own docstring.
+            # scan_channels_override - see GeneratedZone.scan_channels' own docstring. Also
+            # keeps any surviving call_channels member regardless of country (they're never
+            # in `country_channels`, which only ever holds real geographically-matched
+            # repeater channels) - same "always added regardless of geography" treatment
+            # `channels=country_channels + call_channels` below gives them unconditionally.
+            call_channel_ids = {id(c) for c in call_channels}
             zone_scan_channels = (
                 None if scan_channels_override is None
-                else [c for c in scan_channels_override if id(c) in {id(cc) for cc in country_channels}]
+                else [
+                    c for c in scan_channels_override
+                    if id(c) in call_channel_ids or id(c) in {id(cc) for cc in country_channels}
+                ]
             )
             # Every geo-zone also gets the two FM calling channels (not the APRS ones),
             # regardless of what actually matched geographically - see the module docstring.
@@ -3357,7 +3402,7 @@ def _build_roaming(
       matters here, this split only ever runs after that). The members are ordered along
       whichever geographic axis is available first: the originating zone's own route
       (GeneratedZone.route_points, for a real >=2-point "waypoints" geo-zone - see
-      _build_geo_zones()'s Phase 3) via _project_distance_along_route(), or - the common
+      _build_geo_zones()'s Phase 2) via _project_distance_along_route(), or - the common
       case for OV/Distrikt DOK Voronoi zones and "area"/single-point geo-zones, neither of
       which has a route - a synthetic diameter axis via
       _project_distance_along_spread_axis(). A group that still doesn't fit even after
@@ -3704,14 +3749,6 @@ def _build_ov_channels(ov_channels: list[ov_frequenzen.OvChannelSpec], model) ->
     return channels
 
 
-def _fits_scan_list(channel_count: int, model) -> bool:
-    """Whether a zone with `channel_count` channels can also become an AnyTone scan list -
-    always False for a model with no max_scan_list_channels at all (OpenGD77 has no
-    scan-list concept whatsoever - same reasoning _build_geo_zones() already applies to its
-    own geo-zone pieces)."""
-    return hasattr(model, "max_scan_list_channels") and channel_count <= model.max_scan_list_channels
-
-
 def _assign_nearest_site(
     channels: list[GeneratedChannel], sites: dict[str, tuple[float, float]]
 ) -> dict[str, list[GeneratedChannel]]:
@@ -3768,7 +3805,6 @@ def _zones_from_groups(
     roaming_keys: frozenset[str] = frozenset(),
     gps_roaming_keys: frozenset[str] = frozenset(),
     scan_keys: frozenset[str] = frozenset(),
-    automatic_scan_lists: bool = True,
     allow_split: bool = True,
 ) -> tuple[list[GeneratedZone], dict[int, list[list[tuple[float, float]]]], dict[int, tuple[float, float]]]:
     """Turns `groups` (site key -> member channels, from _assign_nearest_site(), already
@@ -3834,22 +3870,21 @@ def _zones_from_groups(
     polygon(s)/anchor, since splitting is only ever about device channel capacity, not
     geography.
 
-    `scan_keys` (default empty): Hytera-only "Scanlist aktivieren" counterpart to
-    `roaming_keys` - a zone built from `key` gets scan_list=True whenever `key in scan_keys`,
-    regardless of `automatic_scan_lists` below, and its own scan-list membership set to
-    `scan_channels` (FM/analog-only, truncated to model.max_scan_list_channels via
-    _project_distance_along_spread_axis() - same "wie bei DMR-Roamingzonen" truncation
-    _build_geo_zones() applies for a single-point geo-zone's own scan selection - rather than
-    left oversized) instead of derived later the usual way - see GeneratedZone.scan_channels'
-    own docstring. Applied per already-`max_channels_per_zone`-chunked GeneratedZone below (a
-    key chunked for capacity gets one independent scan-list truncation per chunk, not one
-    shared across all of them), since nothing downstream re-splits a Hytera scan list the way
-    _build_roaming() re-splits an oversized roaming zone. `automatic_scan_lists` (default
-    True): whether a key NOT in `scan_keys` can still become a scan list automatically by
-    fitting `model.max_scan_list_channels` (_fits_scan_list(), the pre-existing AnyTone/
-    OpenGD77 behavior) - callers pass False for a Hytera codeplug, where this opt-in
-    selection replaces that automatic determination entirely (see Codeplug.generate_zones()'s
-    own docstring on "scan_dok_zones"/"scan_distrikt_zones").
+    `scan_keys` (default empty): the "Scanlist aktivieren" opt-in counterpart to
+    `roaming_keys`, shared by Hytera and AnyTone (the only two manufacturers with a scan-list
+    concept - see Codeplug.generate_zones()'s own docstring on "scan_dok_zones"/
+    "scan_distrikt_zones") - a zone built from `key` gets scan_list=True whenever `key in
+    scan_keys`, and its own scan-list membership set to `scan_channels` (FM/analog-only,
+    truncated to model.max_scan_list_channels via _project_distance_along_spread_axis() -
+    same "wie bei DMR-Roamingzonen" truncation _build_geo_zones() applies for a single-point
+    geo-zone's own scan selection - rather than left oversized) instead of derived later the
+    usual way - see GeneratedZone.scan_channels' own docstring. Applied per already-
+    `max_channels_per_zone`-chunked GeneratedZone below (a key chunked for capacity gets one
+    independent scan-list truncation per chunk, not one shared across all of them), since
+    nothing downstream re-splits a scan list the way _build_roaming() re-splits an oversized
+    roaming zone. A key NOT in `scan_keys` never becomes a scan list - there is no automatic,
+    fit-based fallback any more (removed once AnyTone adopted this same opt-in mechanism made
+    the old `_fits_scan_list()`-based determination unreachable for every real manufacturer).
 
     `allow_split` (default True) - when False, an oversized key's own group is never chunked
     at all: raises CodeplugError immediately instead, aborting generation entirely rather
@@ -3891,7 +3926,7 @@ def _zones_from_groups(
             name = sanitize_channel_name(base_name, model.channel_name_allowed_chars, model.channel_name_max_length)
             zone = GeneratedZone(
                 name=name, channels=list(member_channels),
-                scan_list=key_scans or (automatic_scan_lists and _fits_scan_list(len(member_channels), model)),
+                scan_list=key_scans,
                 roaming_zone=key_roams, gps_roaming_zone=key_gps_roams, gps_roaming_circle=gps_roaming_circle,
                 scan_channels=_scan_channels_for(member_channels) if key_scans else None,
             )
@@ -3919,7 +3954,7 @@ def _zones_from_groups(
             )
             zone = GeneratedZone(
                 name=name, channels=chunk,
-                scan_list=key_scans or (automatic_scan_lists and _fits_scan_list(len(chunk), model)),
+                scan_list=key_scans,
                 roaming_zone=key_roams,
                 gps_roaming_zone=key_gps_roams, gps_roaming_circle=gps_roaming_circle,
                 scan_channels=_scan_channels_for(chunk) if key_scans else None,
@@ -4006,7 +4041,7 @@ def _build_dok_voronoi_zones(
     groups: dict[str, list[GeneratedChannel]], cell_by_dok: dict[str, list[tuple[float, float]] | None],
     ortsverband_by_dok: dict[str, str], site_by_dok: dict[str, tuple[float, float]], selected_doks: set[str], model,
     *, roaming_doks: frozenset[str] = frozenset(), gps_roaming_doks: frozenset[str] = frozenset(),
-    scan_doks: frozenset[str] = frozenset(), automatic_scan_lists: bool = True,
+    scan_doks: frozenset[str] = frozenset(),
 ) -> tuple[list[GeneratedZone], dict[int, list[list[tuple[float, float]]]], dict[int, tuple[float, float]]]:
     """One zone per Ortsverband in `selected_doks`, from the shared `groups`/`cell_by_dok`
     (see _dok_group_data()) - this is what makes a selected OV's own round-table channel
@@ -4014,20 +4049,18 @@ def _build_dok_voronoi_zones(
     "-OV-FREQUENZEN" zone used to guarantee for every OV channel unconditionally. Membership
     is independent of - and can freely overlap with - country/prefix zones, geo_zones, and
     Distrikt zones, same multi-zone-membership pattern already used throughout this module.
-    Also becomes an AnyTone scan list (see _fits_scan_list()) unless too big for the
-    device's own max_scan_list_channels - unless `automatic_scan_lists` is False (Hytera),
-    see `scan_doks` below. `roaming_doks` (default empty - see
-    _zones_from_groups()'s own "roaming_keys" docstring): any OV in here ALSO becomes a DMR
-    roaming zone (config's own "roaming_dok_zones") - same "can only activate roaming for a
-    zone that's already otherwise being generated" rule geo_zones' own roaming_zone_names
+    Becomes a Hytera/AnyTone scan list only if individually selected via `scan_doks` below -
+    see `_zones_from_groups()`'s own "scan_keys" docstring. `roaming_doks` (default empty -
+    see _zones_from_groups()'s own "roaming_keys" docstring): any OV in here ALSO becomes a
+    DMR roaming zone (config's own "roaming_dok_zones") - same "can only activate roaming for
+    a zone that's already otherwise being generated" rule geo_zones' own roaming_zone_names
     already follows: an OV not also in `selected_doks` never gets a zone here at all
     (regular or roaming), same "key not in selected_keys" skip _zones_from_groups() already
     applies before it ever looks at roaming_keys. `gps_roaming_doks` (default empty - see
     _zones_from_groups()'s own "gps_roaming_keys" docstring) is the entirely independent GPS-
-    Roaming counterpart (config's own "gps_roaming_dok_zones"). `scan_doks`/
-    `automatic_scan_lists` (defaults empty/True - see _zones_from_groups()'s own "scan_keys"
-    docstring) is the Hytera-only "Scanlist aktivieren" counterpart (config's own
-    "scan_dok_zones").
+    Roaming counterpart (config's own "gps_roaming_dok_zones"). `scan_doks` (default empty -
+    see _zones_from_groups()'s own "scan_keys" docstring) is the Hytera/AnyTone "Scanlist
+    aktivieren" counterpart (config's own "scan_dok_zones").
 
     Returns (zones, cells, label_anchors):
     - `cells` is {id(zone) -> [that Ortsverband's own real Voronoi cell polygon]} (a
@@ -4046,7 +4079,7 @@ def _build_dok_voronoi_zones(
         lambda dok: OV_ZONE_NAME_MARKER + ov_frequenzen.zone_label(dok, ortsverband_by_dok[dok]),
         model,
         roaming_keys=roaming_doks, gps_roaming_keys=gps_roaming_doks,
-        scan_keys=scan_doks, automatic_scan_lists=automatic_scan_lists,
+        scan_keys=scan_doks,
     )
 
 
@@ -4191,7 +4224,6 @@ def _build_dok_distrikt_zones(
     roaming_distrikte: frozenset[str] = frozenset(),
     gps_roaming_distrikte: frozenset[str] = frozenset(),
     scan_distrikte: frozenset[str] = frozenset(),
-    automatic_scan_lists: bool = True,
 ) -> tuple[list[GeneratedZone], dict[int, list[list[tuple[float, float]]]], dict[int, tuple[float, float]]]:
     """One zone per DARC-Distrikt in `selected_distrikte` (e.g. "Baden") - the UNION of
     every one of that Distrikt's own Ortsverbände's `groups`/`cell_by_dok` entries (see
@@ -4242,9 +4274,9 @@ def _build_dok_distrikt_zones(
     pieces all inherit the same roaming flag together, never just some of them.
     `gps_roaming_distrikte` (default empty - config's own "gps_roaming_distrikt_zones") is
     the entirely independent GPS-Roaming counterpart, resolved the exact same way.
-    `scan_distrikte`/`automatic_scan_lists` (defaults empty/True - see _zones_from_groups()'s
-    own "scan_keys" docstring) is the Hytera-only "Scanlist aktivieren" counterpart (config's
-    own "scan_distrikt_zones"), also resolved against the RAW Distrikt name and expanded the
+    `scan_distrikte` (default empty - see _zones_from_groups()'s own "scan_keys" docstring)
+    is the Hytera/AnyTone "Scanlist aktivieren" counterpart (config's own
+    "scan_distrikt_zones"), also resolved against the RAW Distrikt name and expanded the
     same way below, so a split Distrikt's every own piece gets its own independent scan-list
     truncation rather than the flag silently dropping from some of them.
 
@@ -4338,7 +4370,6 @@ def _build_dok_distrikt_zones(
         roaming_keys=frozenset(expanded_roaming_keys),
         gps_roaming_keys=frozenset(expanded_gps_roaming_keys),
         scan_keys=frozenset(expanded_scan_keys),
-        automatic_scan_lists=automatic_scan_lists,
         allow_split=False,
     )
 

@@ -26,10 +26,10 @@ and are both built specifically to produce AnyTone-CPS-importable files. Both di
 an older AT-D868UV format (5 columns, no per-member frequency lists) from the D878UV/
 D578UV/D890UV format (11 columns, with them) - see AnytoneModel.zone_frequency_columns.
 
-ScanList.CSV is only generated for zones actually flagged GeneratedZone.scan_list=True -
-for a geo-zone, decided automatically from its own channel membership relative to every
-other geo-zone (see codeplug._determine_geo_zone_scan_lists()/build_scan_list_rows()), not
-a manual per-zone option; country/prefix and hotspot zones never get one.
+ScanList.CSV is only generated for zones actually flagged GeneratedZone.scan_list=True - an
+opt-in per-zone selection ("scan_zone_names"/"scan_dok_zones"/"scan_distrikt_zones" - see
+codeplug.Codeplug.generate_zones()/build_scan_list_rows()); country/prefix and hotspot zones
+can never become one.
 
 RoamingChannel.CSV/RoamingZone.CSV are built from geo_zones marked "roaming_zone" instead -
 see build_roaming_channel_rows()/build_roaming_zone_rows() and their own header comments
@@ -665,34 +665,37 @@ def build_gps_roaming_rows(codeplug: Codeplug, model: AnytoneModel) -> list[dict
 
 
 def build_scan_list_rows(codeplug: Codeplug, model: AnytoneModel) -> list[dict[str, str]]:
-    """Build ScanList.CSV rows: one per zone flagged scan_list=True (every geo-zone and OV
-    zone gets one automatically - see codeplug._determine_geo_zone_scan_lists()/
-    _fits_scan_list() - never a manual option; a license-free band's own
-    "<band>_scan_list" flag stays manual, see GeoZoneSpec/Codeplug.generate_zones()), in
-    codeplug.zones' order, with that zone's channels as the scan list's members - same
-    member/frequency lists as its DMRZone.CSV entry before
-    _split_scan_list_zone_by_country() below. License-free lists deliberately use a
-    separate count-suffixed name; all other lists keep the zone name. codeplug.
-    extra_scan_lists is appended after codeplug.zones - currently just the
-    combined "license_free_scan_list" entry, if enabled (see codeplug.
-    _build_license_free_zones()), which unlike every other scan list here has no zone of its
-    own in codeplug.zones/DMRZone.CSV. A zone spanning more than one country becomes several
-    rows instead, one per country - see _split_scan_list_zone_by_country(). Scan lists are
-    explicitly allowed to overlap now - the same channel can be a genuine member of several
-    ScanList.CSV rows at once (a geo-zone and a DOK Voronoi zone both covering the same
-    repeater, say); see _resolve_channel_scan_lists() for how each channel's own single
-    Channel.CSV "Scan List" field still picks just one of them. Nothing here trims an
-    oversized scan list down to AnytoneModel.max_scan_list_channels either - cpgen.py's own
-    _check_device_limits() (reading codeplug.built_scan_lists, set below) refuses to
-    generate at all when one is too big, rather than silently dropping members. The
-    remaining columns are fixed defaults taken verbatim from a real export - see
-    SCAN_LIST_ROW_DEFAULTS. Only FM channels ever become a scan list MEMBER - explicitly
-    requested; a DMR channel a scan-list zone also happens to cover (e.g. a DOK Voronoi
-    zone, whose real-repeater membership is never mode-filtered - see
-    codeplug._build_dok_voronoi_zones()) is simply left out of that zone's own
-    "Scan Channel Member" list. A zone left with no FM members at all this way (e.g. a
-    geo-zone or DOK Voronoi zone covering only DMR repeaters) produces no ScanList.CSV row
-    for itself either, same as any other zone with zero members (see the "no channels,
+    """Build ScanList.CSV rows: one per zone flagged scan_list=True - opt-in only, via a
+    geo-/OV-/Distrikt-zone's own "scan_zone_names"/"scan_dok_zones"/"scan_distrikt_zones"
+    selection (see codeplug.GeneratedZone.scan_list/Codeplug.generate_zones()'s own
+    docstrings; a license-free band's own "<band>_scan_list" flag is the other, independent
+    manual toggle), in codeplug.zones' order, with that zone's channels as the scan list's
+    members - same member/frequency lists as its DMRZone.CSV entry before
+    _split_scan_list_zone_by_country() below, EXCEPT when the zone's own `scan_channels` is
+    already set (an oversized explicit selection, truncated to fit
+    model.max_scan_list_channels - see codeplug.GeneratedZone.scan_channels' own docstring) -
+    that already-FM-filtered, already-truncated list is used as-is instead of re-deriving it
+    from `zone.channels`. License-free lists deliberately use a separate count-suffixed name;
+    all other lists keep the zone name. codeplug.extra_scan_lists is appended after
+    codeplug.zones - currently just the combined "license_free_scan_list" entry, if enabled
+    (see codeplug._build_license_free_zones()), which unlike every other scan list here has
+    no zone of its own in codeplug.zones/DMRZone.CSV. A zone spanning more than one country
+    becomes several rows instead, one per country - see _split_scan_list_zone_by_country().
+    Scan lists are explicitly allowed to overlap - the same channel can be a genuine member
+    of several ScanList.CSV rows at once (a geo-zone and a DOK Voronoi zone both covering the
+    same repeater, both individually selected, say); Channel.CSV's own single "Scan List"
+    field per channel is instead resolved by duplicating the channel
+    (codeplug.duplicate_multi_scan_list_channels(), called from build_codeplug() before this
+    function runs) rather than picking one scan list over another - see
+    _resolve_channel_scan_lists() for the deterministic fallback that still applies to
+    anything duplication didn't already resolve. The remaining columns are fixed defaults
+    taken verbatim from a real export - see SCAN_LIST_ROW_DEFAULTS. Only FM channels ever
+    become a scan list MEMBER - explicitly requested; a DMR channel a scan-list zone also
+    happens to cover (e.g. a DOK Voronoi zone, whose real-repeater membership is never
+    mode-filtered - see codeplug._build_dok_voronoi_zones()) is simply left out of that
+    zone's own "Scan Channel Member" list. A zone left with no FM members at all this way
+    (e.g. a geo-zone or DOK Voronoi zone covering only DMR repeaters) produces no ScanList.CSV
+    row for itself either, same as any other zone with zero members (see the "no channels,
     skipping" warning below) - nothing FM to scan there.
 
     model.scan_lists_supported (currently only ever False for the AT-D890UV): CONFIRMED
@@ -716,7 +719,11 @@ def build_scan_list_rows(codeplug: Codeplug, model: AnytoneModel) -> list[dict[s
         if zone.scan_list
         for split_zone in _split_scan_list_zone_by_country(
             GeneratedZone(
-                name=zone.name, channels=[c for c in zone.channels if c.mode == "FM"],
+                name=zone.name,
+                channels=(
+                    zone.scan_channels if zone.scan_channels is not None
+                    else [c for c in zone.channels if c.mode == "FM"]
+                ),
                 scan_list=True, scan_list_name=zone.scan_list_name,
             ),
             model,
@@ -750,21 +757,20 @@ def build_scan_list_rows(codeplug: Codeplug, model: AnytoneModel) -> list[dict[s
 
 def _resolve_channel_scan_lists(channels: list[dict[str, str]], built_scan_lists: list[GeneratedZone]) -> None:
     """Fills in each already-built Channel.CSV row's own "Scan List" field in place -
-    previously always left at its template default, "None" (see CHANNEL_CSV_HEADER's own
-    ANALOG_ROW_TEMPLATE/DIGITAL_ROW_TEMPLATE), back when scan lists were built
-    non-overlapping by construction (codeplug._determine_geo_zone_scan_lists()'s old
-    set-containment computation - removed), so a channel only ever had at most one real
-    candidate anyway and nothing needed to pick between several. Now that scan lists can
-    overlap, a channel may belong to several of `built_scan_lists` (the FINAL, already
-    country-split shape - see build_scan_list_rows(), which sets codeplug.built_scan_lists
-    before this runs) at once - this picks whichever candidate has the FEWEST members
-    overall. Deliberately not "first matched" or alphabetical: "fewest members" spreads
-    scan-list membership across this codeplug's own zone structure roughly evenly, rather
-    than one large, early-built scan list silently absorbing every channel that happens to
-    also belong to it. Ties (equal member count) resolve to whichever scan list comes first
-    in `built_scan_lists` - deterministic given that list's own fixed build order, not
-    random. A channel not covered by any scan list at all keeps the template default,
-    "None"."""
+    defaults to its template value, "None" (see CHANNEL_CSV_HEADER's own
+    ANALOG_ROW_TEMPLATE/DIGITAL_ROW_TEMPLATE). Scan lists are explicitly allowed to overlap
+    (the same channel can be a genuine member of several at once), which Channel.CSV's own
+    single-valued "Scan List" field can't represent for more than one of them -
+    codeplug.duplicate_multi_scan_list_channels() (called from build_codeplug() before this
+    function runs) already resolves the normal case by giving every additional scan list its
+    own physical channel copy, so in practice a channel reaching this function belongs to at
+    most one of `built_scan_lists` (the FINAL, already country-split shape - see
+    build_scan_list_rows(), which sets codeplug.built_scan_lists before this runs). This
+    still picks whichever candidate has the FEWEST members overall as a deterministic
+    fallback for anything that duplication didn't already resolve (e.g. `built_scan_lists`
+    entries that were built without going through duplication at all). Ties (equal member
+    count) resolve to whichever scan list comes first in `built_scan_lists`, not randomly. A
+    channel not covered by any scan list at all keeps the template default, "None"."""
     channel_rows_by_name = {row["Channel Name"]: row for row in channels}
     best_scan_list_by_channel_name: dict[str, GeneratedZone] = {}
     for scan_list in built_scan_lists:
@@ -983,6 +989,16 @@ class Anytone:
         model = self.config.resolved_model()
         self.config.resolved_callsign()
         self.config.resolved_device_id()
+
+        # Must run before build_channels() below - Channel.CSV rows are derived from
+        # codeplug.channels at that point, so a copy created any later would never get its
+        # own row. Skipped for a model with no real scan lists at all (model.
+        # scan_lists_supported False, currently only the AT-D890UV - see
+        # build_scan_list_rows()'s own docstring) - duplicating channels for a scan list that
+        # will never actually be rendered would only waste model.max_channels headroom for
+        # nothing. See Codeplug.duplicate_multi_scan_list_channels()'s own docstring.
+        if model.scan_lists_supported:
+            codeplug.duplicate_multi_scan_list_channels(model)
 
         radio_id_rows, radio_id_name = build_radio_id_rows(codeplug)
 

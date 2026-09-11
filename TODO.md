@@ -34,7 +34,13 @@ new ones under the appropriate category, or create a new category when necessary
 - [x] Centralize roaming eligibility for every device: only concrete BrandMeister DMR
   channels may contribute; exclude DMR+, other networks, and FM for AnyTone and Hytera.
 - [x] Fix: the main-window scan-list display showed only a bare count rather than a fraction, bar graph, and percentage (now separate "Scan lists" / "Maximum channels per scan list" columns with bars).
-- [ ] Document how geo-zones are selected automatically as scan lists (see `cpgen-config.yaml.example` and the docstrings in `codeplug.py`).
+- [x] ~~Document how geo-zones are selected automatically as scan lists~~ - obsolete: scan-list
+  assignment is no longer automatic at all, see the next item.
+- [x] Make scan-list assignment opt-in per geo-/OV-/Distrikt-zone ("Scanlist aktivieren", both
+  Hytera and AnyTone), truncating an oversized selection to device capacity instead of
+  leaving it unselected/refusing generation; duplicate a channel shared by several selected
+  AnyTone scan lists so `Channel.CSV`'s single "Scan List" field stays correct for each one
+  (see ARCHITECTURE.md's "Opt-in Hytera/AnyTone scan-list selection", DECISIONS.md #327/#328).
 - [x] Visualize roaming zones on the map.
 - [x] Split large roaming zones like geo-zones, after country splitting - a waypoint-route
   zone splits along its own route, any other zone shape (OV/Distrikt DOK Voronoi zones

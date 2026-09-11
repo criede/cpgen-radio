@@ -768,7 +768,7 @@ def _build_map_html(
   var zones = {json.dumps(zone_payloads)};
   zones.forEach(function(zone) {{
     var pointTooltipSuffix = zone.note ? ('<br>' + zone.note) : '';
-    // A scan-list zone (see codeplug.SCAN_LIST_NAME_MARKER/_determine_geo_zone_scan_lists())
+    // A scan-list zone (see codeplug.SCAN_LIST_NAME_MARKER/GeneratedZone.scan_list)
     // gets a noticeably thicker outline than a normal zone's, everywhere that zone draws a
     // line - the point circle, its own radius circle, the route polyline and the hull. A
     // roaming zone (config_gui._roaming_zones_to_map_payload()) has no shape of its own at
@@ -2782,12 +2782,13 @@ class GeoZoneDialog(QDialog):
     own) enables the "Relais laden und anzeigen" button on the map panel; without one, that
     button is hidden.
 
-    Whether this zone becomes an AnyTone scan list is never set here - it's decided
-    automatically from this zone's own channel membership relative to every other geo-zone
-    (see codeplug._determine_geo_zone_scan_lists()); a resulting scan-list zone shows up in
-    the generated codeplug with a "$" prefix (codeplug.SCAN_LIST_NAME_MARKER) and, on this
-    dialog's own map preview and every other geo-zone map in this project, with a
-    noticeably thicker outline (see _build_map_html())."""
+    Whether this zone becomes a scan list (Hytera/AnyTone) is never set on this dialog - it's
+    the RoamingZonesEditor's own opt-in "Geo-Zonen: Scanlist aktivieren" checklist
+    ("scan_zone_names" - see codeplug.GeneratedZone.scan_list/Codeplug.generate_zones()'s
+    own docstrings). A resulting scan-list zone shows up in the generated codeplug with a "$"
+    prefix (codeplug.SCAN_LIST_NAME_MARKER) and, on this dialog's own map preview and every
+    other geo-zone map in this project, with a noticeably thicker outline (see
+    _build_map_html())."""
 
     def __init__(self, countries_provider=None, parent=None):
         super().__init__(parent)
@@ -5383,14 +5384,15 @@ class RoamingZonesEditor(QWidget):
         self._max_gps_roaming_zones: int | None = None
         # Cached by set_gps_roaming_supported() - see its own docstring/gps_roaming_supported().
         self._gps_roaming_supported = True
-        # Cached by set_hytera_scan_zones_supported() - see its own docstring/
-        # hytera_scan_zones_supported(). Named distinctly from ZonesEditor's own, unrelated
+        # Cached by set_manual_scan_zones_supported() - see its own docstring/
+        # manual_scan_zones_supported(). Named distinctly from ZonesEditor's own, unrelated
         # set_scan_lists_supported() (the marine/pmr/freenet/lpd license-free scan checkboxes,
-        # hidden only for OpenGD77) - this is an entirely different, Hytera-only mechanism.
-        # Opposite default sense from GPS-Roaming above: False until a Hytera codeplug
-        # explicitly enables it, since AnyTone already builds its own scan lists
-        # automatically and has no use for this opt-in mechanism at all.
-        self._hytera_scan_zones_supported = False
+        # hidden only for OpenGD77) - this is an entirely different mechanism, shared by
+        # Hytera and AnyTone (the only two manufacturers with a scan-list concept at all).
+        # Opposite default sense from GPS-Roaming above: False until a Hytera/AnyTone
+        # codeplug explicitly enables it - OpenGD77 has no use for this opt-in mechanism at
+        # all (no scan-list concept whatsoever).
+        self._manual_scan_zones_supported = False
 
         # Two INDEPENDENT selections per zone kind - explicitly requested, correcting an
         # earlier design that reused one shared "roaming_zone" flag for both: "dagehts um DMR
@@ -5760,24 +5762,26 @@ class RoamingZonesEditor(QWidget):
     def set_scan_distrikt_zones(self, distrikte: list[str]) -> None:
         self.scan_distrikt_zones_list.set_selected_keys(distrikte)
 
-    def set_hytera_scan_zones_supported(self, supported: bool) -> None:
+    def set_manual_scan_zones_supported(self, supported: bool) -> None:
         """Greys out (never hides) the three "... Scanlist aktivieren" boxes when `supported`
         is False - the opposite default/sense from set_gps_roaming_supported(): this opt-in
-        mechanism is Hytera-only (explicitly requested: "Im Hytera-CPS die Scanlisten
-        behandeln wir wie Roam-Lists" - an entirely Hytera-specific automation/truncation
-        design, see codeplug.py's own scan_zone_names/scan_dok_zones/scan_distrikt_zones
-        handling), so it starts disabled and is only enabled for a Hytera codeplug -
-        AnyTone/OpenGD77 keep their own existing scan-list behavior (automatic for AnyTone,
-        none at all for OpenGD77) untouched and have no use for this checklist. Named
-        distinctly from ZonesEditor's own, unrelated set_scan_lists_supported() (the license-
-        free marine/pmr/freenet/lpd scan checkboxes, hidden only for OpenGD77)."""
+        mechanism is shared by Hytera and AnyTone, the only two manufacturers with a
+        scan-list concept at all (originally Hytera-only - "Im Hytera-CPS die Scanlisten
+        behandeln wir wie Roam-Lists" - then generalized to AnyTone the same way,
+        "anytone-scanlists analog zum hytera bauen", which retired AnyTone's own earlier
+        automatic/fit-based scan-list determination entirely - see codeplug.py's own
+        scan_zone_names/scan_dok_zones/scan_distrikt_zones handling), so it starts disabled
+        and is only enabled for a Hytera or AnyTone codeplug - OpenGD77 has no scan-list
+        concept whatsoever and has no use for this checklist. Named distinctly from
+        ZonesEditor's own, unrelated set_scan_lists_supported() (the license-free
+        marine/pmr/freenet/lpd scan checkboxes, hidden only for OpenGD77)."""
         self._scan_geo_zones_box.setEnabled(supported)
         self._scan_dok_zones_box.setEnabled(supported)
         self._scan_distrikt_zones_box.setEnabled(supported)
-        self._hytera_scan_zones_supported = supported
+        self._manual_scan_zones_supported = supported
 
-    def hytera_scan_zones_supported(self) -> bool:
-        return self._hytera_scan_zones_supported
+    def manual_scan_zones_supported(self) -> bool:
+        return self._manual_scan_zones_supported
 
     def _fetch_clusters(self, force_refresh: bool) -> None:
         self.cluster_status_label.setText(
@@ -8560,11 +8564,12 @@ class CodeplugWidget(QScrollArea):
         # own "GPS Ranging" feature) - see RoamingZonesEditor.set_gps_roaming_supported()'s
         # own docstring.
         self.roaming_zones_editor.set_gps_roaming_supported(manufacturer != "Hytera")
-        # "Scanlist aktivieren" (Geo-/DOK-/Distrikt-Zonen) is its own, Hytera-only opt-in
-        # mechanism - see RoamingZonesEditor.set_hytera_scan_zones_supported()'s own
-        # docstring for why this is distinct from ZonesEditor's own set_scan_lists_supported()
-        # (the marine/pmr/freenet/lpd license-free checkboxes) called just above.
-        self.roaming_zones_editor.set_hytera_scan_zones_supported(manufacturer == "Hytera")
+        # "Scanlist aktivieren" (Geo-/DOK-/Distrikt-Zonen) is its own opt-in mechanism, shared
+        # by Hytera and AnyTone (the only two manufacturers with a scan-list concept) - see
+        # RoamingZonesEditor.set_manual_scan_zones_supported()'s own docstring for why this is
+        # distinct from ZonesEditor's own set_scan_lists_supported() (the marine/pmr/freenet/
+        # lpd license-free checkboxes) called just above.
+        self.roaming_zones_editor.set_manual_scan_zones_supported(manufacturer in ("Hytera", "Anytone"))
         self._refresh_scan_list_capacity(self.model_combo.currentText())
         self._update_device_defaults_tab_label()
 
