@@ -5383,6 +5383,14 @@ class RoamingZonesEditor(QWidget):
         self._max_gps_roaming_zones: int | None = None
         # Cached by set_gps_roaming_supported() - see its own docstring/gps_roaming_supported().
         self._gps_roaming_supported = True
+        # Cached by set_hytera_scan_zones_supported() - see its own docstring/
+        # hytera_scan_zones_supported(). Named distinctly from ZonesEditor's own, unrelated
+        # set_scan_lists_supported() (the marine/pmr/freenet/lpd license-free scan checkboxes,
+        # hidden only for OpenGD77) - this is an entirely different, Hytera-only mechanism.
+        # Opposite default sense from GPS-Roaming above: False until a Hytera codeplug
+        # explicitly enables it, since AnyTone already builds its own scan lists
+        # automatically and has no use for this opt-in mechanism at all.
+        self._hytera_scan_zones_supported = False
 
         # Two INDEPENDENT selections per zone kind - explicitly requested, correcting an
         # earlier design that reused one shared "roaming_zone" flag for both: "dagehts um DMR
@@ -5411,18 +5419,33 @@ class RoamingZonesEditor(QWidget):
         self.gps_geo_zones_list = _RoamingNameChecklist()
         self.gps_geo_zones_list.setMinimumHeight(100)
         self._gps_geo_zones_box = _build_roaming_checklist_box(tr("Geo-Zonen: GPS-Roamingzone aktivieren"), self.gps_geo_zones_list)
+        # Hytera-only "Scanlist aktivieren" third column - explicitly requested, same
+        # opt-in-checklist-plus-truncation-instead-of-silent-skip shape as DMR-Roaming, not
+        # AnyTone's own automatic "every zone that fits becomes a scan list" mechanism (which
+        # this column deliberately does NOT apply to - see set_scan_lists_supported()'s own
+        # docstring). "In die Scanlisten kommen nur analoge Kanäle" (Hytera-specific) and "wie
+        # bei DMR-Roamingzonen" truncation are both codeplug.py/hytera.py concerns, not this
+        # widget's.
+        self.scan_geo_zones_list = _RoamingNameChecklist()
+        self.scan_geo_zones_list.setMinimumHeight(100)
+        self._scan_geo_zones_box = _build_roaming_checklist_box(tr("Geo-Zonen: Scanlist aktivieren"), self.scan_geo_zones_list)
         geo_zones_row = QHBoxLayout()
         geo_zones_row.addWidget(_build_roaming_checklist_box(tr("Geo-Zonen: DMR-Roamingzone aktivieren"), self.geo_zones_list))
         geo_zones_row.addWidget(self._gps_geo_zones_box)
+        geo_zones_row.addWidget(self._scan_geo_zones_box)
 
         self.dok_zones_list = _RoamingNameChecklist()
         self.dok_zones_list.setMinimumHeight(100)
         self.gps_dok_zones_list = _RoamingNameChecklist()
         self.gps_dok_zones_list.setMinimumHeight(100)
         self._gps_dok_zones_box = _build_roaming_checklist_box(tr("DOK-Zonen: GPS-Roamingzone aktivieren"), self.gps_dok_zones_list)
+        self.scan_dok_zones_list = _RoamingNameChecklist()
+        self.scan_dok_zones_list.setMinimumHeight(100)
+        self._scan_dok_zones_box = _build_roaming_checklist_box(tr("DOK-Zonen: Scanlist aktivieren"), self.scan_dok_zones_list)
         dok_zones_row = QHBoxLayout()
         dok_zones_row.addWidget(_build_roaming_checklist_box(tr("DOK-Zonen: DMR-Roamingzone aktivieren"), self.dok_zones_list))
         dok_zones_row.addWidget(self._gps_dok_zones_box)
+        dok_zones_row.addWidget(self._scan_dok_zones_box)
 
         self.distrikt_zones_list = _RoamingNameChecklist()
         self.distrikt_zones_list.setMinimumHeight(100)
@@ -5431,11 +5454,22 @@ class RoamingZonesEditor(QWidget):
         self._gps_distrikt_zones_box = _build_roaming_checklist_box(
             tr("Distrikt-Zonen: GPS-Roamingzone aktivieren"), self.gps_distrikt_zones_list
         )
+        self.scan_distrikt_zones_list = _RoamingNameChecklist()
+        self.scan_distrikt_zones_list.setMinimumHeight(100)
+        self._scan_distrikt_zones_box = _build_roaming_checklist_box(
+            tr("Distrikt-Zonen: Scanlist aktivieren"), self.scan_distrikt_zones_list
+        )
         distrikt_zones_row = QHBoxLayout()
         distrikt_zones_row.addWidget(
             _build_roaming_checklist_box(tr("Distrikt-Zonen: DMR-Roamingzone aktivieren"), self.distrikt_zones_list)
         )
         distrikt_zones_row.addWidget(self._gps_distrikt_zones_box)
+        distrikt_zones_row.addWidget(self._scan_distrikt_zones_box)
+        # Disabled by default (opposite sense from the GPS-Roaming boxes, which default
+        # enabled) - see _scan_lists_supported's own docstring above.
+        self._scan_geo_zones_box.setEnabled(False)
+        self._scan_dok_zones_box.setEnabled(False)
+        self._scan_distrikt_zones_box.setEnabled(False)
 
         self.device_limits_label = QLabel()
         self.device_limits_label.setStyleSheet("color: gray;")
@@ -5655,6 +5689,7 @@ class RoamingZonesEditor(QWidget):
         items = [(name, name) for name in names]
         self.geo_zones_list.set_items(items)
         self.gps_geo_zones_list.set_items(items)
+        self.scan_geo_zones_list.set_items(items)
 
     def roaming_zone_names(self) -> list[str]:
         return self.geo_zones_list.selected_keys()
@@ -5668,6 +5703,12 @@ class RoamingZonesEditor(QWidget):
     def set_gps_roaming_zone_names(self, names: list[str]) -> None:
         self.gps_geo_zones_list.set_selected_keys(names)
 
+    def scan_zone_names(self) -> list[str]:
+        return self.scan_geo_zones_list.selected_keys()
+
+    def set_scan_zone_names(self, names: list[str]) -> None:
+        self.scan_geo_zones_list.set_selected_keys(names)
+
     def set_dok_zone_names(self, doks: list[tuple[str, str]]) -> None:
         """`doks`: (dok_code, display_label) pairs - see ZonesEditor's own wiring for where
         the label comes from (OvSite.ortsverband, not codeplug._build_ov_channels()' own
@@ -5675,6 +5716,7 @@ class RoamingZonesEditor(QWidget):
         it never has to match any real generated name)."""
         self.dok_zones_list.set_items(doks)
         self.gps_dok_zones_list.set_items(doks)
+        self.scan_dok_zones_list.set_items(doks)
 
     def roaming_dok_zones(self) -> list[str]:
         return self.dok_zones_list.selected_keys()
@@ -5688,10 +5730,17 @@ class RoamingZonesEditor(QWidget):
     def set_gps_roaming_dok_zones(self, doks: list[str]) -> None:
         self.gps_dok_zones_list.set_selected_keys(doks)
 
+    def scan_dok_zones(self) -> list[str]:
+        return self.scan_dok_zones_list.selected_keys()
+
+    def set_scan_dok_zones(self, doks: list[str]) -> None:
+        self.scan_dok_zones_list.set_selected_keys(doks)
+
     def set_distrikt_zone_names(self, distrikte: list[str]) -> None:
         items = [(name, name) for name in distrikte]
         self.distrikt_zones_list.set_items(items)
         self.gps_distrikt_zones_list.set_items(items)
+        self.scan_distrikt_zones_list.set_items(items)
 
     def roaming_distrikt_zones(self) -> list[str]:
         return self.distrikt_zones_list.selected_keys()
@@ -5704,6 +5753,31 @@ class RoamingZonesEditor(QWidget):
 
     def set_gps_roaming_distrikt_zones(self, distrikte: list[str]) -> None:
         self.gps_distrikt_zones_list.set_selected_keys(distrikte)
+
+    def scan_distrikt_zones(self) -> list[str]:
+        return self.scan_distrikt_zones_list.selected_keys()
+
+    def set_scan_distrikt_zones(self, distrikte: list[str]) -> None:
+        self.scan_distrikt_zones_list.set_selected_keys(distrikte)
+
+    def set_hytera_scan_zones_supported(self, supported: bool) -> None:
+        """Greys out (never hides) the three "... Scanlist aktivieren" boxes when `supported`
+        is False - the opposite default/sense from set_gps_roaming_supported(): this opt-in
+        mechanism is Hytera-only (explicitly requested: "Im Hytera-CPS die Scanlisten
+        behandeln wir wie Roam-Lists" - an entirely Hytera-specific automation/truncation
+        design, see codeplug.py's own scan_zone_names/scan_dok_zones/scan_distrikt_zones
+        handling), so it starts disabled and is only enabled for a Hytera codeplug -
+        AnyTone/OpenGD77 keep their own existing scan-list behavior (automatic for AnyTone,
+        none at all for OpenGD77) untouched and have no use for this checklist. Named
+        distinctly from ZonesEditor's own, unrelated set_scan_lists_supported() (the license-
+        free marine/pmr/freenet/lpd scan checkboxes, hidden only for OpenGD77)."""
+        self._scan_geo_zones_box.setEnabled(supported)
+        self._scan_dok_zones_box.setEnabled(supported)
+        self._scan_distrikt_zones_box.setEnabled(supported)
+        self._hytera_scan_zones_supported = supported
+
+    def hytera_scan_zones_supported(self) -> bool:
+        return self._hytera_scan_zones_supported
 
     def _fetch_clusters(self, force_refresh: bool) -> None:
         self.cluster_status_label.setText(
@@ -5814,6 +5888,9 @@ class RoamingZonesEditor(QWidget):
             "gps_roaming_zone_names": self.gps_roaming_zone_names(),
             "gps_roaming_dok_zones": self.gps_roaming_dok_zones(),
             "gps_roaming_distrikt_zones": self.gps_roaming_distrikt_zones(),
+            "scan_zone_names": self.scan_zone_names(),
+            "scan_dok_zones": self.scan_dok_zones(),
+            "scan_distrikt_zones": self.scan_distrikt_zones(),
             "roaming_clusters": self.roaming_clusters(),
         }
 
@@ -5824,6 +5901,9 @@ class RoamingZonesEditor(QWidget):
         self.set_gps_roaming_zone_names(list(data.get("gps_roaming_zone_names") or []))
         self.set_gps_roaming_dok_zones(list(data.get("gps_roaming_dok_zones") or []))
         self.set_gps_roaming_distrikt_zones(list(data.get("gps_roaming_distrikt_zones") or []))
+        self.set_scan_zone_names(list(data.get("scan_zone_names") or []))
+        self.set_scan_dok_zones(list(data.get("scan_dok_zones") or []))
+        self.set_scan_distrikt_zones(list(data.get("scan_distrikt_zones") or []))
         self.set_roaming_clusters(list(data.get("roaming_clusters") or []))
 
 
@@ -6340,6 +6420,15 @@ class ZonesEditor(QWidget):
             gps_roaming_distrikt_zones = self.roaming_zones_editor.gps_roaming_distrikt_zones()
             if gps_roaming_distrikt_zones or include_empty_lists:
                 result["gps_roaming_distrikt_zones"] = gps_roaming_distrikt_zones
+            scan_zone_names = self.roaming_zones_editor.scan_zone_names()
+            if scan_zone_names or include_empty_lists:
+                result["scan_zone_names"] = scan_zone_names
+            scan_dok_zones = self.roaming_zones_editor.scan_dok_zones()
+            if scan_dok_zones or include_empty_lists:
+                result["scan_dok_zones"] = scan_dok_zones
+            scan_distrikt_zones = self.roaming_zones_editor.scan_distrikt_zones()
+            if scan_distrikt_zones or include_empty_lists:
+                result["scan_distrikt_zones"] = scan_distrikt_zones
             roaming_clusters = self.roaming_zones_editor.roaming_clusters()
             if roaming_clusters or include_empty_lists:
                 result["roaming_clusters"] = roaming_clusters
@@ -6396,6 +6485,9 @@ class ZonesEditor(QWidget):
                     "gps_roaming_zone_names": data.get("gps_roaming_zone_names") or [],
                     "gps_roaming_dok_zones": data.get("gps_roaming_dok_zones") or [],
                     "gps_roaming_distrikt_zones": data.get("gps_roaming_distrikt_zones") or [],
+                    "scan_zone_names": data.get("scan_zone_names") or [],
+                    "scan_dok_zones": data.get("scan_dok_zones") or [],
+                    "scan_distrikt_zones": data.get("scan_distrikt_zones") or [],
                     "roaming_clusters": data.get("roaming_clusters") or [],
                 }
             )
@@ -8468,6 +8560,11 @@ class CodeplugWidget(QScrollArea):
         # own "GPS Ranging" feature) - see RoamingZonesEditor.set_gps_roaming_supported()'s
         # own docstring.
         self.roaming_zones_editor.set_gps_roaming_supported(manufacturer != "Hytera")
+        # "Scanlist aktivieren" (Geo-/DOK-/Distrikt-Zonen) is its own, Hytera-only opt-in
+        # mechanism - see RoamingZonesEditor.set_hytera_scan_zones_supported()'s own
+        # docstring for why this is distinct from ZonesEditor's own set_scan_lists_supported()
+        # (the marine/pmr/freenet/lpd license-free checkboxes) called just above.
+        self.roaming_zones_editor.set_hytera_scan_zones_supported(manufacturer == "Hytera")
         self._refresh_scan_list_capacity(self.model_combo.currentText())
         self._update_device_defaults_tab_label()
 
@@ -8805,6 +8902,7 @@ class CodeplugWidget(QScrollArea):
         _roaming_only_zone_keys = {
             "roaming_zone_names", "roaming_dok_zones", "roaming_distrikt_zones",
             "gps_roaming_zone_names", "gps_roaming_dok_zones", "gps_roaming_distrikt_zones",
+            "scan_zone_names", "scan_dok_zones", "scan_distrikt_zones",
             "roaming_clusters",
         }
         has_real_zones_override = bool(set(zones_entry) - _roaming_only_zone_keys)
@@ -8835,6 +8933,9 @@ class CodeplugWidget(QScrollArea):
                 "gps_roaming_zone_names": zones_entry.get("gps_roaming_zone_names") or [],
                 "gps_roaming_dok_zones": zones_entry.get("gps_roaming_dok_zones") or [],
                 "gps_roaming_distrikt_zones": zones_entry.get("gps_roaming_distrikt_zones") or [],
+                "scan_zone_names": zones_entry.get("scan_zone_names") or [],
+                "scan_dok_zones": zones_entry.get("scan_dok_zones") or [],
+                "scan_distrikt_zones": zones_entry.get("scan_distrikt_zones") or [],
                 "roaming_clusters": zones_entry.get("roaming_clusters") or [],
             }
         )

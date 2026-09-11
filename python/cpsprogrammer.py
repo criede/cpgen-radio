@@ -294,7 +294,15 @@ def scan_zones(codeplug: Codeplug) -> list[GeneratedZone]:
     cpgen._check_device_limits() runs, so that check's own existing
     max_scan_list_channels/max_scan_lists logic (built for AnyTone, but written generically
     against codeplug.built_scan_lists/getattr(model, ...) with no manufacturer gate at all)
-    applies to Hytera for free."""
+    applies to Hytera for free.
+
+    A zone with its own `scan_channels` set (Hytera's own "Scanlist aktivieren" selection -
+    see GeneratedZone.scan_channels' own docstring) uses that list as-is, already FM-filtered
+    and truncated to the device's own max_scan_list_channels - same "prefer the zone's own
+    explicit override over re-deriving membership" pattern build_roam_rows_from_zones() below
+    already applies for zone.roaming_channels. Every other scan_list=True zone (the automatic
+    AnyTone/OpenGD77 case, and Hytera's own license-free/extra_scan_lists entries, which never
+    set scan_channels) keeps the plain FM-filter fallback."""
     if codeplug.built_scan_lists:
         return codeplug.built_scan_lists
     return [
@@ -306,7 +314,10 @@ def scan_zones(codeplug: Codeplug) -> list[GeneratedZone]:
             # against a number build_scan_rows() below will never actually render that many
             # of, risking a false-positive refusal (or worse, a false-negative pass) against
             # max_scan_list_channels.
-            channels=[c for c in zone.channels if c.mode == "FM" and not c.listen_only],
+            channels=(
+                zone.scan_channels if zone.scan_channels is not None
+                else [c for c in zone.channels if c.mode == "FM" and not c.listen_only]
+            ),
         )
         for zone in codeplug.zones + codeplug.extra_scan_lists
         if zone.scan_list
