@@ -776,6 +776,10 @@ def _build_map_html(
   // channels and, when shown, the gray "not in codeplug" background ones) - fitAllRepeaters()
   // below, CodeplugChannelsMapPanel's own "Alle Relais auf der Karte" button.
   var allRepeaterLayers = [];
+  // Only the real codeplug-channel markers (never the gray "not in codeplug" background
+  // ones, regardless of whether "Kanäle anzeigen" currently shows them at all) -
+  // fitChannelRepeaters() below, CodeplugChannelsMapPanel's own "Kanäle im Codeplug" button.
+  var channelRepeaterLayers = [];
 
   var zones = {json.dumps(zone_payloads)};
   zones.forEach(function(zone) {{
@@ -897,6 +901,7 @@ def _build_map_html(
     marker.bindTooltip(tooltipLines.join('<br>'));
     allMarkerEntries.push({{marker: marker}});
     allRepeaterLayers.push(marker);
+    channelRepeaterLayers.push(marker);
     // labeledNames === null means "no per-marker restriction, follow show_repeater_labels
     // for everyone" (every caller besides CodeplugChannelsMapPanel) - otherwise only a
     // marker whose own name is in that set is offered up for labeling at all.
@@ -1038,6 +1043,11 @@ def _build_map_html(
   function fitAllRepeaters() {{
     if (allRepeaterLayers.length > 0) {{
       map.fitBounds(allRepeaterLayers.map(function(m) {{ return m.getLatLng(); }}), {{padding: [30, 30]}});
+    }}
+  }}
+  function fitChannelRepeaters() {{
+    if (channelRepeaterLayers.length > 0) {{
+      map.fitBounds(channelRepeaterLayers.map(function(m) {{ return m.getLatLng(); }}), {{padding: [30, 30]}});
     }}
   }}
   map.whenReady(function() {{
@@ -7471,7 +7481,7 @@ class CodeplugChannelsMapPanel(QWidget):
     # move on to the next queued one, the same way `built` already does for a success.
     failed = Signal(str)
 
-    def __init__(self, show_open_window_button: bool = True, parent=None):
+    def __init__(self, show_open_window_button: bool = True, show_build_button: bool = True, parent=None):
         super().__init__(parent)
         self._config_provider = None
         self._match_provider = None
@@ -7519,6 +7529,12 @@ class CodeplugChannelsMapPanel(QWidget):
         # reports back (see _on_built_if_current()/_on_failed_if_current()); an older,
         # superseded one is simply left running and its eventual result discarded.
         self._generation = 0
+        # See showEvent()'s own docstring - re-armed (set False) at the top of every
+        # _render_map() so a setHtml() that happened while this panel was hidden always gets
+        # one corrective repaint the next time it's actually shown, regardless of which
+        # caller (seed(), a live build, provider_combo's own tile-provider switch, ...)
+        # triggered that render.
+        self._shown_since_last_render = False
 
         top = QHBoxLayout()
         top.addWidget(QLabel(tr("Karte:")))
@@ -7538,6 +7554,14 @@ class CodeplugChannelsMapPanel(QWidget):
         # _channels_ever_built).
         self._set_build_btn_bold(True)
         self.build_btn.clicked.connect(self._build)
+        # Hidden for CodeplugViewerDialog's own "Karte" tab (show_build_button=False,
+        # see its own construction site) - a live recompute makes no sense there: the
+        # codeplug being viewed is already a finished, on-disk artifact (seeded straight
+        # from cpgen.py's own view-snapshot.json - see seed()), and a live rebuild could
+        # even disagree with it if the global config changed since that run. Still
+        # constructed either way (not conditionally skipped) so every other reference to
+        # self.build_btn elsewhere in this class keeps working unchanged.
+        self.build_btn.setVisible(show_build_button)
         top.addWidget(self.build_btn)
         top.addWidget(QLabel(tr("Kanäle anzeigen:")))
         self.channel_filter_button = MultiSelectFilterButton(
@@ -7591,6 +7615,13 @@ class CodeplugChannelsMapPanel(QWidget):
         zoom_all_repeaters_btn.setToolTip(tr("Zoomt auf alle aktuell auf der Karte gezeigten Relais."))
         zoom_all_repeaters_btn.clicked.connect(lambda: self._zoom_map("fitAllRepeaters();"))
         top.addWidget(zoom_all_repeaters_btn)
+        zoom_channel_repeaters_btn = QPushButton(tr("🔍 Kanäle im Codeplug"))
+        zoom_channel_repeaters_btn.setToolTip(tr(
+            "Zoomt nur auf die Relais, die tatsächlich als Kanal im Codeplug gelandet sind - "
+            "anders als \"Alle Relais\" nie auf die grau gezeigten, nicht übernommenen Relais."
+        ))
+        zoom_channel_repeaters_btn.clicked.connect(lambda: self._zoom_map("fitChannelRepeaters();"))
+        top.addWidget(zoom_channel_repeaters_btn)
         top.addStretch(1)
 
         # Left of the map: one checkable entry per drawn zone, grouped by GEO-/Roaming-/
@@ -8081,6 +8112,7 @@ class CodeplugChannelsMapPanel(QWidget):
     def _render_map(self, *, initial_view: tuple[float, float, int] | None = None) -> None:
         if self.map_view is None:
             return
+        self._shown_since_last_render = False
         selected_zone_keys = self._selected_zone_keys()
         visible_zones = [
             zone for zone in self._zones if (str(zone.get("name", "")), _zone_kind(zone)) in selected_zone_keys
@@ -8110,6 +8142,21 @@ class CodeplugChannelsMapPanel(QWidget):
             self._render_map()
             return
         _read_map_view(self.map_view, lambda view: self._render_map(initial_view=view))
+
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt override
+        """A QWebEngineView that had setHtml() called while its tab wasn't the visible one
+        yet (e.g. seed() populating CodeplugViewerDialog's own "Karte" tab right at
+        construction time, well before the user ever switches to it) can end up not
+        actually painting that content once shown - confirmed to read exactly like "no
+        repeaters until Kanäle berechnen is clicked" even though the data was there all
+        along (seed()'s own _channels was already populated). Re-rendering once, the first
+        time this panel is actually shown after being seeded/built, forces a real repaint
+        without discarding the user's since-changed filter selections (uses
+        _render_map_preserving_view(), not a full _render_map())."""
+        super().showEvent(event)
+        if self._channels_ever_built and not self._shown_since_last_render:
+            self._shown_since_last_render = True
+            self._render_map_preserving_view()
 
     def seed(
         self, channels: Sequence[_RepeaterMarker], geo_zone_channel_names: set[str],
@@ -13355,7 +13402,7 @@ class CodeplugViewerWidget(QWidget):
                         )
                         self._hytera_actions_widgets.append(actions_widget)
                         file_tabs.addTab(actions_widget, tr("Actions"))
-                map_panel = CodeplugChannelsMapPanel(show_open_window_button=False)
+                map_panel = CodeplugChannelsMapPanel(show_open_window_button=False, show_build_button=False)
                 map_panel.configure(
                     config_provider=lambda: load_yaml(self._config_path or USER_CONFIG_PATH),
                     match_provider=lambda name=codeplug_dir.name: name,
