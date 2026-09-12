@@ -10359,7 +10359,8 @@ margin-right:5px;border-top-width:2px;border-top-style:solid;vertical-align:4px}
 <span class="dot" style="background:#2e7d32"></span>außerhalb, erreichbar<br>
 <span class="dot" style="background:#c62828"></span>außerhalb, nicht erreichbar<br>
 <span class="legend-line" style="border-color:#7b1fa2"></span>Zonengrenze &nbsp;
-<span class="legend-line" style="border-color:#ef6c00;border-top-style:dashed"></span>Maximalabstand
+<span class="legend-line" style="border-color:#ef6c00;border-top-style:dashed"></span>Maximalabstand<br>
+<span style="color:#888888;font-size:11px">(folgen der echten Zonenform, kein Kreis - außer bei einer reinen Kreis-Geo-Zone)</span>
 <div id="hexLegend"></div>
 <div id="horizonLegend"></div></div>
 <script>
@@ -10485,7 +10486,11 @@ map.on('click',function(e){
         ("</span>außerhalb, erreichbar<br>", f"</span>{tr('außerhalb, erreichbar')}<br>"),
         ("</span>außerhalb, nicht erreichbar<br>", f"</span>{tr('außerhalb, nicht erreichbar')}<br>"),
         ("</span>Zonengrenze &nbsp;", f"</span>{tr('Zonengrenze')} &nbsp;"),
-        ("</span>Maximalabstand\n", f"</span>{tr('Maximalabstand')}\n"),
+        ("</span>Maximalabstand<br>\n", f"</span>{tr('Maximalabstand')}<br>\n"),
+        (
+            "(folgen der echten Zonenform, kein Kreis - außer bei einer reinen Kreis-Geo-Zone)",
+            tr("(folgen der echten Zonenform, kein Kreis - außer bei einer reinen Kreis-Geo-Zone)"),
+        ),
         ("bindTooltip('Relais',", f"bindTooltip('{tr('Relais')}',"),
         ("bindTooltip('Funkgerät',", f"bindTooltip('{tr('Funkgerät')}',"),
         (
