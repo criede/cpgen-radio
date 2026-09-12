@@ -10729,9 +10729,20 @@ class RadioHorizonDialog(QDialog):
                 zoom_row.addWidget(button)
             layout.addLayout(zoom_row)
             hex_row = QHBoxLayout()
-            whole_range_btn = QPushButton(tr("🔷 Sechsecke im Relais-Bereich"))
-            whole_range_btn.clicked.connect(self._zoom_to_whole_repeater_range)
-            hex_row.addWidget(whole_range_btn)
+            hex_row.addWidget(QLabel(tr("Abdeckung:")))
+            # Switches which scope the hex grid (and the resolution-override combo below)
+            # covers - "Zone" is the same automatic, zone-scoped grid that already appears on
+            # every repeater/zone selection; "Relais-Bereich" is the repeater's own whole
+            # geometric range instead. A dropdown, not a separate "compute whole range" button
+            # - explicitly requested ("umschalter sechsecke in der zone. dropdown statt
+            # knopf"), so switching back to the zone-scoped grid doesn't need a fresh
+            # repeater/zone pick just to get back to it.
+            self._hex_scope_combo = QComboBox()
+            self._hex_scope_combo.addItem(tr("Zone"), "zone")
+            self._hex_scope_combo.addItem(tr("Relais-Bereich"), "range")
+            self._hex_scope_combo.setEnabled(False)
+            self._hex_scope_combo.activated.connect(self._hex_scope_combo_changed)
+            hex_row.addWidget(self._hex_scope_combo)
             # The area the combo's own cell-count estimates below are actually counted over -
             # explicitly requested, since "ca. 551 Sechsecke" alone doesn't say over what
             # extent (a zone's own polygon area, or a repeater's whole geometric range circle
@@ -11186,6 +11197,7 @@ class RadioHorizonDialog(QDialog):
             self._hex_grid_scope = None
             if self.map_view is not None:
                 self.map_view.page().runJavaScript("clearHexGrid();")
+            self._hex_scope_combo.setEnabled(False)
             self._update_hex_resolution_combo()
             self._update_horizon_rings()
             return
@@ -11202,7 +11214,27 @@ class RadioHorizonDialog(QDialog):
         # any map click/manual entry/restored session position).
         if self._has_saved_radio_position:
             self._calculate()
+        self._hex_scope_combo.setEnabled(True)
+        # A fresh repeater/zone pick always starts back at the automatic, zone-scoped grid -
+        # same "Zone" default the combo itself starts on - even if "Relais-Bereich" was
+        # picked for a PREVIOUS repeater; blockSignals since setting this programmatically
+        # must not itself re-trigger _hex_scope_combo_changed().
+        self._hex_scope_combo.blockSignals(True)
+        self._hex_scope_combo.setCurrentIndex(0)
+        self._hex_scope_combo.blockSignals(False)
         self._start_hex_grid_for_repeater(repeater)
+
+    def _hex_scope_combo_changed(self, _index: int) -> None:
+        """"Abdeckung:" dropdown - switches the hex grid (and the resolution-override combo)
+        between the automatic, zone-scoped grid and the repeater's own whole geometric range,
+        without needing a fresh repeater/zone pick to get back to either one - explicitly
+        requested ("umschalter sechsecke in der zone. dropdown statt knopf"), replacing the
+        former one-way "🔷 Sechsecke im Relais-Bereich" button."""
+        if self._hex_scope_combo.currentData() == "zone":
+            if self._selected_repeater is not None:
+                self._start_hex_grid_for_repeater(self._selected_repeater)
+        else:
+            self._show_hex_grid_for_repeater_range()
 
     def _start_hex_grid_for_repeater(self, repeater) -> None:
         """Draws the full H3 hex-grid coverage for `repeater` against the currently selected
@@ -11234,11 +11266,18 @@ class RadioHorizonDialog(QDialog):
         self._hex_grid_resolution = None
         self._run_hex_grid_worker()
 
-    def _zoom_to_whole_repeater_range(self) -> None:
-        """"Sechsecke im Relais-Bereich" button - explicitly requested: compute/show the hex
-        grid across the selected repeater's own ENTIRE range (its geometric radio horizon
-        circle at height_difference_m=0, the same definition _update_horizon_rings()'s own
-        base ring already uses) instead of being limited to the current zone's shape.
+    # How far beyond the radio's own currently configured height the whole-repeater-range hex
+    # grid reaches - the largest of _update_horizon_rings()'s own 5 Δh rings (0/500/1000/1500/
+    # 2000 m), not the height_difference_m=0 base ring - explicitly requested ("relaisbereich
+    # bis funkhorizont 2000m rechnen"), so this scope covers the full plausible range a radio
+    # with a notably taller antenna could still reach, not just the current configuration's own.
+    _WHOLE_RANGE_HEIGHT_MARGIN_M = 2000.0
+
+    def _show_hex_grid_for_repeater_range(self) -> None:
+        """"Abdeckung:" dropdown's "Relais-Bereich" entry (see _hex_scope_combo_changed()) -
+        compute/show the hex grid across the selected repeater's own ENTIRE range (its
+        geometric radio horizon circle out to _WHOLE_RANGE_HEIGHT_MARGIN_M above the radio's
+        own configured height) instead of being limited to the current zone's shape.
         Independent of any zone selection - overwrites whichever hex grid (zone- or
         range-scoped) is currently shown, same "latest action wins" behavior the rest of this
         dialog already has, and resets self._hex_grid_resolution back to this new scope's own
@@ -11247,7 +11286,7 @@ class RadioHorizonDialog(QDialog):
             return
         import radiohorizon
         radius_m = radiohorizon.geometric_radio_horizon_distance_m(
-            self._repeater_height, self._radio_height
+            self._repeater_height, self._radio_height + self._WHOLE_RANGE_HEIGHT_MARGIN_M
         )
         lat = float(self._selected_repeater.latitude)
         lon = float(self._selected_repeater.longitude)
@@ -11256,15 +11295,16 @@ class RadioHorizonDialog(QDialog):
             "key": f"range:{self._repeater_state_key(self._selected_repeater)}",
         }
         self._hex_grid_resolution = None
-        self.map_view.page().runJavaScript(f"fitRange({lat}, {lon}, {radius_m});")
+        self._run_js_preserving_view(f"fitRange({lat}, {lon}, {radius_m});")
         self._run_hex_grid_worker()
 
     def _run_hex_grid_worker(self) -> None:
         """Resolves self._hex_grid_scope into a concrete cell list (at
         self._hex_grid_resolution, or that scope's own adaptive default while still None) and
         starts RadioHorizonHexGridWorker against it - the single place either trigger path
-        (the automatic zone-scoped one, the manual whole-range button) or picking a different
-        resolution-override combo entry resolves cells, so the latter can just call this again
+        (the "Abdeckung:" dropdown's own zone/range switch, see _hex_scope_combo_changed()) or
+        picking a different resolution-override combo entry resolves cells, so the latter can
+        just call this again
         with self._hex_grid_resolution already updated to re-run the SAME scope at a different
         resolution. A still-running previous hex-grid worker (an earlier repeater
         click, zone switch, or override) is left to finish on its own - never hard-killed (see
