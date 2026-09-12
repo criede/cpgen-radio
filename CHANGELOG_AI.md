@@ -20,6 +20,11 @@ before the tag is pushed, not after.
   of both rendering the same one, so the two are distinguishable in CPS's own combined
   picker.
 
+- Hytera CPS automation: Analog Channels now get their own Scan List reference set
+  automatically (a new per-channel correction pass, mirroring the existing Digital Channel
+  one), matching Digital Channels already getting their own Roam List reference - the two
+  list kinds are now consistently assigned to the channel type each actually applies to.
+
 - Hytera: an oversized OV/Distrikt roaming zone (more BrandMeister DMR repeaters than the
   device's own per-roaming-zone limit) is now truncated to fit instead of refusing to
   generate the codeplug at all - the same treatment an oversized scan-list selection already

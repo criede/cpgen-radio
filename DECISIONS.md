@@ -7230,3 +7230,38 @@ TODO.md (needs a `_load_scan_list_membership()` mirroring `_load_roam_list_membe
 new `HyteraAnalogChannelValues.scan_list` field, and a new Analog Channel service-field
 correction pass, since none exists today the way `correct_digital_channel_service_fields()`
 does for Digital).
+
+334. **Implemented Analog Channel's own Scan List reference - the goal #333 was fixing the
+naming for.** Confirmed live via a real screenshot of an open Analog Channel record: the
+standalone "Scan List" ComboBox exists exactly where expected, already showing a
+`$`-prefixed Scan List name. `HyteraAnalogChannelValues` gained a `scan_list: str | None`
+field (mirroring `HyteraChannelValues.roam_list`'s own "None = leave unset, must already
+exist" shape); `ANALOG_CHANNEL_LABELS` gained `"scan_list": "Scan List"`;
+`set_analog_channel_fields()`/`read_analog_channel_fields()`/`analog_channel_matches()`
+updated to write/read/compare it (write via `_set_combo_by_text()`, read via
+`_get_combo_or_control_text()` - deliberately the defensive variant, since it wasn't
+independently confirmed live whether this specific combo is the "WM_GETTEXT doesn't reflect
+selection" variant Digital's own Roam List combo is).
+
+`_load_roam_list_membership()`'s own reader was generalized into `_load_membership_csv()`
+(category/`list_column`-parametrized, per `AGENTS.md`'s "never duplicate the same algorithm"
+rule) rather than copy-pasted a second time for `_load_scan_list_membership()`
+(`ScanList.csv`). `load_channels_from_csv()` now resolves both memberships, wiring Digital
+Channels to Roam List and Analog Channels to Scan List, never the other way around - the
+explicitly stated goal: "Ziel ist, dass Digitale Kanäle im Kanaleditor die Roam List und
+Analoge Kanäle die Scan List bekommen."
+
+New `correct_analog_channel_service_fields()` is a deliberately narrow, single-field
+structural mirror of `correct_digital_channel_service_fields()` (same skip-if-correct/
+verify-after-navigate-away/retry-up-to-`_MAX_COMMIT_ATTEMPTS` mechanics), not a full 9-field
+port - Analog's own frequencies/Power/Rx Only are already covered by the Channel XLS import
+(same as Digital's), and Scan List is the only field that needed a click-based correction
+pass at all (previously Analog got none - "Analog remains XLS-only" - since Rx Only alone
+never justified one). Called from `clear_and_fill_from_csv()` right alongside the existing
+Digital correction pass, since the Scan List combo only needs its own Alias to already exist
+(Scan List Phase 1, already run before Channel import) - not membership - so it doesn't need
+to wait for Scan List Phase 2. No confirmed-live ordering dependency assumed for the write
+itself, unlike Digital's own Roam List/IP Multi-site Connect/Auto Start Roam sequencing;
+flagged as such in case one turns out to exist. Verified offline (compile/Pyright, a
+synthetic RoamList.csv/ScanList.csv fixture through the now-shared `_load_membership_csv()`);
+the live write itself has not been exercised against a real device yet.

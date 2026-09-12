@@ -88,21 +88,25 @@ zone's member; "Auto Start Roam" likewise only ever gets set (confirmed live: gr
 un-settable otherwise) when a Roam List is also being set. Every other field visible on either
 real form (Digital: VOX, Option Board, Emergency System, Phone System, Tx Admit, Tx Time-out
 Time, encryption, Mix Receive's own analog-style squelch sub-fields, ...; Analog: CDCSS,
-Signaling Type, Scan List, Squelch modes, Auto Reset, encryption, ...) is deliberately left
-untouched at whatever default a freshly-Added record gets - cpgen has no config concept
-mapping to any of them, matching this project's own established convention elsewhere (see e.g.
-hytera.py's own module docstring on cpsprogrammer.py leaving fields it has no data for at the
-manufacturer default). This includes the Digital Channel combo's own SCAN option and the
-Analog Channel's own separate "Scan List" field: codeplug.py's own opt-in
+Signaling Type, Squelch modes, Auto Reset, encryption, ...) is deliberately left untouched at
+whatever default a freshly-Added record gets - cpgen has no config concept mapping to any of
+them, matching this project's own established convention elsewhere (see e.g. hytera.py's own
+module docstring on cpsprogrammer.py leaving fields it has no data for at the manufacturer
+default). The Digital Channel combo's own SCAN option is one such field left untouched
+(Digital Channels only ever get a Roam List, never a Scan List - see below), but Analog
+Channel's own separate "Scan List" field is NOT one of them: codeplug.py's own opt-in
 "scan_zone_names"/"scan_dok_zones"/"scan_distrikt_zones" mechanism (see
-Codeplug.generate_zones()'s own docstring) now has real Scan List aliases AND each Scan
-List's own Available/Members reconciled into CPS (sync_scan_list_aliases()/sync_scan_lists() -
-see clear_and_fill_from_csv()'s own docstring), same two-phase shape as Roam List - but
-neither phase ever sets a CHANNEL's own field to a Scan List value (this Digital Channel
-combo, or the Analog Channel's own separate field): only the Scan List record's own
-membership is written, same scope Roam List Phase 2 has for Roam List's own record. Whether a
-channel also needs its own Scan List reference for the real device to actually scan on it
-hasn't been confirmed live.
+Codeplug.generate_zones()'s own docstring) reconciles real Scan List aliases and each Scan
+List's own Available/Members into CPS (sync_scan_list_aliases()/sync_scan_lists() - see
+clear_and_fill_from_csv()'s own docstring), AND each Analog Channel's own "Scan List" field is
+set to the Scan List it's a member of (HyteraAnalogChannelValues.scan_list,
+_load_scan_list_membership()/set_analog_channel_fields()) - the clarified end goal: "Digitale
+Kanäle im Kanaleditor die Roam List und Analoge Kanäle die Scan List." Not yet implemented:
+an Analog Channel service-field correction pass equivalent to
+correct_digital_channel_service_fields() (Analog Channel currently only ever gets
+set_analog_channel_fields() through the older, live-clicking _sync_channel_category() path,
+not through the main clear_and_fill_from_csv() pipeline, which uses the Channel XLS
+round-trip for Analog too and has no per-position gap-fill pass for it yet).
 
 Digital Channel's own record-editor form is a TALL, SCROLLABLE page (confirmed live - "Channel
 Alias"/"Color Code" sit far above the visible viewport once scrolled down to, e.g., the "Mix
@@ -262,6 +266,12 @@ class HyteraAnalogChannelValues:
     power_level: str  # "High" or "Low" - must match the ComboBox's own real item text exactly
     ctcss_tone: str | None  # e.g. "88.5" (matches the CTCSS ComboBox's own real item text exactly); None = leave "None" (no CTCSS)
     rx_only: bool = False  # SWL/no-DMR-ID/license-free/marine - see load_channels_from_csv()'s own docstring
+    scan_list: str | None = None  # None = leave unset (channel isn't a scan-list member); must
+    # already exist as a real Scan List. Real form field is Analog Channel's own standalone
+    # "Scan List" ComboBox (confirmed live, real screenshot - NOT combined with anything else
+    # the way Digital's own "Scan List/Roam List" combo is, since roaming doesn't apply to
+    # analog channels at all). Derived from ScanList.csv - see load_channels_from_csv()'s own
+    # docstring/_load_scan_list_membership().
 
 
 @dataclass(frozen=True)
@@ -1722,6 +1732,7 @@ ANALOG_CHANNEL_LABELS = {
     "rx_ctcss_tone": "CTCSS",
     "tx_ctcss_type": "Tx CTCSS/CDCSS Type",
     "tx_ctcss_tone": "CTCSS",
+    "scan_list": "Scan List",
 }
 
 # The real, confirmed-live X-coordinate split (in this app's own internal coordinate space -
@@ -2166,7 +2177,14 @@ def set_analog_channel_fields(main_hwnd: int, values: HyteraAnalogChannelValues)
     enable/disable dependency on the Type combo, but setting Type first costs nothing either
     way. The bare "CTCSS" tone label appears TWICE on this form (once per side, identical
     text) - disambiguated via _find_value_control()'s own min_x/max_x, using this module's
-    _ANALOG_RX_MAX_X/_ANALOG_TX_MIN_X split (see ANALOG_CHANNEL_LABELS' own docstring)."""
+    _ANALOG_RX_MAX_X/_ANALOG_TX_MIN_X split (see ANALOG_CHANNEL_LABELS' own docstring).
+
+    `values.scan_list`, when set, is written last into the form's own standalone "Scan List"
+    ComboBox via _set_combo_by_text() - see HyteraAnalogChannelValues.scan_list's own
+    docstring. No confirmed-live ordering dependency on any other field (unlike Digital's own
+    Roam List/IP Multi-site Connect/Auto Start Roam sequencing - see
+    correct_digital_channel_service_fields()'s own docstring), so this is simply the last
+    write in this function; flag for correction if that assumption turns out wrong."""
     content_hwnd = _find_content_dialog(main_hwnd, "Analog Channel")
     labels = ANALOG_CHANNEL_LABELS
 
@@ -2200,6 +2218,9 @@ def set_analog_channel_fields(main_hwnd: int, values: HyteraAnalogChannelValues)
     else:
         _set_combo_by_text(content_hwnd, rx_type_ctrl, "None")
         _set_combo_by_text(content_hwnd, tx_type_ctrl, "None")
+
+    if values.scan_list is not None:
+        _set_combo_by_text(content_hwnd, _find_value_control(content_hwnd, labels["scan_list"]), values.scan_list)
 
 
 def read_digital_channel_fields(main_hwnd: int) -> HyteraChannelValues:
@@ -2288,6 +2309,11 @@ def read_analog_channel_fields(main_hwnd: int) -> HyteraAnalogChannelValues:
         ctcss_tone = _get_control_text(
             _find_value_control(content_hwnd, labels["rx_ctcss_tone"], max_x=_ANALOG_RX_MAX_X)
         )
+    # Same colored-circle-icon combo family as Digital's own Scan List/Roam List combo -
+    # _get_combo_or_control_text() covers both the "WM_GETTEXT doesn't reflect selection"
+    # variant and a plain ComboBox, so this is safe without needing to confirm live which one
+    # Analog's own standalone "Scan List" field actually is.
+    scan_list_text = _get_combo_or_control_text(_find_value_control(content_hwnd, labels["scan_list"]))
     return HyteraAnalogChannelValues(
         name=_get_control_text(_find_value_control(content_hwnd, labels["name"])),
         rx_frequency_mhz=_get_control_text(_find_value_control(content_hwnd, labels["rx_frequency"])),
@@ -2295,6 +2321,7 @@ def read_analog_channel_fields(main_hwnd: int) -> HyteraAnalogChannelValues:
         power_level=_get_control_text(_find_value_control(content_hwnd, labels["power_level"])),
         ctcss_tone=ctcss_tone,
         rx_only=_get_checkbox_checked(_find_value_control(content_hwnd, labels["rx_only"])),
+        scan_list=None if scan_list_text in ("", "None") else scan_list_text,
     )
 
 
@@ -2314,6 +2341,8 @@ def analog_channel_matches(current: HyteraAnalogChannelValues, target: HyteraAna
         current.ctcss_tone is not None and target.ctcss_tone is not None
         and not _floats_close(current.ctcss_tone, target.ctcss_tone)
     ):
+        return False
+    if current.scan_list != target.scan_list:
         return False
     return True
 
@@ -2419,7 +2448,14 @@ def load_channels_from_csv(
     file is what tells it which channels those are and what their own real frequency/etc. data
     is, since the main Channels.csv never has it at all. Missing entirely (an older codeplug
     generated before this file existed) is treated the same as an empty one - nothing extra to
-    add, not an error, unlike a missing main Channels.csv."""
+    add, not an error, unlike a missing main Channels.csv.
+
+    Also resolves each digital channel's own Roam List membership (RoamList.csv -
+    _load_roam_list_membership()) and each analog channel's own Scan List membership
+    (ScanList.csv - _load_scan_list_membership()) - the clarified end goal being Digital
+    Channels get a Roam List, Analog Channels get a Scan List, never the other way around
+    (see GeneratedZone.roaming_list_name's own docstring on why the two now render as
+    genuinely different names even for the same underlying zone)."""
     csv_path = codeplug_dir / "Channels.csv"
     if not csv_path.exists():
         raise HyteraAutomationError(f"{csv_path} nicht gefunden - dieses Codeplug wurde noch nicht generiert.")
@@ -2438,6 +2474,14 @@ def load_channels_from_csv(
             if (roam_list := roam_list_by_channel.get(value.name)) is not None
             else value
             for value in digital
+        ]
+    scan_list_by_channel = _load_scan_list_membership(codeplug_dir, {value.name for value in analog})
+    if scan_list_by_channel:
+        analog = [
+            replace(value, scan_list=scan_list)
+            if (scan_list := scan_list_by_channel.get(value.name)) is not None
+            else value
+            for value in analog
         ]
     if model_name:
         # Apply the model's verified numeric range again at the last possible boundary. This
@@ -2459,29 +2503,29 @@ def load_channels_from_csv(
     return digital, analog
 
 
-def _load_roam_list_membership(codeplug_dir: Path, available_channel_names: set[str]) -> dict[str, str]:
-    """Maps each digital channel's own bare Channel Alias to the RoamList.csv list name it's a
-    member of (only ever ONE per channel in practice - a channel realistically belongs to at
-    most one roaming-flagged zone), or omits it entirely if it isn't in any. Missing
-    RoamList.csv (a Hytera codeplug with no roaming-flagged zones at all - see
-    cpsprogrammer.build_roam_rows_from_zones()'s own docstring) is treated the same as an empty
-    one, not an error.
+def _load_membership_csv(csv_path: Path, list_column: str, available_channel_names: set[str]) -> dict[str, str]:
+    """Maps each channel's own bare Channel Alias to the list name (column `list_column`) it's
+    a member of (only ever ONE per channel in practice - a channel realistically belongs to at
+    most one roaming-flagged zone, or one selected scan zone), or omits it entirely if it isn't
+    in any. A missing `csv_path` (e.g. RoamList.csv for a Hytera codeplug with no roaming-
+    flagged zones at all - see cpsprogrammer.build_roam_rows_from_zones()'s own docstring) is
+    treated the same as an empty one, not an error - shared by
+    _load_roam_list_membership()/_load_scan_list_membership() below.
 
-    RoamList.csv's own member columns hold each channel's on-radio DISPLAY name, not its bare
+    The CSV's own member columns hold each channel's on-radio DISPLAY name, not its bare
     Channel Alias (see cpsprogrammer.py's own module docstring) - same "<alias> 2TG<id>"
     convention translated back to a bare alias here as load_zones_from_csv() already does for
     ZoneList.csv, reusing the identical unambiguous-prefix matching."""
-    csv_path = codeplug_dir / "RoamList.csv"
     if not csv_path.exists():
         return {}
     membership: dict[str, str] = {}
     with csv_path.open(encoding="utf-8", newline="") as fh:
         for row in csv.DictReader(fh, delimiter=";"):
-            list_name = row.get("RoamList", "")
+            list_name = row.get(list_column, "")
             if not list_name:
                 continue
             for key, value in row.items():
-                if key == "RoamList" or not value:
+                if key == list_column or not value:
                     continue
                 if value in available_channel_names:
                     membership[value] = list_name
@@ -2490,6 +2534,21 @@ def _load_roam_list_membership(codeplug_dir: Path, available_channel_names: set[
                 if len(candidates) == 1:
                     membership[candidates[0]] = list_name
     return membership
+
+
+def _load_roam_list_membership(codeplug_dir: Path, available_channel_names: set[str]) -> dict[str, str]:
+    """Digital channels only - see _load_membership_csv()'s own docstring."""
+    return _load_membership_csv(codeplug_dir / "RoamList.csv", "RoamList", available_channel_names)
+
+
+def _load_scan_list_membership(codeplug_dir: Path, available_channel_names: set[str]) -> dict[str, str]:
+    """Analog channels only - the Scan List counterpart to _load_roam_list_membership() (see
+    its own docstring) - ScanList.csv is written unconditionally (see
+    load_scan_lists_from_csv()'s own docstring), so a missing file here would be a real "not
+    generated yet" error rather than "nothing to program"; this is only ever called with
+    `codeplug_dir` already confirmed to exist by that same load path, so no separate handling
+    is needed here - an empty/header-only file still correctly yields {}."""
+    return _load_membership_csv(codeplug_dir / "ScanList.csv", "ScanList", available_channel_names)
 
 
 def _load_named_channel_list_csv(
@@ -5385,6 +5444,108 @@ def correct_digital_channel_service_fields(
     return corrected, failed
 
 
+def correct_analog_channel_service_fields(
+    main_hwnd: int,
+    model_line: str,
+    values: list[HyteraAnalogChannelValues],
+    progress: Callable[[str], None] | None = None,
+) -> tuple[int, list[str]]:
+    """Sets the one Analog Channel field the XLS import doesn't cover - Scan List (see
+    HyteraAnalogChannelValues.scan_list's own docstring, and the "Digitale Kanäle ... die Roam
+    List und Analoge Kanäle die Scan List" goal it serves) - assuming
+    sync_channels_via_import() already ran first and rebuilt every position in `values`' own
+    order with a matching Channel Alias. A direct, much narrower structural mirror of
+    correct_digital_channel_service_fields() - see its own docstring for the shared "skip an
+    already-correct record"/verify-after-navigate-away/retry-up-to-_MAX_COMMIT_ATTEMPTS
+    mechanics and why Channel Alias itself is never rewritten here; only ONE field here
+    instead of nine, since frequencies/Power/Rx Only are already covered by the XLS import for
+    Analog and Analog never had any other click-only field before this. No confirmed-live
+    ordering dependency on any other field the way Digital's own Roam List/IP Multi-site
+    Connect/Auto Start Roam sequencing needs - see set_analog_channel_fields()'s own docstring.
+
+    A channel whose own `target.scan_list` is None is treated as already correct without ever
+    opening its record at all - same "nothing to do" shortcut
+    correct_digital_channel_service_fields() effectively gets for a channel with no roam_list,
+    just made explicit here since there's no OTHER field left to check once this one is None.
+
+    Returns (corrected_count, failed_names)."""
+    if not values:
+        return 0, []
+    labels = ANALOG_CHANNEL_LABELS
+    corrected = 0
+    failed: list[str] = []
+    _navigate_to_channel_resilient(main_hwnd, model_line, "Analog Channel", 0)
+    time.sleep(0.3)
+    for index, target in enumerate(values):
+        next_index = index + 1 if index + 1 < len(values) else 0
+        if target.scan_list is None:
+            corrected += 1
+            _navigate_to_channel_resilient(main_hwnd, model_line, "Analog Channel", next_index)
+            time.sleep(0.2)
+            continue
+        current = read_analog_channel_fields(main_hwnd)
+        if current.name != target.name:
+            failed.append(target.name)
+            if progress:
+                progress(
+                    f"Analog Channel {index + 1}/{len(values)} Services: FEHLGESCHLAGEN - "
+                    f"Channel Alias: Ist={current.name!r}, Soll={target.name!r}; "
+                    f"Channel-Import erneut ausführen: {target.name}"
+                )
+            _navigate_to_channel_resilient(main_hwnd, model_line, "Analog Channel", next_index)
+            time.sleep(0.2)
+            continue
+        if current.scan_list == target.scan_list:
+            corrected += 1
+            if progress:
+                progress(f"Analog Channel {index + 1}/{len(values)} Services bereits korrekt: {target.name}")
+            _navigate_to_channel_resilient(main_hwnd, model_line, "Analog Channel", next_index)
+            time.sleep(0.2)
+            continue
+
+        committed_ok = False
+        write_error: HyteraAutomationError | None = None
+        known = current
+        for attempt in range(1, _MAX_COMMIT_ATTEMPTS + 1):
+            write_error = None
+            try:
+                content_hwnd = _find_content_dialog(main_hwnd, "Analog Channel")
+                if known.scan_list != target.scan_list:
+                    _set_combo_by_text(
+                        content_hwnd, _find_value_control(content_hwnd, labels["scan_list"]), target.scan_list
+                    )
+            except HyteraAutomationError as exc:
+                write_error = exc
+            time.sleep(0.3)
+            _navigate_to_channel_resilient(main_hwnd, model_line, "Analog Channel", next_index)
+            time.sleep(0.2)
+            _navigate_to_channel_resilient(main_hwnd, model_line, "Analog Channel", index)
+            time.sleep(0.2)
+            recheck = read_analog_channel_fields(main_hwnd)
+            known = recheck
+            committed_ok = write_error is None and recheck.scan_list == target.scan_list
+            if committed_ok or attempt == _MAX_COMMIT_ATTEMPTS:
+                break
+        if committed_ok:
+            corrected += 1
+        else:
+            failed.append(target.name)
+        if progress:
+            if committed_ok:
+                status = ""
+            elif write_error is not None:
+                status = f" - FEHLGESCHLAGEN: {write_error}"
+            else:
+                status = (
+                    f" - FEHLGESCHLAGEN nach mehreren Versuchen "
+                    f"(Ist={known.scan_list!r}, Soll={target.scan_list!r})"
+                )
+            progress(f"Analog Channel {index + 1}/{len(values)} Services gesetzt: {target.name}{status}")
+        _navigate_to_channel_resilient(main_hwnd, model_line, "Analog Channel", next_index)
+        time.sleep(0.2)
+    return corrected, failed
+
+
 # --- Single-Contact grid automation (manual/one-off use only - see sync_contacts_via_import())
 #
 # Everything below this point drives the Contact grid directly via real coordinate-based mouse/
@@ -5883,13 +6044,15 @@ def clear_and_fill_from_csv(
     set_general_network_settings()) FIRST, before every other edit - explicitly requested, no
     technical ordering dependency forces this, it's purely the operator's own priority. Then
     writes Radio ID/Radio Alias, then runs Contact, Rx Group List, Digital/Analog Channel import, Digital Channel
-    service-field correction, Roam List membership, and finally Zone, in that fixed order - deliberately NOT the order
-    those categories appear in the tree: a Digital Channel's own "Rx Group List"/"Tx Contact
-    Name"/"Scan List/Roam List" fields (set_digital_channel_fields()) are ComboBoxes that only
-    accept a value that's ALREADY a real, existing item (_set_combo_by_text()'s own "needs to
-    already exist" check) - Contact, Rx Group List, and now Roam List have to exist first for
-    those references to resolve at all, and Rx Group List's own members likewise need their
-    Contacts to already exist (see set_rx_group_list_fields()'s own docstring).
+    and Analog Channel service-field correction, Roam List membership, Scan List membership, and finally Zone, in
+    that fixed order - deliberately NOT the order those categories appear in the tree: a
+    Digital Channel's own "Rx Group List"/"Tx Contact Name"/"Scan List/Roam List" fields
+    (set_digital_channel_fields()) and an Analog Channel's own "Scan List" field
+    (set_analog_channel_fields()) are ComboBoxes that only accept a value that's ALREADY a
+    real, existing item (_set_combo_by_text()'s own "needs to already exist" check) - Contact,
+    Rx Group List, Roam List, and now Scan List have to exist first for those references to
+    resolve at all, and Rx Group List's own members likewise need their Contacts to already
+    exist (see set_rx_group_list_fields()'s own docstring).
 
     Roam List programming is split into TWO passes around the Channel import, not one -
     explicitly requested after a real live run hit a genuine mutual dependency: "in Roam kann
@@ -6039,6 +6202,17 @@ def clear_and_fill_from_csv(
     digital_corrected, digital_failed = correct_digital_channel_service_fields(
         main_hwnd, line, digital_values, progress
     )
+    # Analog Channel's own Scan List field, same "combo only needs its own Alias to already
+    # exist" reasoning as Digital's Roam List combo just above - Scan List Phase 1 already
+    # created every real Scan List Alias before the Channel import, so this can run right
+    # alongside the digital pass, before Scan List Phase 2 (membership) below. Explicitly
+    # requested end goal: "Digitale Kanäle im Kanaleditor die Roam List und Analoge Kanäle die
+    # Scan List [bekommen]" - see correct_analog_channel_service_fields()'s own docstring.
+    if progress:
+        progress("Digital-Channel-Servicefelder fertig - setze Analog-Channel-Servicefeld (Scan List) ...")
+    analog_corrected, analog_failed = correct_analog_channel_service_fields(
+        main_hwnd, line, analog_values, progress
+    )
     # Fill membership only after every channel's Roam List, Auto Start Roam, and IP Multi-site
     # Connect fields have been clicked and verified. Phase 1 already made aliases selectable.
     if progress:
@@ -6055,12 +6229,18 @@ def clear_and_fill_from_csv(
     channel_summary = (
         f"Channel: {digital_count} digitale und {analog_count} analoge Kanäle per XLS-Import "
         f"ersetzt, {digital_corrected} von {len(digital_values)} digitalen Kanälen mit "
-        "Servicefeldern (Rx Group List/Tx Contact Name/Roam List/Slot Operation/...) versehen."
+        "Servicefeldern (Rx Group List/Tx Contact Name/Roam List/Slot Operation/...) versehen, "
+        f"{analog_corrected} von {len(analog_values)} analogen Kanälen mit Scan List versehen."
     )
     if digital_failed:
         channel_summary += (
             f" ACHTUNG: {len(digital_failed)} digitale Kanäle konnten ihre Servicefelder nicht "
             f"sicher gesetzt bekommen und sollten manuell geprüft werden: {', '.join(digital_failed)}."
+        )
+    if analog_failed:
+        channel_summary += (
+            f" ACHTUNG: {len(analog_failed)} analoge Kanäle konnten ihre Scan List nicht sicher "
+            f"gesetzt bekommen und sollten manuell geprüft werden: {', '.join(analog_failed)}."
         )
     zone_values = load_zones_from_csv(codeplug_dir, available_channel_names)
     if progress:

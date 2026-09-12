@@ -243,16 +243,18 @@ new ones under the appropriate category, or create a new category when necessary
   2-SysListView32 + Add/Remove shape as Roam List's own form) - generalized into shared
   `_reconcile_list_membership()`. Deletes any pre-existing Scan List not in the current
   codeplug's own selection, including a manually-built one - explicitly requested.
-- [ ] Per-channel list reference, clarified goal: Digital Channels get their own Roam List
-  (already written - `correct_digital_channel_service_fields()`/`HyteraChannelValues.roam_list`,
-  and now correctly distinguishable from a Scan List name thanks to `roaming_list_name` above),
-  Analog Channels get their own Scan List (NOT written yet - `HyteraAnalogChannelValues` has no
-  `scan_list` field at all, `set_analog_channel_fields()` explicitly leaves the Analog "Scan
-  List" field untouched, and there is no Analog-equivalent of
-  `correct_digital_channel_service_fields()` at all yet). Needs: a
-  `_load_scan_list_membership()` mirroring `_load_roam_list_membership()` (reading ScanList.csv
-  instead of RoamList.csv), a new `HyteraAnalogChannelValues.scan_list` field, and a new Analog
-  Channel service-field correction pass.
+- [x] Per-channel list reference: Digital Channels get their own Roam List (unchanged), Analog
+  Channels now get their own Scan List (`HyteraAnalogChannelValues.scan_list`,
+  `_load_scan_list_membership()` reading `ScanList.csv`, `set_analog_channel_fields()`/
+  `read_analog_channel_fields()`/`analog_channel_matches()` updated, new
+  `correct_analog_channel_service_fields()` - a narrower, single-field mirror of
+  `correct_digital_channel_service_fields()` - run alongside the Digital pass in
+  `clear_and_fill_from_csv()`). Confirmed live: Analog Channel's own standalone "Scan List"
+  ComboBox (a real screenshot of an open record, already showing a `$`-prefixed Scan List
+  name selected). Not yet independently confirmed live: whether `correct_analog_channel_
+  service_fields()`'s write (no confirmed ordering dependency assumed, unlike Digital's Roam
+  List/IP Multi-site Connect/Auto Start Roam sequencing) actually commits correctly on a real
+  device.
 - [x] Re-enable receive-only channels through XLS for both channel types. Also verify and
   correct Digital `Rx Only` during the already-required service pass; do not add an Analog
   pass whose sole purpose would be checking that checkbox.
