@@ -185,7 +185,12 @@ class CpgenConfig:
     # overrides existed (see codeplugs()'s own ignore_overrides) - both for the GUI's
     # "Codeplugs generieren" action and for a plain CLI run of this same config file, so
     # the setting means the same thing either way it's used.
-    verbose_generation_log: bool = False
+    # DEBUG/INFO/WARNING/ERROR (log_levels.LOG_LEVELS) - config_gui.py's own "Allgemein" tab
+    # Log-Level combo (Expert-Modus only). Replaces the old plain verbose_generation_log
+    # boolean toggle (DEBUG is that same verbosity, now one tier among four instead of a
+    # single on/off switch) - still read as a fallback below for a config saved before this
+    # field existed.
+    log_level: str = "INFO"
     expert_mode: bool = True
 
     @classmethod
@@ -236,7 +241,10 @@ class CpgenConfig:
             manual_channel_definitions=list(data.get("manual_channels") or []),
             codeplug_definitions=list(data.get("codeplugs") or []),
             expert_mode=bool(data.get("expert_mode", True)),
-            verbose_generation_log=bool(data.get("verbose_generation_log", False)),
+            # "verbose_generation_log: true" was this field's own old, boolean-only shape -
+            # honored as a fallback only for a config saved before "log_level" existed at
+            # all, never written back to that old key again (see GeneralTab.values()).
+            log_level=data.get("log_level") or ("DEBUG" if data.get("verbose_generation_log") else "INFO"),
         )
 
     def repeatermap_config(self):

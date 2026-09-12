@@ -118,6 +118,12 @@ from typing import Any
 
 import germany_border
 import license_free
+
+# Imported for its own module-level side effect (installing the shared warnings.warn()
+# formatting/level-filtering overrides - see its own docstring), not for any name used here -
+# codeplug.py is always imported early, both by cpgen.py's CLI path and config_gui.py's own
+# GUI workers, same reasoning this project already relied on before log_levels.py existed.
+import log_levels  # noqa: F401
 import ov_frequenzen
 from repeaters import (
     FM_NETWORK_ABBREVIATIONS,
@@ -131,18 +137,6 @@ from repeaters import (
 )
 
 
-def _format_warning_without_source_line(message, category, filename, lineno, line=None):
-    """Replaces warnings.formatwarning() globally (a process-wide setting, not per-module -
-    set once here since codeplug.py is always imported early, both by cpgen.py's CLI path and
-    config_gui.py's own GUI workers) - the default formatter also echoes the literal Python
-    source line that called warnings.warn() (e.g. "  warnings.warn(...)") on its own second
-    line, which is never useful to an end user reading a generation log and was confirmed
-    live to just add noise. Every warning this project emits is a plain, self-contained
-    message - dropping the source-line echo loses nothing."""
-    return f"{filename}:{lineno}: {category.__name__}: {message}\n"
-
-
-warnings.formatwarning = _format_warning_without_source_line
 
 # A conservative default character set for channel/zone names on these 16-character-LCD
 # DMR handhelds. Neither AnyTone's nor OpenGD77's docs specify their firmware's exact

@@ -1415,7 +1415,12 @@ KNOWN_TOP_LEVEL_KEYS = {
     "user_agent_override",
     "repeaterbook", "repeatermap", "radioid", "geoapi_world", "anytone", "opengd77", "generic", "zones",
     "contacts", "talkgroups", "aprs_talkgroups", "default_talkgroup", "receive_group_list_enabled",
-    "manual_channels", "codeplugs", "verbose_generation_log", "expert_mode", "radiohorizon", "radiohorizon_device",
+    "manual_channels", "codeplugs", "log_level",
+    # verbose_generation_log: kept recognized (not just migrated away) so an old config file
+    # that still has it doesn't trigger _check_structure()'s own "unbekannte
+    # Konfigurationsbereiche" prompt - _populate()/set_values() already migrate it into
+    # log_level_combo the moment the file loads, and the next Save writes only "log_level:".
+    "verbose_generation_log", "expert_mode", "radiohorizon", "radiohorizon_device",
 }
 
 
@@ -7094,6 +7099,13 @@ class CodeplugChannelsWorker(_LowPriorityThread):
         # references radiohorizon_zones.ZoneCheckCancelled, which must be resolvable even
         # if something inside the try itself blows up before reaching its own imports.
         import radiohorizon_zones
+        import log_levels
+
+        # Same process-wide setting cpgen.main() sets once at the start of a real generation
+        # run (see its own docstring) - this live preview is the OTHER path that reaches
+        # build_codeplug_channels(), so it needs to set it too, not inherit whatever a
+        # previous real generation (or another codeplug's own preview) last left it at.
+        log_levels.set_log_level(self.cpgen_config.log_level)
 
         # Captures every print()/warnings.warn() during this run (e.g. codeplug.py's own
         # "[label] zone generation failed: ..." from a raised CodeplugError, previously only
@@ -11586,9 +11598,20 @@ class RadioHorizonDialog(QDialog):
         self._zone_repeaters_calculated_for = None
         if self.map_view is not None:
             self.map_view.page().runJavaScript("clearHexGrid(); resetZoneMarkerStatuses();")
+        # "Angefordert", not "abgebrochen" - cancellation is cooperative (cancel_event is
+        # only polled between candidates/zones, see radiohorizon_zones.py's own
+        # _check_cancelled()), so whatever candidate a worker thread is already mid-way
+        # through when this fires still runs to its own natural completion first (confirmed
+        # live: claiming it was already done here, while the busy popup then stayed up for
+        # much longer, read as "Abbrechen doesn't actually do anything"). The busy popup
+        # itself is the honest "still working" indicator - it alone clears once every
+        # cancelled worker's own `finished` signal actually fires (see _start_worker()).
         QMessageBox.information(
             self, tr("Radiohorizont"),
-            tr("Abgebrochen. Bei erneuter Auswahl wird neu berechnet.")
+            tr(
+                "Abbruch angefordert - der aktuell laufende Kandidat wird noch zu Ende "
+                "berechnet. Bei erneuter Auswahl wird neu berechnet."
+            )
         )
 
     def _start_worker(self, worker: _LowPriorityThread) -> None:
@@ -11641,10 +11664,30 @@ class GeneralTab(QWidget):
                 "und macht sie bei der Codeplug-Generierung nutzbar)"
             )
         )
-        self.verbose_log_check = QCheckBox(tr("Ausführliches Generierungsprotokoll"))
-        self.verbose_log_check.setToolTip(
-            tr("Detaillierte Zonen- und Rust-Meldungen. Fortschrittsbalken bleiben immer aktiv.")
+        # Explicitly requested: "logmeldungen klar klassifizieren nach debug info warning
+        # error und im expert mode im allgemein-tab den loglevel einstellbar machen" -
+        # replaces the old plain "Ausführliches Generierungsprotokoll" boolean (DEBUG here is
+        # that exact same verbosity - detailed zone/Rust messages - now one tier among four
+        # instead of a single on/off switch). See log_levels.py for the actual classification/
+        # filtering this drives.
+        import log_levels
+        self.log_level_combo = QComboBox()
+        self.log_level_combo.addItems(log_levels.LOG_LEVELS)
+        self.log_level_combo.setCurrentText(log_levels.DEFAULT_LOG_LEVEL)
+        self.log_level_combo.setToolTip(
+            tr(
+                "DEBUG: detaillierte Zonen-/Rust-Meldungen (frühere \"Ausführliches "
+                "Generierungsprotokoll\"-Option). INFO: normale Fortschrittsmeldungen. "
+                "WARNING: nur Probleme, die die Generierung nicht verhindern. ERROR: nur "
+                "Meldungen, die die Codeplug-Erzeugung tatsächlich verhindern. "
+                "Fortschrittsbalken bleiben in jeder Stufe aktiv."
+            )
         )
+        self._log_level_label = QLabel(tr("Log-Level:"))
+        log_level_row = QHBoxLayout()
+        log_level_row.addWidget(self._log_level_label)
+        log_level_row.addWidget(self.log_level_combo)
+        log_level_row.addStretch(1)
         self.expert_mode_check.setChecked(True)
         self.expert_mode_check.setToolTip(
             tr(
@@ -11892,7 +11935,7 @@ class GeneralTab(QWidget):
         # Both at the very end of the tab - explicitly requested ("diese beiden buttons ganz
         # nach unten, ans untere Ende des Allgemein-Tabs").
         self._form.addRow(self.expert_mode_check)
-        self._form.addRow(self.verbose_log_check)
+        self._form.addRow(log_level_row)
 
         # cache_dir_row/max_cache_age_spin/request_timeout_spin/user_agent_override_edit/
         # _radioid_token_row/_geoapi_key_row/_radiohorizon_header/_geoapi_header hiding is
@@ -11900,14 +11943,15 @@ class GeneralTab(QWidget):
         # way (values()/set_values() never look at expert_mode_check), only whether these
         # advanced/rarely-touched fields are actually shown changes. repeaterbook.com/
         # repeatermap.de (the two default/primary data sources) stay visible regardless.
-        # verbose_log_check and _radiohorizon_box are different: turning expert mode off also
-        # unchecks/resets them to defaults in values() (see set_expert_mode()/values() below) -
+        # log_level_combo and _radiohorizon_box are different: turning expert mode off also
+        # resets them to their own default in values() (see set_expert_mode()/values() below) -
         # explicitly requested, so a normal (non-expert) setup never has a hidden, non-default
         # value silently in effect.
         self.expert_mode_check.toggled.connect(self.set_expert_mode)
         self.set_expert_mode(self.expert_mode_check.isChecked())
 
     def set_expert_mode(self, enabled: bool) -> None:
+        import log_levels
         for field in (
             self._cache_dir_row, self.max_cache_age_spin,
             self.request_timeout_spin, self.user_agent_override_edit,
@@ -11926,12 +11970,13 @@ class GeneralTab(QWidget):
         self._radioid_header.setVisible(enabled)
         self._geoapi_header.setVisible(enabled)
         self._radiohorizon_box.setVisible(enabled)
-        # Explicitly requested: turning expert mode off also switches this back off (not just
-        # hides it) - see values()'s own fallback to False whenever expert mode is off, which
-        # this keeps in sync with what's actually shown.
-        self.verbose_log_check.setVisible(enabled)
+        # Explicitly requested: turning expert mode off also resets this back to its own
+        # default (not just hides it) - see values()'s own fallback whenever expert mode is
+        # off, which this keeps in sync with what's actually shown.
+        self._log_level_label.setVisible(enabled)
+        self.log_level_combo.setVisible(enabled)
         if not enabled:
-            self.verbose_log_check.setChecked(False)
+            self.log_level_combo.setCurrentText(log_levels.DEFAULT_LOG_LEVEL)
 
     _CONNECTIVITY_STATUS_LABELS = {"ok": "✓ erreichbar", "skipped": "○ übersprungen", "error": "✗ nicht erreichbar"}
     _CONNECTIVITY_STATUS_COLORS = {"ok": "#1a7f37", "skipped": "#888888", "error": "#c0392b"}
@@ -12023,7 +12068,7 @@ class GeneralTab(QWidget):
             "max_cache_age_days": self.max_cache_age_spin.value(),
             "request_timeout": self.request_timeout_spin.value(),
             "expert_mode": self.expert_mode_check.isChecked(),
-            "verbose_generation_log": self.verbose_log_check.isChecked(),
+            "log_level": self.log_level_combo.currentText(),
             "radiohorizon": self._radiohorizon_values(),
         }
         if self.user_agent_override_edit.text().strip():
@@ -12052,7 +12097,14 @@ class GeneralTab(QWidget):
         # config.CpgenConfig.expert_mode's own default - keeps every existing config's
         # generation behavior exactly as it was before this field existed.
         self.expert_mode_check.setChecked(bool(data.get("expert_mode", True)))
-        self.verbose_log_check.setChecked(bool(data.get("verbose_generation_log", False)))
+        import log_levels
+        # "verbose_generation_log: true" was this field's own old, boolean-only shape -
+        # honored as a fallback only for a config saved before "log_level" existed at all,
+        # same migration config.CpgenConfig.from_dict() already does for a plain CLI run.
+        log_level = data.get("log_level") or ("DEBUG" if data.get("verbose_generation_log") else None)
+        self.log_level_combo.setCurrentText(
+            log_level if log_level in log_levels.LOG_LEVELS else log_levels.DEFAULT_LOG_LEVEL
+        )
         horizon = data.get("radiohorizon") or {}
         import radiohorizon
         self._radio_height_presets = radiohorizon.radio_antenna_height_presets(horizon)
@@ -13586,7 +13638,7 @@ class GenerationDialog(QDialog):
 
     def __init__(
         self, output_dir: Path, ignore_codeplug_overrides: bool = False, config_path: Path | None = None,
-        parent=None, only: str | None = None, verbose_log: bool = True,
+        parent=None, only: str | None = None, log_level: str = "INFO",
     ):
         super().__init__(parent)
         self.setWindowTitle(
@@ -13614,16 +13666,16 @@ class GenerationDialog(QDialog):
 
         # Holds self.text_edit (index 0) until _on_finished() embeds a CodeplugViewerWidget
         # and switches to it automatically - see that method. Hidden for the DURATION of a
-        # non-verbose run (self.zone_bars below covers live progress on its own - see
-        # verbose_log_check's own tooltip, "Fortschrittsbalken bleiben immer aktiv") since
-        # radiohorizon_zones.py's own verbose_log gate (see its report()) then suppresses
-        # everything but the rare "important" message, leaving this box empty and pointless
-        # to show - explicitly requested, a failure still surfaces via _on_finished()'s own
-        # embedded result view instead (see there for why this becomes visible again
-        # unconditionally once the run ends, even if that view itself has nothing to embed).
+        # non-DEBUG-level run (self.zone_bars below covers live progress on its own - see
+        # log_level_combo's own tooltip, "Fortschrittsbalken bleiben in jeder Stufe aktiv")
+        # since radiohorizon_zones.py's own report() (see log_levels.py) then suppresses
+        # everything but WARNING-or-worse, leaving this box empty and pointless to show -
+        # explicitly requested, a failure still surfaces via _on_finished()'s own embedded
+        # result view instead (see there for why this becomes visible again unconditionally
+        # once the run ends, even if that view itself has nothing to embed).
         self.stack = QStackedWidget()
         self.stack.addWidget(self.text_edit)
-        self.stack.setVisible(verbose_log)
+        self.stack.setVisible(log_level == "DEBUG")
 
         self.cancel_btn = QPushButton(tr("Abbrechen"))
         self.cancel_btn.clicked.connect(self.reject)
@@ -13663,14 +13715,14 @@ class GenerationDialog(QDialog):
         # Explicitly requested ("Fenstergröße an Inhalt anpassen und minimale Größe"): a
         # fixed 1200x700 regardless of content left a large blank area once
         # ZoneProgressWidget's own compact table redesign made its natural height far
-        # smaller than before - most visible in the common verbose_log=False case, where
-        # self.stack (holding the log view) starts hidden and contributes no size at all.
-        # verbose_log=True keeps a generous starting size instead of adjustSize()'s own
-        # (much smaller) natural fit, since the log view genuinely benefits from real
-        # screen space to actually read while streaming - text_edit has no size hint of its
-        # own that would otherwise make adjustSize() reserve room for it.
+        # smaller than before - most visible in the common non-DEBUG case, where self.stack
+        # (holding the log view) starts hidden and contributes no size at all. log_level ==
+        # "DEBUG" keeps a generous starting size instead of adjustSize()'s own (much smaller)
+        # natural fit, since the log view genuinely benefits from real screen space to
+        # actually read while streaming - text_edit has no size hint of its own that would
+        # otherwise make adjustSize() reserve room for it.
         self.setMinimumSize(700, 220)
-        if verbose_log:
+        if log_level == "DEBUG":
             self.resize(1200, 700)
         else:
             self.adjustSize()
@@ -13695,7 +13747,7 @@ class GenerationDialog(QDialog):
         self.zone_bars.finish(tr("Fertig") if exit_code == 0 else tr("Fehler"))
         self._append_text(tr("\n--- Fertig (Exit-Code {exit_code}) ---\n").format(exit_code=exit_code))
         self.cancel_btn.setVisible(False)
-        # Unconditionally, regardless of __init__'s own verbose_log-gated visibility above -
+        # Unconditionally, regardless of __init__'s own log_level-gated visibility above -
         # once the run is over there's always something worth looking at here: normally the
         # embedded result view added below, or, in the rare case nothing could be embedded
         # at all (see the empty-codeplug_dirs edge case just below), whatever this dialog's
@@ -15625,7 +15677,7 @@ class MainWindow(QMainWindow):
         ignore_overrides = not self.general_tab.expert_mode_check.isChecked()
         dialog = GenerationDialog(
             output_dir, ignore_overrides, self.current_path, self, only=only,
-            verbose_log=self.general_tab.verbose_log_check.isChecked(),
+            log_level=self.general_tab.log_level_combo.currentText(),
         )
         dialog.exec()
 

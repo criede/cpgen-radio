@@ -36,6 +36,7 @@ from typing import Any, Callable, Iterable, Sequence
 
 import numpy as np
 
+import log_levels
 from generation_progress import PHASE_LABELS, ProgressSink, ZoneProgress
 
 import radiohorizon
@@ -1736,7 +1737,6 @@ def select_repeaters_for_zone(
     minimum_quality_percent: float = DEFAULT_MIN_DIRECTION_QUALITY_PERCENT,
     progress: ProgressCallback | None = None,
     phase_progress: ProgressSink | None = None,
-    verbose_log: bool = True,
     cancel_event: threading.Event | None = None,
 ) -> ZoneRepeaterResult:
     """Return geometric members plus sufficiently reachable external repeaters.
@@ -1777,6 +1777,14 @@ def select_repeaters_for_zone(
     runs; raises ZoneCheckCancelled (see its own docstring) the moment it's set, instead of
     continuing a now-superseded build. A full cache hit above is always returned regardless
     - it does no new cache writes, so there is nothing for cancellation to protect against.
+
+    Progress messages sent to `progress` are classified DEBUG/INFO/WARNING (see this
+    function's own report() closure) and filtered against the process-wide minimum set via
+    log_levels.set_log_level() - no `verbose_log` parameter here any more (replaced by that
+    shared setting, itself driven by config.CpgenConfig.log_level / the "Allgemein" tab's own
+    Log-Level combo): DEBUG shows every one of these (the old verbose_log=True behavior),
+    INFO/WARNING/ERROR show progressively fewer (the old verbose_log=False default showed
+    only what's now level="WARNING").
     """
     try:
         import h3
@@ -1790,8 +1798,11 @@ def select_repeaters_for_zone(
     progress_callback = progress or (lambda _message: None)
     progress_lock = threading.RLock()
 
-    def report(message: str, *, important: bool = False) -> None:
-        if not verbose_log and not important:
+    def report(message: str, *, level: str = "DEBUG") -> None:
+        """DEBUG by default (the old verbose_log=True-only messages); pass level="WARNING"
+        for something that should show through even at the default "INFO" configured level
+        (the old important=True) - see log_levels.enabled()."""
+        if not log_levels.enabled(level):
             return
         with progress_lock:
             progress_callback(message)
@@ -1813,7 +1824,7 @@ def select_repeaters_for_zone(
         instead of just logging."""
         with cache_miss_lock:
             cache_miss_details.append(detail)
-            report(f"Zone {zone_name}: unerwarteter Cache-Miss: {detail}.", important=True)
+            report(f"Zone {zone_name}: unerwarteter Cache-Miss: {detail}.", level="WARNING")
             if len(cache_miss_details) > MAX_UNEXPECTED_CACHE_MISSES:
                 raise RuntimeError(
                     f"Zone {zone_name}: mehr als {MAX_UNEXPECTED_CACHE_MISSES} unerwartete "
@@ -1981,7 +1992,7 @@ def select_repeaters_for_zone(
         repeater_tx_eirp_dbm, radio_rx_gain_db, radio_rx_sensitivity_dbm,
         radio_tx_eirp_dbm, repeater_rx_gain_db, repeater_rx_sensitivity_dbm,
         elevations, cache_dir, report, cancel_event, phase_progress,
-        lambda message: report(message, important=True),
+        lambda message: report(message, level="WARNING"),
     )
     _check_cancelled()
 
@@ -2267,7 +2278,19 @@ def select_repeaters_for_zone(
                 )
     finally:
         if executor is not None:
-            executor.shutdown(wait=True, cancel_futures=True)
+            # A cancelled run must not block here on whatever candidate(s) are still
+            # in-flight - their own inner per-support-cell loop (_evaluate_candidate_inner())
+            # never checks cancel_event itself, so wait=True would make this function (and
+            # therefore the QThread wrapping it, and therefore the "Abbrechen" button) sit
+            # for however much longer the slowest in-flight candidate still takes - confirmed
+            # live: the busy popup's own "Abgebrochen" message showed immediately, but the
+            # dialog then stayed genuinely busy for much longer while shutdown(wait=True)
+            # blocked right here, reading as "cancel doesn't actually do anything". Never
+            # hard-kills anything either way (DECISIONS.md #1) - an in-flight candidate still
+            # runs to its own natural completion regardless of `wait`, just not blocking this
+            # caller from returning once cancelled.
+            was_cancelled = cancel_event is not None and cancel_event.is_set()
+            executor.shutdown(wait=not was_cancelled, cancel_futures=True)
         flush_shared_repeater_caches()
     flush_horizon_rejections()
 

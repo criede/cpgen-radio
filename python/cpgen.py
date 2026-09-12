@@ -40,6 +40,7 @@ import cpsprogrammer
 import qdmr
 import geoapi_world
 import hytera
+import log_levels
 import manual_channels
 import opengd77
 import ov_frequenzen
@@ -1394,10 +1395,11 @@ def build_codeplug_channels(
             if repeater_supported_by_model(model, repeater)
         ]
         unsupported_count = len(all_country_repeaters) - len(supported_country_repeaters)
-        if unsupported_count and coverage_cpgen_config.verbose_generation_log:
-            print(
+        if unsupported_count:
+            log_levels.log(
                 f"[{label}] Radiohorizont: {unsupported_count} Relais außerhalb der "
-                "unterstützten Gerätebänder/-frequenzbereiche werden nicht berechnet."
+                "unterstützten Gerätebänder/-frequenzbereiche werden nicht berechnet.",
+                level="DEBUG",
             )
         globally_scoped = _filter_repeaters(
             supported_country_repeaters,
@@ -1432,8 +1434,10 @@ def build_codeplug_channels(
                 minimum_quality_percent=float(
                     codeplug.zone_filters.get("coverage_min_quality_percent", 50.0)
                 ),
+                # select_repeaters_for_zone() already classifies/gates its own progress
+                # messages (DEBUG/WARNING) against the process-wide log level - this just
+                # relays whatever it decided to send, unconditionally.
                 progress=lambda message: print(f"[{label}] {message}"),
-                verbose_log=coverage_cpgen_config.verbose_generation_log,
                 phase_progress=lambda event: publish(replace(event, zone=name)),
                 cancel_event=cancel_event,
             )
@@ -1441,13 +1445,13 @@ def build_codeplug_channels(
             reachability_cache_misses += int(not result.cache_hit)
             attenuation_cache_hits += result.cached_link_count
             attenuation_cache_misses += result.calculated_link_count
-            if coverage_cpgen_config.verbose_generation_log:
-                print(
-                    f"[{label}] Cache-Hitrate nach Zone {name}: Relaiserreichbarkeit "
-                    f"{radiohorizon_zones.cache_hit_summary(reachability_cache_hits, reachability_cache_misses)}; "
-                    f"Dämpfungswerte "
-                    f"{radiohorizon_zones.cache_hit_summary(attenuation_cache_hits, attenuation_cache_misses)}."
-                )
+            log_levels.log(
+                f"[{label}] Cache-Hitrate nach Zone {name}: Relaiserreichbarkeit "
+                f"{radiohorizon_zones.cache_hit_summary(reachability_cache_hits, reachability_cache_misses)}; "
+                f"Dämpfungswerte "
+                f"{radiohorizon_zones.cache_hit_summary(attenuation_cache_hits, attenuation_cache_misses)}.",
+                level="DEBUG",
+            )
             return result
 
         if codeplug.zone_filters.get("coverage_for_geo_zones", True):
@@ -1622,6 +1626,11 @@ def main(
     returns 1, the same "nothing to do" outcome as an empty "codeplugs:" list."""
     resolved_config_path = config_path or config.USER_CONFIG_PATH
     cpgen_config = config.CpgenConfig.load(resolved_config_path)
+    # Governs every log_levels.log()/warnings.warn() call for the rest of this run (a
+    # process-wide setting - see log_levels.py's own docstring) - set once here, right after
+    # loading the config this run actually uses, so it's in effect before any of
+    # build_codeplug_channels()'s own generation work below starts logging anything.
+    log_levels.set_log_level(cpgen_config.log_level)
     base_dir = output_dir or cpgen_config.output_dir
     if ignore_codeplug_overrides is None:
         ignore_codeplug_overrides = not cpgen_config.expert_mode
