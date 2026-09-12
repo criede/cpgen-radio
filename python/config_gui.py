@@ -10235,6 +10235,15 @@ class RadioHorizonDialog(QDialog):
         self._zone_catalog_generation = 0
         self._repeater_worker: RadioHorizonRepeaterWorker | None = None
         self._hex_grid_worker: RadioHorizonHexGridWorker | None = None
+        # Reference count of currently-running background workers of any kind here - see
+        # _set_busy()/_start_worker(). More than one can genuinely overlap (e.g. several
+        # RadioHorizonZoneCatalogWorker instances across quick zone-combo changes - see
+        # _zone_catalog_workers), so a plain boolean would drop back to "not busy" the moment
+        # any ONE of them finishes while others are still running.
+        self._busy_count = 0
+        self._busy_overlay = QWidget(self)
+        self._busy_overlay.setStyleSheet("background-color: rgba(120, 120, 120, 110);")
+        self._busy_overlay.hide()
         # Set by _zone_repeaters_completed() to the zone name its own repeaters were just
         # calculated for ("Relais der Zone ermitteln") - _repeater_selected()'s own trigger
         # condition for drawing the full hex grid ("wenn eine Zone ausgewählt ist und die
@@ -10343,46 +10352,46 @@ class RadioHorizonDialog(QDialog):
         bottom.addLayout(repeater_form, 1)
         bottom.addLayout(coordinates_form)
         controls_layout.addLayout(bottom)
-        controls_scroll = QScrollArea()
-        controls_scroll.setWidgetResizable(True)
-        controls_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        controls_scroll.setWidget(controls_widget)
-        controls_scroll.setMinimumHeight(75)
-        controls_scroll.setMaximumHeight(110)
-        layout.addWidget(controls_scroll, 0)
+        self._controls_scroll = QScrollArea()
+        self._controls_scroll.setWidgetResizable(True)
+        self._controls_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._controls_scroll.setWidget(controls_widget)
+        self._controls_scroll.setMinimumHeight(75)
+        self._controls_scroll.setMaximumHeight(110)
+        layout.addWidget(self._controls_scroll, 0)
 
-        content_splitter = QSplitter(Qt.Orientation.Vertical)
-        content_splitter.setChildrenCollapsible(False)
+        self._content_splitter = QSplitter(Qt.Orientation.Vertical)
+        self._content_splitter.setChildrenCollapsible(False)
         if QWebEngineView is not None:
             self.map_view = QWebEngineView()
             self.map_view.setMinimumHeight(120)
             self.map_view.titleChanged.connect(self._map_title_changed)
             self.map_view.loadFinished.connect(self._map_loaded)
             self.map_view.setHtml(_radiohorizon_map_html(), baseUrl=QUrl("https://cpgen.local/"))
-            content_splitter.addWidget(self.map_view)
+            self._content_splitter.addWidget(self.map_view)
         else:
             self.map_view = None
             map_unavailable = _wrapped_label(
                 tr("Qt WebEngine ist nicht installiert; Koordinaten können manuell eingegeben werden.")
             )
             map_unavailable.setMinimumHeight(120)
-            content_splitter.addWidget(map_unavailable)
+            self._content_splitter.addWidget(map_unavailable)
         profile_row = QWidget()
         profile_layout = QHBoxLayout(profile_row)
         profile_layout.setContentsMargins(0, 0, 0, 0)
         profile_layout.addWidget(self.radio_parameters_btn)
         profile_layout.addWidget(self.profile_widget, 1)
         profile_layout.addWidget(self.repeater_parameters_btn)
-        content_splitter.addWidget(profile_row)
-        content_splitter.setStretchFactor(0, 2)
-        content_splitter.setStretchFactor(1, 1)
-        content_splitter.setSizes([460, 230])
-        layout.addWidget(content_splitter, 1)
+        self._content_splitter.addWidget(profile_row)
+        self._content_splitter.setStretchFactor(0, 2)
+        self._content_splitter.setStretchFactor(1, 1)
+        self._content_splitter.setSizes([460, 230])
+        layout.addWidget(self._content_splitter, 1)
 
         layout.addWidget(self.result_text, 0)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-        buttons.rejected.connect(self.reject)
-        layout.addWidget(buttons)
+        self._close_button_box = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        self._close_button_box.rejected.connect(self.reject)
+        layout.addWidget(self._close_button_box)
 
         countries = set(self._cpgen_config.zone_settings.get("countries") or [])
         for definition in self._cpgen_config.codeplug_definitions:
@@ -10406,7 +10415,7 @@ class RadioHorizonDialog(QDialog):
             )
             self._repeater_worker.fetched.connect(self._repeaters_fetched)
             self._repeater_worker.failed.connect(self._repeaters_failed)
-            self._repeater_worker.start()
+            self._start_worker(self._repeater_worker)
 
     def _resolved_device_horizon(self, index: int) -> dict[str, Any]:
         import radiohorizon
@@ -10768,7 +10777,7 @@ class RadioHorizonDialog(QDialog):
         self._hex_grid_worker.progress.connect(self.result_text.appendPlainText)
         self._hex_grid_worker.completed.connect(self._hex_grid_completed)
         self._hex_grid_worker.failed.connect(self._hex_grid_failed)
-        self._hex_grid_worker.start()
+        self._start_worker(self._hex_grid_worker)
 
     def _hex_grid_completed(self, zone_name: str, cells: list) -> None:
         # A superseded run (repeater/zone changed again while this one was still computing) -
@@ -10835,7 +10844,7 @@ class RadioHorizonDialog(QDialog):
             lambda worker=self._zone_catalog_worker: self._zone_catalog_workers.remove(worker)
             if worker in self._zone_catalog_workers else None
         )
-        self._zone_catalog_worker.start()
+        self._start_worker(self._zone_catalog_worker)
 
     def _zone_catalog_ready(self, generation: int, catalog: list) -> None:
         if generation != self._zone_catalog_generation:
@@ -10921,7 +10930,7 @@ class RadioHorizonDialog(QDialog):
         self._zone_worker.progress.connect(self.result_text.appendPlainText)
         self._zone_worker.completed.connect(self._zone_repeaters_completed)
         self._zone_worker.failed.connect(self._zone_repeaters_failed)
-        self._zone_worker.start()
+        self._start_worker(self._zone_worker)
 
     def _zone_repeaters_completed(self, result) -> None:
         import radiohorizon_zones
@@ -11002,7 +11011,7 @@ class RadioHorizonDialog(QDialog):
         )
         self._worker.completed.connect(self._completed)
         self._worker.failed.connect(self._failed)
-        self._worker.start()
+        self._start_worker(self._worker)
 
     def _completed(self, result) -> None:
         # The numeric breakdown (quality/distance/clearance/dB figures) is now drawn
@@ -11014,12 +11023,53 @@ class RadioHorizonDialog(QDialog):
     def _failed(self, message: str) -> None:
         self.result_text.setPlainText(tr("Berechnung fehlgeschlagen: {message}").format(message=message))
 
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if self._busy_overlay.isVisible():
+            self._busy_overlay.setGeometry(self.rect())
+
+    def _set_busy(self, busy: bool) -> None:
+        """Grays out and disables every interactive area (controls, map/profile, the result
+        log, the Close button) while at least one background worker of any kind is running
+        here - explicitly requested. Reference-counted (_busy_count), not a plain boolean,
+        since more than one worker can genuinely overlap (see _busy_count's own docstring).
+        A disabled ancestor here doesn't lose any child widget's own finer-grained enabled
+        state (e.g. repeater_combo/zone_combo/zone_repeaters_btn's own conditional
+        setEnabled() calls elsewhere): Qt only ever touches a widget's OWN enabled flag via
+        its own setEnabled() call - an ancestor being disabled just makes isEnabled() report
+        False on top of that without changing it - so re-enabling the ancestor here restores
+        exactly whatever each child's own state already was, not necessarily "enabled".
+        The overlay covers the whole dialog for the "grau machen" half of the request - the
+        map (a QWebEngineView, rendering independently of Qt's own disabled-widget palette)
+        would otherwise stay full-color even while genuinely disabled underneath it."""
+        self._busy_count = max(0, self._busy_count + (1 if busy else -1))
+        is_busy = self._busy_count > 0
+        for widget in (self._controls_scroll, self._content_splitter, self.result_text, self._close_button_box):
+            widget.setEnabled(not is_busy)
+        if is_busy:
+            self._busy_overlay.setGeometry(self.rect())
+            self._busy_overlay.raise_()
+            self._busy_overlay.show()
+        else:
+            self._busy_overlay.hide()
+
+    def _start_worker(self, worker: _LowPriorityThread) -> None:
+        """Starts any of this dialog's own background workers with _set_busy() bracketing
+        already wired up - QThread's own `finished` signal (unlike each worker's own
+        completed/failed signals) fires exactly once no matter how run() ends, so this alone
+        keeps _busy_count correctly paired with every worker this dialog ever starts,
+        without touching each worker's own completion handler."""
+        self._set_busy(True)
+        worker.finished.connect(lambda: self._set_busy(False))
+        worker.start()
+
     def closeEvent(self, event) -> None:
         running = (
             (self._worker is not None and self._worker.isRunning())
             or (self._zone_worker is not None and self._zone_worker.isRunning())
             or any(worker.isRunning() for worker in self._zone_catalog_workers)
             or (self._repeater_worker is not None and self._repeater_worker.isRunning())
+            or (self._hex_grid_worker is not None and self._hex_grid_worker.isRunning())
         )
         if running:
             QMessageBox.information(
