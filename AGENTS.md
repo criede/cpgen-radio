@@ -219,6 +219,17 @@ through `v0.0.6`) - `.github/workflows/release.yml` then builds portable + insta
 packages for Windows/Linux/macOS and publishes them as a GitHub Release. There's no
 in-repo version file to bump; the tag itself is the version.
 
+For a requested release/bump (including "push/bump"), a commit and branch push alone
+are not completion. Check remote tags, choose the next unused patch version unless
+the user specifies another version, and commit its dated `CHANGELOG_AI.md` section
+with the release changes before creating the annotated tag. Keep an empty
+`## Unreleased` section above it. Verify that the exact tagged commit contains a
+nonempty section matching the tag and that its notes describe changes since the
+previous release, rather than relabeling already-released history. Push the branch
+and that explicit tag together with `git push --atomic origin main <tag>`; never
+move or overwrite an existing release tag. Report the published version, and do
+not claim successful package builds until the release workflow has passed.
+
 The release's own body is auto-generated from that tag's section in
 [CHANGELOG_AI.md](CHANGELOG_AI.md) - **add that section before pushing the tag**, not
 after; a tag pushed with no matching `## vX.Y.Z (...)` heading there still releases, just
