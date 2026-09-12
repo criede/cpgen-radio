@@ -9751,6 +9751,10 @@ class TerrainProfileWidget(QWidget):
     backwards against sample.distance_m to match; every drawing call below goes through
     that one point() function, so the flip only needs to happen in one place."""
 
+    # Emitted with the (lat, lon) of the profile sample nearest a click - see
+    # mousePressEvent(). RadioHorizonDialog connects this to marking/zooming the map.
+    point_clicked = Signal(float, float)
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self._result = None
@@ -9809,6 +9813,29 @@ class TerrainProfileWidget(QWidget):
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self._layout_link_legend()
+
+    def mousePressEvent(self, event) -> None:
+        """Emits point_clicked with the profile sample nearest the click - inverts the same
+        x-mapping paintEvent()'s own point() uses (see this class's own docstring: distance 0/
+        profile[0] - the repeater - sits at the right, max distance/profile[-1] - the radio -
+        at the left), so a click anywhere on the chart resolves to whichever real, DEM-sampled
+        profile point (TerrainSample already carries its own lat/lon) is nearest along that
+        axis - not a literal geometric interpolation, since only an actual sample has real
+        coordinates to mark on the map."""
+        super().mousePressEvent(event)
+        result = self._result
+        if result is None or not result.profile:
+            return
+        left, right = 55.0, 15.0
+        width = max(1.0, self.width() - left - right)
+        max_distance = result.profile[-1].distance_m
+        if max_distance <= 0:
+            return
+        click_x = event.position().x()
+        fraction = 1.0 - (click_x - left) / width
+        target_distance = max(0.0, min(max_distance, fraction * max_distance))
+        nearest = min(result.profile, key=lambda sample: abs(sample.distance_m - target_distance))
+        self.point_clicked.emit(nearest.lat, nearest.lon)
 
     @staticmethod
     def _quality_color(quality_percent: float) -> QColor:
@@ -10037,6 +10064,7 @@ margin-right:5px;border-top-width:2px;border-top-style:solid;vertical-align:4px}
 <span class="dot" style="background:#c62828"></span>außerhalb, nicht erreichbar<br>
 <span class="legend-line" style="border-color:#7b1fa2"></span>Zonengrenze &nbsp;
 <span class="legend-line" style="border-color:#ef6c00;border-top-style:dashed"></span>Maximalabstand
+<div id="hexLegend"></div>
 <div id="horizonLegend"></div></div>
 <script>
 var map=L.map('map',{scrollWheelZoom:false,zoomAnimation:false,fadeAnimation:false,
@@ -10045,11 +10073,16 @@ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
  {maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
 map.on('click',function(){map.scrollWheelZoom.enable()});
 map.getContainer().addEventListener('mouseleave',function(){map.scrollWheelZoom.disable()});
-var repeaterPoint=null, radioPoint=null, markers=[], line=null;
+var repeaterPoint=null, radioPoint=null, markers=[], line=null, profileMarker=null;
 var zoneBoundary=null, zoneSearchBoundary=null, zoneMarkers={},horizonRings=[];
 function draw(){
  markers.forEach(function(m){map.removeLayer(m)}); markers=[];
  if(line){map.removeLayer(line);line=null}
+ // A highlighted terrain-profile point (markProfilePoint()) only stays meaningful for the
+ // exact repeater/radio pair it was clicked against - draw() already runs on every change
+ // to either endpoint (setRepeater()/setRadio()/the map click handler below), so clearing it
+ // here rather than in each of those individually can't miss a case.
+ if(profileMarker){map.removeLayer(profileMarker);profileMarker=null}
  if(repeaterPoint){markers.push(L.circleMarker(repeaterPoint,{radius:9,color:'#c62828',
  weight:2,
  fillOpacity:1}).addTo(map).bindTooltip('Relais',{permanent:true}))}
@@ -10062,6 +10095,10 @@ function setRepeater(lat,lon){repeaterPoint=[lat,lon];draw();
  if(radioPoint){map.fitBounds([repeaterPoint,radioPoint],{padding:[30,30]})}else{map.setView(repeaterPoint,10)}}
 function setRadio(lat,lon){radioPoint=[lat,lon];draw();
  if(repeaterPoint){map.fitBounds([repeaterPoint,radioPoint],{padding:[30,30]})}else{map.setView(radioPoint,10)}}
+function markProfilePoint(lat,lon){if(profileMarker){map.removeLayer(profileMarker)}
+ profileMarker=L.circleMarker([lat,lon],{radius:7,color:'#f9a825',weight:2,fillColor:'#f9a825',
+  fillOpacity:1}).addTo(map);
+ if(repeaterPoint&&radioPoint){map.fitBounds([repeaterPoint,radioPoint],{padding:[30,30]})}}
 function zoneColor(status){return {unprocessed:'#9e9e9e',inside:'#1565c0',reachable:'#2e7d32',
  unreachable:'#c62828'}[status]||'#9e9e9e'}
 function clearZone(){if(zoneBoundary){map.removeLayer(zoneBoundary)}if(zoneSearchBoundary){map.removeLayer(zoneSearchBoundary)}
@@ -10072,15 +10109,30 @@ function setZone(boundary,searchBoundary,repeaters,circle){clearZone();
   weight:3,fillColor:'#7b1fa2',fillOpacity:0.08}).addTo(map):
  L.polygon(boundary,{color:'#7b1fa2',weight:3,fillColor:'#7b1fa2',fillOpacity:0.08}).addTo(map);
  repeaters.forEach(function(r){var marker=L.circleMarker([r.lat,r.lon],{radius:6,color:'#333',weight:1,
-  fillColor:zoneColor('unprocessed'),fillOpacity:1}).addTo(map).bindTooltip(r.label);zoneMarkers[r.key]=marker});
+  fillColor:zoneColor('unprocessed'),fillOpacity:1}).addTo(map).bindTooltip(r.label);
+  // Clicking a zone repeater marker selects it the same way picking it from the dropdown
+  // does (RadioHorizonDialog._map_title_changed()'s own "cpgen-radiohorizon-repeater:" branch)
+  // - stopPropagation so this click doesn't ALSO fall through to the map's own 'click'
+  // handler below and set the radio position at the marker's own spot.
+  marker.on('click',function(e){L.DomEvent.stopPropagation(e);
+   document.title='cpgen-radiohorizon-repeater:'+r.key+','+Date.now()});
+  zoneMarkers[r.key]=marker});
  var bounds=zoneSearchBoundary.getBounds();if(bounds.isValid()){map.fitBounds(bounds,{padding:[20,20]})}}
 function setZoneStatuses(statuses){Object.keys(statuses).forEach(function(k){if(zoneMarkers[k]){
  zoneMarkers[k].setStyle({fillColor:zoneColor(statuses[k])})}})}
 var hexLayers=[];
-function clearHexGrid(){hexLayers.forEach(function(l){map.removeLayer(l)});hexLayers=[]}
+function clearHexGrid(){hexLayers.forEach(function(l){map.removeLayer(l)});hexLayers=[];
+ document.getElementById('hexLegend').innerHTML=''}
 function setHexGrid(cells){clearHexGrid();
  cells.forEach(function(c){hexLayers.push(L.polygon(c.boundary,{color:'#333',
-  weight:c.reachable?4:1,fillColor:c.color,fillOpacity:0.55,interactive:false}).addTo(map))})}
+  weight:c.reachable?4:1,fillColor:c.color,fillOpacity:0.55,interactive:false}).addTo(map))});
+ if(cells.length>0){document.getElementById('hexLegend').innerHTML=
+  '<br><b>Sechsecke (FM-Qualität)</b><br>'+
+  '<span class="dot" style="background:#c62828"></span>&lt; 25 %<br>'+
+  '<span class="dot" style="background:#ef6c00"></span>25–49 %<br>'+
+  '<span class="dot" style="background:#f9a825"></span>50–74 %<br>'+
+  '<span class="dot" style="background:#2e7d32"></span>&ge; 75 %<br>'+
+  '<span class="legend-line" style="border-top-width:4px"></span>erreichbar'}}
 function fitRepeaterAndZone(lat,lon,zoneBoundary){var b=L.polygon(zoneBoundary).getBounds();
  b.extend([lat,lon]);if(b.isValid()){map.fitBounds(b,{padding:[20,20]})}}
 function setHorizonRings(lat,lon,rings){horizonRings.forEach(function(r){map.removeLayer(r)});horizonRings=[];
@@ -10097,7 +10149,14 @@ function setHorizonRings(lat,lon,rings){horizonRings.forEach(function(r){map.rem
  if(horizonRings.length>0){map.fitBounds(horizonRings[horizonRings.length-1].getBounds(),{padding:[20,20]})}}
 map.on('click',function(e){
  radioPoint=[e.latlng.lat,e.latlng.lng]; draw();
- if(repeaterPoint){map.fitBounds([repeaterPoint,radioPoint],{padding:[30,30]})}
+ // Setting the radio position while a zone is active zooms to the WHOLE zone (its own
+ // max-distance search boundary, not just the tight repeater/radio pair below) plus the
+ // repeater - explicitly requested, so placing a point anywhere in a large zone never
+ // zooms in so far the zone itself scrolls out of view.
+ if(zoneSearchBoundary){
+  var b=zoneSearchBoundary.getBounds(); b.extend(radioPoint); if(repeaterPoint){b.extend(repeaterPoint)}
+  if(b.isValid()){map.fitBounds(b,{padding:[20,20]})}
+ }else if(repeaterPoint){map.fitBounds([repeaterPoint,radioPoint],{padding:[30,30]})}
  document.title='cpgen-radiohorizon:'+e.latlng.lat+','+e.latlng.lng+','+Date.now();
 });
 </script></body></html>"""
@@ -10116,6 +10175,11 @@ map.on('click',function(e){
             "legend.innerHTML='<br><b>Funkhorizont ohne Hindernisse</b><br>';",
             f"legend.innerHTML='<br><b>{tr('Funkhorizont ohne Hindernisse')}</b><br>';",
         ),
+        (
+            "'<br><b>Sechsecke (FM-Qualität)</b><br>'+",
+            f"'<br><b>{tr('Sechsecke (FM-Qualität)')}</b><br>'+",
+        ),
+        ("</span>erreichbar'}}", f"</span>{tr('erreichbar')}'}}}}"),
     ):
         if translated != original:
             html = html.replace(original, translated)
@@ -10223,6 +10287,7 @@ class RadioHorizonDialog(QDialog):
         )
         self.profile_widget = TerrainProfileWidget()
         self.profile_widget.set_endpoint_parameters(self._station_a, self._station_b)
+        self.profile_widget.point_clicked.connect(self._profile_point_clicked)
         self.radio_parameters_btn = QPushButton()
         self.radio_parameters_btn.clicked.connect(lambda: self._edit_endpoint_parameters("radio"))
         self.repeater_parameters_btn = QPushButton()
@@ -10418,6 +10483,15 @@ class RadioHorizonDialog(QDialog):
             self._calculate()
 
     def _map_title_changed(self, title: str) -> None:
+        repeater_prefix = "cpgen-radiohorizon-repeater:"
+        if title.startswith(repeater_prefix):
+            # A zone repeater marker was clicked directly on the map - select it the same
+            # way the dropdown would (see setZone()'s own marker.on('click', ...) in
+            # _radiohorizon_map_html()), which in turn re-runs the same zoom/hex-grid
+            # pipeline _repeater_selected() already triggers for a dropdown pick.
+            key, _, _nonce = title[len(repeater_prefix):].rpartition(",")
+            self._select_repeater_by_key(key)
+            return
         prefix = "cpgen-radiohorizon:"
         if not title.startswith(prefix):
             return
@@ -10432,6 +10506,13 @@ class RadioHorizonDialog(QDialog):
         self._save_radio_position()
         if self._selected_repeater is not None:
             self._calculate()
+
+    def _profile_point_clicked(self, lat: float, lon: float) -> None:
+        """TerrainProfileWidget.point_clicked - marks the clicked terrain-profile sample on
+        the map and zooms to the repeater/radio pair it belongs to (see markProfilePoint() in
+        _radiohorizon_map_html())."""
+        if self.map_view is not None:
+            self.map_view.page().runJavaScript(f"markProfilePoint({lat}, {lon});")
 
     def _restore_radio_position(self) -> bool:
         settings = QSettings(str(WINDOW_STATE_PATH), QSettings.Format.IniFormat)
@@ -10481,6 +10562,18 @@ class RadioHorizonDialog(QDialog):
             f"{float(repeater.latitude):.5f}",
             f"{float(repeater.longitude):.5f}",
         ))
+
+    def _select_repeater_by_key(self, key: str) -> None:
+        """Selects whichever repeater_combo entry has this _repeater_state_key() - see
+        _map_title_changed()'s own "cpgen-radiohorizon-repeater:" branch. setCurrentIndex()
+        triggers _repeater_selected() through the combo's own currentIndexChanged signal, so
+        this alone is enough to reproduce the dropdown's full selection behavior (zoom, hex
+        grid, terrain profile) for a map-clicked repeater too."""
+        for index in range(self.repeater_combo.count()):
+            repeater = self.repeater_combo.itemData(index)
+            if repeater is not None and self._repeater_state_key(repeater) == key:
+                self.repeater_combo.setCurrentIndex(index)
+                return
 
     def _saved_repeater_state_key(self) -> str:
         settings = QSettings(str(WINDOW_STATE_PATH), QSettings.Format.IniFormat)
