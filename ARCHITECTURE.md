@@ -1129,14 +1129,22 @@ format the current platform's own tooling wants (`.ico` on Windows, `.icns` on m
 Pillow - not a runtime dependency of cpgen itself, only a build-time one) and passes it to
 PyInstaller's `--icon`, so `cpgen.exe`/`cpgen.app` (and, on Windows, every shortcut Inno
 Setup creates pointing at it, plus the installer `.exe` itself via `SetupIconFile`) carry it
-automatically. `build_deb.sh` uses `assets/icon.png` directly (no conversion needed) for the
-`.desktop` entry's `Icon=`. GitHub Actions
-(`.github/workflows/release.yml`) builds this for Windows/Linux/macOS on every push and
-manual trigger, and additionally wraps it into an installer (Inno Setup `.exe`, `.deb`,
-`.dmg`) and publishes all six files as a GitHub Release whenever the pushed ref is a `v*`
-tag. The release body is that tag's own section from [CHANGELOG_AI.md](CHANGELOG_AI.md)
+automatically. Linux's shared `package_common.sh` stages the application, PNG icon,
+license and desktop entry for DEB and RPM packages. GitHub Actions
+(`.github/workflows/release.yml`) runs on version-tag pushes and manual triggers.
+Windows and macOS produce a portable ZIP and installer (`.exe` / `.dmg`). Linux
+builds one shared portable payload on `ubuntu-22.04`, the oldest supported Ubuntu
+baseline, then `build_all.sh` wraps it for Debian 12/13, Ubuntu 22.04/24.04/26.04,
+openSUSE Leap 16.0 and Tumbleweed. Target-specific runtime dependency lists supply
+DEB/RPM metadata, including renamed t64 libraries. No Docker is used. Package
+metadata is checked for all seven targets; the Ubuntu 22.04 package is installed
+and smoke-tested under Xvfb. Other distributions are not tested natively by this
+workflow. Version tags publish the resulting 12 files directly to GitHub Releases;
+manual runs validate without publishing. See [Linux packaging](packaging/linux/README.md)
+for lifecycle scope and compatibility limits. The release body is that tag's own
+section from [CHANGELOG_AI.md](CHANGELOG_AI.md)
 (everything between its `## vX.Y.Z (...)` heading and the next one), with GitHub's own
-auto-generated commit list/compare-link appended below it - see the `release` job's
+auto-generated commit list/compare-link appended below it - see the `create-release` job's
 "Extract release notes from CHANGELOG_AI.md" step. A tag with no matching section still
 releases, just with a placeholder body and a workflow warning - update CHANGELOG_AI.md
 before tagging so this doesn't happen.

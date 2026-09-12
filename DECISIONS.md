@@ -7302,3 +7302,21 @@ Python-level "compute Leaflet bounds" helper exists anywhere in this file - ever
 hand-rolls its own `fitBounds()` calls). Verified offline only (the new pure functions'
 arithmetic, headless worker construction, the map HTML containing the new JS) - not yet
 exercised against a real zone/DEM cache/Qt event loop.
+
+
+336. **Build Linux once on Ubuntu 22.04 and wrap the shared payload in target-specific
+DEB/RPM packages, without Docker.** A binary built on `ubuntu-latest` can require
+newer glibc symbols than older supported desktops provide. The oldest supported
+Ubuntu baseline is therefore explicit. The user requested distribution packages
+without Docker; this workflow does not claim native tests on every target.
+`build_all.sh` covers Debian 12/13, Ubuntu 22.04/24.04/26.04, openSUSE Leap 16.0 and
+Tumbleweed. `package_common.sh` owns staging; `runtime_dependencies.sh` owns the
+package-family names and target-dependent ALSA/GLib t64 transition. RPM preserves
+frozen files instead of stripping them again. All package metadata is checked;
+the Ubuntu 22.04 DEB is installed and the GUI must survive 30 seconds under Xvfb
+without loader errors or Python tracebacks. This is a startup check, not full GUI
+coverage. Other distributions still need native installation testing.
+Scope is public security maintenance including Debian LTS as of 2026-09-12;
+subscription-only/ELTS and experimental releases are excluded (see the lifecycle
+sources in packaging/linux/README.md). Distribution names avoid release asset
+collisions. This retains #109's direct-to-release upload policy.

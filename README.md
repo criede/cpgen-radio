@@ -27,6 +27,17 @@ choose `cpgen: GUI` or `cpgen: CLI` under Run and Debug and press F5. These laun
 configurations require the Python Debugger extension and build the Rust release with
 Cargo before starting. The Rust sample debug configuration remains available.
 
+## Linux release packages
+
+Download the file matching your distribution and x86_64 architecture from Releases:
+Debian 12/13 and Ubuntu 22.04/24.04/26.04 use `.deb`; openSUSE Leap 16.0 and
+Tumbleweed use `.rpm`. Install with `sudo apt install ./cpgen_*.deb` or
+`sudo zypper install ./cpgen-*.rpm` (select only the matching downloaded file).
+The shared `cpgen-linux-portable.zip` requires the same system libraries as the
+native package. Builds run directly on Ubuntu 22.04; other target distributions
+are not individually smoke-tested. See [Linux packaging](packaging/linux/README.md)
+for scope and build instructions.
+
 ## Information Sources
 ### Hardcoded
 * List of all DARC DOKs and districts with OV Frequencies and locators

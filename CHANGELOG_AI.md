@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Linux releases now provide x86_64 DEBs for Debian 12/13 and Ubuntu
+  22.04/24.04/26.04, plus RPMs for openSUSE Leap 16.0 and Tumbleweed.
+  All packages share a portable payload built directly on Ubuntu 22.04, with
+  distribution-specific runtime dependencies and filenames. The workflow checks
+  every package and tests installed GUI startup on Ubuntu 22.04, without Docker.
+
 - Radio Horizon: clicking a repeater once its zone's own coverage has been calculated now
   zooms to fit both the repeater and the zone, and draws the zone's complete hex grid
   (not just already-computed cells) colored by the same signal-quality scale used elsewhere,
