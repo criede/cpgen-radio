@@ -77,11 +77,7 @@ new ones under the appropriate category, or create a new category when necessary
   number turns out to be a known repeater's own BrandMeister device ID, not a real
   talkgroup (a cross-link/patch reference or data artifact) - skips the radioid.net lookup
   for that number entirely, since the repeater's own callsign is already a better name.
-- [ ] Optional per geo-zone: collect contacts heard through its BrandMeister repeaters during
-  the last 90 days. The dashboard exposes only a live Socket.IO stream, not historical data;
-  implementation needs a decision about a continuously-running local collector/data source. radioid.net-known contacts heard during the last 90 days
-  (or as far back as the available 200-entry history reaches), either on its BrandMeister
-  repeaters or on talkgroups statically configured on those repeaters.
+
 
 ## Radio Horizon precomputation
 
