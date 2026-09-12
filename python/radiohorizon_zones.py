@@ -56,7 +56,34 @@ PRELOAD_CACHE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().paren
 # coarser (resolution 7): https://h3geo.org/docs/core-library/restable/
 H3_RESOLUTION = 8
 COARSE_H3_RESOLUTION = 7
+# Reference area for "one typical DOK zone" - Germany's ~357,000 km² divided by DARC's own
+# roughly 300 Ortsverbände nationally, i.e. an approximate ~1000 km² per OV on average (real
+# per-OV Voronoi cells vary a lot by population density - this is a heuristic, not derived
+# from actual OV site data). Used only by support_cells_for_polygons()'s own adaptive
+# resolution picker below, for the Radio Horizon hex-grid DISPLAY - never affects
+# select_repeaters_for_zone()'s own reachability grid, which always uses the fixed
+# H3_RESOLUTION regardless of zone size.
+_REFERENCE_DOK_ZONE_AREA_KM2 = 1000.0
+# Never go coarser than this even for a huge zone - resolution 4 already averages ~1770 km²
+# per cell (roughly a small country), coarse enough that going further stops meaningfully
+# changing the picture while risking a near-empty/uselessly blocky grid.
+_MIN_HEX_GRID_RESOLUTION = 4
 DEFAULT_MIN_DIRECTION_QUALITY_PERCENT = 50.0
+
+
+def _adaptive_hex_grid_resolution(area_km2: float) -> int:
+    """Picks an H3 resolution for support_cells_for_polygons()'s own hex grid so a zone's
+    total cell count stays roughly similar to what H3_RESOLUTION alone would produce for one
+    typical DOK zone (_REFERENCE_DOK_ZONE_AREA_KM2) - explicitly requested: a large GEO or
+    Distrikt zone should get bigger hexagons, not proportionally more of the same size ones.
+    Each H3 resolution step down multiplies average cell area by ~7 (every cell has ~7
+    children one resolution finer), so stepping down by round(log_7(area_ratio)) keeps the
+    average cell count roughly constant regardless of the zone's own real size. A zone no
+    bigger than the reference area keeps the normal H3_RESOLUTION unchanged."""
+    if area_km2 <= _REFERENCE_DOK_ZONE_AREA_KM2:
+        return H3_RESOLUTION
+    steps_coarser = round(math.log(area_km2 / _REFERENCE_DOK_ZONE_AREA_KM2, 7))
+    return max(_MIN_HEX_GRID_RESOLUTION, H3_RESOLUTION - steps_coarser)
 MAX_CANDIDATE_DISTANCE_KM = 350.0
 # A correctly working Rust prewarm (_prewarm_via_rust()) should leave essentially zero
 # cache misses for select_repeaters_for_zone()'s own real evaluation below - it plans
@@ -1279,13 +1306,18 @@ def _direction_quality_percent_batch(
 
 def _support_cells(
     area, polygons: Sequence[Sequence[tuple[float, float]]],
-    origin_lat: float, origin_lon: float,
+    origin_lat: float, origin_lon: float, *, resolution: int = H3_RESOLUTION,
 ) -> list[_SupportCell]:
     """Cover a zone with stable global H3 cells, keeping only cells that actually overlap
     the zone polygon (a clipped boundary cell whose sliver of overlap still has positive
     area is kept as a full support cell like any other - reachability only ever asks
     whether a cell reaches the configured quality, never how much of the zone area it
-    covers, so no per-cell overlap weight is needed here, only the inclusion filter)."""
+    covers, so no per-cell overlap weight is needed here, only the inclusion filter).
+
+    `resolution` defaults to the fixed H3_RESOLUTION every caller except
+    support_cells_for_polygons() relies on (select_repeaters_for_zone()'s own reachability
+    grid must stay exactly that regardless of zone size) - only support_cells_for_polygons()
+    itself ever passes a coarser one in, for its own hex-grid display."""
     try:
         import h3
         from shapely.geometry import Polygon
@@ -1296,7 +1328,7 @@ def _support_cells(
     for polygon in polygons:
         shape = h3.LatLngPoly([(float(lat), float(lon)) for lat, lon in polygon])
         cell_ids.update(
-            h3.h3shape_to_cells_experimental(shape, H3_RESOLUTION, contain="overlap")
+            h3.h3shape_to_cells_experimental(shape, resolution, contain="overlap")
         )
     cells = []
     for cell_id in sorted(cell_ids):
@@ -1312,7 +1344,7 @@ def _support_cells(
     if not cells:
         representative = area.representative_point()
         lat, lon = _unproject(representative.x, representative.y, origin_lat, origin_lon)
-        cell_id = str(h3.latlng_to_cell(lat, lon, H3_RESOLUTION))
+        cell_id = str(h3.latlng_to_cell(lat, lon, resolution))
         center_lat, center_lon = h3.cell_to_latlng(cell_id)
         cells.append(_SupportCell(cell_id, float(center_lat), float(center_lon)))
     return cells
@@ -1358,7 +1390,14 @@ def h3_cells_within_radius(lat: float, lon: float, radius_m: float) -> list[_Sup
 def support_cells_for_polygons(
     polygons: Sequence[Sequence[tuple[float, float]]],
 ) -> list[_SupportCell]:
-    """Expose the normal zone support-cell grid for cache-precomputation callers."""
+    """Expose the normal zone support-cell grid for cache-precomputation callers (Radio
+    Horizon's own hex-grid display, config_gui.RadioHorizonHexGridWorker) - the only caller,
+    so this is also the only place _adaptive_hex_grid_resolution() applies: a large GEO or
+    Distrikt zone gets coarser (bigger) hexagons here, explicitly so its own cell count stays
+    in the same ballpark as one typical DOK zone's, instead of growing without bound - see
+    that function's own docstring. select_repeaters_for_zone()'s own internal support-cell
+    grid (its own reachability evaluation) is entirely separate and always stays at the fixed
+    H3_RESOLUTION regardless of zone size."""
     try:
         from shapely.geometry import Polygon
         from shapely.ops import unary_union
@@ -1374,7 +1413,8 @@ def support_cells_for_polygons(
     ])
     if area.is_empty or not area.is_valid:
         raise ValueError("The zone polygons do not form a valid geographic area")
-    return _support_cells(area, normalized, origin_lat, origin_lon)
+    resolution = _adaptive_hex_grid_resolution(area.area / 1_000_000.0)
+    return _support_cells(area, normalized, origin_lat, origin_lon, resolution=resolution)
 
 
 def precompute_repeater_path_losses(
