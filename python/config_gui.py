@@ -9560,6 +9560,118 @@ class RadioHorizonZoneWorker(_LowPriorityThread):
             self.failed.emit(str(exc))
 
 
+class RadioHorizonHexGridWorker(_LowPriorityThread):
+    """Computes the full per-cell coverage picture for ONE specific repeater against the
+    currently selected zone's own complete H3 hex grid - explicitly requested, once a zone's
+    repeaters have already been calculated and a repeater is then clicked: "anzeige aller
+    kleinen sechsecke, nicht nur die, die tatsächlich berechnet wurden... es müssen ggf. mehr
+    als für die Codeplugerzeugung berechnet werden" (select_repeaters_for_zone() itself stops
+    evaluating a candidate's own cells the moment ONE reaches the configured quality, so the
+    full picture for any one repeater has never been computed anywhere, cached or not - see
+    its own docstring).
+
+    Uses radiohorizon_zones.support_cells_for_polygons() for the full grid (every cell
+    nominally inside the zone, not just ones some earlier run happened to touch), reads
+    already-cached path loss per cell via RepeaterPathLossEvaluator, and - for whatever's
+    still missing - runs a single Rust prewarm job scoped to just this repeater and those
+    missing cells (radiohorizon_zones.prewarm_repeater_cells_via_rust()) rather than
+    computing anything live in Python (DECISIONS.md #230: only the Rust radiohorizon_precompute
+    binary computes a link now). A cell still missing afterward (no Rust binary built, or a
+    failed/cancelled run) is simply omitted from the result - the map then just doesn't draw
+    a hexagon for it, same "best-effort, never fatal" treatment every other prewarm miss gets
+    elsewhere in this module."""
+
+    progress = Signal(str)
+    completed = Signal(str, list)
+    failed = Signal(str)
+
+    def __init__(
+        self, zone_name, polygons, repeater, station_a, station_b,
+        repeater_height_m, radio_height_m, dem_config, cache_dir,
+        minimum_quality_percent, parent=None,
+    ):
+        super().__init__(parent)
+        self.args = (
+            zone_name, polygons, repeater, station_a, station_b,
+            repeater_height_m, radio_height_m, dem_config, cache_dir,
+            minimum_quality_percent,
+        )
+
+    def run(self) -> None:
+        try:
+            import h3
+            import copernicus_dem
+            import radiohorizon_zones
+            (
+                zone_name, polygons, repeater, station_a, station_b,
+                repeater_height_m, radio_height_m, dem_config, cache_dir,
+                minimum_quality_percent,
+            ) = self.args
+            elevations = copernicus_dem.CopernicusDem(dem_config)
+            cells = radiohorizon_zones.support_cells_for_polygons(polygons)
+            evaluator = radiohorizon_zones.RepeaterPathLossEvaluator(
+                repeater, repeater_height_m, radio_height_m, elevations, cache_dir,
+            )
+
+            def read_cells(cells_to_read):
+                found = {}
+                still_missing = []
+                for cell in cells_to_read:
+                    try:
+                        path_loss_db, _cache_hit = evaluator.path_loss_db(cell)
+                        found[cell.cell_id] = path_loss_db
+                    except radiohorizon_zones.MissingPathLossCacheError:
+                        still_missing.append(cell)
+                return found, still_missing
+
+            path_loss_by_cell, missing = read_cells(cells)
+            if missing:
+                self.progress.emit(
+                    f"{repeater.callsign}: {len(missing)} von {len(cells)} Sechsecken noch "
+                    "nicht berechnet - starte Rust-Prewarm ..."
+                )
+                radiohorizon_zones.prewarm_repeater_cells_via_rust(
+                    repeater, repeater_height_m, radio_height_m, missing, elevations, cache_dir,
+                    progress=self.progress.emit,
+                    phase_progress=lambda done, total, status: self.progress.emit(
+                        f"{repeater.callsign}: {status} {done}/{total}"
+                    ),
+                )
+                newly_found, missing = read_cells(missing)
+                path_loss_by_cell.update(newly_found)
+            evaluator.flush()
+
+            repeater_tx_eirp_dbm = station_a.eirp_dbm()
+            radio_rx_gain_db = station_b.receive_system_gain_db()
+            radio_rx_sensitivity_dbm = station_b.receiver_sensitivity_dbm
+            radio_tx_eirp_dbm = station_b.eirp_dbm()
+            repeater_rx_gain_db = station_a.receive_system_gain_db()
+            repeater_rx_sensitivity_dbm = station_a.receiver_sensitivity_dbm
+
+            results = []
+            for cell in cells:
+                path_loss_db = path_loss_by_cell.get(cell.cell_id)
+                if path_loss_db is None:
+                    continue
+                quality = radiohorizon_zones.reciprocal_quality_percent(
+                    path_loss_db, repeater_tx_eirp_dbm, radio_rx_gain_db, radio_rx_sensitivity_dbm,
+                    radio_tx_eirp_dbm, repeater_rx_gain_db, repeater_rx_sensitivity_dbm,
+                )
+                results.append({
+                    "boundary": [[lat, lon] for lat, lon in h3.cell_to_boundary(cell.cell_id)],
+                    "color": TerrainProfileWidget._quality_color(quality).name(),
+                    "reachable": quality >= minimum_quality_percent,
+                })
+            if missing and self.progress:
+                self.progress.emit(
+                    f"{repeater.callsign}: {len(missing)} Sechsecke bleiben ohne Ergebnis "
+                    "(kein Rust-Prewarm verfügbar oder Berechnung fehlgeschlagen)."
+                )
+            self.completed.emit(zone_name, results)
+        except Exception as exc:  # noqa: BLE001 - worker boundary
+            self.failed.emit(str(exc))
+
+
 def _radiohorizon_zone_catalog(cpgen_config, definition_index: int, known_repeaters: list) -> list:
     import codeplug as codeplug_module
     import cpgen as cpgen_module
@@ -9953,7 +10065,7 @@ function setRadio(lat,lon){radioPoint=[lat,lon];draw();
 function zoneColor(status){return {unprocessed:'#9e9e9e',inside:'#1565c0',reachable:'#2e7d32',
  unreachable:'#c62828'}[status]||'#9e9e9e'}
 function clearZone(){if(zoneBoundary){map.removeLayer(zoneBoundary)}if(zoneSearchBoundary){map.removeLayer(zoneSearchBoundary)}
- Object.keys(zoneMarkers).forEach(function(k){map.removeLayer(zoneMarkers[k])});zoneMarkers={}}
+ Object.keys(zoneMarkers).forEach(function(k){map.removeLayer(zoneMarkers[k])});zoneMarkers={};clearHexGrid()}
 function setZone(boundary,searchBoundary,repeaters,circle){clearZone();
  zoneSearchBoundary=L.polygon(searchBoundary,{color:'#ef6c00',weight:2,dashArray:'7 6',fillOpacity:0.03}).addTo(map);
  zoneBoundary=circle?L.circle([circle.lat,circle.lon],{radius:circle.radius_km*1000,color:'#7b1fa2',
@@ -9964,6 +10076,13 @@ function setZone(boundary,searchBoundary,repeaters,circle){clearZone();
  var bounds=zoneSearchBoundary.getBounds();if(bounds.isValid()){map.fitBounds(bounds,{padding:[20,20]})}}
 function setZoneStatuses(statuses){Object.keys(statuses).forEach(function(k){if(zoneMarkers[k]){
  zoneMarkers[k].setStyle({fillColor:zoneColor(statuses[k])})}})}
+var hexLayers=[];
+function clearHexGrid(){hexLayers.forEach(function(l){map.removeLayer(l)});hexLayers=[]}
+function setHexGrid(cells){clearHexGrid();
+ cells.forEach(function(c){hexLayers.push(L.polygon(c.boundary,{color:'#333',
+  weight:c.reachable?4:1,fillColor:c.color,fillOpacity:0.55,interactive:false}).addTo(map))})}
+function fitRepeaterAndZone(lat,lon,zoneBoundary){var b=L.polygon(zoneBoundary).getBounds();
+ b.extend([lat,lon]);if(b.isValid()){map.fitBounds(b,{padding:[20,20]})}}
 function setHorizonRings(lat,lon,rings){horizonRings.forEach(function(r){map.removeLayer(r)});horizonRings=[];
  var legend=document.getElementById('horizonLegend');legend.innerHTML='';if(lat===null||lon===null){return}
  legend.innerHTML='<br><b>Funkhorizont ohne Hindernisse</b><br>';
@@ -10020,6 +10139,19 @@ class RadioHorizonDialog(QDialog):
         self._zone_catalog_workers: list[RadioHorizonZoneCatalogWorker] = []
         self._zone_catalog_generation = 0
         self._repeater_worker: RadioHorizonRepeaterWorker | None = None
+        self._hex_grid_worker: RadioHorizonHexGridWorker | None = None
+        # Set by _zone_repeaters_completed() to the zone name its own repeaters were just
+        # calculated for ("Relais der Zone ermitteln") - _repeater_selected()'s own trigger
+        # condition for drawing the full hex grid ("wenn eine Zone ausgewählt ist und die
+        # Relais der Zone berechnet wurden"). Cleared whenever the zone selection itself
+        # changes (_zone_selected()), so switching zones without recalculating never shows a
+        # stale hex grid for the wrong zone. `_zone_boundary_for_fit` is that same zone's own
+        # boundary points (already computed by _zone_selected() via
+        # radiohorizon_zones.zone_map_data()), reused for fitRepeaterAndZone() instead of
+        # recomputing it.
+        self._zone_repeaters_calculated_for: str | None = None
+        self._zone_being_calculated: str | None = None
+        self._zone_boundary_for_fit: list | None = None
         self._selected_repeater = None
         self._known_repeaters = []
         self._zone_catalog = []
@@ -10460,6 +10592,8 @@ class RadioHorizonDialog(QDialog):
         repeater = self.repeater_combo.currentData()
         self._selected_repeater = repeater
         if repeater is None:
+            if self.map_view is not None:
+                self.map_view.page().runJavaScript("clearHexGrid();")
             self._update_horizon_rings()
             return
         self._save_selected_repeater(repeater)
@@ -10475,6 +10609,58 @@ class RadioHorizonDialog(QDialog):
         # any map click/manual entry/restored session position).
         if self._has_saved_radio_position:
             self._calculate()
+        self._start_hex_grid_for_repeater(repeater)
+
+    def _start_hex_grid_for_repeater(self, repeater) -> None:
+        """Draws the full H3 hex-grid coverage for `repeater` against the currently selected
+        zone - only once that same zone's own repeaters have already been calculated (see
+        _zone_repeaters_calculated_for's own docstring) - explicitly requested: "wenn eine
+        Zone ausgewählt ist und die Relais der Zone berechnet wurden": zoom to the minimal
+        extent containing the repeater and the zone, draw every H3 cell (not just already-
+        computed ones), colored by the same FM quality scale as the terrain profile, with a
+        thick outline on a reachable cell. Runs off-thread (RadioHorizonHexGridWorker) since
+        it may need a fresh Rust prewarm for cells no earlier run ever touched."""
+        if self.map_view is None:
+            return
+        payload = self.zone_combo.currentData()
+        if not payload or payload[0] != self._zone_repeaters_calculated_for or self._zone_boundary_for_fit is None:
+            self.map_view.page().runJavaScript("clearHexGrid();")
+            return
+        zone_name, polygons, _candidates, _circle = payload
+        self.map_view.page().runJavaScript(
+            f"fitRepeaterAndZone({float(repeater.latitude)}, {float(repeater.longitude)}, "
+            f"{json.dumps(self._zone_boundary_for_fit)});"
+        )
+        # A still-running previous hex-grid worker (an earlier repeater click, or a zone
+        # switch) is left to finish on its own - never hard-killed (see DECISIONS.md #1) -
+        # and its result discarded if stale by _hex_grid_completed()'s own check.
+        filters = self._zone_filters()
+        self._hex_grid_worker = RadioHorizonHexGridWorker(
+            zone_name, polygons, repeater, self._station_a, self._station_b,
+            self._repeater_height, self._radio_height,
+            self._cpgen_config.copernicus_dem_config(), self._cpgen_config.cache_dir,
+            float(filters.get("coverage_min_quality_percent", 50.0)), self,
+        )
+        self._hex_grid_worker.progress.connect(self.result_text.appendPlainText)
+        self._hex_grid_worker.completed.connect(self._hex_grid_completed)
+        self._hex_grid_worker.failed.connect(self._hex_grid_failed)
+        self._hex_grid_worker.start()
+
+    def _hex_grid_completed(self, zone_name: str, cells: list) -> None:
+        # A superseded run (repeater/zone changed again while this one was still computing) -
+        # discard its result rather than draw a now-stale grid over whatever the user is
+        # looking at instead, same "let it finish, discard if stale" pattern this file's own
+        # background workers already follow elsewhere.
+        payload = self.zone_combo.currentData()
+        if (
+            self.map_view is None or not payload or payload[0] != zone_name
+            or payload[0] != self._zone_repeaters_calculated_for
+        ):
+            return
+        self.map_view.page().runJavaScript(f"setHexGrid({json.dumps(cells)});")
+
+    def _hex_grid_failed(self, message: str) -> None:
+        self.result_text.appendPlainText(tr("Sechseck-Raster fehlgeschlagen: {message}").format(message=message))
 
     def _update_horizon_rings(self) -> None:
         if self.map_view is None:
@@ -10558,6 +10744,7 @@ class RadioHorizonDialog(QDialog):
             return
         payload = self.zone_combo.currentData()
         if not payload:
+            self._zone_boundary_for_fit = None
             self.map_view.page().runJavaScript("clearZone();")
             return
         import radiohorizon_zones
@@ -10565,6 +10752,7 @@ class RadioHorizonDialog(QDialog):
         boundary, search_boundary, displayed = radiohorizon_zones.zone_map_data(
             polygons, candidates
         )
+        self._zone_boundary_for_fit = boundary
         marker_data = [
             {
                 "key": self._repeater_state_key(repeater),
@@ -10588,6 +10776,8 @@ class RadioHorizonDialog(QDialog):
             return
         zone_name, polygons, candidates, _circle = payload
         filters = self._zone_filters()
+        self._zone_being_calculated = zone_name
+        self._zone_repeaters_calculated_for = None
         self._zone_selected(self.zone_combo.currentIndex())
         self.zone_repeaters_btn.setEnabled(False)
         self.zone_combo.setEnabled(False)
@@ -10614,6 +10804,7 @@ class RadioHorizonDialog(QDialog):
         self.zone_repeaters_btn.setEnabled(True)
         self.zone_combo.setEnabled(True)
         self.device_combo.setEnabled(True)
+        self._zone_repeaters_calculated_for = self._zone_being_calculated
         self._show_repeaters_in_selector(list(result.repeaters))
         self._zone_selected(self.zone_combo.currentIndex())
         if self.map_view is not None:

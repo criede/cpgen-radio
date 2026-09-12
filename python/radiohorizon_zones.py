@@ -1409,6 +1409,82 @@ def precompute_repeater_path_losses(
     return hits, calculations
 
 
+def reciprocal_quality_percent(
+    path_loss_db: float,
+    repeater_tx_eirp_dbm: float, radio_rx_gain_db: float, radio_rx_sensitivity_dbm: float,
+    radio_tx_eirp_dbm: float, repeater_rx_gain_db: float, repeater_rx_sensitivity_dbm: float,
+) -> float:
+    """The worse-of-both-directions link quality percent for one path-loss value - the exact
+    same "min(quality_ab, quality_ba)" rule select_repeaters_for_zone()'s own
+    _evaluate_candidate_inner() uses to decide whether one H3 cell reaches the zone's
+    configured minimum quality, exposed as a public per-cell scalar for a caller (e.g.
+    config_gui.RadioHorizonHexGridWorker) that wants the full per-cell picture for one
+    repeater instead of only "does at least one cell reach the threshold" (which is all
+    select_repeaters_for_zone() itself ever computes, stopping at the first reachable cell -
+    see its own docstring)."""
+    batch = np.array([path_loss_db])
+    quality_ab = _direction_quality_percent_batch(
+        batch, repeater_tx_eirp_dbm, radio_rx_gain_db, radio_rx_sensitivity_dbm
+    )[0]
+    quality_ba = _direction_quality_percent_batch(
+        batch, radio_tx_eirp_dbm, repeater_rx_gain_db, repeater_rx_sensitivity_dbm
+    )[0]
+    return float(min(quality_ab, quality_ba))
+
+
+def prewarm_repeater_cells_via_rust(
+    repeater: Any,
+    repeater_height_m: float,
+    radio_height_m: float,
+    cells: Sequence[_SupportCell],
+    elevations: radiohorizon.ElevationSource,
+    cache_dir: Path,
+    *,
+    progress: Callable[[str], None] | None = None,
+    cancel_event: threading.Event | None = None,
+    phase_progress: Callable[[int, int, str], None] | None = None,
+) -> bool:
+    """Fills radiohorizon-path-loss for `cells` against ONE specific `repeater`, via the Rust
+    `radiohorizon_precompute` binary - for a caller that wants a full per-cell picture for a
+    repeater beyond what normal zone evaluation ever computes (e.g. config_gui's own Radio
+    Horizon hex-grid display: `select_repeaters_for_zone()` stops the moment one cell already
+    reaches the configured quality, so most cells of an accepted candidate are never
+    evaluated at all - see that function's own docstring).
+
+    Unlike `_prewarm_via_rust()` (the zone-evaluation prewarm, which mirrors
+    `_evaluate_candidate_inner()`'s own two-gate, coarse-then-fine `_plan_candidate_cells()`
+    decision), `cells` here is already the exact, final list to fill - typically
+    `support_cells_for_polygons()`'s own full zone grid - so this is a single, direct Rust
+    job with no candidate-planning logic of its own.
+
+    Returns False (doing nothing) if no Rust binary is built (`radiohorizon_precompute.
+    rust_binary_available()`) or `elevations` has no `.config` attribute (only
+    `copernicus_dem.CopernicusDem` exposes one) - same as any other best-effort prewarm
+    elsewhere in this module, a caller's own subsequent cache reads simply surface
+    `MissingPathLossCacheError` for anything still missing afterward, same as any other
+    prewarm miss."""
+    import radiohorizon_precompute
+    if not cells or not radiohorizon_precompute.rust_binary_available():
+        return False
+    dem_config = getattr(elevations, "config", None)
+    if dem_config is None:
+        return False
+    repeater_cell_id, repeater_lat, repeater_lon = _h3_cell_and_center(
+        float(repeater.latitude), float(repeater.longitude)
+    )
+    ground_m = elevations.elevation(float(repeater.latitude), float(repeater.longitude))
+    if ground_m is None:
+        return False
+    job = _rust_prewarm_job(
+        repeater, repeater_cell_id, repeater_lat, repeater_lon,
+        repeater_height_m, radio_height_m, cells, ground_m,
+    )
+    return radiohorizon_precompute.run_rust_jobs(
+        [job], None, cache_dir, dem_config.cache_dir, dem_config.user_agent(),
+        progress=progress, cancel_event=cancel_event, phase_progress=phase_progress,
+    )
+
+
 def geo_zone_polygons(spec: Any) -> list[list[tuple[float, float]]]:
     """Return the exact lat/lon polygons used by codeplug geo-zone membership."""
     from codeplug import _geo_zone_hulls, _xy_to_latlon

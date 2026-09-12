@@ -89,6 +89,16 @@ new ones under the appropriate category, or create a new category when necessary
   consistently in the GUI, codeplug coverage, and cache precomputer.
 - [x] Add a separate DOK/repeater/country CLI that precomputes every radio-height preset,
   adapts parallelism to CPU and available memory, and reports rate, percentage, and ETA.
+- [x] In the Radio Horizon dialog, once a zone's repeaters have been calculated and a
+  repeater is then clicked: zoom to the minimal extent containing the repeater and the zone,
+  draw every H3 cell nominally inside the zone (not just already-computed ones -
+  `radiohorizon_zones.support_cells_for_polygons()`), colored by the same FM quality scale as
+  the terrain profile legend, with a thick outline on a reachable cell - computing any still-
+  missing cells on demand via a scoped Rust prewarm
+  (`radiohorizon_zones.prewarm_repeater_cells_via_rust()`, consistent with DECISIONS.md #230 -
+  no live Python fallback). Not yet live-tested against a real zone/DEM cache/Qt event loop -
+  only verified offline (the new pure functions, headless worker construction, and the map
+  HTML containing the new JS).
 
 ## Configuration GUI
 - [x] Separate preparation progress from Prewarm 1 and exclude whole-zone cache hits

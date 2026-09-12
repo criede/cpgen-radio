@@ -7265,3 +7265,40 @@ itself, unlike Digital's own Roam List/IP Multi-site Connect/Auto Start Roam seq
 flagged as such in case one turns out to exist. Verified offline (compile/Pyright, a
 synthetic RoamList.csv/ScanList.csv fixture through the now-shared `_load_membership_csv()`);
 the live write itself has not been exercised against a real device yet.
+
+335. **Radio Horizon: full H3 hex-grid coverage display for one clicked repeater, computing
+missing cells via a scoped Rust prewarm rather than a live Python fallback.** Explicitly
+requested: once a zone's repeaters have been calculated ("Relais der Zone ermitteln") and a
+repeater is then clicked, zoom to the minimal extent containing the repeater and the zone,
+draw every H3 cell nominally inside the zone (not just ones some earlier run happened to
+compute), color each by the same FM quality scale used elsewhere, and thickly outline a
+reachable one - "es müssen ggf. mehr als für die Codeplugerzeugung berechnet werden", since
+`select_repeaters_for_zone()` stops evaluating a candidate's own cells the moment ONE reaches
+the configured quality (see its own docstring) - the full per-cell picture for one specific
+repeater has never existed anywhere, cached or not.
+
+`radiohorizon_zones.support_cells_for_polygons()` (already existed, unused until now) supplies
+the full zone grid. Missing per-cell path loss is filled via a new
+`prewarm_repeater_cells_via_rust()` - a single, direct Rust job scoped to just the clicked
+repeater and its own missing cells (no `_plan_candidate_cells()` coarse/fine planning, unlike
+`_prewarm_via_rust()`'s own zone-evaluation prewarm) - explicitly chosen over a live Python
+`radiohorizon.calculate()` fallback per cell, consistent with DECISIONS.md #230's own "Python
+never computes path loss for bulk evaluation, Rust-only" rule (confirmed with the project
+owner rather than assumed, given #230's own explicit history). A new
+`reciprocal_quality_percent()` exposes the exact same "min(quality_ab, quality_ba)" reachability
+rule `_evaluate_candidate_inner()` uses internally, as a public per-cell scalar. Both new
+functions avoid reaching into `radiohorizon_zones`'s own private helpers
+(`_rust_prewarm_job()`/`_direction_quality_percent_batch()`) from `config_gui.py`, keeping the
+existing public/private module boundary intact.
+
+New `RadioHorizonHexGridWorker` (a `_LowPriorityThread`, sibling to `RadioHorizonZoneWorker`)
+runs this off the UI thread; a superseded run (repeater/zone changed again while it was still
+computing) is left to finish and its result discarded if stale
+(`_hex_grid_completed()`'s own check) rather than hard-killed - see DECISIONS.md #1 on why a
+`QThread.terminate()` here has caused a real segfault before. New JS
+(`setHexGrid()`/`clearHexGrid()`/`fitRepeaterAndZone()`) added to `_radiohorizon_map_html()`,
+following the same inline-JS-per-page pattern the rest of that map already uses (no shared
+Python-level "compute Leaflet bounds" helper exists anywhere in this file - every map page
+hand-rolls its own `fitBounds()` calls). Verified offline only (the new pure functions'
+arithmetic, headless worker construction, the map HTML containing the new JS) - not yet
+exercised against a real zone/DEM cache/Qt event loop.

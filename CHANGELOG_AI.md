@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Radio Horizon: clicking a repeater once its zone's own coverage has been calculated now
+  zooms to fit both the repeater and the zone, and draws the zone's complete hex grid
+  (not just already-computed cells) colored by the same signal-quality scale used elsewhere,
+  with a thicker outline on any cell actually reachable from that repeater - computing
+  whatever's still missing in the background instead of leaving it blank.
+
 - Hytera: corrected the real per-list channel capacity for Roam Lists and Scan Lists from 32
   to 31 - CPS's own "Members" list always reserves its first row for a permanent, non-removable
   "Selected" placeholder, so only 31 of the 32 rows are ever available to real channels
