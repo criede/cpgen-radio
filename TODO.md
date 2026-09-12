@@ -48,9 +48,14 @@ new ones under the appropriate category, or create a new category when necessary
   List's own Members form has the identical shape, lowered the same way (not yet independently
   crash-confirmed for Scan List).
 - [x] OV/Distrikt scan-list zones now get the same `$` `SCAN_LIST_NAME_MARKER` prefix a
-  scan-flagged geo-zone's own name already got, closing a gap where a Roam List and Scan List
-  sourced from the same OV/Distrikt zone were indistinguishable (both plain `-<name>`) -
-  explicitly requested.
+  scan-flagged geo-zone's own name already got. Turned out incomplete on its own: a zone
+  flagged BOTH `roaming_zone` and `scan_list` still rendered the IDENTICAL `$`-prefixed name
+  for its RoamList.csv and ScanList.csv entries (both fell back to `zone.name`). Fixed with a
+  new, separate `GeneratedZone.roaming_list_name` (`~` `ROAMING_LIST_NAME_MARKER`, always set
+  when `roaming_zone`, independent of `scan_list_name`/`$`) that `_build_roaming()`/
+  `cpsprogrammer.build_roam_rows_from_zones()` now prefer over `zone.name` - Roam List and
+  Scan List entries for the same zone are now genuinely different names (`~-B06BAYREUTH` vs.
+  `$-B06BAYREUTH`), for both Hytera and AnyTone.
 - [x] An oversized OV/Distrikt roaming zone's own BrandMeister DMR membership is now
   truncated to `max_channels_per_roaming_zone`/`max_roaming_channels_per_zone` instead of
   hard-refusing generation - same "wie bei DMR-Roamingzonen" truncation an oversized scan-list
@@ -238,10 +243,16 @@ new ones under the appropriate category, or create a new category when necessary
   2-SysListView32 + Add/Remove shape as Roam List's own form) - generalized into shared
   `_reconcile_list_membership()`. Deletes any pre-existing Scan List not in the current
   codeplug's own selection, including a manually-built one - explicitly requested.
-- [ ] Whether a channel also needs its own per-channel Scan List reference (the Digital
-  Channel combo, or the Analog Channel's own separate "Scan List" field) for the real device
-  to actually scan using these lists - not written by this module yet; unconfirmed whether
-  populating the Scan List record's own Available/Members alone is enough.
+- [ ] Per-channel list reference, clarified goal: Digital Channels get their own Roam List
+  (already written - `correct_digital_channel_service_fields()`/`HyteraChannelValues.roam_list`,
+  and now correctly distinguishable from a Scan List name thanks to `roaming_list_name` above),
+  Analog Channels get their own Scan List (NOT written yet - `HyteraAnalogChannelValues` has no
+  `scan_list` field at all, `set_analog_channel_fields()` explicitly leaves the Analog "Scan
+  List" field untouched, and there is no Analog-equivalent of
+  `correct_digital_channel_service_fields()` at all yet). Needs: a
+  `_load_scan_list_membership()` mirroring `_load_roam_list_membership()` (reading ScanList.csv
+  instead of RoamList.csv), a new `HyteraAnalogChannelValues.scan_list` field, and a new Analog
+  Channel service-field correction pass.
 - [x] Re-enable receive-only channels through XLS for both channel types. Also verify and
   correct Digital `Rx Only` during the already-required service pass; do not add an Analog
   pass whose sole purpose would be checking that checkbox.

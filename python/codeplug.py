@@ -156,6 +156,17 @@ CALL_APRS_ZONE_NAME_MARKER = "."
 # others above (it never appears without another marker right after it), just a visible
 # "this one is a scan list" flag in the zone name itself.
 SCAN_LIST_NAME_MARKER = "$"
+# Used INSTEAD OF SCAN_LIST_NAME_MARKER (not alongside it - see GeneratedZone.roaming_list_name's
+# own docstring) as a zone's own separate RoamList.csv/RoamingZone.CSV name whenever it's
+# roaming_zone=True. Explicitly requested after a live run showed a zone flagged BOTH
+# roaming_zone AND scan_list produced the IDENTICAL name in RoamList.csv and ScanList.csv (both
+# fell back to the same zone.name, which only ever gained SCAN_LIST_NAME_MARKER) - "der Plan
+# war dass die unterschiedliche Prefixe bekommen, damit man sie unterscheiden kann" - CPS's own
+# combined Scan List/Roam List picker (see hytera_automation.py's own module docstring) needs
+# the two to read as visibly different entries even for the same underlying zone. "~" for the
+# same unconfirmed-but-consistent, already-in-DEFAULT_NAME_CHARS reasoning as
+# LICENSE_FREE_ZONE_NAME_MARKER/CALL_APRS_ZONE_NAME_MARKER.
+ROAMING_LIST_NAME_MARKER = "~"
 # Prefix marking a per-Ortsverband or per-Distrikt Voronoi zone (see
 # _build_dok_voronoi_zones()/_build_dok_distrikt_zones()) - "-" for the same
 # unconfirmed-but-consistent reason as LICENSE_FREE_ZONE_NAME_MARKER/
@@ -318,6 +329,19 @@ class GeneratedZone:
     # explicitly corrected after an earlier version conflated the two into one shared flag:
     # "dagehts um DMR roamingzonen, nicht um GPS-Roaming."
     roaming_zone: bool = False
+    # The name a roaming-zone rendering (AnyTone's RoamingZone.CSV via _build_roaming(), or
+    # Hytera's own RoamList.csv via cpsprogrammer.build_roam_rows_from_zones()) uses INSTEAD OF
+    # `name` when set - same "override, falls back to `name` when None" shape as
+    # scan_list_name above, and set the same way: whenever `roaming_zone` above is True (see
+    # _build_geo_zones()/_zones_from_groups()), prefixed with ROAMING_LIST_NAME_MARKER ("~")
+    # instead of SCAN_LIST_NAME_MARKER ("$"). Explicitly requested after a live run showed a
+    # zone flagged BOTH roaming_zone AND scan_list rendering the IDENTICAL name in both
+    # RoamList.csv and ScanList.csv (both fell back to the same `name`, which only ever gained
+    # the scan marker) - see ROAMING_LIST_NAME_MARKER's own docstring. Unlike scan_list_name,
+    # this is set unconditionally whenever roaming_zone is True (not just for one zone
+    # category) - `name` itself keeps whatever SCAN_LIST_NAME_MARKER it already has, this is a
+    # genuinely separate rendering, never mixed with it.
+    roaming_list_name: str | None = None
     # True if this zone should also become an entry in AnyTone's separate "GPS Ranging" /
     # GPS Roaming table (see _build_gps_roaming_zones()) - the device watches its own GPS
     # position and auto-ACTIVATES this zone once it enters `gps_roaming_circle`'s own geo-
@@ -3271,6 +3295,10 @@ def _build_geo_zones(
         scan_list_by_piece[sub_spec.name] = is_scan_list
         channels_by_piece[sub_spec.name] = [c.name for c in zone_channels] + [c.name for c in call_channels]
         marker = (SCAN_LIST_NAME_MARKER if is_scan_list else "") + GEO_ZONE_NAME_MARKER
+        # Separate marker for GeneratedZone.roaming_list_name - see its own docstring on why a
+        # piece flagged BOTH roaming_zone and scan_zone needs a genuinely different name for
+        # each rendering rather than both falling back to the same `name`/`marker` above.
+        roaming_marker = ROAMING_LIST_NAME_MARKER + GEO_ZONE_NAME_MARKER
 
         # Computed once per PIECE (not per country below) and shared by reference across
         # every country-split GeneratedZone this one piece produces - _build_gps_roaming_zones()
@@ -3320,6 +3348,12 @@ def _build_geo_zones(
             name = sanitize_channel_name(
                 marker + " ".join(name_parts), model.channel_name_allowed_chars, model.channel_name_max_length
             )
+            roaming_list_name = (
+                sanitize_channel_name(
+                    roaming_marker + " ".join(name_parts), model.channel_name_allowed_chars, model.channel_name_max_length
+                )
+                if sub_spec.roaming_zone else None
+            )
             # A single-point zone's own roaming_channels_override (see its own computation
             # above) is relative to the WHOLE piece's zone_channels, computed before this
             # per-country split - intersect it down to just this one country's own channels.
@@ -3362,6 +3396,7 @@ def _build_geo_zones(
                     route_points=sub_spec.points if sub_spec.mode == "waypoints" and len(sub_spec.points) >= 2 else None,
                     roaming_channels=zone_roaming_channels,
                     scan_channels=zone_scan_channels,
+                    roaming_list_name=roaming_list_name,
                 )
             )
     return zones, adjustments, scan_list_by_piece, channels_by_piece, geo_zone_dropped_repeater_ids
@@ -3480,10 +3515,15 @@ def _build_roaming(
                 warnings.warn(f"Roaming zone {zone_label} matched no repeaters with a color code.")
                 continue
 
-            name = zone.name
+            # Prefer roaming_list_name over `name` - see its own docstring on why a zone
+            # flagged both roaming_zone and scan_list needs a genuinely different rendered
+            # name here than its ScanList.CSV entry gets, instead of both falling back to
+            # the same zone.name.
+            base_name = zone.roaming_list_name or zone.name
+            name = base_name
             if multi_country:
                 name = sanitize_channel_name(
-                    f"{zone.name} {country_prefix(country)}",
+                    f"{base_name} {country_prefix(country)}",
                     model.channel_name_allowed_chars,
                     model.channel_name_max_length,
                 )
@@ -3952,13 +3992,16 @@ def _zones_from_groups(
         key_roams = key in roaming_keys
         key_gps_roams = key in gps_roaming_keys
         key_scans = key in scan_keys
+        plain_base_name = name_for_key(key)
         # Same SCAN_LIST_NAME_MARKER ("$") prefix _build_geo_zones() already applies to a
-        # scan-flagged geo-zone's own name - explicitly requested for OV/Distrikt zones too,
-        # after a live Roam List and Scan List sharing the exact same name (both derived from
-        # this same base_name/zone.name, marker-less until now) made them indistinguishable
-        # when both flags applied to the same zone ("im Moment für roam lists und scan lists
-        # der gleiche Prefix -. unterschiedliche Prefixe verwenden").
-        base_name = (SCAN_LIST_NAME_MARKER if key_scans else "") + name_for_key(key)
+        # scan-flagged geo-zone's own name - explicitly requested for OV/Distrikt zones too.
+        base_name = (SCAN_LIST_NAME_MARKER if key_scans else "") + plain_base_name
+        # A separate, ROAMING_LIST_NAME_MARKER ("~") - prefixed base for
+        # GeneratedZone.roaming_list_name, computed from `plain_base_name` (never `base_name`,
+        # which may already carry "$") so a zone flagged BOTH roaming_zone and scan_list gets
+        # two genuinely different names instead of both falling back to the same one - see
+        # ROAMING_LIST_NAME_MARKER's own docstring.
+        roaming_base_name = ROAMING_LIST_NAME_MARKER + plain_base_name
         cell = cell_by_key.get(key)
         anchor = label_anchor_by_key.get(key)
         # Computed once per key, shared by reference across every chunk this key's own zone
@@ -3966,12 +4009,17 @@ def _zones_from_groups(
         gps_roaming_circle = _cell_circle(cell) if key_gps_roams and cell else None
         if len(member_channels) <= model.max_channels_per_zone:
             name = sanitize_channel_name(base_name, model.channel_name_allowed_chars, model.channel_name_max_length)
+            roaming_list_name = (
+                sanitize_channel_name(roaming_base_name, model.channel_name_allowed_chars, model.channel_name_max_length)
+                if key_roams else None
+            )
             zone = GeneratedZone(
                 name=name, channels=list(member_channels),
                 scan_list=key_scans,
                 roaming_zone=key_roams, gps_roaming_zone=key_gps_roams, gps_roaming_circle=gps_roaming_circle,
                 scan_channels=_scan_channels_for(member_channels) if key_scans else None,
                 roaming_channels=_roaming_channels_for(member_channels) if key_roams else None,
+                roaming_list_name=roaming_list_name,
             )
             zones.append(zone)
             if cell:
@@ -3995,6 +4043,12 @@ def _zones_from_groups(
             name = sanitize_channel_name(
                 f"{base_name} {prefix_range}", model.channel_name_allowed_chars, model.channel_name_max_length
             )
+            roaming_list_name = (
+                sanitize_channel_name(
+                    f"{roaming_base_name} {prefix_range}", model.channel_name_allowed_chars, model.channel_name_max_length
+                )
+                if key_roams else None
+            )
             zone = GeneratedZone(
                 name=name, channels=chunk,
                 scan_list=key_scans,
@@ -4002,6 +4056,7 @@ def _zones_from_groups(
                 gps_roaming_zone=key_gps_roams, gps_roaming_circle=gps_roaming_circle,
                 scan_channels=_scan_channels_for(chunk) if key_scans else None,
                 roaming_channels=_roaming_channels_for(chunk) if key_roams else None,
+                roaming_list_name=roaming_list_name,
             )
             zones.append(zone)
             if cell:

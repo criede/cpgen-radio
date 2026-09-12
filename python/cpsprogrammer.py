@@ -384,7 +384,10 @@ def build_roam_rows_from_zones(
     is_roaming_channel() fallback branch below."""
     entries = [
         (
-            zone.name,
+            # Prefer roaming_list_name over zone.name - see its own docstring on why a zone
+            # flagged both roaming_zone and scan_list needs a genuinely different name here
+            # than its own ScanList.csv entry gets.
+            zone.roaming_list_name or zone.name,
             [display_names[id(c)] for c in zone.roaming_channels if id(c) in display_names]
             if zone.roaming_channels is not None
             else [

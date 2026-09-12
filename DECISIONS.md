@@ -7196,3 +7196,37 @@ existing preview-stats helper (`_hytera_roaming_member_count()`, same function) 
 this right, but the actual hard check didn't, so even a correctly-truncated zone would still
 have failed this check afterward. Now prefers `zone.roaming_channels`, matching
 `_build_roaming()`'s and `_hytera_roaming_member_count()`'s own existing preference.
+
+333. **Roam List and Scan List need genuinely different rendered names, not just the `$`
+marker on one of them.** #331's own OV/Distrikt `$` `SCAN_LIST_NAME_MARKER` fix was incomplete:
+a zone flagged BOTH `roaming_zone` and `scan_list` still rendered the IDENTICAL name for its
+RoamList.csv and ScanList.csv entries, since both fall back to the one shared `zone.name`,
+which only ever gains the scan marker. Called out directly: "jetzt haben sowohl scanlisten
+als auch roam lists ein \$-Prefix. Der Plan war dass die unterschiedliche Prefixe bekommen,
+damit man sie unterscheiden kann."
+
+Fixed with a new, independent field, `GeneratedZone.roaming_list_name` (mirroring
+`scan_list_name`'s own "override, falls back to `name` when None" shape), prefixed with a new
+`ROAMING_LIST_NAME_MARKER` ("~", already in `DEFAULT_NAME_CHARS`, unused until now) instead of
+`$` - set unconditionally whenever `roaming_zone` is True (in both `_build_geo_zones()` and
+`_zones_from_groups()`, from the zone's own marker-less base label, never from the
+possibly-`$`-prefixed `name`/`base_name`), and consumed by `_build_roaming()` (AnyTone's
+shared core, so `GeneratedRoamingZone.name` benefits too) and
+`cpsprogrammer.build_roam_rows_from_zones()` (Hytera's own RoamList.csv) in place of
+`zone.name`. `zone.name` itself (Zone.CSV/DMRZone.CSV, the regular zone list) is untouched -
+still gets `$` when scan-flagged, preserving the original explicitly-requested visual cue.
+Verified with a synthetic Distrikt zone flagged both roaming and scan: `zone.name`
+(`"$-DISTRIKT-BAYERN"`), the real ScanList.csv row (`"$-DISTRIKT-BAYERN"`), and the real
+RoamList.csv row (`"~-DISTRIKT-BAYERN"`) now differ exactly where they need to; a geo-zone
+case confirmed the same split for AnyTone's `codeplug.roaming_zones`.
+
+Also clarified, in the same exchange, the actual END GOAL this naming distinction serves:
+"Ziel ist, dass Digitale Kanäle im Kanaleditor die Roam List und Analoge Kanäle die Scan List
+bekommen." Digital Channels already get their own Roam List reference
+(`correct_digital_channel_service_fields()`/`HyteraChannelValues.roam_list`, loaded from
+RoamList.csv - now correctly distinguishable from a same-zone Scan List name). Analog Channels
+getting their own Scan List reference is NOT implemented at all yet - tracked as open in
+TODO.md (needs a `_load_scan_list_membership()` mirroring `_load_roam_list_membership()`, a
+new `HyteraAnalogChannelValues.scan_list` field, and a new Analog Channel service-field
+correction pass, since none exists today the way `correct_digital_channel_service_fields()`
+does for Digital).

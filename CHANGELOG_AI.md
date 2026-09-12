@@ -13,10 +13,12 @@ before the tag is pushed, not after.
 - Hytera: corrected the real per-list channel capacity for Roam Lists and Scan Lists from 32
   to 31 - CPS's own "Members" list always reserves its first row for a permanent, non-removable
   "Selected" placeholder, so only 31 of the 32 rows are ever available to real channels
-  (confirmed live for Roam List after a generated 32-member list failed to program). OV/
-  Distrikt scan-list zones now also get the same `$` marker a scan-flagged geo-zone's name
-  already had, so a zone that's both a roaming zone and a scan list no longer shows the exact
-  same name for both.
+  (confirmed live for Roam List after a generated 32-member list failed to program).
+
+- Hytera/AnyTone: a zone that's both a roaming zone and a scan list now gets genuinely
+  different Roam List and Scan List names (e.g. `~-B06BAYREUTH` vs. `$-B06BAYREUTH`) instead
+  of both rendering the same one, so the two are distinguishable in CPS's own combined
+  picker.
 
 - Hytera: an oversized OV/Distrikt roaming zone (more BrandMeister DMR repeaters than the
   device's own per-roaming-zone limit) is now truncated to fit instead of refusing to
