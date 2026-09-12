@@ -15222,6 +15222,19 @@ class MainWindow(QMainWindow):
         view_action.triggered.connect(self._view_codeplugs)
         open_folder_action = toolbar.addAction(tr("📂 Codeplug-Ordner öffnen"))
         open_folder_action.triggered.connect(self._open_codeplug_folder)
+        # The rest of the Tools menu's own actions, also as toolbar buttons - explicitly
+        # requested ("alle Punkte im Tools-Menü auch als Knopf oben"). Same trigger
+        # connections as their Tools-menu counterparts in _build_menu(); "Sprache" (a
+        # submenu with three mutually exclusive choices, not a single action) has no
+        # sensible one-click toolbar equivalent and is left out.
+        geo_zones_map_action = toolbar.addAction(tr("🗺️ Alle Geo-Zonen (global) auf Karte anzeigen"))
+        geo_zones_map_action.triggered.connect(self.zones_tab.geo_zones_editor.show_map_window)
+        radiohorizon_action = toolbar.addAction(tr("📡 Radiohorizont berechnen"))
+        radiohorizon_action.triggered.connect(
+            lambda: RadioHorizonDialog(self.collect(), self).exec()
+        )
+        cache_action = toolbar.addAction(tr("🗄️ Cache-Management"))
+        cache_action.triggered.connect(lambda: CacheManagerDialog(self).exec())
 
     def is_dirty(self) -> bool:
         return self.collect() != self._saved_snapshot
