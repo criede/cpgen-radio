@@ -10096,7 +10096,12 @@ class TerrainProfileWidget(QWidget):
         import radiohorizon
 
         profile = result.profile
-        left, top, right, bottom = 55.0, float(self._link_legend.geometry().bottom() + 12), 15.0, 50.0
+        # right (unlike the original 15.0) leaves enough room for draw_endpoint()'s own
+        # "Relais +NN m" label to sit entirely outside the plotted chart, in its own margin -
+        # explicitly requested (it used to overlap the terrain/diffraction markers right at
+        # the profile's own right edge), matching "Funkgerät"'s own label already having the
+        # left margin (left=55.0) to sit in.
+        left, top, right, bottom = 55.0, float(self._link_legend.geometry().bottom() + 12), 85.0, 50.0
         width = max(1.0, self.width() - left - right)
         height = max(1.0, self.height() - top - bottom)
         all_heights = [
@@ -10199,6 +10204,8 @@ class TerrainProfileWidget(QWidget):
         # brown body below, the vertical mast starts at the local ground, and the red
         # sightline meets its antenna tip. The profile samples run repeater -> radio,
         # whereas the requested chart orientation is radio (left) -> repeater (right).
+        right_edge_x = left + width
+
         def draw_endpoint(sample, color: QColor, label: str, align_right: bool) -> None:
             ground = point(sample.distance_m, sample.effective_terrain_m)
             antenna = point(sample.distance_m, sample.line_of_sight_m)
@@ -10209,8 +10216,11 @@ class TerrainProfileWidget(QWidget):
             painter.drawEllipse(antenna, 4, 4)
             antenna_height = max(0.0, sample.line_of_sight_m - sample.effective_terrain_m)
             text = f"{label} +{antenna_height:g} m"
-            text_width = painter.fontMetrics().horizontalAdvance(text)
-            text_x = antenna.x() - text_width - 7 if align_right else antenna.x() + 7
+            # Anchored entirely OUTSIDE the plotted chart (this widget's own left/right
+            # margin - see `left`/`right` above), not next to the antenna marker itself -
+            # explicitly requested, since the antenna sits right at the profile's own edge
+            # and the label used to overlap the terrain/diffraction markers there.
+            text_x = right_edge_x + 7 if align_right else 4.0
             text_y = max(top + 28, antenna.y() - 5)
             painter.setPen(color)
             painter.drawText(int(text_x), int(text_y), text)
