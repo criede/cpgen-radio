@@ -10206,7 +10206,7 @@ function clearHexGrid(){hexLayers.forEach(function(l){map.removeLayer(l)});hexLa
  document.getElementById('hexLegend').innerHTML=''}
 function setHexGrid(cells){clearHexGrid();
  cells.forEach(function(c){hexLayers.push(L.polygon(c.boundary,{color:'#333',
-  weight:c.reachable?4:1,fillColor:c.color,fillOpacity:0.55,interactive:false}).addTo(map))});
+  weight:c.reachable?4:1,fillColor:c.color,fillOpacity:0.35,interactive:false}).addTo(map))});
  if(cells.length>0){document.getElementById('hexLegend').innerHTML=
   '<br><b>Sechsecke (FM-Qualität)</b><br>'+
   '<span class="dot" style="background:#c62828"></span>&lt; 25 %<br>'+
@@ -10703,7 +10703,10 @@ class RadioHorizonDialog(QDialog):
             payload = self.zone_combo.currentData()
             zone_name = payload[0] if payload else None
             if zone_name != self._zone_repeaters_calculated_for:
-                self._zone_selected(self.zone_combo.currentIndex())
+                # center_radio=False - this is a startup/replay catch-up, not a genuine
+                # interactive zone pick, so it must never override a radio position already
+                # restored from a previous session (see _zone_selected()'s own parameter).
+                self._zone_selected(self.zone_combo.currentIndex(), center_radio=False)
             self._update_horizon_rings()
 
     @staticmethod
@@ -11021,7 +11024,10 @@ class RadioHorizonDialog(QDialog):
         # already has a result for, so clearing this here is what makes the newly (re)selected
         # zone actually recalculate instead of trusting a now-possibly-stale one.
         self._zone_repeaters_calculated_for = None
-        self._zone_selected(self.zone_combo.currentIndex())
+        # center_radio=False - a catalog rebuild (startup or a device change) re-selecting
+        # the same zone name isn't a genuine interactive pick either; see _zone_selected()'s
+        # own parameter.
+        self._zone_selected(self.zone_combo.currentIndex(), center_radio=False)
 
     def _zone_catalog_failed(self, generation: int, message: str) -> None:
         if generation != self._zone_catalog_generation:
@@ -11040,7 +11046,7 @@ class RadioHorizonDialog(QDialog):
             return definitions[definition_index][1].zone_filters
         return {}
 
-    def _zone_selected(self, _index: int) -> None:
+    def _zone_selected(self, _index: int, *, center_radio: bool = True) -> None:
         payload = self.zone_combo.currentData()
         zone_name = payload[0] if payload else None
         if zone_name is not None:
@@ -11081,7 +11087,27 @@ class RadioHorizonDialog(QDialog):
         # at all). Independent of the map_view branch above - a missing QWebEngineView
         # shouldn't also disable the actual calculation.
         if payload and zone_name not in (self._zone_being_calculated, self._zone_repeaters_calculated_for):
+            if center_radio:
+                self._center_radio_on_zone(payload)
             self._calculate_zone_repeaters()
+
+    def _center_radio_on_zone(self, payload) -> None:
+        """Moves the radio position to the zone's own geometric center - explicitly requested,
+        for a genuinely new interactive zone pick only (see _zone_selected()'s own
+        `center_radio` parameter - its two startup/replay call sites pass center_radio=False
+        so this never overwrites a radio position already restored from a previous session)."""
+        import radiohorizon_zones
+        _zone_name, polygons, _candidates, circle = payload
+        circle_center = (circle[0], circle[1]) if circle else None
+        lat, lon = radiohorizon_zones.zone_centroid(polygons, circle_center)
+        self.radio_coordinates[0].setValue(lat)
+        self.radio_coordinates[1].setValue(lon)
+        self._has_saved_radio_position = True
+        self._save_radio_position()
+        if self.map_view is not None:
+            self.map_view.page().runJavaScript(f"setRadio({lat}, {lon});")
+        if self._selected_repeater is not None:
+            self._calculate()
 
     def _calculate_zone_repeaters(self) -> None:
         """Only ever called from _zone_selected() above now - its own guard there is what

@@ -1585,6 +1585,34 @@ def zone_map_data(
     return polygons, buffer_polygons, list(displayed_by_key.values())
 
 
+def zone_centroid(
+    polygons: Sequence[Sequence[tuple[float, float]]], circle: tuple[float, float] | None = None,
+) -> tuple[float, float]:
+    """The zone's own geometric center - explicitly requested, to place the radio there when
+    a new zone is selected (config_gui.RadioHorizonDialog._zone_selected()). A circle-based
+    zone (a single-point GEO zone with just a center+radius) already has an exact center,
+    passed in directly; a polygon-based zone (DOK Voronoi cell(s), a Distrikt union, or a
+    shaped GEO zone) gets it from its own projected-area centroid - the same local-planar
+    projection every other area computation here already uses (_project()/_unproject()), not
+    a naive unweighted mean of boundary points, which would place the point wrong for the
+    same non-convex/multi-part shapes unary_union() already exists elsewhere to handle
+    correctly."""
+    if circle is not None:
+        return float(circle[0]), float(circle[1])
+    from shapely.geometry import Polygon
+    from shapely.ops import unary_union
+    normalized = _normalized_polygons(polygons)
+    coordinates = [point for polygon in normalized for point in polygon]
+    origin_lat = sum(lat for lat, _lon in coordinates) / len(coordinates)
+    origin_lon = _mean_longitude(lon for _lat, lon in coordinates)
+    area = unary_union([
+        Polygon([_project(lat, lon, origin_lat, origin_lon) for lat, lon in polygon])
+        for polygon in normalized
+    ])
+    centroid = area.centroid
+    return _unproject(centroid.x, centroid.y, origin_lat, origin_lon)
+
+
 def _station_cache_payload(station: radiohorizon.RadioStation) -> dict:
     return {
         "power_mode": station.power_mode,
