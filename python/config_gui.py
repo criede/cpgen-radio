@@ -9470,11 +9470,21 @@ class RadioHorizonRepeaterWorker(_LowPriorityThread):
         super().__init__(parent)
         self.cpgen_config = cpgen_config
         self.countries = countries
+        # Checked between countries below - repeaters.build_country_repeaters() itself has
+        # no cancel_event of its own (unlike radiohorizon_zones.select_repeaters_for_zone()),
+        # so a country already in flight always finishes; only starting the NEXT one is
+        # actually skipped. This thread itself is never hard-killed (DECISIONS.md #1).
+        self._cancel_event = threading.Event()
+
+    def cancel(self) -> None:
+        self._cancel_event.set()
 
     def run(self) -> None:
         try:
             all_repeaters = []
             for country in self.countries:
+                if self._cancel_event.is_set():
+                    return
                 all_repeaters.extend(
                     repeaters.build_country_repeaters(
                         country,
@@ -9484,6 +9494,8 @@ class RadioHorizonRepeaterWorker(_LowPriorityThread):
                         self.cpgen_config.manual_channels_config(),
                     )
                 )
+            if self._cancel_event.is_set():
+                return
             self.fetched.emit(all_repeaters)
         except Exception as exc:  # noqa: BLE001 - worker boundary
             self.failed.emit(str(exc))
@@ -9541,11 +9553,19 @@ class RadioHorizonZoneWorker(_LowPriorityThread):
             repeater_height_m, radio_height_m, dem_config, cache_dir,
             minimum_quality_percent,
         )
+        # Same cooperative-cancellation mechanism CodeplugChannelsWorker already uses for
+        # this exact function (see its own docstring) - this thread is never hard-killed
+        # (DECISIONS.md #1); cancel() just makes select_repeaters_for_zone() itself notice
+        # and raise ZoneCheckCancelled the next time it polls, caught below.
+        self._cancel_event = threading.Event()
+
+    def cancel(self) -> None:
+        self._cancel_event.set()
 
     def run(self) -> None:
+        import radiohorizon_zones
         try:
             import copernicus_dem
-            import radiohorizon_zones
             (
                 zone_name, polygons, repeaters_in_scope, station_a, station_b,
                 repeater_height_m, radio_height_m, dem_config, cache_dir,
@@ -9555,9 +9575,11 @@ class RadioHorizonZoneWorker(_LowPriorityThread):
                 zone_name, polygons, repeaters_in_scope, station_a, station_b,
                 repeater_height_m, radio_height_m, copernicus_dem.CopernicusDem(dem_config),
                 cache_dir, minimum_quality_percent=minimum_quality_percent,
-                progress=self.progress.emit,
+                progress=self.progress.emit, cancel_event=self._cancel_event,
             )
             self.completed.emit(result)
+        except radiohorizon_zones.ZoneCheckCancelled:
+            pass
         except Exception as exc:  # noqa: BLE001 - worker boundary
             self.failed.emit(str(exc))
 
@@ -9598,6 +9620,15 @@ class RadioHorizonHexGridWorker(_LowPriorityThread):
             repeater_height_m, radio_height_m, dem_config, cache_dir,
             minimum_quality_percent,
         )
+        # Passed into prewarm_repeater_cells_via_rust() below, which threads it down into
+        # radiohorizon_precompute.run_rust_jobs() - checked before/while the Rust subprocess
+        # runs, unlike select_repeaters_for_zone()'s own cancel_event this doesn't raise, it
+        # just stops early and returns, so run() below explicitly checks it afterward instead
+        # of relying on an exception. This thread is never hard-killed (DECISIONS.md #1).
+        self._cancel_event = threading.Event()
+
+    def cancel(self) -> None:
+        self._cancel_event.set()
 
     def run(self) -> None:
         try:
@@ -9609,6 +9640,8 @@ class RadioHorizonHexGridWorker(_LowPriorityThread):
                 repeater_height_m, radio_height_m, dem_config, cache_dir,
                 minimum_quality_percent,
             ) = self.args
+            if self._cancel_event.is_set():
+                return
             elevations = copernicus_dem.CopernicusDem(dem_config)
             cells = radiohorizon_zones.support_cells_for_polygons(polygons)
             evaluator = radiohorizon_zones.RepeaterPathLossEvaluator(
@@ -9634,7 +9667,7 @@ class RadioHorizonHexGridWorker(_LowPriorityThread):
                 )
                 radiohorizon_zones.prewarm_repeater_cells_via_rust(
                     repeater, repeater_height_m, radio_height_m, missing, elevations, cache_dir,
-                    progress=self.progress.emit,
+                    progress=self.progress.emit, cancel_event=self._cancel_event,
                     phase_progress=lambda done, total, status: self.progress.emit(
                         f"{repeater.callsign}: {status} {done}/{total}"
                     ),
@@ -9642,6 +9675,8 @@ class RadioHorizonHexGridWorker(_LowPriorityThread):
                 newly_found, missing = read_cells(missing)
                 path_loss_by_cell.update(newly_found)
             evaluator.flush()
+            if self._cancel_event.is_set():
+                return
 
             repeater_tx_eirp_dbm = station_a.eirp_dbm()
             radio_rx_gain_db = station_b.receive_system_gain_db()
@@ -10155,12 +10190,14 @@ function setZone(boundary,searchBoundary,repeaters,circle){clearZone();
  var bounds=zoneSearchBoundary.getBounds();if(bounds.isValid()){map.fitBounds(bounds,{padding:[20,20]})}}
 function setZoneStatuses(statuses){Object.keys(statuses).forEach(function(k){if(zoneMarkers[k]){
  zoneMarkers[k].setStyle({fillColor:zoneColor(statuses[k])});zoneMarkerStatus[k]=statuses[k]}})}
+function resetZoneMarkerStatuses(){Object.keys(zoneMarkers).forEach(function(k){
+ zoneMarkers[k].setStyle({fillColor:zoneColor('unprocessed')});zoneMarkerStatus[k]='unprocessed'})}
 function _boundsOfPoints(points){var b=null;points.forEach(function(p){if(!b){b=L.latLngBounds(p,p)}else{b.extend(p)}});return b}
-function fitZone(){if(zoneSearchBoundary){var b=zoneSearchBoundary.getBounds();if(b.isValid()){map.fitBounds(b,{padding:[20,20]})}}}
+function fitZone(){if(zoneBoundary){var b=zoneBoundary.getBounds();if(b.isValid()){map.fitBounds(b,{padding:[20,20]})}}}
 function fitAllZoneRepeaters(){var b=_boundsOfPoints(Object.values(zoneMarkers).map(function(m){return m.getLatLng()}));
  if(b&&b.isValid()){map.fitBounds(b,{padding:[30,30]})}}
 function fitReachableZoneRepeaters(){var points=Object.keys(zoneMarkers).filter(function(k){
- return zoneMarkerStatus[k]==='inside'||zoneMarkerStatus[k]==='reachable'}).map(function(k){return zoneMarkers[k].getLatLng()});
+ return zoneMarkerStatus[k]==='reachable'}).map(function(k){return zoneMarkers[k].getLatLng()});
  var b=_boundsOfPoints(points);if(b&&b.isValid()){map.fitBounds(b,{padding:[30,30]})}}
 function fitRepeaterAndRadio(){if(repeaterPoint&&radioPoint){map.fitBounds([repeaterPoint,radioPoint],{padding:[30,30]})}
  else if(repeaterPoint){map.setView(repeaterPoint,10)}else if(radioPoint){map.setView(radioPoint,10)}}
@@ -10280,6 +10317,9 @@ class RadioHorizonDialog(QDialog):
         busy_bar.setFixedWidth(240)
         busy_popup_layout.addWidget(busy_label)
         busy_popup_layout.addWidget(busy_bar)
+        self._busy_cancel_btn = QPushButton(tr("Abbrechen"))
+        self._busy_cancel_btn.clicked.connect(self._cancel_busy_operation)
+        busy_popup_layout.addWidget(self._busy_cancel_btn)
         self._busy_popup.hide()
         # Set by _zone_repeaters_completed() to the zone name its own repeaters were just
         # calculated for ("Relais der Zone ermitteln") - _repeater_selected()'s own trigger
@@ -10649,7 +10689,21 @@ class RadioHorizonDialog(QDialog):
                 f"setRadio({self.radio_coordinates[0].value()}, {self.radio_coordinates[1].value()});"
             )
         if succeeded:
-            self._zone_selected(self.zone_combo.currentIndex())
+            # Only replay _zone_selected() here if the currently selected zone's own repeaters
+            # haven't already been calculated - this page-load signal can fire at any point
+            # relative to the repeater-fetch/zone-catalog/zone-repeaters startup chain
+            # (QWebEngineView's own load time vs. that chain's network/DEM-bound timing isn't
+            # ordered), and _zone_selected() always redraws via setZone(), which clears the
+            # hex grid and every marker's own status back to "unprocessed" (see clearZone()).
+            # Confirmed live: when this fired AFTER the zone's own repeaters (and hex grid)
+            # had already finished calculating, it silently wiped that fresh result right back
+            # out again - the map ended up looking as if nothing had ever been computed, with
+            # no further recalculation triggered since _zone_selected()'s own auto-calculate
+            # guard saw this exact zone name as "already calculated" and skipped it.
+            payload = self.zone_combo.currentData()
+            zone_name = payload[0] if payload else None
+            if zone_name != self._zone_repeaters_calculated_for:
+                self._zone_selected(self.zone_combo.currentIndex())
             self._update_horizon_rings()
 
     @staticmethod
@@ -11155,9 +11209,40 @@ class RadioHorizonDialog(QDialog):
             self._center_busy_popup()
             self._busy_popup.raise_()
             self._busy_popup.show()
+            self._busy_cancel_btn.setEnabled(True)
         else:
             self._busy_overlay.hide()
             self._busy_popup.hide()
+
+    def _cancel_running_workers(self) -> None:
+        """Cooperative cancel() on every one of this dialog's own workers that supports it -
+        RadioHorizonZoneWorker/RadioHorizonHexGridWorker/RadioHorizonRepeaterWorker, see each
+        of their own docstrings. RadioHorizonWorker (the single-link calculation) and
+        RadioHorizonZoneCatalogWorker are left to just run to completion - both are normally
+        quick, and this dialog already discards a superseded/stale result from either safely
+        (DECISIONS.md #1 - no worker here is ever hard-killed)."""
+        for worker in (self._repeater_worker, self._zone_worker, self._hex_grid_worker):
+            if worker is not None and worker.isRunning():
+                worker.cancel()
+
+    def _cancel_busy_operation(self) -> None:
+        """"Abbrechen" in the busy popup - explicitly requested: cancel whatever's running,
+        wipe every already-computed piece of map information (a partial/stale result finishing
+        moments later, from a worker that hadn't yet reached its own next cancel_event check,
+        would otherwise look like this button did nothing), and tell the user a fresh selection
+        will recompute. The busy popup itself stays up until the cancelled worker(s) actually
+        stop and their own `finished` signal clears it (see _start_worker()) - cooperative
+        cancellation only takes effect the next time each one polls its own cancel_event."""
+        self._busy_cancel_btn.setEnabled(False)
+        self._cancel_running_workers()
+        self._zone_being_calculated = None
+        self._zone_repeaters_calculated_for = None
+        if self.map_view is not None:
+            self.map_view.page().runJavaScript("clearHexGrid(); resetZoneMarkerStatuses();")
+        QMessageBox.information(
+            self, tr("Radiohorizont"),
+            tr("Abgebrochen. Bei erneuter Auswahl wird neu berechnet.")
+        )
 
     def _start_worker(self, worker: _LowPriorityThread) -> None:
         """Starts any of this dialog's own background workers with _set_busy() bracketing
