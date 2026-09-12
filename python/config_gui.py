@@ -1960,12 +1960,12 @@ class KeyValueEditor(QWidget):
         self.table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._update_table_height()
 
-        add_btn = QPushButton(tr("+ Hinzufügen"))
+        self._add_btn = QPushButton(tr("+ Hinzufügen"))
         remove_btn = QPushButton(tr("Entfernen"))
-        add_btn.clicked.connect(self._add)
+        self._add_btn.clicked.connect(self._add)
         remove_btn.clicked.connect(self._remove)
         buttons = QHBoxLayout()
-        buttons.addWidget(add_btn)
+        buttons.addWidget(self._add_btn)
         buttons.addWidget(remove_btn)
         buttons.addStretch(1)
 
@@ -2031,7 +2031,24 @@ class KeyValueEditor(QWidget):
 
     def _add(self) -> None:
         if self._key_choices_provider is not None:
-            choices = [c for c in self._key_choices_provider() if c not in self.values()]
+            # key_choices_provider() (e.g. MainWindow._all_known_callsigns(), or a
+            # CodeplugWidget's own channels_map_panel.ensure_built()) can legitimately take
+            # minutes - it runs a full, uncached Radiohorizont/terrain computation for every
+            # codeplug tab whose channels haven't been computed yet. With no feedback at all
+            # (the button looked identical the whole time, no busy cursor, nothing) this read
+            # as "the button doesn't do anything" - confirmed live: a single such call, for a
+            # Radiohorizont-heavy config, was still running many minutes later. The button
+            # itself is also disabled for the duration so a second click can't start an
+            # overlapping computation.
+            self._add_btn.setEnabled(False)
+            self._add_btn.setText(tr("Berechne…"))
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            try:
+                choices = [c for c in self._key_choices_provider() if c not in self.values()]
+            finally:
+                QApplication.restoreOverrideCursor()
+                self._add_btn.setEnabled(True)
+                self._add_btn.setText(tr("+ Hinzufügen"))
             if not choices:
                 QMessageBox.information(
                     self, tr("Keine Auswahl verfügbar"),
