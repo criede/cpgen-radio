@@ -10135,8 +10135,9 @@ function markProfilePoint(lat,lon){if(profileMarker){map.removeLayer(profileMark
  if(repeaterPoint&&radioPoint){map.fitBounds([repeaterPoint,radioPoint],{padding:[30,30]})}}
 function zoneColor(status){return {unprocessed:'#9e9e9e',inside:'#1565c0',reachable:'#2e7d32',
  unreachable:'#c62828'}[status]||'#9e9e9e'}
+var zoneMarkerStatus={};
 function clearZone(){if(zoneBoundary){map.removeLayer(zoneBoundary)}if(zoneSearchBoundary){map.removeLayer(zoneSearchBoundary)}
- Object.keys(zoneMarkers).forEach(function(k){map.removeLayer(zoneMarkers[k])});zoneMarkers={};clearHexGrid()}
+ Object.keys(zoneMarkers).forEach(function(k){map.removeLayer(zoneMarkers[k])});zoneMarkers={};zoneMarkerStatus={};clearHexGrid()}
 function setZone(boundary,searchBoundary,repeaters,circle){clearZone();
  zoneSearchBoundary=L.polygon(searchBoundary,{color:'#ef6c00',weight:2,dashArray:'7 6',fillOpacity:0.03}).addTo(map);
  zoneBoundary=circle?L.circle([circle.lat,circle.lon],{radius:circle.radius_km*1000,color:'#7b1fa2',
@@ -10153,7 +10154,16 @@ function setZone(boundary,searchBoundary,repeaters,circle){clearZone();
   zoneMarkers[r.key]=marker});
  var bounds=zoneSearchBoundary.getBounds();if(bounds.isValid()){map.fitBounds(bounds,{padding:[20,20]})}}
 function setZoneStatuses(statuses){Object.keys(statuses).forEach(function(k){if(zoneMarkers[k]){
- zoneMarkers[k].setStyle({fillColor:zoneColor(statuses[k])})}})}
+ zoneMarkers[k].setStyle({fillColor:zoneColor(statuses[k])});zoneMarkerStatus[k]=statuses[k]}})}
+function _boundsOfPoints(points){var b=null;points.forEach(function(p){if(!b){b=L.latLngBounds(p,p)}else{b.extend(p)}});return b}
+function fitZone(){if(zoneSearchBoundary){var b=zoneSearchBoundary.getBounds();if(b.isValid()){map.fitBounds(b,{padding:[20,20]})}}}
+function fitAllZoneRepeaters(){var b=_boundsOfPoints(Object.values(zoneMarkers).map(function(m){return m.getLatLng()}));
+ if(b&&b.isValid()){map.fitBounds(b,{padding:[30,30]})}}
+function fitReachableZoneRepeaters(){var points=Object.keys(zoneMarkers).filter(function(k){
+ return zoneMarkerStatus[k]==='inside'||zoneMarkerStatus[k]==='reachable'}).map(function(k){return zoneMarkers[k].getLatLng()});
+ var b=_boundsOfPoints(points);if(b&&b.isValid()){map.fitBounds(b,{padding:[30,30]})}}
+function fitRepeaterAndRadio(){if(repeaterPoint&&radioPoint){map.fitBounds([repeaterPoint,radioPoint],{padding:[30,30]})}
+ else if(repeaterPoint){map.setView(repeaterPoint,10)}else if(radioPoint){map.setView(radioPoint,10)}}
 var hexLayers=[];
 function clearHexGrid(){hexLayers.forEach(function(l){map.removeLayer(l)});hexLayers=[];
  document.getElementById('hexLegend').innerHTML=''}
@@ -10230,7 +10240,8 @@ class RadioHorizonDialog(QDialog):
 
         self.setWindowTitle(tr("Radiohorizont"))
         self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint, True)
-        self.resize(1100, 960)
+        self.resize(1100, 960)  # restored (un-maximize) size - explicitly requested to start maximized
+        self.setWindowState(Qt.WindowState.WindowMaximized)
         self._worker: RadioHorizonWorker | None = None
         self._zone_worker: RadioHorizonZoneWorker | None = None
         self._zone_catalog_worker: RadioHorizonZoneCatalogWorker | None = None
@@ -10395,6 +10406,19 @@ class RadioHorizonDialog(QDialog):
             )
             map_unavailable.setMinimumHeight(120)
             self._content_splitter.addWidget(map_unavailable)
+        if self.map_view is not None:
+            zoom_row = QHBoxLayout()
+            for label, handler in (
+                (tr("🔍 Zone"), self._zoom_to_zone),
+                (tr("🔍 Relais + Zone"), self._zoom_to_repeater_and_zone),
+                (tr("🔍 Erreichbare Relais"), self._zoom_to_reachable_repeaters),
+                (tr("🔍 Alle Relais"), self._zoom_to_all_repeaters),
+                (tr("🔍 Funkgerät + Relais"), self._zoom_to_radio_and_repeater),
+            ):
+                button = QPushButton(label)
+                button.clicked.connect(handler)
+                zoom_row.addWidget(button)
+            layout.addLayout(zoom_row)
         profile_row = QWidget()
         profile_layout = QHBoxLayout(profile_row)
         profile_layout.setContentsMargins(0, 0, 0, 0)
@@ -10828,6 +10852,36 @@ class RadioHorizonDialog(QDialog):
             self, tr("Radiohorizont"),
             tr("Sechseck-Raster fehlgeschlagen: {message}").format(message=message)
         )
+
+    # --- Explicit zoom buttons (zoom_row in __init__) - all just runJavaScript() calls onto
+    # state the map itself already tracks (zoneSearchBoundary/zoneMarkers/zoneMarkerStatus/
+    # repeaterPoint/radioPoint - see _radiohorizon_map_html()), so none of these need their
+    # own Python-side bookkeeping beyond what _zone_selected()/_repeater_selected() already
+    # maintain (self._zone_boundary_for_fit, self._selected_repeater).
+
+    def _zoom_to_zone(self) -> None:
+        if self.map_view is not None:
+            self.map_view.page().runJavaScript("fitZone();")
+
+    def _zoom_to_repeater_and_zone(self) -> None:
+        if self.map_view is None or self._selected_repeater is None or self._zone_boundary_for_fit is None:
+            return
+        self.map_view.page().runJavaScript(
+            f"fitRepeaterAndZone({float(self._selected_repeater.latitude)}, "
+            f"{float(self._selected_repeater.longitude)}, {json.dumps(self._zone_boundary_for_fit)});"
+        )
+
+    def _zoom_to_reachable_repeaters(self) -> None:
+        if self.map_view is not None:
+            self.map_view.page().runJavaScript("fitReachableZoneRepeaters();")
+
+    def _zoom_to_all_repeaters(self) -> None:
+        if self.map_view is not None:
+            self.map_view.page().runJavaScript("fitAllZoneRepeaters();")
+
+    def _zoom_to_radio_and_repeater(self) -> None:
+        if self.map_view is not None:
+            self.map_view.page().runJavaScript("fitRepeaterAndRadio();")
 
     def _update_horizon_rings(self) -> None:
         if self.map_view is None:
