@@ -10278,10 +10278,16 @@ class RadioHorizonDialog(QDialog):
 
         self.device_combo = QComboBox()
         definitions = list(config_values.get("codeplugs") or [])
+        saved_device_label = self._saved_device_label()
+        # Not applied yet (self._device_selected() reads self.profile_widget/repeater_combo,
+        # neither constructed yet) - see the end of __init__ for the actual restore trigger.
+        restored_device_index = -1
         if definitions:
             for index, entry in enumerate(definitions):
                 label = f"{entry.get('callsign') or '?'}-{entry.get('device_id') or '?'}"
                 self.device_combo.addItem(label, index)
+                if label == saved_device_label:
+                    restored_device_index = self.device_combo.count() - 1
         else:
             self.device_combo.addItem(tr("Globale Geräte-Standardwerte"), 0)
         self.device_combo.currentIndexChanged.connect(self._device_selected)
@@ -10300,9 +10306,6 @@ class RadioHorizonDialog(QDialog):
         self.zone_combo.addItem(tr("Zonen werden nach dem Laden der Relais ermittelt …"), None)
         self.zone_combo.setEnabled(False)
         self.zone_combo.currentIndexChanged.connect(self._zone_selected)
-        self.zone_repeaters_btn = QPushButton(tr("Relais der Zone ermitteln"))
-        self.zone_repeaters_btn.clicked.connect(self._calculate_zone_repeaters)
-        self.zone_repeaters_btn.setEnabled(False)
         self.radio_coordinates = []
         coordinates_form = QFormLayout()
         for label, minimum, maximum in (
@@ -10345,10 +10348,7 @@ class RadioHorizonDialog(QDialog):
         repeater_form = QFormLayout()
         repeater_form.addRow(tr("Funkgerät/Codeplug:"), self.device_combo)
         repeater_form.addRow(tr("Bekanntes Relais:"), self.repeater_combo)
-        zone_row = QHBoxLayout()
-        zone_row.addWidget(self.zone_combo, 1)
-        zone_row.addWidget(self.zone_repeaters_btn)
-        repeater_form.addRow(tr("GEO-/DOK-/Distriktzone:"), zone_row)
+        repeater_form.addRow(tr("GEO-/DOK-/Distriktzone:"), self.zone_combo)
         bottom.addLayout(repeater_form, 1)
         bottom.addLayout(coordinates_form)
         controls_layout.addLayout(bottom)
@@ -10392,6 +10392,11 @@ class RadioHorizonDialog(QDialog):
         self._close_button_box = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         self._close_button_box.rejected.connect(self.reject)
         layout.addWidget(self._close_button_box)
+
+        # Deferred from device_combo's own construction above (see its comment there) - every
+        # widget _device_selected() itself touches now exists, so triggering it here is safe.
+        if restored_device_index > 0:
+            self.device_combo.setCurrentIndex(restored_device_index)
 
         countries = set(self._cpgen_config.zone_settings.get("countries") or [])
         for definition in self._cpgen_config.codeplug_definitions:
@@ -10448,8 +10453,18 @@ class RadioHorizonDialog(QDialog):
         merged["station"] = {**dict(base.get("station") or {}), **dict(override.get("station") or {})}
         return merged
 
+    def _saved_device_label(self) -> str:
+        settings = QSettings(str(WINDOW_STATE_PATH), QSettings.Format.IniFormat)
+        return str(settings.value("radiohorizon/last_device", ""))
+
+    def _save_device_selection(self) -> None:
+        settings = QSettings(str(WINDOW_STATE_PATH), QSettings.Format.IniFormat)
+        settings.setValue("radiohorizon/last_device", self.device_combo.currentText())
+        settings.sync()
+
     def _device_selected(self, _combo_index: int) -> None:
         import radiohorizon
+        self._save_device_selection()
         definition_index = int(self.device_combo.currentData() or 0)
         settings = self._resolved_device_horizon(definition_index)
         repeater_settings = self._resolved_repeater_horizon(definition_index)
@@ -10833,7 +10848,6 @@ class RadioHorizonDialog(QDialog):
         self.zone_combo.clear()
         self.zone_combo.addItem(tr("Zonen werden ermittelt …"), None)
         self.zone_combo.setEnabled(False)
-        self.zone_repeaters_btn.setEnabled(False)
         self._zone_catalog_worker = RadioHorizonZoneCatalogWorker(
             generation, self._cpgen_config, definition_index, self._known_repeaters, self
         )
@@ -10846,17 +10860,41 @@ class RadioHorizonDialog(QDialog):
         )
         self._start_worker(self._zone_catalog_worker)
 
+    def _saved_zone_name(self) -> str:
+        settings = QSettings(str(WINDOW_STATE_PATH), QSettings.Format.IniFormat)
+        return str(settings.value("radiohorizon/last_zone", ""))
+
+    def _save_zone_selection(self, zone_name: str) -> None:
+        settings = QSettings(str(WINDOW_STATE_PATH), QSettings.Format.IniFormat)
+        settings.setValue("radiohorizon/last_zone", zone_name)
+        settings.sync()
+
     def _zone_catalog_ready(self, generation: int, catalog: list) -> None:
         if generation != self._zone_catalog_generation:
             return
         self._zone_catalog = catalog
+        saved_zone_name = self._saved_zone_name()
+        self.zone_combo.blockSignals(True)
         self.zone_combo.clear()
+        restored_index = -1
         for name, polygons, scoped, circle in catalog:
             self.zone_combo.addItem(name, (name, polygons, scoped, circle))
+            if name == saved_zone_name:
+                restored_index = self.zone_combo.count() - 1
         self.zone_combo.setEnabled(bool(catalog))
-        self.zone_repeaters_btn.setEnabled(bool(catalog))
         if not catalog:
             self.zone_combo.addItem(tr("Keine aktivierte GEO-, DOK- oder Distriktzone vorhanden"), None)
+        elif restored_index >= 0:
+            self.zone_combo.setCurrentIndex(restored_index)
+        self.zone_combo.blockSignals(False)
+        # A fresh catalog (initial load, or a device change that can change both the
+        # candidate scoping AND the antenna/station parameters any previous calculation used)
+        # means even a same-named zone's own already-calculated result no longer counts as
+        # current - _zone_selected()'s own guard only skips recalculating a zone name it
+        # already has a result for, so clearing this here is what makes the newly (re)selected
+        # zone actually recalculate instead of trusting a now-possibly-stale one.
+        self._zone_repeaters_calculated_for = None
+        self._zone_selected(self.zone_combo.currentIndex())
 
     def _zone_catalog_failed(self, generation: int, message: str) -> None:
         if generation != self._zone_catalog_generation:
@@ -10873,37 +10911,53 @@ class RadioHorizonDialog(QDialog):
         return {}
 
     def _zone_selected(self, _index: int) -> None:
-        if self.map_view is None:
-            return
         payload = self.zone_combo.currentData()
-        if not payload:
-            self._zone_boundary_for_fit = None
-            self.map_view.page().runJavaScript("clearZone();")
-            return
-        import radiohorizon_zones
-        _zone_name, polygons, candidates, circle = payload
-        boundary, search_boundary, displayed = radiohorizon_zones.zone_map_data(
-            polygons, candidates
-        )
-        self._zone_boundary_for_fit = boundary
-        marker_data = [
-            {
-                "key": self._repeater_state_key(repeater),
-                "lat": float(repeater.latitude),
-                "lon": float(repeater.longitude),
-                "label": f"{repeater.callsign} · {repeater.rx_frequency:.5f} MHz",
-            }
-            for repeater in displayed
-        ]
-        circle_data = (
-            {"lat": circle[0], "lon": circle[1], "radius_km": circle[2]} if circle else None
-        )
-        self.map_view.page().runJavaScript(
-            f"setZone({json.dumps(boundary)}, {json.dumps(search_boundary)}, "
-            f"{json.dumps(marker_data)}, {json.dumps(circle_data)});"
-        )
+        zone_name = payload[0] if payload else None
+        if zone_name is not None:
+            self._save_zone_selection(zone_name)
+        if self.map_view is not None:
+            if not payload:
+                self._zone_boundary_for_fit = None
+                self.map_view.page().runJavaScript("clearZone();")
+            else:
+                import radiohorizon_zones
+                _zone_name, polygons, candidates, circle = payload
+                boundary, search_boundary, displayed = radiohorizon_zones.zone_map_data(
+                    polygons, candidates
+                )
+                self._zone_boundary_for_fit = boundary
+                marker_data = [
+                    {
+                        "key": self._repeater_state_key(repeater),
+                        "lat": float(repeater.latitude),
+                        "lon": float(repeater.longitude),
+                        "label": f"{repeater.callsign} · {repeater.rx_frequency:.5f} MHz",
+                    }
+                    for repeater in displayed
+                ]
+                circle_data = (
+                    {"lat": circle[0], "lon": circle[1], "radius_km": circle[2]} if circle else None
+                )
+                self.map_view.page().runJavaScript(
+                    f"setZone({json.dumps(boundary)}, {json.dumps(search_boundary)}, "
+                    f"{json.dumps(marker_data)}, {json.dumps(circle_data)});"
+                )
+        # Automatically calculates the newly current zone's own repeaters - explicitly
+        # requested to replace the former manual "Relais der Zone ermitteln" button entirely -
+        # unless it's the very one already calculated or currently being calculated (skips a
+        # redundant recompute e.g. when _zone_catalog_ready() restores the same zone that was
+        # already current, or when _zone_repeaters_completed() calls back into this method for
+        # the SAME zone it just finished - see its own docstring on why that call has to happen
+        # at all). Independent of the map_view branch above - a missing QWebEngineView
+        # shouldn't also disable the actual calculation.
+        if payload and zone_name not in (self._zone_being_calculated, self._zone_repeaters_calculated_for):
+            self._calculate_zone_repeaters()
 
     def _calculate_zone_repeaters(self) -> None:
+        """Only ever called from _zone_selected() above now - its own guard there is what
+        decides WHEN this runs, both at dialog start (_zone_catalog_ready()'s restore) and on
+        every later zone change, so this itself no longer needs its own "already drawn" call
+        into _zone_selected() first (the caller just did that immediately before)."""
         payload = self.zone_combo.currentData()
         if not payload:
             return
@@ -10911,10 +10965,6 @@ class RadioHorizonDialog(QDialog):
         filters = self._zone_filters()
         self._zone_being_calculated = zone_name
         self._zone_repeaters_calculated_for = None
-        self._zone_selected(self.zone_combo.currentIndex())
-        self.zone_repeaters_btn.setEnabled(False)
-        self.zone_combo.setEnabled(False)
-        self.device_combo.setEnabled(False)
         self.result_text.setPlainText(
             tr(
                 "Zonenraster und Funkabdeckung werden berechnet. Das kann beim ersten Lauf "
@@ -10934,12 +10984,17 @@ class RadioHorizonDialog(QDialog):
 
     def _zone_repeaters_completed(self, result) -> None:
         import radiohorizon_zones
-        self.zone_repeaters_btn.setEnabled(True)
-        self.zone_combo.setEnabled(True)
-        self.device_combo.setEnabled(True)
         self._zone_repeaters_calculated_for = self._zone_being_calculated
-        self._show_repeaters_in_selector(list(result.repeaters))
+        # _zone_selected() (rebuilds zoneMarkers fresh via setZone() - needed before
+        # setZoneStatuses() below can paint them) MUST run BEFORE _show_repeaters_in_selector()
+        # here, not after - setZone()'s own JS zooms to the plain zone extent at its own end,
+        # which would otherwise overwrite (last call wins) the zone+repeater zoom
+        # _show_repeaters_in_selector() -> _repeater_selected() -> _start_hex_grid_for_repeater()
+        # performs via fitRepeaterAndZone() - explicitly requested: after startup's data
+        # restore and this very calculation finish, the map must end up zoomed exactly as if
+        # the configured repeater had just been freshly selected, not zoomed to the bare zone.
         self._zone_selected(self.zone_combo.currentIndex())
+        self._show_repeaters_in_selector(list(result.repeaters))
         if self.map_view is not None:
             statuses = {}
             for repeater in result.inside_repeaters:
@@ -10976,9 +11031,6 @@ class RadioHorizonDialog(QDialog):
         )
 
     def _zone_repeaters_failed(self, message: str) -> None:
-        self.zone_repeaters_btn.setEnabled(True)
-        self.zone_combo.setEnabled(True)
-        self.device_combo.setEnabled(True)
         self.result_text.appendPlainText(tr("Zonenberechnung fehlgeschlagen: {message}").format(message=message))
 
     def _calculate(self) -> None:
@@ -11034,11 +11086,11 @@ class RadioHorizonDialog(QDialog):
         here - explicitly requested. Reference-counted (_busy_count), not a plain boolean,
         since more than one worker can genuinely overlap (see _busy_count's own docstring).
         A disabled ancestor here doesn't lose any child widget's own finer-grained enabled
-        state (e.g. repeater_combo/zone_combo/zone_repeaters_btn's own conditional
-        setEnabled() calls elsewhere): Qt only ever touches a widget's OWN enabled flag via
-        its own setEnabled() call - an ancestor being disabled just makes isEnabled() report
-        False on top of that without changing it - so re-enabling the ancestor here restores
-        exactly whatever each child's own state already was, not necessarily "enabled".
+        state (e.g. repeater_combo/zone_combo's own conditional setEnabled() calls elsewhere):
+        Qt only ever touches a widget's OWN enabled flag via its own setEnabled() call - an
+        ancestor being disabled just makes isEnabled() report False on top of that without
+        changing it - so re-enabling the ancestor here restores exactly whatever each child's
+        own state already was, not necessarily "enabled".
         The overlay covers the whole dialog for the "grau machen" half of the request - the
         map (a QWebEngineView, rendering independently of Qt's own disabled-widget palette)
         would otherwise stay full-color even while genuinely disabled underneath it."""
