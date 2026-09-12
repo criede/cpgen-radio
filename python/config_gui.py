@@ -10579,6 +10579,17 @@ class RadioHorizonDialog(QDialog):
         # explicit int for a manual override - reset to None whenever the scope itself changes.
         self._hex_grid_scope: dict | None = None
         self._hex_grid_resolution: int | None = None
+        # False until the very first zone/repeater selection has shown SOME meaningful view
+        # (that one still auto-zooms/fits normally, same as always - there's nothing yet to
+        # preserve) - every one after that instead keeps whatever pan/zoom the map currently
+        # has, via _run_js_preserving_view(), rather than auto-zooming again - explicitly
+        # requested ("nach Berechnung im Radiohorizont den zuletzt gewählten Zoom-Zustand
+        # herstellen mit den neuen Daten"), including for a new zone/repeater pick, not just a
+        # hex-grid resolution change (which never auto-zoomed at all). The explicit "🔍 ..."
+        # zoom buttons are NOT affected - those call the same underlying fitZone()/etc. JS
+        # directly, without going through _run_js_preserving_view(), since a dedicated zoom
+        # button is itself the "I want to zoom now" action.
+        self._map_view_established = False
         self._selected_repeater = None
         self._known_repeaters = []
         # The current zone's own unreachable (red) candidates - excluded from repeater_combo
@@ -10899,6 +10910,30 @@ class RadioHorizonDialog(QDialog):
         if self._selected_repeater is not None and self._has_saved_radio_position:
             self._calculate()
 
+    def _run_js_preserving_view(self, js_call: str) -> None:
+        """Runs `js_call` (e.g. setZone()/setRepeater()/fitRepeaterAndZone() - each of which
+        has its own internal fitBounds()/setView() call) but keeps the map's own current pan/
+        zoom exactly as it already was instead of letting that internal call move it - see
+        self._map_view_established's own docstring for why the very first call is exempt.
+        Captures/restores the view entirely within one synchronous JS execution (a JS-local
+        var, not a Python-side round trip through _read_map_view()) - `js_call` runs, in
+        between, exactly as it would standalone, so whatever it draws (new zone shapes,
+        marker positions, hex grid, ...) still updates correctly; only the resulting
+        auto-fit/setView is what gets overridden, immediately, with no visible flicker."""
+        if self.map_view is None:
+            return
+        if not self._map_view_established:
+            self._map_view_established = True
+            self.map_view.page().runJavaScript(js_call)
+            return
+        self.map_view.page().runJavaScript(
+            "(function(){"
+            "var __cpgenSavedCenter=map.getCenter(),__cpgenSavedZoom=map.getZoom();"
+            f"{js_call}"
+            "map.setView(__cpgenSavedCenter,__cpgenSavedZoom);"
+            "})();"
+        )
+
     def _map_title_changed(self, title: str) -> None:
         repeater_prefix = "cpgen-radiohorizon-repeater:"
         if title.startswith(repeater_prefix):
@@ -11152,7 +11187,7 @@ class RadioHorizonDialog(QDialog):
         self._save_selected_repeater(repeater)
         self._frequency = repeater.rx_frequency
         if self.map_view is not None:
-            self.map_view.page().runJavaScript(
+            self._run_js_preserving_view(
                 f"setRepeater({float(repeater.latitude)}, {float(repeater.longitude)});"
             )
         self._update_horizon_rings()
@@ -11186,7 +11221,7 @@ class RadioHorizonDialog(QDialog):
             self._update_hex_resolution_combo()
             return
         zone_name, polygons, _candidates, _circle = payload
-        self.map_view.page().runJavaScript(
+        self._run_js_preserving_view(
             f"fitRepeaterAndZone({float(repeater.latitude)}, {float(repeater.longitude)}, "
             f"{json.dumps(self._zone_boundary_for_fit)});"
         )
@@ -11523,7 +11558,7 @@ class RadioHorizonDialog(QDialog):
                 circle_data = (
                     {"lat": circle[0], "lon": circle[1], "radius_km": circle[2]} if circle else None
                 )
-                self.map_view.page().runJavaScript(
+                self._run_js_preserving_view(
                     f"setZone({json.dumps(boundary)}, {json.dumps(search_boundary)}, "
                     f"{json.dumps(marker_data)}, {json.dumps(circle_data)});"
                 )
@@ -11554,7 +11589,7 @@ class RadioHorizonDialog(QDialog):
         self._has_saved_radio_position = True
         self._save_radio_position()
         if self.map_view is not None:
-            self.map_view.page().runJavaScript(f"setRadio({lat}, {lon});")
+            self._run_js_preserving_view(f"setRadio({lat}, {lon});")
         if self._selected_repeater is not None:
             self._calculate()
 
