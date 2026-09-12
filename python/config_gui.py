@@ -9594,8 +9594,13 @@ class RadioHorizonHexGridWorker(_LowPriorityThread):
     full picture for any one repeater has never been computed anywhere, cached or not - see
     its own docstring).
 
-    Uses radiohorizon_zones.support_cells_for_polygons() for the full grid (every cell
-    nominally inside the zone, not just ones some earlier run happened to touch), reads
+    Takes an already-resolved `cells` list (radiohorizon_zones.support_cells_for_polygons()
+    for a zone scope, or .h3_cells_within_radius() for a whole-repeater-range scope - see
+    RadioHorizonDialog._run_hex_grid_worker(), the single place either gets resolved, with
+    whatever resolution - adaptive or manually overridden - currently applies) rather than a
+    zone's own polygons directly, so this worker itself stays scope-agnostic; `scope_key` is
+    an opaque identity string the caller compares its own current scope against once this
+    reports back (zone name, or a repeater-range identity - see _hex_grid_completed()), reads
     already-cached path loss per cell via RepeaterPathLossEvaluator, and - for whatever's
     still missing - runs a single Rust prewarm job scoped to just this repeater and those
     missing cells (radiohorizon_zones.prewarm_repeater_cells_via_rust()) rather than
@@ -9610,13 +9615,13 @@ class RadioHorizonHexGridWorker(_LowPriorityThread):
     failed = Signal(str)
 
     def __init__(
-        self, zone_name, polygons, repeater, station_a, station_b,
+        self, scope_key, cells, repeater, station_a, station_b,
         repeater_height_m, radio_height_m, dem_config, cache_dir,
         minimum_quality_percent, parent=None,
     ):
         super().__init__(parent)
         self.args = (
-            zone_name, polygons, repeater, station_a, station_b,
+            scope_key, cells, repeater, station_a, station_b,
             repeater_height_m, radio_height_m, dem_config, cache_dir,
             minimum_quality_percent,
         )
@@ -9636,14 +9641,13 @@ class RadioHorizonHexGridWorker(_LowPriorityThread):
             import copernicus_dem
             import radiohorizon_zones
             (
-                zone_name, polygons, repeater, station_a, station_b,
+                scope_key, cells, repeater, station_a, station_b,
                 repeater_height_m, radio_height_m, dem_config, cache_dir,
                 minimum_quality_percent,
             ) = self.args
             if self._cancel_event.is_set():
                 return
             elevations = copernicus_dem.CopernicusDem(dem_config)
-            cells = radiohorizon_zones.support_cells_for_polygons(polygons)
             evaluator = radiohorizon_zones.RepeaterPathLossEvaluator(
                 repeater, repeater_height_m, radio_height_m, elevations, cache_dir,
             )
@@ -9704,7 +9708,7 @@ class RadioHorizonHexGridWorker(_LowPriorityThread):
                     f"{repeater.callsign}: {len(missing)} Sechsecke bleiben ohne Ergebnis "
                     "(kein Rust-Prewarm verfügbar oder Berechnung fehlgeschlagen)."
                 )
-            self.completed.emit(zone_name, results)
+            self.completed.emit(scope_key, results)
         except Exception as exc:  # noqa: BLE001 - worker boundary
             self.failed.emit(str(exc))
 
@@ -10201,6 +10205,8 @@ function fitReachableZoneRepeaters(){var points=Object.keys(zoneMarkers).filter(
  var b=_boundsOfPoints(points);if(b&&b.isValid()){map.fitBounds(b,{padding:[30,30]})}}
 function fitRepeaterAndRadio(){if(repeaterPoint&&radioPoint){map.fitBounds([repeaterPoint,radioPoint],{padding:[30,30]})}
  else if(repeaterPoint){map.setView(repeaterPoint,10)}else if(radioPoint){map.setView(radioPoint,10)}}
+function fitRange(lat,lon,radius_m){var b=L.circle([lat,lon],{radius:radius_m}).getBounds();
+ if(b.isValid()){map.fitBounds(b,{padding:[20,20]})}}
 var hexLayers=[];
 function clearHexGrid(){hexLayers.forEach(function(l){map.removeLayer(l)});hexLayers=[];
  document.getElementById('hexLegend').innerHTML=''}
@@ -10333,6 +10339,16 @@ class RadioHorizonDialog(QDialog):
         self._zone_repeaters_calculated_for: str | None = None
         self._zone_being_calculated: str | None = None
         self._zone_boundary_for_fit: list | None = None
+        # What the hex grid currently shows (or is about to) - written by BOTH trigger paths
+        # (the automatic zone-scoped one in _start_hex_grid_for_repeater(), and the manual
+        # "whole repeater range" button), so the resolution-override combo/"Neu berechnen"
+        # button (_run_hex_grid_worker()) works uniformly regardless of which one produced the
+        # current grid. {"kind": "zone", "polygons": ..., "key": zone_name} or
+        # {"kind": "range", "lat":, "lon":, "radius_m":, "key": ...}; None while no hex grid is
+        # showing. _hex_grid_resolution is None for "use this scope's own adaptive pick" or an
+        # explicit int for a manual override - reset to None whenever the scope itself changes.
+        self._hex_grid_scope: dict | None = None
+        self._hex_grid_resolution: int | None = None
         self._selected_repeater = None
         self._known_repeaters = []
         self._zone_catalog = []
@@ -10459,6 +10475,19 @@ class RadioHorizonDialog(QDialog):
                 button.clicked.connect(handler)
                 zoom_row.addWidget(button)
             layout.addLayout(zoom_row)
+            hex_row = QHBoxLayout()
+            whole_range_btn = QPushButton(tr("🔷 Sechsecke im Relais-Bereich"))
+            whole_range_btn.clicked.connect(self._zoom_to_whole_repeater_range)
+            hex_row.addWidget(whole_range_btn)
+            self._hex_resolution_combo = QComboBox()
+            self._hex_resolution_combo.setEnabled(False)
+            self._hex_resolution_combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            hex_row.addWidget(self._hex_resolution_combo, 1)
+            self._hex_resolution_recompute_btn = QPushButton(tr("Neu berechnen"))
+            self._hex_resolution_recompute_btn.setEnabled(False)
+            self._hex_resolution_recompute_btn.clicked.connect(self._recompute_hex_grid_at_selected_resolution)
+            hex_row.addWidget(self._hex_resolution_recompute_btn)
+            layout.addLayout(hex_row)
         profile_row = QWidget()
         profile_layout = QHBoxLayout(profile_row)
         profile_layout.setContentsMargins(0, 0, 0, 0)
@@ -10838,8 +10867,10 @@ class RadioHorizonDialog(QDialog):
         repeater = self.repeater_combo.currentData()
         self._selected_repeater = repeater
         if repeater is None:
+            self._hex_grid_scope = None
             if self.map_view is not None:
                 self.map_view.page().runJavaScript("clearHexGrid();")
+            self._update_hex_resolution_combo()
             self._update_horizon_rings()
             return
         self._save_selected_repeater(repeater)
@@ -10864,25 +10895,81 @@ class RadioHorizonDialog(QDialog):
         Zone ausgewählt ist und die Relais der Zone berechnet wurden": zoom to the minimal
         extent containing the repeater and the zone, draw every H3 cell (not just already-
         computed ones), colored by the same FM quality scale as the terrain profile, with a
-        thick outline on a reachable cell. Runs off-thread (RadioHorizonHexGridWorker) since
-        it may need a fresh Rust prewarm for cells no earlier run ever touched."""
+        thick outline on a reachable cell. Sets self._hex_grid_scope to this zone/repeater
+        pairing and resets self._hex_grid_resolution back to that scope's own adaptive default
+        - a fresh automatic trigger always starts over at the default, same as switching zones
+        already did before the manual override existed. Runs off-thread
+        (_run_hex_grid_worker()/RadioHorizonHexGridWorker) since it may need a fresh Rust
+        prewarm for cells no earlier run ever touched."""
         if self.map_view is None:
             return
         payload = self.zone_combo.currentData()
         if not payload or payload[0] != self._zone_repeaters_calculated_for or self._zone_boundary_for_fit is None:
+            self._hex_grid_scope = None
             self.map_view.page().runJavaScript("clearHexGrid();")
+            self._update_hex_resolution_combo()
             return
         zone_name, polygons, _candidates, _circle = payload
         self.map_view.page().runJavaScript(
             f"fitRepeaterAndZone({float(repeater.latitude)}, {float(repeater.longitude)}, "
             f"{json.dumps(self._zone_boundary_for_fit)});"
         )
-        # A still-running previous hex-grid worker (an earlier repeater click, or a zone
-        # switch) is left to finish on its own - never hard-killed (see DECISIONS.md #1) -
-        # and its result discarded if stale by _hex_grid_completed()'s own check.
+        self._hex_grid_scope = {"kind": "zone", "polygons": polygons, "key": zone_name}
+        self._hex_grid_resolution = None
+        self._run_hex_grid_worker()
+
+    def _zoom_to_whole_repeater_range(self) -> None:
+        """"Sechsecke im Relais-Bereich" button - explicitly requested: compute/show the hex
+        grid across the selected repeater's own ENTIRE range (its geometric radio horizon
+        circle at height_difference_m=0, the same definition _update_horizon_rings()'s own
+        base ring already uses) instead of being limited to the current zone's shape.
+        Independent of any zone selection - overwrites whichever hex grid (zone- or
+        range-scoped) is currently shown, same "latest action wins" behavior the rest of this
+        dialog already has, and resets self._hex_grid_resolution back to this new scope's own
+        adaptive default."""
+        if self.map_view is None or self._selected_repeater is None:
+            return
+        import radiohorizon
+        radius_m = radiohorizon.geometric_radio_horizon_distance_m(
+            self._repeater_height, self._radio_height
+        )
+        lat = float(self._selected_repeater.latitude)
+        lon = float(self._selected_repeater.longitude)
+        self._hex_grid_scope = {
+            "kind": "range", "lat": lat, "lon": lon, "radius_m": radius_m,
+            "key": f"range:{self._repeater_state_key(self._selected_repeater)}",
+        }
+        self._hex_grid_resolution = None
+        self.map_view.page().runJavaScript(f"fitRange({lat}, {lon}, {radius_m});")
+        self._run_hex_grid_worker()
+
+    def _run_hex_grid_worker(self) -> None:
+        """Resolves self._hex_grid_scope into a concrete cell list (at
+        self._hex_grid_resolution, or that scope's own adaptive default while still None) and
+        starts RadioHorizonHexGridWorker against it - the single place either trigger path
+        (the automatic zone-scoped one, the manual whole-range button) or the resolution-
+        override "Neu berechnen" button resolves cells, so the override button can just call
+        this again with self._hex_grid_resolution already updated to re-run the SAME scope at
+        a different resolution. A still-running previous hex-grid worker (an earlier repeater
+        click, zone switch, or override) is left to finish on its own - never hard-killed (see
+        DECISIONS.md #1) - and its result discarded if stale by _hex_grid_completed()'s own
+        check."""
+        if self.map_view is None or self._hex_grid_scope is None or self._selected_repeater is None:
+            return
+        import radiohorizon_zones
+        scope = self._hex_grid_scope
+        if scope["kind"] == "zone":
+            cells = radiohorizon_zones.support_cells_for_polygons(
+                scope["polygons"], resolution=self._hex_grid_resolution
+            )
+        else:
+            cells = radiohorizon_zones.h3_cells_within_radius(
+                scope["lat"], scope["lon"], scope["radius_m"], resolution=self._hex_grid_resolution
+            )
+        self._update_hex_resolution_combo()
         filters = self._zone_filters()
         self._hex_grid_worker = RadioHorizonHexGridWorker(
-            zone_name, polygons, repeater, self._station_a, self._station_b,
+            scope["key"], cells, self._selected_repeater, self._station_a, self._station_b,
             self._repeater_height, self._radio_height,
             self._cpgen_config.copernicus_dem_config(), self._cpgen_config.cache_dir,
             float(filters.get("coverage_min_quality_percent", 50.0)), self,
@@ -10891,15 +10978,14 @@ class RadioHorizonDialog(QDialog):
         self._hex_grid_worker.failed.connect(self._hex_grid_failed)
         self._start_worker(self._hex_grid_worker)
 
-    def _hex_grid_completed(self, zone_name: str, cells: list) -> None:
-        # A superseded run (repeater/zone changed again while this one was still computing) -
-        # discard its result rather than draw a now-stale grid over whatever the user is
-        # looking at instead, same "let it finish, discard if stale" pattern this file's own
-        # background workers already follow elsewhere.
-        payload = self.zone_combo.currentData()
+    def _hex_grid_completed(self, scope_key: str, cells: list) -> None:
+        # A superseded run (scope changed again while this one was still computing) - discard
+        # its result rather than draw a now-stale grid over whatever the user is looking at
+        # instead, same "let it finish, discard if stale" pattern this file's own background
+        # workers already follow elsewhere.
         if (
-            self.map_view is None or not payload or payload[0] != zone_name
-            or payload[0] != self._zone_repeaters_calculated_for
+            self.map_view is None or self._hex_grid_scope is None
+            or scope_key != self._hex_grid_scope["key"]
         ):
             return
         self.map_view.page().runJavaScript(f"setHexGrid({json.dumps(cells)});")
@@ -10909,6 +10995,60 @@ class RadioHorizonDialog(QDialog):
             self, tr("Radiohorizont"),
             tr("Sechseck-Raster fehlgeschlagen: {message}").format(message=message)
         )
+
+    def _update_hex_resolution_combo(self) -> None:
+        """Repopulates the resolution-override combo for self._hex_grid_scope's own current
+        area - one item per candidate resolution (radiohorizon_zones.MIN_HEX_GRID_RESOLUTION..
+        H3_RESOLUTION), each labeled with radiohorizon_zones.estimated_cell_count()'s own
+        cheap estimate and, for anything other than the default (adaptive) resolution, how
+        many more cells that is than the default's own count - explicitly requested, so the
+        user can see the cost of an override before committing to a real (potentially much
+        more expensive) recompute. Disabled entirely while no hex grid scope is active."""
+        import math
+        import radiohorizon_zones
+        self._hex_resolution_combo.blockSignals(True)
+        self._hex_resolution_combo.clear()
+        scope = self._hex_grid_scope
+        if scope is None:
+            self._hex_resolution_combo.setEnabled(False)
+            self._hex_resolution_recompute_btn.setEnabled(False)
+            self._hex_resolution_combo.blockSignals(False)
+            return
+        if scope["kind"] == "zone":
+            area_km2 = radiohorizon_zones.zone_area_km2(scope["polygons"])
+        else:
+            area_km2 = math.pi * (scope["radius_m"] / 1000.0) ** 2
+        default_resolution = radiohorizon_zones.adaptive_hex_grid_resolution(area_km2)
+        default_count = radiohorizon_zones.estimated_cell_count(area_km2, default_resolution)
+        selected_resolution = (
+            self._hex_grid_resolution if self._hex_grid_resolution is not None else default_resolution
+        )
+        selected_index = 0
+        for resolution in range(radiohorizon_zones.MIN_HEX_GRID_RESOLUTION, radiohorizon_zones.H3_RESOLUTION + 1):
+            count = radiohorizon_zones.estimated_cell_count(area_km2, resolution)
+            if resolution == default_resolution:
+                label = tr("Auflösung {r} (Standard) - ca. {count} Sechsecke").format(r=resolution, count=count)
+            else:
+                percent_more = round((count / default_count - 1.0) * 100.0)
+                label = tr("Auflösung {r} - ca. {count} Sechsecke ({percent:+d} % ggü. Standard)").format(
+                    r=resolution, count=count, percent=percent_more,
+                )
+            self._hex_resolution_combo.addItem(label, resolution)
+            if resolution == selected_resolution:
+                selected_index = self._hex_resolution_combo.count() - 1
+        self._hex_resolution_combo.setCurrentIndex(selected_index)
+        self._hex_resolution_combo.setEnabled(True)
+        self._hex_resolution_recompute_btn.setEnabled(True)
+        self._hex_resolution_combo.blockSignals(False)
+
+    def _recompute_hex_grid_at_selected_resolution(self) -> None:
+        """"Neu berechnen" next to the resolution-override combo - explicitly requested as a
+        separate, explicit trigger (picking a combo entry alone does NOT recompute, so
+        arrow-keying through options can't accidentally kick off an expensive recompute)."""
+        if self._hex_grid_scope is None:
+            return
+        self._hex_grid_resolution = self._hex_resolution_combo.currentData()
+        self._run_hex_grid_worker()
 
     # --- Explicit zoom buttons (zoom_row in __init__) - all just runJavaScript() calls onto
     # state the map itself already tracks (zoneSearchBoundary/zoneMarkers/zoneMarkerStatus/
@@ -11054,6 +11194,12 @@ class RadioHorizonDialog(QDialog):
         if self.map_view is not None:
             if not payload:
                 self._zone_boundary_for_fit = None
+                # clearZone()'s own JS always wipes the hex grid too (it calls
+                # clearHexGrid() unconditionally) - keep this side's own tracking consistent
+                # with that, regardless of which kind of scope was showing.
+                if self._hex_grid_scope is not None:
+                    self._hex_grid_scope = None
+                    self._update_hex_resolution_combo()
                 self.map_view.page().runJavaScript("clearZone();")
             else:
                 import radiohorizon_zones

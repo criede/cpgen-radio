@@ -67,11 +67,11 @@ _REFERENCE_DOK_ZONE_AREA_KM2 = 1000.0
 # Never go coarser than this even for a huge zone - resolution 4 already averages ~1770 km²
 # per cell (roughly a small country), coarse enough that going further stops meaningfully
 # changing the picture while risking a near-empty/uselessly blocky grid.
-_MIN_HEX_GRID_RESOLUTION = 4
+MIN_HEX_GRID_RESOLUTION = 4
 DEFAULT_MIN_DIRECTION_QUALITY_PERCENT = 50.0
 
 
-def _adaptive_hex_grid_resolution(area_km2: float) -> int:
+def adaptive_hex_grid_resolution(area_km2: float) -> int:
     """Picks an H3 resolution for support_cells_for_polygons()'s own hex grid so a zone's
     total cell count stays roughly similar to what H3_RESOLUTION alone would produce for one
     typical DOK zone (_REFERENCE_DOK_ZONE_AREA_KM2) - explicitly requested: a large GEO or
@@ -83,7 +83,9 @@ def _adaptive_hex_grid_resolution(area_km2: float) -> int:
     if area_km2 <= _REFERENCE_DOK_ZONE_AREA_KM2:
         return H3_RESOLUTION
     steps_coarser = round(math.log(area_km2 / _REFERENCE_DOK_ZONE_AREA_KM2, 7))
-    return max(_MIN_HEX_GRID_RESOLUTION, H3_RESOLUTION - steps_coarser)
+    return max(MIN_HEX_GRID_RESOLUTION, H3_RESOLUTION - steps_coarser)
+
+
 MAX_CANDIDATE_DISTANCE_KM = 350.0
 # A correctly working Rust prewarm (_prewarm_via_rust()) should leave essentially zero
 # cache misses for select_repeaters_for_zone()'s own real evaluation below - it plans
@@ -1360,8 +1362,15 @@ def _h3_cell_and_center(lat: float, lon: float) -> tuple[str, float, float]:
     return cell_id, float(center_lat), float(center_lon)
 
 
-def h3_cells_within_radius(lat: float, lon: float, radius_m: float) -> list[_SupportCell]:
-    """Return resolution-8 cell centers within a geodesic radius.
+def h3_cells_within_radius(
+    lat: float, lon: float, radius_m: float, *, resolution: int | None = None,
+) -> list[_SupportCell]:
+    """Return H3 cell centers within a geodesic radius - resolution 8 by default, or an
+    adaptive coarser one (see adaptive_hex_grid_resolution()) automatically picked from the
+    circle's own area when `resolution` is left as None, or an explicit override otherwise -
+    same three-way default/adaptive/override contract support_cells_for_polygons() has, for
+    config_gui's own "whole repeater range" hex-grid scope (a circle instead of a zone
+    polygon).
 
     The integer H3 IDs are the same stable identities used by the normal zone coverage
     cache. The grid-disk is deliberately overestimated and then distance-filtered, so a
@@ -1373,8 +1382,11 @@ def h3_cells_within_radius(lat: float, lon: float, radius_m: float) -> list[_Sup
         import h3
     except ImportError as exc:
         raise RuntimeError("Radio Horizon precomputation needs the 'h3' dependency") from exc
-    origin = str(h3.latlng_to_cell(float(lat), float(lon), H3_RESOLUTION))
-    edge_m = float(h3.average_hexagon_edge_length(H3_RESOLUTION, unit="m"))
+    if resolution is None:
+        area_km2 = math.pi * (radius_m / 1000.0) ** 2
+        resolution = adaptive_hex_grid_resolution(area_km2)
+    origin = str(h3.latlng_to_cell(float(lat), float(lon), resolution))
+    edge_m = float(h3.average_hexagon_edge_length(resolution, unit="m"))
     ring_count = max(1, math.ceil(radius_m / (1.5 * edge_m)) + 2)
     origin_point = radiohorizon.GeoPoint(float(lat), float(lon))
     cells = []
@@ -1387,17 +1399,12 @@ def h3_cells_within_radius(lat: float, lon: float, radius_m: float) -> list[_Sup
     return sorted(cells, key=lambda cell: cell.cell_id)
 
 
-def support_cells_for_polygons(
-    polygons: Sequence[Sequence[tuple[float, float]]],
-) -> list[_SupportCell]:
-    """Expose the normal zone support-cell grid for cache-precomputation callers (Radio
-    Horizon's own hex-grid display, config_gui.RadioHorizonHexGridWorker) - the only caller,
-    so this is also the only place _adaptive_hex_grid_resolution() applies: a large GEO or
-    Distrikt zone gets coarser (bigger) hexagons here, explicitly so its own cell count stays
-    in the same ballpark as one typical DOK zone's, instead of growing without bound - see
-    that function's own docstring. select_repeaters_for_zone()'s own internal support-cell
-    grid (its own reachability evaluation) is entirely separate and always stays at the fixed
-    H3_RESOLUTION regardless of zone size."""
+def _polygon_area_km2(polygons: Sequence[Sequence[tuple[float, float]]]):
+    """The zone's own projected union area in km² - the same local-planar projection/
+    unary_union every other zone-area computation here already uses. Returns (area_km2,
+    projected_area, normalized_polygons, origin_lat, origin_lon) - the last four are exactly
+    what support_cells_for_polygons() itself needs afterward, so it doesn't have to redo this
+    projection a second time just to get the plain area number estimated_cell_count() needs."""
     try:
         from shapely.geometry import Polygon
         from shapely.ops import unary_union
@@ -1413,7 +1420,44 @@ def support_cells_for_polygons(
     ])
     if area.is_empty or not area.is_valid:
         raise ValueError("The zone polygons do not form a valid geographic area")
-    resolution = _adaptive_hex_grid_resolution(area.area / 1_000_000.0)
+    return area.area / 1_000_000.0, area, normalized, origin_lat, origin_lon
+
+
+def zone_area_km2(polygons: Sequence[Sequence[tuple[float, float]]]) -> float:
+    """Public one-value wrapper around _polygon_area_km2() - for a caller (config_gui's own
+    hex-grid resolution-override picker) that just wants the plain area number, not the
+    projected geometry _polygon_area_km2() also hands back for support_cells_for_polygons()'s
+    own internal reuse."""
+    return _polygon_area_km2(polygons)[0]
+
+
+def estimated_cell_count(area_km2: float, resolution: int) -> int:
+    """Closed-form estimate of how many resolution-`resolution` H3 cells cover `area_km2` -
+    deliberately NOT real tiling (no shapely/H3 grid_disk work), so a caller previewing every
+    candidate resolution (config_gui's own hex-grid resolution-override picker) gets an
+    answer instantly even for a huge area at a fine resolution - exactly the case real tiling
+    would be slow for, which is the whole reason to estimate here instead."""
+    import h3
+    return max(1, round(area_km2 / h3.average_hexagon_area(resolution, unit="km^2")))
+
+
+def support_cells_for_polygons(
+    polygons: Sequence[Sequence[tuple[float, float]]], *, resolution: int | None = None,
+) -> list[_SupportCell]:
+    """Expose the normal zone support-cell grid for cache-precomputation callers (Radio
+    Horizon's own hex-grid display, config_gui.RadioHorizonHexGridWorker) - the only caller,
+    so this is also the only place adaptive_hex_grid_resolution() applies by default: a large
+    GEO or Distrikt zone gets coarser (bigger) hexagons here, explicitly so its own cell count
+    stays in the same ballpark as one typical DOK zone's, instead of growing without bound -
+    see that function's own docstring. `resolution` (default None) picks that adaptive
+    resolution automatically from the zone's own area; an explicit value instead overrides it
+    (the hex-grid resolution-override picker's own "Neu berechnen" path).
+    select_repeaters_for_zone()'s own internal support-cell grid (its own reachability
+    evaluation) is entirely separate and always stays at the fixed H3_RESOLUTION regardless of
+    zone size or this parameter."""
+    area_km2, area, normalized, origin_lat, origin_lon = _polygon_area_km2(polygons)
+    if resolution is None:
+        resolution = adaptive_hex_grid_resolution(area_km2)
     return _support_cells(area, normalized, origin_lat, origin_lon, resolution=resolution)
 
 
