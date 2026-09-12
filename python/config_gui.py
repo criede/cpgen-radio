@@ -9799,9 +9799,10 @@ class TerrainProfileWidget(QWidget):
     backwards against sample.distance_m to match; every drawing call below goes through
     that one point() function, so the flip only needs to happen in one place."""
 
-    # Emitted with the (lat, lon) of the profile sample nearest a click - see
-    # mousePressEvent(). RadioHorizonDialog connects this to marking/zooming the map.
-    point_clicked = Signal(float, float)
+    # Emitted with the fraction (0 at the repeater, 1 at the radio) along the path of the
+    # profile sample nearest a click - see mousePressEvent(). RadioHorizonDialog connects this
+    # to marking/zooming the map.
+    point_clicked = Signal(float)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -9867,9 +9868,13 @@ class TerrainProfileWidget(QWidget):
         x-mapping paintEvent()'s own point() uses (see this class's own docstring: distance 0/
         profile[0] - the repeater - sits at the right, max distance/profile[-1] - the radio -
         at the left), so a click anywhere on the chart resolves to whichever real, DEM-sampled
-        profile point (TerrainSample already carries its own lat/lon) is nearest along that
-        axis - not a literal geometric interpolation, since only an actual sample has real
-        coordinates to mark on the map."""
+        profile point is nearest along that axis. Emits that sample's own fraction along the
+        path (0 at the repeater, 1 at the radio) rather than its lat/lon directly - the map
+        side (markProfilePoint()) interpolates between repeaterPoint/radioPoint using that
+        same fraction, so the marker lands exactly on the drawn line by construction instead
+        of at this sample's own independently-computed (linear-lat/lon-interpolated)
+        coordinate, which can visibly miss the map's own straight line between the two
+        Mercator-projected endpoints - confirmed live."""
         super().mousePressEvent(event)
         result = self._result
         if result is None or not result.profile:
@@ -9883,7 +9888,7 @@ class TerrainProfileWidget(QWidget):
         fraction = 1.0 - (click_x - left) / width
         target_distance = max(0.0, min(max_distance, fraction * max_distance))
         nearest = min(result.profile, key=lambda sample: abs(sample.distance_m - target_distance))
-        self.point_clicked.emit(nearest.lat, nearest.lon)
+        self.point_clicked.emit(nearest.distance_m / max_distance)
 
     @staticmethod
     def _quality_color(quality_percent: float) -> QColor:
@@ -10036,6 +10041,11 @@ class TerrainProfileWidget(QWidget):
             tr("0 m N.N.") if low == 0.0 else tr("{low:.0f} m N.N.").format(low=low)
         )
         painter.drawText(4, int(top + height), baseline_label)
+        painter.setPen(QColor("#888888"))
+        hint_text = tr("Klicken, um Punkt in der Karte zu zeigen")
+        hint_width = painter.fontMetrics().horizontalAdvance(hint_text)
+        painter.drawText(int(left + (width - hint_width) / 2), self.height() - 22, hint_text)
+        painter.setPen(QColor("#333333"))
         painter.drawText(int(left), self.height() - 8, tr("Funkgerät"))
         painter.drawText(
             int(left + width - 65), self.height() - 8,
@@ -10168,10 +10178,17 @@ function setRepeater(lat,lon){repeaterPoint=[lat,lon];draw();
  if(radioPoint){map.fitBounds([repeaterPoint,radioPoint],{padding:[30,30]})}else{map.setView(repeaterPoint,10)}}
 function setRadio(lat,lon){radioPoint=[lat,lon];draw();
  if(repeaterPoint){map.fitBounds([repeaterPoint,radioPoint],{padding:[30,30]})}else{map.setView(radioPoint,10)}}
-function markProfilePoint(lat,lon){if(profileMarker){map.removeLayer(profileMarker)}
+function markProfilePoint(fraction){if(profileMarker){map.removeLayer(profileMarker);profileMarker=null}
+ if(!repeaterPoint||!radioPoint){return}
+ // Interpolated between repeaterPoint/radioPoint themselves (not this sample's own
+ // independently-computed lat/lon) so the marker always lands exactly on the polyline drawn
+ // between those same two points, regardless of any Mercator-projection subtlety - confirmed
+ // live that a separately-computed coordinate can visibly miss the drawn line.
+ var lat=repeaterPoint[0]+(radioPoint[0]-repeaterPoint[0])*fraction;
+ var lon=repeaterPoint[1]+(radioPoint[1]-repeaterPoint[1])*fraction;
  profileMarker=L.circleMarker([lat,lon],{radius:7,color:'#f9a825',weight:2,fillColor:'#f9a825',
   fillOpacity:1}).addTo(map);
- if(repeaterPoint&&radioPoint){map.fitBounds([repeaterPoint,radioPoint],{padding:[30,30]})}}
+ map.fitBounds([repeaterPoint,radioPoint],{padding:[30,30]})}
 function zoneColor(status){return {unprocessed:'#9e9e9e',inside:'#1565c0',reachable:'#2e7d32',
  unreachable:'#c62828'}[status]||'#9e9e9e'}
 var zoneMarkerStatus={};
@@ -10674,12 +10691,15 @@ class RadioHorizonDialog(QDialog):
         if self._selected_repeater is not None:
             self._calculate()
 
-    def _profile_point_clicked(self, lat: float, lon: float) -> None:
+    def _profile_point_clicked(self, fraction: float) -> None:
         """TerrainProfileWidget.point_clicked - marks the clicked terrain-profile sample on
         the map and zooms to the repeater/radio pair it belongs to (see markProfilePoint() in
-        _radiohorizon_map_html())."""
+        _radiohorizon_map_html()). `fraction` (0 at the repeater, 1 at the radio) is
+        interpolated between repeaterPoint/radioPoint on the JS side rather than this sample's
+        own independently-computed lat/lon, so the marker always lands exactly on the drawn
+        line - see mousePressEvent()'s own docstring."""
         if self.map_view is not None:
-            self.map_view.page().runJavaScript(f"markProfilePoint({lat}, {lon});")
+            self.map_view.page().runJavaScript(f"markProfilePoint({fraction});")
 
     def _restore_radio_position(self) -> bool:
         settings = QSettings(str(WINDOW_STATE_PATH), QSettings.Format.IniFormat)
