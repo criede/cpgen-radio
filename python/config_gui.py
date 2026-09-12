@@ -38,6 +38,7 @@ import io
 import json
 import os
 import platform
+import re
 import shutil
 import sys
 import threading
@@ -52,7 +53,7 @@ import yaml
 from PySide6.QtCore import QEvent, QEventLoop, QObject, QPoint, QPointF, QRect, QSettings, QSize, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import (
     QActionGroup, QColor, QDesktopServices, QFont, QFontMetrics, QIcon, QKeySequence, QPainter,
-    QPen, QPixmap, QPolygonF, QTextCursor, QWheelEvent,
+    QPen, QPixmap, QPolygonF, QTextCharFormat, QTextCursor, QWheelEvent,
 )
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -766,6 +767,16 @@ def _build_map_html(
   map.on('click', function() {{ map.scrollWheelZoom.enable(); }});
   map.getContainer().addEventListener('mouseleave', function() {{ map.scrollWheelZoom.disable(); }});
   var bounds = [];
+  // Points/hulls belonging to a zone's own SOURCE shape only (excludes isRoaming/
+  // isGpsRoaming, whose own "points"/hulls are the coverage-area outline derived from
+  // member repeaters or a configured geofence, not that zone's own geographic extent - see
+  // this function's own docstring) - fitSourceZones() below, CodeplugChannelsMapPanel's own
+  // "Geografische Ausdehnung der Ausgangszone" button.
+  var sourceZoneBounds = [];
+  // Every repeater marker actually drawn on the map right now (both real codeplug/zone
+  // channels and, when shown, the gray "not in codeplug" background ones) - fitAllRepeaters()
+  // below, CodeplugChannelsMapPanel's own "Alle Relais auf der Karte" button.
+  var allRepeaterLayers = [];
 
   var zones = {json.dumps(zone_payloads)};
   zones.forEach(function(zone) {{
@@ -798,6 +809,11 @@ def _build_map_html(
     var circleWeight = zone.isScanList ? 5 : 2;
     var lineWeight = zone.isScanList ? 6 : 3;
     var color = zone.isRoaming ? '#ff6600' : (zone.isGpsRoaming ? '{_DOK_ZONE_GPS_ROAMING_COLOR}' : zone.color);
+    // A roaming or GPS-roaming zone's own "points"/hulls are a coverage-area outline (member
+    // repeaters' own coordinates, or a configured geofence circle) - not that zone's real
+    // geographic extent - so neither counts toward sourceZoneBounds (see its own comment
+    // above/fitSourceZones() below).
+    var isSourceZone = !zone.isRoaming && !zone.isGpsRoaming;
     if (!isHullOnly) {{
       zone.points.forEach(function(p, i) {{
         L.circleMarker(p, {{
@@ -810,13 +826,14 @@ def _build_map_html(
           if (zone.note) {{ circle.bindTooltip(zone.name + '<br>' + zone.note); }}
         }}
         bounds.push(p);
+        if (isSourceZone) {{ sourceZoneBounds.push(p); }}
       }});
       if (zone.points.length >= 2) {{
         var polyline = L.polyline(zone.points, {{color: color, weight: lineWeight, dashArray: '4 6'}}).addTo(map);
         if (zone.note) {{ polyline.bindTooltip(zone.name + '<br>' + zone.note); }}
       }}
     }} else {{
-      zone.points.forEach(function(p) {{ bounds.push(p); }});
+      zone.points.forEach(function(p) {{ bounds.push(p); if (isSourceZone) {{ sourceZoneBounds.push(p); }} }});
     }}
     zone.hulls.forEach(function(h) {{
       var isDokOrDistrikt = zone.isDokVoronoi || zone.isDokDistrikt;
@@ -825,7 +842,7 @@ def _build_map_html(
       var hullOpacity = zone.isRoaming ? 0.05 : (isDokOrDistrikt ? 0.06 : 0.1);
       var hull = L.polygon(h, {{color: color, weight: hullWeight, dashArray: hullDash, fillColor: color, fillOpacity: hullOpacity}}).addTo(map);
       if (zone.note) {{ hull.bindTooltip(zone.name + '<br>' + zone.note); }}
-      h.forEach(function(p) {{ bounds.push(p); }});
+      h.forEach(function(p) {{ bounds.push(p); if (isSourceZone) {{ sourceZoneBounds.push(p); }} }});
     }});
     // A permanent, always-visible zone-name label (not just a hover tooltip) - every zone
     // gets one, not just scan-list ones, so the map reads clearly even with several zones
@@ -880,6 +897,7 @@ def _build_map_html(
     if (mode) {{ tooltipLines.push(network ? (mode + ' / ' + network) : mode); }}
     marker.bindTooltip(tooltipLines.join('<br>'));
     allMarkerEntries.push({{marker: marker}});
+    allRepeaterLayers.push(marker);
     // labeledNames === null means "no per-marker restriction, follow show_repeater_labels
     // for everyone" (every caller besides CodeplugChannelsMapPanel) - otherwise only a
     // marker whose own name is in that set is offered up for labeling at all.
@@ -895,9 +913,10 @@ def _build_map_html(
       [[callsign, lat, lon] for callsign, lat, lon in (background_repeaters or [])]
   )};
   backgroundRepeaters.forEach(function(r) {{
-    L.circleMarker([r[1], r[2]], {{
+    var bgMarker = L.circleMarker([r[1], r[2]], {{
       radius: 4, color: '#888888', weight: 1, fillColor: '#bbbbbb', fillOpacity: 0.8
     }}).addTo(map).bindTooltip(r[0]);
+    allRepeaterLayers.push(bgMarker);
   }});
 
   // Repeaters genuinely co-located (e.g. DMR+FM on the same mast, or a rx/tx-swapped pair
@@ -1011,6 +1030,17 @@ def _build_map_html(
     }}
   }}
   fitAllBounds();
+  // CodeplugChannelsMapPanel's own explicit zoom buttons - "Geografische Ausdehnung der
+  // Ausgangszone" / "Alle Relais auf der Karte", called via runJavaScript() from Python.
+  // Harmless no-ops (nothing to fit) for every other caller of this same map template.
+  function fitSourceZones() {{
+    if (sourceZoneBounds.length > 0) {{ map.fitBounds(sourceZoneBounds, {{padding: [30, 30]}}); }}
+  }}
+  function fitAllRepeaters() {{
+    if (allRepeaterLayers.length > 0) {{
+      map.fitBounds(allRepeaterLayers.map(function(m) {{ return m.getLatLng(); }}), {{padding: [30, 30]}});
+    }}
+  }}
   map.whenReady(function() {{
     setTimeout(fitAllBounds, 0);
     setTimeout(fitAllBounds, 200);
@@ -7489,6 +7519,22 @@ class CodeplugChannelsMapPanel(QWidget):
             ))
             open_window_btn.clicked.connect(self._open_in_window)
             top.addWidget(open_window_btn)
+        # Explicit zoom buttons - explicitly requested, for both this panel's own embedded
+        # use (the codeplug editor's own zone map) and the "in separatem Fenster" popup /
+        # CodeplugViewerDialog's "Karte" tab, all the same CodeplugChannelsMapPanel instance
+        # under the hood, so adding these here once covers every place this map shows up.
+        zoom_source_zone_btn = QPushButton(tr("🔍 Ausgangszone"))
+        zoom_source_zone_btn.setToolTip(tr(
+            "Zoomt auf die geografische Ausdehnung der Ausgangszone(n) (Geo-/OV-/Distrikt-"
+            "Zone) - ohne eine daraus abgeleitete Roaming-/GPS-Roaming-Zone, deren eigener "
+            "Umriss nicht die Zone selbst, sondern die Abdeckung ihrer Mitglieds-Relais zeigt."
+        ))
+        zoom_source_zone_btn.clicked.connect(lambda: self._zoom_map("fitSourceZones();"))
+        top.addWidget(zoom_source_zone_btn)
+        zoom_all_repeaters_btn = QPushButton(tr("🔍 Alle Relais"))
+        zoom_all_repeaters_btn.setToolTip(tr("Zoomt auf alle aktuell auf der Karte gezeigten Relais."))
+        zoom_all_repeaters_btn.clicked.connect(lambda: self._zoom_map("fitAllRepeaters();"))
+        top.addWidget(zoom_all_repeaters_btn)
         top.addStretch(1)
 
         # Left of the map: one checkable entry per drawn zone, grouped by GEO-/Roaming-/
@@ -8061,6 +8107,12 @@ class CodeplugChannelsMapPanel(QWidget):
         self._window.show()
         self._window.raise_()
         self._window.activateWindow()
+
+    def _zoom_map(self, js_call: str) -> None:
+        """Runs one of _build_map_html()'s own fitSourceZones()/fitAllRepeaters() calls -
+        both no-ops (nothing to fit) before the map has ever been rendered at all."""
+        if self.map_view is not None:
+            self.map_view.page().runJavaScript(js_call)
 
 
 class AprsSymbolPickerDialog(QDialog):
@@ -12719,24 +12771,62 @@ def _load_csv_into_table(path: Path) -> QTableWidget:
     return table
 
 
+# Matches Python's own warnings.warn() console format: "<file>:<line>: <Category>: <message>"
+# - e.g. codeplug.py's own amateur-band safety-net warning. warnings.warn() is inherently
+# non-fatal (every caller of it in this codebase continues generation, never aborts) - see
+# _highlight_fatal_log_lines()'s own docstring on why this matters for telling it apart from
+# a genuinely blocking error in the same log.
+_WARNING_HEADER_RE = re.compile(r"^\S.*:\d+: \w+Warning: .*$")
+
+
+def _highlight_fatal_log_lines(text_edit: QPlainTextEdit, log_text: str) -> None:
+    """Colors every line of a FAILED codeplug's log red, except Python's own warnings.warn()
+    output (a _WARNING_HEADER_RE header line, optionally followed by an indented echo of the
+    source line that called it - the standard console format, not something this codebase
+    controls) - explicitly requested after exactly this happened live: an earlier version
+    colored the WHOLE log red, which buried the actual blocking error (a plain
+    print(..., file=sys.stderr) message, or an unhandled exception's own traceback) among
+    several ordinary, non-fatal warnings (codeplug.py's own amateur-band safety net always
+    continues generation, never aborts it) that also happen to land in the same captured
+    stdout/stderr text. The echo line's own indentation is how Python's default warning
+    formatter always renders it, not a cpgen.py convention - matched here by "line
+    immediately after a warning header, itself indented" rather than any fixed text."""
+    fatal_color = QColor("#c0392b")
+    document = text_edit.document()
+    block = document.firstBlock()
+    previous_was_warning = False
+    while block.isValid():
+        text = block.text()
+        is_warning_header = bool(_WARNING_HEADER_RE.match(text))
+        is_warning_echo = previous_was_warning and text.strip() and text[0] in " \t"
+        if not is_warning_header and not is_warning_echo:
+            block_cursor = QTextCursor(block)
+            block_cursor.select(QTextCursor.SelectionType.LineUnderCursor)
+            char_format = QTextCharFormat()
+            char_format.setForeground(fatal_color)
+            block_cursor.mergeCharFormat(char_format)
+        previous_was_warning = is_warning_header or is_warning_echo
+        block = block.next()
+
+
 def _load_log_into_view(path: Path, *, failed: bool = False) -> QPlainTextEdit:
     """Read-only view of a codeplug's own generate.log (cpgen.py's LOG_FILENAME) - plain
     text, not a table, since it's a stream of print()/warning lines, not tabular data.
 
     `failed` (True for a codeplug _codeplug_generation_failed() already found has no CSV
-    output) colors the whole log red - explicitly requested: every line here IS part of why
-    generation didn't produce a codeplug, and there's no reliable way to tell "the fatal part"
-    apart from earlier context/warnings in the same free-text log without parsing cpgen.py's
-    own print()/traceback format. Always scrolls to the end on open regardless of `failed` -
-    the most recent line (a plain run's own final summary, or a failed one's actual abort
-    message - see cpgen.py's own _write_failure_log()) is always the last thing printed, so
-    this is what makes it visible immediately without scrolling."""
+    output) colors every line that actually blocked generation red, via
+    _highlight_fatal_log_lines() - see its own docstring on why a plain warnings.warn() line
+    is excluded. Always scrolls to the end on open regardless of `failed` - the most recent
+    line (a plain run's own final summary, or a failed one's actual abort message - see
+    cpgen.py's own _write_failure_log()) is always the last thing printed, so this is what
+    makes it visible immediately without scrolling."""
     text_edit = QPlainTextEdit()
     text_edit.setReadOnly(True)
     text_edit.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
-    text_edit.setPlainText(path.read_text(encoding="utf-8"))
+    log_text = path.read_text(encoding="utf-8")
+    text_edit.setPlainText(log_text)
     if failed:
-        text_edit.setStyleSheet("QPlainTextEdit { color: #c0392b; }")
+        _highlight_fatal_log_lines(text_edit, log_text)
     cursor = text_edit.textCursor()
     cursor.movePosition(QTextCursor.MoveOperation.End)
     text_edit.setTextCursor(cursor)
