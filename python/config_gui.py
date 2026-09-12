@@ -12457,6 +12457,21 @@ class HyteraActionsWidget(QWidget):
         self._append_log(tr("Fehler: {message}").format(message=message))
         QMessageBox.critical(self, tr("Fehler bei Hytera CPS-Automatisierung"), message)
 
+    def cancel_running_action(self) -> None:
+        """Hard-terminates the background automation thread if one is running - same
+        QThread.terminate() shortcut GenerationDialog.reject() already uses for its own
+        worker; hytera_automation.py has no cooperative cancellation points at all (it drives
+        a live external CPS window via simulated clicks), so there is no clean mid-action stop.
+        Called by CodeplugViewerWidget.stop_running_hytera_actions() when the window holding
+        this widget is closed."""
+        worker = self._worker
+        if worker is None or not worker.isRunning():
+            return
+        worker.terminate()
+        worker.wait()
+        self._append_log(tr("--- Abgebrochen (Fenster geschlossen) ---"))
+        self._clear_worker()
+
 
 class CodeplugViewerWidget(QWidget):
     """Shows every generated codeplug's CSV files - one tab per codeplug along the top
@@ -12510,6 +12525,13 @@ class CodeplugViewerWidget(QWidget):
         # button, one level up) - same order _codeplug_tabs' own tabs were added in below.
         self.codeplug_dirs = codeplug_dirs
 
+        # Every "Actions" tab's own HyteraActionsWidget added below - kept so
+        # stop_running_hytera_actions() can reach down and hard-cancel a running CPS
+        # automation when the window holding this viewer closes (CodeplugViewerDialog.reject()/
+        # GenerationDialog.reject()); otherwise these are only ever referenced anonymously via
+        # addTab().
+        self._hytera_actions_widgets: list[HyteraActionsWidget] = []
+
         self.codeplug_status_bar = CodeplugStatusBar()
         self.codeplug_status_bar.clicked.connect(self._on_status_clicked)
 
@@ -12559,13 +12581,13 @@ class CodeplugViewerWidget(QWidget):
                         identity = snapshot.get("identity") if isinstance(snapshot, dict) else None
                         snapshot_radio_id = identity.get("radio_id") if isinstance(identity, dict) else None
                         snapshot_radio_alias = identity.get("radio_alias") if isinstance(identity, dict) else None
-                        file_tabs.addTab(
-                            HyteraActionsWidget(
-                                codeplug_dir, hytera_model.name,
-                                str(snapshot_radio_id or resolved_codeplug.dmr_id),
-                                str(snapshot_radio_alias or resolved_codeplug.name),
-                            ), tr("Actions")
+                        actions_widget = HyteraActionsWidget(
+                            codeplug_dir, hytera_model.name,
+                            str(snapshot_radio_id or resolved_codeplug.dmr_id),
+                            str(snapshot_radio_alias or resolved_codeplug.name),
                         )
+                        self._hytera_actions_widgets.append(actions_widget)
+                        file_tabs.addTab(actions_widget, tr("Actions"))
                 map_panel = CodeplugChannelsMapPanel(show_open_window_button=False)
                 map_panel.configure(
                     config_provider=lambda: load_yaml(self._config_path or USER_CONFIG_PATH),
@@ -12647,6 +12669,13 @@ class CodeplugViewerWidget(QWidget):
                 self._codeplug_tabs.setCurrentIndex(index)
                 return
 
+    def stop_running_hytera_actions(self) -> None:
+        """Hard-cancels any currently-running Hytera CPS automation in every "Actions" tab
+        this viewer owns - see HyteraActionsWidget.cancel_running_action(). Called by
+        CodeplugViewerDialog.reject()/GenerationDialog.reject() when the window closes."""
+        for widget in self._hytera_actions_widgets:
+            widget.cancel_running_action()
+
 
 class CodeplugViewerDialog(QDialog):
     """Standalone window wrapper around CodeplugViewerWidget - used from MainWindow's Tools
@@ -12707,6 +12736,14 @@ class CodeplugViewerDialog(QDialog):
         except OSError as exc:
             QMessageBox.warning(self, tr("Ordner öffnen fehlgeschlagen"), str(exc))
 
+    def reject(self) -> None:
+        """The "Schließen" button (close_btn.clicked.connect(self.reject) above) and the
+        window's own close button/Escape (QDialog's default closeEvent() calls reject()) both
+        funnel through here - hard-cancel any running Hytera CPS automation first, same
+        reasoning as GenerationDialog.reject()."""
+        self.viewer.stop_running_hytera_actions()
+        super().reject()
+
 
 class GenerationDialog(QDialog):
     """Live stdout/stderr view for one GenerationWorker run. An "Abbrechen" button (visible
@@ -12745,6 +12782,11 @@ class GenerationDialog(QDialog):
         self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowMaximizeButtonHint | Qt.WindowType.WindowMinimizeButtonHint)
         self.output_dir = output_dir
         self.only = only
+        # Set by _on_finished() once a CodeplugViewerWidget gets embedded in self.stack - lets
+        # reject() reach down and hard-cancel any running Hytera CPS automation the same way
+        # CodeplugViewerDialog.reject() does, since that widget is otherwise only reachable as
+        # a local variable there.
+        self._viewer: "CodeplugViewerWidget | None" = None
         # Same file GenerationWorker actually reads from (see its own docstring) - passed
         # through to _known_codeplug_names() by _on_finished()'s own orphan-check, so it
         # checks the SAME config generation just used, not always USER_CONFIG_PATH
@@ -12863,6 +12905,7 @@ class GenerationDialog(QDialog):
                 )
         if codeplug_dirs:
             viewer = CodeplugViewerWidget(codeplug_dirs, config_path=self.config_path, parent=self)
+            self._viewer = viewer
             self.stack.addWidget(viewer)
             self.stack.setCurrentWidget(viewer)
             # The zone-progress bars above are done their job once the result view (map +
@@ -12898,6 +12941,8 @@ class GenerationDialog(QDialog):
             self.worker.terminate()
             self.worker.wait()
             self._append_text(tr("\n--- Abgebrochen ---\n"))
+        if self._viewer is not None:
+            self._viewer.stop_running_hytera_actions()
         super().reject()
 
 

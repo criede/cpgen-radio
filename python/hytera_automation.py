@@ -101,12 +101,14 @@ List's own Available/Members into CPS (sync_scan_list_aliases()/sync_scan_lists(
 clear_and_fill_from_csv()'s own docstring), AND each Analog Channel's own "Scan List" field is
 set to the Scan List it's a member of (HyteraAnalogChannelValues.scan_list,
 _load_scan_list_membership()/set_analog_channel_fields()) - the clarified end goal: "Digitale
-Kanäle im Kanaleditor die Roam List und Analoge Kanäle die Scan List." Not yet implemented:
-an Analog Channel service-field correction pass equivalent to
-correct_digital_channel_service_fields() (Analog Channel currently only ever gets
-set_analog_channel_fields() through the older, live-clicking _sync_channel_category() path,
-not through the main clear_and_fill_from_csv() pipeline, which uses the Channel XLS
-round-trip for Analog too and has no per-position gap-fill pass for it yet).
+Kanäle im Kanaleditor die Roam List und Analoge Kanäle die Scan List." Reconciled via
+correct_analog_channel_service_fields() - a narrower structural mirror of
+correct_digital_channel_service_fields(), called from the main clear_and_fill_from_csv()
+pipeline right after the Channel XLS round-trip for Analog - which also re-verifies/repairs
+rx_frequency_mhz/tx_frequency_mhz there, since Analog's own frequencies otherwise get no
+post-import read-after-write check at all (unlike Digital's own correction pass, which already
+covers its own two frequency fields incidentally while fixing up its other nine XLS-uncovered
+fields).
 
 Digital Channel's own record-editor form is a TALL, SCROLLABLE page (confirmed live - "Channel
 Alias"/"Color Code" sit far above the visible viewport once scrolled down to, e.g., the "Mix
@@ -5463,10 +5465,14 @@ def correct_analog_channel_service_fields(
     ordering dependency on any other field the way Digital's own Roam List/IP Multi-site
     Connect/Auto Start Roam sequencing needs - see set_analog_channel_fields()'s own docstring.
 
-    A channel whose own `target.scan_list` is None is treated as already correct without ever
-    opening its record at all - same "nothing to do" shortcut
-    correct_digital_channel_service_fields() effectively gets for a channel with no roam_list,
-    just made explicit here since there's no OTHER field left to check once this one is None.
+    Also re-verifies/repairs rx_frequency_mhz/tx_frequency_mhz here - unlike Digital, Analog's
+    frequencies are normally only ever set once, by the XLS import (see this function's own
+    module-docstring reference), with no post-import re-check; this is the one place every
+    Analog record is already visited afterwards, so it doubles as that missing safety net (the
+    same "verify a written frequency actually committed" request Digital's own
+    correct_digital_channel_service_fields() already satisfies). Because of this, a record is
+    no longer skipped purely for having `target.scan_list is None` - its frequencies still need
+    checking even when there's no Scan List to set.
 
     Returns (corrected_count, failed_names)."""
     if not values:
@@ -5478,11 +5484,6 @@ def correct_analog_channel_service_fields(
     time.sleep(0.3)
     for index, target in enumerate(values):
         next_index = index + 1 if index + 1 < len(values) else 0
-        if target.scan_list is None:
-            corrected += 1
-            _navigate_to_channel_resilient(main_hwnd, model_line, "Analog Channel", next_index)
-            time.sleep(0.2)
-            continue
         current = read_analog_channel_fields(main_hwnd)
         if current.name != target.name:
             failed.append(target.name)
@@ -5495,7 +5496,12 @@ def correct_analog_channel_service_fields(
             _navigate_to_channel_resilient(main_hwnd, model_line, "Analog Channel", next_index)
             time.sleep(0.2)
             continue
-        if current.scan_list == target.scan_list:
+        scan_list_ok = target.scan_list is None or current.scan_list == target.scan_list
+        frequencies_ok = (
+            _floats_close(current.rx_frequency_mhz, target.rx_frequency_mhz, tol=1e-5)
+            and _floats_close(current.tx_frequency_mhz, target.tx_frequency_mhz, tol=1e-5)
+        )
+        if scan_list_ok and frequencies_ok:
             corrected += 1
             if progress:
                 progress(f"Analog Channel {index + 1}/{len(values)} Services bereits korrekt: {target.name}")
@@ -5510,9 +5516,17 @@ def correct_analog_channel_service_fields(
             write_error = None
             try:
                 content_hwnd = _find_content_dialog(main_hwnd, "Analog Channel")
-                if known.scan_list != target.scan_list:
+                if target.scan_list is not None and known.scan_list != target.scan_list:
                     _set_combo_by_text(
                         content_hwnd, _find_value_control(content_hwnd, labels["scan_list"]), target.scan_list
+                    )
+                if not _floats_close(known.rx_frequency_mhz, target.rx_frequency_mhz, tol=1e-5):
+                    _set_edit_text(
+                        content_hwnd, _find_value_control(content_hwnd, labels["rx_frequency"]), target.rx_frequency_mhz
+                    )
+                if not _floats_close(known.tx_frequency_mhz, target.tx_frequency_mhz, tol=1e-5):
+                    _set_edit_text(
+                        content_hwnd, _find_value_control(content_hwnd, labels["tx_frequency"]), target.tx_frequency_mhz
                     )
             except HyteraAutomationError as exc:
                 write_error = exc
@@ -5523,7 +5537,11 @@ def correct_analog_channel_service_fields(
             time.sleep(0.2)
             recheck = read_analog_channel_fields(main_hwnd)
             known = recheck
-            committed_ok = write_error is None and recheck.scan_list == target.scan_list
+            committed_ok = write_error is None and (
+                (target.scan_list is None or recheck.scan_list == target.scan_list)
+                and _floats_close(recheck.rx_frequency_mhz, target.rx_frequency_mhz, tol=1e-5)
+                and _floats_close(recheck.tx_frequency_mhz, target.tx_frequency_mhz, tol=1e-5)
+            )
             if committed_ok or attempt == _MAX_COMMIT_ATTEMPTS:
                 break
         if committed_ok:
@@ -5538,7 +5556,9 @@ def correct_analog_channel_service_fields(
             else:
                 status = (
                     f" - FEHLGESCHLAGEN nach mehreren Versuchen "
-                    f"(Ist={known.scan_list!r}, Soll={target.scan_list!r})"
+                    f"(Scan List Ist={known.scan_list!r}, Soll={target.scan_list!r}; "
+                    f"RX Ist={known.rx_frequency_mhz!r}, Soll={target.rx_frequency_mhz!r}; "
+                    f"TX Ist={known.tx_frequency_mhz!r}, Soll={target.tx_frequency_mhz!r})"
                 )
             progress(f"Analog Channel {index + 1}/{len(values)} Services gesetzt: {target.name}{status}")
         _navigate_to_channel_resilient(main_hwnd, model_line, "Analog Channel", next_index)

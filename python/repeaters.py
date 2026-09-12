@@ -32,6 +32,28 @@ BANDS = [
     (1240.0, 1300.0, "23cm"),
 ]
 
+# Precise IARU Region 1 allocation per BANDS label above (not BANDS' own broad, multi-country
+# range) - only for catching a TX frequency that has drifted outside the legal amateur
+# allocation entirely (bad offset sign, bad source data, ...), never for picking a channel's
+# nominal band label. See frequency_in_amateur_band().
+_IARU_R1_BAND_EDGES_MHZ = {
+    "160m": (1.810, 2.000), "80m": (3.500, 3.800), "40m": (7.000, 7.200),
+    "30m": (10.100, 10.150), "20m": (14.000, 14.350), "17m": (18.068, 18.168),
+    "15m": (21.000, 21.450), "12m": (24.890, 24.990), "10m": (28.000, 29.700),
+    "6m": (50.000, 52.000), "4m": (70.000, 70.500), "2m": (144.000, 146.000),
+    "70cm": (430.000, 440.000), "23cm": (1240.000, 1300.000),
+}
+
+
+def frequency_in_amateur_band(frequency_mhz: float, band: str | None = None) -> bool:
+    """Whether `frequency_mhz` falls inside its own (or `band`'s, if given) precise IARU
+    Region 1 allocation. `band` defaults to _band_for(frequency_mhz). A band with no known
+    precise edge (not in _IARU_R1_BAND_EDGES_MHZ) never flags - only bands this table actually
+    covers can fail, so an unrecognized/future band label is never a false positive."""
+    edges = _IARU_R1_BAND_EDGES_MHZ.get(band if band is not None else _band_for(frequency_mhz))
+    return edges is None or edges[0] <= frequency_mhz <= edges[1]
+
+
 # Case-insensitive substrings that identify a network in radioid.net's
 # free-text "ipsc_network" field or a RepeaterBook link-node column.
 NETWORK_KEYWORDS = {
@@ -1017,6 +1039,14 @@ def _from_radioid(record: dict[str, Any]) -> Repeater | None:
         return None
     offset = _to_float(record.get("offset"))
     tx = rx + offset if offset is not None else rx
+    if offset is not None and not frequency_in_amateur_band(tx, band=_band_for(rx)):
+        reversed_tx = rx - offset
+        if frequency_in_amateur_band(reversed_tx, band=_band_for(rx)):
+            warnings.warn(
+                f"{record.get('callsign')!r}: TX {tx:.4f} MHz is outside the amateur band; "
+                f"reversing the offset sign gives {reversed_tx:.4f} MHz, which is inside - using that."
+            )
+            tx = reversed_tx
 
     device = record.get("brandmeister") or {}
     networks = _networks_from_text(record.get("ipsc_network") or "")

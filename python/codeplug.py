@@ -125,6 +125,7 @@ from repeaters import (
     Repeater,
     _fm_network_sort_key,
     country_prefix,
+    frequency_in_amateur_band,
     normalize_country,
 )
 
@@ -1737,6 +1738,23 @@ def _build_channels(
     for repeater in repeaters:
         if not repeater_supported_by_model(model, repeater):
             continue
+        # Safety net: a transmit-capable channel must never keep a TX frequency outside the
+        # real amateur band (repeaters.frequency_in_amateur_band() - precise IARU Region 1
+        # edges, not repeaters.BANDS' own broad labeling range). This should already be
+        # unreachable in practice (repeaters._from_radioid() auto-corrects the one known cause,
+        # a reversed offset sign) - a bug that gets a repeater here anyway is an internal data
+        # error, not something to hard-refuse generation over, so it's fixed forward instead:
+        # warn visibly and force the channel to RX-only (GeneratedChannel.listen_only, the
+        # same flag every manufacturer module already renders as "PTT Prohibit"/"Rx Only"/
+        # Channels_ListenOnly.csv). Checked once per repeater, not per mode/network below, so
+        # a multi-network repeater doesn't warn several times for the same frequency.
+        out_of_band = not frequency_in_amateur_band(repeater.tx_frequency, band=repeater.band)
+        if out_of_band:
+            warnings.warn(
+                f"{repeater.callsign!r}: TX frequency {repeater.tx_frequency:.4f} MHz is "
+                f"outside the amateur band ({repeater.band!r}) - internal data bug, should be "
+                f"fixed at the source; setting this channel to RX-only."
+            )
         for mode in sorted(repeater.modes):
             if mode not in allowed_modes:
                 continue
@@ -1756,17 +1774,21 @@ def _build_channels(
                 name = name_builder(repeater, mode, label, model)
                 channels.append(GeneratedChannel(
                     name=name, repeater=repeater, mode=mode, network="+".join(mode_networks),
-                    wide_band=repeater.wide_band,
+                    wide_band=repeater.wide_band, listen_only=out_of_band,
                 ))
             elif mode_networks:
                 for network in mode_networks:
                     name = name_builder(repeater, mode, network, model)
                     channels.append(GeneratedChannel(
-                        name=name, repeater=repeater, mode=mode, network=network, wide_band=repeater.wide_band
+                        name=name, repeater=repeater, mode=mode, network=network,
+                        wide_band=repeater.wide_band, listen_only=out_of_band,
                     ))
             else:
                 name = name_builder(repeater, mode, None, model)
-                channels.append(GeneratedChannel(name=name, repeater=repeater, mode=mode, wide_band=repeater.wide_band))
+                channels.append(GeneratedChannel(
+                    name=name, repeater=repeater, mode=mode, wide_band=repeater.wide_band,
+                    listen_only=out_of_band,
+                ))
     return _prefer_networked_dmr_channels(channels)
 
 
