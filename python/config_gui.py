@@ -9736,6 +9736,12 @@ class RadioHorizonZoneCatalogWorker(_LowPriorityThread):
             self.failed.emit(self.generation, str(exc))
 
 
+# The nth Fresnel-zone radius is sqrt(n) times the 1st zone's own radius (the only one
+# radiohorizon.TerrainSample.fresnel_radius_m actually stores) - a fixed geometric constant,
+# not something requiring its own field/computation in radiohorizon.py.
+SECOND_FRESNEL_RADIUS_FACTOR = 2 ** 0.5
+
+
 class TerrainProfileWidget(QWidget):
     """Compact terrain/line-of-sight/first-Fresnel profile rendered without extra deps.
     The calculation's numeric results are worked directly into the chart as compact
@@ -9880,8 +9886,8 @@ class TerrainProfileWidget(QWidget):
             for sample in profile
             for value in (
                 sample.effective_terrain_m,
-                sample.line_of_sight_m - sample.fresnel_radius_m,
-                sample.line_of_sight_m + sample.fresnel_radius_m,
+                sample.line_of_sight_m - sample.fresnel_radius_m * SECOND_FRESNEL_RADIUS_FACTOR,
+                sample.line_of_sight_m + sample.fresnel_radius_m * SECOND_FRESNEL_RADIUS_FACTOR,
             )
         ]
         data_low, data_high = min(all_heights), max(all_heights)
@@ -9906,6 +9912,31 @@ class TerrainProfileWidget(QWidget):
         painter.setPen(QPen(QColor("#4e342e"), 2))
         painter.setBrush(QColor("#8d6e63"))
         painter.drawPolygon(terrain_fill)
+
+        # 2nd Fresnel zone first (wider, lighter), so the 1st zone's own fill/outline below
+        # draws on top of it rather than being obscured - r_n = sqrt(n) * r_1, so radius_2 =
+        # SECOND_FRESNEL_RADIUS_FACTOR * fresnel_radius_m (the sample's own, already-computed
+        # 1st-zone radius) needs no new physics, just this one multiplication at draw time.
+        upper2 = QPolygonF([
+            point(sample.distance_m, sample.line_of_sight_m + sample.fresnel_radius_m * SECOND_FRESNEL_RADIUS_FACTOR)
+            for sample in profile
+        ])
+        lower2 = QPolygonF([
+            point(sample.distance_m, sample.line_of_sight_m - sample.fresnel_radius_m * SECOND_FRESNEL_RADIUS_FACTOR)
+            for sample in profile
+        ])
+        fresnel2_fill = QPolygonF(upper2)
+        for point_index in range(lower2.size() - 1, -1, -1):
+            fresnel2_fill.append(lower2.at(point_index))
+        fresnel2_color = QColor("#90caf9")
+        fresnel2_color.setAlpha(90)
+        painter.setBrush(fresnel2_color)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.drawPolygon(fresnel2_fill)
+        painter.setPen(QPen(QColor("#90caf9"), 1.0, Qt.PenStyle.DotLine))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawPolyline(upper2)
+        painter.drawPolyline(lower2)
 
         upper = QPolygonF([
             point(sample.distance_m, sample.line_of_sight_m + sample.fresnel_radius_m)

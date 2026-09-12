@@ -1591,8 +1591,11 @@ def _truncate_unique(names: list[str], max_length: int) -> list[str]:
 # TS2" collision _truncate_unique() used to have to disambiguate with a "2" suffix
 # ("Brandmeister Pi2") can no longer happen - _truncate_unique() is still run over these
 # regardless, defensively, in case MAX_RECEIVE_GROUP_LIST_NAME_LENGTH ever shrinks again.
-(RX_GROUP_REGIONAL, RX_GROUP_DMRPLUS, RX_GROUP_PINNED, RX_GROUP_PINNED_TS2, RX_GROUP_MANUAL) = _truncate_unique(
-    ["BM Regional", "DMR+", "BM Pinned", "BM Pinned TS2", "BM manual"],
+(
+    RX_GROUP_REGIONAL, RX_GROUP_DMRPLUS, RX_GROUP_PINNED, RX_GROUP_PINNED_TS1, RX_GROUP_PINNED_TS2,
+    RX_GROUP_MANUAL,
+) = _truncate_unique(
+    ["BM Regional", "DMR+", "BM Pinned", "BM Pinned TS1", "BM Pinned TS2", "BM manual"],
     MAX_RECEIVE_GROUP_LIST_NAME_LENGTH,
 )
 
@@ -1645,6 +1648,15 @@ def build_receive_group_lists(
       opengd77._digital_channel(), both always TS2) even if it would normally read as TS1.
       This is the list every digital channel's own receive-group reference actually points
       at (anytone.py's "Receive Group List"/opengd77.py's "TG List" columns).
+    - "BM Pinned TS1": the exact structural mirror of "BM Pinned TS2" above, for TS1 -
+      pinned_talkgroup_ids narrowed to _assign_timeslot() == "1" (<=3 digit worldwide/
+      continental/national IDs), unioned with EVERY manual_talkgroup_ids entry the same
+      unconditional way - explicitly requested as a like-for-like counterpart rather than a
+      narrower "natural TS1 only" list, even though (unlike "BM Pinned TS2") no channel this
+      project generates ever references it automatically - every digital channel's own
+      receive-group column always points at "BM Pinned TS2" (both DMR channels this project
+      builds run on TS2). This is purely an additional, manually selectable list, the same
+      role "BM Regional"/"DMR+"/"BM manual" already have.
     - "BM manual": exactly Codeplug.manual_talkgroup_ids - this codeplug's own
       "talkgroups:" config entries alone, excluding the always-pinned 8/9 and any geo-zone
       static read.
@@ -1656,11 +1668,13 @@ def build_receive_group_lists(
     def resolve(ids: set[int] | list[int]) -> list[tuple[int, str]]:
         return [(tid, by_id[tid]) for tid in sorted(set(ids)) if tid in by_id][:max_members]
 
+    ts1_pinned = {tid for tid in codeplug.pinned_talkgroup_ids if _assign_timeslot(tid) == "1"}
     ts2_pinned = {tid for tid in codeplug.pinned_talkgroup_ids if _assign_timeslot(tid) == "2"}
     candidates = [
         ReceiveGroupList(RX_GROUP_REGIONAL, resolve({8})),
         ReceiveGroupList(RX_GROUP_DMRPLUS, resolve({8, 9})),
         ReceiveGroupList(RX_GROUP_PINNED, resolve(codeplug.pinned_talkgroup_ids)),
+        ReceiveGroupList(RX_GROUP_PINNED_TS1, resolve(ts1_pinned | codeplug.manual_talkgroup_ids)),
         ReceiveGroupList(RX_GROUP_PINNED_TS2, resolve(ts2_pinned | codeplug.manual_talkgroup_ids)),
         ReceiveGroupList(RX_GROUP_MANUAL, resolve(codeplug.manual_talkgroup_ids)),
     ]
