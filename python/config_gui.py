@@ -10715,6 +10715,16 @@ class RadioHorizonDialog(QDialog):
             self._hex_resolution_combo = QComboBox()
             self._hex_resolution_combo.setEnabled(False)
             self._hex_resolution_combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            # Picking a different resolution recomputes/redraws immediately - explicitly
+            # requested ("beim Umschalten der Sechseck-Auflösung die Erreichbarkeit neu
+            # rechnen und die Sechsecke neu in der Karte zeichnen"), superseding the earlier
+            # "selection alone never recomputes" design (see
+            # _recompute_hex_grid_at_selected_resolution()'s own docstring) - activated (not
+            # currentIndexChanged) only fires for an actual user pick, never the programmatic
+            # setCurrentIndex() _update_hex_resolution_combo() itself does on every rebuild.
+            self._hex_resolution_combo.activated.connect(
+                lambda _index: self._recompute_hex_grid_at_selected_resolution()
+            )
             hex_row.addWidget(self._hex_resolution_combo, 1)
             self._hex_resolution_recompute_btn = QPushButton(tr("Neu berechnen"))
             self._hex_resolution_recompute_btn.setEnabled(False)
@@ -11278,7 +11288,27 @@ class RadioHorizonDialog(QDialog):
             area_km2 = radiohorizon_zones.zone_area_km2(scope["polygons"])
         else:
             area_km2 = math.pi * (scope["radius_m"] / 1000.0) ** 2
-        self._hex_area_label.setText(tr("Fläche: {area:.0f} km²").format(area=area_km2))
+
+        # The currently selected zone's OWN area - independent of scope["kind"]: a "range"
+        # scope (whole repeater range circle) is usually much bigger than the zone itself, so
+        # showing what the SAME resolution would cost over just the zone gives a concrete
+        # sense of scale - explicitly requested. None when there's no current zone selection,
+        # or the zone's own area already IS the scope area (scope["kind"] == "zone"), which
+        # would just repeat the same number for every row.
+        zone_area_km2 = None
+        zone_payload = self.zone_combo.currentData()
+        if zone_payload and scope["kind"] != "zone":
+            zone_name, zone_polygons, _candidates, zone_circle = zone_payload
+            if zone_polygons:
+                zone_area_km2 = radiohorizon_zones.zone_area_km2(zone_polygons)
+            elif zone_circle:
+                zone_area_km2 = math.pi * zone_circle[2] ** 2
+
+        area_text = tr("Fläche: {area:.0f} km²").format(area=area_km2)
+        if zone_area_km2 is not None:
+            area_text += tr(" · Zone {name!r}: {area:.0f} km²").format(name=zone_name, area=zone_area_km2)
+        self._hex_area_label.setText(area_text)
+
         default_resolution = radiohorizon_zones.adaptive_hex_grid_resolution(area_km2)
         default_count = radiohorizon_zones.estimated_cell_count(area_km2, default_resolution)
         selected_resolution = (
@@ -11294,6 +11324,9 @@ class RadioHorizonDialog(QDialog):
                 label = tr("Auflösung {r} - ca. {count} Sechsecke ({percent:+d} % ggü. Standard)").format(
                     r=resolution, count=count, percent=percent_more,
                 )
+            if zone_area_km2 is not None:
+                zone_count = radiohorizon_zones.estimated_cell_count(zone_area_km2, resolution)
+                label += tr(" · bezogen auf Zonenfläche: ca. {count} Sechsecke").format(count=zone_count)
             self._hex_resolution_combo.addItem(label, resolution)
             if resolution == selected_resolution:
                 selected_index = self._hex_resolution_combo.count() - 1
@@ -11303,9 +11336,12 @@ class RadioHorizonDialog(QDialog):
         self._hex_resolution_combo.blockSignals(False)
 
     def _recompute_hex_grid_at_selected_resolution(self) -> None:
-        """"Neu berechnen" next to the resolution-override combo - explicitly requested as a
-        separate, explicit trigger (picking a combo entry alone does NOT recompute, so
-        arrow-keying through options can't accidentally kick off an expensive recompute)."""
+        """Both the "Neu berechnen" button and picking a different entry in the resolution
+        combo itself (see its own `activated` connection above) call this - explicitly
+        requested, superseding an earlier design where only the button did (so arrow-keying
+        through options couldn't accidentally kick off an expensive recompute); the button
+        stays as a way to re-run the SAME already-selected resolution again (e.g. after the
+        underlying cache changed) without having to reselect it."""
         if self._hex_grid_scope is None:
             return
         self._hex_grid_resolution = self._hex_resolution_combo.currentData()
