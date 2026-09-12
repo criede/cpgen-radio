@@ -12719,13 +12719,28 @@ def _load_csv_into_table(path: Path) -> QTableWidget:
     return table
 
 
-def _load_log_into_view(path: Path) -> QPlainTextEdit:
+def _load_log_into_view(path: Path, *, failed: bool = False) -> QPlainTextEdit:
     """Read-only view of a codeplug's own generate.log (cpgen.py's LOG_FILENAME) - plain
-    text, not a table, since it's a stream of print()/warning lines, not tabular data."""
+    text, not a table, since it's a stream of print()/warning lines, not tabular data.
+
+    `failed` (True for a codeplug _codeplug_generation_failed() already found has no CSV
+    output) colors the whole log red - explicitly requested: every line here IS part of why
+    generation didn't produce a codeplug, and there's no reliable way to tell "the fatal part"
+    apart from earlier context/warnings in the same free-text log without parsing cpgen.py's
+    own print()/traceback format. Always scrolls to the end on open regardless of `failed` -
+    the most recent line (a plain run's own final summary, or a failed one's actual abort
+    message - see cpgen.py's own _write_failure_log()) is always the last thing printed, so
+    this is what makes it visible immediately without scrolling."""
     text_edit = QPlainTextEdit()
     text_edit.setReadOnly(True)
     text_edit.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
     text_edit.setPlainText(path.read_text(encoding="utf-8"))
+    if failed:
+        text_edit.setStyleSheet("QPlainTextEdit { color: #c0392b; }")
+    cursor = text_edit.textCursor()
+    cursor.movePosition(QTextCursor.MoveOperation.End)
+    text_edit.setTextCursor(cursor)
+    text_edit.ensureCursorVisible()
     return text_edit
 
 
@@ -13183,7 +13198,7 @@ class CodeplugViewerWidget(QWidget):
                 if stats is not None:
                     self.codeplug_status_bar.update_stats(codeplug_dir.name, stats)
             if log_path.exists():
-                file_tabs.addTab(_load_log_into_view(log_path), tr("Log"))
+                file_tabs.addTab(_load_log_into_view(log_path, failed=failed), tr("Log"))
             tab_index = self._codeplug_tabs.addTab(file_tabs, codeplug_dir.name)
             if failed:
                 self._codeplug_tabs.tabBar().setTabTextColor(tab_index, self._FAILED_TAB_COLOR)
