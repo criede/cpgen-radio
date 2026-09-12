@@ -67,6 +67,7 @@ from PySide6.QtWidgets import (
     QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
+    QFrame,
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
@@ -82,6 +83,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QMenu,
     QPlainTextEdit,
+    QProgressBar,
     QProxyStyle,
     QPushButton,
     QScrollArea,
@@ -9747,9 +9749,10 @@ class TerrainProfileWidget(QWidget):
     The calculation's numeric results are worked directly into the chart as compact
     symbol-based annotations (a colored quality badge, ✓/✗ checkmarks, a clearance arrow
     drawn at the tightest point of the actual profile, per-endpoint dBm badges) instead
-    of a separate results text panel - explicitly requested in place of that panel.
-    self.result_text (RadioHorizonDialog's QPlainTextEdit) is still used for progress/status
-    messages - repeater fetch, zone-scan streaming - just not for this breakdown.
+    of a separate results text panel - explicitly requested in place of that panel. Progress/
+    status messages (repeater fetch, zone-scan streaming) used to go to RadioHorizonDialog's
+    own result_text log below this widget - since removed (a busy popup replaced it, see
+    RadioHorizonDialog._set_busy()); a genuine failure surfaces via QMessageBox instead.
 
     Point A (the repeater) is profile[0]/distance 0; point B (the radio) is
     profile[-1]/max distance - see RadioHorizonDialog._calculate(). The chart shows
@@ -10244,6 +10247,29 @@ class RadioHorizonDialog(QDialog):
         self._busy_overlay = QWidget(self)
         self._busy_overlay.setStyleSheet("background-color: rgba(120, 120, 120, 110);")
         self._busy_overlay.hide()
+        # "Bitte warten" popup shown centered over the overlay above while busy - the same
+        # indeterminate QProgressBar spinner style the codeplug calculator itself used before
+        # ZoneProgressWidget replaced it there (see _ChannelCalculationLogDialog's own
+        # docstring) - that richer per-zone widget needs real ZoneProgress-shaped JSON events,
+        # which none of this dialog's own workers emit (they only ever send a plain progress
+        # string, or nothing at all), so it doesn't apply here.
+        self._busy_popup = QFrame(self)
+        self._busy_popup.setFrameShape(QFrame.Shape.StyledPanel)
+        self._busy_popup.setStyleSheet(
+            "QFrame { background: #fafafa; border: 1px solid #777; border-radius: 6px; }"
+        )
+        busy_popup_layout = QVBoxLayout(self._busy_popup)
+        busy_popup_layout.setContentsMargins(28, 22, 28, 22)
+        busy_popup_layout.setSpacing(10)
+        busy_label = QLabel(tr("Bitte warten, Berechnung läuft …"))
+        busy_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        busy_bar = QProgressBar()
+        busy_bar.setRange(0, 0)
+        busy_bar.setTextVisible(False)
+        busy_bar.setFixedWidth(240)
+        busy_popup_layout.addWidget(busy_label)
+        busy_popup_layout.addWidget(busy_bar)
+        self._busy_popup.hide()
         # Set by _zone_repeaters_completed() to the zone name its own repeaters were just
         # calculated for ("Relais der Zone ermitteln") - _repeater_selected()'s own trigger
         # condition for drawing the full hex grid ("wenn eine Zone ausgewählt ist und die
@@ -10321,13 +10347,6 @@ class RadioHorizonDialog(QDialog):
         self._has_saved_radio_position = self._restore_radio_position()
         for spin in self.radio_coordinates:
             spin.editingFinished.connect(self._radio_coordinates_edited)
-        self.result_text = QPlainTextEdit()
-        self.result_text.setReadOnly(True)
-        self.result_text.setMinimumHeight(60)
-        self.result_text.setMaximumHeight(90)
-        self.result_text.setPlainText(
-            tr("Relaisliste wird geladen. Danach ein Relais wählen und die Funkgerätposition anklicken.")
-        )
         self.profile_widget = TerrainProfileWidget()
         self.profile_widget.set_endpoint_parameters(self._station_a, self._station_b)
         self.profile_widget.point_clicked.connect(self._profile_point_clicked)
@@ -10388,7 +10407,6 @@ class RadioHorizonDialog(QDialog):
         self._content_splitter.setSizes([460, 230])
         layout.addWidget(self._content_splitter, 1)
 
-        layout.addWidget(self.result_text, 0)
         self._close_button_box = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         self._close_button_box.rejected.connect(self.reject)
         layout.addWidget(self._close_button_box)
@@ -10411,7 +10429,8 @@ class RadioHorizonDialog(QDialog):
         if known_repeaters is not None:
             self._repeaters_fetched(known_repeaters)
         elif not countries:
-            self.result_text.setPlainText(
+            QMessageBox.warning(
+                self, tr("Radiohorizont"),
                 tr("Keine Länder konfiguriert und keine bekannten Ländercaches vorhanden.")
             )
         else:
@@ -10679,21 +10698,19 @@ class RadioHorizonDialog(QDialog):
             self.repeater_combo.setCurrentIndex(selected_index)
             self.repeater_combo.blockSignals(False)
             self._repeater_selected(selected_index)
-            self.result_text.setPlainText(
-                tr(
-                    "{count} bekannte Relais mit Koordinaten geladen. "
-                    "Relais wählen und die Funkgerätposition auf der Karte anklicken."
-                ).format(count=len(seen))
-            )
             self._build_zone_catalog()
         else:
             self.repeater_combo.blockSignals(False)
-            self.result_text.setPlainText(tr("Keine bekannten Relais mit Frequenz und Koordinaten gefunden."))
+            QMessageBox.warning(
+                self, tr("Radiohorizont"),
+                tr("Keine bekannten Relais mit Frequenz und Koordinaten gefunden.")
+            )
 
     def _repeaters_failed(self, message: str) -> None:
         self.repeater_combo.clear()
         self.repeater_combo.addItem(tr("Relaislisten konnten nicht geladen werden"), None)
-        self.result_text.setPlainText(
+        QMessageBox.warning(
+            self, tr("Radiohorizont"),
             tr("Relaislisten konnten nicht geladen werden: {message}").format(message=message)
         )
 
@@ -10789,7 +10806,6 @@ class RadioHorizonDialog(QDialog):
             self._cpgen_config.copernicus_dem_config(), self._cpgen_config.cache_dir,
             float(filters.get("coverage_min_quality_percent", 50.0)), self,
         )
-        self._hex_grid_worker.progress.connect(self.result_text.appendPlainText)
         self._hex_grid_worker.completed.connect(self._hex_grid_completed)
         self._hex_grid_worker.failed.connect(self._hex_grid_failed)
         self._start_worker(self._hex_grid_worker)
@@ -10808,7 +10824,10 @@ class RadioHorizonDialog(QDialog):
         self.map_view.page().runJavaScript(f"setHexGrid({json.dumps(cells)});")
 
     def _hex_grid_failed(self, message: str) -> None:
-        self.result_text.appendPlainText(tr("Sechseck-Raster fehlgeschlagen: {message}").format(message=message))
+        QMessageBox.warning(
+            self, tr("Radiohorizont"),
+            tr("Sechseck-Raster fehlgeschlagen: {message}").format(message=message)
+        )
 
     def _update_horizon_rings(self) -> None:
         if self.map_view is None:
@@ -10901,7 +10920,10 @@ class RadioHorizonDialog(QDialog):
             return
         self.zone_combo.clear()
         self.zone_combo.addItem(tr("Zonen konnten nicht ermittelt werden"), None)
-        self.result_text.appendPlainText(tr("Zonenkatalog fehlgeschlagen: {message}").format(message=message))
+        QMessageBox.warning(
+            self, tr("Radiohorizont"),
+            tr("Zonenkatalog fehlgeschlagen: {message}").format(message=message)
+        )
 
     def _zone_filters(self) -> dict[str, Any]:
         definitions = self._cpgen_config.codeplugs()
@@ -10965,25 +10987,17 @@ class RadioHorizonDialog(QDialog):
         filters = self._zone_filters()
         self._zone_being_calculated = zone_name
         self._zone_repeaters_calculated_for = None
-        self.result_text.setPlainText(
-            tr(
-                "Zonenraster und Funkabdeckung werden berechnet. Das kann beim ersten Lauf "
-                "wegen vieler Geländeprofile lange dauern …"
-            )
-        )
         self._zone_worker = RadioHorizonZoneWorker(
             zone_name, polygons, candidates, self._station_a, self._station_b,
             self._repeater_height, self._radio_height,
             self._cpgen_config.copernicus_dem_config(), self._cpgen_config.cache_dir,
             float(filters.get("coverage_min_quality_percent", 50.0)), self,
         )
-        self._zone_worker.progress.connect(self.result_text.appendPlainText)
         self._zone_worker.completed.connect(self._zone_repeaters_completed)
         self._zone_worker.failed.connect(self._zone_repeaters_failed)
         self._start_worker(self._zone_worker)
 
     def _zone_repeaters_completed(self, result) -> None:
-        import radiohorizon_zones
         self._zone_repeaters_calculated_for = self._zone_being_calculated
         # _zone_selected() (rebuilds zoneMarkers fresh via setZone() - needed before
         # setZoneStatuses() below can paint them) MUST run BEFORE _show_repeaters_in_selector()
@@ -11004,34 +11018,12 @@ class RadioHorizonDialog(QDialog):
             for repeater in result.rejected_outside_repeaters:
                 statuses[self._repeater_state_key(repeater)] = "unreachable"
             self.map_view.page().runJavaScript(f"setZoneStatuses({json.dumps(statuses)});")
-        self.result_text.appendPlainText(
-            tr(
-                "Ergebnis: {total} Relais; {inside} innerhalb, "
-                "{outside} außerhalb per Funkabdeckung. "
-                "Dämpfungen: {cached} aus Cache, "
-                "{calculated} neu berechnet, "
-                "{assumed} nach Funkhorizont-Vorfilter "
-                "als 0 %/200 dB angenommen."
-            ).format(
-                total=len(result.repeaters), inside=result.inside_count,
-                outside=result.accepted_outside_count, cached=result.cached_link_count,
-                calculated=result.calculated_link_count,
-                assumed=result.assumed_unreachable_link_count,
-            )
-        )
-        self.result_text.appendPlainText(
-            tr("Cache-Hitrate: Relaiserreichbarkeit {reachability}; Dämpfungswerte {attenuation}.").format(
-                reachability=radiohorizon_zones.cache_hit_summary(
-                    int(result.cache_hit), int(not result.cache_hit)
-                ),
-                attenuation=radiohorizon_zones.cache_hit_summary(
-                    result.cached_link_count, result.calculated_link_count
-                ),
-            )
-        )
 
     def _zone_repeaters_failed(self, message: str) -> None:
-        self.result_text.appendPlainText(tr("Zonenberechnung fehlgeschlagen: {message}").format(message=message))
+        QMessageBox.warning(
+            self, tr("Radiohorizont"),
+            tr("Zonenberechnung fehlgeschlagen: {message}").format(message=message)
+        )
 
     def _calculate(self) -> None:
         import h3
@@ -11051,12 +11043,6 @@ class RadioHorizonDialog(QDialog):
             self.radio_coordinates[0].value(), self.radio_coordinates[1].value(),
             self._radio_height,
         )
-        self.result_text.setPlainText(
-            tr(
-                "Zuerst wird der geometrische Funkhorizont geprüft. Nur wenn die Entfernung "
-                "innerhalb dieser Grenze liegt, wird das Geländeprofil aus Copernicus DEM geladen."
-            )
-        )
         self._worker = RadioHorizonWorker(
             a, b, self._station_a, self._station_b, self._frequency,
             self._cpgen_config.copernicus_dem_config(), repeater_location, self,
@@ -11066,44 +11052,58 @@ class RadioHorizonDialog(QDialog):
         self._start_worker(self._worker)
 
     def _completed(self, result) -> None:
-        # The numeric breakdown (quality/distance/clearance/dB figures) is now drawn
-        # directly onto profile_widget as an annotation band instead of written here as
-        # text - explicitly requested. self.result_text stays free for its other uses
-        # (repeater-fetch/zone-scan status and progress).
+        # The numeric breakdown (quality/distance/clearance/dB figures) is drawn directly
+        # onto profile_widget as an annotation band instead of written here as text -
+        # explicitly requested.
         self.profile_widget.set_result(result, self._station_a, self._station_b)
 
     def _failed(self, message: str) -> None:
-        self.result_text.setPlainText(tr("Berechnung fehlgeschlagen: {message}").format(message=message))
+        QMessageBox.warning(
+            self, tr("Radiohorizont"), tr("Berechnung fehlgeschlagen: {message}").format(message=message)
+        )
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         if self._busy_overlay.isVisible():
             self._busy_overlay.setGeometry(self.rect())
+            self._center_busy_popup()
+
+    def _center_busy_popup(self) -> None:
+        self._busy_popup.adjustSize()
+        size = self._busy_popup.sizeHint()
+        self._busy_popup.setGeometry(
+            (self.width() - size.width()) // 2, (self.height() - size.height()) // 2,
+            size.width(), size.height(),
+        )
 
     def _set_busy(self, busy: bool) -> None:
-        """Grays out and disables every interactive area (controls, map/profile, the result
-        log, the Close button) while at least one background worker of any kind is running
-        here - explicitly requested. Reference-counted (_busy_count), not a plain boolean,
-        since more than one worker can genuinely overlap (see _busy_count's own docstring).
-        A disabled ancestor here doesn't lose any child widget's own finer-grained enabled
-        state (e.g. repeater_combo/zone_combo's own conditional setEnabled() calls elsewhere):
-        Qt only ever touches a widget's OWN enabled flag via its own setEnabled() call - an
-        ancestor being disabled just makes isEnabled() report False on top of that without
-        changing it - so re-enabling the ancestor here restores exactly whatever each child's
-        own state already was, not necessarily "enabled".
+        """Grays out and disables every interactive area (controls, map/profile, the Close
+        button) and shows a "Bitte warten" popup while at least one background worker of any
+        kind is running here - explicitly requested. Reference-counted (_busy_count), not a
+        plain boolean, since more than one worker can genuinely overlap (see _busy_count's own
+        docstring). A disabled ancestor here doesn't lose any child widget's own finer-grained
+        enabled state (e.g. repeater_combo/zone_combo's own conditional setEnabled() calls
+        elsewhere): Qt only ever touches a widget's OWN enabled flag via its own setEnabled()
+        call - an ancestor being disabled just makes isEnabled() report False on top of that
+        without changing it - so re-enabling the ancestor here restores exactly whatever each
+        child's own state already was, not necessarily "enabled".
         The overlay covers the whole dialog for the "grau machen" half of the request - the
         map (a QWebEngineView, rendering independently of Qt's own disabled-widget palette)
         would otherwise stay full-color even while genuinely disabled underneath it."""
         self._busy_count = max(0, self._busy_count + (1 if busy else -1))
         is_busy = self._busy_count > 0
-        for widget in (self._controls_scroll, self._content_splitter, self.result_text, self._close_button_box):
+        for widget in (self._controls_scroll, self._content_splitter, self._close_button_box):
             widget.setEnabled(not is_busy)
         if is_busy:
             self._busy_overlay.setGeometry(self.rect())
             self._busy_overlay.raise_()
             self._busy_overlay.show()
+            self._center_busy_popup()
+            self._busy_popup.raise_()
+            self._busy_popup.show()
         else:
             self._busy_overlay.hide()
+            self._busy_popup.hide()
 
     def _start_worker(self, worker: _LowPriorityThread) -> None:
         """Starts any of this dialog's own background workers with _set_busy() bracketing
