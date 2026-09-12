@@ -1762,12 +1762,18 @@ def _build_channels(
         # same flag every manufacturer module already renders as "PTT Prohibit"/"Rx Only"/
         # Channels_ListenOnly.csv). Checked once per repeater, not per mode/network below, so
         # a multi-network repeater doesn't warn several times for the same frequency.
-        out_of_band = not frequency_in_amateur_band(repeater.tx_frequency, band=repeater.band)
+        # Deliberately NOT band=repeater.band here - repeater.band is derived from the RX
+        # frequency (repeaters._band_for()), and a genuine cross-band repeater (RX on one
+        # amateur band, TX on another - confirmed live: several real French repeaters do
+        # this) has a legitimate TX frequency that simply isn't in the SAME band as RX. Let
+        # frequency_in_amateur_band() auto-detect the TX frequency's own band instead, so
+        # only a TX frequency outside EVERY known amateur band actually flags.
+        out_of_band = not frequency_in_amateur_band(repeater.tx_frequency)
         if out_of_band:
             warnings.warn(
                 f"{repeater.callsign!r}: TX frequency {repeater.tx_frequency:.4f} MHz is "
-                f"outside the amateur band ({repeater.band!r}) - internal data bug, should be "
-                f"fixed at the source; setting this channel to RX-only."
+                f"outside every known amateur band - internal data bug, should be fixed at "
+                f"the source; setting this channel to RX-only."
             )
         for mode in sorted(repeater.modes):
             if mode not in allowed_modes:
