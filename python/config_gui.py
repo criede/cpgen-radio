@@ -10571,8 +10571,8 @@ class RadioHorizonDialog(QDialog):
         self._zone_boundary_for_fit: list | None = None
         # What the hex grid currently shows (or is about to) - written by BOTH trigger paths
         # (the automatic zone-scoped one in _start_hex_grid_for_repeater(), and the manual
-        # "whole repeater range" button), so the resolution-override combo/"Neu berechnen"
-        # button (_run_hex_grid_worker()) works uniformly regardless of which one produced the
+        # "whole repeater range" button), so the resolution-override combo
+        # (_run_hex_grid_worker()) works uniformly regardless of which one produced the
         # current grid. {"kind": "zone", "polygons": ..., "key": zone_name} or
         # {"kind": "range", "lat":, "lon":, "radius_m":, "key": ...}; None while no hex grid is
         # showing. _hex_grid_resolution is None for "use this scope's own adaptive pick" or an
@@ -10727,19 +10727,16 @@ class RadioHorizonDialog(QDialog):
             self._hex_resolution_combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             # Picking a different resolution recomputes/redraws immediately - explicitly
             # requested ("beim Umschalten der Sechseck-Auflösung die Erreichbarkeit neu
-            # rechnen und die Sechsecke neu in der Karte zeichnen"), superseding the earlier
-            # "selection alone never recomputes" design (see
-            # _recompute_hex_grid_at_selected_resolution()'s own docstring) - activated (not
-            # currentIndexChanged) only fires for an actual user pick, never the programmatic
-            # setCurrentIndex() _update_hex_resolution_combo() itself does on every rebuild.
+            # rechnen und die Sechsecke neu in der Karte zeichnen") - there used to also be a
+            # separate "Neu berechnen" button for this, removed once selection alone did the
+            # same thing (explicitly requested: "der Knopf neu berechnen kann weg"). activated
+            # (not currentIndexChanged) only fires for an actual user pick, never the
+            # programmatic setCurrentIndex() _update_hex_resolution_combo() itself does on
+            # every rebuild.
             self._hex_resolution_combo.activated.connect(
                 lambda _index: self._recompute_hex_grid_at_selected_resolution()
             )
             hex_row.addWidget(self._hex_resolution_combo, 1)
-            self._hex_resolution_recompute_btn = QPushButton(tr("Neu berechnen"))
-            self._hex_resolution_recompute_btn.setEnabled(False)
-            self._hex_resolution_recompute_btn.clicked.connect(self._recompute_hex_grid_at_selected_resolution)
-            hex_row.addWidget(self._hex_resolution_recompute_btn)
             layout.addLayout(hex_row)
         profile_row = QWidget()
         profile_layout = QHBoxLayout(profile_row)
@@ -11226,10 +11223,10 @@ class RadioHorizonDialog(QDialog):
         """Resolves self._hex_grid_scope into a concrete cell list (at
         self._hex_grid_resolution, or that scope's own adaptive default while still None) and
         starts RadioHorizonHexGridWorker against it - the single place either trigger path
-        (the automatic zone-scoped one, the manual whole-range button) or the resolution-
-        override "Neu berechnen" button resolves cells, so the override button can just call
-        this again with self._hex_grid_resolution already updated to re-run the SAME scope at
-        a different resolution. A still-running previous hex-grid worker (an earlier repeater
+        (the automatic zone-scoped one, the manual whole-range button) or picking a different
+        resolution-override combo entry resolves cells, so the latter can just call this again
+        with self._hex_grid_resolution already updated to re-run the SAME scope at a different
+        resolution. A still-running previous hex-grid worker (an earlier repeater
         click, zone switch, or override) is left to finish on its own - never hard-killed (see
         DECISIONS.md #1) - and its result discarded if stale by _hex_grid_completed()'s own
         check."""
@@ -11291,7 +11288,6 @@ class RadioHorizonDialog(QDialog):
         if scope is None:
             self._hex_area_label.clear()
             self._hex_resolution_combo.setEnabled(False)
-            self._hex_resolution_recompute_btn.setEnabled(False)
             self._hex_resolution_combo.blockSignals(False)
             return
         if scope["kind"] == "zone":
@@ -11325,7 +11321,9 @@ class RadioHorizonDialog(QDialog):
             self._hex_grid_resolution if self._hex_grid_resolution is not None else default_resolution
         )
         selected_index = 0
-        for resolution in range(radiohorizon_zones.MIN_HEX_GRID_RESOLUTION, radiohorizon_zones.H3_RESOLUTION + 1):
+        for resolution in range(
+            radiohorizon_zones.MIN_HEX_GRID_RESOLUTION, radiohorizon_zones.MAX_HEX_GRID_OVERRIDE_RESOLUTION + 1
+        ):
             count = radiohorizon_zones.estimated_cell_count(area_km2, resolution)
             if resolution == default_resolution:
                 label = tr("Auflösung {r} (Standard) - ca. {count} Sechsecke").format(r=resolution, count=count)
@@ -11342,16 +11340,14 @@ class RadioHorizonDialog(QDialog):
                 selected_index = self._hex_resolution_combo.count() - 1
         self._hex_resolution_combo.setCurrentIndex(selected_index)
         self._hex_resolution_combo.setEnabled(True)
-        self._hex_resolution_recompute_btn.setEnabled(True)
         self._hex_resolution_combo.blockSignals(False)
 
     def _recompute_hex_grid_at_selected_resolution(self) -> None:
-        """Both the "Neu berechnen" button and picking a different entry in the resolution
-        combo itself (see its own `activated` connection above) call this - explicitly
-        requested, superseding an earlier design where only the button did (so arrow-keying
-        through options couldn't accidentally kick off an expensive recompute); the button
-        stays as a way to re-run the SAME already-selected resolution again (e.g. after the
-        underlying cache changed) without having to reselect it."""
+        """Picking a different entry in the resolution combo (see its own `activated`
+        connection above) calls this. A separate "Neu berechnen" button used to be the only
+        trigger (so arrow-keying through options couldn't accidentally kick off an expensive
+        recompute) - removed once selection alone did the exact same thing, making it
+        redundant (explicitly requested both changes)."""
         if self._hex_grid_scope is None:
             return
         self._hex_grid_resolution = self._hex_resolution_combo.currentData()

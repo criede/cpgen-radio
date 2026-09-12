@@ -69,6 +69,12 @@ _REFERENCE_DOK_ZONE_AREA_KM2 = 1000.0
 # per cell (roughly a small country), coarse enough that going further stops meaningfully
 # changing the picture while risking a near-empty/uselessly blocky grid.
 MIN_HEX_GRID_RESOLUTION = 4
+# The finest resolution the hex-grid DISPLAY's own manual override combo offers (see
+# config_gui.py's _update_hex_resolution_combo()) - explicitly requested, one step finer than
+# H3_RESOLUTION itself. Display-only: select_repeaters_for_zone()'s own reachability grid
+# always stays at the fixed H3_RESOLUTION regardless of this, same as MIN_HEX_GRID_RESOLUTION
+# above never coarsens it either.
+MAX_HEX_GRID_OVERRIDE_RESOLUTION = 9
 DEFAULT_MIN_DIRECTION_QUALITY_PERCENT = 50.0
 
 
