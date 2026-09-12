@@ -10706,6 +10706,12 @@ class RadioHorizonDialog(QDialog):
             whole_range_btn = QPushButton(tr("🔷 Sechsecke im Relais-Bereich"))
             whole_range_btn.clicked.connect(self._zoom_to_whole_repeater_range)
             hex_row.addWidget(whole_range_btn)
+            # The area the combo's own cell-count estimates below are actually counted over -
+            # explicitly requested, since "ca. 551 Sechsecke" alone doesn't say over what
+            # extent (a zone's own polygon area, or a repeater's whole geometric range circle
+            # - see _update_hex_resolution_combo()'s own two area_km2 branches).
+            self._hex_area_label = QLabel()
+            hex_row.addWidget(self._hex_area_label)
             self._hex_resolution_combo = QComboBox()
             self._hex_resolution_combo.setEnabled(False)
             self._hex_resolution_combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -11263,6 +11269,7 @@ class RadioHorizonDialog(QDialog):
         self._hex_resolution_combo.clear()
         scope = self._hex_grid_scope
         if scope is None:
+            self._hex_area_label.clear()
             self._hex_resolution_combo.setEnabled(False)
             self._hex_resolution_recompute_btn.setEnabled(False)
             self._hex_resolution_combo.blockSignals(False)
@@ -11271,6 +11278,7 @@ class RadioHorizonDialog(QDialog):
             area_km2 = radiohorizon_zones.zone_area_km2(scope["polygons"])
         else:
             area_km2 = math.pi * (scope["radius_m"] / 1000.0) ** 2
+        self._hex_area_label.setText(tr("Fläche: {area:.0f} km²").format(area=area_km2))
         default_resolution = radiohorizon_zones.adaptive_hex_grid_resolution(area_km2)
         default_count = radiohorizon_zones.estimated_cell_count(area_km2, default_resolution)
         selected_resolution = (
