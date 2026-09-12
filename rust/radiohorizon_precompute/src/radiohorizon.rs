@@ -48,9 +48,58 @@ fn knife_edge_loss_db(v: f64) -> f64 {
     6.9 + 20.0 * (((v - 0.1).powi(2) + 1.0).sqrt() + v - 0.1).log10()
 }
 
-/// Entspricht Python's `_deygout_diffraction_loss_db()` 1:1 - rekursive Dominant-Kante-
-/// Zerlegung ueber einen expliziten Stack (Original vermeidet damit Rekursionstiefen-
-/// Fehler bei sehr langen Profilen; hier aus demselben Grund beibehalten).
+/// Entspricht Python's `_best_diffraction_edge()` 1:1 - findet unter `crest_indices` (Positionen
+/// strikt zwischen `start_pos`/`end_pos`) denjenigen Punkt mit dem hoechsten ITU-R-P.526-
+/// Beugungsparameter v gegenueber der direkten Linie zwischen `crest_indices[start_pos]` und
+/// `crest_indices[end_pos]`. `None` als zweiter Rueckgabewert, wenn `end_pos - start_pos < 2`
+/// (kein Punkt liegt echt dazwischen - keine Kante auf diesem Teilpfad).
+fn best_diffraction_edge(
+    crest_indices: &[usize],
+    start_pos: usize,
+    end_pos: usize,
+    distances_m: &[f64],
+    effective_heights_m: &[f64],
+    wavelength_m: f64,
+) -> (f64, Option<usize>) {
+    let source_start = crest_indices[start_pos];
+    let source_end = crest_indices[end_pos];
+    let path_length = distances_m[source_end] - distances_m[source_start];
+    let mut best_v = f64::NEG_INFINITY;
+    let mut best_pos: Option<usize> = None;
+    for pos in (start_pos + 1)..end_pos {
+        let source_index = crest_indices[pos];
+        let d1 = distances_m[source_index] - distances_m[source_start];
+        let d2 = distances_m[source_end] - distances_m[source_index];
+        let line_height = effective_heights_m[source_start]
+            + (effective_heights_m[source_end] - effective_heights_m[source_start]) * d1 / path_length;
+        let height = effective_heights_m[source_index] - line_height;
+        let v = height * (2.0 * path_length / (wavelength_m * d1 * d2)).sqrt();
+        if v > best_v {
+            best_v = v;
+            best_pos = Some(pos);
+        }
+    }
+    (best_v, best_pos)
+}
+
+/// Entspricht Python's `_deygout_diffraction_loss_db()` 1:1 - ITU-R P.526 §4.5, das offizielle
+/// Deygout-Verfahren mit maximal drei Kanten (Hauptkante `vp` ueber den GESAMTEN Pfad, dazu je
+/// eine Nebenkante `vt`/`vr` auf der Sender-/Empfaengerseite) plus empirischer Korrektur fuer
+/// weitere Gelaenderauheit jenseits dieser drei Kanten:
+///
+///     L = J(vp) + T * [J(vt) + J(vr) + C]   fuer vp > -0.78, sonst L = 0
+///     C = 10.0 + 0.04*D (D = Gesamt-Pfadlaenge in km), T = 1.0 - exp(-J(vp)/6.0)
+///
+/// Formel/Konstanten gegen den tatsaechlichen ITU-R-P.526-Text verifiziert (siehe
+/// radiohorizon.py's eigenes Docstring fuer die Recherche-Quellen), NICHT selbst hergeleitet.
+///
+/// ERSETZT eine fruehere, unbegrenzt rekursive Variante (jede Gelaendekuppe eine eigene Kante,
+/// deren volle Einzeldaempfung aufsummiert), die - wie ihr Python-Gegenstueck vorher auch - bei
+/// 3+ signifikanten Kanten bekanntermassen zu pessimistisch war (bestaetigt live: eine reale,
+/// manchmal funktionierende ~57-km-Strecke mit rund zehn Gelaendekuppen wurde als 0 % /
+/// unmoeglich berechnet). Nur lokale Gelaendekuppen (crest_indices) sind je Kandidat fuer
+/// irgendeine der drei Kanten - jeden Punkt der glatten effektiven Erdkruemmungswoelbung als
+/// eigene Kante zu behandeln wuerde Verlust allein aus der DEM-Abtastdichte erzeugen.
 fn deygout_diffraction_loss_db(distances_m: &[f64], effective_heights_m: &[f64], wavelength_m: f64) -> Result<f64> {
     ensure!(
         distances_m.len() == effective_heights_m.len() && distances_m.len() >= 2,
@@ -80,42 +129,45 @@ fn deygout_diffraction_loss_db(distances_m: &[f64], effective_heights_m: &[f64],
     }
     crest_indices.push(n - 1);
 
-    let mut total_loss_db = 0.0_f64;
-    let mut pending_starts = vec![0usize];
-    let mut pending_ends = vec![crest_indices.len() - 1];
-    while let (Some(start), Some(end)) = (pending_starts.pop(), pending_ends.pop()) {
-        if end < start + 2 {
-            continue;
-        }
-        let source_start = crest_indices[start];
-        let source_end = crest_indices[end];
-        let path_length = distances_m[source_end] - distances_m[source_start];
-        let mut best_index: Option<usize> = None;
-        let mut best_v = f64::NEG_INFINITY;
-        for index in (start + 1)..end {
-            let source_index = crest_indices[index];
-            let d1 = distances_m[source_index] - distances_m[source_start];
-            let d2 = distances_m[source_end] - distances_m[source_index];
-            let line_height = effective_heights_m[source_start]
-                + (effective_heights_m[source_end] - effective_heights_m[source_start]) * d1 / path_length;
-            let height = effective_heights_m[source_index] - line_height;
-            let v = height * (2.0 * path_length / (wavelength_m * d1 * d2)).sqrt();
-            if v > best_v {
-                best_v = v;
-                best_index = Some(index);
-            }
-        }
-        let Some(best_index) = best_index else { continue };
-        if best_v <= -0.78 {
-            continue;
-        }
-        total_loss_db += knife_edge_loss_db(best_v);
-        pending_starts.push(start);
-        pending_ends.push(best_index);
-        pending_starts.push(best_index);
-        pending_ends.push(end);
+    let (principal_v, principal_pos) = best_diffraction_edge(
+        &crest_indices,
+        0,
+        crest_indices.len() - 1,
+        distances_m,
+        effective_heights_m,
+        wavelength_m,
+    );
+    let Some(principal_pos) = principal_pos else {
+        return Ok(0.0);
+    };
+    if principal_v <= -0.78 {
+        return Ok(0.0);
     }
-    Ok(total_loss_db)
+
+    let (t_v, t_pos) = best_diffraction_edge(
+        &crest_indices,
+        0,
+        principal_pos,
+        distances_m,
+        effective_heights_m,
+        wavelength_m,
+    );
+    let (r_v, r_pos) = best_diffraction_edge(
+        &crest_indices,
+        principal_pos,
+        crest_indices.len() - 1,
+        distances_m,
+        effective_heights_m,
+        wavelength_m,
+    );
+
+    let j_p = knife_edge_loss_db(principal_v);
+    let j_t = if t_pos.is_some() { knife_edge_loss_db(t_v) } else { 0.0 };
+    let j_r = if r_pos.is_some() { knife_edge_loss_db(r_v) } else { 0.0 };
+    let total_distance_km = (distances_m[n - 1] - distances_m[0]) / 1000.0;
+    let correction_db = 10.0 + 0.04 * total_distance_km;
+    let weight = 1.0 - (-j_p / 6.0_f64).exp();
+    Ok(j_p + weight * (j_t + j_r + correction_db))
 }
 
 /// Entspricht `radiohorizon.calculate()`, reduziert auf die zwei tatsaechlich gecachten
@@ -209,8 +261,15 @@ mod tests {
 
     /// Cross-checked against Python: `radiohorizon.calculate()` for the identical two
     /// points/frequency (real Copernicus DEM data downloaded fresh, not mocked) returned
-    /// `free_space_loss_db=91.99589772540867`, `diffraction_loss_db=75.79926207702368`,
-    /// sum `167.79515980243235`. Network access required (downloads real DEM tiles).
+    /// `free_space_loss_db=91.99589772540867`, `diffraction_loss_db=18.722207812833467`,
+    /// sum `110.71810553824213`. Network access required (downloads real DEM tiles).
+    ///
+    /// Re-verified (and this expected value updated) when `deygout_diffraction_loss_db()`
+    /// changed from an unbounded recursive knife-edge sum to the official ITU-R P.526
+    /// three-edge Deygout method with its own empirical correction - ported here 1:1 from
+    /// the same change in `python/radiohorizon.py`'s own `_deygout_diffraction_loss_db()`
+    /// (see its docstring). The two are meant to always agree exactly (DECISIONS.md #230) -
+    /// this test is what catches the two silently drifting apart again.
     #[test]
     fn matches_python_reference_path_loss() {
         let dem = CopernicusDem::new(CopernicusDemConfig {
@@ -221,8 +280,8 @@ mod tests {
         let ground_a = dem.elevation(52.5, 13.4).unwrap().unwrap();
         let loss = path_loss_db((52.5, 13.4, 20.0), (52.55, 13.45, 10.0), 146.0, &dem, ground_a).unwrap();
         assert!(
-            (loss - 167.79515980243235).abs() < 1e-6,
-            "expected ~167.79515980243235, got {loss}"
+            (loss - 110.71810553824213).abs() < 1e-6,
+            "expected ~110.71810553824213, got {loss}"
         );
     }
 }

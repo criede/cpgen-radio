@@ -2,10 +2,14 @@
 
 The model intentionally returns an engineering estimate, not a coverage guarantee:
 Copernicus DEM describes bare-earth terrain, not buildings, vegetation, local electrical
-noise, feedline faults, antenna patterns, polarization mismatch, or weather. It combines
-free-space path loss, effective-Earth curvature (4/3 Earth radius), first-Fresnel-zone
-clearance, and recursive Deygout multiple-knife-edge diffraction. Both directions are
-evaluated because transmitter powers may differ.
+noise, feedline faults, antenna patterns, polarization mismatch, or weather - and, just as
+importantly, no atmospheric ducting/temperature-inversion enhancement either, which is
+itself a real, weather-dependent reason a marginal path can work sometimes but not always. It
+combines free-space path loss, effective-Earth curvature (4/3 Earth radius), first-Fresnel-
+zone clearance, and the ITU-R P.526 multiple-edge (Deygout) diffraction method - capped at
+three edges with its own empirical correction, not an unbounded recursive knife-edge sum (see
+_deygout_diffraction_loss_db()'s own docstring for why that distinction matters on a
+many-ridge path). Both directions are evaluated because transmitter powers may differ.
 """
 
 from __future__ import annotations
@@ -35,10 +39,10 @@ LIGHT_SPEED_M_S = 299_792_458.0
 ERP_TO_EIRP_DB = 2.15
 
 # Named for TerrainProfileWidget's own legend (config_gui.py) - the diffraction method this
-# module actually applies (see _deygout_diffraction_loss_db()'s own docstring): ITU-R P.526's
-# single-knife-edge loss formula (_knife_edge_loss_db(), Annex I §4.1), applied recursively at
-# each dominant terrain crest per the Deygout (1966) method for multiple obstacles.
-DIFFRACTION_METHOD_LABEL = "ITU-R P.526 Messerschneiden-Beugung (Deygout-Verfahren)"
+# module actually applies (see _deygout_diffraction_loss_db()'s own docstring): ITU-R P.526
+# §4.5's own three-edge Deygout construction with its empirical multi-edge correction
+# (L = J(vp) + T*[J(vt) + J(vr) + C]), not an unbounded recursive knife-edge sum.
+DIFFRACTION_METHOD_LABEL = "ITU-R P.526 Mehrfachhindernis-Beugung (Deygout-Verfahren, 3 Kanten)"
 
 
 class ElevationSource(Protocol):
@@ -277,22 +281,76 @@ def _knife_edge_loss_db(v: float) -> float:
 
 
 @_nogil_jit
+def _best_diffraction_edge(
+    crest_indices: np.ndarray, start_pos: int, end_pos: int,
+    distances_m: np.ndarray, effective_heights_m: np.ndarray, wavelength_m: float,
+) -> tuple[float, int]:
+    """Finds the profile point (among crest_indices strictly between positions start_pos
+    and end_pos) with the highest ITU-R P.526 diffraction parameter v against the DIRECT
+    line between crest_indices[start_pos] and crest_indices[end_pos] - the same "best
+    single edge for this sub-path" search _deygout_diffraction_loss_db() needs three times
+    (once for the whole path's own principal edge, once each for the transmitter-/receiver-
+    side secondary edge - see its own docstring). Returns (-inf, -1) if end_pos - start_pos
+    < 2 (no point lies strictly between them, i.e. no edge on this sub-path at all)."""
+    source_start = crest_indices[start_pos]
+    source_end = crest_indices[end_pos]
+    path_length = distances_m[source_end] - distances_m[source_start]
+    best_v = -math.inf
+    best_pos = -1
+    for pos in range(start_pos + 1, end_pos):
+        source_index = crest_indices[pos]
+        d1 = distances_m[source_index] - distances_m[source_start]
+        d2 = distances_m[source_end] - distances_m[source_index]
+        line_height = effective_heights_m[source_start] + (
+            effective_heights_m[source_end] - effective_heights_m[source_start]
+        ) * d1 / path_length
+        height = effective_heights_m[source_index] - line_height
+        v = height * math.sqrt(2.0 * path_length / (wavelength_m * d1 * d2))
+        if v > best_v:
+            best_v = v
+            best_pos = pos
+    return best_v, best_pos
+
+
+@_nogil_jit
 def _deygout_diffraction_loss_db(
     distances_m: np.ndarray, effective_heights_m: np.ndarray, wavelength_m: float
 ) -> tuple[float, np.ndarray]:
-    """Sum recursively dominant knife edges so secondary ridges are not ignored.
+    """ITU-R P.526 §4.5 "diffraction over multiple obstacles" - the official Deygout
+    construction, capped at exactly three edges, with its own empirical correction for
+    additional terrain roughness beyond those three:
 
-    The former single-edge maximum was optimistic on irregular terrain. This Deygout
-    decomposition retains that result for one obstruction and evaluates both sub-paths
-    around every dominant edge. Only local terrain crests are candidates: treating every
-    sample of the smooth effective-Earth bulge as a separate edge would manufacture loss
-    from DEM sampling density. An explicit stack avoids recursion-depth failures.
+        L = J(vp) + T * [J(vt) + J(vr) + C]   for vp > -0.78, else L = 0
+
+    vp is the "principal edge" - the single profile point with the highest diffraction
+    parameter v against the DIRECT line from the transmitter to the receiver (found via
+    _best_diffraction_edge() over the whole path). vt/vr are the best secondary edges found
+    the SAME way, but only within the transmitter-to-principal-edge and principal-edge-to-
+    receiver sub-paths respectively (a "no edge on this side" sub-path, e.g. the principal
+    edge sits right next to an endpoint, simply contributes J=0 there, not skipped). C = 10.0
+    + 0.04*D (D = total path length in km) and T = 1.0 - exp(-J(vp)/6.0) - both from the
+    Recommendation directly, confirmed against the actual ITU-R P.526-6 text (cross-checked
+    web search + document fetch, since a subtly wrong coefficient here would be worse than no
+    correction at all).
+
+    An EARLIER version of this function instead recursively bisected into as many edges as
+    there were terrain crests, summing each one's own full knife-edge loss - a legitimate,
+    commonly cited variant of "the Deygout method", but NOT what ITU-R P.526 itself
+    recommends, and known to overestimate loss once a path has 3 or more significant edges
+    (exactly the "this real link works sometimes, but the calculator says 0%" case reported
+    live over a ~57 km path with roughly ten separate ridges). The three-edge cap plus T/C
+    correction is the Recommendation's own answer to that overestimation, not an ad-hoc
+    loosening of the model.
+
+    Only local terrain crests (crest_indices) are ever candidates for any of the three edges
+    - treating every sample of the smooth effective-Earth bulge as a separate edge would
+    manufacture loss from DEM sampling density alone.
 
     Also returns a same-length bool array, True at every index (into `distances_m`/
     `effective_heights_m`, i.e. the same indexing the caller's own terrain profile samples
-    use) that was actually accepted as a knife edge (v > -0.78, contributing real loss) -
-    see TerrainSample.diffraction_obstruction/DIFFRACTION_METHOD_LABEL, explicitly requested
-    so TerrainProfileWidget's own chart can mark exactly which points diffraction was really
+    use) among the up-to-three edges that actually contributed real loss (v > -0.78) - see
+    TerrainSample.diffraction_obstruction/DIFFRACTION_METHOD_LABEL, explicitly requested so
+    TerrainProfileWidget's own chart can mark exactly which points diffraction was really
     computed at, not just which candidates were considered.
     """
     if len(distances_m) != len(effective_heights_m) or len(distances_m) < 2:
@@ -310,48 +368,44 @@ def _deygout_diffraction_loss_db(
             - (effective_heights_m[-1] - effective_heights_m[0])
             * (distances_m[index] - distances_m[0]) / full_path_length
         )
-    crest_indices = [0]
+    crest_index_list = [0]
     for index in range(1, len(effective_heights_m) - 1):
         if (
             excess_heights[index] > excess_heights[index - 1]
             and excess_heights[index] >= excess_heights[index + 1]
         ):
-            crest_indices.append(index)
-    crest_indices.append(len(effective_heights_m) - 1)
+            crest_index_list.append(index)
+    crest_index_list.append(len(effective_heights_m) - 1)
+    crest_indices = np.empty(len(crest_index_list), dtype=np.int64)
+    for i in range(len(crest_index_list)):
+        crest_indices[i] = crest_index_list[i]
+
     obstruction_mask = np.zeros(len(distances_m), dtype=np.bool_)
-    total_loss_db = 0.0
-    pending_starts = [0]
-    pending_ends = [len(crest_indices) - 1]
-    while pending_starts:
-        start = pending_starts.pop()
-        end = pending_ends.pop()
-        if end - start < 2:
-            continue
-        source_start = crest_indices[start]
-        source_end = crest_indices[end]
-        path_length = distances_m[source_end] - distances_m[source_start]
-        best_index = None
-        best_v = -math.inf
-        for index in range(start + 1, end):
-            source_index = crest_indices[index]
-            d1 = distances_m[source_index] - distances_m[source_start]
-            d2 = distances_m[source_end] - distances_m[source_index]
-            line_height = effective_heights_m[source_start] + (
-                effective_heights_m[source_end] - effective_heights_m[source_start]
-            ) * d1 / path_length
-            height = effective_heights_m[source_index] - line_height
-            v = height * math.sqrt(2.0 * path_length / (wavelength_m * d1 * d2))
-            if v > best_v:
-                best_v = v
-                best_index = index
-        if best_index is None or best_v <= -0.78:
-            continue
-        total_loss_db += _knife_edge_loss_db(best_v)
-        obstruction_mask[crest_indices[best_index]] = True
-        pending_starts.append(start)
-        pending_ends.append(best_index)
-        pending_starts.append(best_index)
-        pending_ends.append(end)
+    principal_v, principal_pos = _best_diffraction_edge(
+        crest_indices, 0, len(crest_indices) - 1, distances_m, effective_heights_m, wavelength_m
+    )
+    if principal_pos == -1 or principal_v <= -0.78:
+        return 0.0, obstruction_mask
+
+    t_v, t_pos = _best_diffraction_edge(
+        crest_indices, 0, principal_pos, distances_m, effective_heights_m, wavelength_m
+    )
+    r_v, r_pos = _best_diffraction_edge(
+        crest_indices, principal_pos, len(crest_indices) - 1, distances_m, effective_heights_m, wavelength_m
+    )
+    j_p = _knife_edge_loss_db(principal_v)
+    j_t = _knife_edge_loss_db(t_v) if t_pos != -1 else 0.0
+    j_r = _knife_edge_loss_db(r_v) if r_pos != -1 else 0.0
+    total_distance_km = (distances_m[-1] - distances_m[0]) / 1000.0
+    correction_db = 10.0 + 0.04 * total_distance_km
+    weight = 1.0 - math.exp(-j_p / 6.0)
+    total_loss_db = j_p + weight * (j_t + j_r + correction_db)
+
+    obstruction_mask[crest_indices[principal_pos]] = True
+    if t_pos != -1 and j_t > 0.0:
+        obstruction_mask[crest_indices[t_pos]] = True
+    if r_pos != -1 and j_r > 0.0:
+        obstruction_mask[crest_indices[r_pos]] = True
     return total_loss_db, obstruction_mask
 
 

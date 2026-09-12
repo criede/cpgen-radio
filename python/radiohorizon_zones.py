@@ -42,7 +42,17 @@ from generation_progress import PHASE_LABELS, ProgressSink, ZoneProgress
 import radiohorizon
 import repeaters as repeaters_module
 
-ALGORITHM_VERSION = 7
+# Bumped whenever the terrain/path-loss physics itself changes (free-space loss, Fresnel
+# clearance, diffraction, ...) in radiohorizon.py or its 1:1 Rust port
+# (rust/radiohorizon_precompute/src/radiohorizon.rs) - baked into every cached path-loss
+# value's own key (_repeater_cache_key()) and checked on every read (_read_cache_body()), so
+# a value computed under an older algorithm is never silently reused as if still valid; it's
+# simply treated as a cache miss and recomputed instead. Bumped to 8 when
+# _deygout_diffraction_loss_db() changed from an unbounded recursive knife-edge sum to the
+# official ITU-R P.526 three-edge Deygout method with its own empirical correction (see that
+# function's own docstring) - a change that alters the actual numeric result, not just its
+# internal implementation, so every previously cached value is now stale by definition.
+ALGORITHM_VERSION = 8
 # Read-only, bundled path-loss cache shipped with the application itself (see
 # build_portable.py, which bundles it the same way it already bundles DARC-DOK.yaml/
 # anytone_templates/) - checked first, underneath the user's own writable cache_dir, so a
