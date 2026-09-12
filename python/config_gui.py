@@ -9984,6 +9984,10 @@ class TerrainProfileWidget(QWidget):
             "padding: 3px; color: #222222; }"
         )
         self.setMinimumHeight(300)
+        import radiohorizon
+        self.setToolTip(
+            tr("Beugung: {method}").format(method=radiohorizon.DIFFRACTION_METHOD_LABEL)
+        )
 
     def set_result(self, result, station_a=None, station_b=None) -> None:
         self._result = result
@@ -10179,6 +10183,18 @@ class TerrainProfileWidget(QWidget):
             point(profile[-1].distance_m, profile[-1].line_of_sight_m),
         )
 
+        # Marks every point radiohorizon._deygout_diffraction_loss_db() actually accepted as
+        # a knife edge (diffraction_obstruction, see TerrainSample) - explicitly requested,
+        # so it's visible exactly WHERE diffraction was applied, not just that some overall
+        # loss figure was added to the link budget. Drawn on the terrain itself (not the
+        # sightline), same visual language as draw_endpoint()'s own antenna dots below.
+        diffraction_marker_color = QColor("#ef6c00")
+        painter.setBrush(diffraction_marker_color)
+        painter.setPen(QPen(QColor("#ffffff"), 1))
+        for sample in profile:
+            if sample.diffraction_obstruction:
+                painter.drawEllipse(point(sample.distance_m, sample.effective_terrain_m), 5, 5)
+
         # Make the two configured antenna heights literal in the profile: terrain is the
         # brown body below, the vertical mast starts at the local ground, and the red
         # sightline meets its antenna tip. The profile samples run repeater -> radio,
@@ -10220,17 +10236,37 @@ class TerrainProfileWidget(QWidget):
         )
 
         los_ok = result.line_of_sight
-        painter.setPen(QColor("#2e7d32") if los_ok else QColor("#c62828"))
-        painter.drawText(
-            int(left + 8), int(top + 15), tr("Sichtlinie {mark}").format(mark="✓" if los_ok else "✗")
+        # Laid out dynamically (each label's own actual rendered width, not a fixed pixel
+        # offset guess) - a hardcoded offset for "2. Fresnelzone" here once overlapped
+        # "Gelände inkl. Erdkrümmung" whenever that ran wider than expected (confirmed live).
+        legend_x = left + 8
+        legend_gap = 14.0
+
+        def draw_legend_label(color: QColor, text: str) -> None:
+            nonlocal legend_x
+            painter.setPen(color)
+            painter.drawText(int(legend_x), int(top + 15), text)
+            legend_x += painter.fontMetrics().horizontalAdvance(text) + legend_gap
+
+        draw_legend_label(
+            QColor("#2e7d32") if los_ok else QColor("#c62828"),
+            tr("Sichtlinie {mark}").format(mark="✓" if los_ok else "✗"),
         )
-        painter.setPen(QColor("#1976d2"))
-        painter.drawText(
-            int(left + 100), int(top + 15),
+        draw_legend_label(
+            QColor("#1976d2"),
             tr("1. Fresnelzone ({percent:.0f} %)").format(percent=result.minimum_fresnel_clearance_percent),
         )
-        painter.setPen(QColor("#4e342e"))
-        painter.drawText(int(left + 250), int(top + 15), tr("Gelände inkl. Erdkrümmung"))
+        # The 2nd Fresnel zone (radius = 1st zone's own radius * sqrt(2), see
+        # SECOND_FRESNEL_RADIUS_FACTOR) was already being drawn (fresnel2_fill above) but had
+        # no legend entry of its own, unlike every other shape on this chart - explicitly
+        # requested. No percentage figure here (unlike "1. Fresnelzone" above) - only the 1st
+        # zone's own clearance ratio is actually computed (result.minimum_fresnel_clearance_percent).
+        draw_legend_label(QColor("#90caf9"), tr("2. Fresnelzone"))
+        draw_legend_label(QColor("#4e342e"), tr("Gelände inkl. Erdkrümmung"))
+        # Full method name (radiohorizon.DIFFRACTION_METHOD_LABEL) is this widget's own
+        # tooltip (see __init__) rather than spelled out here too - it's long enough to
+        # crowd this already-full legend row on a narrow window.
+        draw_legend_label(diffraction_marker_color, tr("Beugungspunkt"))
 
         # Tightest clearance point of the actual profile, marked in place with a small
         # double-headed arrow instead of a separate "minimum clearance" text figure.
@@ -10535,6 +10571,13 @@ class RadioHorizonDialog(QDialog):
         self._hex_grid_resolution: int | None = None
         self._selected_repeater = None
         self._known_repeaters = []
+        # The current zone's own unreachable (red) candidates - excluded from repeater_combo
+        # itself (only reachable/inside repeaters populate it, see
+        # _show_repeaters_in_selector()), but still needed so clicking one of these markers
+        # on the map (_select_repeater_by_key()) can look it up and add it to the dropdown on
+        # demand instead of silently doing nothing - explicitly requested: "wenn ich auf ein
+        # rotes relais klicke, dann möchte ich auch den radiohorizont sehen können".
+        self._zone_rejected_repeaters: list = []
         self._zone_catalog = []
         self._config_values = config_values
         self._cpgen_config = config_module.CpgenConfig.from_dict(config_values)
@@ -10617,7 +10660,7 @@ class RadioHorizonDialog(QDialog):
         bottom = QHBoxLayout()
         repeater_form = QFormLayout()
         repeater_form.addRow(tr("Funkgerät/Codeplug:"), self.device_combo)
-        repeater_form.addRow(tr("Bekanntes Relais:"), self.repeater_combo)
+        repeater_form.addRow(tr("Erreichbare Relais:"), self.repeater_combo)
         repeater_form.addRow(tr("GEO-/DOK-/Distriktzone:"), self.zone_combo)
         bottom.addLayout(repeater_form, 1)
         bottom.addLayout(coordinates_form)
@@ -10939,12 +10982,35 @@ class RadioHorizonDialog(QDialog):
         _map_title_changed()'s own "cpgen-radiohorizon-repeater:" branch. setCurrentIndex()
         triggers _repeater_selected() through the combo's own currentIndexChanged signal, so
         this alone is enough to reproduce the dropdown's full selection behavior (zoom, hex
-        grid, terrain profile) for a map-clicked repeater too."""
+        grid, terrain profile) for a map-clicked repeater too.
+
+        repeater_combo itself only ever holds this zone's INSIDE/reachable repeaters (see
+        _show_repeaters_in_selector()) - a red (unreachable) marker's own key is never in
+        there, so clicking one used to silently do nothing at all. Falls back to
+        self._zone_rejected_repeaters (this zone's own rejected_outside_repeaters, stashed by
+        _zone_repeaters_completed()) and adds a new, clearly labeled "(unerreichbar)" entry
+        for it on demand - explicitly requested: "wenn ich auf ein rotes relais klicke, dann
+        möchte ich auch den radiohorizont sehen können" - so its own link/terrain profile
+        becomes viewable the same way any other selection's is, without permanently cluttering
+        the dropdown with every rejected candidate up front."""
         for index in range(self.repeater_combo.count()):
             repeater = self.repeater_combo.itemData(index)
             if repeater is not None and self._repeater_state_key(repeater) == key:
                 self.repeater_combo.setCurrentIndex(index)
                 return
+        for repeater in self._zone_rejected_repeaters:
+            if self._repeater_state_key(repeater) != key:
+                continue
+            modes = "/".join(sorted(repeater.modes)) or "?"
+            location = f" · {repeater.city}" if repeater.city else ""
+            self.repeater_combo.addItem(
+                f"{repeater.callsign}{location} · {repeater.rx_frequency:.5f} MHz "
+                f"({repeater.band}, {modes}) - {tr('unerreichbar')}",
+                repeater,
+            )
+            self.repeater_combo.setEnabled(True)
+            self.repeater_combo.setCurrentIndex(self.repeater_combo.count() - 1)
+            return
 
     def _saved_repeater_state_key(self) -> str:
         settings = QSettings(str(WINDOW_STATE_PATH), QSettings.Format.IniFormat)
@@ -11476,6 +11542,7 @@ class RadioHorizonDialog(QDialog):
         # the configured repeater had just been freshly selected, not zoomed to the bare zone.
         self._zone_selected(self.zone_combo.currentIndex())
         self._show_repeaters_in_selector(list(result.repeaters))
+        self._zone_rejected_repeaters = list(result.rejected_outside_repeaters)
         if self.map_view is not None:
             statuses = {}
             for repeater in result.inside_repeaters:

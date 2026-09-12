@@ -34,6 +34,12 @@ EFFECTIVE_EARTH_RADIUS_FACTOR = 4.0 / 3.0
 LIGHT_SPEED_M_S = 299_792_458.0
 ERP_TO_EIRP_DB = 2.15
 
+# Named for TerrainProfileWidget's own legend (config_gui.py) - the diffraction method this
+# module actually applies (see _deygout_diffraction_loss_db()'s own docstring): ITU-R P.526's
+# single-knife-edge loss formula (_knife_edge_loss_db(), Annex I §4.1), applied recursively at
+# each dominant terrain crest per the Deygout (1966) method for multiple obstacles.
+DIFFRACTION_METHOD_LABEL = "ITU-R P.526 Messerschneiden-Beugung (Deygout-Verfahren)"
+
 
 class ElevationSource(Protocol):
     def elevation(self, lat: float, lon: float, force_refresh: bool = False) -> float | None: ...
@@ -195,6 +201,10 @@ class TerrainSample:
     line_of_sight_m: float
     fresnel_radius_m: float
     clearance_m: float
+    # True for a sample _deygout_diffraction_loss_db() actually used as a knife edge (its
+    # own excess height contributed real diffraction loss, v > -0.78) - see
+    # DIFFRACTION_METHOD_LABEL for the method name/reference this applies.
+    diffraction_obstruction: bool = False
 
 
 @dataclass(frozen=True)
@@ -269,7 +279,7 @@ def _knife_edge_loss_db(v: float) -> float:
 @_nogil_jit
 def _deygout_diffraction_loss_db(
     distances_m: np.ndarray, effective_heights_m: np.ndarray, wavelength_m: float
-) -> float:
+) -> tuple[float, np.ndarray]:
     """Sum recursively dominant knife edges so secondary ridges are not ignored.
 
     The former single-edge maximum was optimistic on irregular terrain. This Deygout
@@ -277,6 +287,13 @@ def _deygout_diffraction_loss_db(
     around every dominant edge. Only local terrain crests are candidates: treating every
     sample of the smooth effective-Earth bulge as a separate edge would manufacture loss
     from DEM sampling density. An explicit stack avoids recursion-depth failures.
+
+    Also returns a same-length bool array, True at every index (into `distances_m`/
+    `effective_heights_m`, i.e. the same indexing the caller's own terrain profile samples
+    use) that was actually accepted as a knife edge (v > -0.78, contributing real loss) -
+    see TerrainSample.diffraction_obstruction/DIFFRACTION_METHOD_LABEL, explicitly requested
+    so TerrainProfileWidget's own chart can mark exactly which points diffraction was really
+    computed at, not just which candidates were considered.
     """
     if len(distances_m) != len(effective_heights_m) or len(distances_m) < 2:
         raise ValueError("Diffraction profile needs matching distance and height samples")
@@ -301,6 +318,7 @@ def _deygout_diffraction_loss_db(
         ):
             crest_indices.append(index)
     crest_indices.append(len(effective_heights_m) - 1)
+    obstruction_mask = np.zeros(len(distances_m), dtype=np.bool_)
     total_loss_db = 0.0
     pending_starts = [0]
     pending_ends = [len(crest_indices) - 1]
@@ -329,11 +347,12 @@ def _deygout_diffraction_loss_db(
         if best_index is None or best_v <= -0.78:
             continue
         total_loss_db += _knife_edge_loss_db(best_v)
+        obstruction_mask[crest_indices[best_index]] = True
         pending_starts.append(start)
         pending_ends.append(best_index)
         pending_starts.append(best_index)
         pending_ends.append(end)
-    return total_loss_db
+    return total_loss_db, obstruction_mask
 
 
 def _quality(margin_db: float) -> float:
@@ -479,25 +498,26 @@ def calculate(
         if fresnel_mask.any() else math.inf
     )
 
-    profile = tuple(
-        TerrainSample(
-            float(d1[index]), float(lats[index]), float(lons[index]), float(ground_array[index]),
-            float(obstruction_height[index]), float(los_height[index]), float(fresnel[index]),
-            float(clearance[index]),
-        )
-        for index in range(sample_count)
-    ) if include_profile else ()
     if timings is not None:
         timings.geometry_ns += time.perf_counter_ns() - phase_started_ns
 
     phase_started_ns = time.perf_counter_ns()
-    diffraction_loss = _deygout_diffraction_loss_db(
+    diffraction_loss, diffraction_obstruction_mask = _deygout_diffraction_loss_db(
         d1,
         np.concatenate(([antenna_a], obstruction_height[1:-1], [antenna_b])),
         wavelength,
     )
     if timings is not None:
         timings.diffraction_ns += time.perf_counter_ns() - phase_started_ns
+
+    profile = tuple(
+        TerrainSample(
+            float(d1[index]), float(lats[index]), float(lons[index]), float(ground_array[index]),
+            float(obstruction_height[index]), float(los_height[index]), float(fresnel[index]),
+            float(clearance[index]), bool(diffraction_obstruction_mask[index]),
+        )
+        for index in range(sample_count)
+    ) if include_profile else ()
     phase_started_ns = time.perf_counter_ns()
     def direction(tx: RadioStation, rx: RadioStation) -> DirectionResult:
         received = (
