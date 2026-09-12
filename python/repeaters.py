@@ -812,6 +812,13 @@ def compare_country_channels(
 
     per_source: dict[str, list[Repeater]] = {"radioid": [], "repeaterbook": [], "repeatermap": []}
     brandmeister_diffs: dict[str, dict[str, dict[str, Any]]] = {}
+    # _from_radioid() already silently applies this same fix (rx/offset are only available
+    # here, from the raw record, not from the Repeater it returns - by the time compare_group()
+    # sees a "radioid" Repeater, tx_frequency is already the corrected, in-band value, so this
+    # would otherwise never be visible in the comparison view at all) - recomputed here from the
+    # same raw fields so it can still be surfaced as its own "medium" conflict (see
+    # _compare_group()'s own radioid_offset_fixes parameter) instead of just a warnings.warn().
+    radioid_offset_fixes: dict[str, ChannelConflict] = {}
     for record in digital_records:
         repeater = _from_radioid(record)
         if repeater is None:
@@ -821,6 +828,19 @@ def compare_country_channels(
         diffs = record.get("brandmeister_differences")
         if diffs:
             brandmeister_diffs[repeater.callsign] = diffs
+        rx = _to_float(record.get("frequency"))
+        offset = _to_float(record.get("offset"))
+        if rx is not None and offset is not None:
+            raw_tx = rx + offset
+            if not frequency_in_amateur_band(raw_tx, band=_band_for(rx)):
+                reversed_tx = rx - offset
+                if frequency_in_amateur_band(reversed_tx, band=_band_for(rx)):
+                    radioid_offset_fixes[repeater.callsign] = ChannelConflict(
+                        "tx_offset_sign", "medium",
+                        f"radioid: TX {raw_tx:.4f} MHz liegt außerhalb des Amateurfunkbands - "
+                        f"mit umgekehrtem Offset-Vorzeichen ist TX {reversed_tx:.4f} MHz (im "
+                        "Band); wird automatisch so verwendet.",
+                    )
     for record in analog_records:
         repeater = _from_repeaterbook(record)
         if repeater is None:
@@ -857,7 +877,7 @@ def compare_country_channels(
 
     comparisons = []
     for group in groups:
-        conflicts = _compare_group(group, brandmeister_diffs)
+        conflicts = _compare_group(group, brandmeister_diffs, radioid_offset_fixes)
         group_warnings = []
         for source_name, repeater in group.items():
             other_frequencies = duplicate_frequencies.get((source_name, repeater.callsign))
@@ -895,10 +915,29 @@ def compare_country_channels(
 
 
 def _compare_group(
-    group: dict[str, Repeater], brandmeister_diffs: dict[str, dict[str, dict[str, Any]]]
+    group: dict[str, Repeater], brandmeister_diffs: dict[str, dict[str, dict[str, Any]]],
+    radioid_offset_fixes: dict[str, ChannelConflict] | None = None,
 ) -> list[ChannelConflict]:
     conflicts: list[ChannelConflict] = []
 
+    # Per-source, not cross-source like every check below: each source's own TX frequency is
+    # checked against the amateur bands on its own merits, regardless of what any other source
+    # says about this same channel. Not passing `band=` - see codeplug._build_channels()'s own
+    # identical fix (auto-detects TX's own band instead of forcing it to match RX's band label),
+    # needed for the same reason: a legitimate cross-band repeater (RX/TX on different bands)
+    # must not be flagged just because TX isn't in RX's own band. radioid's own tx_frequency
+    # here is already whatever _from_radioid() ended up using (silently reversed already, if
+    # that fixed it - see radioid_offset_fixes below for surfacing that) - so this only fires
+    # for a TX that's STILL out of band even after any such automatic fix, i.e. genuinely
+    # unfixable by a sign flip alone.
+    for source_name, repeater in sorted(group.items()):
+        if frequency_in_amateur_band(repeater.tx_frequency):
+            continue
+        conflicts.append(ChannelConflict(
+            "tx_out_of_band", "critical",
+            f"{source_name}: TX {repeater.tx_frequency:.4f} MHz liegt außerhalb jedes bekannten "
+            "Amateurfunkbands (auch mit umgekehrtem Offset-Vorzeichen nicht behebbar).",
+        ))
     callsigns = {source: repeater.callsign for source, repeater in group.items()}
     normalized_callsigns = {source: _strip_harmless_callsign_suffix(value) for source, value in callsigns.items()}
     if len(set(normalized_callsigns.values())) > 1:
@@ -965,6 +1004,10 @@ def _compare_group(
             ))
 
     radioid_repeater = group.get("radioid")
+    if radioid_repeater is not None and radioid_offset_fixes:
+        fix = radioid_offset_fixes.get(radioid_repeater.callsign)
+        if fix is not None:
+            conflicts.append(fix)
     if radioid_repeater is not None:
         for field_name, values in brandmeister_diffs.get(radioid_repeater.callsign, {}).items():
             severity = COMPARABLE_FIELD_SEVERITY.get(field_name, "medium")

@@ -38,7 +38,6 @@ import io
 import json
 import os
 import platform
-import re
 import shutil
 import sys
 import threading
@@ -5969,6 +5968,9 @@ class ZonesEditor(QWidget):
     def __init__(self, show_geo_zones_map: bool = True, include_roaming_zones_editor: bool = True, parent=None):
         super().__init__(parent)
         self._include_roaming_zones_editor = include_roaming_zones_editor
+        # See set_expert_mode()/values() - True (the default) keeps every field below at full
+        # effect until MainWindow explicitly wires this to GeneralTab.expert_mode_check.
+        self._expert_mode = True
         self.countries_editor = MultiColumnStringListEditor(COUNTRY_SUGGESTIONS, tr("Land"))
         self.bands_editor = StringListEditor(BAND_SUGGESTIONS, tr("Band"), sort_alphabetically=True)
         self.modes_editor = StringListEditor(MODE_SUGGESTIONS, tr("Modus"), sort_alphabetically=True)
@@ -6216,6 +6218,7 @@ class ZonesEditor(QWidget):
         filter_form.addRow(tr("Bänder:"), self.bands_editor)
         filter_form.addRow(tr("Modi:"), self.modes_editor)
         filter_form.addRow(tr("Netzwerke:"), self.networks_editor)
+        self._filter_box = filter_box
 
         split_box = QGroupBox(tr("Aufteilung der Zonen"))
         split_form = QFormLayout(split_box)
@@ -6225,6 +6228,7 @@ class ZonesEditor(QWidget):
         split_form.addRow(tr("Zonen zusätzlich aufteilen nach:"), self.split_zones_by_combo)
         split_form.addRow(tr("Max. Kanäle je Zone:"), self.max_channels_per_zone)
         split_form.addRow(tr("Min. Kanäle, ab denen aufgeteilt wird:"), self.min_channels_to_split)
+        self._split_box = split_box
 
         # Shown instead of (never alongside) the matching *_scan_list_check whenever
         # set_scan_lists_supported(False) is in effect - see that method's own docstring.
@@ -6259,6 +6263,7 @@ class ZonesEditor(QWidget):
         license_free_layout.addWidget(self.license_free_scan_list_check, 4, 1)
         license_free_layout.addWidget(self._license_free_scan_warning, 5, 0, 1, 2)
         license_free_layout.setColumnStretch(2, 1)
+        self._license_free_box = license_free_box
 
         dok_box = QGroupBox(tr("DOK-Zonen (Voronoi)"))
         dok_layout = QVBoxLayout(dok_box)
@@ -6358,20 +6363,46 @@ class ZonesEditor(QWidget):
         self._scan_list_model_name = model_name
         self._refresh_license_free_scan_list_enabled()
 
+    # Boolean zones fields that only take effect in expert mode - see set_expert_mode()/
+    # values(). restrict_country_zones_to_other_zones/manual_channels_zone belong to the
+    # "Aufteilung der Zonen" box; the rest belong to "Lizenzfreie Zonen" (marine/
+    # marine_scan_list are a separate box, NOT gated here - only license-free zones were
+    # requested to fall back to "none generated" while expert mode is off).
+    _EXPERT_ONLY_BOOL_KEYS = frozenset({
+        "restrict_country_zones_to_other_zones", "manual_channels_zone",
+        "pmr", "pmr_scan_list", "freenet", "freenet_scan_list",
+        "lpd", "lpd_scan_list", "license_free_scan_list",
+    })
+
+    def set_expert_mode(self, enabled: bool) -> None:
+        """Hides the global filter ("Bänder/Modi/Netzwerke"), "Aufteilung der Zonen" and
+        "Lizenzfreie Zonen" boxes while expert mode is off, and makes values() fall back to
+        their own "nothing configured" defaults (no filter, no zone splitting, no license-free
+        zones/scanlists) for as long as it stays off - see values() itself. Explicitly
+        requested, so a non-expert setup never has any of these silently in effect just
+        because they were configured once while expert mode was on. The widgets themselves
+        are left untouched (not cleared), so turning expert mode back on shows exactly what
+        was configured before."""
+        self._expert_mode = enabled
+        self._filter_box.setVisible(enabled)
+        self._split_box.setVisible(enabled)
+        self._license_free_box.setVisible(enabled)
+
     def values(self, *, include_false_booleans: bool = False, include_empty_lists: bool = False) -> dict[str, Any]:
         result: dict[str, Any] = {
             "coverage_min_quality_percent": self.coverage_min_quality_percent.value(),
         }
         if self.countries_editor.values():
             result["countries"] = self.countries_editor.values()
-        if self.bands_editor.values():
-            result["bands"] = self.bands_editor.values()
-        if self.modes_editor.values():
-            result["modes"] = self.modes_editor.values()
-        if self.networks_editor.values():
-            result["networks"] = self.networks_editor.values()
-        if self.split_zones_by_combo.currentText() != "(keine)":
-            result["split_zones_by"] = self.split_zones_by_combo.currentText()
+        if self._expert_mode:
+            if self.bands_editor.values():
+                result["bands"] = self.bands_editor.values()
+            if self.modes_editor.values():
+                result["modes"] = self.modes_editor.values()
+            if self.networks_editor.values():
+                result["networks"] = self.networks_editor.values()
+            if self.split_zones_by_combo.currentText() != "(keine)":
+                result["split_zones_by"] = self.split_zones_by_combo.currentText()
         # generate_country_zones (unlike every other zones boolean here) defaults to True
         # when absent from a "zones:" mapping - see set_values() below and
         # codeplug.generate_zones()'s own signature - so it must be written explicitly
@@ -6379,9 +6410,14 @@ class ZonesEditor(QWidget):
         # default-omitting global form below assumes an omitted key already matches its own
         # "unset" default, which is only true for every OTHER boolean here (all default to
         # False when absent). Omitting an unchecked generate_country_zones would silently
-        # flip it back to True the next time this config is loaded.
-        if not self.generate_country_zones_check.isChecked() or include_false_booleans:
-            result["generate_country_zones"] = self.generate_country_zones_check.isChecked()
+        # flip it back to True the next time this config is loaded. While expert mode is off,
+        # "Aufteilung der Zonen" is hidden, so this always reads as its own true default (True)
+        # regardless of what's checked underneath.
+        generate_country_zones = (
+            self.generate_country_zones_check.isChecked() if self._expert_mode else True
+        )
+        if not generate_country_zones or include_false_booleans:
+            result["generate_country_zones"] = generate_country_zones
         # Same default-True special case as generate_country_zones above (see its own
         # comment) - all three coverage toggles default to True (preserves the previously
         # unconditional behavior for a config saved before these existed), so an unchecked
@@ -6406,14 +6442,17 @@ class ZonesEditor(QWidget):
             "license_free_scan_list": self.license_free_scan_list_check,
         }
         for key, control in boolean_controls.items():
+            checked = control.isChecked()
+            if not self._expert_mode and key in self._EXPERT_ONLY_BOOL_KEYS:
+                checked = False
             # A codeplug-local zones mapping deep-merges with the global mapping.  It must
             # therefore contain both True and False values; omission means inheritance.
             # Global values retain their compact, default-omitting representation.
-            if control.isChecked() or include_false_booleans:
-                result[key] = control.isChecked()
-        if self.max_channels_per_zone.value() is not None:
+            if checked or include_false_booleans:
+                result[key] = checked
+        if self._expert_mode and self.max_channels_per_zone.value() is not None:
             result["max_channels_per_zone"] = self.max_channels_per_zone.value()
-        if self.min_channels_to_split.value() is not None:
+        if self._expert_mode and self.min_channels_to_split.value() is not None:
             result["min_channels_to_split"] = self.min_channels_to_split.value()
         # A codeplug-local zones mapping REPLACES (not merges) each of these four lists on
         # the global mapping - config._deep_merge() only overwrites a key the override dict
@@ -11690,8 +11729,6 @@ class GeneralTab(QWidget):
             f"<b>geoapi.world</b> ({tr('Ortsnamen in geo_zones/OV-Frequenzen')})"
         )
 
-        self._form.addRow(self.expert_mode_check)
-        self._form.addRow(self.verbose_log_check)
         self._form.addRow(tr("Rufzeichen (für API-Zugriffe):"), self.callsign_edit)
         self._form.addRow(tr("Codeplug-Ausgabeverzeichnis:"), output_dir_row)
         self._form.addRow(tr("Cache-Verzeichnis:"), cache_dir_row)
@@ -11788,10 +11825,21 @@ class GeneralTab(QWidget):
         connectivity_layout.addWidget(self.connectivity_table)
         self._form.addRow(connectivity_box)
 
-        # Purely visual - the underlying values are still read/written/used normally either
+        # Both at the very end of the tab - explicitly requested ("diese beiden buttons ganz
+        # nach unten, ans untere Ende des Allgemein-Tabs").
+        self._form.addRow(self.expert_mode_check)
+        self._form.addRow(self.verbose_log_check)
+
+        # cache_dir_row/max_cache_age_spin/request_timeout_spin/user_agent_override_edit/
+        # _radioid_token_row/_geoapi_key_row/_radiohorizon_header/_geoapi_header hiding is
+        # purely visual - their underlying values are still read/written/used normally either
         # way (values()/set_values() never look at expert_mode_check), only whether these
         # advanced/rarely-touched fields are actually shown changes. repeaterbook.com/
         # repeatermap.de (the two default/primary data sources) stay visible regardless.
+        # verbose_log_check and _radiohorizon_box are different: turning expert mode off also
+        # unchecks/resets them to defaults in values() (see set_expert_mode()/values() below) -
+        # explicitly requested, so a normal (non-expert) setup never has a hidden, non-default
+        # value silently in effect.
         self.expert_mode_check.toggled.connect(self.set_expert_mode)
         self.set_expert_mode(self.expert_mode_check.isChecked())
 
@@ -11813,6 +11861,13 @@ class GeneralTab(QWidget):
                 field.setVisible(enabled)
         self._radioid_header.setVisible(enabled)
         self._geoapi_header.setVisible(enabled)
+        self._radiohorizon_box.setVisible(enabled)
+        # Explicitly requested: turning expert mode off also switches this back off (not just
+        # hides it) - see values()'s own fallback to False whenever expert mode is off, which
+        # this keeps in sync with what's actually shown.
+        self.verbose_log_check.setVisible(enabled)
+        if not enabled:
+            self.verbose_log_check.setChecked(False)
 
     _CONNECTIVITY_STATUS_LABELS = {"ok": "✓ erreichbar", "skipped": "○ übersprungen", "error": "✗ nicht erreichbar"}
     _CONNECTIVITY_STATUS_COLORS = {"ok": "#1a7f37", "skipped": "#888888", "error": "#c0392b"}
@@ -11875,6 +11930,27 @@ class GeneralTab(QWidget):
         typed = edit.text().strip()
         return typed if typed else self._stored_secrets.get(storage_key, "")
 
+    def _radiohorizon_values(self) -> dict[str, Any]:
+        """The "Radiohorizont" box's own values while expert mode is on; its documented
+        defaults (radiohorizon.REPEATER_PRESET/DEFAULT_RADIO_ANTENNA_HEIGHT_PRESETS_M) while
+        it's off - explicitly requested ("nur im Expert-Modus anzeigen und sonst von
+        Standardwerten ausgehen"), so a hidden, previously-configured override can never take
+        silent effect in a non-expert setup."""
+        if self.expert_mode_check.isChecked():
+            return {
+                "repeater_antenna_height_m": self.radiohorizon_repeater_editor.height_spin.value(),
+                "repeater": self.radiohorizon_repeater_editor.station_widget.values(),
+                "radio_antenna_height_presets_m": dict(self._radio_height_presets),
+            }
+        import dataclasses
+
+        import radiohorizon
+        return {
+            "repeater_antenna_height_m": 20.0,
+            "repeater": dataclasses.asdict(radiohorizon.REPEATER_PRESET),
+            "radio_antenna_height_presets_m": dict(radiohorizon.DEFAULT_RADIO_ANTENNA_HEIGHT_PRESETS_M),
+        }
+
     def values(self) -> dict[str, Any]:
         result: dict[str, Any] = {
             "callsign": self.callsign_edit.text().strip(),
@@ -11884,11 +11960,7 @@ class GeneralTab(QWidget):
             "request_timeout": self.request_timeout_spin.value(),
             "expert_mode": self.expert_mode_check.isChecked(),
             "verbose_generation_log": self.verbose_log_check.isChecked(),
-            "radiohorizon": {
-                "repeater_antenna_height_m": self.radiohorizon_repeater_editor.height_spin.value(),
-                "repeater": self.radiohorizon_repeater_editor.station_widget.values(),
-                "radio_antenna_height_presets_m": dict(self._radio_height_presets),
-            },
+            "radiohorizon": self._radiohorizon_values(),
         }
         if self.user_agent_override_edit.text().strip():
             result["user_agent_override"] = self.user_agent_override_edit.text().strip()
@@ -11971,7 +12043,21 @@ class GeneralTab(QWidget):
         field is) edit field - `_resolve_secret()`'s own "empty field means keep what's
         stored" fallback would otherwise silently keep the old value on the next save, same
         as leaving the field untouched always has. Takes effect immediately in memory; like
-        every other field here, it's only actually written to disk on the next real save."""
+        every other field here, it's only actually written to disk on the next real save.
+
+        Asks for confirmation first (explicitly requested, for all four tokens/keys on this
+        tab) - unlike every other field here, this one has no undo once the config is saved
+        again: the field itself is never re-populated with the stored value (see this
+        docstring's own opening line), so an accidental click is otherwise unrecoverable
+        without still having the token from wherever it was originally issued."""
+        answer = QMessageBox.question(
+            self, tr("Token löschen"),
+            tr("Gespeicherten Token/Key wirklich löschen?"),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
         self._stored_secrets[storage_key] = ""
         edit.clear()
         hint.setVisible(False)
@@ -12011,6 +12097,7 @@ class DeviceDefaultsTab(QWidget):
         anytone_layout = QVBoxLayout(anytone_box)
         anytone_layout.addWidget(self.import_optional_settings_check)
         anytone_layout.addWidget(_wrapped_label(tr("Warnung: ") + OPTIONAL_SETTINGS_IMPORT_WARNING))
+        self._anytone_box = anytone_box
 
         self.generic_editor = GenericSettingsEditor()
         generic_box = QGroupBox(tr("Generisch (gemeinsame Standardwerte, herstellerübergreifend)"))
@@ -12024,6 +12111,16 @@ class DeviceDefaultsTab(QWidget):
         layout.addWidget(anytone_box)
         layout.addWidget(radiohorizon_box)
         layout.addStretch(1)
+
+    def set_expert_mode(self, enabled: bool) -> None:
+        """Hides the "AnyTone" box (its "Optional Settings mit importieren" checkbox can
+        overwrite the radio's own startup banner/callsign/device ID and resets all key
+        assignments on import - see OPTIONAL_SETTINGS_IMPORT_WARNING) while expert mode is
+        off, and unchecks it too - explicitly requested, so a non-expert setup never has this
+        left silently enabled just because it was turned on once while expert mode was on."""
+        self._anytone_box.setVisible(enabled)
+        if not enabled:
+            self.import_optional_settings_check.setChecked(False)
 
     def generic_values(self) -> dict[str, Any]:
         return self.generic_editor.values()
@@ -12163,7 +12260,7 @@ class ChannelComparisonTab(QWidget):
     ]
     CONFLICT_TYPE_FIELDS = {
         "rx_frequency": {"rx_frequency", "brandmeister_frequency"},
-        "tx_frequency": {"tx_frequency"},
+        "tx_frequency": {"tx_frequency", "tx_out_of_band", "tx_offset_sign"},
         "frequency_direction": {"frequency_direction"},
         "color_code": {"color_code", "brandmeister_color_code"},
         "other": {"callsign", "brandmeister_callsign", "brandmeister_city"},
@@ -12771,41 +12868,33 @@ def _load_csv_into_table(path: Path) -> QTableWidget:
     return table
 
 
-# Matches Python's own warnings.warn() console format: "<file>:<line>: <Category>: <message>"
-# - e.g. codeplug.py's own amateur-band safety-net warning. warnings.warn() is inherently
-# non-fatal (every caller of it in this codebase continues generation, never aborts) - see
-# _highlight_fatal_log_lines()'s own docstring on why this matters for telling it apart from
-# a genuinely blocking error in the same log.
-_WARNING_HEADER_RE = re.compile(r"^\S.*:\d+: \w+Warning: .*$")
-
-
 def _highlight_fatal_log_lines(text_edit: QPlainTextEdit, log_text: str) -> None:
-    """Colors every line of a FAILED codeplug's log red, except Python's own warnings.warn()
-    output (a _WARNING_HEADER_RE header line, optionally followed by an indented echo of the
-    source line that called it - the standard console format, not something this codebase
-    controls) - explicitly requested after exactly this happened live: an earlier version
-    colored the WHOLE log red, which buried the actual blocking error (a plain
-    print(..., file=sys.stderr) message, or an unhandled exception's own traceback) among
-    several ordinary, non-fatal warnings (codeplug.py's own amateur-band safety net always
-    continues generation, never aborts it) that also happen to land in the same captured
-    stdout/stderr text. The echo line's own indentation is how Python's default warning
-    formatter always renders it, not a cpgen.py convention - matched here by "line
-    immediately after a warning header, itself indented" rather than any fixed text."""
+    """Colors only the block after cpgen.FATAL_ERROR_MARKER red - the exact message that
+    actually made this codeplug fail (see cpgen._write_failure_log()'s own docstring on
+    error_message), not a guess based on line format. An earlier version tried to guess
+    instead (color the whole log red, then "everything except a warnings.warn()-shaped line")
+    - both were proven wrong live: the first buried the real error among ordinary warnings,
+    the second still colored routine print() progress lines (e.g. "Zone 1/81: DOK: ...") red
+    while leaving the actual blocking error uncolored, since plenty of non-fatal lines in this
+    codebase are neither warnings nor fatal. Colors nothing at all if the marker isn't present
+    (e.g. a log written by an older cpgen.py version, or a genuinely unhandled exception this
+    project's own failure paths don't tag yet) - leaving the whole log in its normal color is
+    safer than another wrong guess."""
+    import cpgen
+
+    marker_index = log_text.rfind(cpgen.FATAL_ERROR_MARKER)
+    if marker_index < 0:
+        return
+    marker_line = log_text.count("\n", 0, marker_index)
     fatal_color = QColor("#c0392b")
     document = text_edit.document()
-    block = document.firstBlock()
-    previous_was_warning = False
+    block = document.findBlockByNumber(marker_line)
     while block.isValid():
-        text = block.text()
-        is_warning_header = bool(_WARNING_HEADER_RE.match(text))
-        is_warning_echo = previous_was_warning and text.strip() and text[0] in " \t"
-        if not is_warning_header and not is_warning_echo:
-            block_cursor = QTextCursor(block)
-            block_cursor.select(QTextCursor.SelectionType.LineUnderCursor)
-            char_format = QTextCharFormat()
-            char_format.setForeground(fatal_color)
-            block_cursor.mergeCharFormat(char_format)
-        previous_was_warning = is_warning_header or is_warning_echo
+        block_cursor = QTextCursor(block)
+        block_cursor.select(QTextCursor.SelectionType.LineUnderCursor)
+        char_format = QTextCharFormat()
+        char_format.setForeground(fatal_color)
+        block_cursor.mergeCharFormat(char_format)
         block = block.next()
 
 
@@ -12814,12 +12903,11 @@ def _load_log_into_view(path: Path, *, failed: bool = False) -> QPlainTextEdit:
     text, not a table, since it's a stream of print()/warning lines, not tabular data.
 
     `failed` (True for a codeplug _codeplug_generation_failed() already found has no CSV
-    output) colors every line that actually blocked generation red, via
-    _highlight_fatal_log_lines() - see its own docstring on why a plain warnings.warn() line
-    is excluded. Always scrolls to the end on open regardless of `failed` - the most recent
-    line (a plain run's own final summary, or a failed one's actual abort message - see
-    cpgen.py's own _write_failure_log()) is always the last thing printed, so this is what
-    makes it visible immediately without scrolling."""
+    output) colors the exact blocking error red, via _highlight_fatal_log_lines() - see its
+    own docstring on the cpgen.FATAL_ERROR_MARKER sentinel it looks for. Always scrolls to the
+    end on open regardless of `failed` - the most recent line (a plain run's own final summary,
+    or a failed one's actual abort message - see cpgen.py's own _write_failure_log()) is always
+    the last thing printed, so this is what makes it visible immediately without scrolling."""
     text_edit = QPlainTextEdit()
     text_edit.setReadOnly(True)
     text_edit.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
@@ -14806,6 +14894,10 @@ class MainWindow(QMainWindow):
         }
         self.codeplugs_tab.set_expert_mode(self.general_tab.expert_mode_check.isChecked())
         self.general_tab.expert_mode_check.toggled.connect(self.codeplugs_tab.set_expert_mode)
+        self.device_defaults_tab.set_expert_mode(self.general_tab.expert_mode_check.isChecked())
+        self.general_tab.expert_mode_check.toggled.connect(self.device_defaults_tab.set_expert_mode)
+        self.zones_tab.set_expert_mode(self.general_tab.expert_mode_check.isChecked())
+        self.general_tab.expert_mode_check.toggled.connect(self.zones_tab.set_expert_mode)
         # Greys/enables the global "Zone für alle manuellen Kanäle generieren" checkbox as
         # the global manual-channels list changes - see ZonesEditor.
         # set_manual_channels_available()'s own docstring. Not wired through OverridableSection

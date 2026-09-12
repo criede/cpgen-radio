@@ -321,6 +321,14 @@ def _check_device_limits(codeplug, model, label: str) -> None:
 # codeplug's own first file tab (and, on a failed run, the ONLY file in a red tab - see
 # _write_failure_log() below).
 LOG_FILENAME = "generate.log"
+# Prepended (by _write_failure_log() below) to the one line/block that actually made a
+# codeplug fail to generate, appended at the very end of its own generate.log - a fixed,
+# code-controlled sentinel (never produced by any print()/warnings.warn() call, so it can
+# never collide with real log content) that config_gui.py's own _load_log_into_view() looks
+# for verbatim to know exactly what to color red, instead of trying to guess "which line is
+# the fatal one" from the free-text log alone (confirmed live: guessing either colored
+# harmless routine progress lines red, or missed the real error entirely).
+FATAL_ERROR_MARKER = "=== FEHLER (verhindert Codeplug-Erzeugung) ==="
 # Stored with the generated CSV/LST files and their zip so the viewer can show capacity
 # figures from this exact completed run, without a second live repeater/talkgroup fetch.
 VIEW_SNAPSHOT_FILENAME = "view-snapshot.json"
@@ -496,7 +504,10 @@ class _TeeStream:
         self.original.flush()
 
 
-def _write_failure_log(base_dir: Path, name: str, log_text: str, snapshot: dict[str, Any] | None = None) -> None:
+def _write_failure_log(
+    base_dir: Path, name: str, log_text: str, snapshot: dict[str, Any] | None = None,
+    error_message: str | None = None,
+) -> None:
     """This codeplug failed to generate this run - keep its files directory (never
     rmtree() the whole thing) but reduce it to just generate.log (plus, if available,
     view-snapshot.json - see below), deleting any stale CSV/LST/etc. files an earlier
@@ -517,7 +528,14 @@ def _write_failure_log(base_dir: Path, name: str, log_text: str, snapshot: dict[
     CodeplugError - there is no populated codeplug to compute statistics from at all yet)
     leaves any STALE view-snapshot.json from an earlier successful run for this same
     codeplug name deleted too, same as every other non-log file here - a stale snapshot from
-    a completely different past run would otherwise look like today's result."""
+    a completely different past run would otherwise look like today's result.
+
+    `error_message` (default None): the exact text of whichever print() actually made this
+    codeplug fail (every caller of this function passes its own - see main()'s own call
+    sites) - appended to `log_text` after FATAL_ERROR_MARKER so config_gui.py's own
+    _load_log_into_view() can find and highlight exactly that, instead of guessing which
+    part of the free-text log is the real failure. None only for a caller that genuinely has
+    no single message to point to (there is currently none - every real failure path has one)."""
     files_dir = base_dir / name
     files_dir.mkdir(parents=True, exist_ok=True)
     for existing in files_dir.iterdir():
@@ -530,6 +548,9 @@ def _write_failure_log(base_dir: Path, name: str, log_text: str, snapshot: dict[
             shutil.rmtree(existing)
         else:
             existing.unlink()
+    if error_message:
+        separator = "" if log_text.endswith("\n") or not log_text else "\n"
+        log_text = f"{log_text}{separator}{FATAL_ERROR_MARKER}\n{error_message}\n"
     (files_dir / LOG_FILENAME).write_text(log_text, encoding="utf-8")
     snapshot_text = json.dumps(snapshot, ensure_ascii=False, indent=2) if snapshot is not None else None
     if snapshot_text is not None:
@@ -1246,6 +1267,7 @@ def build_codeplug_channels(
     coverage_cpgen_config: "config.CpgenConfig | None" = None,
     cancel_event: threading.Event | None = None,
     zone_progress: ProgressSink | None = None,
+    failure_messages: list[str] | None = None,
 ) -> int | None:
     """Fetch this codeplug's own configured countries'/hotspot repeaters, resolve any
     geo_zones place-name points, and call codeplug.generate_zones() - retrying with the
@@ -1501,7 +1523,15 @@ def build_codeplug_channels(
             )
             return True
         except (CodeplugError, GeoZoneCapacityError, TypeError) as exc:
-            print(f"[{label}] zone generation failed: {exc}", file=sys.stderr)
+            message = f"[{label}] zone generation failed: {exc}"
+            print(message, file=sys.stderr)
+            # Only the LAST attempt's own message matters to a caller - the retry loop below
+            # can call this several times, dropping one more country each time, and an
+            # earlier attempt's own failure is moot the moment a later one succeeds (or, if
+            # every attempt failed, only the final one - with the least generous country
+            # selection - is what actually made this codeplug fail overall).
+            if failure_messages is not None:
+                failure_messages.append(message)
             return False
 
     generation_ok = _try_generate()
@@ -1646,14 +1676,19 @@ def main(
         # simply has nothing to compute statistics from and leaves this None. See
         # _write_failure_log()'s own docstring for what happens with either value.
         failure_snapshot: dict[str, Any] | None = None
+        # The exact text of whichever print() below actually aborts this codeplug - passed to
+        # _write_failure_log() so it can mark exactly that (see FATAL_ERROR_MARKER/that
+        # function's own docstring) instead of leaving config_gui.py to guess which part of
+        # the free-text log is the real failure.
+        failure_message: str | None = None
         try:
             builder_cls = BUILDERS.get(codeplug.manufacturer)
             if builder_cls is None:
-                print(
+                failure_message = (
                     f"[{label}] unknown manufacturer {codeplug.manufacturer!r}; "
-                    f"supported: {', '.join(sorted(BUILDERS))}",
-                    file=sys.stderr,
+                    f"supported: {', '.join(sorted(BUILDERS))}"
                 )
+                print(failure_message, file=sys.stderr)
                 exit_code = 1
                 continue
 
@@ -1662,7 +1697,8 @@ def main(
                 backend_config.resolved_callsign()
                 backend_config.resolved_device_id()
             except BUILDER_ERRORS as exc:
-                print(f"[codeplug {index}] {exc}", file=sys.stderr)
+                failure_message = f"[codeplug {index}] {exc}"
+                print(failure_message, file=sys.stderr)
                 exit_code = 1
                 continue
             # A blank callsign is a valid SWL (Short Wave Listener, no license) profile,
@@ -1675,13 +1711,20 @@ def main(
             codeplug.available_dmr_ids = _resolve_own_dmr_ids(radioid_client, codeplug.callsign)
             codeplug.resolved_contacts = _resolve_contacts(codeplug.contacts, radioid_client, label)
 
+            zone_failure_messages: list[str] = []
             total_repeaters = build_codeplug_channels(
                 codeplug, model, repeaterbook_config, brandmeister_config, repeatermap_config,
                 geoapi_world_client, ov_channels, ov_sites, label,
                 coverage_cpgen_config=cpgen_config,
                 zone_progress=zone_progress,
+                failure_messages=zone_failure_messages,
             )
             if total_repeaters is None:
+                # The LAST entry is the one that actually made this codeplug fail overall -
+                # see build_codeplug_channels()'s own _try_generate()/retry-loop docstring on
+                # why an earlier attempt's own failure doesn't count once a later one runs.
+                if zone_failure_messages:
+                    failure_message = zone_failure_messages[-1]
                 exit_code = 1
                 continue
             _apply_dmr_id_policy(codeplug, label)
@@ -1819,6 +1862,10 @@ def main(
                 print(f"[{label}] refusing to generate - device limits exceeded:", file=sys.stderr)
                 for violation in exc.violations:
                     print(f"  - {violation}", file=sys.stderr)
+                failure_message = (
+                    f"[{label}] refusing to generate - device limits exceeded:\n"
+                    + "\n".join(f"  - {violation}" for violation in exc.violations)
+                )
                 # codeplug.zones/.channels are already fully populated at this point (the
                 # capacity check itself needs them) - unlike an earlier failure (e.g.
                 # generate_zones() itself raising CodeplugError), there's real data to show
@@ -1862,7 +1909,10 @@ def main(
                 with zipfile.ZipFile(output_path, "a", zipfile.ZIP_DEFLATED) as zip_file:
                     zip_file.writestr(LOG_FILENAME, log_text)
             else:
-                _write_failure_log(base_dir, codeplug.name, log_text, snapshot=failure_snapshot)
+                _write_failure_log(
+                    base_dir, codeplug.name, log_text, snapshot=failure_snapshot,
+                    error_message=failure_message,
+                )
 
     return exit_code
 
