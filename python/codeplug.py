@@ -112,6 +112,7 @@ import math
 import re
 import warnings
 import zipfile
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -1091,7 +1092,7 @@ class Codeplug:
         for zone in license_free_zone_list:
             channels.extend(zone.channels)
 
-        ov_channel_list = _build_ov_channels(ov_channels or [], model)
+        ov_channel_list = _build_ov_channels(ov_channels or [], model, repeaters)
         ov_channel_ids = {id(channel) for channel in ov_channel_list}
         channels.extend(ov_channel_list)
 
@@ -3798,7 +3799,9 @@ def _build_manual_channels_zone(channels: list[GeneratedChannel], model) -> Gene
     return GeneratedZone(name=name, channels=zone_channels)
 
 
-def _build_ov_channels(ov_channels: list[ov_frequenzen.OvChannelSpec], model) -> list[GeneratedChannel]:
+def _build_ov_channels(
+    ov_channels: list[ov_frequenzen.OvChannelSpec], model, repeaters: Sequence[Repeater] = (),
+) -> list[GeneratedChannel]:
     """Build one GeneratedChannel per already-resolved OV entry (see cpgen.py's
     _load_ov_data(), which reads DARC-DOK.yaml and converts each entry's own Maidenhead
     locator to a latitude/longitude - no geocoding involved - before this ever runs) - an
@@ -3810,8 +3813,22 @@ def _build_ov_channels(ov_channels: list[ov_frequenzen.OvChannelSpec], model) ->
     (see generate_zones()'s own exclusion of these from country_channels). Simply being
     added to the same `channels` list generate_zones() passes to _build_geo_zones() is what
     makes an OV channel automatically join any geo_zone its own coordinates fall within - no
-    separate logic needed for that part."""
+    separate logic needed for that part.
+
+    An OV entry whose own frequency matches a REAL repeater's own RX frequency somewhere in
+    Germany (`repeaters` - generate_zones()'s own raw, unfiltered parameter, so this still
+    catches a match even for a codeplug whose own "countries:" config excludes Germany, since
+    every OV entry is German data regardless of that filter) is skipped entirely instead of
+    generated as a redundant simplex channel - explicitly requested: such an entry isn't
+    really a standalone simplex/round-table frequency, it's the OV's own way of saying "meet
+    on repeater X's frequency" (e.g. DOK B06's own listed 438.800 MHz is DB0ZB's real RX
+    frequency, not a genuine simplex channel). Deliberately no geographic proximity check
+    (explicitly requested, despite 70cm/2m channels being reused nationwide under normal
+    frequency planning) - any same-country repeater on that exact frequency is enough."""
     device_bands = set(getattr(model, "bands", ())) or None
+    german_repeater_frequencies = {
+        round(repeater.rx_frequency, 4) for repeater in repeaters if repeater.country == "Germany"
+    }
     channels = []
     for entry in ov_channels:
         if entry.latitude is None or entry.longitude is None:
@@ -3819,6 +3836,8 @@ def _build_ov_channels(ov_channels: list[ov_frequenzen.OvChannelSpec], model) ->
         if device_bands and entry.band not in device_bands:
             continue
         if not _frequencies_supported(model, entry.frequency, entry.frequency):
+            continue
+        if round(entry.frequency, 4) in german_repeater_frequencies:
             continue
         repeater = Repeater(
             callsign=entry.dok, rx_frequency=entry.frequency, tx_frequency=entry.frequency,
