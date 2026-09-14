@@ -309,7 +309,7 @@ new ones under the appropriate category, or create a new category when necessary
 
 ## Codeplug PDF Documentation
 
-- [ ] Generate a PDF documenting the codeplug:
+- [x] Generate a PDF documenting the codeplug:
   - Overview map of all included channels without callsign labels.
   - One page per geo-zone, scan list, and roaming zone, with maps both with and without callsign labels.
   - Choose page orientation for the best result.
@@ -334,7 +334,7 @@ new ones under the appropriate category, or create a new category when necessary
 - [x] Make the codeplug directory configurable; default to Documents/cpgen-Radio.
 - [x] Create installation icons (Windows installer/shortcuts, macOS `.app`/`.dmg`, Linux `.desktop`; see `assets/icon.png` and `build_portable.py`'s `build_icon()`).
 - [x] Show the logo in the application itself (window/taskbar icon at runtime, not only in installed builds).
-- [ ] Show the logo in generated PDFs (blocked on the "Codeplug PDF Documentation" feature below, which doesn't exist yet).
+- [x] Show the logo in generated PDFs.
 - [X] Title: CPGen.Radio - Codeplug Generator for Amateur Radio.
 - [X] Rename the repository.
 - [ ] Program radios without the manufacturer CPS: read, modify, and write.

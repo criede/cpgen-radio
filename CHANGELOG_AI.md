@@ -10,6 +10,14 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Every successfully generated codeplug now has an Actions tab with a PDF button. The
+  landscape handbook uses the saved final-run data and includes the cpgen logo, an overview
+  map, labeled and unlabeled detail maps for geo/DOK/district zones, scan lists and roaming
+  lists, complete membership tables, frequencies, color code/CTCSS, mode/network, and a
+  separate table for channels without coordinates.
+- Radio-horizon generation now reads the current `log_level` setting for per-zone debug
+  output instead of the removed legacy `verbose_generation_log` field.
+
 - Copernicus DEM downloads now use the same per-tile cross-process lock in Python and the
   Rust prewarmer. Concurrent GUI, CLI, or prewarm runs sharing a cache download each tile
   once, reuse either the completed tile or missing marker, and still fetch different tiles

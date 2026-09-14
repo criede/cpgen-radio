@@ -13030,7 +13030,7 @@ def _load_view_snapshot(codeplug_dir: Path) -> dict[str, Any] | None:
         snapshot = json.loads(snapshot_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return None
-    if snapshot.get("schema_version") not in (1, 2, 3):
+    if snapshot.get("schema_version") not in (1, 2, 3, 4):
         return None
     return snapshot
 
@@ -13593,6 +13593,87 @@ class HyteraActionsWidget(QWidget):
         self._clear_worker()
 
 
+class _CodeplugPdfWorker(_LowPriorityThread):
+    finished_pdf = Signal(str)
+    failed = Signal(str)
+
+    def __init__(self, snapshot: dict[str, Any], output_path: Path, parent=None):
+        super().__init__(parent)
+        self._snapshot = snapshot
+        self._output_path = output_path
+
+    def run(self) -> None:
+        try:
+            from codeplug_pdf import generate_codeplug_pdf
+
+            generate_codeplug_pdf(self._snapshot, self._output_path, APP_ICON_PATH)
+        except Exception as exc:
+            self.failed.emit(str(exc))
+            return
+        self.finished_pdf.emit(str(self._output_path))
+
+
+class CodeplugActionsWidget(QWidget):
+    """Shared actions for every completed codeplug, plus optional manufacturer actions."""
+
+    def __init__(self, codeplug_dir: Path, snapshot: dict[str, Any] | None, hytera_widget=None, parent=None):
+        super().__init__(parent)
+        self._snapshot = snapshot
+        self._worker: _CodeplugPdfWorker | None = None
+        self.hytera_widget: HyteraActionsWidget | None = hytera_widget
+
+        self.pdf_btn = QPushButton(tr("📄 PDF-Dokumentation erzeugen"))
+        self.pdf_btn.setEnabled(isinstance(snapshot, dict) and isinstance(snapshot.get("documentation"), dict))
+        self.pdf_btn.clicked.connect(self._generate_pdf)
+        self.pdf_status = _wrapped_label(
+            tr("Erzeugt Übersichtskarte, Detailkarten und vollständige Zonen-/Listen-Tabellen aus diesem Lauf.")
+            if self.pdf_btn.isEnabled()
+            else tr("Dieser Codeplug ist älter. Für PDF-Dokumentation bitte neu erzeugen.")
+        )
+        self._output_path = codeplug_dir / f"{codeplug_dir.name}-Dokumentation.pdf"
+
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.pdf_btn)
+        layout.addWidget(self.pdf_status)
+        if hytera_widget is not None:
+            separator = QFrame()
+            separator.setFrameShape(QFrame.Shape.HLine)
+            layout.addWidget(separator)
+            layout.addWidget(hytera_widget, 1)
+        else:
+            layout.addStretch(1)
+
+    def _generate_pdf(self) -> None:
+        if self._worker is not None or self._snapshot is None:
+            return
+        self.pdf_btn.setEnabled(False)
+        self.pdf_status.setText(tr("PDF wird erzeugt …"))
+        worker = _CodeplugPdfWorker(self._snapshot, self._output_path, self)
+        worker.finished_pdf.connect(self._pdf_finished)
+        worker.failed.connect(self._pdf_failed)
+        worker.finished_pdf.connect(lambda *_: self._clear_worker())
+        worker.failed.connect(lambda *_: self._clear_worker())
+        self._worker = worker
+        worker.start()
+
+    def _clear_worker(self) -> None:
+        self._worker = None
+        self.pdf_btn.setEnabled(True)
+
+    def _pdf_finished(self, path: str) -> None:
+        self.pdf_status.setText(tr("PDF erzeugt: {path}").format(path=path))
+        QDesktopServices.openUrl(QUrl.fromLocalFile(path))
+
+    def _pdf_failed(self, message: str) -> None:
+        self.pdf_status.setText(tr("Fehler: {message}").format(message=message))
+        QMessageBox.critical(self, tr("PDF-Erzeugung fehlgeschlagen"), message)
+
+    def wait_for_pdf(self) -> None:
+        worker = self._worker
+        if worker is not None and worker.isRunning():
+            worker.wait()
+
+
 class CodeplugViewerWidget(QWidget):
     """Shows every generated codeplug's CSV files - one tab per codeplug along the top
     (QTabWidget's default position), each containing a further tab per CSV file on the left
@@ -13604,7 +13685,7 @@ class CodeplugViewerWidget(QWidget):
     GeneratedChannel/Repeater property instead of a map - see _CHANNEL_TABLE_COLUMNS -
     refreshed via CodeplugChannelsMapPanel.built rather than its own separate live
     computation, since map_panel already does the exact same fetch for "Karte"), plus an
-    "Actions" tab for a Hytera codeplug specifically (see HyteraActionsWidget). Every one of
+    "Actions" tab for every completed codeplug (see CodeplugActionsWidget). Every one of
     these is read fresh from disk, matching by this codeplug's own "<callsign>-<device_id>"
     name - from `config_path` if the caller passed one (whichever file generation actually
     ran against - MainWindow.current_path/GenerationDialog.config_path; the SAME parameter
@@ -13651,6 +13732,7 @@ class CodeplugViewerWidget(QWidget):
         # GenerationDialog.reject()); otherwise these are only ever referenced anonymously via
         # addTab().
         self._hytera_actions_widgets: list[HyteraActionsWidget] = []
+        self._codeplug_actions_widgets: list[CodeplugActionsWidget] = []
 
         self.codeplug_status_bar = CodeplugStatusBar()
         self.codeplug_status_bar.clicked.connect(self._on_status_clicked)
@@ -13688,6 +13770,7 @@ class CodeplugViewerWidget(QWidget):
                 # given output directory actually belongs to. A ValueError (entry removed/
                 # renamed since generation, unknown manufacturer, ...) just means no
                 # "Actions" tab - the CSV/Log tabs below are unaffected either way.
+                hytera_actions_widget = None
                 if platform.system() == "Windows":
                     try:
                         _, hytera_model, resolved_codeplug, _label = _resolve_codeplug_for_map(
@@ -13701,13 +13784,15 @@ class CodeplugViewerWidget(QWidget):
                         identity = snapshot.get("identity") if isinstance(snapshot, dict) else None
                         snapshot_radio_id = identity.get("radio_id") if isinstance(identity, dict) else None
                         snapshot_radio_alias = identity.get("radio_alias") if isinstance(identity, dict) else None
-                        actions_widget = HyteraActionsWidget(
+                        hytera_actions_widget = HyteraActionsWidget(
                             codeplug_dir, hytera_model.name,
                             str(snapshot_radio_id or resolved_codeplug.dmr_id),
                             str(snapshot_radio_alias or resolved_codeplug.name),
                         )
-                        self._hytera_actions_widgets.append(actions_widget)
-                        file_tabs.addTab(actions_widget, tr("Actions"))
+                        self._hytera_actions_widgets.append(hytera_actions_widget)
+                actions_widget = CodeplugActionsWidget(codeplug_dir, snapshot, hytera_actions_widget)
+                self._codeplug_actions_widgets.append(actions_widget)
+                file_tabs.addTab(actions_widget, tr("Actions"))
                 map_panel = CodeplugChannelsMapPanel(show_open_window_button=False, show_build_button=False)
                 map_panel.configure(
                     config_provider=lambda: load_yaml(self._config_path or USER_CONFIG_PATH),
@@ -13795,6 +13880,8 @@ class CodeplugViewerWidget(QWidget):
         CodeplugViewerDialog.reject()/GenerationDialog.reject() when the window closes."""
         for widget in self._hytera_actions_widgets:
             widget.cancel_running_action()
+        for widget in self._codeplug_actions_widgets:
+            widget.wait_for_pdf()
 
 
 class CodeplugViewerDialog(QDialog):

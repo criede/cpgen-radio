@@ -423,8 +423,75 @@ def _build_view_snapshot(codeplug, model) -> dict:
     # OV/Distrikt zones just above: missing from every saved snapshot until now, only ever
     # drawn by config_gui.py's own live "🛰️ Kanäle berechnen" map preview.
     map_zones.extend(_gps_roaming_zones_to_map_payload(codeplug.gps_roaming_zones))
+    def channel_row(channel) -> dict:
+        repeater = channel.repeater
+        return {
+            "name": channel.name,
+            "callsign": repeater.callsign,
+            "rx_frequency": repeater.rx_frequency,
+            "tx_frequency": repeater.tx_frequency,
+            "color_code": repeater.color_code,
+            "ctcss_uplink": repeater.ctcss_uplink,
+            "ctcss_downlink": repeater.ctcss_downlink,
+            "mode": channel.mode,
+            "network": channel.network,
+            "latitude": repeater.latitude,
+            "longitude": repeater.longitude,
+        }
+
+    def group_row(name: str, kind: str, channels) -> dict:
+        return {"name": name, "kind": kind, "channels": [channel_row(channel) for channel in channels]}
+
+    zone_groups = []
+    map_groups = []
+    for zone in codeplug.zones:
+        kind = "Zone"
+        if zone.name in codeplug.dok_voronoi_zone_points:
+            kind = "DOK-Zone"
+        elif zone.name in codeplug.dok_distrikt_zone_points:
+            kind = "Distrikt-Zone"
+        elif GEO_ZONE_NAME_MARKER in zone.name:
+            kind = "Geo-Zone"
+        group = group_row(zone.name, kind, zone.channels)
+        zone_groups.append(group)
+        if kind != "Zone":
+            map_groups.append(group)
+    scan_groups = [
+        group_row(scan.scan_list_name or scan.name, "Scanliste", scan.channels)
+        for scan in codeplug.built_scan_lists
+    ]
+    if codeplug.manufacturer == "Hytera":
+        roaming_groups = []
+        for zone in codeplug.zones:
+            if not zone.roaming_zone:
+                continue
+            members = zone.roaming_channels if zone.roaming_channels is not None else [
+                channel for channel in zone.channels if is_roaming_channel(channel)
+            ]
+            roaming_groups.append(group_row(zone.roaming_list_name or zone.name, "Roaming-Liste", members))
+    else:
+        def roaming_member_channels(roaming) -> list:
+            members = []
+            for index in roaming.channel_indexes:
+                source = codeplug.roaming_channels[index]
+                match = next((
+                    channel for channel in codeplug.channels
+                    if channel.mode == "DMR"
+                    and channel.repeater.rx_frequency == source.rx_frequency
+                    and channel.repeater.tx_frequency == source.tx_frequency
+                    and channel.repeater.color_code == source.color_code
+                ), None)
+                if match is not None:
+                    members.append(match)
+            return members
+
+        roaming_groups = [
+            group_row(roaming.name, "Roaming-Zone", roaming_member_channels(roaming))
+            for roaming in codeplug.roaming_zones
+        ]
+    all_channel_rows = [channel_row(channel) for channel in codeplug.channels]
     return {
-        "schema_version": 3,
+        "schema_version": 4,
         "identity": {
             "radio_id": str(codeplug.dmr_id),
             "radio_alias": codeplug.name,
@@ -481,6 +548,15 @@ def _build_view_snapshot(codeplug, model) -> dict:
                 zone.name for zone in codeplug.zones if zone.name.startswith(COUNTRY_ZONE_NAME_MARKER)
             ),
             "geo_zone_channel_map": codeplug.geo_zone_channels,
+        },
+        "documentation": {
+            "channels": all_channel_rows,
+            "map_groups": map_groups + scan_groups + roaming_groups,
+            "all_groups": zone_groups + scan_groups + roaming_groups,
+            "unmapped_channels": [
+                row for row in all_channel_rows
+                if row["latitude"] is None or row["longitude"] is None
+            ],
         },
     }
 
@@ -1488,7 +1564,7 @@ def build_codeplug_channels(
         publish(ZoneProgress("zones", status="waiting"))
         for target, key, name, polygons, candidates in coverage_jobs:
             publish(ZoneProgress("zone", zone=name))
-            if coverage_cpgen_config.verbose_generation_log:
+            if coverage_cpgen_config.log_level == "DEBUG":
                 print(f"[{label}] Zone {completed_zones + 1}/{len(coverage_jobs)}: {name}")
             zone_started = time.monotonic()
             try:

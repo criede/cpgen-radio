@@ -7331,3 +7331,12 @@ atomic rename, then recheck both `.tif` and `.missing` after waiting. Lock scope
 tile so unrelated terrain downloads remain parallel. Download locks use a minimum five-minute
 stale threshold, extended to twice the configured request timeout, because the 60-second
 stale policy used for tiny attenuation-cache merges would steal a valid large download.
+
+338. **Codeplug PDF documentation is built from the completed-run snapshot.** Rebuilding
+from the current configuration would let cache, API, or config changes make the handbook
+disagree with the CSV files beside it. Snapshot schema 4 therefore stores detailed channels
+and the final zone, scan-list, and manufacturer-specific roaming memberships. The shared
+Actions tab gives every successful codeplug an offline PDF button; Hytera's Windows-only CPS
+controls remain an optional part of that same tab. Landscape pages fit paired labeled and
+unlabeled maps beside wide frequency/tone/network tables, and channels without coordinates
+are listed separately because they cannot appear on any map.

@@ -48,7 +48,7 @@ APP_NAME = "cpgen"
 # breaking a feature (e.g. codeplug generation) only once packaged, not during normal
 # `python config_gui.py` development runs where every module is just importable from disk.
 HIDDEN_IMPORTS = [
-    "anytone", "brandmeister", "cache_admin", "codeplug", "config", "copernicus_dem", "cpgen", "qdmr",
+    "anytone", "brandmeister", "cache_admin", "codeplug", "codeplug_pdf", "config", "copernicus_dem", "cpgen", "qdmr",
     "geoapi_world", "germany_border", "h3", "license_free", "manual_channels", "opengd77",
     "ov_frequenzen", "radioid", "repeaterbook", "repeatermapde", "repeaters", "socketio",
 ]
@@ -168,6 +168,7 @@ def build_exe() -> Path:
         # the compiled GEOS library as a bundled shared library, not just Python - plain
         # import analysis won't find that binary on its own either.
         "--collect-all", "shapely",
+        "--collect-all", "reportlab",
     ]
     if icon_path is not None:
         args += ["--icon", str(icon_path)]

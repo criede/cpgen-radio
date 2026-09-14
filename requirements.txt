@@ -1,6 +1,7 @@
 PyYAML
 python-socketio[client]
 PySide6
+reportlab
 cryptography
 numpy
 numba
