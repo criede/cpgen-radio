@@ -495,6 +495,7 @@ def _build_view_snapshot(codeplug, model) -> dict:
         "identity": {
             "radio_id": str(codeplug.dmr_id),
             "radio_alias": codeplug.name,
+            "callsign": codeplug.callsign,
         },
         "stats": {
             "channels": len(codeplug.channels),

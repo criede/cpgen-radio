@@ -3,11 +3,97 @@
 from __future__ import annotations
 
 import math
+import os
 from pathlib import Path
 from typing import Any, Iterable
+import urllib.error
+import urllib.request
+
+from map_style import mode_network_colors, mode_network_key
 
 
-def generate_codeplug_pdf(snapshot: dict[str, Any], output_path: Path, logo_path: Path | None = None) -> Path:
+_OSM_TILE_SIZE = 256
+_OSM_ATTRIBUTION = "© OpenStreetMap contributors"
+
+
+def _mercator_pixel(latitude: float, longitude: float, zoom: int) -> tuple[float, float]:
+    latitude = max(-85.05112878, min(85.05112878, latitude))
+    scale = _OSM_TILE_SIZE * (2 ** zoom)
+    x = (longitude + 180.0) / 360.0 * scale
+    sin_lat = math.sin(math.radians(latitude))
+    y = (0.5 - math.log((1 + sin_lat) / (1 - sin_lat)) / (4 * math.pi)) * scale
+    return x, y
+
+
+def _map_view(rows: list[dict[str, Any]], pixel_width: int, pixel_height: int) -> tuple[int, float, float]:
+    lats = [float(row["latitude"]) for row in rows]
+    lons = [float(row["longitude"]) for row in rows]
+    if len(rows) == 1:
+        return 12, *_mercator_pixel(lats[0], lons[0], 12)
+    for zoom in range(16, 2, -1):
+        points = [_mercator_pixel(lat, lon, zoom) for lat, lon in zip(lats, lons)]
+        xs, ys = [point[0] for point in points], [point[1] for point in points]
+        if max(xs) - min(xs) <= pixel_width - 48 and max(ys) - min(ys) <= pixel_height - 48:
+            return zoom, (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+    return 3, *_mercator_pixel(sum(lats) / len(lats), sum(lons) / len(lons), 3)
+
+
+def _osm_background(
+    rows: list[dict[str, Any]], pixel_width: int, pixel_height: int, cache_dir: Path,
+    download_enabled: list[bool],
+) -> tuple[Any | None, int, float, float]:
+    """Compose the same OpenStreetMap raster tiles the Leaflet UI uses, with a cached fallback."""
+    from PIL import Image
+
+    zoom, center_x, center_y = _map_view(rows, pixel_width, pixel_height)
+    left, top = center_x - pixel_width / 2, center_y - pixel_height / 2
+    first_x, last_x = math.floor(left / _OSM_TILE_SIZE), math.floor((left + pixel_width - 1) / _OSM_TILE_SIZE)
+    first_y, last_y = math.floor(top / _OSM_TILE_SIZE), math.floor((top + pixel_height - 1) / _OSM_TILE_SIZE)
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    mosaic = Image.new("RGB", ((last_x - first_x + 1) * _OSM_TILE_SIZE, (last_y - first_y + 1) * _OSM_TILE_SIZE), "#f4f7f9")
+    complete = True
+    tile_count = 2 ** zoom
+    for tile_y in range(first_y, last_y + 1):
+        for tile_x in range(first_x, last_x + 1):
+            wrapped_x = tile_x % tile_count
+            if not 0 <= tile_y < tile_count:
+                complete = False
+                continue
+            path = cache_dir / str(zoom) / str(wrapped_x) / f"{tile_y}.png"
+            if not path.is_file() and download_enabled[0]:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                request = urllib.request.Request(
+                    f"https://tile.openstreetmap.org/{zoom}/{wrapped_x}/{tile_y}.png",
+                    headers={"User-Agent": "cpgen-radio/1.0 (codeplug PDF map)"},
+                )
+                try:
+                    with urllib.request.urlopen(request, timeout=12) as response:
+                        data = response.read()
+                    temporary = path.with_suffix(f".{os.getpid()}.part")
+                    temporary.write_bytes(data)
+                    os.replace(temporary, path)
+                except (OSError, urllib.error.URLError):
+                    download_enabled[0] = False
+                    complete = False
+                    continue
+            if not path.is_file():
+                complete = False
+                continue
+            try:
+                with Image.open(path) as tile:
+                    mosaic.paste(tile.convert("RGB"), ((tile_x - first_x) * _OSM_TILE_SIZE, (tile_y - first_y) * _OSM_TILE_SIZE))
+            except OSError:
+                complete = False
+    crop_x = int(round(left - first_x * _OSM_TILE_SIZE))
+    crop_y = int(round(top - first_y * _OSM_TILE_SIZE))
+    image = mosaic.crop((crop_x, crop_y, crop_x + pixel_width, crop_y + pixel_height))
+    return (image if complete or image.getbbox() else None), zoom, left, top
+
+
+def generate_codeplug_pdf(
+    snapshot: dict[str, Any], output_path: Path, logo_path: Path | None = None,
+    tile_cache_dir: Path | None = None,
+) -> Path:
     """Render the exact completed-run data, so later cache/config changes cannot alter the handbook."""
     try:
         from reportlab.lib import colors
@@ -15,6 +101,7 @@ def generate_codeplug_pdf(snapshot: dict[str, Any], output_path: Path, logo_path
         from reportlab.pdfbase import pdfmetrics
         from reportlab.pdfbase.ttfonts import TTFont
         from reportlab.pdfgen.canvas import Canvas
+        from reportlab.lib.utils import ImageReader
         import reportlab
     except ImportError as exc:
         raise RuntimeError("PDF-Erzeugung braucht das Python-Paket 'reportlab'.") from exc
@@ -33,12 +120,17 @@ def generate_codeplug_pdf(snapshot: dict[str, Any], output_path: Path, logo_path
     identity = snapshot.get("identity") or {}
     title = f"Codeplug {identity.get('radio_alias') or output_path.parent.name}"
     channels = list(documentation.get("channels") or [])
+    map_cache = tile_cache_dir or output_path.parent / ".map-tile-cache"
+    tile_download_enabled = [True]
 
     def header(subtitle: str) -> float:
         canvas.setFont("CpgenBold", 16)
         canvas.drawString(32, height - 32, title)
         canvas.setFont("Cpgen", 8)
-        canvas.drawRightString(width - 32, height - 28, str(identity.get("radio_id") or ""))
+        identity_right = width - 70 if logo_path is not None and logo_path.is_file() else width - 32
+        callsign = str(identity.get("callsign") or identity.get("radio_alias") or "")
+        radio_id = str(identity.get("radio_id") or "")
+        canvas.drawRightString(identity_right, height - 28, f"Rufzeichen: {callsign}  |  DMR-ID: {radio_id}")
         if logo_path is not None and logo_path.is_file():
             canvas.drawImage(str(logo_path), width - 62, height - 62, 26, 26, preserveAspectRatio=True, mask="auto")
         canvas.setFont("CpgenBold", 12)
@@ -64,22 +156,23 @@ def generate_codeplug_pdf(snapshot: dict[str, Any], output_path: Path, logo_path
             canvas.setFont("Cpgen", 9)
             canvas.drawCentredString(x + w / 2, y + h / 2, "Keine Geokoordinaten")
             return
-        lats = [float(r["latitude"]) for r in located]
-        lons = [float(r["longitude"]) for r in located]
-        lat_mid = sum(lats) / len(lats)
-        projected = [(float(r["longitude"]) * math.cos(math.radians(lat_mid)), float(r["latitude"]), r) for r in located]
-        xs, ys = [p[0] for p in projected], [p[1] for p in projected]
-        min_x, max_x, min_y, max_y = min(xs), max(xs), min(ys), max(ys)
-        span_x, span_y = max(max_x - min_x, 0.02), max(max_y - min_y, 0.02)
-        pad = 14
-        canvas.setStrokeColor(colors.HexColor("#d8dee5"))
-        for step in range(1, 4):
-            canvas.line(x + w * step / 4, y, x + w * step / 4, y + h)
-            canvas.line(x, y + h * step / 4, x + w, y + h * step / 4)
-        for px, py, row in projected:
-            sx = x + pad + (px - min_x) / span_x * (w - 2 * pad)
-            sy = y + pad + (py - min_y) / span_y * (h - 2 * pad)
-            canvas.setFillColor(colors.HexColor("#1769aa") if row.get("mode") == "DMR" else colors.HexColor("#d97706"))
+        pixel_width, pixel_height = max(256, round(w * 2)), max(180, round(h * 2))
+        background, zoom, left, top = _osm_background(
+            located, pixel_width, pixel_height, map_cache, tile_download_enabled
+        )
+        if background is not None:
+            canvas.drawImage(ImageReader(background), x, y, w, h, preserveAspectRatio=False)
+        canvas.setFont("Cpgen", 5.5)
+        canvas.setFillColor(colors.HexColor("#384250"))
+        canvas.drawRightString(x + w - 3, y + 3, _OSM_ATTRIBUTION)
+        entries = [(row.get("name"), row.get("latitude"), row.get("longitude"), row.get("mode"), row.get("network")) for row in located]
+        marker_colors = mode_network_colors(entries)
+        for row in located:
+            px, py = _mercator_pixel(float(row["latitude"]), float(row["longitude"]), zoom)
+            sx = x + (px - left) / pixel_width * w
+            sy = y + h - (py - top) / pixel_height * h
+            marker_color = marker_colors[mode_network_key(row.get("mode"), row.get("network"))]
+            canvas.setFillColor(colors.HexColor(marker_color))
             canvas.circle(sx, sy, 2.4, fill=1, stroke=0)
             if labels:
                 canvas.setFont("Cpgen", 5.5)
@@ -88,6 +181,24 @@ def generate_codeplug_pdf(snapshot: dict[str, Any], output_path: Path, logo_path
                 label_width = canvas.stringWidth(label, "Cpgen", 5.5)
                 label_x = sx + 3 if sx + 3 + label_width < x + w - 2 else sx - 3 - label_width
                 canvas.drawString(label_x, sy + 2, label)
+        legend_line_height = 10
+        legend_height = 15 + legend_line_height * len(marker_colors)
+        legend_width = min(w * 0.48, 132)
+        legend_x, legend_y = x + 5, y + h - legend_height - 5
+        canvas.setFillColor(colors.Color(1, 1, 1, alpha=0.88))
+        canvas.setStrokeColor(colors.HexColor("#7b8794"))
+        canvas.rect(legend_x, legend_y, legend_width, legend_height, fill=1, stroke=1)
+        canvas.setFillColor(colors.black)
+        canvas.setFont("CpgenBold", 6.5)
+        canvas.drawString(legend_x + 5, legend_y + legend_height - 10, "Relais")
+        canvas.setFont("Cpgen", 6)
+        line_y = legend_y + legend_height - 20
+        for key, color in marker_colors.items():
+            canvas.setFillColor(colors.HexColor(color))
+            canvas.circle(legend_x + 8, line_y + 2, 2.5, fill=1, stroke=0)
+            canvas.setFillColor(colors.black)
+            canvas.drawString(legend_x + 14, line_y, key)
+            line_y -= legend_line_height
 
     columns = [("Kanal", 134), ("RX MHz", 54), ("TX MHz", 54), ("CC/CTCSS", 72), ("Mode", 42), ("Netz", 98)]
     def draw_table(title_text: str, rows: Iterable[dict[str, Any]], y: float) -> None:

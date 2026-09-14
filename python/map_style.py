@@ -1,0 +1,41 @@
+"""Shared channel-map colors used by the interactive UI and generated PDF maps."""
+
+from __future__ import annotations
+
+from typing import Sequence
+
+
+REPEATER_MODE_COLORS = {
+    "FM": "#ffb400", "DMR": "#1e6fff", "C4FM": "#805ad5", "D-Star": "#38a169",
+    "NXDN": "#dd6b20", "P25": "#d53f8c", "M17": "#319795", "TETRA": "#8b4513",
+}
+REPEATER_MODE_FALLBACK_COLOR = "#666666"
+REPEATER_NETWORK_COLORS = (
+    "#0072b2", "#d55e00", "#009e73", "#cc79a7", "#56b4e9", "#e69f00", "#6a3d9a",
+    "#a6761d", "#1b9e77", "#e7298a", "#66a61e", "#7570b3",
+)
+ROAMING_MEMBER_OUTLINE_COLOR = "#e3342f"
+
+
+def mode_network_key(mode: str | None, network: str | None) -> str:
+    mode_label = mode or "Unbekannter Modus"
+    return f"{mode_label} / {network}" if network else mode_label
+
+
+def mode_network_colors(entries: Sequence[tuple]) -> dict[str, str]:
+    keys = sorted({mode_network_key(entry[3], entry[4]) for entry in entries if len(entry) > 3})
+    colors: dict[str, str] = {}
+    network_keys = []
+    for key in keys:
+        mode, separator, _network = key.partition(" / ")
+        if not separator:
+            colors[key] = REPEATER_MODE_COLORS.get(mode, REPEATER_MODE_FALLBACK_COLOR)
+        else:
+            network_keys.append(key)
+    for index, key in enumerate(network_keys):
+        if index < len(REPEATER_NETWORK_COLORS):
+            colors[key] = REPEATER_NETWORK_COLORS[index]
+        else:
+            hue = round((index * 137.508) % 360)
+            colors[key] = f"hsl({hue}, 65%, 45%)"
+    return colors

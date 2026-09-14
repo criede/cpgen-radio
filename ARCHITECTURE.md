@@ -118,8 +118,9 @@ Each successful generation's `view-snapshot.json` also holds the finalized map m
 zone shapes (geo-zones, roaming zones, and DOK-Voronoi/Distrikt zones - `cpgen._build_view_snapshot()`
 calls `codeplug._dok_voronoi_zones_to_map_payload()` for the latter two, same payload shape
 config_gui.py's own live map preview uses), plus the complete channel, zone, scan-list, and roaming-list membership used by the Actions tab's
-offline PDF generator (`codeplug_pdf.py`). The PDF never rebuilds a codeplug or fetches live
-data, so it documents the exact completed run. Every successful codeplug gets the shared
+PDF generator (`codeplug_pdf.py`). The PDF never rebuilds a codeplug or fetches live repeater
+data, so it documents the exact completed run. It does fetch and cache the same OpenStreetMap
+background tiles used by the GUI; cached tiles support later offline runs. Every successful codeplug gets the shared
 Actions tab; on Windows, Hytera adds its existing CPS import controls beneath the PDF action.
 The Codeplug viewer's first "Karte" tab
 displays that exact output without a second repeater-data fetch or channel build.

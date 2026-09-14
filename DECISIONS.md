@@ -7356,3 +7356,11 @@ transmit/pre-wave delays and report flags; its channel extension carries APRS PT
 enabled. Secondary-table APRS symbols fall back to qdmr's `None`, because qdmr exposes no
 distinct secondary-table icon enum. GPS roaming and unrelated OptionalSetting/key fields
 remain omitted until cpgen owns verified configuration values for them.
+
+341. **PDF maps use the GUI's OpenStreetMap tiles and a shared disk cache.** The previous
+coordinate grid showed relay positions but lacked the cities and roads that make the GUI map
+useful. PDF rendering now computes a Web Mercator viewport, downloads the same OSM raster
+tiles with an identifying user agent, prints the required attribution and the shared
+mode/network legend, and stores tiles under cpgen's cache directory for reuse. A failed tile
+request leaves the neutral background while relay markers and labels still render, so
+temporary network failure does not lose the PDF.

@@ -148,6 +148,11 @@ from config import (
 # imported (not just tr) for MainWindow's own "Sprache" menu and main()'s own startup call.
 import i18n
 from i18n import tr
+from map_style import (
+    REPEATER_MODE_COLORS, REPEATER_MODE_FALLBACK_COLOR, REPEATER_NETWORK_COLORS,
+    ROAMING_MEMBER_OUTLINE_COLOR, mode_network_colors as _mode_network_colors,
+    mode_network_key as _mode_network_key,
+)
 
 # Plain INI file next to USER_CONFIG_PATH (not the Windows registry, QSettings' own default
 # backend without an explicit format/path - a portable/zip install shouldn't silently write
@@ -290,53 +295,9 @@ ZONE_COLORS = ["#1e6fff", "#e3342f", "#38a169", "#d69e2e", "#805ad5", "#dd6b20",
 
 # Fixed per-mode base color, retained for channels with no associated network. A channel
 # with a network gets a distinct, deterministic mode/network color below instead.
-REPEATER_MODE_COLORS = {
-    "FM": "#ffb400", "DMR": "#1e6fff", "C4FM": "#805ad5", "D-Star": "#38a169",
-    "NXDN": "#dd6b20", "P25": "#d53f8c", "M17": "#319795", "TETRA": "#8b4513",
-}
-REPEATER_MODE_FALLBACK_COLOR = "#666666"
-REPEATER_NETWORK_COLORS = (
-    "#0072b2", "#d55e00", "#009e73", "#cc79a7", "#56b4e9", "#e69f00", "#6a3d9a",
-    "#a6761d", "#1b9e77", "#e7298a", "#66a61e", "#7570b3",
-)
 # The color/style a repeater marker's own OUTLINE switches to when it's a member of a
 # currently-shown roaming zone - deliberately independent of the fill color above (which
 # stays mode/network-based), so both pieces of information stay visible on the same marker at once.
-ROAMING_MEMBER_OUTLINE_COLOR = "#e3342f"
-
-
-def _mode_network_key(mode: str | None, network: str | None) -> str:
-    """One legend/color identity per generated channel's exact transport combination."""
-    mode_label = mode or "Unbekannter Modus"
-    return f"{mode_label} / {network}" if network else mode_label
-
-
-def _mode_network_colors(marker_entries: Sequence[tuple]) -> dict[str, str]:
-    """Assign a unique stable color to every mode/network combination currently visible.
-
-    Plain mode channels retain the longstanding mode colors. Networked combinations use a
-    palette first, then a hash-derived hue if a map genuinely has more combinations than the
-    palette; that fallback remains collision-free among the combinations currently being
-    rendered.
-    """
-    keys = sorted({_mode_network_key(entry[3], entry[4]) for entry in marker_entries if len(entry) > 3})
-    colors: dict[str, str] = {}
-    network_keys = []
-    for key in keys:
-        mode, separator, _network = key.partition(" / ")
-        if not separator:
-            colors[key] = REPEATER_MODE_COLORS.get(mode, REPEATER_MODE_FALLBACK_COLOR)
-        else:
-            network_keys.append(key)
-    for index, key in enumerate(network_keys):
-        if index < len(REPEATER_NETWORK_COLORS):
-            colors[key] = REPEATER_NETWORK_COLORS[index]
-        else:
-            hue = round((index * 137.508) % 360)
-            colors[key] = f"hsl({hue}, 65%, 45%)"
-    return colors
-
-
 def _repeater_channel_label(repeater: Any) -> str:
     """A representative channel-name-style label for `repeater` on the map, e.g.
     "DB0BT-70DMR" or "DB0BT-70BRANDMEI" - the same "<callsign>-<band digits><network-or-
@@ -13606,7 +13567,9 @@ class _CodeplugPdfWorker(_LowPriorityThread):
         try:
             from codeplug_pdf import generate_codeplug_pdf
 
-            generate_codeplug_pdf(self._snapshot, self._output_path, APP_ICON_PATH)
+            generate_codeplug_pdf(
+                self._snapshot, self._output_path, APP_ICON_PATH, DEFAULT_CACHE_DIR / "map_tiles" / "osm"
+            )
         except Exception as exc:
             self.failed.emit(str(exc))
             return
