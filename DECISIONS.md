@@ -7364,3 +7364,9 @@ tiles with an identifying user agent, prints the required attribution and the sh
 mode/network legend, and stores tiles under cpgen's cache directory for reuse. A failed tile
 request leaves the neutral background while relay markers and labels still render, so
 temporary network failure does not lose the PDF.
+
+342. **Shared map fallback colors are hexadecimal.** Leaflet accepted the old CSS
+`hsl(...)` fallback, but ReportLab's `HexColor` parsed it as a hexadecimal integer and
+aborted PDF generation once a real large codeplug exceeded the twelve fixed network colors.
+`map_style.mode_network_colors()` now converts the same deterministic HSL selection to hex
+once, keeping UI and PDF colors identical without renderer-specific duplicate conversion.

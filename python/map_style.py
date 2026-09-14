@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import colorsys
 from typing import Sequence
 
 
@@ -36,6 +37,10 @@ def mode_network_colors(entries: Sequence[tuple]) -> dict[str, str]:
         if index < len(REPEATER_NETWORK_COLORS):
             colors[key] = REPEATER_NETWORK_COLORS[index]
         else:
-            hue = round((index * 137.508) % 360)
-            colors[key] = f"hsl({hue}, 65%, 45%)"
+            # Leaflet accepts CSS hsl(...), but the same shared palette is also consumed by
+            # ReportLab's HexColor in codeplug_pdf.py. Resolve the fallback once to a real
+            # hex color so every renderer gets the identical, directly usable value.
+            hue = (index * 137.508) % 360 / 360
+            red, green, blue = colorsys.hls_to_rgb(hue, 0.45, 0.65)
+            colors[key] = f"#{round(red * 255):02x}{round(green * 255):02x}{round(blue * 255):02x}"
     return colors

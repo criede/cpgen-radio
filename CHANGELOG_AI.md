@@ -13,7 +13,9 @@ before the tag is pushed, not after.
 - Codeplug PDF maps now use the same OpenStreetMap tile background and mode/network color
   legend as the GUI, including streets, cities and attribution. Tiles are cached locally
   and reused across PDFs. The page header labels both the callsign and DMR ID explicitly
-  and reserves the logo's space.
+  and reserves the logo's space. Large codeplugs with more mode/network combinations than
+  the fixed palette now use shared hexadecimal fallback colors, which both Leaflet and
+  ReportLab accept.
 
 - qdmr exports now include FM/DMR positioning systems, automatic APRS intervals and channel
   references. AnyTone exports also carry supported APRS extension fields for transmit and
