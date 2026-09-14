@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+## v0.0.20 (2026-09-15)
+
 - PDF overview country borders now use cached Natural Earth Admin-0 geometry. The former
   convex hull around country-zone repeater points connected outliers with long diagonal
   lines across Europe; it has been removed, with no invented fallback when border data is
