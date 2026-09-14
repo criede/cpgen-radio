@@ -7414,3 +7414,27 @@ from being merged incorrectly.
 loop, so it emits `(completed, total)` there instead of making either GUI caller estimate
 work from thread state. The worker forwards one shared progress signal to both entry points.
 A zone counts as complete after its map and full channel table have been written.
+
+350. **CEPT frequency legality reuses the geo-zone's own repeater-derived "covered
+countries" set, not real country-border geometry.** A geo-zone whose matched repeaters span
+several countries was already, unconditionally, emitting one `GeneratedZone` per represented
+country - not a geometric "which countries does this shape actually overlap" check, but a
+`Repeater.country` grouping. Filtering a candidate relay's frequency for CEPT legality
+(`cept_frequencies.frequency_allowed()`, fed by the newly shipped `cept-frequencies.yaml` -
+DARC's own compiled per-country allowed-frequency list) reuses that exact same notion rather
+than computing which real country borders (cpgen already has Natural Earth's Admin-0
+GeoJSON, cached for PDF map rendering) the zone's shape actually crosses - a materially
+bigger, separate undertaking (a geo-zone with no matched repeater in some country it
+geometrically clips would need that repeater-blind border check to catch at all, which
+neither this filter nor the pre-existing split ever did). Consistent with the existing
+mechanism rather than mixing two different definitions of "covers" in the same code path.
+
+351. **The always-on final geo-zone country split defaults to staying on, not becoming
+opt-in.** Once the CEPT legality filter (see #350) can already keep a merged multi-country
+zone safe on its own, the physical per-country split is no longer strictly necessary for
+correctness - but `GeoZoneSpec.final_country_split` still defaults to `true` (unchanged
+historical behavior) rather than flipping the default to merged. The split remains the
+simpler mental model for most users (one zone per country, matching how repeaters are
+actually licensed) and an existing saved config must not silently change its own generated
+zone shapes/names on the next run just because this feature shipped; a user who wants one
+combined zone across a border sets `final_country_split: false` explicitly, per zone.

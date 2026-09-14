@@ -36,6 +36,7 @@ from generation_progress import ProgressSink, ZoneProgress
 
 import anytone
 import brandmeister
+import cept_frequencies
 import config
 import cpsprogrammer
 import qdmr
@@ -1339,6 +1340,15 @@ def _load_ov_data() -> tuple[list[ov_frequenzen.OvSite], list[ov_frequenzen.OvCh
     return ov_frequenzen.load()
 
 
+def _load_cept_frequencies() -> cept_frequencies.CeptFrequencyData:
+    """Load cept-frequencies.yaml (see cept_frequencies.load()) - present, i.e. not behind
+    any config flag, whenever cept_frequencies.DEFAULT_PATH exists next to cpgen.py, same
+    "quietly does nothing without its data file" pattern as _load_ov_data() above."""
+    if not cept_frequencies.DEFAULT_PATH.exists():
+        return {}
+    return cept_frequencies.load()
+
+
 def build_codeplug_channels(
     codeplug,
     model,
@@ -1348,6 +1358,7 @@ def build_codeplug_channels(
     geoapi_world_client: geoapi_world.GeoApiWorld,
     ov_channels: list[ov_frequenzen.OvChannelSpec],
     ov_sites: list[ov_frequenzen.OvSite],
+    cept_frequencies_data: cept_frequencies.CeptFrequencyData,
     label: str,
     collect_all_repeaters: list | None = None,
     coverage_cpgen_config: "config.CpgenConfig | None" = None,
@@ -1605,6 +1616,7 @@ def build_codeplug_channels(
         try:
             codeplug.generate_zones(
                 model, combined + hotspot_repeaters, ov_channels=ov_channels, ov_sites=ov_sites,
+                cept_frequencies_data=cept_frequencies_data,
                 geo_zone_extra_repeaters=geo_zone_extra_repeaters,
                 dok_zone_extra_repeaters=dok_zone_extra_repeaters,
                 dok_distrikt_zone_extra_repeaters=dok_distrikt_zone_extra_repeaters,
@@ -1746,6 +1758,7 @@ def main(
     # Same for every codeplug (not derived from any codeplug's own config), so loaded once
     # here rather than inside the per-codeplug loop below.
     ov_sites, ov_channels = _load_ov_data()
+    cept_frequencies_data = _load_cept_frequencies()
 
     exit_code = 0
     for index, (backend_config, codeplug) in enumerate(codeplugs, start=1):
@@ -1808,7 +1821,7 @@ def main(
             zone_failure_messages: list[str] = []
             total_repeaters = build_codeplug_channels(
                 codeplug, model, repeaterbook_config, brandmeister_config, repeatermap_config,
-                geoapi_world_client, ov_channels, ov_sites, label,
+                geoapi_world_client, ov_channels, ov_sites, cept_frequencies_data, label,
                 coverage_cpgen_config=cpgen_config,
                 zone_progress=zone_progress,
                 failure_messages=zone_failure_messages,

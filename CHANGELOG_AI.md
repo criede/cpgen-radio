@@ -16,12 +16,23 @@ before the tag is pushed, not after.
   temporarily unavailable.
 
 - The geo-zone editor now explains why `split_by_country` is disabled for `area`: final
-  geo-zones are always separated by country for frequency-plan safety, while this option
+  geo-zones are separated by country for frequency-plan safety by default, while this option
   only changes whether waypoint routes split by country before or after capacity splitting.
   Its label, tooltip, model comment and example configuration now state that distinction.
 
 - The first PDF map now contains only repeater points and zone outlines. Repeater names,
   zone names and the map legend are suppressed there; detail maps remain labeled.
+
+- Added a shipped, installed CEPT per-country allowed-frequency list
+  (`data/cept-frequencies.yaml`, extracted from DARC's own compiled "Countries with CEPT
+  Licence" list) and a new `cept_frequencies.py` loader. A geo-zone's own candidate relay
+  selection now excludes any relay whose input frequency (what the radio would transmit on)
+  isn't licensed for use, under at least one CEPT licence class, in every country the zone
+  covers - with a clear warning naming the zone, the offending country, and the frequency.
+  The previously always-on "one zone per covered country" split is now configurable per
+  geo-zone (`final_country_split`, default `true`, every mode) - unchecking it keeps a
+  multi-country zone combined into one, relying on the new legality filter instead of
+  physical separation to keep it usable everywhere it's offered.
 
 - PDF generation now reports completed zones as both a count and percentage. The Actions
   tab shows a progress bar such as `Zonen 3/20 (15 %)`, and context-menu generation shows

@@ -124,6 +124,7 @@ import license_free
 # codeplug.py is always imported early, both by cpgen.py's CLI path and config_gui.py's own
 # GUI workers, same reasoning this project already relied on before log_levels.py existed.
 import log_levels  # noqa: F401
+import cept_frequencies
 import ov_frequenzen
 from repeaters import (
     FM_NETWORK_ABBREVIATIONS,
@@ -471,6 +472,20 @@ class GeoZoneSpec:
     # multi-point route), and ignored for a zone with just one point. Default false: the normal
     # size-before-country order (_resolve_oversized_geo_zone()) is unaffected.
     split_by_country: bool = False
+    # Whether a piece covering more than one country (by its matched repeaters' own
+    # Repeater.country - see _build_geo_zones()'s Phase 2) gets split into one GeneratedZone
+    # per country at all - unlike split_by_country above (which only reorders WHEN a
+    # waypoints route's country split happens relative to its size split), this controls
+    # whether the split happens in the first place, for every mode (area/single-point/
+    # waypoints alike). Default True preserves the historical always-on behavior. False
+    # keeps a multi-country piece's legality-filtered channels (see cept_frequencies.
+    # frequency_allowed()'s use just above this split in _build_geo_zones()) in one combined
+    # zone with no country-prefix name suffix - relying on that per-channel CEPT legality
+    # filter, instead of physical country separation, to keep the merged zone's own relay
+    # selection actually usable everywhere it's offered. Never affects _build_roaming()'s or
+    # anytone._split_scan_list_zone_by_country()'s own, separate, unconditional per-country
+    # splits of a zone's derived RoamingZone.CSV/ScanList.CSV entries - see DECISIONS.md.
+    final_country_split: bool = True
     # This zone's own band/mode/network filter, applied on top of (never instead of) the
     # codeplug-wide zones:bands/modes/networks filter (see generate_zones()) - a repeater
     # already dropped by the global filter can never reappear in one geo-zone just because
@@ -816,6 +831,7 @@ class Codeplug:
         license_free_scan_list: bool = False,
         ov_channels: list[ov_frequenzen.OvChannelSpec] | None = None,
         ov_sites: list[ov_frequenzen.OvSite] | None = None,
+        cept_frequencies_data: cept_frequencies.CeptFrequencyData | None = None,
         dok_zones: list[str] | None = None,
         dok_distrikt_zones: list[str] | None = None,
         geo_zone_extra_repeaters: dict[str, list[Repeater]] | None = None,
@@ -1005,7 +1021,21 @@ class Codeplug:
         assigned to its geographically nearest Ortsverband (great-circle distance, among ALL
         of `ov_sites`) - the standard nearest-site definition of a Voronoi cell, computed
         once over every known Ortsverband regardless of selection, so checking/unchecking
-        one box never shifts a neighbor's own territory. `dok_zones` only decides which of
+        one box never shifts a neighbor's own territory.
+
+        `cept_frequencies_data` (default None/empty - see cpgen.py's `_load_cept_frequencies()`,
+        which reads cept-frequencies.yaml the same "present whenever the file exists" way
+        `_load_ov_data()` reads DARC-DOK.yaml) is `cept_frequencies.load()`'s own return
+        value: per-country amateur-radio frequency ranges permitted for at least one CEPT
+        licence class. `_build_geo_zones()` uses it to drop a candidate relay from a geo-
+        zone's own selection when its RX/input frequency isn't licensed for use in one of
+        the countries that zone's matched repeaters span - see that function's own Phase 2
+        and GeoZoneSpec.final_country_split's own docstring for the per-zone opt-out of the
+        SEPARATE always-on "one GeneratedZone per represented country" split this same data
+        also feeds into. None/empty: no filtering happens at all (same as any other missing
+        data file in this project).
+
+        `dok_zones` only decides which of
         those already-computed groups is actually emitted as a real zone - an unselected
         Ortsverband's own real repeaters simply appear in no per-OV zone at all (still
         reachable via their normal country/prefix zone or a geo_zones entry, same as any
@@ -1129,7 +1159,7 @@ class Codeplug:
             _build_geo_zones(
                 channels, geo_zones or [], model, call_channels, roaming_zone_names=roaming_zone_names,
                 gps_roaming_zone_names=gps_roaming_zone_names, extra_repeaters=geo_zone_extra_repeaters,
-                scan_zone_names=effective_scan_zone_names,
+                scan_zone_names=effective_scan_zone_names, cept_frequencies_data=cept_frequencies_data,
             )
         )
         geo_zone_list.sort(key=lambda z: z.name)
@@ -2170,6 +2200,7 @@ def _parse_geo_zone(
         collect_heard_contacts = bool(entry.get("collect_heard_contacts", False))
         sort_by_distance = bool(entry.get("sort_by_distance", False))
         split_by_country = bool(entry.get("split_by_country", False))
+        final_country_split = bool(entry.get("final_country_split", True))
         bands = [str(band) for band in entry.get("bands") or []]
         modes_filter = [str(mode_name) for mode_name in entry.get("modes") or []]
         networks = [str(network) for network in entry.get("networks") or []]
@@ -2195,6 +2226,7 @@ def _parse_geo_zone(
         collect_heard_contacts=collect_heard_contacts,
         sort_by_distance=sort_by_distance,
         split_by_country=split_by_country,
+        final_country_split=final_country_split,
         bands=bands,
         modes=modes_filter,
         networks=networks,
@@ -3144,6 +3176,7 @@ def _build_geo_zones(
     gps_roaming_zone_names: list[str] | None = None,
     extra_repeaters: dict[str, list[Repeater]] | None = None,
     scan_zone_names: list[str] | None = None,
+    cept_frequencies_data: cept_frequencies.CeptFrequencyData | None = None,
 ) -> tuple[list[GeneratedZone], list[GeoZoneAdjustment], dict[str, bool], dict[str, list[str]], set[int]]:
     if not geo_zone_entries:
         return [], [], {}, {}, set()
@@ -3338,6 +3371,44 @@ def _build_geo_zones(
     channels_by_piece: dict[str, list[str]] = {}
     zones = []
     for sub_spec, zone_channels, original_name, roaming_channels_override, scan_channels_override in pieces:
+        # CEPT frequency-legality filter: a candidate channel is kept in this piece's own
+        # relay selection only if its repeater.tx_frequency (what the RADIO transmits on -
+        # the repeater's own RX/input, the frequency that actually matters for where the
+        # OPERATOR is standing, not the repeater's transmitter) is permitted, under at
+        # least one CEPT licence class, in EVERY country this piece's un-filtered match
+        # actually covers - not just the channel's own repeater.country. A geo-zone can
+        # legitimately be used by an operator physically located anywhere within it, so a
+        # relay whose input frequency isn't legal in some OTHER country the same zone also
+        # covers must be excluded from the zone's own selection there too, even though the
+        # relay itself sits in, and is perfectly legal for, its own home country. Computed
+        # from the RAW (pre-filter) covered-country set, not recomputed after dropping
+        # channels - a country whose only candidate gets excluded here must still count as
+        # "covered" while evaluating every other channel, since the zone still
+        # geographically overlaps it regardless of whether anything legal remains there.
+        if cept_frequencies_data:
+            covered_countries = sorted({channel.repeater.country or "Unknown" for channel in zone_channels})
+            legal_channels = []
+            for channel in zone_channels:
+                illegal_in = next(
+                    (
+                        country for country in covered_countries
+                        if not cept_frequencies.frequency_allowed(
+                            country, channel.repeater.tx_frequency, cept_frequencies_data
+                        )
+                    ),
+                    None,
+                )
+                if illegal_in is None:
+                    legal_channels.append(channel)
+                else:
+                    warnings.warn(
+                        f"Geo-zone {original_name!r} covers {illegal_in}, where "
+                        f"{channel.repeater.callsign!r}'s {channel.repeater.tx_frequency:.4f} MHz "
+                        "is not CEPT-licensed for use in at least one licence class; excluded "
+                        "from the zone's relay selection."
+                    )
+            zone_channels = legal_channels
+
         is_scan_list = sub_spec.scan_zone
         scan_list_by_piece[sub_spec.name] = is_scan_list
         channels_by_piece[sub_spec.name] = [c.name for c in zone_channels] + [c.name for c in call_channels]
@@ -3370,20 +3441,27 @@ def _build_geo_zones(
         if sub_spec.name != original_name and sub_spec.name.startswith(original_name):
             split_suffix = sub_spec.name[len(original_name):].strip()
 
-        # A geo-zone whose matched repeaters span more than one country is split into one
-        # zone per country instead of a single mixed one - different countries permit
-        # different frequency ranges on the same band (70cm notably differs between e.g.
-        # Sweden and Germany), so a single zone listing a repeater from each could offer a
-        # channel that isn't actually licensed for use in every country it covers. This also
-        # naturally keeps a scan-list/roaming_zone flagged entry's derived ScanList.CSV/
-        # RoamingZone.CSV single-country too; anytone._split_scan_list_zone_by_country()/
-        # _build_roaming() keep their own equivalent split as a no-op safety net, in case a
-        # future zone source ever produces a multi-country zone some other way. An unset
-        # country (e.g. missing source data) falls back to "Unknown", same as
+        # A geo-zone whose matched repeaters span more than one country is, BY DEFAULT
+        # (sub_spec.final_country_split=True), split into one zone per country instead of a
+        # single mixed one - different countries permit different frequency ranges on the
+        # same band (70cm notably differs between e.g. Sweden and Germany), so a single zone
+        # listing a repeater from each could otherwise offer a channel that isn't actually
+        # licensed for use in every country it covers. The CEPT legality filter just above
+        # already removes any channel that's actually illegal somewhere this piece covers,
+        # so a user can opt out of this split per zone (final_country_split=False) and keep
+        # one combined, legality-filtered zone instead - see GeoZoneSpec.final_country_split's
+        # own docstring. This also naturally keeps a scan-list/roaming_zone flagged entry's
+        # derived ScanList.CSV/RoamingZone.CSV single-country too when the split IS active;
+        # anytone._split_scan_list_zone_by_country()/_build_roaming() keep their own
+        # equivalent split unconditionally regardless of this option - see DECISIONS.md. An
+        # unset country (e.g. missing source data) falls back to "Unknown", same as
         # _group_by_country() uses for the auto-generated country/prefix zones.
-        by_country: dict[str, list[GeneratedChannel]] = {}
-        for channel in zone_channels:
-            by_country.setdefault(channel.repeater.country or "Unknown", []).append(channel)
+        if sub_spec.final_country_split:
+            by_country: dict[str, list[GeneratedChannel]] = {}
+            for channel in zone_channels:
+                by_country.setdefault(channel.repeater.country or "Unknown", []).append(channel)
+        else:
+            by_country = {"": zone_channels}
         multi_country = len(by_country) > 1
 
         for country, country_channels in by_country.items():

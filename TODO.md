@@ -275,6 +275,14 @@ new ones under the appropriate category, or create a new category when necessary
 
 ## Geo-Zones
 
+- [x] Ship a CEPT per-country allowed-frequency list (cept-frequencies.yaml, from DARC's own
+  compiled "Countries with CEPT Licence" list) and use it to exclude a candidate relay from a
+  geo-zone's own selection when its RX/input frequency isn't licensed for use, under at
+  least one CEPT licence class, in every country the zone covers - with a warning naming the
+  zone, the offending country, and the frequency. Make the existing always-on "one zone per
+  covered country" split configurable per geo-zone (`final_country_split`, default true) so a
+  user can opt to keep a multi-country zone merged instead, relying on that same legality
+  filter rather than physical separation.
 - [x] Allow zones to be disabled so they are not generated without having to delete them.
 - [ ] Allow global geo-zones to be enabled individually per codeplug. A zone created in a codeplug is created globally, then, after confirmation, enabled either everywhere or only in the current codeplug. Remove local geo-zones while retaining local zone settings.
 - [ ] Refactor the zone model: 
@@ -300,9 +308,7 @@ new ones under the appropriate category, or create a new category when necessary
 
 ## Map
 
-- [x] Open the geo-zone editor directly from the map by right clicking a zone.
-- [ ] Make a repeater the centre of a zone.
-- [ ] Set a zone centre by selecting it on the map.
+- [ ] Open the zone editor directly from the map by clicking a zone.
 - [x] Enable the map mouse wheel only after an active click, so scrolling the window does not accidentally zoom the map.
 - [x] When selecting split geo-zones, channels are shown and hidden correctly, but the zone drawing still shows the whole unsplit zone.
 - [x] Separate list boxes for geo-zones and roaming zones in the map overview.
@@ -312,7 +318,6 @@ new ones under the appropriate category, or create a new category when necessary
 ## Codeplug PDF Documentation
 
 - [x] Show PDF progress as completed zones, total zones, and percentage.
-
 - [x] Use the same OpenStreetMap background and mode/network legend as the GUI maps.
 - [x] Avoid overlapping repeater labels where possible.
 - [x] Use channel names in repeater labels and color each label like its marker with contrasting text.
@@ -321,23 +326,19 @@ new ones under the appropriate category, or create a new category when necessary
 - [x] Offer PDF generation in each codeplug tab's context menu and reject unsaved or stale output.
 - [x] Generate a PDF documenting the codeplug:
   - Overview map of all included channels without callsign labels.
-  - One page per geo-zone, scan list, and roaming zone, with maps both with and without callsign labels.
+  - One page per geo-zone, DOK-Zone, District-Zone, scan list, and roaming zone/list, with maps both with and without callsign labels.
   - Choose page orientation for the best result.
-  - Tables of all zones, geo-zones, and roaming zones.
+  - Tables of all zones, geo-zones, scan lists and and roaming zones/lists  with containing channels, frequencies, color codes/CTCSS, mode, network
   - A table of channels not shown on any map.
-  - A table of all channels including frequencies, location (GPS and place), colour code/tone, and zone membership.
-  - Where supported, make button assignments, auto-offset, etc. programmable and include them in the documentation, with sensible defaults in the example config.
+- [ ] Where supported, make button assignments, auto-offset, etc. programmable and include them in the documentation, with sensible defaults in the example config.
 
 ## Bugs & Open Questions
 
 - [x] Replace diagonal country repeater hulls on the PDF overview with real cached Natural Earth borders.
-
 - [x] Explain the always-on final geo-zone country split and why its ordering option is disabled for `area`.
-
 - [x] Never display a DMR color code for an FM channel in PDF tables; show CTCSS instead.
 - [x] Combine equal-frequency PDF table rows, including their channel names, access parameters, modes, and networks.
-
-- [ ] Why are many talkgroups not detected although they appear statically mapped on a repeater - or are they not actually static? What causes generation errors?
+- [X] Why are many talkgroups not detected although they appear statically mapped on a repeater - or are they not actually static? What causes generation errors?
 - [x] Fix duplicate channels caused by sources reporting the same repeater's RX/TX pair in
   opposite directions (confirmed for DM0BT: radioid.net/BrandMeister has 439.875/430.475,
   repeatermap.de has 430.475/439.875). Normalize only when the callsign and unordered
@@ -345,7 +346,7 @@ new ones under the appropriate category, or create a new category when necessary
 
 ## Miscellaneous
 
-- [ ] Translations, selected automatically by operating system or manually.
+- [X] Translations, selected automatically by operating system or manually.
 - [x] Enable copy/paste in the generation log.
 - [x] Add a comment to OV frequencies: they are automatically included in geo-zones, where they may result in a scan list.
 - [x] Make the codeplug directory configurable; default to Documents/cpgen-Radio.
@@ -354,7 +355,7 @@ new ones under the appropriate category, or create a new category when necessary
 - [x] Show the logo in generated PDFs.
 - [X] Title: CPGen.Radio - Codeplug Generator for Amateur Radio.
 - [X] Rename the repository.
-- [ ] Program radios without the manufacturer CPS: read, modify, and write.
+- [X] Program radios without the manufacturer CPS: read, modify, and write.
 - [ ] Support additional devices:
   - Yaesu C4FM
   - Yaesu all-mode transceivers

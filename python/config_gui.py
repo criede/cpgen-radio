@@ -2901,11 +2901,33 @@ class GeoZoneDialog(QDialog):
             "Teilt diese Route zuerst nach Ländern auf, bevor - falls ein Land-Anteil "
             "immer noch zu groß ist - weiter zerlegt wird (statt wie sonst erst nach "
             "Größe zu splitten und danach nach Land). Nur bei Modus \"waypoints\". "
-            "Die abschließende Ländertrennung aller Geo-Zonen wird dadurch nicht ein- "
-            "oder ausgeschaltet."
+            "Die abschließende Ländertrennung aller Geo-Zonen (siehe unten) wird dadurch "
+            "nicht ein- oder ausgeschaltet."
         ))
         self.split_by_country_explanation = _wrapped_label("")
         self.split_by_country_explanation.setStyleSheet("color: #666666;")
+
+        # Independent of split_by_country_check above (which only reorders WHEN a route's
+        # own country split happens, relative to its size split) - this controls whether
+        # _build_geo_zones()'s own always-on "one Zone je abgedecktem Land" split happens at
+        # all, for every mode (area/Punkt/waypoints alike). Always enabled, unlike
+        # split_by_country_check (no mode-dependent availability gating needed - see
+        # codeplug.GeoZoneSpec.final_country_split's own docstring).
+        self.final_country_split_check = QCheckBox(tr(
+            "Automatisch nach Ländern aufteilen, wenn die Zone mehrere Länder abdeckt"
+        ))
+        self.final_country_split_check.setChecked(True)
+        self.final_country_split_check.setToolTip(tr(
+            "Standardmäßig aktiv: Eine Zone, deren Relais mehrere Länder abdecken, wird in "
+            "je eine Zone pro Land aufgeteilt (z. B. \"+ALPEN DL\"/\"+ALPEN OE\"), weil "
+            "verschiedene Länder auf demselben Band unterschiedliche Frequenzen erlauben. "
+            "Deaktiviert: Die Zone bleibt eine einzige, gemeinsame Zone über alle "
+            "abgedeckten Länder hinweg - stattdessen werden einzelne Relais, deren "
+            "Sendefrequenz (Empfangsfrequenz des Relais) nicht in jedem abgedeckten Land "
+            "erlaubt ist, anhand der CEPT-Frequenzliste aus der Zonen-Auswahl entfernt "
+            "(mit Warnung im Generierungs-Log). Betrifft nur diese Zone selbst - abgeleitete "
+            "Roaming- und Scanlisten werden weiterhin immer pro Land getrennt."
+        ))
 
         # Same three filter editors as the global/Codeplug "Zonen"-Filter (ZonesEditor) -
         # applied ON TOP of that filter, never instead of it (see codeplug.GeoZoneSpec's own
@@ -2937,6 +2959,7 @@ class GeoZoneDialog(QDialog):
         form.addRow(self.sort_by_distance_check)
         form.addRow(self.split_by_country_check)
         form.addRow(self.split_by_country_explanation)
+        form.addRow(self.final_country_split_check)
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self._on_accept)
@@ -3062,14 +3085,16 @@ class GeoZoneDialog(QDialog):
             self.split_by_country_check.setChecked(False)
             self.split_by_country_explanation.setText(tr(
                 "Grau, weil diese Option nur die Reihenfolge bei Wegpunkt-Routen steuert. "
-                "Auch eine area-Zone wird am Ende automatisch in je eine Geräte-Zone pro "
-                "Land getrennt, sobald ihre Relais aus mehreren Ländern stammen."
+                "Ob eine Zone mit Relais aus mehreren Ländern abschließend pro Land getrennt "
+                "wird, steuert stattdessen die Option \"Automatisch nach Ländern aufteilen\" "
+                "unten."
             ))
         else:
             self.split_by_country_explanation.setText(tr(
-                "Geo-Zonen mit Relais aus mehreren Ländern werden immer abschließend pro "
-                "Land getrennt. Diese Option verschiebt diese Trennung bei Routen vor den "
-                "Größen-Split."
+                "Ob Geo-Zonen mit Relais aus mehreren Ländern abschließend pro Land getrennt "
+                "werden, steuert die Option \"Automatisch nach Ländern aufteilen\" unten. "
+                "Diese Option verschiebt bei Routen nur die Reihenfolge dieser Trennung vor "
+                "den Größen-Split."
             ))
 
     def _current_zone_payload(self) -> dict[str, Any]:
@@ -3193,6 +3218,7 @@ class GeoZoneDialog(QDialog):
             "collect_heard_contacts": self.collect_heard_contacts_check.isChecked(),
             "sort_by_distance": self.sort_by_distance_check.isChecked(),
             "split_by_country": self.split_by_country_check.isChecked(),
+            "final_country_split": self.final_country_split_check.isChecked(),
             "bands": self.bands_editor.values(),
             "modes": self.modes_editor.values(),
             "networks": self.networks_editor.values(),
@@ -3207,6 +3233,7 @@ class GeoZoneDialog(QDialog):
         self.enabled_check.setChecked(bool(entry.get("enabled", True)))
         self.read_static_talkgroups_check.setChecked(bool(entry.get("read_static_talkgroups", False)))
         self.collect_heard_contacts_check.setChecked(bool(entry.get("collect_heard_contacts", False)))
+        self.final_country_split_check.setChecked(bool(entry.get("final_country_split", True)))
         self.bands_editor.set_values(list(entry.get("bands") or []))
         self.modes_editor.set_values(list(entry.get("modes") or []))
         self.networks_editor.set_values(list(entry.get("networks") or []))
@@ -7153,11 +7180,12 @@ class CodeplugChannelsWorker(_LowPriorityThread):
 
             geoapi_world_client = geoapi_world.GeoApiWorld(self.cpgen_config.geoapi_world_config())
             ov_sites, ov_channels = cpgen_module._load_ov_data()
+            cept_frequencies_data = cpgen_module._load_cept_frequencies()
             all_repeaters: list = []
             total_repeaters = cpgen_module.build_codeplug_channels(
                 self.codeplug, self.model, self.cpgen_config.repeaterbook_config(),
                 self.cpgen_config.brandmeister_config(), self.cpgen_config.repeatermap_config(),
-                geoapi_world_client, ov_channels, ov_sites, self.label,
+                geoapi_world_client, ov_channels, ov_sites, cept_frequencies_data, self.label,
                 collect_all_repeaters=all_repeaters,
                 coverage_cpgen_config=self.cpgen_config,
                 cancel_event=self._cancel_event,

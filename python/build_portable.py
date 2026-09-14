@@ -2,7 +2,7 @@
 """Build a portable distribution of cpgen for the current platform: a dist/cpgen/ folder
 containing cpgen(.exe on Windows) - launches config_gui.py's GUI directly, no console
 window - plus every DLL/shared-library/Qt resource PyInstaller finds it needs, the example
-config, DARC-DOK.yaml, the bundled APRS symbol sprite sheets, anytone_templates/ (static
+config, DARC-DOK.yaml, cept-frequencies.yaml, the bundled APRS symbol sprite sheets, anytone_templates/ (static
 AnyTone CPS CSVs bundled verbatim - see anytone.py's own comment on why), and
 an optional radiohorizon_preload/ directory if supplied locally (no preload data is
 shipped in the repository). Runs on
@@ -48,7 +48,8 @@ APP_NAME = "cpgen"
 # breaking a feature (e.g. codeplug generation) only once packaged, not during normal
 # `python config_gui.py` development runs where every module is just importable from disk.
 HIDDEN_IMPORTS = [
-    "anytone", "brandmeister", "cache_admin", "codeplug", "codeplug_pdf", "config", "copernicus_dem", "cpgen", "qdmr",
+    "anytone", "brandmeister", "cache_admin", "cept_frequencies", "codeplug", "codeplug_pdf", "config",
+    "copernicus_dem", "cpgen", "qdmr",
     "geoapi_world", "germany_border", "h3", "license_free", "manual_channels", "map_style", "opengd77",
     "ov_frequenzen", "radioid", "repeaterbook", "repeatermapde", "repeaters", "socketio",
 ]
@@ -122,6 +123,7 @@ def build_exe() -> Path:
         "--add-data", f"{version_path}{';' if sys.platform == 'win32' else ':'}.",
         "--add-data", f"{ROOT / 'data' / 'cpgen-config.yaml.example'}{';' if sys.platform == 'win32' else ':'}.",
         "--add-data", f"{ROOT / 'data' / 'DARC-DOK.yaml'}{';' if sys.platform == 'win32' else ':'}.",
+        "--add-data", f"{ROOT / 'data' / 'cept-frequencies.yaml'}{';' if sys.platform == 'win32' else ':'}.",
         "--add-data", f"{ROOT / 'aprs-symbols-primary.png'}{';' if sys.platform == 'win32' else ':'}.",
         "--add-data", f"{ROOT / 'aprs-symbols-alternate.png'}{';' if sys.platform == 'win32' else ':'}.",
         "--add-data", f"{ICON_SOURCE}{';' if sys.platform == 'win32' else ':'}assets",

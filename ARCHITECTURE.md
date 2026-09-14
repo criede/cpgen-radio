@@ -317,11 +317,48 @@ size-based splitting (route-chunking along the original route via
 `_project_distance_along_route()`/`_split_sorted_into_chunks()`, not
 `_split_waypoints_into()` - a country's own repeater subset isn't a new geometric spec)
 *within* a country that's still oversized on its own. Area and single-point zones ignore
-this option; their normal final safety split still emits one device zone per represented
-country.
+this option; see the final safety split below for whether they (or a waypoints zone) ever
+get separated by country at all.
 Bypasses the normal geometric re-match every other piece goes through (`_repeaters_in_geo_zone()`
 per sub-spec) - a country isn't expressible as geometry, so `_resolve_geo_zone_by_country()`
 returns already-matched (spec, channels) pairs directly instead of bare specs.
+
+### CEPT frequency legality and the final country split
+
+Every geo-zone piece (from every path above, plus every `split_by_country` piece - the two
+are independent axes and can combine) goes through one more, uniform step in
+`_build_geo_zones()`'s Phase 2, right before its `GeneratedZone`(s) are actually built:
+
+- **Legality filter** (`cept_frequencies.frequency_allowed()`, fed by `cept-frequencies.yaml`
+  - DARC's own compiled per-country CEPT allowed-frequency list, shipped and installed like
+  `DARC-DOK.yaml`): a candidate channel is kept only if its `repeater.tx_frequency` (what the
+  RADIO transmits on - the repeater's own RX/input, since that's the frequency that matters
+  for wherever the *operator* happens to be standing, not wherever the repeater itself sits)
+  is permitted, under at least one CEPT licence class, in *every* country the piece's
+  unfiltered match covers - not just the channel's own repeater's home country. A dropped
+  channel fires a `warnings.warn()` naming the zone, the offending country, and the
+  frequency. This is unconditional (no config option disables it) and scoped to geo-zones
+  only - country/prefix zones are already single-country by construction.
+- **Final country split** (`GeoZoneSpec.final_country_split`, default `true`): whether a
+  piece whose (legality-filtered) channels still span more than one country gets emitted as
+  one `GeneratedZone` per country (e.g. `"+ALPINE DL"`/`"+ALPINE OE"`, name-suffixed with
+  `country_prefix()`) or as a single combined zone with no country suffix. Applies to every
+  mode (`area`/single-point/`waypoints` alike) - unlike `split_by_country` above, which only
+  reorders *when* a waypoints route's own country split happens. Historically this split was
+  unconditional (the whole reason it existed at all: different countries permit different
+  frequency ranges on the same band, e.g. Sweden's 70cm allocation, 432-438 MHz, is narrower
+  than Germany's 430-440 MHz); now that the legality filter above already removes anything
+  actually illegal from a merged zone's own selection, a user can set
+  `final_country_split: false` per zone to keep it combined instead, trading the extra
+  per-country zones for one simpler zone whose membership the CEPT data has already vetted.
+  Never affects `_build_roaming()`'s or `anytone._split_scan_list_zone_by_country()`'s own,
+  separate, still-always-unconditional per-country splits of a zone's derived
+  `RoamingZone.CSV`/`ScanList.CSV` entries - both already split by country regardless of a
+  geo-zone's own `split_by_country`, and now also regardless of `final_country_split`, same
+  "different countries permit different frequencies" reasoning applied at that later stage
+  too. See DECISIONS.md for why this reuses the same repeater-derived "which countries does
+  this piece cover" notion the split itself already used, rather than a real country-border
+  geometry check, and why the option defaults to keeping the split on.
 
 ## Opt-in Hytera/AnyTone scan-list selection
 
