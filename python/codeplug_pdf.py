@@ -32,6 +32,37 @@ def _channel_access_tone(row: dict[str, Any]) -> str:
     )
 
 
+def _combine_frequency_rows(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Collapse channels sharing one RX/TX pair while retaining every distinct property."""
+    grouped: dict[tuple[float, float], list[dict[str, Any]]] = {}
+    for row in rows:
+        key = (
+            round(float(row.get("rx_frequency") or 0), 5),
+            round(float(row.get("tx_frequency") or 0), 5),
+        )
+        grouped.setdefault(key, []).append(row)
+
+    def joined(group: list[dict[str, Any]], value) -> str:
+        result = []
+        for row in group:
+            text = str(value(row) or "").strip()
+            if text and text not in result:
+                result.append(text)
+        return ", ".join(result)
+
+    combined = []
+    for (rx_frequency, tx_frequency), group in grouped.items():
+        combined.append({
+            "name": joined(group, lambda row: row.get("name")),
+            "rx_frequency": rx_frequency,
+            "tx_frequency": tx_frequency,
+            "access": joined(group, _channel_access_tone),
+            "mode": joined(group, lambda row: row.get("mode")),
+            "network": joined(group, lambda row: row.get("network")) or "-",
+        })
+    return combined
+
+
 def _convex_hull_latlon(points: list[tuple[float, float]]) -> list[tuple[float, float]]:
     """Return a visible outer boundary for a generated country zone's repeater sites."""
     unique = sorted({(lon, lat) for lat, lon in points})
@@ -425,7 +456,7 @@ def generate_codeplug_pdf(
 
     columns = [("Kanal", 134), ("RX MHz", 54), ("TX MHz", 54), ("CC/CTCSS", 72), ("Mode", 42), ("Netz", 98)]
     def draw_table(title_text: str, rows: Iterable[dict[str, Any]], y: float) -> None:
-        table_rows = list(rows)
+        table_rows = _combine_frequency_rows(rows)
         index = 0
         while index < len(table_rows) or index == 0:
             if y < 76:
@@ -450,14 +481,16 @@ def generate_codeplug_pdf(
                 index = 1
             while index < len(table_rows) and y >= 44:
                 row = table_rows[index]
-                tone = _channel_access_tone(row)
-                values = [row.get("name", ""), f"{row.get('rx_frequency', 0):.4f}", f"{row.get('tx_frequency', 0):.4f}", tone, row.get("mode", ""), row.get("network") or "-"]
-                canvas.setFont("Cpgen", 6.5)
+                values = [row.get("name", ""), f"{row.get('rx_frequency', 0):.4f}", f"{row.get('tx_frequency', 0):.4f}", row.get("access", ""), row.get("mode", ""), row.get("network") or "-"]
                 cx = 34
                 for value, (_, col_width) in zip(values, columns):
                     text = str(value)
-                    while canvas.stringWidth(text, "Cpgen", 6.5) > col_width - 5 and len(text) > 2:
+                    font_size = 6.5
+                    while font_size > 4.5 and canvas.stringWidth(text, "Cpgen", font_size) > col_width - 5:
+                        font_size -= 0.25
+                    while canvas.stringWidth(text, "Cpgen", font_size) > col_width - 5 and len(text) > 2:
                         text = text[:-2] + "…"
+                    canvas.setFont("Cpgen", font_size)
                     canvas.drawString(cx, y - 7, text)
                     cx += col_width
                 canvas.setStrokeColor(colors.HexColor("#e5e9ee"))

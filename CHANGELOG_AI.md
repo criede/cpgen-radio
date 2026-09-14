@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- PDF channel tables now collapse channels sharing the same RX/TX frequency pair into one
+  row. Channel names, color codes and CTCSS values, modes, and networks are deduplicated
+  and combined in their respective cells.
+
 - PDF channel tables now print color codes only for DMR channels. FM and other analog
   channels show their CTCSS values and ignore stray source color-code fields.
 

@@ -131,6 +131,9 @@ Actions tab; on Windows, Hytera adds its existing CPS import controls beneath th
 Repeater labels use the generated channel name and the marker's mode/network color as their
 background; `map_style.contrasting_text_color()` selects black or white text for both PDF
 and interactive renderers.
+PDF channel tables group rows by the exact generated RX/TX frequency pair. Names, access
+parameters, modes and networks remain visible as ordered, deduplicated comma-separated
+values in the combined row.
 The editor tab context menu can start the same PDF worker only when the editor is clean and
 the run snapshot's saved-configuration SHA-256 matches the open file. Older output must be
 regenerated before it can be documented from the editor.

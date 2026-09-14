@@ -7400,3 +7400,10 @@ legend, while repeater points remain unlabeled.
 several generated channels, so labels now use the generated channel name. The exact
 mode/network marker color fills the label background. A shared relative-luminance helper
 selects black or white text, keeping PDF and interactive maps readable and consistent.
+
+348. **PDF channel-table identity is the RX/TX frequency pair.** Several generated channels
+can describe the same RF path while differing by name, mode, access parameter or network.
+The table collapses those rows by rounded five-decimal RX/TX values and combines every
+distinct name, CC/CTCSS value, mode and network in source order. Keeping both frequencies
+in the key prevents a simplex channel and repeater shift with the same receive frequency
+from being merged incorrectly.
