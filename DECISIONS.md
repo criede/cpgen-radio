@@ -7370,3 +7370,10 @@ temporary network failure does not lose the PDF.
 aborted PDF generation once a real large codeplug exceeded the twelve fixed network colors.
 `map_style.mode_network_colors()` now converts the same deterministic HSL selection to hex
 once, keeping UI and PDF colors identical without renderer-specific duplicate conversion.
+
+343. **Editor-triggered PDFs require an exact saved-generation match.** A generated PDF is
+presented as documentation of the current codeplug, so the editor tab context action must
+not silently use an older run. Each generation snapshot records the SHA-256 digest of its
+source configuration file. The action rejects unsaved editor state, missing legacy digests,
+and digest mismatches, and asks for save plus regeneration. Both the editor action and the
+generated-codeplug viewer use the same background PDF worker entry point.

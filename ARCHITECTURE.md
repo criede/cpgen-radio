@@ -122,6 +122,9 @@ PDF generator (`codeplug_pdf.py`). The PDF never rebuilds a codeplug or fetches 
 data, so it documents the exact completed run. It does fetch and cache the same OpenStreetMap
 background tiles used by the GUI; cached tiles support later offline runs. Every successful codeplug gets the shared
 Actions tab; on Windows, Hytera adds its existing CPS import controls beneath the PDF action.
+The editor tab context menu can start the same PDF worker only when the editor is clean and
+the run snapshot's saved-configuration SHA-256 matches the open file. Older output must be
+regenerated before it can be documented from the editor.
 The Codeplug viewer's first "Karte" tab
 displays that exact output without a second repeater-data fetch or channel build.
 

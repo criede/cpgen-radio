@@ -312,6 +312,7 @@ new ones under the appropriate category, or create a new category when necessary
 ## Codeplug PDF Documentation
 
 - [x] Use the same OpenStreetMap background and mode/network legend as the GUI maps.
+- [x] Offer PDF generation in each codeplug tab's context menu and reject unsaved or stale output.
 - [x] Generate a PDF documenting the codeplug:
   - Overview map of all included channels without callsign labels.
   - One page per geo-zone, scan list, and roaming zone, with maps both with and without callsign labels.

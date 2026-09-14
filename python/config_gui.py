@@ -9175,6 +9175,9 @@ class CodeplugsEditor(QWidget):
     # to _generate_codeplugs(only=...), same save-prompt/GenerationDialog flow as the
     # "Codeplugs generieren" menu/toolbar action, just scoped to one codeplug.
     generate_requested = Signal(str)
+    # Asks MainWindow to validate the saved/generated state before using the same PDF
+    # worker as the generated-codeplug viewer's Actions tab.
+    pdf_requested = Signal(str)
     # Emitted by the same context menu's "Diesen Codeplug anschauen" - MainWindow connects
     # this to _view_one_codeplug(), which opens a CodeplugViewerDialog scoped to just this
     # one codeplug's own already-generated output directory (default_output_dir()/name), or
@@ -9308,12 +9311,15 @@ class CodeplugsEditor(QWidget):
             return
         menu = QMenu(self)
         generate_action = menu.addAction(tr("Nur diesen Codeplug erzeugen"))
+        pdf_action = menu.addAction(tr("PDF-Dokumentation erzeugen"))
         view_action = menu.addAction(tr("Diesen Codeplug anschauen"))
         clone_action = menu.addAction(tr("Codeplug klonen"))
         delete_action = menu.addAction(tr("Codeplug löschen"))
         action = menu.exec(self.tabs.tabBar().mapToGlobal(position))
         if action is generate_action:
             self.generate_requested.emit(self._tab_title(self._widget(index).values()))
+        elif action is pdf_action:
+            self.pdf_requested.emit(self._tab_title(self._widget(index).values()))
         elif action is view_action:
             self.view_requested.emit(self._tab_title(self._widget(index).values()))
         elif action is clone_action:
@@ -12991,7 +12997,7 @@ def _load_view_snapshot(codeplug_dir: Path) -> dict[str, Any] | None:
         snapshot = json.loads(snapshot_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return None
-    if snapshot.get("schema_version") not in (1, 2, 3, 4):
+    if snapshot.get("schema_version") not in (1, 2, 3, 4, 5):
         return None
     return snapshot
 
@@ -13576,6 +13582,24 @@ class _CodeplugPdfWorker(_LowPriorityThread):
         self.finished_pdf.emit(str(self._output_path))
 
 
+def _start_codeplug_pdf(
+    owner: QObject,
+    snapshot: dict[str, Any],
+    output_path: Path,
+    finished: Callable[[str], None],
+    failed: Callable[[str], None],
+    cleared: Callable[[], None],
+) -> _CodeplugPdfWorker:
+    """Start the one shared background PDF path used by viewer and editor actions."""
+    worker = _CodeplugPdfWorker(snapshot, output_path, owner)
+    worker.finished_pdf.connect(finished)
+    worker.failed.connect(failed)
+    worker.finished_pdf.connect(lambda *_: cleared())
+    worker.failed.connect(lambda *_: cleared())
+    worker.start()
+    return worker
+
+
 class CodeplugActionsWidget(QWidget):
     """Shared actions for every completed codeplug, plus optional manufacturer actions."""
 
@@ -13611,13 +13635,10 @@ class CodeplugActionsWidget(QWidget):
             return
         self.pdf_btn.setEnabled(False)
         self.pdf_status.setText(tr("PDF wird erzeugt …"))
-        worker = _CodeplugPdfWorker(self._snapshot, self._output_path, self)
-        worker.finished_pdf.connect(self._pdf_finished)
-        worker.failed.connect(self._pdf_failed)
-        worker.finished_pdf.connect(lambda *_: self._clear_worker())
-        worker.failed.connect(lambda *_: self._clear_worker())
-        self._worker = worker
-        worker.start()
+        self._worker = _start_codeplug_pdf(
+            self, self._snapshot, self._output_path,
+            self._pdf_finished, self._pdf_failed, self._clear_worker,
+        )
 
     def _clear_worker(self) -> None:
         self._worker = None
@@ -15287,6 +15308,7 @@ class MainWindow(QMainWindow):
         # reference somewhere, or it could be garbage-collected as soon as this method
         # returns despite still being shown.
         self._codeplug_viewer: "CodeplugViewerDialog | None" = None
+        self._context_pdf_worker: _CodeplugPdfWorker | None = None
 
         self.general_tab = GeneralTab()
         self.device_defaults_tab = DeviceDefaultsTab()
@@ -15329,6 +15351,7 @@ class MainWindow(QMainWindow):
         # "Nur diesen Codeplug erzeugen" (a codeplug tab's own context menu) - see
         # _generate_codeplugs()'s own `only` parameter.
         self.codeplugs_tab.generate_requested.connect(self._generate_codeplugs)
+        self.codeplugs_tab.pdf_requested.connect(self._generate_one_codeplug_pdf)
         # "Diesen Codeplug anschauen" (same context menu) - see _view_one_codeplug().
         self.codeplugs_tab.view_requested.connect(self._view_one_codeplug)
         self.aprs_talkgroups_tab.aprs_talkgroups_editor.configure(self._all_known_callsigns)
@@ -15778,6 +15801,54 @@ class MainWindow(QMainWindow):
         self._codeplug_viewer.raise_()
         self._codeplug_viewer.activateWindow()
 
+    def _generate_one_codeplug_pdf(self, name: str) -> None:
+        """Generate a PDF only when disk output matches the saved editor configuration."""
+        import cpgen as cpgen_module
+
+        if self.is_dirty() or self.current_path is None:
+            QMessageBox.critical(
+                self, tr("PDF kann nicht erzeugt werden"),
+                tr("Der Codeplug enthält ungespeicherte Änderungen. Erst speichern und danach neu generieren."),
+            )
+            return
+        codeplug_dir = self.general_tab.output_dir() / name
+        snapshot = _load_view_snapshot(codeplug_dir)
+        try:
+            saved_config_sha256 = cpgen_module.config_file_sha256(self.current_path)
+        except OSError:
+            saved_config_sha256 = None
+        if (
+            snapshot is None
+            or not isinstance(snapshot.get("documentation"), dict)
+            or snapshot.get("source_config_sha256") != saved_config_sha256
+        ):
+            QMessageBox.critical(
+                self, tr("PDF kann nicht erzeugt werden"),
+                tr('"{name}" wurde seit dem letzten Speichern nicht generiert. Erst den Codeplug neu generieren.').format(
+                    name=name
+                ),
+            )
+            return
+        if self._context_pdf_worker is not None:
+            QMessageBox.information(
+                self, tr("PDF-Erzeugung läuft"), tr("Eine PDF-Dokumentation wird bereits erzeugt."),
+            )
+            return
+        output_path = codeplug_dir / f"{codeplug_dir.name}-Dokumentation.pdf"
+        self._context_pdf_worker = _start_codeplug_pdf(
+            self, snapshot, output_path, self._context_pdf_finished,
+            self._context_pdf_failed, self._clear_context_pdf_worker,
+        )
+
+    def _clear_context_pdf_worker(self) -> None:
+        self._context_pdf_worker = None
+
+    def _context_pdf_finished(self, path: str) -> None:
+        QDesktopServices.openUrl(QUrl.fromLocalFile(path))
+
+    def _context_pdf_failed(self, message: str) -> None:
+        QMessageBox.critical(self, tr("PDF-Erzeugung fehlgeschlagen"), message)
+
     def _open_codeplug_folder(self) -> None:
         """Same folder GenerationDialog's own "📂 Codeplug-Ordner öffnen" button opens after
         a run - available here too so it doesn't require generating again just to get back
@@ -15910,6 +15981,9 @@ class MainWindow(QMainWindow):
         settings.setValue("main_window/geometry", self.saveGeometry())
 
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        worker = self._context_pdf_worker
+        if worker is not None and worker.isRunning():
+            worker.wait()
         self._save_window_geometry()
         self._save_codeplug_tab_selection()
         if not self.is_dirty():

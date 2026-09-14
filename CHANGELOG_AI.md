@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Each editable codeplug tab now offers PDF generation in its context menu. The action
+  rejects unsaved editor changes and generated output that predates the current saved
+  configuration, instead of silently documenting stale data.
+
 - Codeplug PDF maps now use the same OpenStreetMap tile background and mode/network color
   legend as the GUI, including streets, cities and attribution. Tiles are cached locally
   and reused across PDFs. The page header labels both the callsign and DMR ID explicitly

@@ -20,6 +20,7 @@ to generate a channel of its own.
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import shutil
@@ -335,7 +336,12 @@ FATAL_ERROR_MARKER = "=== FEHLER (verhindert Codeplug-Erzeugung) ==="
 VIEW_SNAPSHOT_FILENAME = "view-snapshot.json"
 
 
-def _build_view_snapshot(codeplug, model) -> dict:
+def config_file_sha256(path: Path) -> str:
+    """Identify the exact saved configuration used by a generation run."""
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _build_view_snapshot(codeplug, model, source_config_sha256: str | None = None) -> dict:
     """Return the completed-run capacity and map data the GUI can display without rebuilding.
 
     This deliberately runs only after the manufacturer builder: `built_scan_lists` has the
@@ -491,7 +497,8 @@ def _build_view_snapshot(codeplug, model) -> dict:
         ]
     all_channel_rows = [channel_row(channel) for channel in codeplug.channels]
     return {
-        "schema_version": 4,
+        "schema_version": 5,
+        "source_config_sha256": source_config_sha256,
         "identity": {
             "radio_id": str(codeplug.dmr_id),
             "radio_alias": codeplug.name,
@@ -1959,7 +1966,9 @@ def main(
                 # output is refused. Explicitly requested: a failed generation should still
                 # show whatever statistics are available, not just the log.
                 try:
-                    failure_snapshot = _build_view_snapshot(codeplug, model)
+                    failure_snapshot = _build_view_snapshot(
+                        codeplug, model, config_file_sha256(resolved_config_path)
+                    )
                 except Exception:  # noqa: BLE001 - best-effort only, never masks the real failure
                     failure_snapshot = None
                 exit_code = 1
@@ -1969,7 +1978,9 @@ def main(
             # The viewer reads this instead of rebuilding merely to populate its capacity
             # table. Add it before both write paths so directory and zip stay equivalent.
             codeplug.files[VIEW_SNAPSHOT_FILENAME] = json.dumps(
-                _build_view_snapshot(codeplug, model), ensure_ascii=False, indent=2
+                _build_view_snapshot(
+                    codeplug, model, config_file_sha256(resolved_config_path)
+                ), ensure_ascii=False, indent=2
             ).encode("utf-8")
             for filename, content in codeplug.files.items():
                 path = files_dir / filename
