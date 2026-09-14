@@ -132,7 +132,10 @@ def generate_codeplug_pdf(
         radio_id = str(identity.get("radio_id") or "")
         canvas.drawRightString(identity_right, height - 28, f"Rufzeichen: {callsign}  |  DMR-ID: {radio_id}")
         if logo_path is not None and logo_path.is_file():
-            canvas.drawImage(str(logo_path), width - 62, height - 62, 26, 26, preserveAspectRatio=True, mask="auto")
+            # Portrait pages are narrower, but the header rule remains at height - 57.
+            # Keep the logo wholly above it instead of letting its lower edge cover the
+            # rule and visually collide with the identity line.
+            canvas.drawImage(str(logo_path), width - 62, height - 48, 26, 26, preserveAspectRatio=True, mask="auto")
         canvas.setFont("CpgenBold", 12)
         canvas.drawString(32, height - 51, subtitle)
         canvas.setStrokeColor(colors.HexColor("#b8c2cc"))

@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- The PDF logo now stays fully above the header divider on portrait pages instead of
+  overlapping it beside the callsign and DMR ID.
+
 - Codeplug PDFs now use portrait pages and duplex pairing: a full-page labeled map starts
   on the left-hand page and its channel list follows on the right. Unlabeled maps and their
   captions are removed; required blank pages preserve the pairing after long lists.
