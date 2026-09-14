@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- PDF channel tables now print color codes only for DMR channels. FM and other analog
+  channels show their CTCSS values and ignore stray source color-code fields.
+
 - Repeater labels now show generated channel names instead of bare callsigns. Their
   background uses the marker's mode/network color, with automatically selected black or
   white text for contrast in both PDF and interactive maps.

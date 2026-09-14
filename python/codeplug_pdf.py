@@ -20,6 +20,18 @@ _OVERVIEW_ZONE_COLORS = (
 )
 
 
+def _channel_access_tone(row: dict[str, Any]) -> str:
+    """Keep DMR color codes and analog CTCSS values in their own radio modes."""
+    if str(row.get("mode", "")).upper() == "DMR":
+        color_code = row.get("color_code")
+        return f"CC {color_code}" if color_code is not None else ""
+    return "/".join(
+        str(value)
+        for value in (row.get("ctcss_uplink"), row.get("ctcss_downlink"))
+        if value is not None
+    )
+
+
 def _convex_hull_latlon(points: list[tuple[float, float]]) -> list[tuple[float, float]]:
     """Return a visible outer boundary for a generated country zone's repeater sites."""
     unique = sorted({(lon, lat) for lat, lon in points})
@@ -438,9 +450,7 @@ def generate_codeplug_pdf(
                 index = 1
             while index < len(table_rows) and y >= 44:
                 row = table_rows[index]
-                tone = f"CC {row['color_code']}" if row.get("color_code") is not None else "/".join(
-                    str(v) for v in (row.get("ctcss_uplink"), row.get("ctcss_downlink")) if v is not None
-                )
+                tone = _channel_access_tone(row)
                 values = [row.get("name", ""), f"{row.get('rx_frequency', 0):.4f}", f"{row.get('tx_frequency', 0):.4f}", tone, row.get("mode", ""), row.get("network") or "-"]
                 canvas.setFont("Cpgen", 6.5)
                 cx = 34
