@@ -677,7 +677,7 @@ def _build_map_html(
 <style>
   html, body, #map {{ height: 100%; margin: 0; }}
   .cpgen-repeater-label {{
-    background: rgba(255, 255, 255, 0.85); border: 1px solid #888; border-radius: 3px;
+    background: rgba(230, 230, 230, 0.92); border: 1px solid #888; border-radius: 3px;
     padding: 1px 4px; font-size: 11px; font-weight: 600; color: #222;
   }}
   .cpgen-zone-label {{

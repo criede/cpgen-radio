@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Repeater labels on PDF maps now use light-gray backgrounds and greedy placement around
+  each marker. Dense maps try several positions and choose the least-overlapping fallback.
+  Interactive map labels use the same light-gray background.
+
 - Each editable codeplug tab now offers PDF generation in its context menu. The action
   rejects unsaved editor changes and generated output that predates the current saved
   configuration, instead of silently documenting stale data.

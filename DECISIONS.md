@@ -7377,3 +7377,9 @@ not silently use an older run. Each generation snapshot records the SHA-256 dige
 source configuration file. The action rejects unsaved editor state, missing legacy digests,
 and digest mismatches, and asks for save plus regeneration. Both the editor action and the
 generated-codeplug viewer use the same background PDF worker entry point.
+
+344. **PDF repeater labels use bounded greedy placement.** Fixed right-or-left labels made
+dense cities unreadable. Labels are now placed longest-first through positions spanning the
+map height, while treating prior labels and the legend as occupied rectangles. When no free
+position exists, the candidate with the smallest overlap is used, so generation stays
+bounded. Light-gray boxes and leader lines keep displaced labels readable over map tiles.

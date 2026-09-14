@@ -167,6 +167,7 @@ def generate_codeplug_pdf(
         canvas.drawRightString(x + w - 3, y + 3, _OSM_ATTRIBUTION)
         entries = [(row.get("name"), row.get("latitude"), row.get("longitude"), row.get("mode"), row.get("network")) for row in located]
         marker_colors = mode_network_colors(entries)
+        markers: list[tuple[dict[str, Any], float, float]] = []
         for row in located:
             px, py = _mercator_pixel(float(row["latitude"]), float(row["longitude"]), zoom)
             sx = x + (px - left) / pixel_width * w
@@ -174,17 +175,59 @@ def generate_codeplug_pdf(
             marker_color = marker_colors[mode_network_key(row.get("mode"), row.get("network"))]
             canvas.setFillColor(colors.HexColor(marker_color))
             canvas.circle(sx, sy, 2.4, fill=1, stroke=0)
-            if labels:
-                canvas.setFont("Cpgen", 5.5)
-                canvas.setFillColor(colors.black)
-                label = str(row.get("callsign") or row.get("name") or "")
-                label_width = canvas.stringWidth(label, "Cpgen", 5.5)
-                label_x = sx + 3 if sx + 3 + label_width < x + w - 2 else sx - 3 - label_width
-                canvas.drawString(label_x, sy + 2, label)
+            markers.append((row, sx, sy))
         legend_line_height = 10
         legend_height = 15 + legend_line_height * len(marker_colors)
         legend_width = min(w * 0.48, 132)
         legend_x, legend_y = x + 5, y + h - legend_height - 5
+        if labels:
+            # Place the longer labels first. Each one tries positions around its marker and
+            # takes the first free rectangle; dense maps fall back to the position with the
+            # smallest overlap. Drawing labels after every point also keeps their gray boxes
+            # from hiding markers that happen to be rendered later.
+            occupied = [(legend_x - 2, legend_y - 2, legend_x + legend_width + 2, y + h)]
+            label_rows = []
+            for row, sx, sy in sorted(
+                markers,
+                key=lambda item: len(str(item[0].get("callsign") or item[0].get("name") or "")),
+                reverse=True,
+            ):
+                label = str(row.get("callsign") or row.get("name") or "")
+                label_width = canvas.stringWidth(label, "Cpgen", 5.5) + 4
+                label_height = 9
+                vertical_offsets = [-2]
+                for distance in range(10, max(20, round(h)), 10):
+                    vertical_offsets.extend((-2 + distance, -2 - distance))
+                candidates = tuple(
+                    candidate
+                    for dy in vertical_offsets
+                    for candidate in ((4, dy), (-4 - label_width, dy))
+                )
+                choices = []
+                for dx, dy in candidates:
+                    lx = min(max(sx + dx, x + 1), x + w - label_width - 1)
+                    ly = min(max(sy + dy, y + 7), y + h - label_height - 1)
+                    rect = (lx, ly, lx + label_width, ly + label_height)
+                    overlap = sum(
+                        max(0.0, min(rect[2], other[2]) - max(rect[0], other[0]))
+                        * max(0.0, min(rect[3], other[3]) - max(rect[1], other[1]))
+                        for other in occupied
+                    )
+                    choices.append((overlap, lx, ly, rect))
+                    if overlap == 0:
+                        break
+                _overlap, label_x, label_y, label_rect = min(choices, key=lambda choice: choice[0])
+                occupied.append(label_rect)
+                label_rows.append((label, sx, sy, label_x, label_y, label_width, label_height))
+            canvas.setFont("Cpgen", 5.5)
+            for label, sx, sy, label_x, label_y, label_width, label_height in label_rows:
+                canvas.setStrokeColor(colors.HexColor("#9aa0a6"))
+                canvas.setLineWidth(0.35)
+                canvas.line(sx, sy, min(max(sx, label_x), label_x + label_width), label_y + label_height / 2)
+                canvas.setFillColor(colors.HexColor("#e6e6e6"))
+                canvas.roundRect(label_x, label_y, label_width, label_height, 1.5, fill=1, stroke=0)
+                canvas.setFillColor(colors.black)
+                canvas.drawString(label_x + 2, label_y + 2.2, label)
         canvas.setFillColor(colors.Color(1, 1, 1, alpha=0.88))
         canvas.setStrokeColor(colors.HexColor("#7b8794"))
         canvas.rect(legend_x, legend_y, legend_width, legend_height, fill=1, stroke=1)

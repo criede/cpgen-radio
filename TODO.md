@@ -312,6 +312,7 @@ new ones under the appropriate category, or create a new category when necessary
 ## Codeplug PDF Documentation
 
 - [x] Use the same OpenStreetMap background and mode/network legend as the GUI maps.
+- [x] Avoid overlapping repeater labels where possible and give them a light-gray background.
 - [x] Offer PDF generation in each codeplug tab's context menu and reject unsaved or stale output.
 - [x] Generate a PDF documenting the codeplug:
   - Overview map of all included channels without callsign labels.

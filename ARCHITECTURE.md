@@ -120,7 +120,9 @@ calls `codeplug._dok_voronoi_zones_to_map_payload()` for the latter two, same pa
 config_gui.py's own live map preview uses), plus the complete channel, zone, scan-list, and roaming-list membership used by the Actions tab's
 PDF generator (`codeplug_pdf.py`). The PDF never rebuilds a codeplug or fetches live repeater
 data, so it documents the exact completed run. It does fetch and cache the same OpenStreetMap
-background tiles used by the GUI; cached tiles support later offline runs. Every successful codeplug gets the shared
+background tiles used by the GUI; cached tiles support later offline runs. Labeled PDF maps
+place light-gray label boxes greedily around their markers, reserve the legend area, and use
+the least-overlapping position only when dense geography leaves no free candidate. Every successful codeplug gets the shared
 Actions tab; on Windows, Hytera adds its existing CPS import controls beneath the PDF action.
 The editor tab context menu can start the same PDF worker only when the editor is clean and
 the run snapshot's saved-configuration SHA-256 matches the open file. Older output must be
