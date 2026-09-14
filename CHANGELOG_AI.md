@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- qdmr exports now include FM/DMR positioning systems, automatic APRS intervals and channel
+  references. AnyTone exports also carry supported APRS extension fields for transmit and
+  pre-wave delays, report filters and PTT reporting. Unsupported optional/key settings stay
+  explicitly documented in the generated qdmr notes.
+
 - AnyTone roaming-channel names now retain the real 12.5-kHz receive frequency instead of
   rounding it to 1 kHz (for example, 439.21250 is named `R439,2125...`, not
   `R439,212...`). Two-digit color codes still fit the CPS 15-character name limit.

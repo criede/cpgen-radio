@@ -44,10 +44,11 @@ After the native builder and CPSProgrammer renderer, `qdmr.build_files()` adds
 `python/qdmr.py`. The existing directory/ZIP writer handles these paths without a
 separate export pass. Native CSV channel rows preserve final frequencies, timeslots,
 RX-only flags and backend-added channels; YAML references use stable generated IDs.
-Contacts and receive groups reuse the shared codeplug data. Unsupported models add
-no files. This is a channel/list export, not a lossless CPS settings conversion:
-automatic APRS reporting, GPS roaming circles and CPS optional/key settings are
-documented omissions in every generated README.
+Contacts and receive groups reuse the shared codeplug data. FM/DMR positioning systems,
+automatic reporting periods and per-channel APRS references come from the final native APRS
+and channel tables. AnyTone's qdmr extensions additionally retain the supported transmit/
+pre-wave delays, report filters and PTT reporting mode. Unsupported models add no files.
+GPS roaming circles and unrelated CPS optional/key settings remain documented omissions.
 
 ```
 cpgen-config.yaml

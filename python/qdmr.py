@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 from typing import Any
 
 import yaml
@@ -51,9 +52,103 @@ TARGETS = {
 # since "Target: d878uv" alone would otherwise read as an officially confirmed match.
 _UNOFFICIAL_TARGETS = {"AT-D890UV"}
 
+# qdmr's FMAPRSSystem::Icon enum follows the APRS primary-table ASCII order from "!".
+# The secondary table has no distinct YAML enum and must fall back to qdmr's None value.
+_QDMR_APRS_ICONS = (
+    "PoliceStation None Digipeater Phone DXCluster HFGateway SmallPlane MobileSatelliteStation "
+    "WheelChair Snowmobile RedCross BoyScout Home X RedDot Circle0 Circle1 Circle2 Circle3 Circle4 "
+    "Circle5 Circle6 Circle7 Circle8 Circle9 Fire Campground Motorcycle RailEngine Car FileServer "
+    "HCFuture AidStation BBS Canoe Eyeball Tractor GridSquare Hotel TCPIP School Logon MacOS "
+    "NTSStation Balloon PoliceCar TBD RV Shuttle SSTV Bus ATV WXService Helo Yacht Windows Jogger "
+    "Triangle PBBS LargePlane WXStation DishAntenna Ambulance Bike ICP FireStation Horse FireTruck "
+    "Glider Hospital IOTA Jeep SmallTruck Laptop MicE Node EOC Rover Grid Antenna PowerBoat "
+    "TruckStop TruckLarge Van Water XAPRS Yagi Shelter"
+).split()
+_APRS_HOP_RE = re.compile(r"([A-Z0-9]+)-(\d+)")
+
 
 def _rows(codeplug: Codeplug, filename: str) -> list[dict[str, str]]:
     return list(csv.DictReader(io.StringIO(codeplug.files[filename].decode("utf-8-sig"))))
+
+
+def _aprs_icon(table: str, code: str) -> str:
+    if table != "/" or len(code) != 1:
+        return "None"
+    index = ord(code) - ord("!")
+    return _QDMR_APRS_ICONS[index] if 0 <= index < len(_QDMR_APRS_ICONS) else "None"
+
+
+def _aprs_path(value: str) -> list[str]:
+    return [f"{call}-{ssid}" for call, ssid in _APRS_HOP_RE.findall(value.upper())]
+
+
+def _positioning(codeplug: Codeplug, anytone: bool, rows: list[dict[str, str]], contact) -> tuple[list[dict[str, Any]], dict[int, str]]:
+    systems: list[dict[str, Any]] = []
+    digital_ids: dict[int, str] = {}
+    if anytone:
+        aprs_rows = _rows(codeplug, "APRS.CSV")
+        if not aprs_rows:
+            return systems, digital_ids
+        aprs = aprs_rows[0]
+        period = int(aprs.get("APRS Auto TX Interval[s]") or 0)
+        fm_revert = next((
+            f"ch{i}" for i, row in enumerate(rows, 1)
+            if row["Channel Type"] == "A-Analog"
+            and abs(float(row["Transmit Frequency"]) - float(aprs["Transmission Frequency [MHz]"])) < 0.00001
+        ), None)
+        fm_system: dict[str, Any] = {
+            "id": "aprs_fm", "name": "FM APRS", "period": period,
+            "icon": _aprs_icon(aprs.get("APRS Symbol Table", ""), aprs.get("APRS Map Icon", "")),
+            "message": aprs.get("Enter Your Sending Text", ""),
+            "destination": f"{aprs.get('TOCALL', '')}-{aprs.get('TOCALL SSID', '0')}",
+            "source": f"{aprs.get('Your Call Sign', '')}-{aprs.get('Your SSID', '0')}",
+            "path": _aprs_path(aprs.get("Digipeater Path", "")),
+            "anytone": {
+                "txDelay": f"{int(aprs.get('Transmit Delay[ms]') or 0)} ms",
+                "preWaveDelay": f"{int(aprs.get('Prewave Time[ms]') or 0)} ms",
+                "passAll": False,
+                "reportPosition": aprs.get("POSITION") == "1",
+                "reportMicE": aprs.get("MIC-E") == "1",
+                "reportObject": aprs.get("OBJECT") == "1",
+                "reportItem": aprs.get("ITEM") == "1",
+                "reportMessage": aprs.get("MESSAGE") == "1",
+                "reportWeather": aprs.get("WX REPORT") == "1",
+                "reportNMEA": aprs.get("NMEA REPORT") == "1",
+                "reportStatus": aprs.get("STATUS REPORT") == "1",
+                "reportOther": aprs.get("OTHER") == "1",
+            },
+        }
+        if fm_revert is not None:
+            fm_system["revert"] = fm_revert
+        systems.append({"aprs": fm_system})
+        for slot in range(1, 9):
+            number = int(aprs.get(f"Aprs Tg{slot}") or 0)
+            if not number:
+                continue
+            identifier = f"aprs_dmr{slot}"
+            digital_ids[slot] = identifier
+            systems.append({"dmr": {
+                "id": identifier, "name": f"DMR APRS {slot}", "period": period,
+                "contact": contact(number, f"DMR APRS {number}"),
+            }})
+        return systems, digital_ids
+
+    aprs_rows = _rows(codeplug, "APRS.csv") if "APRS.csv" in codeplug.files else []
+    if not aprs_rows:
+        return systems, digital_ids
+    aprs = aprs_rows[0]
+    path = [
+        f"{aprs[key]}-{aprs[f'{key} SSID']}"
+        for key in ("Via1", "Via2") if aprs.get(key)
+    ]
+    systems.append({"aprs": {
+        "id": "aprs_fm", "name": aprs.get("APRS config Name") or "FM APRS",
+        "icon": _aprs_icon(aprs.get("Icon table", ""), aprs.get("Icon", "")),
+        "message": aprs.get("Comment text", ""),
+        "source": f"{codeplug.callsign}-{aprs.get('SSID', '0')}", "destination": "APRS-0",
+        "path": path,
+    }})
+    return systems, digital_ids
 
 
 def build_files(codeplug: Codeplug) -> dict[str, bytes]:
@@ -94,6 +189,7 @@ def build_files(codeplug: Codeplug) -> dict[str, bytes]:
     channel_ids = {row["Channel Name"]: f"ch{i}" for i, row in enumerate(rows, 1)}
     if len(channel_ids) != len(rows):
         raise ValueError("qdmr: duplicate native channel names cannot be linked unambiguously")
+    positioning, digital_aprs_ids = _positioning(codeplug, anytone, rows, contact)
 
     def member_id(name: str) -> str:
         # AnyTone escapes a pipe-delimited cell once, whereas channel names are
@@ -136,6 +232,19 @@ def build_files(codeplug: Codeplug) -> dict[str, bytes]:
                     channel[field] = {"ctcss": float(tone)}
         if anytone and row["Scan List"] in scan_ids:
             channel["scanListRef"] = scan_ids[row["Scan List"]]
+        if anytone:
+            report_type = row.get("APRS Report Type", "Off")
+            if report_type == "Analog":
+                channel["aprs"] = "aprs_fm"
+            elif report_type == "Digital":
+                aprs_id = digital_aprs_ids.get(int(row.get("Digital APRS Report Channel") or 0))
+                if aprs_id is not None:
+                    channel["aprs"] = aprs_id
+            ptt = row.get("Analog APRS PTT Mode" if not digital else "Digital APRS PTT Mode", "Off")
+            if ptt in ("On", "Start Of Transmission", "End of Transmission"):
+                channel["anytone"] = {"aprsPTT": "End" if ptt.startswith("End") else "Start"}
+        elif row.get("APRS") not in (None, "", "None") and positioning:
+            channel["aprs"] = "aprs_fm"
         channels.append({"dmr" if digital else "fm": channel})
 
     zone_file = next(name for name in codeplug.files if name.lower() in ("zone.csv", "dmrzone.csv", "zones.csv"))
@@ -156,6 +265,8 @@ def build_files(codeplug: Codeplug) -> dict[str, bytes]:
         "contacts": contacts, "groupLists": groups, "channels": channels,
         "zones": zones, "scanLists": scans,
     }
+    if positioning:
+        document["positioning"] = positioning
     if anytone and codeplug.roaming_channels:
         document["roamingChannels"] = [
             {"id": f"rc{i}", "name": f"Roaming {i}",
@@ -179,8 +290,8 @@ def build_files(codeplug: Codeplug) -> dict[str, bytes]:
         f"{unofficial_warning}"
         "Includes the final native FM/DMR channels, tones, RX-only flags, contacts, radio IDs, "
         "receive groups, zones and available scan/DMR roaming lists. Zone membership is in bank A.\n\n"
-        "APRS channels are included, but automatic APRS reporting, GPS roaming circles, "
-        "CPS optional settings and programmable key assignments are not transferred. "
+        "Automatic APRS reporting and supported AnyTone APRS/channel extensions are transferred. "
+        "GPS roaming circles, unrelated CPS optional settings and programmable key assignments are not transferred. "
         "Configure these in qdmr before programming. Omitted settings do not guarantee that "
         "existing radio settings survive writing a codeplug. Check qdmr's device validation "
         "before writing; firmware-specific limits can differ from CPS.\n"

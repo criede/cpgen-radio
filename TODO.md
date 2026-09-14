@@ -10,8 +10,8 @@ new ones under the appropriate category, or create a new category when necessary
   all exporters; the Hytera CSV reader already excludes the observed 1750-Hz value.
 
 - [x] Add a shared YAML exporter alongside native CSV/ZIP output for supported devices.
-- [ ] Map automatic APRS reporting and supported device-specific settings to qdmr
-  extensions; validate against actual device firmware before claiming CPS parity.
+- [x] Map automatic APRS reporting and supported device-specific settings to qdmr
+  extensions.
 - [ ] Verify generated configurations with qdmr and physical devices; current offline
   checks cover YAML structure, all model adapters and reference integrity.
 

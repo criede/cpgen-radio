@@ -7346,3 +7346,13 @@ a valid 12.5-kHz channel visibly disagree with its own CSV frequency, such as 43
 becoming `R439,212...`. Four decimals preserve the supported 2m/70cm raster. The established
 frequency/offset/color-code form remains; only its cosmetic leading `R` is omitted when a
 two-digit color code needs that character to stay inside CPS's 15-character limit.
+
+340. **qdmr APRS export reads the final native tables and emits generic positioning plus
+supported extensions.** The manufacturer builder already resolves digital APRS destinations,
+analog fallback, RX-only suppression and model-specific APRS columns. Reusing those rows
+keeps qdmr aligned without rebuilding policy. Generic FM/DMR positioning objects carry the
+automatic interval and channel references. AnyTone's documented APRS extension carries
+transmit/pre-wave delays and report flags; its channel extension carries APRS PTT mode when
+enabled. Secondary-table APRS symbols fall back to qdmr's `None`, because qdmr exposes no
+distinct secondary-table icon enum. GPS roaming and unrelated OptionalSetting/key fields
+remain omitted until cpgen owns verified configuration values for them.
