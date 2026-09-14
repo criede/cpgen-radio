@@ -7383,3 +7383,9 @@ dense cities unreadable. Labels are now placed longest-first through positions s
 map height, while treating prior labels and the legend as occupied rectangles. When no free
 position exists, the candidate with the smallest overlap is used, so generation stays
 bounded. Light-gray boxes and leader lines keep displaced labels readable over map tiles.
+
+345. **PDF detail sections are duplex page pairs.** Portrait output uses page one as a
+cover, then starts every full-page labeled map on an even (left-hand) page and its channel
+table on the following odd (right-hand) page. A blank page realigns the next pair after a
+table needs continuation pages. The former unlabeled overview and split detail maps are
+removed.

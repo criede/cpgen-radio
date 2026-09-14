@@ -97,7 +97,7 @@ def generate_codeplug_pdf(
     """Render the exact completed-run data, so later cache/config changes cannot alter the handbook."""
     try:
         from reportlab.lib import colors
-        from reportlab.lib.pagesizes import A4, landscape
+        from reportlab.lib.pagesizes import A4
         from reportlab.pdfbase import pdfmetrics
         from reportlab.pdfbase.ttfonts import TTFont
         from reportlab.pdfgen.canvas import Canvas
@@ -115,7 +115,7 @@ def generate_codeplug_pdf(
     pdfmetrics.registerFont(TTFont("CpgenBold", str(font_bold_path)))
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    width, height = landscape(A4)
+    width, height = A4
     canvas = Canvas(str(output_path), pagesize=(width, height), pageCompression=1)
     identity = snapshot.get("identity") or {}
     title = f"Codeplug {identity.get('radio_alias') or output_path.parent.name}"
@@ -145,6 +145,12 @@ def generate_codeplug_pdf(
         canvas.drawRightString(width - 32, 18, f"Seite {canvas.getPageNumber()}")
         canvas.setFillColor(colors.black)
         canvas.showPage()
+
+    def finish_duplex_blank_page() -> None:
+        canvas.setFont("Cpgen", 7)
+        canvas.setFillColor(colors.HexColor("#98a2b3"))
+        canvas.drawCentredString(width / 2, height / 2, "Leerseite für doppelseitigen Druck")
+        finish_page()
 
     def draw_map(rows: list[dict[str, Any]], x: float, y: float, w: float, h: float, labels: bool) -> None:
         canvas.setFillColor(colors.HexColor("#f4f7f9"))
@@ -290,27 +296,42 @@ def generate_codeplug_pdf(
                 finish_page()
                 y = header(f"{title_text} (Fortsetzung)")
 
-    y = header("Übersicht - alle Kanäle")
-    draw_map(channels, 32, 62, width - 64, y - 67, False)
+    y = header("Dokumentation")
+    canvas.setFont("Cpgen", 10)
+    canvas.drawString(
+        32, y - 12,
+        f"{len(channels)} Kanäle in {len(documentation.get('map_groups') or [])} Karten",
+    )
+    canvas.setFont("Cpgen", 8)
+    canvas.setFillColor(colors.HexColor("#667085"))
+    canvas.drawString(
+        32, y - 32,
+        "Für doppelseitigen Druck: Karte links, zugehörige Kanalliste rechts.",
+    )
     finish_page()
 
     groups = list(documentation.get("map_groups") or [])
     for group in groups:
         members = list(group.get("channels") or [])
-        y = header(f"{group.get('kind', 'Zone')}: {group.get('name', '')}")
-        gap = 12
-        map_width = (width - 64 - gap) / 2
-        map_height = 210
-        draw_map(members, 32, y - map_height, map_width, map_height, False)
-        draw_map(members, 32 + map_width + gap, y - map_height, map_width, map_height, True)
-        canvas.setFont("Cpgen", 7)
-        canvas.drawString(32, y - map_height - 11, "Ohne Rufzeichen")
-        canvas.drawString(32 + map_width + gap, y - map_height - 11, "Mit Rufzeichen")
-        draw_table("Enthaltene Kanäle", members, y - map_height - 27)
+        if canvas.getPageNumber() % 2 != 0:
+            finish_duplex_blank_page()
+        subtitle = f"{group.get('kind', 'Zone')}: {group.get('name', '')}"
+        y = header(subtitle)
+        draw_map(members, 32, 48, width - 64, y - 53, True)
+        finish_page()
+        y = header(subtitle)
+        draw_table("Enthaltene Kanäle", members, y)
         finish_page()
 
+    mapped_group_keys = {
+        (str(group.get("kind", "Zone")), str(group.get("name", ""))) for group in groups
+    }
+    remaining_groups = [
+        group for group in documentation.get("all_groups") or []
+        if (str(group.get("kind", "Zone")), str(group.get("name", ""))) not in mapped_group_keys
+    ]
     y = header("Tabellen aller Zonen und Listen")
-    for group in documentation.get("all_groups") or []:
+    for group in remaining_groups:
         draw_table(f"{group.get('kind', 'Zone')}: {group.get('name', '')}", group.get("channels") or [], y)
         finish_page()
         y = header("Tabellen aller Zonen und Listen (Fortsetzung)")

@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Codeplug PDFs now use portrait pages and duplex pairing: a full-page labeled map starts
+  on the left-hand page and its channel list follows on the right. Unlabeled maps and their
+  captions are removed; required blank pages preserve the pairing after long lists.
+
 - Repeater labels on PDF maps now use light-gray backgrounds and greedy placement around
   each marker. Dense maps try several positions and choose the least-overlapping fallback.
   Interactive map labels use the same light-gray background.

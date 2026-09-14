@@ -122,7 +122,10 @@ PDF generator (`codeplug_pdf.py`). The PDF never rebuilds a codeplug or fetches 
 data, so it documents the exact completed run. It does fetch and cache the same OpenStreetMap
 background tiles used by the GUI; cached tiles support later offline runs. Labeled PDF maps
 place light-gray label boxes greedily around their markers, reserve the legend area, and use
-the least-overlapping position only when dense geography leaves no free candidate. Every successful codeplug gets the shared
+the least-overlapping position only when dense geography leaves no free candidate. PDF pages
+are portrait. Page one is a cover; each full-page labeled map starts on an even left-hand
+page and its channel table follows on the odd right-hand page. Duplex blank pages realign
+the next pair after a table needs continuation pages. Every successful codeplug gets the shared
 Actions tab; on Windows, Hytera adds its existing CPS import controls beneath the PDF action.
 The editor tab context menu can start the same PDF worker only when the editor is clean and
 the run snapshot's saved-configuration SHA-256 matches the open file. Older output must be
