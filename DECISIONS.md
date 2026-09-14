@@ -7429,12 +7429,31 @@ geometrically clips would need that repeater-blind border check to catch at all,
 neither this filter nor the pre-existing split ever did). Consistent with the existing
 mechanism rather than mixing two different definitions of "covers" in the same code path.
 
-351. **The always-on final geo-zone country split defaults to staying on, not becoming
-opt-in.** Once the CEPT legality filter (see #350) can already keep a merged multi-country
-zone safe on its own, the physical per-country split is no longer strictly necessary for
-correctness - but `GeoZoneSpec.final_country_split` still defaults to `true` (unchanged
-historical behavior) rather than flipping the default to merged. The split remains the
-simpler mental model for most users (one zone per country, matching how repeaters are
-actually licensed) and an existing saved config must not silently change its own generated
-zone shapes/names on the next run just because this feature shipped; a user who wants one
-combined zone across a border sets `final_country_split: false` explicitly, per zone.
+351. **`GeoZoneSpec.final_country_split` defaults to `false` (merged), not `true`
+(always-split) - explicitly requested, superseding this entry's own first draft.** The
+initial implementation of #350 defaulted the new opt-out to `true` (keep the historical
+always-split shape unless a user opts out), reasoning that an existing saved config
+shouldn't silently change its own generated zone shapes/names just because this feature
+shipped. Flipped to default `false` on explicit instruction ("zone nach ländern aufteilen:
+default off") right after that implementation landed: now that the CEPT legality filter (see
+#350) already keeps a merged multi-country zone safe on its own, a single combined zone per
+geo-zone is the more useful default shape, and a user who wants the old one-zone-per-country
+split sets `final_country_split: true` explicitly instead. This DOES mean an existing saved
+config's own multi-country geo-zones change shape (fewer, larger zones) on its next
+regeneration after upgrading - accepted as the intended, requested outcome, not an oversight.
+
+352. **PDF Roaming zones/lists and scan lists lost their own dedicated map+table pages;
+membership is marked in the owning zone's table instead.** Every Roaming-Zone/-Liste and
+Scanliste had been included in `documentation.map_groups` (and so got a full page pair, or a
+table-only page for one with no map of its own) alongside real Geo-/DOK-/Distrikt-/
+country-prefix zones - explicitly requested to stop, since a roaming list/scan list's own
+membership is already a subset of some other, real zone's own channels, making its dedicated
+pages pure duplication. `cpgen._build_view_snapshot()` now only builds membership LOOKUPS (keyed by channel object
+identity, not name - a channel can be duplicated per list, see
+`Codeplug.duplicate_multi_scan_list_channels()`/`duplicate_multi_roaming_zone_channels()`,
+so only the exact object actually in that list should be marked) from the same roaming/
+scan-list source data, attaches the resulting list name(s) to each channel row
+(`roaming_lists`/`scan_lists`), and no longer adds the roaming/scan groups themselves to
+`map_groups`/`all_groups` at all. `codeplug_pdf.py` shows a compact "R"/"S" marker per table
+row instead of the specific list name(s) - narrow columns, and a zone's own table is
+virtually always looking at that SAME zone's own derived roaming/scan list anyway.

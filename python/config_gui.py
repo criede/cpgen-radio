@@ -2914,18 +2914,17 @@ class GeoZoneDialog(QDialog):
         # split_by_country_check (no mode-dependent availability gating needed - see
         # codeplug.GeoZoneSpec.final_country_split's own docstring).
         self.final_country_split_check = QCheckBox(tr(
-            "Automatisch nach Ländern aufteilen, wenn die Zone mehrere Länder abdeckt"
+            "Zone bei mehreren abgedeckten Ländern in je eine Zone pro Land aufteilen"
         ))
-        self.final_country_split_check.setChecked(True)
+        self.final_country_split_check.setChecked(False)
         self.final_country_split_check.setToolTip(tr(
-            "Standardmäßig aktiv: Eine Zone, deren Relais mehrere Länder abdecken, wird in "
-            "je eine Zone pro Land aufgeteilt (z. B. \"+ALPEN DL\"/\"+ALPEN OE\"), weil "
-            "verschiedene Länder auf demselben Band unterschiedliche Frequenzen erlauben. "
-            "Deaktiviert: Die Zone bleibt eine einzige, gemeinsame Zone über alle "
-            "abgedeckten Länder hinweg - stattdessen werden einzelne Relais, deren "
-            "Sendefrequenz (Empfangsfrequenz des Relais) nicht in jedem abgedeckten Land "
-            "erlaubt ist, anhand der CEPT-Frequenzliste aus der Zonen-Auswahl entfernt "
-            "(mit Warnung im Generierungs-Log). Betrifft nur diese Zone selbst - abgeleitete "
+            "Standardmäßig aus: Eine Zone, deren Relais mehrere Länder abdecken, bleibt eine "
+            "einzige, gemeinsame Zone über alle abgedeckten Länder hinweg - einzelne Relais, "
+            "deren Sendefrequenz (Empfangsfrequenz des Relais) nicht in jedem abgedeckten "
+            "Land erlaubt ist, werden stattdessen anhand der CEPT-Frequenzliste aus der "
+            "Zonen-Auswahl entfernt (mit Warnung im Generierungs-Log). Aktiviert: Die Zone "
+            "wird stattdessen in je eine Zone pro Land aufgeteilt (z. B. \"+ALPEN DL\"/"
+            "\"+ALPEN OE\"), wie früher immer. Betrifft nur diese Zone selbst - abgeleitete "
             "Roaming- und Scanlisten werden weiterhin immer pro Land getrennt."
         ))
 
@@ -3233,7 +3232,7 @@ class GeoZoneDialog(QDialog):
         self.enabled_check.setChecked(bool(entry.get("enabled", True)))
         self.read_static_talkgroups_check.setChecked(bool(entry.get("read_static_talkgroups", False)))
         self.collect_heard_contacts_check.setChecked(bool(entry.get("collect_heard_contacts", False)))
-        self.final_country_split_check.setChecked(bool(entry.get("final_country_split", True)))
+        self.final_country_split_check.setChecked(bool(entry.get("final_country_split", False)))
         self.bands_editor.set_values(list(entry.get("bands") or []))
         self.modes_editor.set_values(list(entry.get("modes") or []))
         self.networks_editor.set_values(list(entry.get("networks") or []))

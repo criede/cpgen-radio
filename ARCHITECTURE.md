@@ -136,7 +136,24 @@ background; `map_style.contrasting_text_color()` selects black or white text for
 and interactive renderers.
 PDF channel tables group rows by the exact generated RX/TX frequency pair. Names, access
 parameters, modes and networks remain visible as ordered, deduplicated comma-separated
-values in the combined row.
+values in the combined row. Columns use the full page width (matching the maps' own
+`width - 64`) rather than leaving an unused right-hand margin, with the "Kanal" column
+getting whatever's left after the other, narrower fixed-width columns - by far the most
+variable-length one, since a combined row can join several repeater names. A "Kanal" cell
+that doesn't fit at a normal font size wraps onto up to two lines (splitting on plain spaces -
+`_combine_frequency_rows()` already joins several names with ", ", so a comma-space is
+always a valid break point) before falling back to font-shrinking and, as a last resort,
+ellipsis truncation - avoids the tiny, barely-legible font a single-line-only column forced
+for a busy combined row. Roaming zones/lists and scan lists no longer get their own
+dedicated map+table page pair (or table-only page, for one with no map) - `codeplug_pdf.py`
+only ever draws a page per real zone (`Geo-Zone`/`DOK-Zone`/`Distrikt-Zone`/plain
+country-prefix `Zone`) now. Each roaming-list/scan-list's own member channels are instead
+marked right in whichever zone table they already appear in: `cpgen._build_view_snapshot()`
+tracks Roaming-Liste/Scanliste membership per channel by object identity (not name - a
+channel can be duplicated per list, see `Codeplug.duplicate_multi_scan_list_channels()`/
+`duplicate_multi_roaming_zone_channels()`, so only the exact object actually in that list
+should be marked), and a combined table row shows a bold "R"/"S" marker if any of its
+constituent channels is a member of either.
 `codeplug_pdf.generate_codeplug_pdf()` reports `(completed_zones, total_zones)` after each
 map/table pair. `_CodeplugPdfWorker` forwards it as a Qt signal to the Actions-tab progress
 bar or the editor context action's progress dialog; both show the count and percentage.
@@ -339,18 +356,18 @@ are independent axes and can combine) goes through one more, uniform step in
   channel fires a `warnings.warn()` naming the zone, the offending country, and the
   frequency. This is unconditional (no config option disables it) and scoped to geo-zones
   only - country/prefix zones are already single-country by construction.
-- **Final country split** (`GeoZoneSpec.final_country_split`, default `true`): whether a
+- **Final country split** (`GeoZoneSpec.final_country_split`, default `false`): whether a
   piece whose (legality-filtered) channels still span more than one country gets emitted as
   one `GeneratedZone` per country (e.g. `"+ALPINE DL"`/`"+ALPINE OE"`, name-suffixed with
   `country_prefix()`) or as a single combined zone with no country suffix. Applies to every
   mode (`area`/single-point/`waypoints` alike) - unlike `split_by_country` above, which only
-  reorders *when* a waypoints route's own country split happens. Historically this split was
+  reorders *when* a waypoints route's own country split happens. This split used to be
   unconditional (the whole reason it existed at all: different countries permit different
   frequency ranges on the same band, e.g. Sweden's 70cm allocation, 432-438 MHz, is narrower
-  than Germany's 430-440 MHz); now that the legality filter above already removes anything
-  actually illegal from a merged zone's own selection, a user can set
-  `final_country_split: false` per zone to keep it combined instead, trading the extra
-  per-country zones for one simpler zone whose membership the CEPT data has already vetted.
+  than Germany's 430-440 MHz) - now that the legality filter above already removes anything
+  actually illegal from a merged zone's own selection, the default is a single merged zone;
+  a user sets `final_country_split: true` per zone to opt back into the old, always-split
+  shape instead.
   Never affects `_build_roaming()`'s or `anytone._split_scan_list_zone_by_country()`'s own,
   separate, still-always-unconditional per-country splits of a zone's derived
   `RoamingZone.CSV`/`ScanList.CSV` entries - both already split by country regardless of a

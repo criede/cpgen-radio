@@ -64,6 +64,14 @@ def _combine_frequency_rows(rows: Iterable[dict[str, Any]]) -> list[dict[str, An
             "access": joined(group, _channel_access_tone),
             "mode": joined(group, lambda row: row.get("mode")),
             "network": joined(group, lambda row: row.get("network")) or "-",
+            # A combined row marks Roaming/Scanliste membership if ANY of its constituent
+            # channels is a member - see _build_view_snapshot()'s own roaming_lists/scan_lists
+            # per-channel fields (by channel identity, not name, since the same-named channel
+            # can be duplicated per list). Rendered as compact "R"/"S" markers, not the
+            # specific list name(s) - narrow columns, and a zone's own table is virtually
+            # always looking at that SAME zone's own derived roaming/scan list anyway.
+            "roaming": any(row.get("roaming_lists") for row in group),
+            "scan": any(row.get("scan_lists") for row in group),
         })
     return combined
 
@@ -484,7 +492,55 @@ def generate_codeplug_pdf(
                 canvas.drawString(legend_x + 14, line_y, key)
                 line_y -= legend_line_height
 
-    columns = [("Kanal", 134), ("RX MHz", 54), ("TX MHz", 54), ("CC/CTCSS", 72), ("Mode", 42), ("Netz", 98)]
+    # Fixed-width columns first, "Kanal" takes whatever's left of the full available row
+    # width (same width draw_map() already uses, width - 64) - explicitly requested: use the
+    # full page width rather than leaving an unused right-hand margin, so the "Kanal" column
+    # (by far the most variable-length one - a combined row can join several repeater names,
+    # see _combine_frequency_rows()) gets real room instead of needing a tiny font. "R"/"S"
+    # mark Roaming-Liste/Scanliste membership (see _combine_frequency_rows()' own "roaming"/
+    # "scan" fields) instead of Roaming zones/Scan lists getting their own separate map+table
+    # pages any more.
+    _FIXED_COLUMNS = [("RX MHz", 46), ("TX MHz", 46), ("CC/CTCSS", 66), ("Mode", 36), ("Netz", 88), ("R", 14), ("S", 14)]
+    _TABLE_WIDTH = width - 64
+    columns = [("Kanal", _TABLE_WIDTH - sum(w for _, w in _FIXED_COLUMNS))] + _FIXED_COLUMNS
+    _KANAL_MAX_LINES = 2
+    _LINE_HEIGHT = 7.2
+
+    def wrap_cell(text: str, font_name: str, max_width: float, max_lines: int) -> tuple[list[str], float]:
+        """Word-wraps `text` (splitting on plain spaces - _combine_frequency_rows() already
+        joins several names with ", ", so a comma-space is always a valid break point) into
+        at most `max_lines` lines, at the largest font size (6.5 down to 4.5, same range the
+        other columns' shrink-to-fit already used) where every line fits `max_width` and
+        every word was placed. Falls back to the smallest size with the last line truncated
+        by an ellipsis (including character-by-character, for a single word still too wide
+        on its own) if nothing fit even at that point - keeps names readable at a normal
+        size in the common case instead of shrinking illegibly small, per-cell."""
+        words = text.split(" ")
+
+        def layout(font_size: float) -> tuple[list[str], list[str]]:
+            lines: list[str] = []
+            remaining = list(words)
+            while remaining and len(lines) < max_lines:
+                line = remaining.pop(0)
+                while remaining and canvas.stringWidth(f"{line} {remaining[0]}", font_name, font_size) <= max_width:
+                    line = f"{line} {remaining.pop(0)}"
+                lines.append(line)
+            return lines, remaining
+
+        for font_size in (6.5, 6.0, 5.5, 5.0, 4.5):
+            lines, remaining = layout(font_size)
+            if not remaining and all(canvas.stringWidth(line, font_name, font_size) <= max_width for line in lines):
+                return lines, font_size
+        font_size = 4.5
+        lines, remaining = layout(font_size)
+        last = lines[-1] if lines else ""
+        if remaining or canvas.stringWidth(last, font_name, font_size) > max_width:
+            while last and canvas.stringWidth(last + "…", font_name, font_size) > max_width and len(last) > 1:
+                last = last[:-1]
+            last = (last + "…") if last else "…"
+        lines = (lines[:-1] + [last]) if lines else [last]
+        return lines, font_size
+
     def draw_table(title_text: str, rows: Iterable[dict[str, Any]], y: float) -> None:
         table_rows = _combine_frequency_rows(rows)
         index = 0
@@ -509,23 +565,37 @@ def generate_codeplug_pdf(
                 canvas.drawString(34, y - 7, "Keine")
                 y -= 13
                 index = 1
-            while index < len(table_rows) and y >= 44:
+            kanal_width = columns[0][1]
+            while index < len(table_rows):
                 row = table_rows[index]
-                values = [row.get("name", ""), f"{row.get('rx_frequency', 0):.4f}", f"{row.get('tx_frequency', 0):.4f}", row.get("access", ""), row.get("mode", ""), row.get("network") or "-"]
-                cx = 34
-                for value, (_, col_width) in zip(values, columns):
+                kanal_lines, kanal_font_size = wrap_cell(
+                    str(row.get("name", "")), "Cpgen", kanal_width - 5, _KANAL_MAX_LINES
+                )
+                row_height = 12 + _LINE_HEIGHT * (len(kanal_lines) - 1)
+                if y - row_height < 32:
+                    break
+                canvas.setFont("Cpgen", kanal_font_size)
+                for line_index, line in enumerate(kanal_lines):
+                    canvas.drawString(34, y - 7 - _LINE_HEIGHT * line_index, line)
+                other_values = [
+                    f"{row.get('rx_frequency', 0):.4f}", f"{row.get('tx_frequency', 0):.4f}",
+                    row.get("access", ""), row.get("mode", ""), row.get("network") or "-",
+                    "R" if row.get("roaming") else "", "S" if row.get("scan") else "",
+                ]
+                cx = 34 + kanal_width
+                for value, (_, col_width) in zip(other_values, _FIXED_COLUMNS):
                     text = str(value)
                     font_size = 6.5
                     while font_size > 4.5 and canvas.stringWidth(text, "Cpgen", font_size) > col_width - 5:
                         font_size -= 0.25
                     while canvas.stringWidth(text, "Cpgen", font_size) > col_width - 5 and len(text) > 2:
                         text = text[:-2] + "…"
-                    canvas.setFont("Cpgen", font_size)
+                    canvas.setFont("CpgenBold" if text in ("R", "S") else "Cpgen", font_size)
                     canvas.drawString(cx, y - 7, text)
                     cx += col_width
                 canvas.setStrokeColor(colors.HexColor("#e5e9ee"))
-                canvas.line(32, y - 10, 32 + sum(c[1] for c in columns), y - 10)
-                y -= 12
+                canvas.line(32, y - row_height + 2, 32 + sum(c[1] for c in columns), y - row_height + 2)
+                y -= row_height
                 index += 1
             if index < len(table_rows):
                 finish_page()

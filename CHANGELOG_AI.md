@@ -30,13 +30,21 @@ before the tag is pushed, not after.
   isn't licensed for use, under at least one CEPT licence class, in every country the zone
   covers - with a clear warning naming the zone, the offending country, and the frequency.
   The previously always-on "one zone per covered country" split is now configurable per
-  geo-zone (`final_country_split`, default `true`, every mode) - unchecking it keeps a
-  multi-country zone combined into one, relying on the new legality filter instead of
-  physical separation to keep it usable everywhere it's offered.
+  geo-zone (`final_country_split`, default `false`, every mode) - a multi-country zone now
+  stays merged into one by default, relying on the new legality filter instead of physical
+  separation to keep it usable everywhere it's offered; checking it restores the historical
+  one-zone-per-country split.
 
 - PDF generation now reports completed zones as both a count and percentage. The Actions
   tab shows a progress bar such as `Zonen 3/20 (15 %)`, and context-menu generation shows
   the same values in a modal progress dialog.
+
+- PDF channel tables now use the full page width, with narrower fixed columns freeing up
+  room for the "Kanal" column - by far the most variable-length one - which wraps an
+  overlong name onto up to two lines before shrinking its font or truncating, instead of
+  needing a barely-legible tiny font for a busy combined row. Roaming zones/lists and scan
+  lists no longer get their own separate map+table pages; their member channels are marked
+  ("R"/"S") right in the zone table they already appear in.
 
 - PDF channel tables now collapse channels sharing the same RX/TX frequency pair into one
   row. Channel names, color codes and CTCSS values, modes, and networks are deduplicated

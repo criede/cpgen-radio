@@ -237,17 +237,16 @@ opengd77: {}
 #                that country - "wie bei Roaming-Zonen", which already split by country
 #                before anything else. Independent of this option, see final_country_split
 #                below for whether a multi-country geo-zone is ever separated at all.
-#     final_country_split: optional, default true - a geo-zone whose matched relays span
-#                several countries is, by default, always emitted as one device zone per
-#                country (e.g. "+ALPINE DL"/"+ALPINE OE"), since different countries permit
-#                different frequency ranges on the same band. Any relay whose own RX/input
-#                frequency (what the radio would transmit on) isn't permitted, under at
-#                least one CEPT licence class, in every country the zone covers is first
+#     final_country_split: optional, default false - a geo-zone whose matched relays span
+#                several countries stays ONE combined zone by default. Any relay whose own
+#                RX/input frequency (what the radio would transmit on) isn't permitted, under
+#                at least one CEPT licence class, in every country the zone covers is first
 #                excluded from the zone's own selection entirely (see cept-frequencies.yaml,
 #                shipped with cpgen) - with a warning naming the zone, the country, and the
-#                frequency. Set to false to keep such a zone combined into one single zone
-#                instead of splitting it by country, relying on that same CEPT-legality
-#                exclusion (rather than physical separation) to keep it safe. Applies to
+#                frequency - so the remaining merged selection stays safe everywhere it's
+#                offered. Set to true to instead emit one device zone per country (e.g.
+#                "+ALPINE DL"/"+ALPINE OE"), the historical behavior, since different
+#                countries permit different frequency ranges on the same band. Applies to
 #                every mode (area/single-point/waypoints), unlike split_by_country above.
 #                Never affects a geo-zone's own derived RoamingZone.CSV/ScanList.CSV
 #                entries, which are always split per country regardless of this setting.

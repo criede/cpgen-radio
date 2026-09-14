@@ -477,15 +477,17 @@ class GeoZoneSpec:
     # per country at all - unlike split_by_country above (which only reorders WHEN a
     # waypoints route's country split happens relative to its size split), this controls
     # whether the split happens in the first place, for every mode (area/single-point/
-    # waypoints alike). Default True preserves the historical always-on behavior. False
-    # keeps a multi-country piece's legality-filtered channels (see cept_frequencies.
-    # frequency_allowed()'s use just above this split in _build_geo_zones()) in one combined
-    # zone with no country-prefix name suffix - relying on that per-channel CEPT legality
-    # filter, instead of physical country separation, to keep the merged zone's own relay
-    # selection actually usable everywhere it's offered. Never affects _build_roaming()'s or
+    # waypoints alike). Default False: a multi-country piece's legality-filtered channels
+    # (see cept_frequencies.frequency_allowed()'s use just above this split in
+    # _build_geo_zones(), which already drops anything actually illegal somewhere the piece
+    # covers) stay in one combined zone with no country-prefix name suffix - that CEPT
+    # legality filter, not physical country separation, is what keeps the merged zone's own
+    # relay selection usable everywhere it's offered. True restores the historical, always-on
+    # per-country split (e.g. "+ALPINE DL"/"+ALPINE OE") for a user who wants that shape
+    # explicitly. Never affects _build_roaming()'s or
     # anytone._split_scan_list_zone_by_country()'s own, separate, unconditional per-country
     # splits of a zone's derived RoamingZone.CSV/ScanList.CSV entries - see DECISIONS.md.
-    final_country_split: bool = True
+    final_country_split: bool = False
     # This zone's own band/mode/network filter, applied on top of (never instead of) the
     # codeplug-wide zones:bands/modes/networks filter (see generate_zones()) - a repeater
     # already dropped by the global filter can never reappear in one geo-zone just because
@@ -1030,10 +1032,10 @@ class Codeplug:
         licence class. `_build_geo_zones()` uses it to drop a candidate relay from a geo-
         zone's own selection when its RX/input frequency isn't licensed for use in one of
         the countries that zone's matched repeaters span - see that function's own Phase 2
-        and GeoZoneSpec.final_country_split's own docstring for the per-zone opt-out of the
-        SEPARATE always-on "one GeneratedZone per represented country" split this same data
-        also feeds into. None/empty: no filtering happens at all (same as any other missing
-        data file in this project).
+        and GeoZoneSpec.final_country_split's own docstring for the SEPARATE, opt-in "one
+        GeneratedZone per represented country" split this same data also feeds into.
+        None/empty: no filtering happens at all (same as any other missing data file in this
+        project).
 
         `dok_zones` only decides which of
         those already-computed groups is actually emitted as a real zone - an unselected
@@ -2200,7 +2202,7 @@ def _parse_geo_zone(
         collect_heard_contacts = bool(entry.get("collect_heard_contacts", False))
         sort_by_distance = bool(entry.get("sort_by_distance", False))
         split_by_country = bool(entry.get("split_by_country", False))
-        final_country_split = bool(entry.get("final_country_split", True))
+        final_country_split = bool(entry.get("final_country_split", False))
         bands = [str(band) for band in entry.get("bands") or []]
         modes_filter = [str(mode_name) for mode_name in entry.get("modes") or []]
         networks = [str(network) for network in entry.get("networks") or []]
@@ -3441,21 +3443,21 @@ def _build_geo_zones(
         if sub_spec.name != original_name and sub_spec.name.startswith(original_name):
             split_suffix = sub_spec.name[len(original_name):].strip()
 
-        # A geo-zone whose matched repeaters span more than one country is, BY DEFAULT
-        # (sub_spec.final_country_split=True), split into one zone per country instead of a
-        # single mixed one - different countries permit different frequency ranges on the
-        # same band (70cm notably differs between e.g. Sweden and Germany), so a single zone
-        # listing a repeater from each could otherwise offer a channel that isn't actually
-        # licensed for use in every country it covers. The CEPT legality filter just above
-        # already removes any channel that's actually illegal somewhere this piece covers,
-        # so a user can opt out of this split per zone (final_country_split=False) and keep
-        # one combined, legality-filtered zone instead - see GeoZoneSpec.final_country_split's
-        # own docstring. This also naturally keeps a scan-list/roaming_zone flagged entry's
-        # derived ScanList.CSV/RoamingZone.CSV single-country too when the split IS active;
-        # anytone._split_scan_list_zone_by_country()/_build_roaming() keep their own
-        # equivalent split unconditionally regardless of this option - see DECISIONS.md. An
-        # unset country (e.g. missing source data) falls back to "Unknown", same as
-        # _group_by_country() uses for the auto-generated country/prefix zones.
+        # A geo-zone whose matched repeaters span more than one country stays ONE combined
+        # zone by default (sub_spec.final_country_split=False) - different countries permit
+        # different frequency ranges on the same band (70cm notably differs between e.g.
+        # Sweden and Germany), but the CEPT legality filter just above already removes any
+        # channel that's actually illegal somewhere this piece covers, so the merged zone's
+        # own remaining selection is already safe everywhere it's offered. Setting
+        # final_country_split=True per zone opts back into the historical behavior instead -
+        # split into one zone per country (e.g. "+ALPINE DL"/"+ALPINE OE") - see
+        # GeoZoneSpec.final_country_split's own docstring. This also naturally keeps a
+        # scan-list/roaming_zone flagged entry's derived ScanList.CSV/RoamingZone.CSV
+        # single-country too when the split IS active; anytone._split_scan_list_zone_by_country()/
+        # _build_roaming() keep their own equivalent split unconditionally regardless of this
+        # option - see DECISIONS.md. An unset country (e.g. missing source data) falls back
+        # to "Unknown", same as _group_by_country() uses for the auto-generated
+        # country/prefix zones.
         if sub_spec.final_country_split:
             by_country: dict[str, list[GeneratedChannel]] = {}
             for channel in zone_channels:

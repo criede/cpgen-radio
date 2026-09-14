@@ -280,7 +280,7 @@ new ones under the appropriate category, or create a new category when necessary
   geo-zone's own selection when its RX/input frequency isn't licensed for use, under at
   least one CEPT licence class, in every country the zone covers - with a warning naming the
   zone, the offending country, and the frequency. Make the existing always-on "one zone per
-  covered country" split configurable per geo-zone (`final_country_split`, default true) so a
+  covered country" split configurable per geo-zone (`final_country_split`, default false) so a
   user can opt to keep a multi-country zone merged instead, relying on that same legality
   filter rather than physical separation.
 - [x] Allow zones to be disabled so they are not generated without having to delete them.
@@ -317,6 +317,11 @@ new ones under the appropriate category, or create a new category when necessary
 
 ## Codeplug PDF Documentation
 
+- [x] Use the full page width for channel tables, with narrower fixed columns so "Kanal"
+  gets more room; wrap an overlong channel name onto up to two lines before shrinking its
+  font or truncating. Stop giving Roaming zones/lists and scan lists their own separate
+  map+table pages; mark their member channels ("R"/"S") right in the zone table they already
+  appear in instead.
 - [x] Show PDF progress as completed zones, total zones, and percentage.
 - [x] Use the same OpenStreetMap background and mode/network legend as the GUI maps.
 - [x] Avoid overlapping repeater labels where possible.

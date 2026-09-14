@@ -430,6 +430,51 @@ def _build_view_snapshot(codeplug, model, source_config_sha256: str | None = Non
     # OV/Distrikt zones just above: missing from every saved snapshot until now, only ever
     # drawn by config_gui.py's own live "🛰️ Kanäle berechnen" map preview.
     map_zones.extend(_gps_roaming_zones_to_map_payload(codeplug.gps_roaming_zones))
+    # Roaming zones/lists and scan lists no longer get their own dedicated PDF map+table
+    # pages (see codeplug_pdf.py) - instead, each one's member channels are marked, by name,
+    # right in whichever regular zone table they already appear in. Built here, by channel
+    # IDENTITY (not name - a channel can be duplicated per scan list/roaming list, see
+    # Codeplug.duplicate_multi_scan_list_channels()/duplicate_multi_roaming_zone_channels(),
+    # so only the exact object actually IN that list/zone should be marked, never every
+    # same-named channel elsewhere), so channel_row() below can look up and attach the
+    # membership names of whichever exact channel object it's rendering.
+    scan_list_names_by_channel_id: dict[int, list[str]] = {}
+    for scan in codeplug.built_scan_lists:
+        label = scan.scan_list_name or scan.name
+        for channel in scan.channels:
+            scan_list_names_by_channel_id.setdefault(id(channel), []).append(label)
+
+    roaming_list_names_by_channel_id: dict[int, list[str]] = {}
+    if codeplug.manufacturer == "Hytera":
+        for zone in codeplug.zones:
+            if not zone.roaming_zone:
+                continue
+            members = zone.roaming_channels if zone.roaming_channels is not None else [
+                channel for channel in zone.channels if is_roaming_channel(channel)
+            ]
+            label = zone.roaming_list_name or zone.name
+            for channel in members:
+                roaming_list_names_by_channel_id.setdefault(id(channel), []).append(label)
+    else:
+        def roaming_member_channels(roaming) -> list:
+            members = []
+            for index in roaming.channel_indexes:
+                source = codeplug.roaming_channels[index]
+                match = next((
+                    channel for channel in codeplug.channels
+                    if channel.mode == "DMR"
+                    and channel.repeater.rx_frequency == source.rx_frequency
+                    and channel.repeater.tx_frequency == source.tx_frequency
+                    and channel.repeater.color_code == source.color_code
+                ), None)
+                if match is not None:
+                    members.append(match)
+            return members
+
+        for roaming in codeplug.roaming_zones:
+            for channel in roaming_member_channels(roaming):
+                roaming_list_names_by_channel_id.setdefault(id(channel), []).append(roaming.name)
+
     def channel_row(channel) -> dict:
         repeater = channel.repeater
         return {
@@ -445,6 +490,8 @@ def _build_view_snapshot(codeplug, model, source_config_sha256: str | None = Non
             "country": repeater.country,
             "latitude": repeater.latitude,
             "longitude": repeater.longitude,
+            "roaming_lists": roaming_list_names_by_channel_id.get(id(channel), []),
+            "scan_lists": scan_list_names_by_channel_id.get(id(channel), []),
         }
 
     def group_row(name: str, kind: str, channels) -> dict:
@@ -464,39 +511,6 @@ def _build_view_snapshot(codeplug, model, source_config_sha256: str | None = Non
         zone_groups.append(group)
         if kind != "Zone":
             map_groups.append(group)
-    scan_groups = [
-        group_row(scan.scan_list_name or scan.name, "Scanliste", scan.channels)
-        for scan in codeplug.built_scan_lists
-    ]
-    if codeplug.manufacturer == "Hytera":
-        roaming_groups = []
-        for zone in codeplug.zones:
-            if not zone.roaming_zone:
-                continue
-            members = zone.roaming_channels if zone.roaming_channels is not None else [
-                channel for channel in zone.channels if is_roaming_channel(channel)
-            ]
-            roaming_groups.append(group_row(zone.roaming_list_name or zone.name, "Roaming-Liste", members))
-    else:
-        def roaming_member_channels(roaming) -> list:
-            members = []
-            for index in roaming.channel_indexes:
-                source = codeplug.roaming_channels[index]
-                match = next((
-                    channel for channel in codeplug.channels
-                    if channel.mode == "DMR"
-                    and channel.repeater.rx_frequency == source.rx_frequency
-                    and channel.repeater.tx_frequency == source.tx_frequency
-                    and channel.repeater.color_code == source.color_code
-                ), None)
-                if match is not None:
-                    members.append(match)
-            return members
-
-        roaming_groups = [
-            group_row(roaming.name, "Roaming-Zone", roaming_member_channels(roaming))
-            for roaming in codeplug.roaming_zones
-        ]
     all_channel_rows = [channel_row(channel) for channel in codeplug.channels]
     return {
         "schema_version": 6,
@@ -561,8 +575,8 @@ def _build_view_snapshot(codeplug, model, source_config_sha256: str | None = Non
         },
         "documentation": {
             "channels": all_channel_rows,
-            "map_groups": map_groups + scan_groups + roaming_groups,
-            "all_groups": zone_groups + scan_groups + roaming_groups,
+            "map_groups": map_groups,
+            "all_groups": zone_groups,
             "unmapped_channels": [
                 row for row in all_channel_rows
                 if row["latitude"] is None or row["longitude"] is None
