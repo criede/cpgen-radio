@@ -20,7 +20,6 @@ stufe verkleinern." This replaces a former configurable minimum covered-area per
 
 from __future__ import annotations
 
-import contextlib
 import ctypes
 import hashlib
 import json
@@ -35,6 +34,8 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Sequence
 
 import numpy as np
+
+from cache_lock import cross_process_file_lock
 
 import log_levels
 from generation_progress import PHASE_LABELS, ProgressSink, ZoneProgress
@@ -220,55 +221,6 @@ _shared_repeater_caches_lock = threading.Lock()
 _CROSS_PROCESS_LOCK_STALE_AFTER_S = 60.0
 _CROSS_PROCESS_LOCK_POLL_INTERVAL_S = 0.05
 _CROSS_PROCESS_LOCK_TIMEOUT_S = 30.0
-
-
-@contextlib.contextmanager
-def _cross_process_file_lock(target_path: Path):
-    """Exclusive-create lockfile mutex around target_path's own read-merge-write cycle.
-
-    _PATH_CACHE_LOCKS (and _RepeaterPathLossCache.flush()'s own per-path threading.Lock)
-    only serializes writers within THIS process. That is not enough: _start_worker() in
-    config_gui.py deliberately leaves a superseded codeplug build's worker THREAD running
-    in the background instead of hard-killing it (a QThread.terminate() reproduced a real
-    segfault) - only its Rust prewarm subprocess gets killed. That stale worker thread can
-    keep calling flush() on the very same repeater cache files a NEW build's own Rust
-    subprocess or worker thread is writing to, and two independent writers doing their own
-    unsynchronized read-merge-write on one file lose whichever one wrote first (confirmed:
-    a live build showed repeated "unerwarteter Cache-Miss" entries for specific H3 cells in
-    a cache file Rust had just reported writing successfully, with 0 failures). Rust's
-    cache.rs::flush_cache_merge() takes the identical lock via the same
-    "<cache file path>.lock" naming scheme, so either language's writer waits for the
-    other's - this is the one thing both implementations must keep byte-for-byte
-    consistent about (see that function's own docstring).
-
-    A lock file older than _CROSS_PROCESS_LOCK_STALE_AFTER_S is treated as orphaned (its
-    owning process crashed or was killed mid-write) and stolen rather than waited on
-    forever; exceeding _CROSS_PROCESS_LOCK_TIMEOUT_S raises instead of deadlocking a whole
-    build on one wedged lock file."""
-    lock_path = Path(f"{target_path}.lock")
-    deadline = time.monotonic() + _CROSS_PROCESS_LOCK_TIMEOUT_S
-    fd: int | None = None
-    while fd is None:
-        try:
-            fd = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-        except FileExistsError:
-            try:
-                age_s = time.time() - lock_path.stat().st_mtime
-            except OSError:
-                continue  # vanished between our failed open and this stat - just retry
-            if age_s > _CROSS_PROCESS_LOCK_STALE_AFTER_S:
-                lock_path.unlink(missing_ok=True)
-                continue
-            if time.monotonic() >= deadline:
-                raise TimeoutError(
-                    f"Timed out waiting for cross-process cache lock {lock_path}"
-                )
-            time.sleep(_CROSS_PROCESS_LOCK_POLL_INTERVAL_S)
-    try:
-        os.close(fd)
-        yield
-    finally:
-        lock_path.unlink(missing_ok=True)
 
 
 @dataclass
@@ -1108,7 +1060,12 @@ class _RepeaterPathLossCache:
         self._last_flush_attempt = now
         with _PATH_CACHE_LOCKS_GUARD:
             path_lock = _PATH_CACHE_LOCKS.setdefault(self._path, threading.Lock())
-        with path_lock, _cross_process_file_lock(self._path):
+        with path_lock, cross_process_file_lock(
+            self._path,
+            stale_after_s=_CROSS_PROCESS_LOCK_STALE_AFTER_S,
+            timeout_s=_CROSS_PROCESS_LOCK_TIMEOUT_S,
+            poll_interval_s=_CROSS_PROCESS_LOCK_POLL_INTERVAL_S,
+        ):
             # Colocated repeaters on the same frequency legitimately share a cache key and
             # can be precomputed concurrently. Preserve cells written by the other worker
             # (in this process, via path_lock above, or in another one entirely, via

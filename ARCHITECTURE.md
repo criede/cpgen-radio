@@ -953,8 +953,11 @@ clamped pixel indices in arrays, and scatters elevations back into input order w
 preserving missing/nodata values. Within each DEM instance, an in-flight future per tile
 shares downloads/decodes and their results or failures across workers. Waiting and I/O
 occur outside the cache lock, so different tiles remain parallel; tile refresh waits for
-an active load before invalidation. Separate instances/processes do not share this
-coordination. Scalar coverage calls omit GUI-only `TerrainSample` objects.
+an active load before invalidation. Separate Python instances and Python/Rust processes use
+the same per-tile `<tile>.tif.lock` exclusive-create lock. A waiter rechecks both the final
+tile and its `.missing` marker after acquiring the lock, so only one process downloads a
+given tile while unrelated tiles remain parallel. Scalar coverage calls omit GUI-only
+`TerrainSample` objects.
 `cpgen.build_codeplug_channels()` invokes this before every real/preview zone generation and
 passes the selected objects into `Codeplug.generate_zones()` as explicit per-zone mappings.
 It resolves both radio-side and repeater-side global/per-codeplug Radio Horizon overrides

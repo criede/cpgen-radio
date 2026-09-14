@@ -111,8 +111,8 @@ new ones under the appropriate category, or create a new category when necessary
   preserving scalar elevation results.
 - [x] Coordinate concurrent loads of the same DEM tile within the shared DEM instance to
   avoid duplicate downloads/decoding and partial-file contention; keep different tiles parallel.
-- [ ] Coordinate DEM downloads across separate instances/processes sharing a disk cache;
-  their partial-download paths are still shared without cross-instance locking.
+- [x] Coordinate DEM downloads across separate instances/processes sharing a disk cache;
+  Python and Rust use the same per-tile cross-process lock and recheck cached results after waiting.
 - [x] Restrict radio antenna height to handheld/mobile/balcony/roof and 10–40 m mast
   presets; remove free numeric input and the fixed-station preset.
 - [x] Replace zone-local 1 km support points with globally stable H3 resolution-8 cells,

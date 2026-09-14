@@ -53,6 +53,8 @@ YAML/JSON data files (`DARC-DOK.yaml`, `cpgen-config.yaml.example`) live under `
 - `radiohorizon.py`, `radiohorizon_zones.py`, `copernicus_dem.py` - reciprocal terrain-aware
   point-to-point propagation, cached zone-wide repeater selection, and its elevation source.
 - `cache_admin.py` - the GUI's cache-management dialog (invalidate/refresh per country).
+- `cache_lock.py` / `rust/cache_lock` - matching filesystem-lock primitives for cache files
+  touched by separate GUI/CLI processes or the Rust prewarmer; callers choose operation-sized timeouts.
 - `build_portable.py` - PyInstaller packaging (`--onedir --windowed`).
 - `generation_progress.py` / `generation_progress_widget.py` - structured JSON progress
   events and the shared generation/preview progress bars; never parse human logs in the GUI.

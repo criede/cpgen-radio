@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Copernicus DEM downloads now use the same per-tile cross-process lock in Python and the
+  Rust prewarmer. Concurrent GUI, CLI, or prewarm runs sharing a cache download each tile
+  once, reuse either the completed tile or missing marker, and still fetch different tiles
+  in parallel.
+
 - Right-click a geo-zone on the inline, overview, or codeplug map to open its existing
   editor. Split pieces open their source zone; codeplug maps edit the active local
   override or inherited global zone.

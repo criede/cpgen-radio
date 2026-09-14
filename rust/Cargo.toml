@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "cache_lock",
     "copernicus_dem",
     "radiohorizon_precompute",
 ]

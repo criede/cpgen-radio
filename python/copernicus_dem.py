@@ -39,11 +39,14 @@ from typing import Any, Sequence
 import numpy as np
 import tifffile
 
+from cache_lock import cross_process_file_lock
 from config import DEFAULT_CACHE_DIR
 
 TILE_HOST = "https://copernicus-dem-30m.s3.amazonaws.com"
 MISSING_MARKER_SUFFIX = ".missing"
 PARTIAL_DOWNLOAD_SUFFIX = ".part"
+DOWNLOAD_LOCK_MIN_STALE_AFTER_S = 300.0
+DOWNLOAD_LOCK_GRACE_S = 30.0
 
 
 class ElevationError(RuntimeError):
@@ -313,6 +316,25 @@ class CopernicusDem:
         return array, geo
 
     def _download_tile(self, name: str, path: Path) -> None:
+        stale_after_s = max(DOWNLOAD_LOCK_MIN_STALE_AFTER_S, self.config.request_timeout * 2.0)
+        try:
+            with cross_process_file_lock(
+                path,
+                stale_after_s=stale_after_s,
+                timeout_s=stale_after_s + DOWNLOAD_LOCK_GRACE_S,
+            ):
+                # Another instance/process may have populated either result while this
+                # caller waited. Rechecking under the per-tile lock is what guarantees one
+                # network request without serializing independent tiles.
+                if path.exists():
+                    return
+                if self._is_known_missing(name):
+                    raise _TileMissingError
+                self._download_tile_locked(name, path)
+        except TimeoutError as exc:
+            raise ElevationError(f"Timed out waiting to fetch Copernicus DEM tile {name}") from exc
+
+    def _download_tile_locked(self, name: str, path: Path) -> None:
         headers = {"User-Agent": self.config.user_agent()}
         request = urllib.request.Request(_tile_url(name), headers=headers)
         try:

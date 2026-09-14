@@ -7320,3 +7320,14 @@ Scope is public security maintenance including Debian LTS as of 2026-09-12;
 subscription-only/ELTS and experimental releases are excluded (see the lifecycle
 sources in packaging/linux/README.md). Distribution names avoid release asset
 collisions. This retains #109's direct-to-release upload policy.
+
+
+337. **Copernicus DEM downloads use one cross-language filesystem lock per tile.** The GUI,
+CLI, and Rust prewarmer can run concurrently against the same permanent DEM cache. An
+in-process future only coordinates callers sharing one Python `CopernicusDem` instance, so
+separate instances could still download into the same `.part` path. Python and Rust now
+exclusive-create the identical `<tile>.tif.lock`, hold it through the network request and
+atomic rename, then recheck both `.tif` and `.missing` after waiting. Lock scope stays per
+tile so unrelated terrain downloads remain parallel. Download locks use a minimum five-minute
+stale threshold, extended to twice the configured request timeout, because the 60-second
+stale policy used for tiny attenuation-cache merges would steal a valid large download.

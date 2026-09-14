@@ -15,11 +15,14 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
+use cache_lock::CrossProcessFileLock;
 use tiff::decoder::{Decoder, DecodingResult};
 use tiff::tags::Tag;
 
 const TILE_HOST: &str = "https://copernicus-dem-30m.s3.amazonaws.com";
 const MISSING_MARKER_SUFFIX: &str = ".missing";
+const DOWNLOAD_LOCK_MIN_STALE_AFTER: Duration = Duration::from_secs(300);
+const DOWNLOAD_LOCK_GRACE: Duration = Duration::from_secs(30);
 
 pub struct CopernicusDemConfig {
     pub cache_dir: PathBuf,
@@ -203,6 +206,25 @@ impl CopernicusDem {
     /// Returns `Ok(true)` on success, `Ok(false)` on a confirmed 404 (writes the
     /// ".missing" marker, matching Python's `_download_tile()`).
     fn download_tile(&self, name: &str, path: &Path) -> Result<bool> {
+        let stale_after = DOWNLOAD_LOCK_MIN_STALE_AFTER.max(
+            self.config
+                .request_timeout
+                .checked_mul(2)
+                .unwrap_or(DOWNLOAD_LOCK_MIN_STALE_AFTER),
+        );
+        let _lock = CrossProcessFileLock::acquire(
+            path,
+            stale_after,
+            stale_after + DOWNLOAD_LOCK_GRACE,
+        )?;
+        // Python or another Rust worker may have completed the same tile while this one
+        // waited. Recheck both persistent outcomes under the shared per-tile lock.
+        if path.exists() {
+            return Ok(true);
+        }
+        if self.missing_marker_path(name).exists() {
+            return Ok(false);
+        }
         let url = tile_url(name);
         let response = self
             .client

@@ -11,9 +11,10 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::Duration;
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result};
+use cache_lock::CrossProcessFileLock;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -95,62 +96,7 @@ pub fn read_cache_body(path: &Path, algorithm_version: i64) -> (HashMap<String, 
 static CACHE_WRITE_LOCK: Mutex<()> = Mutex::new(());
 
 const CROSS_PROCESS_LOCK_STALE_AFTER: Duration = Duration::from_secs(60);
-const CROSS_PROCESS_LOCK_POLL_INTERVAL: Duration = Duration::from_millis(50);
 const CROSS_PROCESS_LOCK_TIMEOUT: Duration = Duration::from_secs(30);
-
-/// Exclusive-create lockfile mutex around one cache file's own read-merge-write cycle,
-/// released (lock file deleted) on drop. CACHE_WRITE_LOCK above only serializes writers
-/// within THIS process; it says nothing about Python's own
-/// `_RepeaterPathLossCache.flush()` - which a superseded codeplug build's worker thread
-/// keeps calling even after its own Rust subprocess was killed (config_gui.py's
-/// `_start_worker()` deliberately leaves that thread running rather than hard-killing it -
-/// see its own docstring) - touching the identical file from a second, independent OS
-/// process at the same time. Two unsynchronized read-merge-write cycles on one file lose
-/// whichever one wrote first; this lock and Python's `_cross_process_file_lock()` use the
-/// identical "<cache file path>.lock" naming scheme so either language's writer waits for
-/// the other's - the one thing both implementations must keep byte-for-byte consistent
-/// about. A lock file older than CROSS_PROCESS_LOCK_STALE_AFTER is treated as orphaned (its
-/// owning process crashed or was killed mid-write) and stolen rather than waited on
-/// forever; exceeding CROSS_PROCESS_LOCK_TIMEOUT fails this flush instead of deadlocking a
-/// whole run on one wedged lock file.
-struct CrossProcessFileLock {
-    lock_path: PathBuf,
-}
-
-impl CrossProcessFileLock {
-    fn acquire(target_path: &Path) -> Result<Self> {
-        let lock_path = PathBuf::from(format!("{}.lock", target_path.to_string_lossy()));
-        let deadline = Instant::now() + CROSS_PROCESS_LOCK_TIMEOUT;
-        loop {
-            match fs::OpenOptions::new().write(true).create_new(true).open(&lock_path) {
-                Ok(_) => return Ok(Self { lock_path }),
-                Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
-                    if let Ok(metadata) = fs::metadata(&lock_path) {
-                        if let Ok(modified) = metadata.modified() {
-                            if SystemTime::now().duration_since(modified).unwrap_or_default()
-                                > CROSS_PROCESS_LOCK_STALE_AFTER
-                            {
-                                let _ = fs::remove_file(&lock_path);
-                                continue;
-                            }
-                        }
-                    }
-                    if Instant::now() >= deadline {
-                        bail!("timed out waiting for cross-process cache lock {lock_path:?}");
-                    }
-                    std::thread::sleep(CROSS_PROCESS_LOCK_POLL_INTERVAL);
-                }
-                Err(err) => return Err(err).with_context(|| format!("cannot create lock file {lock_path:?}")),
-            }
-        }
-    }
-}
-
-impl Drop for CrossProcessFileLock {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.lock_path);
-    }
-}
 
 /// Entspricht Python's `_RepeaterPathLossCache.flush()`: read-merge-write, atomar per
 /// temp-file-plus-rename, damit ein gleichzeitiger Schreiber (oder ein spaeterer Python-
@@ -165,7 +111,11 @@ pub fn flush_cache_merge(
     new_failed: &HashMap<String, f64>,
 ) -> Result<()> {
     let _guard = CACHE_WRITE_LOCK.lock().unwrap();
-    let _cross_process_guard = CrossProcessFileLock::acquire(path)?;
+    let _cross_process_guard = CrossProcessFileLock::acquire(
+        path,
+        CROSS_PROCESS_LOCK_STALE_AFTER,
+        CROSS_PROCESS_LOCK_TIMEOUT,
+    )?;
     let (mut merged_values, mut merged_failed) = read_cache_body(path, algorithm_version);
     for (key, value) in new_values {
         merged_values.insert(key.clone(), *value);
