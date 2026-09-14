@@ -7389,11 +7389,13 @@ overview, then starts every full-page labeled map on an even (left-hand) page an
 table on the following odd (right-hand) page. A blank page realigns the next pair after a
 table needs continuation pages. The former split detail maps are removed.
 
-346. **The PDF overview combines exact zone geometry with generated country extents.** Geo,
+346. **The PDF overview combines snapshot zone geometry with real country borders.** Geo,
 DOK and district outlines come from the completed-run map snapshot, using the same hulls or
-Voronoi cells as the GUI. Country zones have no stored administrative-border geometry, so
-their visible outline is the convex outer hull of that generated `#` zone's repeater sites.
-The overview viewport includes all outline vertices. Repeater labels, zone labels and the
+Voronoi cells as the GUI. Country borders come from Natural Earth's Admin-0 GeoJSON and are
+cached beside map tiles. The earlier convex hull over a country's repeater sites was
+removed because one outlier created long false diagonals across Europe. If Natural Earth
+is unavailable and uncached, country borders are omitted instead of invented. The overview
+viewport includes all available outline vertices. Repeater labels, zone labels and the
 legend are hidden on this page, leaving only repeater points and zone borders.
 
 347. **Repeater labels carry channel identity and marker color.** A bare callsign can map to

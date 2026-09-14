@@ -330,6 +330,8 @@ new ones under the appropriate category, or create a new category when necessary
 
 ## Bugs & Open Questions
 
+- [x] Replace diagonal country repeater hulls on the PDF overview with real cached Natural Earth borders.
+
 - [x] Explain the always-on final geo-zone country split and why its ordering option is disabled for `area`.
 
 - [x] Never display a DMR color code for an FM channel in PDF tables; show CTCSS instead.

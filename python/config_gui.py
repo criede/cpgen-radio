@@ -13008,7 +13008,7 @@ def _load_view_snapshot(codeplug_dir: Path) -> dict[str, Any] | None:
         snapshot = json.loads(snapshot_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return None
-    if snapshot.get("schema_version") not in (1, 2, 3, 4, 5):
+    if snapshot.get("schema_version") not in (1, 2, 3, 4, 5, 6):
         return None
     return snapshot
 

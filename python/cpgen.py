@@ -441,6 +441,7 @@ def _build_view_snapshot(codeplug, model, source_config_sha256: str | None = Non
             "ctcss_downlink": repeater.ctcss_downlink,
             "mode": channel.mode,
             "network": channel.network,
+            "country": repeater.country,
             "latitude": repeater.latitude,
             "longitude": repeater.longitude,
         }
@@ -497,7 +498,7 @@ def _build_view_snapshot(codeplug, model, source_config_sha256: str | None = Non
         ]
     all_channel_rows = [channel_row(channel) for channel in codeplug.channels]
     return {
-        "schema_version": 5,
+        "schema_version": 6,
         "source_config_sha256": source_config_sha256,
         "identity": {
             "radio_id": str(codeplug.dmr_id),

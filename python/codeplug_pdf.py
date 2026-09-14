@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 import os
 from pathlib import Path
@@ -14,6 +15,10 @@ from map_style import contrasting_text_color, mode_network_colors, mode_network_
 
 _OSM_TILE_SIZE = 256
 _OSM_ATTRIBUTION = "© OpenStreetMap contributors"
+_NATURAL_EARTH_COUNTRIES_URL = (
+    "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/"
+    "ne_110m_admin_0_countries.geojson"
+)
 _OVERVIEW_ZONE_COLORS = (
     "#c62828", "#1565c0", "#2e7d32", "#ef6c00", "#6a1b9a", "#00838f",
     "#ad1457", "#558b2f", "#4527a0", "#0277bd", "#9e6d00", "#37474f",
@@ -63,58 +68,77 @@ def _combine_frequency_rows(rows: Iterable[dict[str, Any]]) -> list[dict[str, An
     return combined
 
 
-def _convex_hull_latlon(points: list[tuple[float, float]]) -> list[tuple[float, float]]:
-    """Return a visible outer boundary for a generated country zone's repeater sites."""
-    unique = sorted({(lon, lat) for lat, lon in points})
-    if not unique:
+def _country_outlines(
+    countries: set[str], cache_path: Path,
+) -> list[dict[str, Any]]:
+    """Load real Natural Earth borders; missing data is safer than invented diagonals."""
+    from repeaters import COUNTRY_INFO
+
+    if not cache_path.is_file():
+        try:
+            request = urllib.request.Request(
+                _NATURAL_EARTH_COUNTRIES_URL,
+                headers={"User-Agent": "cpgen-radio/1.0 (codeplug PDF country borders)"},
+            )
+            with urllib.request.urlopen(request, timeout=20) as response:
+                data = response.read()
+            json.loads(data)
+            cache_path.parent.mkdir(parents=True, exist_ok=True)
+            temporary = cache_path.with_suffix(f".{os.getpid()}.part")
+            temporary.write_bytes(data)
+            os.replace(temporary, cache_path)
+        except (OSError, urllib.error.URLError, json.JSONDecodeError):
+            return []
+    try:
+        geojson = json.loads(cache_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
         return []
-    if len(unique) == 1:
-        lon, lat = unique[0]
-        return [(lat - 0.12, lon - 0.18), (lat - 0.12, lon + 0.18),
-                (lat + 0.12, lon + 0.18), (lat + 0.12, lon - 0.18)]
-    if len(unique) == 2:
-        (lon1, lat1), (lon2, lat2) = unique
-        pad_lat, pad_lon = 0.08, 0.12
-        return [(min(lat1, lat2) - pad_lat, min(lon1, lon2) - pad_lon),
-                (min(lat1, lat2) - pad_lat, max(lon1, lon2) + pad_lon),
-                (max(lat1, lat2) + pad_lat, max(lon1, lon2) + pad_lon),
-                (max(lat1, lat2) + pad_lat, min(lon1, lon2) - pad_lon)]
 
-    def cross(origin, first, second) -> float:
-        return (first[0] - origin[0]) * (second[1] - origin[1]) - (
-            first[1] - origin[1]
-        ) * (second[0] - origin[0])
-
-    lower = []
-    for point in unique:
-        while len(lower) >= 2 and cross(lower[-2], lower[-1], point) <= 0:
-            lower.pop()
-        lower.append(point)
-    upper = []
-    for point in reversed(unique):
-        while len(upper) >= 2 and cross(upper[-2], upper[-1], point) <= 0:
-            upper.pop()
-        upper.append(point)
-    return [(lat, lon) for lon, lat in lower[:-1] + upper[:-1]]
+    country_by_iso = {iso: name for name, (iso, _prefix) in COUNTRY_INFO.items() if name in countries}
+    outlines = []
+    for feature in geojson.get("features") or []:
+        properties = feature.get("properties") or {}
+        iso = str(properties.get("ISO_A2_EH") or properties.get("ISO_A2") or "")
+        country = country_by_iso.get(iso)
+        if country is None:
+            continue
+        geometry = feature.get("geometry") or {}
+        coordinates = geometry.get("coordinates") or []
+        if geometry.get("type") == "Polygon":
+            exterior_rings = [coordinates[0]] if coordinates else []
+        elif geometry.get("type") == "MultiPolygon":
+            exterior_rings = [polygon[0] for polygon in coordinates if polygon]
+        else:
+            exterior_rings = []
+        polygons = [
+            [(float(latitude), float(longitude)) for longitude, latitude in ring]
+            for ring in exterior_rings if len(ring) >= 3
+        ]
+        if polygons:
+            outlines.append({"name": country, "polygons": polygons})
+    return outlines
 
 
-def _overview_outlines(snapshot: dict[str, Any], documentation: dict[str, Any]) -> list[dict[str, Any]]:
+def _overview_outlines(
+    snapshot: dict[str, Any], documentation: dict[str, Any], country_cache_path: Path,
+) -> list[dict[str, Any]]:
     """Build country and configured-zone outlines from this completed run's snapshot."""
     from codeplug import GeoZoneSpec, _geo_zone_hulls, _xy_to_latlon
 
-    outlines = []
+    from repeaters import COUNTRY_INFO
+
+    countries = {
+        str(row.get("country")) for row in documentation.get("channels") or [] if row.get("country")
+    }
     for group in documentation.get("all_groups") or []:
-        name = str(group.get("name", ""))
-        if str(group.get("kind", "Zone")) != "Zone" or not name.startswith("#"):
+        zone_name = str(group.get("name", ""))
+        if str(group.get("kind", "Zone")) != "Zone" or not zone_name.startswith("#"):
             continue
-        points = [
-            (float(row["latitude"]), float(row["longitude"]))
-            for row in group.get("channels") or []
-            if row.get("latitude") is not None and row.get("longitude") is not None
-        ]
-        hull = _convex_hull_latlon(points)
-        if hull:
-            outlines.append({"name": name, "polygons": [hull]})
+        countries.update(
+            country for country, (_iso, prefix) in COUNTRY_INFO.items()
+            if zone_name[1:].startswith(prefix + " ") or zone_name[1:] == prefix
+        )
+    outlines = _country_outlines(countries, country_cache_path)
 
     for zone in (snapshot.get("map") or {}).get("zones") or []:
         if zone.get("is_roaming") or zone.get("is_gps_roaming"):
@@ -510,7 +534,10 @@ def generate_codeplug_pdf(
     y = header("Übersicht - alle Relais und Zonen")
     draw_map(
         channels, 32, 48, width - 64, y - 53, False,
-        _overview_outlines(snapshot, documentation), show_outline_labels=False, show_legend=False,
+        _overview_outlines(
+            snapshot, documentation, map_cache.parent / "natural-earth-countries-110m.geojson"
+        ),
+        show_outline_labels=False, show_legend=False,
     )
     finish_page()
 

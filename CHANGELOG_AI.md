@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- PDF overview country borders now use cached Natural Earth Admin-0 geometry. The former
+  convex hull around country-zone repeater points connected outliers with long diagonal
+  lines across Europe; it has been removed, with no invented fallback when border data is
+  temporarily unavailable.
+
 - The geo-zone editor now explains why `split_by_country` is disabled for `area`: final
   geo-zones are always separated by country for frequency-plan safety, while this option
   only changes whether waypoint routes split by country before or after capacity splitting.
