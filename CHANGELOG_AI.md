@@ -10,6 +10,15 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+## v0.0.21 (2026-09-15)
+
+- The generated PDF documentation is now localized the same way as the rest of the UI
+  (codeplug_pdf.py uses i18n.tr() directly - a plain, Qt-independent module, so this also
+  works unchanged from cpgen.py's CLI path). An automated audit (every literal tr() call
+  checked against the English catalog) also closed every other gap it found across
+  config_gui.py, including several the final_country_split/PDF-viewer work in v0.0.20 had
+  itself introduced.
+
 ## v0.0.20 (2026-09-15)
 
 - PDF overview country borders now use cached Natural Earth Admin-0 geometry. The former
@@ -65,13 +74,6 @@ before the tag is pushed, not after.
   membership markers. Country/prefix zone tables ("Tabellen aller Zonen und Listen") continue
   on the same page instead of each always starting a fresh one, with a fixed gap between
   chained tables so a table's title never overlaps the previous table's last row.
-
-- The generated PDF documentation is now localized the same way as the rest of the UI
-  (codeplug_pdf.py uses i18n.tr() directly - a plain, Qt-independent module, so this also
-  works unchanged from cpgen.py's CLI path). An automated audit (every literal tr() call
-  checked against the English catalog) also closed every other gap it found across
-  config_gui.py, including several the final_country_split/PDF-viewer work above had
-  itself introduced.
 
 - PDF channel tables now collapse channels sharing the same RX/TX frequency pair into one
   row. Channel names, color codes and CTCSS values, modes, and networks are deduplicated
