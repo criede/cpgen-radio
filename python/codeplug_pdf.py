@@ -9,7 +9,7 @@ from typing import Any, Iterable
 import urllib.error
 import urllib.request
 
-from map_style import mode_network_colors, mode_network_key
+from map_style import contrasting_text_color, mode_network_colors, mode_network_key
 
 
 _OSM_TILE_SIZE = 256
@@ -354,10 +354,11 @@ def generate_codeplug_pdf(
             label_rows = []
             for row, sx, sy in sorted(
                 markers,
-                key=lambda item: len(str(item[0].get("callsign") or item[0].get("name") or "")),
+                key=lambda item: len(str(item[0].get("name") or "")),
                 reverse=True,
             ):
-                label = str(row.get("callsign") or row.get("name") or "")
+                label = str(row.get("name") or "")
+                label_color = marker_colors[mode_network_key(row.get("mode"), row.get("network"))]
                 label_width = canvas.stringWidth(label, "Cpgen", 5.5) + 4
                 label_height = 9
                 vertical_offsets = [-2]
@@ -383,15 +384,17 @@ def generate_codeplug_pdf(
                         break
                 _overlap, label_x, label_y, label_rect = min(choices, key=lambda choice: choice[0])
                 occupied.append(label_rect)
-                label_rows.append((label, sx, sy, label_x, label_y, label_width, label_height))
+                label_rows.append(
+                    (label, sx, sy, label_x, label_y, label_width, label_height, label_color)
+                )
             canvas.setFont("Cpgen", 5.5)
-            for label, sx, sy, label_x, label_y, label_width, label_height in label_rows:
+            for label, sx, sy, label_x, label_y, label_width, label_height, label_color in label_rows:
                 canvas.setStrokeColor(colors.HexColor("#9aa0a6"))
                 canvas.setLineWidth(0.35)
                 canvas.line(sx, sy, min(max(sx, label_x), label_x + label_width), label_y + label_height / 2)
-                canvas.setFillColor(colors.HexColor("#e6e6e6"))
+                canvas.setFillColor(colors.HexColor(label_color))
                 canvas.roundRect(label_x, label_y, label_width, label_height, 1.5, fill=1, stroke=0)
-                canvas.setFillColor(colors.black)
+                canvas.setFillColor(colors.HexColor(contrasting_text_color(label_color)))
                 canvas.drawString(label_x + 2, label_y + 2.2, label)
         canvas.setFillColor(colors.Color(1, 1, 1, alpha=0.88))
         canvas.setStrokeColor(colors.HexColor("#7b8794"))

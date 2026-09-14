@@ -44,3 +44,11 @@ def mode_network_colors(entries: Sequence[tuple]) -> dict[str, str]:
             red, green, blue = colorsys.hls_to_rgb(hue, 0.45, 0.65)
             colors[key] = f"#{round(red * 255):02x}{round(green * 255):02x}{round(blue * 255):02x}"
     return colors
+
+
+def contrasting_text_color(background: str) -> str:
+    """Choose readable black or white text for a hexadecimal marker color."""
+    value = background.lstrip("#")
+    red, green, blue = (int(value[index:index + 2], 16) for index in (0, 2, 4))
+    luminance = (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255
+    return "#000000" if luminance >= 0.55 else "#ffffff"

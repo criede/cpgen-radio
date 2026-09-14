@@ -312,7 +312,8 @@ new ones under the appropriate category, or create a new category when necessary
 ## Codeplug PDF Documentation
 
 - [x] Use the same OpenStreetMap background and mode/network legend as the GUI maps.
-- [x] Avoid overlapping repeater labels where possible and give them a light-gray background.
+- [x] Avoid overlapping repeater labels where possible.
+- [x] Use channel names in repeater labels and color each label like its marker with contrasting text.
 - [x] Use portrait duplex pairs with a full-page labeled map on the left and its channel list on the right.
 - [x] Put an unlabeled all-repeater overview with labeled country, geo, DOK, and district outlines on page one.
 - [x] Offer PDF generation in each codeplug tab's context menu and reject unsaved or stale output.

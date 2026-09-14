@@ -150,7 +150,8 @@ import i18n
 from i18n import tr
 from map_style import (
     REPEATER_MODE_COLORS, REPEATER_MODE_FALLBACK_COLOR, REPEATER_NETWORK_COLORS,
-    ROAMING_MEMBER_OUTLINE_COLOR, mode_network_colors as _mode_network_colors,
+    ROAMING_MEMBER_OUTLINE_COLOR, contrasting_text_color as _contrasting_text_color,
+    mode_network_colors as _mode_network_colors,
     mode_network_key as _mode_network_key,
 )
 
@@ -532,6 +533,7 @@ def _build_map_html(
         tuple(point) for zone in zones if zone.get("is_roaming") for point in zone.get("points") or []
     }
     marker_colors = _mode_network_colors(repeater_markers)
+    marker_text_colors = {key: _contrasting_text_color(color) for key, color in marker_colors.items()}
     legend_rows = "".join(
         f'<li><span class="cpgen-legend-swatch" style="background:'
         f'{html.escape(color)}"></span>{html.escape(key)}</li>'
@@ -677,7 +679,7 @@ def _build_map_html(
 <style>
   html, body, #map {{ height: 100%; margin: 0; }}
   .cpgen-repeater-label {{
-    background: rgba(230, 230, 230, 0.92); border: 1px solid #888; border-radius: 3px;
+    border: 1px solid #888; border-radius: 3px;
     padding: 1px 4px; font-size: 11px; font-weight: 600; color: #222;
   }}
   .cpgen-zone-label {{
@@ -859,6 +861,7 @@ def _build_map_html(
       for entry in repeater_markers
   ])};
   var modeNetworkColors = {json.dumps(marker_colors)};
+  var modeNetworkTextColors = {json.dumps(marker_text_colors)};
   var modeFallbackColor = {json.dumps(REPEATER_MODE_FALLBACK_COLOR)};
   var roamingOutlineColor = {json.dumps(ROAMING_MEMBER_OUTLINE_COLOR)};
   var labeledNames = {json.dumps(sorted(labeled_repeater_names)) if labeled_repeater_names is not None else "null"};
@@ -869,6 +872,7 @@ def _build_map_html(
     var mode = r[3], network = r[4], isRoamingMember = r[5];
     var colorKey = network ? (mode + ' / ' + network) : mode;
     var fillColor = colorKey ? (modeNetworkColors[colorKey] || modeFallbackColor) : '#ffb400';
+    var textColor = colorKey ? (modeNetworkTextColors[colorKey] || '#ffffff') : '#000000';
     // A roaming-zone member gets a bold, distinct outline instead of the usual thin dark
     // one - fill color stays mode/network-based, so both facts stay visible on the same marker.
     var marker = L.circleMarker([r[1], r[2]], {{
@@ -896,7 +900,7 @@ def _build_map_html(
     // for everyone" (every caller besides CodeplugChannelsMapPanel) - otherwise only a
     // marker whose own name is in that set is offered up for labeling at all.
     if (labeledNames === null || labeledNames.indexOf(r[0]) !== -1) {{
-      repeaterEntries.push({{marker: marker, text: r[0], color: fillColor}});
+      repeaterEntries.push({{marker: marker, text: r[0], color: fillColor, textColor: textColor}});
     }}
     if (!fitToZonesOnly) {{ bounds.push([r[1], r[2]]); }}
   }});
@@ -973,18 +977,9 @@ def _build_map_html(
         if (!overlaps) {{ placedRects.push(rect); break; }}
         if (i === candidateOffsets.length - 1) {{ placedRects.push(rect); }}
       }}
-      // Label text AND border both match its own marker's fill color (see
-      // modeNetworkColors above) - explicitly requested: with only text-color coding, two
-      // modes that both happen to dominate one codeplug's own repeaters (typically FM and
-      // DMR) read as "just two colors", the same limitation the underlying palette itself
-      // doesn't actually have (it already covers every mode/network combination - see
-      // _mode_network_colors()). A colored border makes a label as visually identifiable
-      // as its own point's filled circle, not just a subtle text tint. The border color is
-      // set via the tooltip's own DOM element (getElement()) right after binding, since a
-      // permanent tooltip opens immediately once its marker is already on the map - the
-      // shared .cpgen-repeater-label CSS class still supplies the base border width/
-      // background/padding/font-size, only the color itself is overridden per label.
-      entry.marker.bindTooltip('<span style="color:' + entry.color + '">' + entry.text + '</span>', {{
+      // The point color fills the label too; black/white text is precomputed in Python from
+      // that exact shared palette color, so Leaflet and the PDF use the same contrast rule.
+      entry.marker.bindTooltip('<span style="color:' + entry.textColor + '">' + entry.text + '</span>', {{
         permanent: true, direction: (chosen[0] >= 0 ? 'right' : 'left'),
         offset: L.point(chosen[0], chosen[1]), className: 'cpgen-repeater-label'
       }});
@@ -992,6 +987,7 @@ def _build_map_html(
       if (tooltipElement) {{
         tooltipElement.style.borderColor = entry.color;
         tooltipElement.style.borderWidth = '2px';
+        tooltipElement.style.backgroundColor = entry.color;
       }}
       if (Math.abs(chosen[1]) > 1 || Math.abs(chosen[0]) > 14) {{
         var labelPoint = L.point(base.x + chosen[0] + (chosen[0] >= 0 ? 2 : -2), base.y + chosen[1]);

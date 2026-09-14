@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Repeater labels now show generated channel names instead of bare callsigns. Their
+  background uses the marker's mode/network color, with automatically selected black or
+  white text for contrast in both PDF and interactive maps.
+
 - The first PDF page is again an overview map. It shows every codeplug repeater without
   repeater labels and adds labeled outlines for generated country, geo, DOK and district
   zones while preserving the following duplex map/table pairs.

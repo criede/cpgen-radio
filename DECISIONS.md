@@ -7382,7 +7382,7 @@ generated-codeplug viewer use the same background PDF worker entry point.
 dense cities unreadable. Labels are now placed longest-first through positions spanning the
 map height, while treating prior labels and the legend as occupied rectangles. When no free
 position exists, the candidate with the smallest overlap is used, so generation stays
-bounded. Light-gray boxes and leader lines keep displaced labels readable over map tiles.
+bounded. Colored boxes and leader lines keep displaced labels readable over map tiles.
 
 345. **PDF detail sections are duplex page pairs.** Portrait output uses page one as a
 overview, then starts every full-page labeled map on an even (left-hand) page and its channel
@@ -7395,3 +7395,8 @@ Voronoi cells as the GUI. Country zones have no stored administrative-border geo
 their visible outline is the convex outer hull of that generated `#` zone's repeater sites.
 The overview viewport includes all outline vertices; zone labels avoid each other and the
 legend, while repeater points remain unlabeled.
+
+347. **Repeater labels carry channel identity and marker color.** A bare callsign can map to
+several generated channels, so labels now use the generated channel name. The exact
+mode/network marker color fills the label background. A shared relative-luminance helper
+selects black or white text, keeping PDF and interactive maps readable and consistent.
