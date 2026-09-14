@@ -468,11 +468,7 @@ class GeoZoneSpec:
     # Split by country FIRST, before any size-based splitting - see
     # _resolve_geo_zone_by_country(). Only meaningful for mode="waypoints" (ignored for
     # "area": a blob region has no route to split a country's own repeaters along, unlike a
-    # multi-point route); ignored for a zone with just one point too, EXCEPT for one thing:
-    # a single-point zone's own repeaters still get filtered down to just the (majority)
-    # country the point itself is in, dropping any other country's repeaters entirely -
-    # there's no sensible way to turn one circle into several country-specific zones, but
-    # dropping cross-border spillover is still meaningful. Default false: the normal
+    # multi-point route), and ignored for a zone with just one point. Default false: the normal
     # size-before-country order (_resolve_oversized_geo_zone()) is unaffected.
     split_by_country: bool = False
     # This zone's own band/mode/network filter, applied on top of (never instead of) the

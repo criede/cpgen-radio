@@ -382,17 +382,28 @@ _CATALOG_EN: dict[str, str] = {
         "Orders this zone's channels by distance to its (single) point, nearest "
         "first, instead of by callsign/mode/network - only available while the zone "
         "has exactly one point.",
-    "Erst nach Ländern aufteilen (wie bei Roaming-Zonen)": "Split by country first (like roaming zones)",
+    "Bei Routen zuerst nach Ländern aufteilen": "For routes, split by country first",
     "Teilt diese Route zuerst nach Ländern auf, bevor - falls ein Land-Anteil "
     "immer noch zu groß ist - weiter zerlegt wird (statt wie sonst erst nach "
-    "Größe zu splitten und danach nach Land). Bei nur einem Punkt: statt mehrerer "
-    "Zonen wird nur das Land mit den meisten Relais behalten, andere Länder "
-    "(z.B. Grenz-Ausreißer) werden verworfen. Nur bei Modus \"waypoints\".":
+    "Größe zu splitten und danach nach Land). Nur bei Modus \"waypoints\". "
+    "Die abschließende Ländertrennung aller Geo-Zonen wird dadurch nicht ein- "
+    "oder ausgeschaltet.":
         "Splits this route by country first, before further subdividing - if a "
         "country's own share is still too large - instead of splitting by size "
-        "first and by country afterward as usual. With only one point: instead of "
-        "several zones, only the country with the most repeaters is kept, other "
-        "countries (e.g. border outliers) are discarded. Only for \"waypoints\" mode.",
+        "first and by country afterward as usual. Only for \"waypoints\" mode. "
+        "This does not enable or disable the final country split of all geo-zones.",
+    "Grau, weil diese Option nur die Reihenfolge bei Wegpunkt-Routen steuert. "
+    "Auch eine area-Zone wird am Ende automatisch in je eine Geräte-Zone pro "
+    "Land getrennt, sobald ihre Relais aus mehreren Ländern stammen.":
+        "Disabled because this option only controls ordering for waypoint routes. "
+        "An area zone is still automatically separated into one device zone per "
+        "country when its repeaters come from several countries.",
+    "Geo-Zonen mit Relais aus mehreren Ländern werden immer abschließend pro "
+    "Land getrennt. Diese Option verschiebt diese Trennung bei Routen vor den "
+    "Größen-Split.":
+        "Geo-zones containing repeaters from several countries are always finally "
+        "separated by country. For routes, this option moves that split before the "
+        "capacity split.",
     "Zusätzlicher Filter nur für diese Zone (leer = keine weitere Einschränkung)":
         "Additional filter for this zone only (empty = no further restriction)",
     "Schränkt zusätzlich zum globalen/Codeplug-Filter ein, welche Relais in dieser "

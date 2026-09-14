@@ -313,10 +313,9 @@ route's matched repeaters by `Repeater.country` *before* any size check, and onl
 size-based splitting (route-chunking along the original route via
 `_project_distance_along_route()`/`_split_sorted_into_chunks()`, not
 `_split_waypoints_into()` - a country's own repeater subset isn't a new geometric spec)
-*within* a country that's still oversized on its own. A single-point zone can't sensibly
-become several country-specific zones (one circle), so it instead keeps only the
-(majority-vote) country its own matched repeaters mostly belong to, dropping any other
-country's repeaters (e.g. border spillover) entirely rather than creating a zone for them.
+*within* a country that's still oversized on its own. Area and single-point zones ignore
+this option; their normal final safety split still emits one device zone per represented
+country.
 Bypasses the normal geometric re-match every other piece goes through (`_repeaters_in_geo_zone()`
 per sub-spec) - a country isn't expressible as geometry, so `_resolve_geo_zone_by_country()`
 returns already-matched (spec, channels) pairs directly instead of bare specs.

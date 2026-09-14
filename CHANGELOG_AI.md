@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- The geo-zone editor now explains why `split_by_country` is disabled for `area`: final
+  geo-zones are always separated by country for frequency-plan safety, while this option
+  only changes whether waypoint routes split by country before or after capacity splitting.
+  Its label, tooltip, model comment and example configuration now state that distinction.
+
 - The first PDF map now contains only repeater points and zone outlines. Repeater names,
   zone names and the map legend are suppressed there; detail maps remain labeled.
 

@@ -330,6 +330,8 @@ new ones under the appropriate category, or create a new category when necessary
 
 ## Bugs & Open Questions
 
+- [x] Explain the always-on final geo-zone country split and why its ordering option is disabled for `area`.
+
 - [x] Never display a DMR color code for an FM channel in PDF tables; show CTCSS instead.
 - [x] Combine equal-frequency PDF table rows, including their channel names, access parameters, modes, and networks.
 

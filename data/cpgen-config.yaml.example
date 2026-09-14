@@ -235,10 +235,9 @@ opengd77: {}
 #                that. This flips the order - split by country first, then (only if a given
 #                country's own share is still too big) further split along the route within
 #                that country - "wie bei Roaming-Zonen", which already split by country
-#                before anything else. A single-point zone can't sensibly become several
-#                country-specific zones (there's only one circle) - instead, only the
-#                country its own matched repeaters mostly belong to is kept at all; any
-#                other country's repeaters (e.g. border spillover) are dropped entirely.
+#                before anything else. Independent of this option, every final geo-zone
+#                whose repeaters span several countries is always emitted as one device
+#                zone per country for frequency-plan safety.
 #     Whether a geo-zone becomes an AnyTone device scan list (ScanList.CSV) is decided
 #     automatically, not a config option here - a geo-zone whose channels don't overlap any
 #     other geo-zone's, or that properly contains one or more smaller geo-zones (the

@@ -2896,14 +2896,16 @@ class GeoZoneDialog(QDialog):
         # by size FIRST (route pieces or shrunk radius), and only then by country; this
         # flips that, splitting by country first and only shrinking/splitting further
         # within a country afterward if that country's own share is still too big.
-        self.split_by_country_check = QCheckBox(tr("Erst nach Ländern aufteilen (wie bei Roaming-Zonen)"))
+        self.split_by_country_check = QCheckBox(tr("Bei Routen zuerst nach Ländern aufteilen"))
         self.split_by_country_check.setToolTip(tr(
             "Teilt diese Route zuerst nach Ländern auf, bevor - falls ein Land-Anteil "
             "immer noch zu groß ist - weiter zerlegt wird (statt wie sonst erst nach "
-            "Größe zu splitten und danach nach Land). Bei nur einem Punkt: statt mehrerer "
-            "Zonen wird nur das Land mit den meisten Relais behalten, andere Länder "
-            "(z.B. Grenz-Ausreißer) werden verworfen. Nur bei Modus \"waypoints\"."
+            "Größe zu splitten und danach nach Land). Nur bei Modus \"waypoints\". "
+            "Die abschließende Ländertrennung aller Geo-Zonen wird dadurch nicht ein- "
+            "oder ausgeschaltet."
         ))
+        self.split_by_country_explanation = _wrapped_label("")
+        self.split_by_country_explanation.setStyleSheet("color: #666666;")
 
         # Same three filter editors as the global/Codeplug "Zonen"-Filter (ZonesEditor) -
         # applied ON TOP of that filter, never instead of it (see codeplug.GeoZoneSpec's own
@@ -2934,6 +2936,7 @@ class GeoZoneDialog(QDialog):
         form.addRow(self.collect_heard_contacts_check)
         form.addRow(self.sort_by_distance_check)
         form.addRow(self.split_by_country_check)
+        form.addRow(self.split_by_country_explanation)
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self._on_accept)
@@ -3057,6 +3060,17 @@ class GeoZoneDialog(QDialog):
         self.split_by_country_check.setEnabled(is_waypoints)
         if not is_waypoints:
             self.split_by_country_check.setChecked(False)
+            self.split_by_country_explanation.setText(tr(
+                "Grau, weil diese Option nur die Reihenfolge bei Wegpunkt-Routen steuert. "
+                "Auch eine area-Zone wird am Ende automatisch in je eine Geräte-Zone pro "
+                "Land getrennt, sobald ihre Relais aus mehreren Ländern stammen."
+            ))
+        else:
+            self.split_by_country_explanation.setText(tr(
+                "Geo-Zonen mit Relais aus mehreren Ländern werden immer abschließend pro "
+                "Land getrennt. Diese Option verschiebt diese Trennung bei Routen vor den "
+                "Größen-Split."
+            ))
 
     def _current_zone_payload(self) -> dict[str, Any]:
         return {
