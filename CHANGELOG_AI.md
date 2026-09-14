@@ -49,6 +49,9 @@ before the tag is pushed, not after.
 - DOK-Zones and Distrikt-Zones now also get the two always-added IARU Region 1 FM calling
   channels a geo-zone already got regardless of what matched geographically.
 
+- PDF repeater-label leader lines are thicker (0.35pt -> 0.7pt) and label candidate positions
+  are spaced further apart, reducing clutter around dense repeater clusters.
+
 - PDF channel tables now collapse channels sharing the same RX/TX frequency pair into one
   row. Channel names, color codes and CTCSS values, modes, and networks are deduplicated
   and combined in their respective cells.

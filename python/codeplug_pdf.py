@@ -442,12 +442,12 @@ def generate_codeplug_pdf(
                 label_width = canvas.stringWidth(label, "Cpgen", 5.5) + 4
                 label_height = 9
                 vertical_offsets = [-2]
-                for distance in range(10, max(20, round(h)), 10):
+                for distance in range(14, max(28, round(h)), 14):
                     vertical_offsets.extend((-2 + distance, -2 - distance))
                 candidates = tuple(
                     candidate
                     for dy in vertical_offsets
-                    for candidate in ((4, dy), (-4 - label_width, dy))
+                    for candidate in ((7, dy), (-7 - label_width, dy))
                 )
                 choices = []
                 for dx, dy in candidates:
@@ -470,7 +470,7 @@ def generate_codeplug_pdf(
             canvas.setFont("Cpgen", 5.5)
             for label, sx, sy, label_x, label_y, label_width, label_height, label_color in label_rows:
                 canvas.setStrokeColor(colors.HexColor("#9aa0a6"))
-                canvas.setLineWidth(0.35)
+                canvas.setLineWidth(0.7)
                 canvas.line(sx, sy, min(max(sx, label_x), label_x + label_width), label_y + label_height / 2)
                 canvas.setFillColor(colors.HexColor(label_color))
                 canvas.roundRect(label_x, label_y, label_width, label_height, 1.5, fill=1, stroke=0)
