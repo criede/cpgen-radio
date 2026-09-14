@@ -46,6 +46,9 @@ before the tag is pushed, not after.
   lists no longer get their own separate map+table pages; their member channels are marked
   ("R"/"S") right in the zone table they already appear in.
 
+- DOK-Zones and Distrikt-Zones now also get the two always-added IARU Region 1 FM calling
+  channels a geo-zone already got regardless of what matched geographically.
+
 - PDF channel tables now collapse channels sharing the same RX/TX frequency pair into one
   row. Channel names, color codes and CTCSS values, modes, and networks are deduplicated
   and combined in their respective cells.

@@ -1213,6 +1213,7 @@ class Codeplug:
                     existing.add(id(channel))
         dok_voronoi_zone_list, dok_voronoi_zone_cells_by_id, dok_voronoi_zone_label_anchors_by_id = _build_dok_voronoi_zones(
             dok_groups, cell_by_dok, ortsverband_by_dok, site_by_dok, set(dok_zones or []), model,
+            call_channels=call_channels,
             roaming_doks=frozenset(roaming_dok_zones or ()),
             gps_roaming_doks=frozenset(gps_roaming_dok_zones or ()),
             scan_doks=frozenset(effective_scan_dok_zones or ()),
@@ -1221,6 +1222,7 @@ class Codeplug:
         dok_distrikt_zone_list, dok_distrikt_zone_cells_by_id, dok_distrikt_zone_label_anchors_by_id = _build_dok_distrikt_zones(
             dok_groups, cell_by_dok, dok_to_distrikt, site_by_dok,
             set(dok_distrikt_zones or []), model,
+            call_channels=call_channels,
             extra_repeaters=dok_distrikt_zone_extra_repeaters,
             candidate_channels=country_channels,
             roaming_distrikte=frozenset(roaming_distrikt_zones or ()),
@@ -3987,6 +3989,7 @@ def _zones_from_groups(
     name_for_key,
     model,
     *,
+    call_channels: list[GeneratedChannel] | None = None,
     roaming_keys: frozenset[str] = frozenset(),
     gps_roaming_keys: frozenset[str] = frozenset(),
     scan_keys: frozenset[str] = frozenset(),
@@ -4088,8 +4091,22 @@ def _zones_from_groups(
     region a user expects to see as ONE zone on the radio, never silently fragmented into
     "-DISTRIKT-BADEN A-C"/"-DISTRIKT-BADEN D-F" the way an oversized callsign-prefix group
     already tolerates. `_build_dok_voronoi_zones()` leaves the default True - unchanged,
-    per-OV chunking behavior."""
+    per-OV chunking behavior.
+
+    `call_channels` (default None/empty): the same IARU Region 1 FM calling channels
+    `_build_geo_zones()` already appends to every geo-zone regardless of what matched
+    geographically (see the module docstring) - appended here to every OV/Distrikt zone's
+    own `channels` too, explicitly requested ("die allgemeinen Anruffrequenzen wie bei
+    Geo-Zonen auch DOK- und Distrikt-Zonen hinzufügen"), so an OV/Distrikt zone offers the
+    same always-available calling channels a geo-zone already does. Reserved for in the
+    packing/single-zone capacity math below (effectively `model.max_channels_per_zone -
+    len(call_channels)`), so appending them afterward never pushes a zone over the device's
+    real limit - `cpgen._check_device_limits()` still hard-refuses generation rather than
+    silently shipping an oversized zone if some other path (e.g.
+    `_split_oversized_distrikt_group()`'s own internal per-mode/network thresholds, not
+    adjusted for this) ever left less headroom than expected."""
     max_scan_list_channels = getattr(model, "max_scan_list_channels", None)
+    call_channels = call_channels or []
     # Same "prefer AnyTone's own attribute name, fall back to Hytera's" lookup
     # _build_geo_zones() already uses for its own single-point roaming truncation - see
     # GeneratedZone.roaming_channels' own docstring.
@@ -4152,17 +4169,17 @@ def _zones_from_groups(
         # Computed once per key, shared by reference across every chunk this key's own zone
         # gets split into below - see this function's own "gps_roaming_keys" docstring.
         gps_roaming_circle = _cell_circle(cell) if key_gps_roams and cell else None
-        if len(member_channels) <= model.max_channels_per_zone:
+        if len(member_channels) + len(call_channels) <= model.max_channels_per_zone:
             name = sanitize_channel_name(base_name, model.channel_name_allowed_chars, model.channel_name_max_length)
             roaming_list_name = (
                 sanitize_channel_name(roaming_base_name, model.channel_name_allowed_chars, model.channel_name_max_length)
                 if key_roams else None
             )
             zone = GeneratedZone(
-                name=name, channels=list(member_channels),
+                name=name, channels=list(member_channels) + call_channels,
                 scan_list=key_scans,
                 roaming_zone=key_roams, gps_roaming_zone=key_gps_roams, gps_roaming_circle=gps_roaming_circle,
-                scan_channels=_scan_channels_for(member_channels) if key_scans else None,
+                scan_channels=_scan_channels_for(member_channels + call_channels) if key_scans else None,
                 roaming_channels=_roaming_channels_for(member_channels) if key_roams else None,
                 roaming_list_name=roaming_list_name,
             )
@@ -4180,7 +4197,10 @@ def _zones_from_groups(
                 f"(fewer countries configured alongside Germany, or a smaller channel filter) or "
                 f"choose a device with a higher per-zone capacity."
             )
-        chunks = _pack_channels_into_chunks(member_channels, model, base_name)
+        chunks = _pack_channels_into_chunks(
+            member_channels, model, base_name,
+            max_channels_per_zone=max(1, model.max_channels_per_zone - len(call_channels)),
+        )
         for chunk in chunks:
             first_prefix = _callsign_prefix(chunk[0].repeater.callsign)
             last_prefix = _callsign_prefix(chunk[-1].repeater.callsign)
@@ -4195,11 +4215,11 @@ def _zones_from_groups(
                 if key_roams else None
             )
             zone = GeneratedZone(
-                name=name, channels=chunk,
+                name=name, channels=chunk + call_channels,
                 scan_list=key_scans,
                 roaming_zone=key_roams,
                 gps_roaming_zone=key_gps_roams, gps_roaming_circle=gps_roaming_circle,
-                scan_channels=_scan_channels_for(chunk) if key_scans else None,
+                scan_channels=_scan_channels_for(chunk + call_channels) if key_scans else None,
                 roaming_channels=_roaming_channels_for(chunk) if key_roams else None,
                 roaming_list_name=roaming_list_name,
             )
@@ -4284,7 +4304,8 @@ def _dok_group_data(
 def _build_dok_voronoi_zones(
     groups: dict[str, list[GeneratedChannel]], cell_by_dok: dict[str, list[tuple[float, float]] | None],
     ortsverband_by_dok: dict[str, str], site_by_dok: dict[str, tuple[float, float]], selected_doks: set[str], model,
-    *, roaming_doks: frozenset[str] = frozenset(), gps_roaming_doks: frozenset[str] = frozenset(),
+    *, call_channels: list[GeneratedChannel] | None = None,
+    roaming_doks: frozenset[str] = frozenset(), gps_roaming_doks: frozenset[str] = frozenset(),
     scan_doks: frozenset[str] = frozenset(),
 ) -> tuple[list[GeneratedZone], dict[int, list[list[tuple[float, float]]]], dict[int, tuple[float, float]]]:
     """One zone per Ortsverband in `selected_doks`, from the shared `groups`/`cell_by_dok`
@@ -4314,6 +4335,8 @@ def _build_dok_voronoi_zones(
     - `label_anchors` is {id(zone) -> that Ortsverband's own `site_by_dok` coordinate} -
       see _zones_from_groups()'s own docstring for why this, not an average of member
       channels, is what config_gui.py should use for this zone's own map label.
+    `call_channels` (default None/empty) - see _zones_from_groups()'s own docstring: the
+    same always-added IARU Region 1 FM calling channels a geo-zone already gets.
     No-op (returns ([], {}, {})) if `selected_doks` is empty."""
     if not selected_doks:
         return [], {}, {}
@@ -4322,6 +4345,7 @@ def _build_dok_voronoi_zones(
         groups, cells_wrapped, site_by_dok, selected_doks,
         lambda dok: OV_ZONE_NAME_MARKER + ov_frequenzen.zone_label(dok, ortsverband_by_dok[dok]),
         model,
+        call_channels=call_channels,
         roaming_keys=roaming_doks, gps_roaming_keys=gps_roaming_doks,
         scan_keys=scan_doks,
     )
@@ -4465,6 +4489,7 @@ def _build_dok_distrikt_zones(
     selected_distrikte: set[str], model,
     *, extra_repeaters: dict[str, list[Repeater]] | None = None,
     candidate_channels: list[GeneratedChannel] | None = None,
+    call_channels: list[GeneratedChannel] | None = None,
     roaming_distrikte: frozenset[str] = frozenset(),
     gps_roaming_distrikte: frozenset[str] = frozenset(),
     scan_distrikte: frozenset[str] = frozenset(),
@@ -4533,9 +4558,21 @@ def _build_dok_distrikt_zones(
     anchor (see below) - splitting is only ever about device channel capacity, never
     geography, same principle every other oversized-group split in this module already
     follows.
+
+    `call_channels` (default None/empty) - see _zones_from_groups()'s own docstring: the
+    same always-added IARU Region 1 FM calling channels a geo-zone already gets. Reserved
+    for in the "is this Distrikt oversized" check above (so a Distrikt right at the device's
+    own limit still gets pre-split rather than only caught later by
+    `cpgen._check_device_limits()`'s hard refusal) - NOT reserved for inside
+    `_split_oversized_distrikt_group()`'s own internal per-mode/per-network thresholds,
+    which still use the device's real limit unadjusted; a Distrikt piece that split exactly
+    to that real limit could in principle still end up 1-2 channels over after
+    `call_channels` is appended, caught safely (never silently shipped) by that same hard
+    refusal instead.
     No-op (returns ([], {}, {})) if `selected_distrikte` is empty."""
     if not selected_distrikte:
         return [], {}, {}
+    call_channels = call_channels or []
     distrikt_doks: dict[str, list[str]] = {}
     for dok, distrikt in dok_to_distrikt.items():
         distrikt_doks.setdefault(distrikt, []).append(dok)
@@ -4585,7 +4622,7 @@ def _build_dok_distrikt_zones(
     for distrikt in selected_distrikte:
         member_channels = distrikt_groups.get(distrikt, [])
         pieces = [("", member_channels)]
-        if len(member_channels) > model.max_channels_per_zone:
+        if len(member_channels) + len(call_channels) > model.max_channels_per_zone:
             pieces = _split_oversized_distrikt_group(distrikt, member_channels, model)
         for suffix, chans in pieces:
             key = f"{distrikt}\x00{suffix}" if suffix else distrikt
@@ -4611,6 +4648,7 @@ def _build_dok_distrikt_zones(
         expanded_groups, expanded_cells, expanded_label_anchors, expanded_keys,
         lambda key: key_to_name[key],
         model,
+        call_channels=call_channels,
         roaming_keys=frozenset(expanded_roaming_keys),
         gps_roaming_keys=frozenset(expanded_gps_roaming_keys),
         scan_keys=frozenset(expanded_scan_keys),

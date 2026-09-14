@@ -217,7 +217,11 @@ displays that exact output without a second repeater-data fetch or channel build
   `_dok_group_data()` over EVERY known Ortsverband regardless of selection - membership needs
   every neighboring site to be geometrically correct), plus, per Ortsverband, its own OV
   round-table channel if it has one (`_build_ov_channels()`'s own `OvChannelSpec`-derived
-  channels, folded in by DOK). A Distrikt zone is NOT a second, separate Voronoi
+  channels, folded in by DOK), plus the same two always-added IARU Region 1 FM calling
+  channels a geo-zone already gets regardless of what matched geographically (see the module
+  docstring above) - `_zones_from_groups()`'s own `call_channels` parameter, reserved for in
+  its packing/single-zone capacity math the same way `_build_geo_zones()` already reserves
+  for them. A Distrikt zone is NOT a second, separate Voronoi
   tessellation - it is the UNION of every one of that Distrikt's own Ortsverbände's
   already-computed groups (`_build_dok_distrikt_zones()`), covering the Distrikt's full
   administrative membership regardless of which individual Ortsverbände are themselves in

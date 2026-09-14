@@ -7457,3 +7457,20 @@ scan-list source data, attaches the resulting list name(s) to each channel row
 `map_groups`/`all_groups` at all. `codeplug_pdf.py` shows a compact "R"/"S" marker per table
 row instead of the specific list name(s) - narrow columns, and a zone's own table is
 virtually always looking at that SAME zone's own derived roaming/scan list anyway.
+
+353. **DOK-Zones and Distrikt-Zones get the same always-added CALL/APRS calling channels a
+geo-zone already gets.** `_build_geo_zones()` has always appended the two IARU Region 1 FM
+calling channels to every geo-zone regardless of what matched geographically, so an operator
+always has a calling frequency available in any geo-zone. OV/Distrikt Voronoi zones never got
+the same treatment, an inconsistency with no functional reason behind it - explicitly
+requested to close. `_zones_from_groups()` (shared by `_build_dok_voronoi_zones()` and
+`_build_dok_distrikt_zones()`) now takes the same `call_channels` list and appends it to
+every resulting zone's own `channels`, reserving room for it in the single-zone-vs-chunk
+capacity decision and the packing cap the same way `_build_geo_zones()` already reserves for
+it - except inside `_split_oversized_distrikt_group()`'s own internal per-mode/per-network
+thresholds, left unadjusted (using the device's real, unreserved limit) since that path only
+matters for an already-oversized Distrikt; a piece that lands exactly at that real limit
+could in principle end up 1-2 channels over once `call_channels` is appended, caught safely
+by `cpgen._check_device_limits()`'s existing hard refusal rather than silently shipped -
+accepted as a reasonable scope boundary rather than threading the reservation through that
+function's own thresholds too.
