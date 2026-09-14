@@ -27,7 +27,9 @@ new ones under the appropriate category, or create a new category when necessary
 - [x] Reconcile Hytera roaming aliases without order-dependent full deletion and wait for
   actual list changes. Verify offline using simulated CPS state transitions.
 
-- [ ] Cache-strategie der Last Heard Daten ändern: Max 1 Lauf pro Tag und Relais, Jeden Lauf separat cachen, einzelnen Lauf nach 90 Tagen wegeschmeissen, Vereinigungsmenge der Ergebnisse der Läufe der letzten 90 Tage  bilden und bei der Codeplugerstellung nutzen. das ganze im Cachemanager verwaltbar machen: Läufte eines Tagen wegschmeissen, alle Läufe  eines Relais wegschmeissen, alle Läufe wegschmeissen. 
+- [x] Cache BrandMeister Last Heard as at most one run per day and repeater/query, retain
+  each run separately for 90 days, use their union during codeplug generation, and let
+  Cache Management delete one day's runs, every run for one repeater, or all runs.
 
 ## Scan Lists & Roaming
 
