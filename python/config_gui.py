@@ -84,7 +84,6 @@ from PySide6.QtWidgets import (
     QMenu,
     QPlainTextEdit,
     QProgressBar,
-    QProgressDialog,
     QProxyStyle,
     QPushButton,
     QScrollArea,
@@ -13598,76 +13597,33 @@ class HyteraActionsWidget(QWidget):
         self._clear_worker()
 
 
-class _CodeplugPdfWorker(_LowPriorityThread):
-    finished_pdf = Signal(str)
-    failed = Signal(str)
-    progress = Signal(int, int)
-
-    def __init__(self, snapshot: dict[str, Any], output_path: Path, parent=None):
-        super().__init__(parent)
-        self._snapshot = snapshot
-        self._output_path = output_path
-
-    def run(self) -> None:
-        try:
-            from codeplug_pdf import generate_codeplug_pdf
-
-            generate_codeplug_pdf(
-                self._snapshot, self._output_path, APP_ICON_PATH, DEFAULT_CACHE_DIR / "map_tiles" / "osm",
-                progress_callback=self.progress.emit,
-            )
-        except Exception as exc:
-            self.failed.emit(str(exc))
-            return
-        self.finished_pdf.emit(str(self._output_path))
-
-
-def _start_codeplug_pdf(
-    owner: QObject,
-    snapshot: dict[str, Any],
-    output_path: Path,
-    finished: Callable[[str], None],
-    failed: Callable[[str], None],
-    cleared: Callable[[], None],
-    progress: Callable[[int, int], None] | None = None,
-) -> _CodeplugPdfWorker:
-    """Start the one shared background PDF path used by viewer and editor actions."""
-    worker = _CodeplugPdfWorker(snapshot, output_path, owner)
-    worker.finished_pdf.connect(finished)
-    worker.failed.connect(failed)
-    if progress is not None:
-        worker.progress.connect(progress)
-    worker.finished_pdf.connect(lambda *_: cleared())
-    worker.failed.connect(lambda *_: cleared())
-    worker.start()
-    return worker
-
-
 class CodeplugActionsWidget(QWidget):
     """Shared actions for every completed codeplug, plus optional manufacturer actions."""
 
     def __init__(self, codeplug_dir: Path, snapshot: dict[str, Any] | None, hytera_widget=None, parent=None):
         super().__init__(parent)
-        self._snapshot = snapshot
-        self._worker: _CodeplugPdfWorker | None = None
         self.hytera_widget: HyteraActionsWidget | None = hytera_widget
 
-        self.pdf_btn = QPushButton(tr("📄 PDF-Dokumentation erzeugen"))
-        self.pdf_btn.setEnabled(isinstance(snapshot, dict) and isinstance(snapshot.get("documentation"), dict))
-        self.pdf_btn.clicked.connect(self._generate_pdf)
+        # cpgen.main() now always renders the PDF documentation as part of normal
+        # generation and includes it in the zip (see cpgen.pdf_documentation_filename()) -
+        # this button only shows the already-generated file, it never generates one itself
+        # any more. `snapshot` is still accepted (unused otherwise) so every existing caller
+        # keeps working unchanged.
+        import cpgen as cpgen_module
+
+        self._output_path = codeplug_dir / cpgen_module.pdf_documentation_filename(codeplug_dir.name)
+        self.pdf_btn = QPushButton(tr("📄 PDF-Dokumentation anzeigen"))
+        self.pdf_btn.setEnabled(self._output_path.is_file())
+        self.pdf_btn.clicked.connect(self._show_pdf)
         self.pdf_status = _wrapped_label(
-            tr("Erzeugt Übersichtskarte, Detailkarten und vollständige Zonen-/Listen-Tabellen aus diesem Lauf.")
+            tr("Übersichtskarte, Detailkarten und vollständige Zonen-/Listen-Tabellen aus diesem Lauf.")
             if self.pdf_btn.isEnabled()
-            else tr("Dieser Codeplug ist älter. Für PDF-Dokumentation bitte neu erzeugen.")
+            else tr("Dieser Codeplug hat noch keine PDF-Dokumentation. Bitte (neu) erzeugen.")
         )
-        self.pdf_progress = QProgressBar()
-        self.pdf_progress.setVisible(False)
-        self._output_path = codeplug_dir / f"{codeplug_dir.name}-Dokumentation.pdf"
 
         layout = QVBoxLayout(self)
         layout.addWidget(self.pdf_btn)
         layout.addWidget(self.pdf_status)
-        layout.addWidget(self.pdf_progress)
         if hytera_widget is not None:
             separator = QFrame()
             separator.setFrameShape(QFrame.Shape.HLine)
@@ -13676,38 +13632,8 @@ class CodeplugActionsWidget(QWidget):
         else:
             layout.addStretch(1)
 
-    def _generate_pdf(self) -> None:
-        if self._worker is not None or self._snapshot is None:
-            return
-        self.pdf_btn.setEnabled(False)
-        self.pdf_status.setText(tr("PDF wird erzeugt …"))
-        total = len((self._snapshot.get("documentation") or {}).get("map_groups") or [])
-        self._pdf_progress(0, total)
-        self.pdf_progress.setVisible(True)
-        self._worker = _start_codeplug_pdf(
-            self, self._snapshot, self._output_path,
-            self._pdf_finished, self._pdf_failed, self._clear_worker, self._pdf_progress,
-        )
-
-    def _pdf_progress(self, completed: int, total: int) -> None:
-        percent = round(completed * 100 / total) if total else 100
-        self.pdf_progress.setRange(0, max(1, total))
-        self.pdf_progress.setValue(completed if total else 1)
-        self.pdf_progress.setFormat(tr("Zonen {completed}/{total} ({percent} %)").format(
-            completed=completed, total=total, percent=percent,
-        ))
-
-    def _clear_worker(self) -> None:
-        self._worker = None
-        self.pdf_btn.setEnabled(True)
-
-    def _pdf_finished(self, path: str) -> None:
-        self.pdf_status.setText(tr("PDF erzeugt: {path}").format(path=path))
-        QDesktopServices.openUrl(QUrl.fromLocalFile(path))
-
-    def _pdf_failed(self, message: str) -> None:
-        self.pdf_status.setText(tr("Fehler: {message}").format(message=message))
-        QMessageBox.critical(self, tr("PDF-Erzeugung fehlgeschlagen"), message)
+    def _show_pdf(self) -> None:
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(self._output_path)))
 
     def wait_for_pdf(self) -> None:
         worker = self._worker
@@ -15365,8 +15291,6 @@ class MainWindow(QMainWindow):
         # reference somewhere, or it could be garbage-collected as soon as this method
         # returns despite still being shown.
         self._codeplug_viewer: "CodeplugViewerDialog | None" = None
-        self._context_pdf_worker: _CodeplugPdfWorker | None = None
-        self._context_pdf_progress: QProgressDialog | None = None
 
         self.general_tab = GeneralTab()
         self.device_defaults_tab = DeviceDefaultsTab()
@@ -15860,71 +15784,23 @@ class MainWindow(QMainWindow):
         self._codeplug_viewer.activateWindow()
 
     def _generate_one_codeplug_pdf(self, name: str) -> None:
-        """Generate a PDF only when disk output matches the saved editor configuration."""
+        """Opens the already-generated PDF documentation next to this codeplug's own CSV/
+        LST files - cpgen.main() now always renders it as part of normal generation (see
+        cpgen.pdf_documentation_filename()), so there is nothing left for this action to
+        generate on demand any more; it only shows what's already on disk."""
+        codeplug_dir = self.general_tab.output_dir() / name
         import cpgen as cpgen_module
 
-        if self.is_dirty() or self.current_path is None:
+        pdf_path = codeplug_dir / cpgen_module.pdf_documentation_filename(codeplug_dir.name)
+        if not pdf_path.is_file():
             QMessageBox.critical(
-                self, tr("PDF kann nicht erzeugt werden"),
-                tr("Der Codeplug enthält ungespeicherte Änderungen. Erst speichern und danach neu generieren."),
-            )
-            return
-        codeplug_dir = self.general_tab.output_dir() / name
-        snapshot = _load_view_snapshot(codeplug_dir)
-        try:
-            saved_config_sha256 = cpgen_module.config_file_sha256(self.current_path)
-        except OSError:
-            saved_config_sha256 = None
-        if (
-            snapshot is None
-            or not isinstance(snapshot.get("documentation"), dict)
-            or snapshot.get("source_config_sha256") != saved_config_sha256
-        ):
-            QMessageBox.critical(
-                self, tr("PDF kann nicht erzeugt werden"),
-                tr('"{name}" wurde seit dem letzten Speichern nicht generiert. Erst den Codeplug neu generieren.').format(
+                self, tr("Keine PDF-Dokumentation vorhanden"),
+                tr('"{name}" hat noch keine PDF-Dokumentation. Bitte den Codeplug (neu) erzeugen.').format(
                     name=name
                 ),
             )
             return
-        if self._context_pdf_worker is not None:
-            QMessageBox.information(
-                self, tr("PDF-Erzeugung läuft"), tr("Eine PDF-Dokumentation wird bereits erzeugt."),
-            )
-            return
-        output_path = codeplug_dir / f"{codeplug_dir.name}-Dokumentation.pdf"
-        self._context_pdf_progress = QProgressDialog("", "", 0, 100, self)
-        self._context_pdf_progress.setWindowTitle(tr("PDF wird erzeugt"))
-        self._context_pdf_progress.setCancelButton(None)
-        self._context_pdf_progress.setWindowModality(Qt.WindowModality.WindowModal)
-        self._context_pdf_progress.setAutoClose(False)
-        self._context_pdf_progress.show()
-        self._context_pdf_worker = _start_codeplug_pdf(
-            self, snapshot, output_path, self._context_pdf_finished,
-            self._context_pdf_failed, self._clear_context_pdf_worker, self._context_pdf_progress_changed,
-        )
-
-    def _context_pdf_progress_changed(self, completed: int, total: int) -> None:
-        dialog = self._context_pdf_progress
-        if dialog is None:
-            return
-        percent = round(completed * 100 / total) if total else 100
-        dialog.setValue(percent)
-        dialog.setLabelText(tr("Zonen {completed}/{total} ({percent} %)").format(
-            completed=completed, total=total, percent=percent,
-        ))
-
-    def _clear_context_pdf_worker(self) -> None:
-        self._context_pdf_worker = None
-        if self._context_pdf_progress is not None:
-            self._context_pdf_progress.close()
-            self._context_pdf_progress = None
-
-    def _context_pdf_finished(self, path: str) -> None:
-        QDesktopServices.openUrl(QUrl.fromLocalFile(path))
-
-    def _context_pdf_failed(self, message: str) -> None:
-        QMessageBox.critical(self, tr("PDF-Erzeugung fehlgeschlagen"), message)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(pdf_path)))
 
     def _open_codeplug_folder(self) -> None:
         """Same folder GenerationDialog's own "📂 Codeplug-Ordner öffnen" button opens after
@@ -16058,9 +15934,6 @@ class MainWindow(QMainWindow):
         settings.setValue("main_window/geometry", self.saveGeometry())
 
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt override
-        worker = self._context_pdf_worker
-        if worker is not None and worker.isRunning():
-            worker.wait()
         self._save_window_geometry()
         self._save_codeplug_tab_selection()
         if not self.is_dirty():

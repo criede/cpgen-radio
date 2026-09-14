@@ -319,6 +319,14 @@ new ones under the appropriate category, or create a new category when necessary
 
 ## Codeplug PDF Documentation
 
+- [x] Always generate the PDF documentation as part of normal codeplug generation
+  (`cpgen.main()`) and include it in the zip, instead of only on demand from the GUI. The
+  Actions-tab button and editor context-menu action now just open the already-generated file.
+- [x] Add a footer legend for the "R"/"S" roaming-list/scan-list membership markers on every
+  page.
+- [x] Let country/prefix zone tables ("Tabellen aller Zonen und Listen") continue on the same
+  page instead of always starting a fresh one; fixed the resulting title/last-row overlap
+  with a fixed gap between chained tables.
 - [x] Use the full page width for channel tables, with narrower fixed columns so "Kanal"
   gets more room; wrap an overlong channel name onto up to two lines before shrinking its
   font or truncating. Stop giving Roaming zones/lists and scan lists their own separate

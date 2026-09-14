@@ -7474,3 +7474,25 @@ could in principle end up 1-2 channels over once `call_channels` is appended, ca
 by `cpgen._check_device_limits()`'s existing hard refusal rather than silently shipped -
 accepted as a reasonable scope boundary rather than threading the reservation through that
 function's own thresholds too.
+
+354. **PDF documentation generation moved from an on-demand GUI action into `cpgen.main()`
+itself, best-effort.** Previously the PDF was only ever rendered when a user clicked a
+button (Actions tab) or a context-menu action, each running its own background
+`_CodeplugPdfWorker` with its own progress dialog - explicitly requested to change, so the
+PDF is simply always there once a codeplug has been generated at all, in the zip alongside
+every other output file, with no separate step to remember. `cpgen.main()` now calls
+`codeplug_pdf.generate_codeplug_pdf()` synchronously right after building
+`view-snapshot.json` (reusing that same snapshot dict), writes the PDF straight into
+`files_dir` (reportlab needs a real path, not an in-memory bytes API), then reads it back
+into `codeplug.files` so both the files-directory write loop and `Codeplug.to_zip_bytes()`
+pick it up automatically - the existing "files_dir and zip stay equivalent" invariant this
+loop already relied on, rather than a special-cased zip append. Wrapped in a bare
+`try`/`except` that only logs: PDF documentation is secondary to the actual CSV/zip
+deliverable, so a rendering failure (most likely no network for a first-time OSM tile or
+Natural Earth border fetch) must never turn an otherwise-successful generation into a failed
+one. `config_gui.py`'s Actions-tab button and editor context-menu action both became
+simple `QDesktopServices.openUrl()` calls against the now-guaranteed-to-exist file (or a
+"please (re)generate" message if it's genuinely missing, e.g. an older codeplug from before
+this change) - the background worker, its progress signal plumbing, and the SHA-256
+freshness check the context-menu action used to gate on-demand generation were all removed
+as dead weight once nothing triggers generation from the GUI any more.

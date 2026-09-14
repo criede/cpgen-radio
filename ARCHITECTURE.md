@@ -117,12 +117,25 @@ a real generation run.
 Each successful generation's `view-snapshot.json` also holds the finalized map markers and
 zone shapes (geo-zones, roaming zones, and DOK-Voronoi/Distrikt zones - `cpgen._build_view_snapshot()`
 calls `codeplug._dok_voronoi_zones_to_map_payload()` for the latter two, same payload shape
-config_gui.py's own live map preview uses), plus the complete channel, zone, scan-list, and roaming-list membership used by the Actions tab's
-PDF generator (`codeplug_pdf.py`). The PDF never rebuilds a codeplug or fetches live repeater
-data, so it documents the exact completed run. It does fetch and cache the same OpenStreetMap
-background tiles used by the GUI; cached tiles support later offline runs. Labeled PDF maps
-place label boxes greedily around their markers, reserve the legend area, and use
-the least-overlapping position only when dense geography leaves no free candidate. PDF pages
+config_gui.py's own live map preview uses), plus the complete channel, zone, scan-list, and
+roaming-list membership used by the PDF documentation generator (`codeplug_pdf.py`).
+`cpgen.main()` now always renders that PDF (`cpgen.pdf_documentation_filename(codeplug.name)`,
+e.g. `"DB9CR-HT1-Dokumentation.pdf"`) right after building `view-snapshot.json`, straight into
+`files_dir`, and folds its bytes into `codeplug.files` so it's written to disk and included in
+the zip exactly like every other output file - a failure there (e.g. no network for a
+first-time OSM tile/country-border fetch) is logged and never turns an otherwise-successful
+CSV/zip generation into a failed one. The PDF never rebuilds a codeplug or fetches live
+repeater data itself, so it documents the exact completed run; it does fetch and cache the
+same OpenStreetMap background tiles used by the GUI, so cached tiles support later offline
+runs. `config_gui.py`'s Actions-tab button and the editor tab's context-menu action are both
+now display-only - since the PDF always already exists after a successful run, they just
+`QDesktopServices.openUrl()` `files_dir / pdf_documentation_filename(...)` (or tell the user
+to (re)generate the codeplug first if it's missing) instead of rendering it themselves; the
+background `_CodeplugPdfWorker`/progress-dialog machinery this replaced is gone.
+Labeled PDF maps place label boxes greedily around their markers, reserve the legend area,
+and use the least-overlapping position only when dense geography leaves no free candidate -
+label leader lines are 0.7pt, and candidate positions step 7pt/14pt (horizontal/vertical)
+apart rather than 4pt/10pt, so labels around a dense cluster read less cluttered. PDF pages
 are portrait. Page one is a label-free all-repeater overview with outlines for country,
 geo, DOK and district zones; each full-page detail map starts on an even left-hand
 page and its channel table follows on the odd right-hand page. Duplex blank pages realign
@@ -153,15 +166,19 @@ tracks Roaming-Liste/Scanliste membership per channel by object identity (not na
 channel can be duplicated per list, see `Codeplug.duplicate_multi_scan_list_channels()`/
 `duplicate_multi_roaming_zone_channels()`, so only the exact object actually in that list
 should be marked), and a combined table row shows a bold "R"/"S" marker if any of its
-constituent channels is a member of either.
+constituent channels is a member of either - every page's own footer carries a fixed legend
+explaining both letters, alongside the existing page number. The table-only "Tabellen aller
+Zonen und Listen" section (every zone without its own map - country/prefix zones, plus
+anything `dok_zones`/`dok_distrikt_zones`/`geo_zones` didn't already cover with one) no
+longer forces a fresh page per zone: `draw_table()` returns its own ending `y`, and each
+zone's table simply continues wherever the previous one left off on the same page; a table
+that genuinely runs out of room still starts its own continuation page internally, titled
+after that specific zone rather than the generic section heading.
 `codeplug_pdf.generate_codeplug_pdf()` reports `(completed_zones, total_zones)` after each
-map/table pair. `_CodeplugPdfWorker` forwards it as a Qt signal to the Actions-tab progress
-bar or the editor context action's progress dialog; both show the count and percentage.
-The editor tab context menu can start the same PDF worker only when the editor is clean and
-the run snapshot's saved-configuration SHA-256 matches the open file. Older output must be
-regenerated before it can be documented from the editor.
-The Codeplug viewer's first "Karte" tab
-displays that exact output without a second repeater-data fetch or channel build.
+map/table pair via its own `progress_callback`, used by `cpgen.py`'s `main()` to relay
+generation-time PDF progress the same way it already relays every other generation phase.
+The Codeplug viewer's first "Karte" tab displays that exact output without a second
+repeater-data fetch or channel build.
 
 ## Zone types and how a channel ends up in one
 

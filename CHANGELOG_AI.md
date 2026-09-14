@@ -52,6 +52,18 @@ before the tag is pushed, not after.
 - PDF repeater-label leader lines are thicker (0.35pt -> 0.7pt) and label candidate positions
   are spaced further apart, reducing clutter around dense repeater clusters.
 
+- PDF documentation is now always generated as part of normal codeplug generation and
+  included in the zip, instead of only on demand from the GUI - `cpgen.main()` renders it
+  right after building `view-snapshot.json`, best-effort (a failure there is logged, never
+  turns an otherwise-successful generation into a failed one). The Actions-tab button and
+  editor context-menu action now just open the already-generated file instead of rendering
+  it themselves; the background PDF worker/progress-dialog machinery this replaced is gone.
+
+- Every PDF page's footer now carries a fixed legend for the "R"/"S" roaming-list/scan-list
+  membership markers. Country/prefix zone tables ("Tabellen aller Zonen und Listen") continue
+  on the same page instead of each always starting a fresh one, with a fixed gap between
+  chained tables so a table's title never overlaps the previous table's last row.
+
 - PDF channel tables now collapse channels sharing the same RX/TX frequency pair into one
   row. Channel names, color codes and CTCSS values, modes, and networks are deduplicated
   and combined in their respective cells.

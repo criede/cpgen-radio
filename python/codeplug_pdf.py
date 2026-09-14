@@ -304,6 +304,7 @@ def generate_codeplug_pdf(
     def finish_page() -> None:
         canvas.setFont("Cpgen", 7)
         canvas.setFillColor(colors.HexColor("#667085"))
+        canvas.drawString(32, 18, "R = Mitglied einer Roaming-Liste, S = Mitglied einer Scanliste")
         canvas.drawRightString(width - 32, 18, f"Seite {canvas.getPageNumber()}")
         canvas.setFillColor(colors.black)
         canvas.showPage()
@@ -541,7 +542,7 @@ def generate_codeplug_pdf(
         lines = (lines[:-1] + [last]) if lines else [last]
         return lines, font_size
 
-    def draw_table(title_text: str, rows: Iterable[dict[str, Any]], y: float) -> None:
+    def draw_table(title_text: str, rows: Iterable[dict[str, Any]], y: float) -> float:
         table_rows = _combine_frequency_rows(rows)
         index = 0
         while index < len(table_rows) or index == 0:
@@ -600,6 +601,10 @@ def generate_codeplug_pdf(
             if index < len(table_rows):
                 finish_page()
                 y = header(f"{title_text} (Fortsetzung)")
+        # A gap before whatever comes next - without it, a caller chaining several tables
+        # onto the same page (see the "Tabellen aller Zonen und Listen" loop below) would
+        # draw the next table's own title flush against this one's last row, overlapping it.
+        return y - 16
 
     y = header("Übersicht - alle Relais und Zonen")
     draw_map(
@@ -635,11 +640,13 @@ def generate_codeplug_pdf(
         group for group in documentation.get("all_groups") or []
         if (str(group.get("kind", "Zone")), str(group.get("name", ""))) not in mapped_group_keys
     ]
+    # Each zone's own table continues right where the previous one's ended, on the same
+    # page, instead of always starting a fresh page - explicitly requested. draw_table()
+    # itself still starts a new page (titled "<this table's own name> (Fortsetzung)") the
+    # moment it actually runs out of room, so a table that doesn't fit is never cut off.
     y = header("Tabellen aller Zonen und Listen")
     for group in remaining_groups:
-        draw_table(f"{group.get('kind', 'Zone')}: {group.get('name', '')}", group.get("channels") or [], y)
-        finish_page()
-        y = header("Tabellen aller Zonen und Listen (Fortsetzung)")
+        y = draw_table(f"{group.get('kind', 'Zone')}: {group.get('name', '')}", group.get("channels") or [], y)
     draw_table("Kanäle ohne Kartendarstellung", documentation.get("unmapped_channels") or [], y)
     finish_page()
     canvas.save()

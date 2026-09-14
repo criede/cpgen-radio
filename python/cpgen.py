@@ -37,6 +37,7 @@ from generation_progress import ProgressSink, ZoneProgress
 import anytone
 import brandmeister
 import cept_frequencies
+import codeplug_pdf
 import config
 import cpsprogrammer
 import qdmr
@@ -335,6 +336,21 @@ FATAL_ERROR_MARKER = "=== FEHLER (verhindert Codeplug-Erzeugung) ==="
 # Stored with the generated CSV/LST files and their zip so the viewer can show capacity
 # figures from this exact completed run, without a second live repeater/talkgroup fetch.
 VIEW_SNAPSHOT_FILENAME = "view-snapshot.json"
+
+# sys._MEIPASS (set only by a PyInstaller-frozen build) is where --add-data bundles
+# assets/icon.png at the bundle root; in a normal source checkout this module lives in
+# python/, so the fallback goes up to the repo root - same pattern config_gui.py's own
+# APP_ICON_PATH already uses, duplicated here (rather than imported from config_gui) so a
+# plain CLI run never has to import PySide6 just to find the app icon.
+_APP_ICON_PATH = Path(getattr(sys, "_MEIPASS", None) or Path(__file__).resolve().parent.parent) / "assets" / "icon.png"
+
+
+def pdf_documentation_filename(name: str) -> str:
+    """The PDF documentation's own filename for a codeplug named `name` (e.g.
+    "DB9CR-HT1-Dokumentation.pdf") - shared by main() (which now always generates it) and
+    config_gui.py (whose Actions-tab/viewer button just displays that same already-generated
+    file), so the two can never disagree on where to look for it."""
+    return f"{name}-Dokumentation.pdf"
 
 
 def config_file_sha256(path: Path) -> str:
@@ -2005,11 +2021,31 @@ def main(
             files_dir.mkdir(parents=True, exist_ok=True)
             # The viewer reads this instead of rebuilding merely to populate its capacity
             # table. Add it before both write paths so directory and zip stay equivalent.
+            snapshot = _build_view_snapshot(codeplug, model, config_file_sha256(resolved_config_path))
             codeplug.files[VIEW_SNAPSHOT_FILENAME] = json.dumps(
-                _build_view_snapshot(
-                    codeplug, model, config_file_sha256(resolved_config_path)
-                ), ensure_ascii=False, indent=2
+                snapshot, ensure_ascii=False, indent=2
             ).encode("utf-8")
+            # PDF documentation is now always generated alongside the CSV/LST output and
+            # included in the zip - explicitly requested, replacing the old on-demand-only
+            # GUI action (config_gui.py's own Actions-tab/viewer button now just opens this
+            # already-generated file - see pdf_documentation_filename()). Best-effort: a
+            # failure here (e.g. no network for a first-time OSM tile/country-border fetch,
+            # gracefully degrading to a plainer map rather than raising - see
+            # codeplug_pdf.py's own docstring) is logged, never turns a successful CSV/zip
+            # generation into a failed one. reportlab writes a PDF straight to a real path
+            # (no in-memory bytes API), so it's rendered directly into files_dir and its
+            # bytes then folded into codeplug.files like every other output, keeping the
+            # "files_dir and zip stay equivalent" invariant the surrounding code already
+            # relies on rather than special-casing the zip.
+            pdf_filename = pdf_documentation_filename(codeplug.name)
+            try:
+                codeplug_pdf.generate_codeplug_pdf(
+                    snapshot, files_dir / pdf_filename, _APP_ICON_PATH,
+                    cpgen_config.cache_dir / "map_tiles" / "osm",
+                )
+                codeplug.files[pdf_filename] = (files_dir / pdf_filename).read_bytes()
+            except Exception as exc:  # noqa: BLE001 - documentation is best-effort, never fatal
+                print(f"[{label}] PDF-Dokumentation konnte nicht erzeugt werden: {exc}", file=sys.stderr)
             for filename, content in codeplug.files.items():
                 path = files_dir / filename
                 path.parent.mkdir(parents=True, exist_ok=True)
