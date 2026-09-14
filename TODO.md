@@ -328,6 +328,8 @@ new ones under the appropriate category, or create a new category when necessary
 
 ## Bugs & Open Questions
 
+- [x] Never display a DMR color code for an FM channel in PDF tables; show CTCSS instead.
+
 - [ ] Why are many talkgroups not detected although they appear statically mapped on a repeater - or are they not actually static? What causes generation errors?
 - [x] Fix duplicate channels caused by sources reporting the same repeater's RX/TX pair in
   opposite directions (confirmed for DM0BT: radioid.net/BrandMeister has 439.875/430.475,
