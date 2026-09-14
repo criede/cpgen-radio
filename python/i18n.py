@@ -18,10 +18,16 @@ change, so an orphaned entry should stay rare - and is harmless either way (an o
 just dead weight in the dict; a not-yet-added translation just isn't translated yet).
 
 Full-file migration is deliberately incremental (see DECISIONS.md's own entry on this) -
-most of config_gui.py's several thousand hardcoded German strings are not wrapped in tr()
-yet. This module only provides the mechanism (catalog lookup, language switching,
-persistence) plus a first migrated slice (the menu bar and GeneralTab) proving it works
-end-to-end; the rest of the file is migrated incrementally in later, separate changes.
+started with a first slice (the menu bar and GeneralTab) proving the mechanism works
+end-to-end, then grown, change by change, to cover most of config_gui.py's own dialogs
+(Zones, Geo-/Hotspot-/Roaming-/DOK-Distrikt zones, Manual Channels, Radio Horizon, shared
+editor widgets, ...) plus codeplug_pdf.py's own generated document - not the whole file at
+once, so a genuinely untouched corner can still have a bare hardcoded string. A coverage
+gap is easy to re-check mechanically: parse every `tr("...")` call with a literal string
+argument (`ast.walk()`, matching `ast.Call` nodes whose `func` is the name `tr`) and diff
+its exact text against `_CATALOG_EN`'s own keys - every miss is either a genuine
+not-yet-translated string or, harmlessly, one that happens to read identically in both
+languages (e.g. a bare "Zone").
 
 Switching language here does NOT retroactively retranslate already-built widgets (most of
 the UI isn't behind tr() yet, so there is no general retranslate-the-whole-tree mechanism
@@ -1401,4 +1407,171 @@ _CATALOG_EN: dict[str, str] = {
     "(Speichern fragt zuerst nach einem Dateinamen, Vorschlag: {suggested_path}).":
         "New default configuration created for {callsign} - not yet saved "
         "(Save will first ask for a filename, suggestion: {suggested_path}).",
+
+    # --- Geo-zones: final_country_split (GeoZoneDialog) - added/updated alongside the
+    # final_country_split feature itself, closing the gap audit_i18n.py found afterward ---
+    "Teilt diese Route zuerst nach Ländern auf, bevor - falls ein Land-Anteil "
+    "immer noch zu groß ist - weiter zerlegt wird (statt wie sonst erst nach "
+    "Größe zu splitten und danach nach Land). Nur bei Modus \"waypoints\". "
+    "Die abschließende Ländertrennung aller Geo-Zonen (siehe unten) wird dadurch "
+    "nicht ein- oder ausgeschaltet.":
+        "Splits this route by country first, before further subdividing - if a "
+        "country's own share is still too large - instead of splitting by size "
+        "first and by country afterward as usual. Only for \"waypoints\" mode. "
+        "This does not enable or disable the final country split of all "
+        "geo-zones (see below).",
+    "Zone bei mehreren abgedeckten Ländern in je eine Zone pro Land aufteilen":
+        "Split the zone into one zone per country when it covers several countries",
+    "Standardmäßig aus: Eine Zone, deren Relais mehrere Länder abdecken, bleibt "
+    "eine einzige, gemeinsame Zone über alle abgedeckten Länder hinweg - "
+    "einzelne Relais, deren Sendefrequenz (Empfangsfrequenz des Relais) nicht "
+    "in jedem abgedeckten Land erlaubt ist, werden stattdessen anhand der "
+    "CEPT-Frequenzliste aus der Zonen-Auswahl entfernt (mit Warnung im "
+    "Generierungs-Log). Aktiviert: Die Zone wird stattdessen in je eine Zone "
+    "pro Land aufgeteilt (z. B. \"+ALPEN DL\"/\"+ALPEN OE\"), wie früher immer. "
+    "Betrifft nur diese Zone selbst - abgeleitete Roaming- und Scanlisten "
+    "werden weiterhin immer pro Land getrennt.":
+        "Off by default: a zone whose repeaters cover several countries stays "
+        "one single, combined zone across every country it covers - individual "
+        "repeaters whose transmit frequency (the repeater's own receive "
+        "frequency) isn't permitted in every covered country are instead "
+        "excluded from the zone's selection based on the CEPT frequency list "
+        "(with a warning in the generation log). Enabled: the zone is instead "
+        "split into one zone per country (e.g. \"+ALPINE DL\"/\"+ALPINE OE\"), "
+        "as it always was before. Only affects this zone itself - derived "
+        "roaming and scan lists are still always split by country.",
+    "Grau, weil diese Option nur die Reihenfolge bei Wegpunkt-Routen steuert. "
+    "Ob eine Zone mit Relais aus mehreren Ländern abschließend pro Land "
+    "getrennt wird, steuert stattdessen die Option \"Automatisch nach Ländern "
+    "aufteilen\" unten.":
+        "Grayed out because this option only controls the ordering for "
+        "waypoint routes. Whether a zone with repeaters from several countries "
+        "is finally split by country is instead controlled by the \"Split "
+        "automatically by country\" option below.",
+    "Ob Geo-Zonen mit Relais aus mehreren Ländern abschließend pro Land "
+    "getrennt werden, steuert die Option \"Automatisch nach Ländern aufteilen\" "
+    "unten. Diese Option verschiebt bei Routen nur die Reihenfolge dieser "
+    "Trennung vor den Größen-Split.":
+        "Whether geo-zones with repeaters from several countries are finally "
+        "split by country is controlled by the \"Split automatically by "
+        "country\" option below. For routes, this option only moves that "
+        "split before the capacity split.",
+
+    # --- Scan-list activation labels (RoamingZonesEditor) ---
+    "Geo-Zonen: Scanlist aktivieren": "Geo-zones: enable scan list",
+    "DOK-Zonen: Scanlist aktivieren": "DOK zones: enable scan list",
+    "Distrikt-Zonen: Scanlist aktivieren": "Distrikt zones: enable scan list",
+
+    # --- PDF documentation actions (CodeplugActionsWidget / Codeplugs tab context menu) ---
+    "PDF-Dokumentation anzeigen": "Show PDF documentation",
+    "📄 PDF-Dokumentation anzeigen": "📄 Show PDF documentation",
+    "Übersichtskarte, Detailkarten und vollständige Zonen-/Listen-Tabellen aus diesem Lauf.":
+        "Overview map, detail maps and complete zone/list tables from this run.",
+    "Dieser Codeplug hat noch keine PDF-Dokumentation. Bitte (neu) erzeugen.":
+        "This codeplug has no PDF documentation yet. Please (re)generate it.",
+    "Keine PDF-Dokumentation vorhanden": "No PDF documentation available",
+    "\"{name}\" hat noch keine PDF-Dokumentation. Bitte den Codeplug (neu) erzeugen.":
+        "\"{name}\" has no PDF documentation yet. Please (re)generate the codeplug.",
+    "Für die Kanal-Berechnung werden Länder benötigt - bitte zuerst in der "
+    "Länder-Positivliste mindestens ein Land aktivieren.":
+        "Countries are needed for the channel calculation - please first "
+        "activate at least one country in the countries allowlist.",
+
+    # --- codeplug_pdf.py (PDF documentation generator - localized like the rest of the UI,
+    # using the same i18n.tr(); a plain, Qt-independent module, so this also works from
+    # cpgen.py's CLI path, just without ever switching away from the "de" default there) ---
+    "Übersicht - alle Relais und Zonen": "Overview - all repeaters and zones",
+    "Tabellen aller Zonen und Listen": "Tables of all zones and lists",
+    "Kanäle ohne Kartendarstellung": "Channels without map display",
+    "Keine PDF-Daten vorhanden. Codeplug bitte neu erzeugen.":
+        "No PDF data available. Please regenerate the codeplug.",
+    "R = Mitglied einer Roaming-Liste, S = Mitglied einer Scanliste":
+        "R = member of a roaming list, S = member of a scan list",
+    "Leerseite für doppelseitigen Druck": "Blank page for duplex printing",
+    "Netz": "Network",
+    "Enthaltene Kanäle": "Included channels",
+    "Keine Geokoordinaten": "No geo-coordinates",
+    "Kanal": "Channel",
+    "Rufzeichen: {callsign}  |  DMR-ID: {radio_id}": "Callsign: {callsign}  |  DMR ID: {radio_id}",
+    "Seite {number}": "Page {number}",
+    "Keine": "None",
+    "{title} (Fortsetzung)": "{title} (continued)",
+    "Relais": "Repeaters",
+    "Mode": "Mode",
+
+    # --- Radio Horizon dialog (RadioHorizonDialog and friends) ---
+    "Klicken, um Punkt in der Karte zu zeigen": "Click to show point on the map",
+    "🔍 Ausgangszone": "🔍 Origin zone",
+    "Zoomt auf die geografische Ausdehnung der Ausgangszone(n) (Geo-/OV-/"
+    "Distrikt-Zone) - ohne eine daraus abgeleitete Roaming-/GPS-Roaming-Zone, "
+    "deren eigener Umriss nicht die Zone selbst, sondern die Abdeckung ihrer "
+    "Mitglieds-Relais zeigt.":
+        "Zooms to the geographic extent of the origin zone(s) (geo-/OV-/"
+        "Distrikt zone) - not a roaming/GPS-roaming zone derived from it, "
+        "whose own outline shows the coverage of its member repeaters rather "
+        "than the zone itself.",
+    "🔍 Alle Relais": "🔍 All repeaters",
+    "Zoomt auf alle aktuell auf der Karte gezeigten Relais.":
+        "Zooms to all repeaters currently shown on the map.",
+    "🔍 Kanäle im Codeplug": "🔍 Channels in the codeplug",
+    "Zoomt nur auf die Relais, die tatsächlich als Kanal im Codeplug gelandet "
+    "sind - anders als \"Alle Relais\" nie auf die grau gezeigten, nicht "
+    "übernommenen Relais.":
+        "Zooms only to the repeaters that actually ended up as a channel in "
+        "the codeplug - unlike \"All repeaters\", never to the gray, "
+        "not-included repeaters.",
+    "2. Fresnelzone": "2nd Fresnel zone",
+    "Beugungspunkt": "Diffraction point",
+    "(folgen der echten Zonenform, kein Kreis - außer bei einer reinen Kreis-Geo-Zone)":
+        "(follow the real zone shape, not a circle - except for a purely "
+        "circular geo-zone)",
+    "Bitte warten, Berechnung läuft …": "Please wait, calculation in progress …",
+    "Erreichbare Relais:": "Reachable repeaters:",
+    "Abbruch angefordert - der aktuell laufende Kandidat wird noch zu Ende "
+    "berechnet. Bei erneuter Auswahl wird neu berechnet.":
+        "Cancellation requested - the candidate currently running will still "
+        "finish calculating. Selecting again will recalculate.",
+    "DEBUG: detaillierte Zonen-/Rust-Meldungen (frühere \"Ausführliches "
+    "Generierungsprotokoll\"-Option). INFO: normale Fortschrittsmeldungen. "
+    "WARNING: nur Probleme, die die Generierung nicht verhindern. ERROR: nur "
+    "Meldungen, die die Codeplug-Erzeugung tatsächlich verhindern. "
+    "Fortschrittsbalken bleiben in jeder Stufe aktiv.":
+        "DEBUG: detailed zone/Rust messages (the former \"Verbose generation "
+        "log\" option). INFO: normal progress messages. WARNING: only "
+        "problems that don't prevent generation. ERROR: only messages that "
+        "actually prevent codeplug generation. Progress bars stay active at "
+        "every level.",
+    "Log-Level:": "Log level:",
+    "Token löschen": "Delete token",
+    "Gespeicherten Token/Key wirklich löschen?": "Really delete the saved token/key?",
+    "Dateien in Hytera CPS importieren": "Import files into Hytera CPS",
+    "--- Abgebrochen (Fenster geschlossen) ---": "--- Cancelled (window closed) ---",
+    "Relais-Bereich": "Repeater range",
+    "Fläche: {area:.0f} km²": "Area: {area:.0f} km²",
+    "Relaisseitige Standardannahmen für die Reichweitenberechnung. Die Werte "
+    "des Funkgeräts stehen unter Geräte-Standardwerte und sind pro Codeplug "
+    "überschreibbar. ERP/EIRP können direkt angegeben werden; bei Komponenten "
+    "gilt Sendeleistung minus Kabelverlust plus Antennengewinn. Die "
+    "Preset-Kabelverluste sind Näherungen für 430 MHz.":
+        "Repeater-side default assumptions for the range calculation. The "
+        "radio's own values are under Device Defaults and can be overridden "
+        "per codeplug. ERP/EIRP can be entered directly; for components, "
+        "transmit power minus cable loss plus antenna gain applies. The "
+        "preset cable losses are approximations for 430 MHz.",
+    "Beugung: {method}": "Diffraction: {method}",
+    "Sechsecke (FM-Qualität)": "Hexagons (FM quality)",
+    "erreichbar": "reachable",
+    "unerreichbar": "unreachable",
+    "🔍 Zone": "🔍 Zone",
+    "🔍 Relais + Zone": "🔍 Repeater + zone",
+    "🔍 Erreichbare Relais": "🔍 Reachable repeaters",
+    "🔍 Funkgerät + Relais": "🔍 Radio + repeater",
+    "Abdeckung:": "Coverage:",
+    "Sechseck-Raster fehlgeschlagen: {message}": "Hexagon grid failed: {message}",
+    "Auflösung {r} (Standard) - ca. {count} Sechsecke":
+        "Resolution {r} (default) - approx. {count} hexagons",
+    "Auflösung {r} - ca. {count} Sechsecke ({percent:+d} % ggü. Standard)":
+        "Resolution {r} - approx. {count} hexagons ({percent:+d}% vs. default)",
+    " · bezogen auf Zonenfläche: ca. {count} Sechsecke":
+        " · relative to zone area: approx. {count} hexagons",
 }

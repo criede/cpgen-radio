@@ -9348,7 +9348,7 @@ class CodeplugsEditor(QWidget):
             return
         menu = QMenu(self)
         generate_action = menu.addAction(tr("Nur diesen Codeplug erzeugen"))
-        pdf_action = menu.addAction(tr("PDF-Dokumentation erzeugen"))
+        pdf_action = menu.addAction(tr("PDF-Dokumentation anzeigen"))
         view_action = menu.addAction(tr("Diesen Codeplug anschauen"))
         clone_action = menu.addAction(tr("Codeplug klonen"))
         delete_action = menu.addAction(tr("Codeplug löschen"))

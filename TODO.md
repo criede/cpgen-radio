@@ -364,6 +364,10 @@ new ones under the appropriate category, or create a new category when necessary
 ## Miscellaneous
 
 - [X] Translations, selected automatically by operating system or manually.
+- [x] Localize the generated PDF documentation (codeplug_pdf.py) the same way as the rest
+  of the UI, via i18n.tr(). Closed every other tr()-wrapped-but-uncataloged string an
+  automated audit (every literal tr() call vs. _CATALOG_EN's own keys) found at the time,
+  including gaps this same session's own new checkboxes/tooltips/dialogs had introduced.
 - [x] Enable copy/paste in the generation log.
 - [x] Add a comment to OV frequencies: they are automatically included in geo-zones, where they may result in a scan list.
 - [x] Make the codeplug directory configurable; default to Documents/cpgen-Radio.

@@ -66,6 +66,13 @@ before the tag is pushed, not after.
   on the same page instead of each always starting a fresh one, with a fixed gap between
   chained tables so a table's title never overlaps the previous table's last row.
 
+- The generated PDF documentation is now localized the same way as the rest of the UI
+  (codeplug_pdf.py uses i18n.tr() directly - a plain, Qt-independent module, so this also
+  works unchanged from cpgen.py's CLI path). An automated audit (every literal tr() call
+  checked against the English catalog) also closed every other gap it found across
+  config_gui.py, including several the final_country_split/PDF-viewer work above had
+  itself introduced.
+
 - PDF channel tables now collapse channels sharing the same RX/TX frequency pair into one
   row. Channel names, color codes and CTCSS values, modes, and networks are deduplicated
   and combined in their respective cells.

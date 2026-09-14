@@ -7496,3 +7496,33 @@ simple `QDesktopServices.openUrl()` calls against the now-guaranteed-to-exist fi
 this change) - the background worker, its progress signal plumbing, and the SHA-256
 freshness check the context-menu action used to gate on-demand generation were all removed
 as dead weight once nothing triggers generation from the GUI any more.
+
+355. **`codeplug_pdf.py` imports `i18n.tr()` directly rather than getting German/English
+text handed in from its GUI caller.** `i18n.py` has no Qt dependency at all (it reads/writes
+`USER_SETTINGS_PATH` and a plain module-level `_active` flag) - only `config_gui.py`
+happens to be the one place that calls `set_language_preference()`/
+`load_language_preference()` today. Importing `tr` straight into `codeplug_pdf.py` means
+the exact same generator function localizes correctly whether it's driven by the GUI
+(which already resolved the user's chosen language before generation starts) or by
+`cpgen.main()`'s own CLI path (which never touches `i18n` at all, so `tr()` simply keeps
+returning the unchanged German source text, `i18n._active`'s hardcoded default) - no second
+localization mechanism, and no parameter threading German/English strings through
+`generate_codeplug_pdf()`'s own call chain.
+
+356. **A coverage gap in the tr()/`_CATALOG_EN` migration is checked mechanically, not by
+rereading the file.** Prompted by discovering that this same session's own new strings
+(the `final_country_split` checkbox/tooltips, the PDF-viewer button/messages) had been
+wrapped in `tr()` - following the existing convention - but never given an English catalog
+entry, an `ast`-based one-off script (`ast.walk()` for every `Call` node whose `func` is the
+bare name `tr`, taking its first argument when it's a plain string `Constant`) enumerated
+every literal `tr()` call in `config_gui.py`/`codeplug_pdf.py` and diffed the exact text
+against `_CATALOG_EN`'s own keys. Found 69 real gaps (mostly pre-existing - Radio Horizon
+dialog strings, a stale context-menu label ("PDF-Dokumentation erzeugen", never updated
+when that action became view-only), a couple of this session's own orphaned tooltip
+entries after the German source text changed) - all now closed. The two entries the audit
+still reports (a bare "Zone" combo-box item, one interpolated string built from it) are
+identical in both languages by inspection, not translation gaps - left uncataloged on
+purpose, since an identical mapping would be pure noise. This script is not part of the
+repo (a scratch one-off, per AGENTS.md's own testing conventions) - rerunning the same
+`ast.walk()` approach is cheap enough to redo from scratch whenever a similar audit is
+warranted again, rather than carrying dead tooling in the tree.

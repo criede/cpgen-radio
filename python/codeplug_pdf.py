@@ -10,6 +10,7 @@ from typing import Any, Callable, Iterable
 import urllib.error
 import urllib.request
 
+from i18n import tr
 from map_style import contrasting_text_color, mode_network_colors, mode_network_key
 
 
@@ -267,7 +268,7 @@ def generate_codeplug_pdf(
 
     documentation = snapshot.get("documentation")
     if not isinstance(documentation, dict):
-        raise ValueError("Keine PDF-Daten vorhanden. Codeplug bitte neu erzeugen.")
+        raise ValueError(tr("Keine PDF-Daten vorhanden. Codeplug bitte neu erzeugen."))
     font_path = Path(reportlab.__file__).resolve().parent / "fonts" / "Vera.ttf"
     font_bold_path = Path(reportlab.__file__).resolve().parent / "fonts" / "VeraBd.ttf"
     pdfmetrics.registerFont(TTFont("Cpgen", str(font_path)))
@@ -289,7 +290,10 @@ def generate_codeplug_pdf(
         identity_right = width - 70 if logo_path is not None and logo_path.is_file() else width - 32
         callsign = str(identity.get("callsign") or identity.get("radio_alias") or "")
         radio_id = str(identity.get("radio_id") or "")
-        canvas.drawRightString(identity_right, height - 28, f"Rufzeichen: {callsign}  |  DMR-ID: {radio_id}")
+        canvas.drawRightString(
+            identity_right, height - 28,
+            tr("Rufzeichen: {callsign}  |  DMR-ID: {radio_id}").format(callsign=callsign, radio_id=radio_id),
+        )
         if logo_path is not None and logo_path.is_file():
             # Portrait pages are narrower, but the header rule remains at height - 57.
             # Keep the logo wholly above it instead of letting its lower edge cover the
@@ -304,15 +308,15 @@ def generate_codeplug_pdf(
     def finish_page() -> None:
         canvas.setFont("Cpgen", 7)
         canvas.setFillColor(colors.HexColor("#667085"))
-        canvas.drawString(32, 18, "R = Mitglied einer Roaming-Liste, S = Mitglied einer Scanliste")
-        canvas.drawRightString(width - 32, 18, f"Seite {canvas.getPageNumber()}")
+        canvas.drawString(32, 18, tr("R = Mitglied einer Roaming-Liste, S = Mitglied einer Scanliste"))
+        canvas.drawRightString(width - 32, 18, tr("Seite {number}").format(number=canvas.getPageNumber()))
         canvas.setFillColor(colors.black)
         canvas.showPage()
 
     def finish_duplex_blank_page() -> None:
         canvas.setFont("Cpgen", 7)
         canvas.setFillColor(colors.HexColor("#98a2b3"))
-        canvas.drawCentredString(width / 2, height / 2, "Leerseite für doppelseitigen Druck")
+        canvas.drawCentredString(width / 2, height / 2, tr("Leerseite für doppelseitigen Druck"))
         finish_page()
 
     def draw_map(
@@ -328,7 +332,7 @@ def generate_codeplug_pdf(
         if not located:
             canvas.setFillColor(colors.HexColor("#667085"))
             canvas.setFont("Cpgen", 9)
-            canvas.drawCentredString(x + w / 2, y + h / 2, "Keine Geokoordinaten")
+            canvas.drawCentredString(x + w / 2, y + h / 2, tr("Keine Geokoordinaten"))
             return
         viewport_rows = list(located)
         for outline in outlines:
@@ -483,7 +487,7 @@ def generate_codeplug_pdf(
             canvas.rect(legend_x, legend_y, legend_width, legend_height, fill=1, stroke=1)
             canvas.setFillColor(colors.black)
             canvas.setFont("CpgenBold", 6.5)
-            canvas.drawString(legend_x + 5, legend_y + legend_height - 10, "Relais")
+            canvas.drawString(legend_x + 5, legend_y + legend_height - 10, tr("Relais"))
             canvas.setFont("Cpgen", 6)
             line_y = legend_y + legend_height - 20
             for key, color in marker_colors.items():
@@ -501,9 +505,12 @@ def generate_codeplug_pdf(
     # mark Roaming-Liste/Scanliste membership (see _combine_frequency_rows()' own "roaming"/
     # "scan" fields) instead of Roaming zones/Scan lists getting their own separate map+table
     # pages any more.
-    _FIXED_COLUMNS = [("RX MHz", 46), ("TX MHz", 46), ("CC/CTCSS", 66), ("Mode", 36), ("Netz", 88), ("R", 14), ("S", 14)]
+    _FIXED_COLUMNS = [
+        ("RX MHz", 46), ("TX MHz", 46), ("CC/CTCSS", 66), (tr("Mode"), 36), (tr("Netz"), 88),
+        ("R", 14), ("S", 14),
+    ]
     _TABLE_WIDTH = width - 64
-    columns = [("Kanal", _TABLE_WIDTH - sum(w for _, w in _FIXED_COLUMNS))] + _FIXED_COLUMNS
+    columns = [(tr("Kanal"), _TABLE_WIDTH - sum(w for _, w in _FIXED_COLUMNS))] + _FIXED_COLUMNS
     _KANAL_MAX_LINES = 2
     _LINE_HEIGHT = 7.2
 
@@ -548,7 +555,7 @@ def generate_codeplug_pdf(
         while index < len(table_rows) or index == 0:
             if y < 76:
                 finish_page()
-                y = header(f"{title_text} (Fortsetzung)")
+                y = header(tr("{title} (Fortsetzung)").format(title=title_text))
             canvas.setFont("CpgenBold", 9)
             canvas.drawString(32, y, title_text)
             y -= 13
@@ -563,7 +570,7 @@ def generate_codeplug_pdf(
             y -= 15
             if not table_rows:
                 canvas.setFont("Cpgen", 7)
-                canvas.drawString(34, y - 7, "Keine")
+                canvas.drawString(34, y - 7, tr("Keine"))
                 y -= 13
                 index = 1
             kanal_width = columns[0][1]
@@ -600,13 +607,13 @@ def generate_codeplug_pdf(
                 index += 1
             if index < len(table_rows):
                 finish_page()
-                y = header(f"{title_text} (Fortsetzung)")
+                y = header(tr("{title} (Fortsetzung)").format(title=title_text))
         # A gap before whatever comes next - without it, a caller chaining several tables
         # onto the same page (see the "Tabellen aller Zonen und Listen" loop below) would
         # draw the next table's own title flush against this one's last row, overlapping it.
         return y - 16
 
-    y = header("Übersicht - alle Relais und Zonen")
+    y = header(tr("Übersicht - alle Relais und Zonen"))
     draw_map(
         channels, 32, 48, width - 64, y - 53, False,
         _overview_outlines(
@@ -628,7 +635,7 @@ def generate_codeplug_pdf(
         draw_map(members, 32, 48, width - 64, y - 53, True)
         finish_page()
         y = header(subtitle)
-        draw_table("Enthaltene Kanäle", members, y)
+        draw_table(tr("Enthaltene Kanäle"), members, y)
         finish_page()
         if progress_callback is not None:
             progress_callback(group_index, len(groups))
@@ -644,10 +651,10 @@ def generate_codeplug_pdf(
     # page, instead of always starting a fresh page - explicitly requested. draw_table()
     # itself still starts a new page (titled "<this table's own name> (Fortsetzung)") the
     # moment it actually runs out of room, so a table that doesn't fit is never cut off.
-    y = header("Tabellen aller Zonen und Listen")
+    y = header(tr("Tabellen aller Zonen und Listen"))
     for group in remaining_groups:
         y = draw_table(f"{group.get('kind', 'Zone')}: {group.get('name', '')}", group.get("channels") or [], y)
-    draw_table("Kanäle ohne Kartendarstellung", documentation.get("unmapped_channels") or [], y)
+    draw_table(tr("Kanäle ohne Kartendarstellung"), documentation.get("unmapped_channels") or [], y)
     finish_page()
     canvas.save()
     return output_path
