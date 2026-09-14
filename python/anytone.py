@@ -866,8 +866,8 @@ def build_roaming_channel_rows(codeplug: Codeplug) -> list[dict[str, str]]:
     """Build RoamingChannel.CSV rows from codeplug.roaming_channels (see
     Codeplug.generate_zones()/_build_roaming_channels() - one per distinct BrandMeister
     frequency/color-code combination among every geo_zones entry flagged roaming_zone=True).
-    "Name" is computed as "R<Receive Frequency, 3 decimals><+ or -><offset magnitude, 1
-    decimal>-<Color Code>" (e.g. "R439,000-7,6-1" for a 70cm repeater with a 431.4/439.0 MHz
+    "Name" is computed as "R<Receive Frequency, 4 decimals><+ or -><offset magnitude, 1
+    decimal>-<Color Code>" (e.g. "R439,0000-7,6-1" for a 70cm repeater with a 431.4/439.0 MHz
     input/output pair, color code 1) - the offset is Transmit Frequency minus Receive
     Frequency (matching the conventional ham-radio repeater-shift direction: positive when
     the input sits above the output), and its sign becomes the separator between the two
@@ -875,6 +875,7 @@ def build_roaming_channel_rows(codeplug: Codeplug) -> list[dict[str, str]]:
     ROAMING_CHANNEL_NAME_MAX_LENGTH if this ever runs long (e.g. a 4-digit-MHz 23cm channel
     with a 2-digit color code - not reachable by any AnyTone model in this codebase today,
     all of which are 2m/70cm-only, but handled defensively all the same). Two distinct
+    The leading "R" is dropped when a two-digit color code needs its slot. Distinct
     roaming channels can still round to the same name at this precision, so any repeat gets
     a disambiguating "-2"/"-3"/... suffix, same pattern as codeplug._dedupe_channel_names()
     - see ROAMING_CHANNEL_CSV_HEADER."""
@@ -883,9 +884,16 @@ def build_roaming_channel_rows(codeplug: Codeplug) -> list[dict[str, str]]:
     for index, channel in enumerate(codeplug.roaming_channels, start=1):
         offset = channel.tx_frequency - channel.rx_frequency
         sign = "+" if offset >= 0 else "-"
-        rx = _roaming_frequency(channel.rx_frequency, decimals=3)
+        # Three decimals rounded real 12.5-kHz channels to the wrong frequency in their
+        # visible name (439.21250 became 439.212). Four decimals preserves every frequency
+        # step supported by these 2m/70cm models. A two-digit CC would make the old readable
+        # form one character too long; drop its cosmetic leading R before the hard limit.
+        rx = _roaming_frequency(channel.rx_frequency, decimals=4)
         offset_magnitude = _roaming_frequency(abs(offset), decimals=1)
-        name = f"R{rx}{sign}{offset_magnitude}-{channel.color_code}"[:ROAMING_CHANNEL_NAME_MAX_LENGTH]
+        name = f"R{rx}{sign}{offset_magnitude}-{channel.color_code}"
+        if len(name) > ROAMING_CHANNEL_NAME_MAX_LENGTH:
+            name = name.removeprefix("R")
+        name = name[:ROAMING_CHANNEL_NAME_MAX_LENGTH]
 
         seen_names[name] = seen_names.get(name, 0) + 1
         occurrence = seen_names[name]

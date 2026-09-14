@@ -33,6 +33,8 @@ new ones under the appropriate category, or create a new category when necessary
 
 ## Scan Lists & Roaming
 
+- [x] Keep the receive frequency encoded in AnyTone roaming-channel names consistent with
+  the actual 12.5-kHz channel frequency while respecting CPS's 15-character name limit.
 - [x] Centralize roaming eligibility for every device: only concrete BrandMeister DMR
   channels may contribute; exclude DMR+, other networks, and FM for AnyTone and Hytera.
 - [x] Fix: the main-window scan-list display showed only a bare count rather than a fraction, bar graph, and percentage (now separate "Scan lists" / "Maximum channels per scan list" columns with bars).

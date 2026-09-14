@@ -7340,3 +7340,9 @@ Actions tab gives every successful codeplug an offline PDF button; Hytera's Wind
 controls remain an optional part of that same tab. Landscape pages fit paired labeled and
 unlabeled maps beside wide frequency/tone/network tables, and channels without coordinates
 are listed separately because they cannot appear on any map.
+
+339. **AnyTone roaming names retain four receive-frequency decimals.** Three decimals made
+a valid 12.5-kHz channel visibly disagree with its own CSV frequency, such as 439.21250
+becoming `R439,212...`. Four decimals preserve the supported 2m/70cm raster. The established
+frequency/offset/color-code form remains; only its cosmetic leading `R` is omitted when a
+two-digit color code needs that character to stay inside CPS's 15-character limit.

@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- AnyTone roaming-channel names now retain the real 12.5-kHz receive frequency instead of
+  rounding it to 1 kHz (for example, 439.21250 is named `R439,2125...`, not
+  `R439,212...`). Two-digit color codes still fit the CPS 15-character name limit.
+
 - Every successfully generated codeplug now has an Actions tab with a PDF button. The
   landscape handbook uses the saved final-run data and includes the cpgen logo, an overview
   map, labeled and unlabeled detail maps for geo/DOK/district zones, scan lists and roaming
