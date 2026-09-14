@@ -7393,8 +7393,8 @@ table needs continuation pages. The former split detail maps are removed.
 DOK and district outlines come from the completed-run map snapshot, using the same hulls or
 Voronoi cells as the GUI. Country zones have no stored administrative-border geometry, so
 their visible outline is the convex outer hull of that generated `#` zone's repeater sites.
-The overview viewport includes all outline vertices; zone labels avoid each other and the
-legend, while repeater points remain unlabeled.
+The overview viewport includes all outline vertices. Repeater labels, zone labels and the
+legend are hidden on this page, leaving only repeater points and zone borders.
 
 347. **Repeater labels carry channel identity and marker color.** A bare callsign can map to
 several generated channels, so labels now use the generated channel name. The exact

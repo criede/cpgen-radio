@@ -284,7 +284,8 @@ def generate_codeplug_pdf(
 
     def draw_map(
         rows: list[dict[str, Any]], x: float, y: float, w: float, h: float, labels: bool,
-        outlines: list[dict[str, Any]] | None = None,
+        outlines: list[dict[str, Any]] | None = None, show_outline_labels: bool = True,
+        show_legend: bool = True,
     ) -> None:
         canvas.setFillColor(colors.HexColor("#f4f7f9"))
         canvas.setStrokeColor(colors.HexColor("#9aa7b2"))
@@ -351,8 +352,11 @@ def generate_codeplug_pdf(
                 continue
             outline_labels.append((str(outline.get("name", "")), label_x, label_y, color))
         canvas.setFont("CpgenBold", 6.5)
-        occupied_outline_labels = [(legend_x - 2, legend_y - 2, legend_x + legend_width + 2, y + h)]
-        for label, label_x, label_y, color in outline_labels:
+        occupied_outline_labels = (
+            [(legend_x - 2, legend_y - 2, legend_x + legend_width + 2, y + h)]
+            if show_legend else []
+        )
+        for label, label_x, label_y, color in (outline_labels if show_outline_labels else []):
             label_width = canvas.stringWidth(label, "CpgenBold", 6.5) + 6
             candidates = [(0, 0)] + [
                 candidate for distance in range(10, max(20, round(h)), 10)
@@ -440,20 +444,21 @@ def generate_codeplug_pdf(
                 canvas.roundRect(label_x, label_y, label_width, label_height, 1.5, fill=1, stroke=0)
                 canvas.setFillColor(colors.HexColor(contrasting_text_color(label_color)))
                 canvas.drawString(label_x + 2, label_y + 2.2, label)
-        canvas.setFillColor(colors.Color(1, 1, 1, alpha=0.88))
-        canvas.setStrokeColor(colors.HexColor("#7b8794"))
-        canvas.rect(legend_x, legend_y, legend_width, legend_height, fill=1, stroke=1)
-        canvas.setFillColor(colors.black)
-        canvas.setFont("CpgenBold", 6.5)
-        canvas.drawString(legend_x + 5, legend_y + legend_height - 10, "Relais")
-        canvas.setFont("Cpgen", 6)
-        line_y = legend_y + legend_height - 20
-        for key, color in marker_colors.items():
-            canvas.setFillColor(colors.HexColor(color))
-            canvas.circle(legend_x + 8, line_y + 2, 2.5, fill=1, stroke=0)
+        if show_legend:
+            canvas.setFillColor(colors.Color(1, 1, 1, alpha=0.88))
+            canvas.setStrokeColor(colors.HexColor("#7b8794"))
+            canvas.rect(legend_x, legend_y, legend_width, legend_height, fill=1, stroke=1)
             canvas.setFillColor(colors.black)
-            canvas.drawString(legend_x + 14, line_y, key)
-            line_y -= legend_line_height
+            canvas.setFont("CpgenBold", 6.5)
+            canvas.drawString(legend_x + 5, legend_y + legend_height - 10, "Relais")
+            canvas.setFont("Cpgen", 6)
+            line_y = legend_y + legend_height - 20
+            for key, color in marker_colors.items():
+                canvas.setFillColor(colors.HexColor(color))
+                canvas.circle(legend_x + 8, line_y + 2, 2.5, fill=1, stroke=0)
+                canvas.setFillColor(colors.black)
+                canvas.drawString(legend_x + 14, line_y, key)
+                line_y -= legend_line_height
 
     columns = [("Kanal", 134), ("RX MHz", 54), ("TX MHz", 54), ("CC/CTCSS", 72), ("Mode", 42), ("Netz", 98)]
     def draw_table(title_text: str, rows: Iterable[dict[str, Any]], y: float) -> None:
@@ -503,7 +508,10 @@ def generate_codeplug_pdf(
                 y = header(f"{title_text} (Fortsetzung)")
 
     y = header("Übersicht - alle Relais und Zonen")
-    draw_map(channels, 32, 48, width - 64, y - 53, False, _overview_outlines(snapshot, documentation))
+    draw_map(
+        channels, 32, 48, width - 64, y - 53, False,
+        _overview_outlines(snapshot, documentation), show_outline_labels=False, show_legend=False,
+    )
     finish_page()
 
     groups = list(documentation.get("map_groups") or [])

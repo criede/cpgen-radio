@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- The first PDF map now contains only repeater points and zone outlines. Repeater names,
+  zone names and the map legend are suppressed there; detail maps remain labeled.
+
 - PDF generation now reports completed zones as both a count and percentage. The Actions
   tab shows a progress bar such as `Zonen 3/20 (15 %)`, and context-menu generation shows
   the same values in a modal progress dialog.

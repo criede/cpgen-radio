@@ -317,7 +317,7 @@ new ones under the appropriate category, or create a new category when necessary
 - [x] Avoid overlapping repeater labels where possible.
 - [x] Use channel names in repeater labels and color each label like its marker with contrasting text.
 - [x] Use portrait duplex pairs with a full-page labeled map on the left and its channel list on the right.
-- [x] Put an unlabeled all-repeater overview with labeled country, geo, DOK, and district outlines on page one.
+- [x] Put a label-free all-repeater overview with country, geo, DOK, and district outlines on page one.
 - [x] Offer PDF generation in each codeplug tab's context menu and reject unsaved or stale output.
 - [x] Generate a PDF documenting the codeplug:
   - Overview map of all included channels without callsign labels.
