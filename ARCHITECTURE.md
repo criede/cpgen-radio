@@ -692,6 +692,11 @@ below) - only "Generic" is shared across both manufacturers now.
   is never hard-killed - it's left running and its result discarded if stale by the time it
   reports back (a generation counter, `self._generation`, tags which result is still
   wanted). `QThread.terminate()` was tried first and caused a real, reproducible segfault.
+- Right-clicking a geo-zone's point, radius, route, or hull opens the existing
+  `GeoZoneDialog` through its owning `GeoZonesEditor`. Codeplug maps resolve the
+  active local override or global editor at click time; split map payloads retain
+  their source geo-zone name. Saved-artifact maps remain read-only. Channel results
+  still require explicit recalculation after editing.
 - The map itself is a self-contained Leaflet.js HTML page (`_build_map_html()`) rendered in
   a `QWebEngineView` - no external Leaflet plugins, just plain markers/circles/polygons, since
   `QWebEngineView` doesn't reliably resolve `L.marker()`'s own default icon image.

@@ -296,7 +296,7 @@ new ones under the appropriate category, or create a new category when necessary
 
 ## Map
 
-- [ ] Open the zone editor directly from the map by clicking a zone.
+- [x] Open the geo-zone editor directly from the map by right clicking a zone.
 - [ ] Make a repeater the centre of a zone.
 - [ ] Set a zone centre by selecting it on the map.
 - [x] Enable the map mouse wheel only after an active click, so scrolling the window does not accidentally zoom the map.

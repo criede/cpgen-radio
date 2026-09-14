@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Right-click a geo-zone on the inline, overview, or codeplug map to open its existing
+  editor. Split pieces open their source zone; codeplug maps edit the active local
+  override or inherited global zone.
+
 ## v0.0.19 (2026-09-12)
 
 - Linux releases now provide x86_64 DEBs for Debian 12/13 and Ubuntu

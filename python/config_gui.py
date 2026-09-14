@@ -447,6 +447,18 @@ _RepeaterMarker = (
 )
 
 
+def _dispatch_zone_edit(title: str, edit: Callable[[str], None]) -> None:
+    prefix = "cpgen-edit-zone:"
+    if not title.startswith(prefix):
+        return
+    try:
+        payload = json.loads(title[len(prefix):])
+    except (ValueError, TypeError):
+        return
+    if isinstance(payload, list) and len(payload) == 2 and isinstance(payload[0], str):
+        edit(payload[0])
+
+
 def _build_map_html(
     zones: list[dict[str, Any]],
     provider_name: str,
@@ -458,6 +470,7 @@ def _build_map_html(
     labeled_repeater_names: set[str] | None = None,
     background_repeaters: list[tuple[str, float, float]] | None = None,
     initial_view: tuple[float, float, int] | None = None,
+    editable_zones: bool = False,
 ) -> str:
     """A self-contained Leaflet.js HTML page showing each of `zones` (dicts with "points"
     [(lat, lon), ...], "mode", "radius_km", and optionally "color_key" - zones sharing one
@@ -683,6 +696,10 @@ def _build_map_html(
             "isGpsRoaming": bool(zone.get("is_gps_roaming", False)),
             "isDokVoronoi": bool(zone.get("is_dok_voronoi", False)),
             "isDokDistrikt": bool(zone.get("is_dok_distrikt", False)),
+            "editName": zone.get("source_geo_zone", zone["name"] if not any(
+                zone.get(flag) for flag in
+                ("is_roaming", "is_gps_roaming", "is_dok_voronoi", "is_dok_distrikt")
+            ) else None),
             "labelPoint": label_point,
             "note": zone.get("note", ""),
         })
@@ -781,6 +798,15 @@ def _build_map_html(
   // fitChannelRepeaters() below, CodeplugChannelsMapPanel's own "Kanäle im Codeplug" button.
   var channelRepeaterLayers = [];
 
+  function bindZoneEdit(layer, zone) {{
+    if ({json.dumps(editable_zones)} && zone.editName !== null) {{
+      layer.on('contextmenu', function(e) {{
+        L.DomEvent.stop(e.originalEvent);
+        document.title = 'cpgen-edit-zone:' + JSON.stringify([zone.editName, Date.now()]);
+      }});
+    }}
+    return layer;
+  }}
   var zones = {json.dumps(zone_payloads)};
   zones.forEach(function(zone) {{
     var pointTooltipSuffix = zone.note ? ('<br>' + zone.note) : '';
@@ -819,13 +845,14 @@ def _build_map_html(
     var isSourceZone = !zone.isRoaming && !zone.isGpsRoaming;
     if (!isHullOnly) {{
       zone.points.forEach(function(p, i) {{
-        L.circleMarker(p, {{
+        bindZoneEdit(L.circleMarker(p, {{
           radius: 10, color: '#ffffff', weight: 2, fillColor: color, fillOpacity: 1
-        }}).addTo(map).bindTooltip((zone.name || 'Punkt') + ' ' + (i + 1) + pointTooltipSuffix);
+        }}).addTo(map), zone).bindTooltip((zone.name || 'Punkt') + ' ' + (i + 1) + pointTooltipSuffix);
         if (zone.radiusMeters > 0) {{
           var circle = L.circle(p, {{
             radius: zone.radiusMeters, color: color, weight: circleWeight, fillColor: color, fillOpacity: 0.12
           }}).addTo(map);
+          bindZoneEdit(circle, zone);
           if (zone.note) {{ circle.bindTooltip(zone.name + '<br>' + zone.note); }}
         }}
         bounds.push(p);
@@ -833,6 +860,7 @@ def _build_map_html(
       }});
       if (zone.points.length >= 2) {{
         var polyline = L.polyline(zone.points, {{color: color, weight: lineWeight, dashArray: '4 6'}}).addTo(map);
+        bindZoneEdit(polyline, zone);
         if (zone.note) {{ polyline.bindTooltip(zone.name + '<br>' + zone.note); }}
       }}
     }} else {{
@@ -844,6 +872,7 @@ def _build_map_html(
       var hullDash = zone.isRoaming ? '2 8' : (isDokOrDistrikt ? '6 4' : '8 5');
       var hullOpacity = zone.isRoaming ? 0.05 : (isDokOrDistrikt ? 0.06 : 0.1);
       var hull = L.polygon(h, {{color: color, weight: hullWeight, dashArray: hullDash, fillColor: color, fillOpacity: hullOpacity}}).addTo(map);
+      bindZoneEdit(hull, zone);
       if (zone.note) {{ hull.bindTooltip(zone.name + '<br>' + zone.note); }}
       h.forEach(function(p) {{ bounds.push(p); if (isSourceZone) {{ sourceZoneBounds.push(p); }} }});
     }});
@@ -3349,6 +3378,7 @@ class GeoZonesEditor(QWidget):
         right_layout.addWidget(map_open_btn)
         if QWebEngineView is not None:
             self.inline_map_view = QWebEngineView()
+            self.inline_map_view.titleChanged.connect(lambda title: _dispatch_zone_edit(title, self.edit_named_zone))
             self.inline_map_view.setMinimumWidth(200)
             right_layout.addWidget(self.inline_map_view)
         else:
@@ -3382,7 +3412,7 @@ class GeoZonesEditor(QWidget):
                 "radius_km": float(entry.get("radius_km", 0) or 0),
                 "points": points,
             })
-        html = _build_map_html(resolved_zones, "OpenStreetMap", None, False)
+        html = _build_map_html(resolved_zones, "OpenStreetMap", None, False, editable_zones=True)
         self.inline_map_view.setHtml(html, baseUrl=QUrl("https://cpgen.local/"))
 
     def _refresh_row(self, row: int) -> None:
@@ -3526,10 +3556,20 @@ class GeoZonesEditor(QWidget):
             self._refresh_inline_map()
             self.changed.emit()
 
+    def edit_named_zone(self, name: str) -> None:
+        rows = [i for i, entry in enumerate(self._entries) if str(entry.get("name", "")) == name]
+        if len(rows) != 1:
+            return
+        self.table.setCurrentCell(rows[0], 0)
+        self._edit()
+        if self._map_window is not None:
+            self._map_window.refresh_from_source()
+
     def show_map_window(self) -> None:
         if self._map_window is None:
             self._map_window = GeoZonesMapWindow(
-                zones_provider=self.values, countries_provider=self._countries_provider, parent=self
+                zones_provider=self.values, countries_provider=self._countries_provider, parent=self,
+                edit_zone=self.edit_named_zone
             )
         self._map_window.refresh_from_source()
         self._map_window.show()
@@ -3593,8 +3633,9 @@ class GeoZonesMapWindow(QDialog):
     a separate window rather than embedding it inline, so it can stay open (and be resized
     or maximized independently) while the zones list underneath keeps being edited."""
 
-    def __init__(self, zones_provider, countries_provider=None, parent=None):
+    def __init__(self, zones_provider, countries_provider=None, parent=None, edit_zone=None):
         super().__init__(parent)
+        self._edit_zone = edit_zone
         self._zones_provider = zones_provider
         self._countries_provider = countries_provider
         self._current_zones: list[dict[str, Any]] = []
@@ -3651,6 +3692,8 @@ class GeoZonesMapWindow(QDialog):
 
         if QWebEngineView is not None:
             self.map_view = QWebEngineView()
+            if self._edit_zone is not None:
+                self.map_view.titleChanged.connect(functools.partial(_dispatch_zone_edit, edit=self._edit_zone))
             layout.addWidget(self.map_view)
         else:
             self.map_view = None
@@ -3694,7 +3737,7 @@ class GeoZonesMapWindow(QDialog):
         repeaters = self._matched_repeaters if show_repeaters else []
         html = _build_map_html(
             self._current_zones, self.provider_combo.currentText(), repeaters, show_labels,
-            initial_view=initial_view,
+            initial_view=initial_view, editable_zones=self._edit_zone is not None,
         )
         self.map_view.setHtml(html, baseUrl=QUrl("https://cpgen.local/"))
 
@@ -6902,6 +6945,7 @@ def _apply_geo_zone_adjustments_to_payload(
             continue
         for sub_spec in adjustment.sub_zones:
             result.append({
+                "source_geo_zone": zone.get("source_geo_zone", zone["name"]),
                 "name": sub_spec.name,
                 "mode": sub_spec.mode,
                 "radius_km": float(sub_spec.radius_km or 0),
@@ -7495,6 +7539,7 @@ class CodeplugChannelsMapPanel(QWidget):
 
     def __init__(self, show_open_window_button: bool = True, show_build_button: bool = True, parent=None):
         super().__init__(parent)
+        self.edit_zone: Callable[[str], None] | None = None
         self._config_provider = None
         self._match_provider = None
         self._stats_callback = None
@@ -7667,6 +7712,7 @@ class CodeplugChannelsMapPanel(QWidget):
         splitter.addWidget(zone_select_box)
         if QWebEngineView is not None:
             self.map_view = QWebEngineView()
+            self.map_view.titleChanged.connect(self._edit_zone_from_map)
             self.map_view.setMinimumHeight(350)
             splitter.addWidget(self.map_view)
         else:
@@ -7678,6 +7724,10 @@ class CodeplugChannelsMapPanel(QWidget):
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
         layout.addWidget(splitter)
+
+    def _edit_zone_from_map(self, title: str) -> None:
+        if self.edit_zone is not None:
+            _dispatch_zone_edit(title, self.edit_zone)
 
     def configure(self, config_provider, match_provider, stats_callback=None) -> None:
         """`config_provider` returns the full config dict to resolve against; `match_provider`
@@ -8140,7 +8190,7 @@ class CodeplugChannelsMapPanel(QWidget):
             fit_to_zones_only=True, missing_geo_names=self._missing_geo_names,
             alphabetical_zone_names=self._alphabetical_zone_names,
             labeled_repeater_names=labeled_names, background_repeaters=background_repeaters,
-            initial_view=initial_view,
+            initial_view=initial_view, editable_zones=self.edit_zone is not None,
         )
         self.map_view.setHtml(page_html, baseUrl=QUrl("https://cpgen.local/"))
 
@@ -9209,6 +9259,11 @@ class CodeplugsEditor(QWidget):
         device_id = entry.get("device_id") or "?"
         return f"{callsign}-{device_id}"
 
+    def _edit_map_zone(self, widget: CodeplugWidget, name: str) -> None:
+        zones = widget.zones_override.inner if widget.zones_override.enabled() else self.global_section_widgets.get("zones")
+        if isinstance(zones, ZonesEditor):
+            zones.geo_zones_editor.edit_named_zone(name)
+
     def _global_section_values(self, key: str) -> dict[str, Any]:
         widget = self.global_section_widgets.get(key)
         return widget.values() if widget is not None else {}
@@ -9233,6 +9288,7 @@ class CodeplugsEditor(QWidget):
             lambda: self._global_section_values("radiohorizon_repeater")
         )
         widget.zones_override.configure(lambda: self._global_section_values("zones"))
+        widget.channels_map_panel.edit_zone = lambda name: self._edit_map_zone(widget, name)
         widget.contacts_override.configure(lambda: self._global_section_values("contacts"))
         widget.talkgroups_override.configure(lambda: self._global_section_values("talkgroups"))
         widget.manual_channels_override.configure(lambda: self._global_section_values("manual_channels"))
@@ -11382,6 +11438,7 @@ class RadioHorizonDialog(QDialog):
         # or the zone's own area already IS the scope area (scope["kind"] == "zone"), which
         # would just repeat the same number for every row.
         zone_area_km2 = None
+        zone_name = ""
         zone_payload = self.zone_combo.currentData()
         if zone_payload and scope["kind"] != "zone":
             zone_name, zone_polygons, _candidates, zone_circle = zone_payload
