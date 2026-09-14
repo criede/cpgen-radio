@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- The first PDF page is again an overview map. It shows every codeplug repeater without
+  repeater labels and adds labeled outlines for generated country, geo, DOK and district
+  zones while preserving the following duplex map/table pairs.
+
 - The PDF logo now stays fully above the header divider on portrait pages instead of
   overlapping it beside the callsign and DMR ID.
 

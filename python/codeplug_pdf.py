@@ -14,6 +14,89 @@ from map_style import mode_network_colors, mode_network_key
 
 _OSM_TILE_SIZE = 256
 _OSM_ATTRIBUTION = "© OpenStreetMap contributors"
+_OVERVIEW_ZONE_COLORS = (
+    "#c62828", "#1565c0", "#2e7d32", "#ef6c00", "#6a1b9a", "#00838f",
+    "#ad1457", "#558b2f", "#4527a0", "#0277bd", "#9e6d00", "#37474f",
+)
+
+
+def _convex_hull_latlon(points: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """Return a visible outer boundary for a generated country zone's repeater sites."""
+    unique = sorted({(lon, lat) for lat, lon in points})
+    if not unique:
+        return []
+    if len(unique) == 1:
+        lon, lat = unique[0]
+        return [(lat - 0.12, lon - 0.18), (lat - 0.12, lon + 0.18),
+                (lat + 0.12, lon + 0.18), (lat + 0.12, lon - 0.18)]
+    if len(unique) == 2:
+        (lon1, lat1), (lon2, lat2) = unique
+        pad_lat, pad_lon = 0.08, 0.12
+        return [(min(lat1, lat2) - pad_lat, min(lon1, lon2) - pad_lon),
+                (min(lat1, lat2) - pad_lat, max(lon1, lon2) + pad_lon),
+                (max(lat1, lat2) + pad_lat, max(lon1, lon2) + pad_lon),
+                (max(lat1, lat2) + pad_lat, min(lon1, lon2) - pad_lon)]
+
+    def cross(origin, first, second) -> float:
+        return (first[0] - origin[0]) * (second[1] - origin[1]) - (
+            first[1] - origin[1]
+        ) * (second[0] - origin[0])
+
+    lower = []
+    for point in unique:
+        while len(lower) >= 2 and cross(lower[-2], lower[-1], point) <= 0:
+            lower.pop()
+        lower.append(point)
+    upper = []
+    for point in reversed(unique):
+        while len(upper) >= 2 and cross(upper[-2], upper[-1], point) <= 0:
+            upper.pop()
+        upper.append(point)
+    return [(lat, lon) for lon, lat in lower[:-1] + upper[:-1]]
+
+
+def _overview_outlines(snapshot: dict[str, Any], documentation: dict[str, Any]) -> list[dict[str, Any]]:
+    """Build country and configured-zone outlines from this completed run's snapshot."""
+    from codeplug import GeoZoneSpec, _geo_zone_hulls, _xy_to_latlon
+
+    outlines = []
+    for group in documentation.get("all_groups") or []:
+        name = str(group.get("name", ""))
+        if str(group.get("kind", "Zone")) != "Zone" or not name.startswith("#"):
+            continue
+        points = [
+            (float(row["latitude"]), float(row["longitude"]))
+            for row in group.get("channels") or []
+            if row.get("latitude") is not None and row.get("longitude") is not None
+        ]
+        hull = _convex_hull_latlon(points)
+        if hull:
+            outlines.append({"name": name, "polygons": [hull]})
+
+    for zone in (snapshot.get("map") or {}).get("zones") or []:
+        if zone.get("is_roaming") or zone.get("is_gps_roaming"):
+            continue
+        polygons = zone.get("cell_polygon") or []
+        points = [tuple(point) for point in zone.get("points") or []]
+        radius_km = float(zone.get("radius_km") or 0)
+        if not polygons and points and radius_km > 0:
+            spec = GeoZoneSpec(
+                name=str(zone.get("name", "")), mode=str(zone.get("mode", "area")),
+                radius_km=radius_km, points=points,
+            )
+            hulls_xy, origin_lat, origin_lon = _geo_zone_hulls(spec)
+            polygons = [
+                [_xy_to_latlon(x, y, origin_lat, origin_lon) for x, y in hull]
+                for hull in hulls_xy
+            ]
+        if polygons:
+            outlines.append({
+                "name": str(zone.get("name", "")), "polygons": polygons,
+                "label_anchor": zone.get("label_anchor"),
+            })
+    for index, outline in enumerate(outlines):
+        outline["color"] = _OVERVIEW_ZONE_COLORS[index % len(_OVERVIEW_ZONE_COLORS)]
+    return outlines
 
 
 def _mercator_pixel(latitude: float, longitude: float, zoom: int) -> tuple[float, float]:
@@ -155,19 +238,29 @@ def generate_codeplug_pdf(
         canvas.drawCentredString(width / 2, height / 2, "Leerseite für doppelseitigen Druck")
         finish_page()
 
-    def draw_map(rows: list[dict[str, Any]], x: float, y: float, w: float, h: float, labels: bool) -> None:
+    def draw_map(
+        rows: list[dict[str, Any]], x: float, y: float, w: float, h: float, labels: bool,
+        outlines: list[dict[str, Any]] | None = None,
+    ) -> None:
         canvas.setFillColor(colors.HexColor("#f4f7f9"))
         canvas.setStrokeColor(colors.HexColor("#9aa7b2"))
         canvas.rect(x, y, w, h, fill=1, stroke=1)
         located = [r for r in rows if r.get("latitude") is not None and r.get("longitude") is not None]
+        outlines = outlines or []
         if not located:
             canvas.setFillColor(colors.HexColor("#667085"))
             canvas.setFont("Cpgen", 9)
             canvas.drawCentredString(x + w / 2, y + h / 2, "Keine Geokoordinaten")
             return
+        viewport_rows = list(located)
+        for outline in outlines:
+            viewport_rows.extend(
+                {"latitude": point[0], "longitude": point[1]}
+                for polygon in outline.get("polygons") or [] for point in polygon
+            )
         pixel_width, pixel_height = max(256, round(w * 2)), max(180, round(h * 2))
         background, zoom, left, top = _osm_background(
-            located, pixel_width, pixel_height, map_cache, tile_download_enabled
+            viewport_rows, pixel_width, pixel_height, map_cache, tile_download_enabled
         )
         if background is not None:
             canvas.drawImage(ImageReader(background), x, y, w, h, preserveAspectRatio=False)
@@ -176,6 +269,71 @@ def generate_codeplug_pdf(
         canvas.drawRightString(x + w - 3, y + 3, _OSM_ATTRIBUTION)
         entries = [(row.get("name"), row.get("latitude"), row.get("longitude"), row.get("mode"), row.get("network")) for row in located]
         marker_colors = mode_network_colors(entries)
+        legend_height = 15 + 10 * len(marker_colors)
+        legend_width = min(w * 0.48, 132)
+        legend_x, legend_y = x + 5, y + h - legend_height - 5
+        outline_labels = []
+        for outline in outlines:
+            color = colors.HexColor(str(outline["color"]))
+            canvas.setStrokeColor(color)
+            canvas.setLineWidth(1.15)
+            all_points = []
+            for polygon in outline.get("polygons") or []:
+                projected = []
+                for latitude, longitude in polygon:
+                    px, py = _mercator_pixel(float(latitude), float(longitude), zoom)
+                    projected.append((
+                        x + (px - left) / pixel_width * w,
+                        y + h - (py - top) / pixel_height * h,
+                    ))
+                if len(projected) < 2:
+                    continue
+                path = canvas.beginPath()
+                path.moveTo(*projected[0])
+                for point in projected[1:]:
+                    path.lineTo(*point)
+                path.close()
+                canvas.drawPath(path, fill=0, stroke=1)
+                all_points.extend(projected)
+            anchor = outline.get("label_anchor")
+            if anchor:
+                px, py = _mercator_pixel(float(anchor[0]), float(anchor[1]), zoom)
+                label_x = x + (px - left) / pixel_width * w
+                label_y = y + h - (py - top) / pixel_height * h
+            elif all_points:
+                label_x = sum(point[0] for point in all_points) / len(all_points)
+                label_y = sum(point[1] for point in all_points) / len(all_points)
+            else:
+                continue
+            outline_labels.append((str(outline.get("name", "")), label_x, label_y, color))
+        canvas.setFont("CpgenBold", 6.5)
+        occupied_outline_labels = [(legend_x - 2, legend_y - 2, legend_x + legend_width + 2, y + h)]
+        for label, label_x, label_y, color in outline_labels:
+            label_width = canvas.stringWidth(label, "CpgenBold", 6.5) + 6
+            candidates = [(0, 0)] + [
+                candidate for distance in range(10, max(20, round(h)), 10)
+                for candidate in ((0, distance), (0, -distance), (label_width / 2 + 5, distance),
+                                  (-label_width / 2 - 5, -distance))
+            ]
+            choices = []
+            for dx, dy in candidates:
+                lx = min(max(label_x - label_width / 2 + dx, x + 2), x + w - label_width - 2)
+                ly = min(max(label_y - 4 + dy, y + 8), y + h - 12)
+                rect = (lx, ly, lx + label_width, ly + 10)
+                overlap = sum(
+                    max(0.0, min(rect[2], other[2]) - max(rect[0], other[0]))
+                    * max(0.0, min(rect[3], other[3]) - max(rect[1], other[1]))
+                    for other in occupied_outline_labels
+                )
+                choices.append((overlap, lx, ly, rect))
+                if overlap == 0:
+                    break
+            _overlap, label_x, label_y, label_rect = min(choices, key=lambda choice: choice[0])
+            occupied_outline_labels.append(label_rect)
+            canvas.setFillColor(colors.Color(1, 1, 1, alpha=0.82))
+            canvas.roundRect(label_x, label_y, label_width, 10, 2, fill=1, stroke=0)
+            canvas.setFillColor(color)
+            canvas.drawCentredString(label_x + label_width / 2, label_y + 3, label)
         markers: list[tuple[dict[str, Any], float, float]] = []
         for row in located:
             px, py = _mercator_pixel(float(row["latitude"]), float(row["longitude"]), zoom)
@@ -187,8 +345,6 @@ def generate_codeplug_pdf(
             markers.append((row, sx, sy))
         legend_line_height = 10
         legend_height = 15 + legend_line_height * len(marker_colors)
-        legend_width = min(w * 0.48, 132)
-        legend_x, legend_y = x + 5, y + h - legend_height - 5
         if labels:
             # Place the longer labels first. Each one tries positions around its marker and
             # takes the first free rectangle; dense maps fall back to the position with the
@@ -299,18 +455,8 @@ def generate_codeplug_pdf(
                 finish_page()
                 y = header(f"{title_text} (Fortsetzung)")
 
-    y = header("Dokumentation")
-    canvas.setFont("Cpgen", 10)
-    canvas.drawString(
-        32, y - 12,
-        f"{len(channels)} Kanäle in {len(documentation.get('map_groups') or [])} Karten",
-    )
-    canvas.setFont("Cpgen", 8)
-    canvas.setFillColor(colors.HexColor("#667085"))
-    canvas.drawString(
-        32, y - 32,
-        "Für doppelseitigen Druck: Karte links, zugehörige Kanalliste rechts.",
-    )
+    y = header("Übersicht - alle Relais und Zonen")
+    draw_map(channels, 32, 48, width - 64, y - 53, False, _overview_outlines(snapshot, documentation))
     finish_page()
 
     groups = list(documentation.get("map_groups") or [])

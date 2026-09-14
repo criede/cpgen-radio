@@ -123,7 +123,8 @@ data, so it documents the exact completed run. It does fetch and cache the same 
 background tiles used by the GUI; cached tiles support later offline runs. Labeled PDF maps
 place light-gray label boxes greedily around their markers, reserve the legend area, and use
 the least-overlapping position only when dense geography leaves no free candidate. PDF pages
-are portrait. Page one is a cover; each full-page labeled map starts on an even left-hand
+are portrait. Page one is an unlabeled all-repeater overview with labeled outlines for
+country, geo, DOK and district zones; each full-page detail map starts on an even left-hand
 page and its channel table follows on the odd right-hand page. Duplex blank pages realign
 the next pair after a table needs continuation pages. Every successful codeplug gets the shared
 Actions tab; on Windows, Hytera adds its existing CPS import controls beneath the PDF action.

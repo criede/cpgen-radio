@@ -7385,7 +7385,13 @@ position exists, the candidate with the smallest overlap is used, so generation 
 bounded. Light-gray boxes and leader lines keep displaced labels readable over map tiles.
 
 345. **PDF detail sections are duplex page pairs.** Portrait output uses page one as a
-cover, then starts every full-page labeled map on an even (left-hand) page and its channel
+overview, then starts every full-page labeled map on an even (left-hand) page and its channel
 table on the following odd (right-hand) page. A blank page realigns the next pair after a
-table needs continuation pages. The former unlabeled overview and split detail maps are
-removed.
+table needs continuation pages. The former split detail maps are removed.
+
+346. **The PDF overview combines exact zone geometry with generated country extents.** Geo,
+DOK and district outlines come from the completed-run map snapshot, using the same hulls or
+Voronoi cells as the GUI. Country zones have no stored administrative-border geometry, so
+their visible outline is the convex outer hull of that generated `#` zone's repeater sites.
+The overview viewport includes all outline vertices; zone labels avoid each other and the
+legend, while repeater points remain unlabeled.
