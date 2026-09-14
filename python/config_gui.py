@@ -84,6 +84,7 @@ from PySide6.QtWidgets import (
     QMenu,
     QPlainTextEdit,
     QProgressBar,
+    QProgressDialog,
     QProxyStyle,
     QPushButton,
     QScrollArea,
@@ -13559,6 +13560,7 @@ class HyteraActionsWidget(QWidget):
 class _CodeplugPdfWorker(_LowPriorityThread):
     finished_pdf = Signal(str)
     failed = Signal(str)
+    progress = Signal(int, int)
 
     def __init__(self, snapshot: dict[str, Any], output_path: Path, parent=None):
         super().__init__(parent)
@@ -13570,7 +13572,8 @@ class _CodeplugPdfWorker(_LowPriorityThread):
             from codeplug_pdf import generate_codeplug_pdf
 
             generate_codeplug_pdf(
-                self._snapshot, self._output_path, APP_ICON_PATH, DEFAULT_CACHE_DIR / "map_tiles" / "osm"
+                self._snapshot, self._output_path, APP_ICON_PATH, DEFAULT_CACHE_DIR / "map_tiles" / "osm",
+                progress_callback=self.progress.emit,
             )
         except Exception as exc:
             self.failed.emit(str(exc))
@@ -13585,11 +13588,14 @@ def _start_codeplug_pdf(
     finished: Callable[[str], None],
     failed: Callable[[str], None],
     cleared: Callable[[], None],
+    progress: Callable[[int, int], None] | None = None,
 ) -> _CodeplugPdfWorker:
     """Start the one shared background PDF path used by viewer and editor actions."""
     worker = _CodeplugPdfWorker(snapshot, output_path, owner)
     worker.finished_pdf.connect(finished)
     worker.failed.connect(failed)
+    if progress is not None:
+        worker.progress.connect(progress)
     worker.finished_pdf.connect(lambda *_: cleared())
     worker.failed.connect(lambda *_: cleared())
     worker.start()
@@ -13613,11 +13619,14 @@ class CodeplugActionsWidget(QWidget):
             if self.pdf_btn.isEnabled()
             else tr("Dieser Codeplug ist älter. Für PDF-Dokumentation bitte neu erzeugen.")
         )
+        self.pdf_progress = QProgressBar()
+        self.pdf_progress.setVisible(False)
         self._output_path = codeplug_dir / f"{codeplug_dir.name}-Dokumentation.pdf"
 
         layout = QVBoxLayout(self)
         layout.addWidget(self.pdf_btn)
         layout.addWidget(self.pdf_status)
+        layout.addWidget(self.pdf_progress)
         if hytera_widget is not None:
             separator = QFrame()
             separator.setFrameShape(QFrame.Shape.HLine)
@@ -13631,10 +13640,21 @@ class CodeplugActionsWidget(QWidget):
             return
         self.pdf_btn.setEnabled(False)
         self.pdf_status.setText(tr("PDF wird erzeugt …"))
+        total = len((self._snapshot.get("documentation") or {}).get("map_groups") or [])
+        self._pdf_progress(0, total)
+        self.pdf_progress.setVisible(True)
         self._worker = _start_codeplug_pdf(
             self, self._snapshot, self._output_path,
-            self._pdf_finished, self._pdf_failed, self._clear_worker,
+            self._pdf_finished, self._pdf_failed, self._clear_worker, self._pdf_progress,
         )
+
+    def _pdf_progress(self, completed: int, total: int) -> None:
+        percent = round(completed * 100 / total) if total else 100
+        self.pdf_progress.setRange(0, max(1, total))
+        self.pdf_progress.setValue(completed if total else 1)
+        self.pdf_progress.setFormat(tr("Zonen {completed}/{total} ({percent} %)").format(
+            completed=completed, total=total, percent=percent,
+        ))
 
     def _clear_worker(self) -> None:
         self._worker = None
@@ -15305,6 +15325,7 @@ class MainWindow(QMainWindow):
         # returns despite still being shown.
         self._codeplug_viewer: "CodeplugViewerDialog | None" = None
         self._context_pdf_worker: _CodeplugPdfWorker | None = None
+        self._context_pdf_progress: QProgressDialog | None = None
 
         self.general_tab = GeneralTab()
         self.device_defaults_tab = DeviceDefaultsTab()
@@ -15831,13 +15852,32 @@ class MainWindow(QMainWindow):
             )
             return
         output_path = codeplug_dir / f"{codeplug_dir.name}-Dokumentation.pdf"
+        self._context_pdf_progress = QProgressDialog("", "", 0, 100, self)
+        self._context_pdf_progress.setWindowTitle(tr("PDF wird erzeugt"))
+        self._context_pdf_progress.setCancelButton(None)
+        self._context_pdf_progress.setWindowModality(Qt.WindowModality.WindowModal)
+        self._context_pdf_progress.setAutoClose(False)
+        self._context_pdf_progress.show()
         self._context_pdf_worker = _start_codeplug_pdf(
             self, snapshot, output_path, self._context_pdf_finished,
-            self._context_pdf_failed, self._clear_context_pdf_worker,
+            self._context_pdf_failed, self._clear_context_pdf_worker, self._context_pdf_progress_changed,
         )
+
+    def _context_pdf_progress_changed(self, completed: int, total: int) -> None:
+        dialog = self._context_pdf_progress
+        if dialog is None:
+            return
+        percent = round(completed * 100 / total) if total else 100
+        dialog.setValue(percent)
+        dialog.setLabelText(tr("Zonen {completed}/{total} ({percent} %)").format(
+            completed=completed, total=total, percent=percent,
+        ))
 
     def _clear_context_pdf_worker(self) -> None:
         self._context_pdf_worker = None
+        if self._context_pdf_progress is not None:
+            self._context_pdf_progress.close()
+            self._context_pdf_progress = None
 
     def _context_pdf_finished(self, path: str) -> None:
         QDesktopServices.openUrl(QUrl.fromLocalFile(path))

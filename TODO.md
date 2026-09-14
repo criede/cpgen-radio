@@ -311,6 +311,8 @@ new ones under the appropriate category, or create a new category when necessary
 
 ## Codeplug PDF Documentation
 
+- [x] Show PDF progress as completed zones, total zones, and percentage.
+
 - [x] Use the same OpenStreetMap background and mode/network legend as the GUI maps.
 - [x] Avoid overlapping repeater labels where possible.
 - [x] Use channel names in repeater labels and color each label like its marker with contrasting text.

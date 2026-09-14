@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import os
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 import urllib.error
 import urllib.request
 
@@ -219,6 +219,7 @@ def _osm_background(
 def generate_codeplug_pdf(
     snapshot: dict[str, Any], output_path: Path, logo_path: Path | None = None,
     tile_cache_dir: Path | None = None,
+    progress_callback: Callable[[int, int], None] | None = None,
 ) -> Path:
     """Render the exact completed-run data, so later cache/config changes cannot alter the handbook."""
     try:
@@ -506,7 +507,9 @@ def generate_codeplug_pdf(
     finish_page()
 
     groups = list(documentation.get("map_groups") or [])
-    for group in groups:
+    if progress_callback is not None:
+        progress_callback(0, len(groups))
+    for group_index, group in enumerate(groups, start=1):
         members = list(group.get("channels") or [])
         if canvas.getPageNumber() % 2 != 0:
             finish_duplex_blank_page()
@@ -517,6 +520,8 @@ def generate_codeplug_pdf(
         y = header(subtitle)
         draw_table("Enthaltene Kanäle", members, y)
         finish_page()
+        if progress_callback is not None:
+            progress_callback(group_index, len(groups))
 
     mapped_group_keys = {
         (str(group.get("kind", "Zone")), str(group.get("name", ""))) for group in groups

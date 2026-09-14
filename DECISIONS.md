@@ -7407,3 +7407,8 @@ The table collapses those rows by rounded five-decimal RX/TX values and combines
 distinct name, CC/CTCSS value, mode and network in source order. Keeping both frequencies
 in the key prevents a simplex channel and repeater shift with the same receive frequency
 from being merged incorrectly.
+
+349. **PDF progress counts completed zone pairs.** The PDF generator owns the map-group
+loop, so it emits `(completed, total)` there instead of making either GUI caller estimate
+work from thread state. The worker forwards one shared progress signal to both entry points.
+A zone counts as complete after its map and full channel table have been written.

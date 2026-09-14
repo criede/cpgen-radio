@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- PDF generation now reports completed zones as both a count and percentage. The Actions
+  tab shows a progress bar such as `Zonen 3/20 (15 %)`, and context-menu generation shows
+  the same values in a modal progress dialog.
+
 - PDF channel tables now collapse channels sharing the same RX/TX frequency pair into one
   row. Channel names, color codes and CTCSS values, modes, and networks are deduplicated
   and combined in their respective cells.

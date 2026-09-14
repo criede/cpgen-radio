@@ -134,6 +134,9 @@ and interactive renderers.
 PDF channel tables group rows by the exact generated RX/TX frequency pair. Names, access
 parameters, modes and networks remain visible as ordered, deduplicated comma-separated
 values in the combined row.
+`codeplug_pdf.generate_codeplug_pdf()` reports `(completed_zones, total_zones)` after each
+map/table pair. `_CodeplugPdfWorker` forwards it as a Qt signal to the Actions-tab progress
+bar or the editor context action's progress dialog; both show the count and percentage.
 The editor tab context menu can start the same PDF worker only when the editor is clean and
 the run snapshot's saved-configuration SHA-256 matches the open file. Older output must be
 regenerated before it can be documented from the editor.
