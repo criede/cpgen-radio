@@ -10,6 +10,14 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Added a New Codeplug Wizard (Tools menu, toolbar, and auto-started on a genuinely fresh
+  install with no config yet): an optional, mandatory-together API-token step for
+  repeaterbook.com/repeatermap.de (skipped once either already has one), then
+  Gerätename/Rufzeichen/Hersteller/Modell, then an optional Heimat-DOK - creates a whole
+  starter config on a fresh install, or just adds one new codeplug (and, additively, one
+  Heimat-DOK) to an already-open one, then builds and shows the result. Renamed
+  "Geräte-ID" to "Gerätename" in the Codeplugs editor to match.
+
 ## v0.0.21 (2026-09-15)
 
 - The generated PDF documentation is now localized the same way as the rest of the UI

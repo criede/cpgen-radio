@@ -721,23 +721,50 @@ below) - only "Generic" is shared across both manufacturers now.
   (most-recent-first; skips an entry that's since been deleted/moved rather than stopping
   there) and reopens whichever file was actually open last, falling back to
   `USER_CONFIG_PATH` (a pre-existing install with no recent-files entry yet) and then to
-  `_create_default_config()` (a genuinely fresh install) - `USER_CONFIG_PATH` is no longer
+  `NewCodeplugWizard` (a genuinely fresh install) - `USER_CONFIG_PATH` is no longer
   tried unconditionally regardless of what was actually last open.
+- `NewCodeplugWizard` (`QWizard`/`QWizardPage`) replaces the old plain-callsign
+  `QInputDialog` for a genuinely fresh install, and is also reachable any time via the
+  Tools menu/toolbar ("🧭 Neuer Codeplug-Assistent"). Up to three pages: an API-token page
+  (repeaterbook.com/repeatermap.de - both `registerField(...*)`-mandatory, and skipped
+  entirely if either already has a stored token; repeatermap.de issues access only via a
+  manual contact form, so this page offers "open the page" plus "copy a suggested request
+  message" rather than attempting an unverified URL/`mailto:` prefill), an identity page
+  (Gerätename/Rufzeichen/Hersteller/Modell - the same manufacturer→model-list lookup
+  `CodeplugWidget._refresh_models()` uses, factored into a shared `_models_for_manufacturer()`
+  so the two can't drift), and an optional Heimat-DOK page (a searchable combo over
+  `_cached_ov_sites()`, with an explicit "kein DOK" choice - not the Leaflet
+  `DokMapPickerDialog`, to avoid a hard `QtWebEngineWidgets` dependency for a single pick).
+  Its Finish step has two modes, decided once at construction by whether
+  `codeplugs_tab.tabs.count() == 0`: **fresh** (nothing configured yet) rebuilds a whole
+  starter config via `build_default_cpgen_config()`, patched with the wizard's own
+  identity/DOK answers, through the normal `_populate()` path; otherwise the wizard only
+  ever *adds* one new codeplug entry (`CodeplugsEditor._add_tab()`) and, additively, one
+  Heimat-DOK (`DokZonesEditor.set_selected()`) to whatever's already loaded, never touching
+  other existing global settings. Either way, Finish calls
+  `MainWindow._generate_codeplugs(only=...)` directly - that method's own existing
+  is_dirty()/save-prompt and its `GenerationDialog`'s own auto-embedded post-run viewer
+  already cover "anlegen, bauen, anzeigen" (create, build, show) with no separate calls
+  needed. Cancelling the wizard at the fresh-install entry point falls back to the old
+  plain callsign prompt (`_create_default_config()`) so cancelling still leaves a usable,
+  if minimal, config.
 - At startup (and via the "Datei" menu's "Neue Konfiguration…" action, mid-session), a
   missing `USER_CONFIG_PATH` no longer pre-fills the form from `cpgen-config.yaml.example` -
-  it prompts for a callsign and populates `build_default_cpgen_config()`'s own opinionated
-  single-country starter config instead (detected OS country via `_detect_os_country()`,
-  every license-free zone/scan list on, one starter geo-zone around that country's own
-  capital, no alphabetical country/prefix zones) - the same callsign also becomes
-  `general_tab.callsign_edit`'s own value, via the normal `_populate()` path.
-  `_apply_startup_tab_selection()` then opens on "Codeplugs" once at least one country is
-  configured, "Zonen (global)" otherwise - called once at real startup and again after
-  every default-config creation. `_create_default_config()` leaves `MainWindow.current_path`
-  at `None` (no filename yet) rather than pre-assigning `USER_CONFIG_PATH` - `save_file()`'s
-  existing `current_path is None -> _save_as()` branch means a brand-new config's first
-  Save behaves like "Speichern unter…", suggesting `cpgen-config-<callsign>.yaml` next to
-  `USER_CONFIG_PATH` rather than deciding the location silently. The title bar always shows
-  `current_path`'s own full path (or "Neue Konfiguration").
+  `_create_default_config()` prompts for a callsign and populates
+  `build_default_cpgen_config()`'s own opinionated single-country starter config instead
+  (detected OS country via `_detect_os_country()`, every license-free zone/scan list on, one
+  starter geo-zone around that country's own capital, no alphabetical country/prefix zones,
+  a single `codeplugs:` entry the wizard above further tailors with its own answers when
+  it's the one driving this) - the same callsign also becomes `general_tab.callsign_edit`'s
+  own value, via the normal `_populate()` path. `_apply_startup_tab_selection()` then opens
+  on "Codeplugs" once at least one country is configured, "Zonen (global)" otherwise -
+  called once at real startup and again after every default-config creation.
+  `_create_default_config()` leaves `MainWindow.current_path` at `None` (no filename yet)
+  rather than pre-assigning `USER_CONFIG_PATH` - `save_file()`'s existing `current_path is
+  None -> _save_as()` branch means a brand-new config's first Save behaves like "Speichern
+  unter…", suggesting `cpgen-config-<callsign>.yaml` next to `USER_CONFIG_PATH` rather than
+  deciding the location silently. The title bar always shows `current_path`'s own full path
+  (or "Neue Konfiguration").
 - The last-selected per-codeplug sub-tab (inside `CodeplugsEditor.tabs`, e.g. "DB9CR-HT1")
   is remembered by NAME (never index - a codeplug can be added/removed/reordered between
   sessions) in `WINDOW_STATE_PATH` (`"main_window/last_codeplug_tab"`, the same

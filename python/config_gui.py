@@ -62,6 +62,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
+    QCompleter,
     QDialog,
     QDialogButtonBox,
     QDoubleSpinBox,
@@ -102,6 +103,8 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
     QWidgetAction,
+    QWizard,
+    QWizardPage,
 )
 
 if TYPE_CHECKING:
@@ -1324,6 +1327,16 @@ def _hytera_models() -> list[str]:
     import hytera
 
     return sorted(hytera.HYTERA_MODELS)
+
+
+def _models_for_manufacturer(manufacturer: str) -> list[str]:
+    """Shared by CodeplugWidget._refresh_models() and NewCodeplugWizard's own identity
+    page, so the two never drift apart on which model list a manufacturer maps to."""
+    if manufacturer == "Anytone":
+        return _anytone_models()
+    if manufacturer == "Hytera":
+        return _hytera_models()
+    return _opengd77_models()
 
 
 # --------------------------------------------------------------------------------------
@@ -8492,7 +8505,7 @@ class CodeplugWidget(QScrollArea):
 
         identity_form = QFormLayout()
         identity_form.addRow(tr("Rufzeichen:"), self.callsign_edit)
-        identity_form.addRow(tr("Geräte-ID:"), self.device_id_edit)
+        identity_form.addRow(tr("Gerätename:"), self.device_id_edit)
         identity_form.addRow(tr("Hersteller:"), self.manufacturer_combo)
         identity_form.addRow(tr("Modell:"), self.model_combo)
         identity_form.addRow(tr("DMR-ID:"), self.dmr_id_combo)
@@ -8746,12 +8759,7 @@ class CodeplugWidget(QScrollArea):
     def _refresh_models(self, manufacturer: str) -> None:
         current = self.model_combo.currentText()
         self.model_combo.clear()
-        if manufacturer == "Anytone":
-            models = _anytone_models()
-        elif manufacturer == "Hytera":
-            models = _hytera_models()
-        else:
-            models = _opengd77_models()
+        models = _models_for_manufacturer(manufacturer)
         self.model_combo.addItems(models)
         if current in models:
             self.model_combo.setCurrentText(current)
@@ -15260,6 +15268,225 @@ def build_default_cpgen_config(callsign: str) -> dict[str, Any]:
 
 
 # --------------------------------------------------------------------------------------
+# New Codeplug Wizard
+# --------------------------------------------------------------------------------------
+
+# Suggested contact-form message for repeatermap.de's manual API-token request (see
+# _WizardTokensPage._copy_request_text()) - repeatermap.de has no self-service signup or
+# confirmed mailto:/URL-prefill support (a real HTML contact form, verified live), so this
+# is offered for the user to copy into that form themselves rather than attempting to
+# pre-fill it.
+_REPEATERMAP_REQUEST_TEXT = "Bitte um API-Key für cpgen-radio Codeplug-Generator."
+
+
+class _WizardTokensPage(QWizardPage):
+    """Step 1 (only shown when NEITHER repeaterbook.com NOR repeatermap.de already has a
+    stored token - see NewCodeplugWizard.__init__): both fields are mandatory
+    (registerField(...*)), so QWizard's own built-in Next-button gating already implements
+    "nicht weiter ohne Eingabe" without any custom validation code."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setTitle(tr("API-Zugänge"))
+        self.setSubTitle(tr(
+            "cpgen lädt Relais-Daten von repeaterbook.com und repeatermap.de - beide "
+            "vergeben ihre Zugänge nur manuell, nicht per Selbstregistrierung im Programm. "
+            "Bitte zuerst beide besorgen, dann hier eintragen."
+        ))
+
+        self.repeaterbook_edit = QLineEdit()
+        repeaterbook_link = QLabel(
+            f'<a href="https://www.repeaterbook.com/user/api_apps.php">{tr("Token anfordern")}</a>'
+        )
+        repeaterbook_link.setOpenExternalLinks(True)
+        repeaterbook_row = QHBoxLayout()
+        repeaterbook_row.addWidget(self.repeaterbook_edit)
+        repeaterbook_row.addWidget(repeaterbook_link)
+
+        self.repeatermap_edit = QLineEdit()
+        repeatermap_open_btn = QPushButton(tr("🌐 Seite öffnen"))
+        repeatermap_open_btn.clicked.connect(
+            lambda: QDesktopServices.openUrl(QUrl("https://repeatermap.de/Imprint.php"))
+        )
+        repeatermap_copy_btn = QPushButton(tr("📋 Anfrage-Text kopieren"))
+        repeatermap_copy_btn.setToolTip(_REPEATERMAP_REQUEST_TEXT)
+        repeatermap_copy_btn.clicked.connect(self._copy_request_text)
+        repeatermap_row = QHBoxLayout()
+        repeatermap_row.addWidget(self.repeatermap_edit)
+        repeatermap_row.addWidget(repeatermap_open_btn)
+        repeatermap_row.addWidget(repeatermap_copy_btn)
+
+        form = QFormLayout()
+        form.addRow(tr("repeaterbook.com-Token:"), repeaterbook_row)
+        form.addRow(tr("repeatermap.de-Token:"), repeatermap_row)
+        layout = QVBoxLayout(self)
+        layout.addLayout(form)
+        layout.addWidget(_wrapped_label(tr(
+            "repeatermap.de vergibt Zugänge nur auf Anfrage über das Kontaktformular - "
+            "\"Seite öffnen\" öffnet es, \"Anfrage-Text kopieren\" legt einen Vorschlag "
+            "dafür in die Zwischenablage, zum Einfügen in das Formular."
+        )))
+
+        self.registerField("repeaterbook_token*", self.repeaterbook_edit)
+        self.registerField("repeatermap_token*", self.repeatermap_edit)
+
+    def _copy_request_text(self) -> None:
+        QApplication.clipboard().setText(_REPEATERMAP_REQUEST_TEXT)
+
+
+class _WizardIdentityPage(QWizardPage):
+    """Step 2: the same identity fields CodeplugWidget's own "Codeplug-Einstellungen" tab
+    has (callsign/Gerätename/Hersteller/Modell) - device model list reuses
+    _models_for_manufacturer(), the same lookup CodeplugWidget._refresh_models() uses, so
+    the two never list different models for the same manufacturer."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setTitle(tr("Codeplug"))
+        self.setSubTitle(tr("Grunddaten für den ersten Codeplug - weitere Einstellungen "
+                             "verwenden sinnvolle Standardwerte und lassen sich danach "
+                             "jederzeit anpassen."))
+
+        self.name_edit = QLineEdit()
+        self.callsign_edit = QLineEdit()
+        self.manufacturer_combo = QComboBox()
+        self.manufacturer_combo.addItems(MANUFACTURERS)
+        self.model_combo = QComboBox()
+        self.manufacturer_combo.currentTextChanged.connect(self._refresh_models)
+        self._refresh_models(self.manufacturer_combo.currentText())
+
+        form = QFormLayout(self)
+        form.addRow(tr("Gerätename:"), self.name_edit)
+        form.addRow(tr("Rufzeichen:"), self.callsign_edit)
+        form.addRow(tr("Hersteller:"), self.manufacturer_combo)
+        form.addRow(tr("Modell:"), self.model_combo)
+
+        # manufacturer_combo/model_combo are never actually empty once populated (always a
+        # valid current selection) - only the two free-text fields need QWizard's own
+        # mandatory-field gate.
+        self.registerField("device_name*", self.name_edit)
+        self.registerField("callsign*", self.callsign_edit)
+
+    def _refresh_models(self, manufacturer: str) -> None:
+        self.model_combo.clear()
+        self.model_combo.addItems(_models_for_manufacturer(manufacturer))
+
+
+class _WizardDokPage(QWizardPage):
+    """Step 3: optional Heimat-DOK pick - a plain searchable combo (not the Leaflet
+    DokMapPickerDialog, which needs the optional PySide6-Addons/QtWebEngineWidgets this
+    single pick shouldn't hard-depend on). "Kein DOK" is always the first entry and carries
+    userData=None, so selected_dok() naturally returns None for it."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setTitle(tr("Heimat-DOK"))
+        self.setSubTitle(tr(
+            "Optional: Dein DARC-Ortsverband bekommt dann automatisch eine eigene Zone "
+            "mit seiner Rundenfrequenz, falls vorhanden."
+        ))
+
+        self.dok_combo = QComboBox()
+        self.dok_combo.setEditable(True)
+        self.dok_combo.addItem(tr("Kein DOK / nicht in Deutschland"), None)
+        for site in sorted(_cached_ov_sites(), key=lambda s: s.dok):
+            self.dok_combo.addItem(f"{site.dok} {site.ortsverband}", site.dok)
+        completer = QCompleter(
+            [self.dok_combo.itemText(i) for i in range(self.dok_combo.count())], self.dok_combo
+        )
+        completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        completer.setFilterMode(Qt.MatchFlag.MatchContains)
+        self.dok_combo.setCompleter(completer)
+
+        form = QFormLayout(self)
+        form.addRow(tr("Heimat-DOK:"), self.dok_combo)
+
+    def selected_dok(self) -> str | None:
+        return self.dok_combo.currentData()
+
+
+class NewCodeplugWizard(QWizard):
+    """Guided first-codeplug setup - auto-started when there's genuinely no config yet
+    (MainWindow.__init__, replacing the old plain-callsign QInputDialog), or reachable any
+    time via the Tools menu/toolbar. Explicitly requested: "New Codeplug Wizard... Fragt ab:
+    0/1. API-Key (falls fehlend), 2. Name/Rufzeichen/Hersteller/Gerät, 3. Heimat-DOK - dann
+    Codeplug mit diesen Einstellungen und ansonsten Default anlegen, bauen, anzeigen."
+
+    Two Finish modes, decided once here (not per-page): `_fresh` (main_window's own
+    "codeplugs:" list is empty when the wizard opens) rebuilds a WHOLE starter config via
+    build_default_cpgen_config(), same as the flow it replaces; otherwise the wizard only
+    ever ADDS one new codeplug entry (and, additively, one Heimat-DOK) to whatever's already
+    loaded, never touching existing global settings."""
+
+    def __init__(self, main_window: "MainWindow"):
+        super().__init__(main_window)
+        self.setWindowTitle(tr("Neuer Codeplug"))
+        self.setOption(QWizard.WizardOption.NoBackButtonOnStartPage, True)
+        self._main_window = main_window
+        self._fresh = main_window.codeplugs_tab.tabs.count() == 0
+
+        # "wenn kein API-Key für repeatermap UND repeaterbook vorhanden" - both missing, not
+        # just one; a config with at least one of the two already has SOME repeater data
+        # access and doesn't need this step forced on it again.
+        stored = main_window.general_tab._stored_secrets
+        self._tokens_page: _WizardTokensPage | None = None
+        if not stored.get("repeaterbook") and not stored.get("repeatermap"):
+            self._tokens_page = _WizardTokensPage()
+            self.addPage(self._tokens_page)
+
+        self._identity_page = _WizardIdentityPage()
+        self.addPage(self._identity_page)
+        self._dok_page = _WizardDokPage()
+        self.addPage(self._dok_page)
+
+    def accept(self) -> None:
+        main_window = self._main_window
+        device_name = self.field("device_name")
+        callsign = self.field("callsign")
+        manufacturer = self._identity_page.manufacturer_combo.currentText()
+        model = self._identity_page.model_combo.currentText()
+        dok = self._dok_page.selected_dok()
+
+        if self._fresh:
+            data = build_default_cpgen_config(callsign)
+            entry = data["codeplugs"][0]
+            entry["device_id"] = device_name
+            entry["manufacturer"] = manufacturer
+            entry["model"] = model
+            if dok:
+                data.setdefault("zones", {})["dok_zones"] = [dok]
+            main_window._populate(data)
+        else:
+            main_window.codeplugs_tab._add_tab({
+                "callsign": callsign, "device_id": device_name,
+                "manufacturer": manufacturer, "model": model,
+            })
+            if dok:
+                dok_editor = main_window.zones_tab.dok_zones_editor
+                if dok not in dok_editor.selected_doks():
+                    dok_editor.set_selected(
+                        dok_editor.selected_doks() + [dok], dok_editor.selected_distrikte()
+                    )
+
+        # Written AFTER _populate() above (which would otherwise overwrite these fields from
+        # `data`, which never carries token info) - works identically for the "existing
+        # config" branch too, since general_tab isn't touched by _add_tab() at all. The
+        # normal "unsaved until Save" flow (values()'s own _resolve_secret() fallback,
+        # save_file() -> collect() -> encrypt_secret_fields()) takes it from here, same as
+        # if the user had typed it into the "Allgemein" tab directly.
+        if self._tokens_page is not None:
+            main_window.general_tab.repeaterbook_token_edit.setText(self.field("repeaterbook_token"))
+            main_window.general_tab.repeatermap_token_edit.setText(self.field("repeatermap_token"))
+
+        super().accept()
+        # _generate_codeplugs() already handles the "never saved yet" case itself (its own
+        # is_dirty()/save prompt - see its own docstring), and its GenerationDialog embeds
+        # the finished codeplug's own viewer automatically once generation completes - no
+        # separate "now show it" call needed to satisfy "anlegen, bauen, anzeigen".
+        main_window._generate_codeplugs(only=f"{callsign}-{device_name}")
+
+
+# --------------------------------------------------------------------------------------
 # Main window
 # --------------------------------------------------------------------------------------
 
@@ -15406,7 +15633,11 @@ class MainWindow(QMainWindow):
         if startup_path is not None:
             self.load_file(startup_path, confirm=False)
         else:
-            self._create_default_config(confirm=False)
+            # Genuinely nothing to load yet - guide a first-time user through the wizard
+            # instead of just a bare callsign prompt. Cancelling out of the wizard entirely
+            # still leaves a usable (if minimal) config, same as before this existed.
+            if NewCodeplugWizard(self).exec() != QDialog.DialogCode.Accepted:
+                self._create_default_config(confirm=False)
         self._apply_startup_tab_selection()
 
     def _most_recent_existing_file(self) -> Path | None:
@@ -15661,6 +15892,9 @@ class MainWindow(QMainWindow):
         cache_action = tools_menu.addAction(tr("🗄️ Cache-Management"))
         cache_action.triggered.connect(lambda: CacheManagerDialog(self).exec())
 
+        new_codeplug_wizard_action = tools_menu.addAction(tr("🧭 Neuer Codeplug-Assistent"))
+        new_codeplug_wizard_action.triggered.connect(lambda: NewCodeplugWizard(self).exec())
+
         self._build_language_menu(tools_menu)
 
         about_menu = self.menuBar().addMenu(tr("&Über"))
@@ -15861,6 +16095,8 @@ class MainWindow(QMainWindow):
         )
         cache_action = toolbar.addAction(tr("🗄️ Cache-Management"))
         cache_action.triggered.connect(lambda: CacheManagerDialog(self).exec())
+        new_codeplug_wizard_action = toolbar.addAction(tr("🧭 Neuer Codeplug-Assistent"))
+        new_codeplug_wizard_action.triggered.connect(lambda: NewCodeplugWizard(self).exec())
 
     def is_dirty(self) -> bool:
         return self.collect() != self._saved_snapshot

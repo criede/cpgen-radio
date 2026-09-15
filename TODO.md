@@ -101,6 +101,12 @@ new ones under the appropriate category, or create a new category when necessary
   HTML containing the new JS).
 
 ## Configuration GUI
+- [x] New Codeplug Wizard (Tools menu, toolbar button, and auto-started on a genuinely
+  fresh install): optional API-token step (repeaterbook.com/repeatermap.de, mandatory
+  together and skipped once either already has a stored token), then Gerätename/Rufzeichen/
+  Hersteller/Modell, then an optional Heimat-DOK - creates (or, if a config is already open,
+  adds) the codeplug with these answers and sensible defaults otherwise, then builds and
+  shows it. Renamed "Geräte-ID" to "Gerätename" in the Codeplugs editor to match.
 - [x] Separate preparation progress from Prewarm 1 and exclude whole-zone cache hits
   from overall ETA timing/count samples while keeping them in completed-zone progress.
 - [x] Show per-zone Prewarm 1/2 and reachability bars plus completed coverage-zone progress,

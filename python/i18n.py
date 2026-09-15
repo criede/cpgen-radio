@@ -1259,7 +1259,7 @@ _CATALOG_EN: dict[str, str] = {
     "Eigene Radiohorizont-Relaiswerte (statt der globalen)":
         "Own Radio Horizon repeater values (instead of the global ones)",
     "Rufzeichen:": "Callsign:",
-    "Geräte-ID:": "Device ID:",
+    "Gerätename:": "Device name:",
     "Hersteller:": "Manufacturer:",
     "Modell:": "Model:",
     "DMR-ID:": "DMR ID:",
@@ -1574,4 +1574,36 @@ _CATALOG_EN: dict[str, str] = {
         "Resolution {r} - approx. {count} hexagons ({percent:+d}% vs. default)",
     " · bezogen auf Zonenfläche: ca. {count} Sechsecke":
         " · relative to zone area: approx. {count} hexagons",
+
+    # --- New Codeplug Wizard (NewCodeplugWizard and its pages) ---
+    "API-Zugänge": "API access",
+    "cpgen lädt Relais-Daten von repeaterbook.com und repeatermap.de - beide vergeben "
+    "ihre Zugänge nur manuell, nicht per Selbstregistrierung im Programm. Bitte zuerst "
+    "beide besorgen, dann hier eintragen.":
+        "cpgen loads repeater data from repeaterbook.com and repeatermap.de - both issue "
+        "their own access manually, not via self-registration in this program. Please "
+        "get both first, then enter them here.",
+    "🌐 Seite öffnen": "🌐 Open page",
+    "📋 Anfrage-Text kopieren": "📋 Copy request text",
+    "repeaterbook.com-Token:": "repeaterbook.com token:",
+    "repeatermap.de-Token:": "repeatermap.de token:",
+    "repeatermap.de vergibt Zugänge nur auf Anfrage über das Kontaktformular - \"Seite "
+    "öffnen\" öffnet es, \"Anfrage-Text kopieren\" legt einen Vorschlag dafür in die "
+    "Zwischenablage, zum Einfügen in das Formular.":
+        "repeatermap.de only issues access on request via its contact form - \"Open "
+        "page\" opens it, \"Copy request text\" puts a suggested message on the "
+        "clipboard to paste into that form.",
+    "Grunddaten für den ersten Codeplug - weitere Einstellungen verwenden sinnvolle "
+    "Standardwerte und lassen sich danach jederzeit anpassen.":
+        "Basic data for the first codeplug - further settings use sensible defaults "
+        "and can be adjusted at any time afterward.",
+    "Heimat-DOK": "Home Ortsverband",
+    "Optional: Dein DARC-Ortsverband bekommt dann automatisch eine eigene Zone mit "
+    "seiner Rundenfrequenz, falls vorhanden.":
+        "Optional: your DARC Ortsverband then automatically gets its own zone with its "
+        "round-table frequency, if it has one.",
+    "Kein DOK / nicht in Deutschland": "No Ortsverband / not in Germany",
+    "Heimat-DOK:": "Home Ortsverband:",
+    "Neuer Codeplug": "New Codeplug",
+    "🧭 Neuer Codeplug-Assistent": "🧭 New Codeplug Wizard",
 }

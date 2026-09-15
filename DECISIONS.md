@@ -7526,3 +7526,51 @@ purpose, since an identical mapping would be pure noise. This script is not part
 repo (a scratch one-off, per AGENTS.md's own testing conventions) - rerunning the same
 `ast.walk()` approach is cheap enough to redo from scratch whenever a similar audit is
 warranted again, rather than carrying dead tooling in the tree.
+
+357. **The New Codeplug Wizard is a real `QWizard`, the first one in this codebase.**
+Every other multi-field dialog here (`CacheManagerDialog`, `GeoZoneDialog`, ...) is a plain
+`QDialog` because it's a single-screen form - this is the first genuinely sequential,
+Next/Back/Finish flow, and Qt's own `QWizard`/`QWizardPage`/`registerField(...*)` already
+give correct native Next-button gating for free (see #358 on why the token page needed
+none of its own custom validation code at all) rather than hand-rolling a `QStackedWidget`
+with bespoke page-transition/validation logic.
+
+358. **The wizard's API-token step is gated on BOTH repeaterbook.com and repeatermap.de
+being absent, not either.** A config that already has at least one of the two already has
+*some* live repeater-data access - re-forcing a mandatory, blocking token prompt (explicitly
+requested: "nicht weiter ohne Eingabe", `registerField(...*)`, no skip option) on a user who
+already went through this once, just because the other one is still empty, would be a
+needless re-interruption for a source that's already known to gracefully no-op when its own
+token is missing (`repeaterbook.py`/`repeatermapde.py` already skip, not error, per
+ARCHITECTURE.md's own connectivity-check section). The page's own `initializePage()`/
+`__init__` check reads `GeneralTab._stored_secrets` directly (the same "is a value actually
+on disk" signal its own hint-label visibility already uses) rather than re-deriving a
+separate "is this token set" check.
+
+359. **No URL-parameter or `mailto:` prefill was attempted for repeatermap.de's own
+contact-form request.** Fetching `https://repeatermap.de/Imprint.php` live during planning
+found a genuine HTML contact form with no confirmed field `name=` attributes and no
+`mailto:` link (its contact address is shown only as obfuscated plain text) - guessing at
+either would risk silently submitting to the wrong place or simply not working, with no way
+to verify from here. The wizard instead opens the page and puts a suggested message
+("Bitte um API-Key für cpgen-radio Codeplug-Generator.") on the clipboard for the user to
+paste in themselves - slower, but never silently wrong.
+
+360. **The wizard's Finish step has two modes decided once, by whether any codeplug
+already exists, rather than one dialog always doing the same thing.** A genuinely fresh
+install (the auto-start case) needs a WHOLE starter config (countries, license-free zones,
+a starter geo-zone, ...) that today's own `build_default_cpgen_config()` already builds -
+the wizard just patches its one `codeplugs[0]` entry with real answers instead of the
+hardcoded `"Anytone"`/`"AT-D890UV"`/`"1"` defaults. Reaching the SAME wizard later, from the
+Tools menu, on an already-configured setup instead only ever *adds* one new codeplug entry
+(`CodeplugsEditor._add_tab()`) and, additively, one more selected Heimat-DOK
+(`DokZonesEditor.set_selected()`) - it must never silently reset a working global
+configuration (countries, existing codeplugs, zones) just because someone opened the
+wizard again to add a second radio.
+
+361. **"Geräte-ID" renamed to "Gerätename" in the Codeplugs editor.** Explicitly requested,
+alongside the wizard which introduces the same field under that clearer name (a "device
+name", not a real hardware ID - `device_id` is, and always was, a free-text discriminator
+used only to build the output folder name and tab title, e.g. `"DB9CR-HT1"` - see
+`CodeplugsEditor._tab_title()`). Only the UI label and its `i18n` catalog entry changed;
+the underlying dict key `device_id` is untouched, so no config migration is needed.
