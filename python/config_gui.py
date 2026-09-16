@@ -60,6 +60,7 @@ from PySide6.QtWidgets import (
     QAbstractSlider,
     QAbstractSpinBox,
     QApplication,
+    QButtonGroup,
     QCheckBox,
     QComboBox,
     QCompleter,
@@ -87,6 +88,7 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QProxyStyle,
     QPushButton,
+    QRadioButton,
     QScrollArea,
     QSizePolicy,
     QSpinBox,
@@ -15394,14 +15396,36 @@ class _WizardIdentityPage(QWizardPage):
             self.model_combo.setCurrentText("AT-D890UV")
 
 
+# Explicitly hardcoded personal default (this project's own maintainer's home city, not a
+# geography-general fallback like build_default_cpgen_config()'s own detected-country
+# capital) - the wizard's "Lokal"/"Global" DOK step falls back to this whenever no DOK was
+# picked, see _WizardDokPage/NewCodeplugWizard.accept().
+_WIZARD_FALLBACK_GEO_ZONE: dict[str, Any] = {
+    "name": "Bayreuth", "mode": "area", "radius_km": 10, "points": ["Bayreuth, Germany"],
+}
+
+
 class _WizardDokPage(QWizardPage):
     """Step 3: optional Heimat-DOK pick - a plain searchable combo (not the Leaflet
     DokMapPickerDialog, which needs the optional PySide6-Addons/QtWebEngineWidgets this
     single pick shouldn't hard-depend on). "Kein DOK" is always the first entry and carries
-    userData=None, so selected_dok() naturally returns None for it."""
+    userData=None, so selected_dok() naturally returns None for it.
 
-    def __init__(self, parent=None):
+    Also asks whether the resulting zone selection (this DOK, or - if none was picked - the
+    `_WIZARD_FALLBACK_GEO_ZONE` fallback) should apply "Lokal" (only this one codeplug, via
+    its own "zones:" override - CodeplugWidget.zones_override) or "Global" (the shared
+    "zones:" block every codeplug inherits from, main_window.zones_tab) - explicitly
+    requested, with a live-updated `explanation_label` so the exact effect of the current
+    Lokal/Global + DOK/kein-DOK combination is always visible before Finish, never a
+    surprise afterward (see #364 in DECISIONS.md)."""
+
+    def __init__(self, main_window: "MainWindow", fresh: bool, parent=None):
         super().__init__(parent)
+        self._main_window = main_window
+        # See _has_existing_global_geo_zone()'s own docstring for why `fresh` (not a live
+        # read of main_window.zones_tab) decides the "already has a global zone" branch on a
+        # fresh install.
+        self._fresh = fresh
         self.setTitle(tr("Heimat-DOK"))
         self.setSubTitle(tr(
             "Optional: Dein DARC-Ortsverband bekommt dann automatisch eine eigene Zone "
@@ -15420,8 +15444,38 @@ class _WizardDokPage(QWizardPage):
         completer.setFilterMode(Qt.MatchFlag.MatchContains)
         self.dok_combo.setCompleter(completer)
 
-        form = QFormLayout(self)
+        # "Global" stays the pre-selected default - this is the only behavior the wizard had
+        # before this Lokal/Global choice existed (always adding the DOK to the shared
+        # "zones:" block), so an unattended Next-Next-Finish click-through keeps working the
+        # same way it always did.
+        self.scope_local_radio = QRadioButton(tr("Lokal - nur für dieses Gerät"))
+        self.scope_global_radio = QRadioButton(tr("Global - für alle Codeplugs"))
+        self.scope_global_radio.setChecked(True)
+        scope_group = QButtonGroup(self)
+        scope_group.addButton(self.scope_local_radio)
+        scope_group.addButton(self.scope_global_radio)
+        scope_box = QGroupBox(tr("Geltungsbereich"))
+        scope_layout = QVBoxLayout(scope_box)
+        scope_layout.addWidget(self.scope_local_radio)
+        scope_layout.addWidget(self.scope_global_radio)
+
+        self.explanation_label = QLabel()
+        self.explanation_label.setWordWrap(True)
+        explanation_box = QGroupBox(tr("Was passiert?"))
+        explanation_layout = QVBoxLayout(explanation_box)
+        explanation_layout.addWidget(self.explanation_label)
+
+        form = QFormLayout()
         form.addRow(tr("Heimat-DOK:"), self.dok_combo)
+
+        layout = QVBoxLayout(self)
+        layout.addLayout(form)
+        layout.addWidget(scope_box)
+        layout.addWidget(explanation_box)
+
+        self.dok_combo.currentTextChanged.connect(self._update_explanation)
+        self.scope_local_radio.toggled.connect(self._update_explanation)
+        self._update_explanation()
 
     def selected_dok(self) -> str | None:
         """None unless the field's displayed text still exactly matches the currently
@@ -15435,6 +15489,79 @@ class _WizardDokPage(QWizardPage):
             return None
         return self.dok_combo.itemData(index)
 
+    def is_local(self) -> bool:
+        return self.scope_local_radio.isChecked()
+
+    def _has_existing_global_geo_zone(self) -> bool:
+        """Whether the "Global" branch's own "keine andere Zone global vorhanden" fallback
+        condition is already satisfied. On a fresh install (`self._fresh`), reading
+        main_window.zones_tab live would see whatever it happened to hold before this wizard
+        ever ran (typically empty) - not the geo_zones entry build_default_cpgen_config()
+        unconditionally seeds into the brand-new config NewCodeplugWizard.accept() is about
+        to build, which is the zone that actually matters for "already has one" - so a fresh
+        install always counts as already having a global zone instead."""
+        if self._fresh:
+            return True
+        return bool(self._main_window.zones_tab.geo_zones_editor.values())
+
+    def _update_explanation(self, *_args: Any) -> None:
+        dok = self.selected_dok()
+        dok_label = self.dok_combo.currentText().strip()
+        if self.is_local():
+            if dok:
+                text = tr(
+                    "Lokal: Dieser Codeplug bekommt eine eigene Zonen-Einstellung, die "
+                    "ausschließlich die Ortsverband-Zone „{dok}“ aktiviert - alle "
+                    "anderen Zonen bleiben für dieses Gerät aus, die globalen "
+                    "Zonen-Einstellungen bleiben unverändert. „Funkabdeckung außerhalb "
+                    "der Zonengrenzen“ wird für dieses Gerät aktiviert."
+                ).format(dok=dok_label)
+            else:
+                text = tr(
+                    "Lokal: Dieser Codeplug bekommt eine eigene Geo-Zone „Bayreuth, "
+                    "Germany“ (10 km) als einzige Zone - die globalen "
+                    "Zonen-Einstellungen bleiben unverändert. „Funkabdeckung außerhalb "
+                    "der Zonengrenzen“ wird für dieses Gerät aktiviert."
+                )
+        else:
+            if dok:
+                text = tr(
+                    "Global: Die Ortsverband-Zone „{dok}“ wird zu den globalen "
+                    "Zonen hinzugefügt und gilt damit für alle Codeplugs. "
+                    "„Funkabdeckung außerhalb der Zonengrenzen“ wird global "
+                    "aktiviert."
+                ).format(dok=dok_label)
+            elif not self._has_existing_global_geo_zone():
+                text = tr(
+                    "Global: Es sind noch keine globalen Zonen konfiguriert - stattdessen "
+                    "wird eine globale Geo-Zone „Bayreuth, Germany“ (10 km) "
+                    "angelegt, die für alle Codeplugs gilt. „Funkabdeckung außerhalb "
+                    "der Zonengrenzen“ wird global aktiviert."
+                )
+            else:
+                text = tr(
+                    "Global: Es sind bereits globale Zonen konfiguriert - es wird keine "
+                    "weitere Zone angelegt. „Funkabdeckung außerhalb der "
+                    "Zonengrenzen“ wird global aktiviert."
+                )
+        self.explanation_label.setText(text)
+
+
+def _wizard_local_zones_override(dok: str | None) -> dict[str, Any]:
+    """The per-codeplug "zones:" override NewCodeplugWizard.accept() writes for the
+    wizard's "Lokal" scope choice - only ever this DOK (or, with none picked, only the
+    `_WIZARD_FALLBACK_GEO_ZONE` geo-zone) plus both coverage flags forced on, nothing else -
+    "genau dieses DOK lokal auswählen und sonst nix", explicitly requested. Every other
+    ZonesEditor field (countries, marine/pmr/freenet/lpd, ...) is left out here, which
+    ZonesEditor.set_values() then applies as its own empty/off default - exactly this
+    "nothing else" behavior - once CodeplugWidget.zones_override picks this dict up."""
+    zones: dict[str, Any] = {"coverage_for_geo_zones": True, "coverage_for_dok_zones": True}
+    if dok:
+        zones["dok_zones"] = [dok]
+    else:
+        zones["geo_zones"] = [dict(_WIZARD_FALLBACK_GEO_ZONE)]
+    return zones
+
 
 class NewCodeplugWizard(QWizard):
     """Guided first-codeplug setup - auto-started when there's genuinely no config yet
@@ -15446,8 +15573,12 @@ class NewCodeplugWizard(QWizard):
     Two Finish modes, decided once here (not per-page): `_fresh` (main_window's own
     "codeplugs:" list is empty when the wizard opens) rebuilds a WHOLE starter config via
     build_default_cpgen_config(), same as the flow it replaces; otherwise the wizard only
-    ever ADDS one new codeplug entry (and, additively, one Heimat-DOK) to whatever's already
-    loaded, never touching existing global settings."""
+    ever ADDS one new codeplug entry to whatever's already loaded. Step 3 (_WizardDokPage)
+    additionally decides "Lokal" (only this new codeplug's own "zones:" override - just the
+    picked DOK, or `_WIZARD_FALLBACK_GEO_ZONE` if none, and nothing else) vs "Global" (the
+    shared "zones:" every codeplug inherits - adds the picked DOK, or the same fallback
+    geo-zone only if no global zone exists yet); either way "Funkabdeckung außerhalb der
+    Zonengrenzen" is forced on at the matching scope - see accept() and DECISIONS.md #364."""
 
     def __init__(self, main_window: "MainWindow"):
         super().__init__(main_window)
@@ -15471,7 +15602,7 @@ class NewCodeplugWizard(QWizard):
         }
         self._identity_page = _WizardIdentityPage(existing_device_names)
         self.addPage(self._identity_page)
-        self._dok_page = _WizardDokPage()
+        self._dok_page = _WizardDokPage(main_window, self._fresh)
         self.addPage(self._dok_page)
 
     def accept(self) -> None:
@@ -15481,6 +15612,7 @@ class NewCodeplugWizard(QWizard):
         manufacturer = self._identity_page.manufacturer_combo.currentText()
         model = self._identity_page.model_combo.currentText()
         dok = self._dok_page.selected_dok()
+        local = self._dok_page.is_local()
 
         if self._fresh:
             data = build_default_cpgen_config(callsign)
@@ -15488,20 +15620,41 @@ class NewCodeplugWizard(QWizard):
             entry["device_id"] = device_name
             entry["manufacturer"] = manufacturer
             entry["model"] = model
-            if dok:
-                data.setdefault("zones", {})["dok_zones"] = [dok]
+            if local:
+                entry["zones"] = _wizard_local_zones_override(dok)
+            else:
+                zones = data.setdefault("zones", {})
+                zones["coverage_for_geo_zones"] = True
+                zones["coverage_for_dok_zones"] = True
+                if dok:
+                    zones["dok_zones"] = [dok]
+                elif not zones.get("geo_zones"):
+                    # Never actually reached today - build_default_cpgen_config() always
+                    # seeds its own capital geo-zone above - but kept for symmetry with the
+                    # "existing config" branch below and in case that default ever changes.
+                    zones["geo_zones"] = [dict(_WIZARD_FALLBACK_GEO_ZONE)]
             main_window._populate(data)
         else:
-            main_window.codeplugs_tab._add_tab({
+            new_entry: dict[str, Any] = {
                 "callsign": callsign, "device_id": device_name,
                 "manufacturer": manufacturer, "model": model,
-            })
-            if dok:
-                dok_editor = main_window.zones_tab.dok_zones_editor
-                if dok not in dok_editor.selected_doks():
-                    dok_editor.set_selected(
-                        dok_editor.selected_doks() + [dok], dok_editor.selected_distrikte()
-                    )
+            }
+            if local:
+                new_entry["zones"] = _wizard_local_zones_override(dok)
+            main_window.codeplugs_tab._add_tab(new_entry)
+            if not local:
+                zones_tab = main_window.zones_tab
+                zones_tab.coverage_for_geo_zones_check.setChecked(True)
+                zones_tab.coverage_for_dok_zones_check.setChecked(True)
+                if dok:
+                    dok_editor = zones_tab.dok_zones_editor
+                    if dok not in dok_editor.selected_doks():
+                        dok_editor.set_selected(
+                            dok_editor.selected_doks() + [dok], dok_editor.selected_distrikte()
+                        )
+                elif not zones_tab.geo_zones_editor.values():
+                    geo_editor = zones_tab.geo_zones_editor
+                    geo_editor.set_values(geo_editor.values() + [dict(_WIZARD_FALLBACK_GEO_ZONE)])
 
         # Written AFTER _populate() above (which would otherwise overwrite these fields from
         # `data`, which never carries token info) - works identically for the "existing

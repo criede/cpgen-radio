@@ -7600,3 +7600,30 @@ the field looked empty/reset on screen, silently adding a `dok_zones` entry (and
 generated zone) the user never consciously (re-)selected. `selected_dok()` now also checks
 `currentText() == itemText(currentIndex())` and returns `None` on any mismatch, i.e.
 whenever the displayed text no longer matches the indexed entry's own label.
+
+364. **The wizard's Heimat-DOK step also asks "Lokal" vs "Global", explicitly requested,
+with a live `explanation_label` describing exactly what Finish will do.** Before this, a
+picked DOK always went into the shared "zones:" block (`main_window.zones_tab`) - every
+codeplug in the config got that Ortsverband zone whether wanted there or not. "Lokal" now
+writes the new codeplug's own "zones:" override instead (`_wizard_local_zones_override()`):
+just `dok_zones: [dok]` (or, with no DOK picked, a single geo-zone -
+`_WIZARD_FALLBACK_GEO_ZONE`, hardcoded to this project's own maintainer's home city
+"Bayreuth, Germany" at 10 km - a deliberate personal default, not a geography-general one
+like `build_default_cpgen_config()`'s own detected-country capital) plus both
+`coverage_for_*_zones` flags forced on, and nothing else - "genau dieses DOK lokal
+auswählen und sonst nix". Every other `ZonesEditor` field is simply left out of that dict,
+which `ZonesEditor.set_values()` already treats as its own empty/off default once
+`CodeplugWidget.zones_override` is enabled with it - no separate "clear everything else"
+step needed. "Global" keeps close to the old behavior (add the DOK to
+`main_window.zones_tab.dok_zones_editor`, additively) but only falls back to the same
+geo-zone when no DOK was picked AND no geo-zone exists globally yet
+(`_has_existing_global_geo_zone()`) - never a second competing geo-zone alongside one a user
+already configured. That existence check always answers "yes" on a fresh install rather
+than reading the not-yet-populated `main_window.zones_tab` widget live, because
+`build_default_cpgen_config()` unconditionally seeds its own capital geo-zone into the
+config being built regardless of what the pre-load widget currently shows - the two branches
+(`_WizardDokPage._has_existing_global_geo_zone()`'s `self._fresh` shortcut and
+`NewCodeplugWizard.accept()`'s own `data["zones"]`-based fresh-install code) must, and do,
+agree on the same answer. "Global"/"Lokal" is a `QRadioButton` pair defaulting to "Global"
+- the wizard's own pre-existing, only-ever-global behavior - so an unattended
+Next-Next-Finish click-through keeps behaving exactly as it did before this change.

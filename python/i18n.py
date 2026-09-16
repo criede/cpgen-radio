@@ -1604,6 +1604,46 @@ _CATALOG_EN: dict[str, str] = {
         "round-table frequency, if it has one.",
     "Kein DOK / nicht in Deutschland": "No Ortsverband / not in Germany",
     "Heimat-DOK:": "Home Ortsverband:",
+    "Lokal - nur für dieses Gerät": "Local - this device only",
+    "Global - für alle Codeplugs": "Global - all codeplugs",
+    "Geltungsbereich": "Scope",
+    "Was passiert?": "What happens?",
+    "Lokal: Dieser Codeplug bekommt eine eigene Zonen-Einstellung, die "
+    "ausschließlich die Ortsverband-Zone „{dok}“ aktiviert - alle "
+    "anderen Zonen bleiben für dieses Gerät aus, die globalen "
+    "Zonen-Einstellungen bleiben unverändert. „Funkabdeckung außerhalb "
+    "der Zonengrenzen“ wird für dieses Gerät aktiviert.":
+        "Local: this codeplug gets its own zone setting that enables only the "
+        "Ortsverband zone “{dok}” - every other zone stays off for this device, "
+        "and the global zone settings stay unchanged. “Radio coverage outside zone "
+        "boundaries” is enabled for this device.",
+    "Lokal: Dieser Codeplug bekommt eine eigene Geo-Zone „Bayreuth, "
+    "Germany“ (10 km) als einzige Zone - die globalen "
+    "Zonen-Einstellungen bleiben unverändert. „Funkabdeckung außerhalb "
+    "der Zonengrenzen“ wird für dieses Gerät aktiviert.":
+        "Local: this codeplug gets its own geo-zone “Bayreuth, Germany” "
+        "(10 km) as its only zone - the global zone settings stay unchanged. "
+        "“Radio coverage outside zone boundaries” is enabled for this device.",
+    "Global: Die Ortsverband-Zone „{dok}“ wird zu den globalen "
+    "Zonen hinzugefügt und gilt damit für alle Codeplugs. "
+    "„Funkabdeckung außerhalb der Zonengrenzen“ wird global "
+    "aktiviert.":
+        "Global: the Ortsverband zone “{dok}” is added to the global zones "
+        "and so applies to every codeplug. “Radio coverage outside zone "
+        "boundaries” is enabled globally.",
+    "Global: Es sind noch keine globalen Zonen konfiguriert - stattdessen "
+    "wird eine globale Geo-Zone „Bayreuth, Germany“ (10 km) "
+    "angelegt, die für alle Codeplugs gilt. „Funkabdeckung außerhalb "
+    "der Zonengrenzen“ wird global aktiviert.":
+        "Global: no global zones are configured yet - a global geo-zone "
+        "“Bayreuth, Germany” (10 km) is created instead, applying to every "
+        "codeplug. “Radio coverage outside zone boundaries” is enabled "
+        "globally.",
+    "Global: Es sind bereits globale Zonen konfiguriert - es wird keine "
+    "weitere Zone angelegt. „Funkabdeckung außerhalb der "
+    "Zonengrenzen“ wird global aktiviert.":
+        "Global: global zones are already configured - no further zone is created. "
+        "“Radio coverage outside zone boundaries” is enabled globally.",
     "Neuer Codeplug": "New Codeplug",
     "🧭 Neuer Codeplug-Assistent": "🧭 New Codeplug Wizard",
 }

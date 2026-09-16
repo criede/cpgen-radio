@@ -22,6 +22,12 @@ before the tag is pushed, not after.
   "AT-D890UV" when Hersteller is Anytone. Also fixed a stale-selection bug in the Heimat-DOK
   step: since that field is an editable search box, clearing its text after browsing it
   could leave an earlier, no-longer-displayed DOK match silently selected underneath.
+- Wizard follow-up: the Heimat-DOK step now also asks "Lokal" (this codeplug's own zones
+  override only) vs "Global" (the shared zones every codeplug inherits), with a live
+  "Was passiert?" explanation of the exact effect. "Lokal" sets only the picked DOK (or,
+  with none picked, a "Bayreuth, Germany" 10 km geo-zone) on the new codeplug, nothing else;
+  "Global" adds the DOK to the shared zones, or that same geo-zone only if no global zone
+  exists yet. Both enable "Funkabdeckung außerhalb der Zonengrenzen" at the matching scope.
 
 ## v0.0.21 (2026-09-15)
 
