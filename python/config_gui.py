@@ -15334,20 +15334,36 @@ class _WizardTokensPage(QWizardPage):
         QApplication.clipboard().setText(_REPEATERMAP_REQUEST_TEXT)
 
 
+def _default_wizard_device_name(existing: set[str]) -> str:
+    """"Funkgerät" (tr()'d - "Radio" in English) - the Gerätename field's own prefill for a
+    brand-new codeplug, explicitly requested as a friendlier starting point than an empty
+    field. Numbered ("Funkgerät-2", "-3", ...) once that bare name is already used by
+    another codeplug in the same config, same "-N" suffix convention as
+    CodeplugsTab._next_clone_device_id() uses for a cloned tab, so two codeplugs never
+    silently end up sharing a name."""
+    base = tr("Funkgerät")
+    if base not in existing:
+        return base
+    suffix = 2
+    while f"{base}-{suffix}" in existing:
+        suffix += 1
+    return f"{base}-{suffix}"
+
+
 class _WizardIdentityPage(QWizardPage):
     """Step 2: the same identity fields CodeplugWidget's own "Codeplug-Einstellungen" tab
     has (callsign/Gerätename/Hersteller/Modell) - device model list reuses
     _models_for_manufacturer(), the same lookup CodeplugWidget._refresh_models() uses, so
     the two never list different models for the same manufacturer."""
 
-    def __init__(self, parent=None):
+    def __init__(self, existing_device_names: set[str], parent=None):
         super().__init__(parent)
         self.setTitle(tr("Codeplug"))
         self.setSubTitle(tr("Grunddaten für den ersten Codeplug - weitere Einstellungen "
                              "verwenden sinnvolle Standardwerte und lassen sich danach "
                              "jederzeit anpassen."))
 
-        self.name_edit = QLineEdit()
+        self.name_edit = QLineEdit(_default_wizard_device_name(existing_device_names))
         self.callsign_edit = QLineEdit()
         self.manufacturer_combo = QComboBox()
         self.manufacturer_combo.addItems(MANUFACTURERS)
@@ -15369,7 +15385,13 @@ class _WizardIdentityPage(QWizardPage):
 
     def _refresh_models(self, manufacturer: str) -> None:
         self.model_combo.clear()
-        self.model_combo.addItems(_models_for_manufacturer(manufacturer))
+        models = _models_for_manufacturer(manufacturer)
+        self.model_combo.addItems(models)
+        # "default-model anytone 890" - explicitly requested default, the most common
+        # handheld this project targets; every other manufacturer keeps addItems()' own
+        # first-entry default.
+        if manufacturer == "Anytone" and "AT-D890UV" in models:
+            self.model_combo.setCurrentText("AT-D890UV")
 
 
 class _WizardDokPage(QWizardPage):
@@ -15402,7 +15424,16 @@ class _WizardDokPage(QWizardPage):
         form.addRow(tr("Heimat-DOK:"), self.dok_combo)
 
     def selected_dok(self) -> str | None:
-        return self.dok_combo.currentData()
+        """None unless the field's displayed text still exactly matches the currently
+        indexed entry. The combo is editable (free-text search via the completer), and an
+        editable QComboBox's currentIndex/currentData only ever change when a dropdown/
+        completer entry is actively confirmed - never merely from typing or clearing text -
+        so without this check, exploring the search field and then clearing it back to
+        "empty" could silently leave the last-confirmed DOK selected underneath."""
+        index = self.dok_combo.currentIndex()
+        if index < 0 or self.dok_combo.currentText() != self.dok_combo.itemText(index):
+            return None
+        return self.dok_combo.itemData(index)
 
 
 class NewCodeplugWizard(QWizard):
@@ -15434,7 +15465,11 @@ class NewCodeplugWizard(QWizard):
             self._tokens_page = _WizardTokensPage()
             self.addPage(self._tokens_page)
 
-        self._identity_page = _WizardIdentityPage()
+        existing_device_names = {
+            main_window.codeplugs_tab._widget(index).device_id_edit.text().strip()
+            for index in range(main_window.codeplugs_tab.tabs.count())
+        }
+        self._identity_page = _WizardIdentityPage(existing_device_names)
         self.addPage(self._identity_page)
         self._dok_page = _WizardDokPage()
         self.addPage(self._dok_page)

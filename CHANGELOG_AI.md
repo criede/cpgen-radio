@@ -17,6 +17,11 @@ before the tag is pushed, not after.
   starter config on a fresh install, or just adds one new codeplug (and, additively, one
   Heimat-DOK) to an already-open one, then builds and shows the result. Renamed
   "Geräte-ID" to "Gerätename" in the Codeplugs editor to match.
+- Wizard follow-up: Gerätename now prefills with "Funkgerät" (numbered "-2", "-3", ... if
+  that name is already used by another codeplug in the same config), and Modell defaults to
+  "AT-D890UV" when Hersteller is Anytone. Also fixed a stale-selection bug in the Heimat-DOK
+  step: since that field is an editable search box, clearing its text after browsing it
+  could leave an earlier, no-longer-displayed DOK match silently selected underneath.
 
 ## v0.0.21 (2026-09-15)
 

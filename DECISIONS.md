@@ -7574,3 +7574,29 @@ name", not a real hardware ID - `device_id` is, and always was, a free-text disc
 used only to build the output folder name and tab title, e.g. `"DB9CR-HT1"` - see
 `CodeplugsEditor._tab_title()`). Only the UI label and its `i18n` catalog entry changed;
 the underlying dict key `device_id` is untouched, so no config migration is needed.
+
+362. **Wizard Gerätename prefill and Modell default, explicitly requested.**
+`_WizardIdentityPage.name_edit` now starts pre-filled with `tr("Funkgerät")` (already an
+existing catalog string - `"Radio"` in English, reused from `RadioStationSettingsWidget`
+rather than adding a near-duplicate key) instead of empty, numbered `"-2"`/`"-3"`/... if
+that bare name is already taken by another codeplug in the currently open config - the same
+`"-N"` suffix convention `CodeplugsTab._next_clone_device_id()` already uses for a cloned
+tab, computed once in `NewCodeplugWizard.__init__` from `main_window.codeplugs_tab`'s
+current tabs (empty on a fresh install, so the bare name always wins there) and handed to
+the page as `existing_device_names`. `_refresh_models()` now also selects `"AT-D890UV"` as
+the current entry whenever Hersteller is Anytone (the wizard's own already-selected default
+manufacturer) - every other manufacturer keeps `addItems()`'s own first-entry default, since
+only a default for Anytone specifically was requested.
+
+363. **Fixed a stale-selection bug in the wizard's Heimat-DOK combo.**
+`_WizardDokPage.dok_combo` is `setEditable(True)` with a `QCompleter` for free-text search -
+but an editable `QComboBox`'s `currentIndex()`/`currentData()` only change when a dropdown
+or completer entry is actively confirmed (click, or Enter on a match), never merely from
+typing or deleting characters in the line edit. Concretely: browse to a real DOK (confirming
+it, e.g. via the completer popup), then clear the field back to "" expecting that to mean
+"no DOK" again - `currentIndex()` stays on the last-confirmed entry, so the old
+`selected_dok() -> self.dok_combo.currentData()` still returned that DOK's code even though
+the field looked empty/reset on screen, silently adding a `dok_zones` entry (and its own
+generated zone) the user never consciously (re-)selected. `selected_dok()` now also checks
+`currentText() == itemText(currentIndex())` and returns `None` on any mismatch, i.e.
+whenever the displayed text no longer matches the indexed entry's own label.
