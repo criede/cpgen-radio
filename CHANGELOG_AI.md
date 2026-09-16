@@ -26,8 +26,22 @@ before the tag is pushed, not after.
   override only) vs "Global" (the shared zones every codeplug inherits), with a live
   "Was passiert?" explanation of the exact effect. "Lokal" sets only the picked DOK (or,
   with none picked, a "Bayreuth, Germany" 10 km geo-zone) on the new codeplug, nothing else;
-  "Global" adds the DOK to the shared zones, or that same geo-zone only if no global zone
-  exists yet. Both enable "Funkabdeckung außerhalb der Zonengrenzen" at the matching scope.
+  "Global" adds the DOK to the shared zones, or that same geo-zone only if no global geo-,
+  DOK-, or Distrikt-zone exists yet. Both enable "Funkabdeckung außerhalb der Zonengrenzen"
+  at the matching scope.
+- Wizard bugfixes: Next stayed permanently disabled once Gerätename/Rufzeichen were filled
+  in, because the pre-filled Gerätename field never satisfied QWizard's own mandatory-field
+  tracking (fixed with an explicit `isComplete()` check instead); the "Was passiert?" text
+  on the Heimat-DOK step could get clipped at the window's own bottom edge (the wizard now
+  has an explicit minimum size); the Lokal/Global default could show wrong on first paint on
+  Windows; and an explicit "Zurück" button was added to the button row alongside the
+  header's own back arrow. Also renamed the Tools-menu/toolbar action to
+  "Neuer-Codeplug-Assistent".
+- Fixed the codeplug viewer window's [X]/Escape close doing nothing (the bottom
+  "Schließen" button still worked): `CodeplugActionsWidget.wait_for_pdf()`, dead code left
+  over from before PDF generation moved elsewhere, referenced an attribute the class never
+  set, silently aborting the close-button's own cleanup step with an uncaught error before
+  it could actually close the window. Removed the dead method.
 
 ## v0.0.21 (2026-09-15)
 

@@ -13645,11 +13645,6 @@ class CodeplugActionsWidget(QWidget):
     def _show_pdf(self) -> None:
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(self._output_path)))
 
-    def wait_for_pdf(self) -> None:
-        worker = self._worker
-        if worker is not None and worker.isRunning():
-            worker.wait()
-
 
 class CodeplugViewerWidget(QWidget):
     """Shows every generated codeplug's CSV files - one tab per codeplug along the top
@@ -13709,7 +13704,6 @@ class CodeplugViewerWidget(QWidget):
         # GenerationDialog.reject()); otherwise these are only ever referenced anonymously via
         # addTab().
         self._hytera_actions_widgets: list[HyteraActionsWidget] = []
-        self._codeplug_actions_widgets: list[CodeplugActionsWidget] = []
 
         self.codeplug_status_bar = CodeplugStatusBar()
         self.codeplug_status_bar.clicked.connect(self._on_status_clicked)
@@ -13768,7 +13762,6 @@ class CodeplugViewerWidget(QWidget):
                         )
                         self._hytera_actions_widgets.append(hytera_actions_widget)
                 actions_widget = CodeplugActionsWidget(codeplug_dir, snapshot, hytera_actions_widget)
-                self._codeplug_actions_widgets.append(actions_widget)
                 file_tabs.addTab(actions_widget, tr("Actions"))
                 map_panel = CodeplugChannelsMapPanel(show_open_window_button=False, show_build_button=False)
                 map_panel.configure(
@@ -13857,8 +13850,6 @@ class CodeplugViewerWidget(QWidget):
         CodeplugViewerDialog.reject()/GenerationDialog.reject() when the window closes."""
         for widget in self._hytera_actions_widgets:
             widget.cancel_running_action()
-        for widget in self._codeplug_actions_widgets:
-            widget.wait_for_pdf()
 
 
 class CodeplugViewerDialog(QDialog):
@@ -15381,9 +15372,23 @@ class _WizardIdentityPage(QWizardPage):
 
         # manufacturer_combo/model_combo are never actually empty once populated (always a
         # valid current selection) - only the two free-text fields need QWizard's own
-        # mandatory-field gate.
+        # mandatory-field gate. registerField(...*) alone isn't enough here: its built-in
+        # "is this mandatory field filled in" tracking only reacts to a field's OWN
+        # textChanged signal firing - a field already non-empty at construction time (like
+        # name_edit's own "Funkgerät" prefill, see _default_wizard_device_name()) never
+        # fires that signal on its own, so QWizard kept treating this page as incomplete -
+        # Next stayed permanently greyed out even with both fields visibly filled in.
+        # Confirmed live (Next stuck disabled with Gerätename pre-filled and Rufzeichen
+        # typed) and reproduced isolated in a minimal QWizardPage. isComplete() is
+        # overridden below to compute freshly from the live widget text instead of relying
+        # on that internal "was it ever (re-)typed" tracking.
         self.registerField("device_name*", self.name_edit)
         self.registerField("callsign*", self.callsign_edit)
+        self.name_edit.textChanged.connect(self.completeChanged)
+        self.callsign_edit.textChanged.connect(self.completeChanged)
+
+    def isComplete(self) -> bool:
+        return bool(self.name_edit.text().strip()) and bool(self.callsign_edit.text().strip())
 
     def _refresh_models(self, manufacturer: str) -> None:
         self.model_combo.clear()
@@ -15422,7 +15427,7 @@ class _WizardDokPage(QWizardPage):
     def __init__(self, main_window: "MainWindow", fresh: bool, parent=None):
         super().__init__(parent)
         self._main_window = main_window
-        # See _has_existing_global_geo_zone()'s own docstring for why `fresh` (not a live
+        # See _has_existing_global_zone()'s own docstring for why `fresh` (not a live
         # read of main_window.zones_tab) decides the "already has a global zone" branch on a
         # fresh install.
         self._fresh = fresh
@@ -15450,7 +15455,6 @@ class _WizardDokPage(QWizardPage):
         # same way it always did.
         self.scope_local_radio = QRadioButton(tr("Lokal - nur für dieses Gerät"))
         self.scope_global_radio = QRadioButton(tr("Global - für alle Codeplugs"))
-        self.scope_global_radio.setChecked(True)
         scope_group = QButtonGroup(self)
         scope_group.addButton(self.scope_local_radio)
         scope_group.addButton(self.scope_global_radio)
@@ -15458,6 +15462,11 @@ class _WizardDokPage(QWizardPage):
         scope_layout = QVBoxLayout(scope_box)
         scope_layout.addWidget(self.scope_local_radio)
         scope_layout.addWidget(self.scope_global_radio)
+        # Checked only now, after both buttons are fully grouped/parented - checking it
+        # earlier (right after construction, still parentless) was observed live to
+        # sometimes leave "Lokal" visually selected instead on Windows' native radio-button
+        # painting, despite scope_global_radio.isChecked() being True underneath.
+        self.scope_global_radio.setChecked(True)
 
         self.explanation_label = QLabel()
         self.explanation_label.setWordWrap(True)
@@ -15492,17 +15501,26 @@ class _WizardDokPage(QWizardPage):
     def is_local(self) -> bool:
         return self.scope_local_radio.isChecked()
 
-    def _has_existing_global_geo_zone(self) -> bool:
+    def _has_existing_global_zone(self) -> bool:
         """Whether the "Global" branch's own "keine andere Zone global vorhanden" fallback
-        condition is already satisfied. On a fresh install (`self._fresh`), reading
-        main_window.zones_tab live would see whatever it happened to hold before this wizard
-        ever ran (typically empty) - not the geo_zones entry build_default_cpgen_config()
-        unconditionally seeds into the brand-new config NewCodeplugWizard.accept() is about
-        to build, which is the zone that actually matters for "already has one" - so a fresh
-        install always counts as already having a global zone instead."""
+        condition is already satisfied - true if a global geo-zone, DOK zone, or Distrikt
+        zone is already configured, not just a geo-zone: the fallback geo-zone is only meant
+        to give a config with genuinely NO zone selection yet something to work with, not to
+        pile on next to a DOK/Distrikt selection someone already made. On a fresh install
+        (`self._fresh`), reading main_window.zones_tab live would see whatever it happened
+        to hold before this wizard ever ran (typically empty) - not the geo_zones entry
+        build_default_cpgen_config() unconditionally seeds into the brand-new config
+        NewCodeplugWizard.accept() is about to build, which is the zone that actually
+        matters for "already has one" - so a fresh install always counts as already having a
+        global zone instead."""
         if self._fresh:
             return True
-        return bool(self._main_window.zones_tab.geo_zones_editor.values())
+        zones_tab = self._main_window.zones_tab
+        return bool(
+            zones_tab.geo_zones_editor.values()
+            or zones_tab.dok_zones_editor.selected_doks()
+            or zones_tab.dok_zones_editor.selected_distrikte()
+        )
 
     def _update_explanation(self, *_args: Any) -> None:
         dok = self.selected_dok()
@@ -15531,7 +15549,7 @@ class _WizardDokPage(QWizardPage):
                     "„Funkabdeckung außerhalb der Zonengrenzen“ wird global "
                     "aktiviert."
                 ).format(dok=dok_label)
-            elif not self._has_existing_global_geo_zone():
+            elif not self._has_existing_global_zone():
                 text = tr(
                     "Global: Es sind noch keine globalen Zonen konfiguriert - stattdessen "
                     "wird eine globale Geo-Zone „Bayreuth, Germany“ (10 km) "
@@ -15584,6 +15602,22 @@ class NewCodeplugWizard(QWizard):
         super().__init__(main_window)
         self.setWindowTitle(tr("Neuer Codeplug"))
         self.setOption(QWizard.WizardOption.NoBackButtonOnStartPage, True)
+        # Explicitly requested: an actual "Zurück" button in the button row, not just the
+        # small header arrow the Windows 11/Vista wizard styles show for back navigation on
+        # their own (easy to miss/not recognize as a working back button).
+        self.setButtonLayout([
+            QWizard.WizardButton.BackButton,
+            QWizard.WizardButton.Stretch,
+            QWizard.WizardButton.NextButton,
+            QWizard.WizardButton.FinishButton,
+            QWizard.WizardButton.CancelButton,
+        ])
+        # QWizard doesn't grow the dialog back when a later page (_WizardDokPage, with its
+        # "Geltungsbereich"/"Was passiert?" boxes) needs more height than the first page it
+        # sized itself from - confirmed live, the explanation text got clipped at the
+        # window's own bottom edge. A fixed minimum tall enough for that page's longest
+        # possible explanation text avoids depending on QWizard's own page-to-page resizing.
+        self.setMinimumSize(560, 560)
         self._main_window = main_window
         self._fresh = main_window.codeplugs_tab.tabs.count() == 0
 
@@ -15628,7 +15662,7 @@ class NewCodeplugWizard(QWizard):
                 zones["coverage_for_dok_zones"] = True
                 if dok:
                     zones["dok_zones"] = [dok]
-                elif not zones.get("geo_zones"):
+                elif not (zones.get("geo_zones") or zones.get("dok_zones") or zones.get("dok_distrikt_zones")):
                     # Never actually reached today - build_default_cpgen_config() always
                     # seeds its own capital geo-zone above - but kept for symmetry with the
                     # "existing config" branch below and in case that default ever changes.
@@ -15652,7 +15686,11 @@ class NewCodeplugWizard(QWizard):
                         dok_editor.set_selected(
                             dok_editor.selected_doks() + [dok], dok_editor.selected_distrikte()
                         )
-                elif not zones_tab.geo_zones_editor.values():
+                elif not (
+                    zones_tab.geo_zones_editor.values()
+                    or zones_tab.dok_zones_editor.selected_doks()
+                    or zones_tab.dok_zones_editor.selected_distrikte()
+                ):
                     geo_editor = zones_tab.geo_zones_editor
                     geo_editor.set_values(geo_editor.values() + [dict(_WIZARD_FALLBACK_GEO_ZONE)])
 
@@ -16080,7 +16118,7 @@ class MainWindow(QMainWindow):
         cache_action = tools_menu.addAction(tr("🗄️ Cache-Management"))
         cache_action.triggered.connect(lambda: CacheManagerDialog(self).exec())
 
-        new_codeplug_wizard_action = tools_menu.addAction(tr("🧭 Neuer Codeplug-Assistent"))
+        new_codeplug_wizard_action = tools_menu.addAction(tr("🧭 Neuer-Codeplug-Assistent"))
         new_codeplug_wizard_action.triggered.connect(lambda: NewCodeplugWizard(self).exec())
 
         self._build_language_menu(tools_menu)
@@ -16283,7 +16321,7 @@ class MainWindow(QMainWindow):
         )
         cache_action = toolbar.addAction(tr("🗄️ Cache-Management"))
         cache_action.triggered.connect(lambda: CacheManagerDialog(self).exec())
-        new_codeplug_wizard_action = toolbar.addAction(tr("🧭 Neuer Codeplug-Assistent"))
+        new_codeplug_wizard_action = toolbar.addAction(tr("🧭 Neuer-Codeplug-Assistent"))
         new_codeplug_wizard_action.triggered.connect(lambda: NewCodeplugWizard(self).exec())
 
     def is_dirty(self) -> bool:

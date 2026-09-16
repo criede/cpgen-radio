@@ -7616,14 +7616,53 @@ which `ZonesEditor.set_values()` already treats as its own empty/off default onc
 `CodeplugWidget.zones_override` is enabled with it - no separate "clear everything else"
 step needed. "Global" keeps close to the old behavior (add the DOK to
 `main_window.zones_tab.dok_zones_editor`, additively) but only falls back to the same
-geo-zone when no DOK was picked AND no geo-zone exists globally yet
-(`_has_existing_global_geo_zone()`) - never a second competing geo-zone alongside one a user
-already configured. That existence check always answers "yes" on a fresh install rather
-than reading the not-yet-populated `main_window.zones_tab` widget live, because
-`build_default_cpgen_config()` unconditionally seeds its own capital geo-zone into the
-config being built regardless of what the pre-load widget currently shows - the two branches
-(`_WizardDokPage._has_existing_global_geo_zone()`'s `self._fresh` shortcut and
-`NewCodeplugWizard.accept()`'s own `data["zones"]`-based fresh-install code) must, and do,
-agree on the same answer. "Global"/"Lokal" is a `QRadioButton` pair defaulting to "Global"
-- the wizard's own pre-existing, only-ever-global behavior - so an unattended
-Next-Next-Finish click-through keeps behaving exactly as it did before this change.
+geo-zone when no DOK was picked AND no geo-zone, DOK zone, or Distrikt zone exists globally
+yet (`_has_existing_global_zone()` - explicitly broadened past geo-zones alone, since a
+config with an existing DOK/Distrikt selection but no geo-zone shouldn't get a competing
+fallback geo-zone either) - never a second zone alongside a selection a user already made.
+That existence check always answers "yes" on a fresh install rather than reading the
+not-yet-populated `main_window.zones_tab` widget live, because `build_default_cpgen_config()`
+unconditionally seeds its own capital geo-zone into the config being built regardless of what
+the pre-load widget currently shows - the two branches (`_WizardDokPage.
+_has_existing_global_zone()`'s `self._fresh` shortcut and `NewCodeplugWizard.accept()`'s own
+`data["zones"]`-based fresh-install code, which checks the same three keys) must, and do,
+agree on the same answer. "Global"/"Lokal" is a `QRadioButton` pair defaulting to "Global" -
+the wizard's own pre-existing, only-ever-global behavior - so an unattended Next-Next-Finish
+click-through keeps behaving exactly as it did before this change.
+
+365. **A mandatory `QWizardPage` field pre-filled at construction time never satisfies
+`registerField(...*)`'s own completeness check, confirmed live and reproduced in isolation.**
+`_WizardIdentityPage.name_edit` starts pre-filled with `tr("Funkgerät")` (see #362) - with
+Next staying permanently disabled even once every field was visibly filled in, live (`Next`
+grey with Gerätename pre-filled and Rufzeichen typed by hand). Reproduced in a minimal
+`QWizardPage` with two `registerField(...*)` fields, one constructed non-empty: even after
+the OTHER (empty-at-construction) field received a real `setText()`-driven `textChanged`,
+`isComplete()` stayed `False` - only re-touching the PRE-FILLED field's own text (to a
+genuinely different value) made it flip to `True`. So `registerField`'s own mandatory
+tracking isn't "is the field currently non-empty" but "did I see this specific field's OWN
+change signal fire at least once since it started being tracked" - a field whose value was
+already fine from the very start, and that the user has no reason to ever touch, permanently
+reads as unset. Not an umlaut/encoding issue despite looking like one at a glance (the
+pre-filled text happened to be "Funkgerät") - a purely-ASCII repro (`QLineEdit('prefilled')`)
+hit the exact same bug. Fixed by overriding `_WizardIdentityPage.isComplete()` to compute
+fresh from the live widget text (`bool(text.strip())` for both fields) instead of relying on
+`registerField`'s own tracking, with `textChanged.connect(self.completeChanged)` on both so
+the wizard re-queries it on every keystroke. `registerField(...*)` itself is kept (still
+needed for `self.field("device_name")`/`self.field("callsign")` lookups in `accept()`) - only
+its mandatory-completeness role is replaced. Any FUTURE mandatory wizard field that starts
+pre-filled needs the same explicit `isComplete()` override, not bare `registerField(...*)`.
+
+366. **`CodeplugActionsWidget.wait_for_pdf()` referenced `self._worker`, an attribute the
+class never set anywhere - reported live as "the codeplug viewer window's own [X] close
+button does nothing, but its bottom 'Schließen' button works."** Root cause: the window's
+[X]/Escape route through `CodeplugViewerDialog.reject()`/`GenerationDialog.reject()`, both of
+which call `CodeplugViewerWidget.stop_running_hytera_actions()`, which looped over every
+`CodeplugActionsWidget` calling `.wait_for_pdf()` - an `AttributeError` there aborts
+`reject()` before it reaches `super().reject()`, so the dialog silently never closes; the
+bottom "Schließen" button calls `self.accept()` directly instead, missing this path entirely,
+which is why only the [X]/Escape route was broken. `wait_for_pdf()` was leftover, never-
+cleaned-up dead code from before `CodeplugActionsWidget` stopped running its own PDF-
+generation worker (see that class's own docstring - `cpgen.main()` now always renders the
+PDF as part of normal generation; the button only shows the already-generated file). Fixed
+by deleting `wait_for_pdf()` and its now-pointless `_codeplug_actions_widgets` tracking list
+entirely, rather than adding a `self._worker = None` - there is nothing left to wait for.

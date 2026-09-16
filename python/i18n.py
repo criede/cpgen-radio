@@ -1645,5 +1645,5 @@ _CATALOG_EN: dict[str, str] = {
         "Global: global zones are already configured - no further zone is created. "
         "“Radio coverage outside zone boundaries” is enabled globally.",
     "Neuer Codeplug": "New Codeplug",
-    "🧭 Neuer Codeplug-Assistent": "🧭 New Codeplug Wizard",
+    "🧭 Neuer-Codeplug-Assistent": "🧭 New Codeplug Wizard",
 }
