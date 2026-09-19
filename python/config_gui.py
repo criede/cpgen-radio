@@ -760,6 +760,7 @@ def _build_map_html(
   // Every repeater marker actually drawn on the map right now (both real codeplug/zone
   // channels and, when shown, the gray "not in codeplug" background ones) - fitAllRepeaters()
   // below, CodeplugChannelsMapPanel's own "Alle Relais auf der Karte" button.
+  var zoneLabelPoints = [];
   var allRepeaterLayers = [];
   // Only the real codeplug-channel markers (never the gray "not in codeplug" background
   // ones, regardless of whether "Kanäle anzeigen" currently shows them at all) -
@@ -851,6 +852,7 @@ def _build_map_html(
     // default icon, which needs an external image QWebEngineView doesn't reliably resolve
     // (see this function's own docstring).
     if (zone.labelPoint && zone.name) {{
+      zoneLabelPoints.push({{point: zone.labelPoint, name: zone.name}});
       L.circleMarker(zone.labelPoint, {{radius: 0, opacity: 0, fillOpacity: 0, interactive: false}})
         .addTo(map)
         .bindTooltip(zone.name, {{permanent: true, direction: 'center', className: 'cpgen-zone-label', opacity: 1}});
@@ -951,37 +953,58 @@ def _build_map_html(
     }});
   }}
 
-  // Greedy label placement: for each repeater marker, try a handful of preset offsets (in
-  // screen pixels, so this has to run after Leaflet actually knows where things are on
-  // screen - see the whenReady()/fitBounds() ordering below) until one's estimated
-  // bounding box doesn't overlap an already-placed label; if none of them are free, just
-  // use the last candidate and accept the overlap rather than looping forever. A leader
-  // line is only drawn when the chosen offset moved the label meaningfully off the
-  // marker's default spot.
+  // Greedy label placement, same idea as the PDF map (codeplug_pdf.py): longest labels go
+  // first, each tries positions on both sides of its marker at growing vertical distances
+  // and takes the first rectangle that overlaps nothing (other labels, ALL marker dots, zone
+  // name labels - each padded so there's breathing room); when nothing is free, the
+  // candidate with the smallest overlap area wins. Runs in screen pixels, so it has to run
+  // after Leaflet knows the real projection (see the whenReady()/fitBounds() ordering
+  // below). A leader line is drawn whenever the label moved off its default spot.
   function placeRepeaterLabels(entries) {{
+    var pad = 3;
+    var obstacles = [];
+    allMarkerEntries.forEach(function(e) {{
+      var p = map.latLngToLayerPoint(e.marker.getLatLng());
+      obstacles.push({{left: p.x - 7, top: p.y - 7, right: p.x + 7, bottom: p.y + 7}});
+    }});
+    zoneLabelPoints.forEach(function(z) {{
+      var p = map.latLngToLayerPoint(z.point);
+      var w = z.name.length * 6.5 + 14;
+      obstacles.push({{left: p.x - w / 2, top: p.y - 11, right: p.x + w / 2, bottom: p.y + 11}});
+    }});
     var placedRects = [];
-    var candidateOffsets = [
-      [12, 0], [12, -14], [12, 14], [-12, -14], [-12, 14], [-12, 0],
-      [12, -28], [12, 28], [-12, -28], [-12, 28]
-    ];
-    entries.forEach(function(entry) {{
+    function overlapArea(r, o) {{
+      var w = Math.min(r.right, o.right) - Math.max(r.left, o.left);
+      var h = Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top);
+      return (w > 0 && h > 0) ? w * h : 0;
+    }}
+    var order = entries.slice().sort(function(a, b) {{ return b.text.length - a.text.length; }});
+    order.forEach(function(entry) {{
       var base = map.latLngToLayerPoint(entry.marker.getLatLng());
-      var textWidth = Math.max(28, entry.text.length * 6.5);
-      var textHeight = 16;
-      var chosen = candidateOffsets[0];
-      for (var i = 0; i < candidateOffsets.length; i++) {{
-        var offset = candidateOffsets[i];
-        var left = base.x + offset[0];
+      var textWidth = Math.max(28, entry.text.length * 6.5 + 8);
+      var textHeight = 18;
+      var candidates = [];
+      var steps = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6];
+      steps.forEach(function(k) {{
+        candidates.push([12, k * 20]);
+        candidates.push([-12, k * 20]);
+      }});
+      var best = null;
+      for (var i = 0; i < candidates.length; i++) {{
+        var offset = candidates[i];
+        var left = offset[0] >= 0 ? base.x + offset[0] : base.x + offset[0] - textWidth;
         var top = base.y + offset[1] - textHeight / 2;
-        var rect = {{left: left, top: top, right: left + textWidth, bottom: top + textHeight}};
-        var overlaps = placedRects.some(function(placed) {{
-          return !(rect.right < placed.left || rect.left > placed.right ||
-                    rect.bottom < placed.top || rect.top > placed.bottom);
-        }});
-        chosen = offset;
-        if (!overlaps) {{ placedRects.push(rect); break; }}
-        if (i === candidateOffsets.length - 1) {{ placedRects.push(rect); }}
+        var rect = {{left: left - pad, top: top - pad, right: left + textWidth + pad, bottom: top + textHeight + pad}};
+        var overlap = 0;
+        placedRects.forEach(function(o) {{ overlap += overlapArea(rect, o); }});
+        obstacles.forEach(function(o) {{ overlap += overlapArea(rect, o); }});
+        if (best === null || overlap < best.overlap) {{
+          best = {{overlap: overlap, offset: offset, rect: rect}};
+        }}
+        if (overlap === 0) {{ break; }}
       }}
+      var chosen = best.offset;
+      placedRects.push(best.rect);
       // The point color fills the label too; black/white text is precomputed in Python from
       // that exact shared palette color, so Leaflet and the PDF use the same contrast rule.
       entry.marker.bindTooltip('<span style="color:' + entry.textColor + '">' + entry.text + '</span>', {{
