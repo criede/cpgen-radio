@@ -13399,6 +13399,22 @@ def _sorted_csv_files(codeplug_dir: Path) -> list[Path]:
     return [by_name[name] for name in ordered_names] + [by_name[name] for name in remaining]
 
 
+def _keep_screen_awake(enable: bool) -> None:
+    """Windows only (no-op elsewhere): while enabled, the calling thread keeps the display
+    on and the system awake, so the screen saver/idle screen lock doesn't kick in. Must be
+    called from the same thread for enable and disable (ES_CONTINUOUS is thread-scoped)."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+
+        es_continuous, es_system_required, es_display_required = 0x80000000, 0x1, 0x2
+        flags = es_continuous | ((es_system_required | es_display_required) if enable else 0)
+        ctypes.windll.kernel32.SetThreadExecutionState(flags)
+    except Exception:
+        pass
+
+
 class _HyteraRunWorker(_LowPriorityThread):
     """Runs hytera_automation.clear_and_fill_from_csv() on a background thread - see
     HyteraActionsWidget below. Imports hytera_automation lazily (inside run(), not at module
@@ -13439,6 +13455,16 @@ class _HyteraRunWorker(_LowPriorityThread):
         return self.codeplug_choice_result
 
     def run(self) -> None:
+        # The automation drives CPS with simulated clicks, so a locked/sleeping screen
+        # would break it mid-run: keep display and system awake until this thread is done.
+        # SetThreadExecutionState is per-thread, so it's set and cleared right here.
+        _keep_screen_awake(True)
+        try:
+            self._run_automation()
+        finally:
+            _keep_screen_awake(False)
+
+    def _run_automation(self) -> None:
         try:
             import hytera_automation
 
