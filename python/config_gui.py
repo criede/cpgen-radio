@@ -5134,6 +5134,7 @@ def _make_limits_label(provider: "Callable[[], list[tuple[str, int, int | None]]
     label = QLabel()
     label.setTextFormat(Qt.TextFormat.RichText)
     label.setWordWrap(True)
+    label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
 
     def refresh() -> None:
         entries = provider() if provider is not None else []
@@ -5252,7 +5253,7 @@ class DokMapPickerDialog(QDialog):
                 ),
                 baseUrl=QUrl("https://cpgen.local/"),
             )
-            layout.addWidget(self.map_view)
+            layout.addWidget(self.map_view, 1)  # the map takes all spare height
         else:
             self.map_view = None
             layout.addWidget(_wrapped_label(tr(
@@ -5438,7 +5439,7 @@ class DistriktMapPickerDialog(QDialog):
                 ),
                 baseUrl=QUrl("https://cpgen.local/"),
             )
-            layout.addWidget(self.map_view)
+            layout.addWidget(self.map_view, 1)  # the map takes all spare height
         else:
             self.map_view = None
             layout.addWidget(_wrapped_label(tr(
@@ -5639,7 +5640,6 @@ class _CollapsibleGroupBox(QGroupBox):
             outer.addWidget(content)
             self._content = content
         self._collapsed = collapsed
-        self._content.setVisible(not collapsed)
         if collapsed:
             # A box with a fixed/large height (e.g. the channel map's 450 px) must not keep it.
             self._saved_height_limits = (self.minimumHeight(), self.maximumHeight())
@@ -5651,7 +5651,10 @@ class _CollapsibleGroupBox(QGroupBox):
             self._saved_height_limits = None
         self._refresh_title()
         self.updateGeometry()
+        # Content visibility last: showing it can build lazy editors, whose setup re-applies the
+        # stored fold state - that must already see this change (state, limits and the signal).
         self.collapsed_changed.emit(self.section_key, collapsed)
+        self._content.setVisible(not collapsed)
 
     def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt override
         title_height = self.fontMetrics().height() + 10
@@ -9610,8 +9613,12 @@ class CodeplugWidget(QScrollArea):
         self.zones_container = QWidget()
         zones_container_layout = QVBoxLayout(self.zones_container)
         zones_container_layout.setContentsMargins(0, 0, 0, 0)
-        zones_container_layout.addWidget(self.zones_override)
+        # The override checkbox line plus the zones editor form one bordered, foldable block.
         self.zones_override.pack_to_top()
+        zones_block = _CollapsibleGroupBox(tr("Zonen-Einstellung"))
+        QVBoxLayout(zones_block).addWidget(self.zones_override)
+        zones_block.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        zones_container_layout.addWidget(zones_block)
         self.roaming_zones_box = _CollapsibleGroupBox(tr("DMR- und GPS-Roamingzonen"))
         roaming_zones_box_layout = QVBoxLayout(self.roaming_zones_box)
         roaming_zones_box_layout.addWidget(self.roaming_zones_editor)

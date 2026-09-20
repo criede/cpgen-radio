@@ -1138,6 +1138,7 @@ _CATALOG_EN: dict[str, str] = {
     "Scanlisten ({model}): ": "Scan lists ({model}): ",
     "GPS-Roamingzonen ({model}): ": "GPS roaming zones ({model}): ",
     "{count} von max. {max} ausgewählt": "{count} of max. {max} selected",
+    "Zonen-Einstellung": "Zone settings",
     "Zurücksetzen auf Relais 15W ERP": "Reset to repeater 15W ERP",
 
     # --- Radio Horizon terrain profile chart (TerrainProfileWidget / _radiohorizon_map_html) ---
