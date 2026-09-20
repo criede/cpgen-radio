@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import threading
 import time
 from collections import deque
@@ -17,9 +18,12 @@ _cancel: threading.Event | None = None
 _thread: threading.Thread | None = None
 _enabled = True
 _paused = False
+_workers: int | None = None
 _status: dict[str, Any] = {
     "state": "idle", "done": 0, "total": 0, "message": "", "error": "",
     "zone": "", "zones_done": 0, "zones_total": 0,
+    # Unique (zone, device parameters) units across ALL codeplugs - the overall progress.
+    "units_done": 0, "units_total": 0,
 }
 _log_sequence = 0
 _log_entries: deque[dict[str, Any]] = deque(maxlen=5000)
@@ -27,6 +31,28 @@ _log_entries: deque[dict[str, Any]] = deque(maxlen=5000)
 
 def _state_path(cache_dir: Path) -> Path:
     return Path(cache_dir) / "radiohorizon-background-state.json"
+
+
+def max_workers() -> int:
+    """Logical CPU count, hyper-threading cores included."""
+    return max(1, os.cpu_count() or 1)
+
+
+def default_workers() -> int:
+    return max(1, max_workers() // 2)
+
+
+def workers() -> int:
+    with _lock:
+        return _workers if _workers is not None else default_workers()
+
+
+def set_workers(count: int | None) -> None:
+    """Worker cap for planning started from now on (1..max_workers(); None = default)."""
+    global _workers
+    with _lock:
+        _workers = None if count is None else min(max(1, int(count)), max_workers())
+    _append_log(f"Hintergrund-Worker: {workers()}")
 
 
 def status() -> dict[str, Any]:
@@ -100,6 +126,36 @@ def request_replan(config_path: Path) -> None:
     _append_log(f"Neue Planung gestartet: {config_path}")
 
 
+def _plan_units(cpgen_config: Any, codeplug: Any, dok_data: Any) -> set[tuple[str, str]]:
+    """The (zone name, device parameters) units this codeplug's coverage phase computes -
+    same selection rules as cpgen.build_codeplug_channels()'s coverage_jobs. Two codeplugs
+    with the same zone and the same Radio Horizon parameters share one unit (one cache entry)."""
+    import radiohorizon_zones
+
+    filters = codeplug.zone_filters
+    assumptions = radiohorizon_zones.coverage_assumptions(cpgen_config, codeplug)
+    signature = f"{assumptions!r}|{float(filters.get('coverage_min_quality_percent', 50.0))}"
+    names: list[str] = []
+    if filters.get("coverage_for_geo_zones", True):
+        names += [
+            f"GEO: {entry['name']}" for entry in (filters.get("geo_zones") or [])
+            if entry.get("enabled", True) and entry.get("name")
+        ]
+    _groups, cells, dok_names, distrikte, _sites = dok_data
+    if filters.get("coverage_for_dok_zones", True):
+        names += [
+            f"DOK: {dok} {dok_names.get(dok, '')}".strip()
+            for dok in sorted(set(filters.get("dok_zones") or ())) if cells.get(dok)
+        ]
+    if filters.get("coverage_for_dok_distrikt_zones", True):
+        wanted = set(filters.get("dok_distrikt_zones") or ())
+        names += [
+            f"Distrikt: {distrikt}" for distrikt in sorted(wanted)
+            if any(cell and distrikte.get(dok) == distrikt for dok, cell in cells.items())
+        ]
+    return {(name, signature) for name in names}
+
+
 def _save_state(cache_dir: Path, data: dict[str, Any]) -> None:
     path = _state_path(cache_dir)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -127,8 +183,31 @@ def _run_plan(config_path: Path, cancel: threading.Event) -> None:
         _append_log(f"Plan enthält {len(definitions)} Codeplug(s).")
         ov_sites, ov_channels = cpgen._load_ov_data()
         cept_data = cpgen._load_cept_frequencies()
+        codeplug_units: dict[int, set[tuple[str, str]]] = {}
+        try:
+            dok_data = cpgen._dok_group_data([], ov_sites, [])
+            for index, (backend, codeplug) in enumerate(definitions, start=1):
+                if backend is not None:
+                    codeplug_units[index] = _plan_units(cpgen_config, codeplug, dok_data)
+        except Exception as exc:  # noqa: BLE001 - progress estimate only, planning still runs
+            _append_log(f"Fortschrittsumfang nicht bestimmbar: {exc}", "WARNING")
+            codeplug_units = {}
+        all_units = set().union(*codeplug_units.values()) if codeplug_units else set()
+        completed_units: set[tuple[str, str]] = set()
+        with _lock:
+            _status.update(units_done=0, units_total=len(all_units))
+        _append_log(f"{len(all_units)} eindeutige Zone/Geräteparameter-Kombination(en).")
+        current_units: set[tuple[str, str]] = set()
+
+        def mark_units(units: set[tuple[str, str]]) -> None:
+            completed_units.update(units & all_units)
+            with _lock:
+                if _cancel is cancel:
+                    _status.update(units_done=len(completed_units))
         geo_client = geoapi_world.GeoApiWorld(cpgen_config.geoapi_world_config())
-        with radiohorizon_precompute.worker_priority("background"):
+        import radiohorizon_zones
+
+        with radiohorizon_precompute.worker_priority("background"),                 radiohorizon_zones.worker_limit(workers()):
             for index, (backend, codeplug) in enumerate(definitions, start=1):
                 if cancel.is_set():
                     _append_log("Hintergrundplanung abgebrochen.")
@@ -141,11 +220,15 @@ def _run_plan(config_path: Path, cancel: threading.Event) -> None:
                 # open. Idle-planner output from this independent thread therefore appears
                 # in that same log and must identify its origin on every prefixed line.
                 label = f"HINTERGRUND | {codeplug_label}"
+                current_units = codeplug_units.get(index, set())
+                signature = next(iter(current_units))[1] if current_units else ""
                 _append_log(f"{codeplug_label}: Vorbereitung gestartet.")
 
                 def progress(event: Any) -> None:
                     if cancel.is_set():
                         return
+                    if event.phase == "zone" and event.status == "done" and event.zone:
+                        mark_units({(event.zone, signature)})
                     with _lock:
                         if _cancel is cancel:
                             _status.update(
@@ -169,6 +252,7 @@ def _run_plan(config_path: Path, cancel: threading.Event) -> None:
                     return
                 if result is None:
                     raise RuntimeError(f"{codeplug_label}: Keine Kanäle konnten vorbereitet werden.")
+                mark_units(current_units)
                 with _lock:
                     _status.update(
                         done=index, message=codeplug_label, zone="", zones_done=0, zones_total=0,
@@ -180,7 +264,10 @@ def _run_plan(config_path: Path, cancel: threading.Event) -> None:
                 })
         with _lock:
             if _cancel is cancel:
-                _status.update(state="done", done=len(definitions), message="", zone="")
+                _status.update(
+                    state="done", done=len(definitions), message="", zone="",
+                    units_done=_status["units_total"],
+                )
         _append_log("Hintergrundplanung abgeschlossen.")
     except Exception as exc:  # noqa: BLE001 - visible through Cache Management status
         if cancel.is_set():

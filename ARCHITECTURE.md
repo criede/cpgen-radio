@@ -1202,6 +1202,8 @@ A compact progress bar and one start/pause toggle at the right end of the main t
 the same persisted control state continuously; both surfaces call the same control helpers.
 The adjacent Log button opens a non-modal live window backed by a bounded, thread-safe planner
 event buffer, so inspecting ongoing idle work never blocks the configuration editor.
+The toolbar actions use the shared flow layout and wrap onto additional rows as the main
+window narrows, while the background controls remain grouped at the right edge.
 A plan exception is retained as structured status and shown once as an actionable dialog.
 Planning stays sequential outside Rust and is cooperatively superseded on configuration changes.
 

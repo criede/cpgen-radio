@@ -1088,6 +1088,11 @@ _CATALOG_EN: dict[str, str] = {
     "Dach": "Roof",
     "Mast": "Mast",
     "Relais": "Repeater",
+    "Worker:": "Workers:",
+    "Codeplugs: %v/%m": "Codeplugs: %v/%m",
+    "Zonen: %v/%m (%p%)": "Zones: %v/%m (%p%)",
+    "Status: {state}": "Status: {state}",
+    "Anzahl paralleler Worker der Hintergrundberechnung (1 bis Anzahl logischer Kerne inkl. Hyperthreading; Standard: die Hälfte).": "Number of parallel background workers (1 to the number of logical cores incl. hyper-threading; default: half).",
     "Zurücksetzen auf Relais 15W ERP": "Reset to repeater 15W ERP",
 
     # --- Radio Horizon terrain profile chart (TerrainProfileWidget / _radiohorizon_map_html) ---

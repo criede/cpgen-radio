@@ -28,6 +28,7 @@ import os
 import sys
 import threading
 import time
+from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
@@ -277,6 +278,21 @@ def available_memory_bytes() -> int | None:
         return None
 
 
+_worker_limit_context = threading.local()
+
+
+@contextmanager
+def worker_limit(limit: int | None):
+    """Caps _coverage_worker_count() for the calling thread (the background planner's
+    user-configured worker count); None removes the cap."""
+    previous = getattr(_worker_limit_context, "limit", None)
+    _worker_limit_context.limit = limit
+    try:
+        yield
+    finally:
+        _worker_limit_context.limit = previous
+
+
 def _coverage_worker_count(candidate_count: int, *, bytes_per_worker: int = 768 * 1024**2) -> int:
     """Leaves one logical CPU free and caps concurrent workers to a memory-safe count
     instead of an arbitrary fixed number (an earlier version capped at a flat 8 regardless
@@ -292,7 +308,9 @@ def _coverage_worker_count(candidate_count: int, *, bytes_per_worker: int = 768 
     cpu_count = os.cpu_count() or 1
     memory = available_memory_bytes()
     memory_workers = max(1, int((memory * 0.5) // bytes_per_worker)) if memory else cpu_count
-    return max(1, min(candidate_count, max(1, cpu_count - 1), memory_workers))
+    limit = getattr(_worker_limit_context, "limit", None)
+    cap = max(1, cpu_count - 1) if limit is None else max(1, limit)
+    return max(1, min(candidate_count, cap, memory_workers))
 
 
 def _time_gated(interval_s: float = PROGRESS_REPORT_INTERVAL_S) -> Callable[[], bool]:

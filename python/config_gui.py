@@ -186,12 +186,11 @@ def _bool_setting(settings: QSettings, key: str, default: bool) -> bool:
 def _restore_radiohorizon_background_settings() -> None:
     import radiohorizon_background
 
+    # "enabled" and the worker count live in the config file ("Allgemein"), applied by
+    # MainWindow._populate() once a file is loaded - only the pause state is local UI state.
     settings = QSettings(str(WINDOW_STATE_PATH), QSettings.Format.IniFormat)
-    enabled = _bool_setting(settings, RADIOHORIZON_BACKGROUND_ENABLED_KEY, True)
     paused = _bool_setting(settings, RADIOHORIZON_BACKGROUND_PAUSED_KEY, False)
-    radiohorizon_background.set_enabled(enabled)
-    if enabled:
-        radiohorizon_background.set_paused(paused)
+    radiohorizon_background.set_paused(paused)
 
 
 def _set_radiohorizon_background_running(running: bool, config_path: Path | None) -> None:
@@ -217,17 +216,6 @@ def _radiohorizon_background_state_label(state: object) -> str:
         "running": tr("läuft"), "paused": tr("pausiert"),
         "done": tr("fertig"), "error": tr("Fehler"),
     }.get(str(state), str(state))
-
-
-def _radiohorizon_background_progress(background: dict[str, Any]) -> tuple[int, int, str]:
-    zones_total = int(background.get("zones_total") or 0)
-    if zones_total:
-        return int(background.get("zones_done") or 0), zones_total, tr("Zonen")
-    return (
-        int(background.get("done") or 0),
-        int(background.get("total") or 0),
-        tr("Codeplugs"),
-    )
 
 
 def _radiohorizon_background_is_active(background: dict[str, Any]) -> bool:
@@ -1514,6 +1502,7 @@ KNOWN_TOP_LEVEL_KEYS = {
     # Konfigurationsbereiche" prompt - _populate()/set_values() already migrate it into
     # log_level_combo the moment the file loads, and the next Save writes only "log_level:".
     "verbose_generation_log", "expert_mode", "radiohorizon", "radiohorizon_device",
+    "radiohorizon_background_enabled", "radiohorizon_background_workers",
 }
 
 
@@ -12331,6 +12320,27 @@ class GeneralTab(QWidget):
         self._form.addRow(tr("API-Key (optional):"), self._geoapi_key_row)
         self._form.addRow(self._radiohorizon_box)
 
+        # Radio Horizon background planner: on/off + worker count. Both are saved in the
+        # config file; MainWindow wires them to radiohorizon_background (see
+        # MainWindow._on_background_enabled_clicked()/_on_background_workers_changed()).
+        import radiohorizon_background
+        self.background_enabled_check = QCheckBox(tr("Hintergrundberechnung aktiv"))
+        self.background_enabled_check.setChecked(True)
+        self.background_workers_spin = QSpinBox()
+        self.background_workers_spin.setRange(1, radiohorizon_background.max_workers())
+        self.background_workers_spin.setValue(radiohorizon_background.default_workers())
+        self.background_workers_spin.setToolTip(tr(
+            "Anzahl paralleler Worker der Hintergrundberechnung (1 bis Anzahl logischer "
+            "Kerne inkl. Hyperthreading; Standard: die Hälfte)."
+        ))
+        background_box = QGroupBox(tr("Radiohorizont-Hintergrundberechnung"))
+        background_layout = QHBoxLayout(background_box)
+        background_layout.addWidget(self.background_enabled_check)
+        background_layout.addStretch(1)
+        background_layout.addWidget(QLabel(tr("Worker:")))
+        background_layout.addWidget(self.background_workers_spin)
+        self._form.addRow(background_box)
+
         connectivity_box = QGroupBox(tr("Zugänge zu den Datenquellen"))
         connectivity_layout = QVBoxLayout(connectivity_box)
         connectivity_layout.addWidget(self.connectivity_check_btn)
@@ -12473,6 +12483,8 @@ class GeneralTab(QWidget):
             "max_cache_age_days": self.max_cache_age_spin.value(),
             "request_timeout": self.request_timeout_spin.value(),
             "expert_mode": self.expert_mode_check.isChecked(),
+            "radiohorizon_background_enabled": self.background_enabled_check.isChecked(),
+            "radiohorizon_background_workers": self.background_workers_spin.value(),
             "log_level": self.log_level_combo.currentText(),
             "radiohorizon": self._radiohorizon_values(),
         }
@@ -12502,6 +12514,17 @@ class GeneralTab(QWidget):
         # config.CpgenConfig.expert_mode's own default - keeps every existing config's
         # generation behavior exactly as it was before this field existed.
         self.expert_mode_check.setChecked(bool(data.get("expert_mode", True)))
+        import radiohorizon_background
+        # Signals blocked: loading a file must not itself count as a user toggle (MainWindow
+        # applies the loaded values to the planner explicitly, see _populate()).
+        for widget, value in (
+            (self.background_enabled_check, bool(data.get("radiohorizon_background_enabled", True))),
+            (self.background_workers_spin,
+             int(data.get("radiohorizon_background_workers") or radiohorizon_background.default_workers())),
+        ):
+            widget.blockSignals(True)
+            (widget.setChecked if widget is self.background_enabled_check else widget.setValue)(value)
+            widget.blockSignals(False)
         import log_levels
         # "verbose_generation_log: true" was this field's own old, boolean-only shape -
         # honored as a fallback only for a config saved before "log_level" existed at all,
@@ -14497,17 +14520,37 @@ class CacheManagerDialog(QDialog):
         layout = QVBoxLayout(box)
         self._radiohorizon_background_label = _wrapped_label("…")
         layout.addWidget(self._radiohorizon_background_label)
+        # Two separate bars: codeplugs, and unique (zone, device parameters) units over all codeplugs.
+        self._radiohorizon_background_codeplug_progress = QProgressBar()
+        self._radiohorizon_background_codeplug_progress.setFormat(tr("Codeplugs: %v/%m"))
         self._radiohorizon_background_progress = QProgressBar()
-        self._radiohorizon_background_progress.setRange(0, 1)
-        self._radiohorizon_background_progress.setValue(0)
-        layout.addWidget(self._radiohorizon_background_progress)
-        settings = QSettings(str(WINDOW_STATE_PATH), QSettings.Format.IniFormat)
+        self._radiohorizon_background_progress.setFormat(tr("Zonen: %v/%m (%p%)"))
+        for bar in (
+            self._radiohorizon_background_codeplug_progress, self._radiohorizon_background_progress
+        ):
+            bar.setRange(0, 1)
+            bar.setValue(0)
+            layout.addWidget(bar)
+        main_window = self.parent()
+        general_tab = getattr(main_window, "general_tab", None)
         self._radiohorizon_background_enabled = QCheckBox(tr("Hintergrundberechnung aktiv"))
         self._radiohorizon_background_enabled.setChecked(
-            _bool_setting(settings, RADIOHORIZON_BACKGROUND_ENABLED_KEY, True)
+            general_tab.background_enabled_check.isChecked() if general_tab is not None else True
         )
         self._radiohorizon_background_enabled.toggled.connect(self._enable_radiohorizon_background)
-        layout.addWidget(self._radiohorizon_background_enabled)
+        self._radiohorizon_background_workers = QSpinBox()
+        import radiohorizon_background
+        self._radiohorizon_background_workers.setRange(1, radiohorizon_background.max_workers())
+        self._radiohorizon_background_workers.setValue(radiohorizon_background.workers())
+        self._radiohorizon_background_workers.valueChanged.connect(
+            self._set_radiohorizon_background_workers
+        )
+        enabled_row = QHBoxLayout()
+        enabled_row.addWidget(self._radiohorizon_background_enabled)
+        enabled_row.addStretch(1)
+        enabled_row.addWidget(QLabel(tr("Worker:")))
+        enabled_row.addWidget(self._radiohorizon_background_workers)
+        layout.addLayout(enabled_row)
         row = QHBoxLayout()
         self._radiohorizon_background_pause = QPushButton(tr("Pausieren"))
         self._radiohorizon_background_resume = QPushButton(tr("Fortsetzen / neu planen"))
@@ -14528,16 +14571,15 @@ class CacheManagerDialog(QDialog):
         _open_radiohorizon_background_log(self)
 
     def _enable_radiohorizon_background(self, enabled: bool) -> None:
-        import radiohorizon_background
+        main_window = self.parent()
+        if hasattr(main_window, "set_background_enabled"):
+            main_window.set_background_enabled(enabled)
+        self._refresh_radiohorizon_background_status()
 
-        settings = QSettings(str(WINDOW_STATE_PATH), QSettings.Format.IniFormat)
-        settings.setValue(RADIOHORIZON_BACKGROUND_ENABLED_KEY, enabled)
-        settings.setValue(RADIOHORIZON_BACKGROUND_PAUSED_KEY, False)
-        radiohorizon_background.set_enabled(enabled)
-        if enabled:
-            self._resume_radiohorizon_background()
-        else:
-            self._refresh_radiohorizon_background_status()
+    def _set_radiohorizon_background_workers(self, count: int) -> None:
+        main_window = self.parent()
+        if hasattr(main_window, "set_background_workers"):
+            main_window.set_background_workers(count)
 
     def _pause_radiohorizon_background(self) -> None:
         _set_radiohorizon_background_running(False, None)
@@ -14554,19 +14596,21 @@ class CacheManagerDialog(QDialog):
         import radiohorizon_background
         background = radiohorizon_background.status()
         state = _radiohorizon_background_state_label(background["state"])
-        details = tr("Codeplugs: {done}/{total}").format(**background)
-        if background["zones_total"]:
-            details += tr("; Zonen: {zones_done}/{zones_total}").format(**background)
         current = background["zone"] or background["message"]
+        text = tr("Status: {state}").format(state=state)
         if current:
-            details += f"; {current}"
-        self._radiohorizon_background_label.setText(
-            tr("Status: {state}; {details}").format(state=state, details=details)
-        )
-        progress_done, progress_total, _unit = _radiohorizon_background_progress(background)
-        self._radiohorizon_background_progress.setRange(0, max(progress_total, 1))
-        self._radiohorizon_background_progress.setValue(progress_done)
+            text += f"; {current}"
+        self._radiohorizon_background_label.setText(text)
+        self._radiohorizon_background_codeplug_progress.setRange(0, max(int(background["total"]), 1))
+        self._radiohorizon_background_codeplug_progress.setValue(int(background["done"]))
+        units_total = int(background["units_total"])
+        self._radiohorizon_background_progress.setRange(0, max(units_total, 1))
+        self._radiohorizon_background_progress.setValue(min(int(background["units_done"]), units_total))
         enabled = bool(background["enabled"])
+        if self._radiohorizon_background_enabled.isChecked() != enabled:
+            self._radiohorizon_background_enabled.blockSignals(True)
+            self._radiohorizon_background_enabled.setChecked(enabled)
+            self._radiohorizon_background_enabled.blockSignals(False)
         self._radiohorizon_background_pause.setEnabled(
             _radiohorizon_background_is_active(background)
         )
@@ -16090,6 +16134,8 @@ class MainWindow(QMainWindow):
         self._radiohorizon_log_window: "RadioHorizonBackgroundLogWindow | None" = None
 
         self.general_tab = GeneralTab()
+        self.general_tab.background_enabled_check.toggled.connect(self.set_background_enabled)
+        self.general_tab.background_workers_spin.valueChanged.connect(self.set_background_workers)
         self.device_defaults_tab = DeviceDefaultsTab()
         self.zones_tab = ZonesEditor()
         self.contacts_tab = ContactsTab()
@@ -16645,48 +16691,63 @@ class MainWindow(QMainWindow):
         toolbar = QToolBar(tr("Aktionen"), self)
         toolbar.setMovable(False)
         self.addToolBar(toolbar)
-        save_action = toolbar.addAction(tr("💾 Speichern"))
-        save_action.triggered.connect(self.save_file)
-        generate_action = toolbar.addAction(tr("▶ Alle Codeplugs generieren"))
+        content = QWidget(toolbar)
+        content.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        content_layout = QHBoxLayout(content)
+        content_layout.setContentsMargins(0, 0, 0, 0)
+        content_layout.setSpacing(6)
+        action_container = _FlowContainer(content)
+        action_flow = _FlowLayout(action_container, margin=0, h_spacing=4, v_spacing=2)
+
+        def add_button(text: str, callback: Callable[[], object]) -> QPushButton:
+            button = QPushButton(text, action_container)
+            button.setFlat(True)
+            button.clicked.connect(callback)
+            action_flow.addWidget(button)
+            return button
+
+        add_button(tr("💾 Speichern"), self.save_file)
         # See generate_menu_action's own comment above on why this can't be a direct connection.
-        generate_action.triggered.connect(lambda checked=False: self._generate_codeplugs())
-        view_action = toolbar.addAction(tr("📄 Codeplugs anzeigen"))
-        view_action.triggered.connect(self._view_codeplugs)
-        open_folder_action = toolbar.addAction(tr("📂 Codeplug-Ordner öffnen"))
-        open_folder_action.triggered.connect(self._open_codeplug_folder)
+        add_button(tr("▶ Alle Codeplugs generieren"), self._generate_codeplugs)
+        add_button(tr("📄 Codeplugs anzeigen"), self._view_codeplugs)
+        add_button(tr("📂 Codeplug-Ordner öffnen"), self._open_codeplug_folder)
         # The rest of the Tools menu's own actions, also as toolbar buttons - explicitly
         # requested ("alle Punkte im Tools-Menü auch als Knopf oben"). Same trigger
         # connections as their Tools-menu counterparts in _build_menu(); "Sprache" (a
         # submenu with three mutually exclusive choices, not a single action) has no
         # sensible one-click toolbar equivalent and is left out.
-        geo_zones_map_action = toolbar.addAction(tr("🗺️ Alle Geo-Zonen (global) auf Karte anzeigen"))
-        geo_zones_map_action.triggered.connect(self.zones_tab.geo_zones_editor.show_map_window)
-        radiohorizon_action = toolbar.addAction(tr("📡 Radiohorizont berechnen"))
-        radiohorizon_action.triggered.connect(
-            lambda: RadioHorizonDialog(self.collect(), self).exec()
+        add_button(
+            tr("🗺️ Alle Geo-Zonen (global) auf Karte anzeigen"),
+            self.zones_tab.geo_zones_editor.show_map_window,
         )
-        cache_action = toolbar.addAction(tr("🗄️ Cache-Management"))
-        cache_action.triggered.connect(lambda: CacheManagerDialog(self).exec())
-        new_codeplug_wizard_action = toolbar.addAction(tr("🧭 Neuer-Codeplug-Assistent"))
-        new_codeplug_wizard_action.triggered.connect(lambda: NewCodeplugWizard(self).exec())
+        add_button(
+            tr("📡 Radiohorizont berechnen"),
+            lambda: RadioHorizonDialog(self.collect(), self).exec(),
+        )
+        add_button(tr("🗄️ Cache-Management"), lambda: CacheManagerDialog(self).exec())
+        add_button(tr("🧭 Neuer-Codeplug-Assistent"), lambda: NewCodeplugWizard(self).exec())
+        content_layout.addWidget(action_container, 1)
 
-        spacer = QWidget(toolbar)
-        spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        toolbar.addWidget(spacer)
-        self._radiohorizon_toolbar_progress = QProgressBar(toolbar)
+        background_controls = QWidget(content)
+        background_layout = QHBoxLayout(background_controls)
+        background_layout.setContentsMargins(0, 0, 0, 0)
+        background_layout.setSpacing(4)
+        self._radiohorizon_toolbar_progress = QProgressBar(background_controls)
         self._radiohorizon_toolbar_progress.setMinimumWidth(210)
         self._radiohorizon_toolbar_progress.setMaximumWidth(280)
         self._radiohorizon_toolbar_progress.setTextVisible(True)
-        toolbar.addWidget(self._radiohorizon_toolbar_progress)
-        self._radiohorizon_toolbar_toggle = QPushButton(toolbar)
+        background_layout.addWidget(self._radiohorizon_toolbar_progress)
+        self._radiohorizon_toolbar_toggle = QPushButton(background_controls)
         self._radiohorizon_toolbar_toggle.clicked.connect(
             self._toggle_radiohorizon_background_from_toolbar
         )
-        toolbar.addWidget(self._radiohorizon_toolbar_toggle)
-        self._radiohorizon_toolbar_log = QPushButton(tr("📋 Log"), toolbar)
+        background_layout.addWidget(self._radiohorizon_toolbar_toggle)
+        self._radiohorizon_toolbar_log = QPushButton(tr("📋 Log"), background_controls)
         self._radiohorizon_toolbar_log.setToolTip(tr("Hintergrund-Log anzeigen"))
         self._radiohorizon_toolbar_log.clicked.connect(self._show_radiohorizon_background_log)
-        toolbar.addWidget(self._radiohorizon_toolbar_log)
+        background_layout.addWidget(self._radiohorizon_toolbar_log)
+        content_layout.addWidget(background_controls, 0, Qt.AlignmentFlag.AlignTop)
+        toolbar.addWidget(content)
         self._radiohorizon_toolbar_timer = QTimer(self)
         self._radiohorizon_toolbar_timer.setInterval(1000)
         self._radiohorizon_toolbar_timer.timeout.connect(self._refresh_radiohorizon_toolbar)
@@ -16704,22 +16765,88 @@ class MainWindow(QMainWindow):
         _set_radiohorizon_background_running(not running, self.current_path)
         self._refresh_radiohorizon_toolbar()
 
+    def _sync_background_controls_from_status(self, background: dict[str, Any]) -> None:
+        """The toolbar/dialog Start button can re-enable the planner behind the Allgemein
+        checkbox's back - mirror it (and persist it) so the config never disagrees."""
+        check = self.general_tab.background_enabled_check
+        enabled = bool(background["enabled"])
+        if check.isChecked() != enabled:
+            check.blockSignals(True)
+            check.setChecked(enabled)
+            check.blockSignals(False)
+            self._persist_background_setting("radiohorizon_background_enabled", enabled)
+
+    def _persist_background_setting(self, key: str, value: Any) -> None:
+        """Writes just this one key into the config file on disk (the rest of the form may
+        hold unsaved edits that must not be saved implicitly) and keeps the dirty-tracking
+        snapshot in step so this alone never makes the form look modified."""
+        if self._saved_snapshot is not None:
+            self._saved_snapshot[key] = value
+        path = self.current_path
+        if path is None or not path.exists():
+            return
+        try:
+            data = load_yaml(path)
+            data[key] = value
+            save_yaml(path, data)
+        except Exception as exc:  # noqa: BLE001 - shown in the status bar, not a crash
+            self.statusBar().showMessage(f"{path}: {exc}")
+
+    def set_background_enabled(self, enabled: bool) -> None:
+        """Single entry point (Allgemein checkbox, Cache-Management checkbox): starts or
+        stops the planner and stores the state in the config file."""
+        import radiohorizon_background
+
+        check = self.general_tab.background_enabled_check
+        if check.isChecked() != enabled:
+            check.blockSignals(True)
+            check.setChecked(enabled)
+            check.blockSignals(False)
+        settings = QSettings(str(WINDOW_STATE_PATH), QSettings.Format.IniFormat)
+        settings.setValue(RADIOHORIZON_BACKGROUND_ENABLED_KEY, enabled)
+        settings.setValue(RADIOHORIZON_BACKGROUND_PAUSED_KEY, False)
+        radiohorizon_background.set_enabled(enabled)
+        if enabled:
+            radiohorizon_background.set_paused(False)
+            if self.current_path is not None:
+                radiohorizon_background.request_replan(self.current_path)
+        self._persist_background_setting("radiohorizon_background_enabled", enabled)
+        self._refresh_radiohorizon_toolbar()
+
+    def set_background_workers(self, count: int) -> None:
+        import radiohorizon_background
+
+        spin = self.general_tab.background_workers_spin
+        if spin.value() != count:
+            spin.blockSignals(True)
+            spin.setValue(count)
+            spin.blockSignals(False)
+        radiohorizon_background.set_workers(count)
+        self._persist_background_setting("radiohorizon_background_workers", count)
+        # Takes effect for planning started from now on - restart it so the new count applies.
+        if self.current_path and radiohorizon_background.status()["enabled"]:
+            radiohorizon_background.request_replan(self.current_path)
+
+    def _apply_background_settings_from_form(self) -> None:
+        """After a config file was loaded into the form: make the planner match it."""
+        import radiohorizon_background
+
+        radiohorizon_background.set_workers(self.general_tab.background_workers_spin.value())
+        radiohorizon_background.set_enabled(self.general_tab.background_enabled_check.isChecked())
+
     def _refresh_radiohorizon_toolbar(self) -> None:
         import radiohorizon_background
 
         background = radiohorizon_background.status()
-        done, total, unit = _radiohorizon_background_progress(background)
         state = _radiohorizon_background_state_label(background["state"])
-        self._radiohorizon_toolbar_progress.setRange(0, max(total, 1))
-        self._radiohorizon_toolbar_progress.setValue(done)
-        if total:
-            self._radiohorizon_toolbar_progress.setFormat(
-                tr("Hintergrund: {unit} %v/%m (%p%)").format(unit=unit)
-            )
-        else:
-            self._radiohorizon_toolbar_progress.setFormat(
-                tr("Hintergrund: {state}").format(state=state)
-            )
+        total = int(background["units_total"])
+        done = int(background["units_done"])
+        if not total:
+            total, done = 1, (1 if background["state"] == "done" else 0)
+        self._radiohorizon_toolbar_progress.setRange(0, total)
+        self._radiohorizon_toolbar_progress.setValue(min(done, total))
+        self._radiohorizon_toolbar_progress.setFormat("%p%")
+        self._sync_background_controls_from_status(background)
         current = str(background["zone"] or background["message"] or "")
         error = str(background["error"] or "")
         tooltip = tr("Radiohorizont-Hintergrundberechnung: {state}").format(state=state)
@@ -16983,6 +17110,7 @@ class MainWindow(QMainWindow):
         # made built it from.
         _reset_geoapi_world_client()
         self.general_tab.set_values(data)
+        self._apply_background_settings_from_form()
         import radiohorizon
         height_presets = radiohorizon.radio_antenna_height_presets(
             data.get("radiohorizon") or {}

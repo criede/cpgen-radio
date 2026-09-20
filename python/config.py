@@ -192,6 +192,11 @@ class CpgenConfig:
     # field existed.
     log_level: str = "INFO"
     expert_mode: bool = True
+    # "Allgemein" tab / Cache-Management: whether the Radio Horizon background planner runs at
+    # all, and how many worker threads it may use (None = default, half the logical cores -
+    # see radiohorizon_background.default_workers()).
+    radiohorizon_background_enabled: bool = True
+    radiohorizon_background_workers: int | None = None
 
     @classmethod
     def load(cls, path: Path = USER_CONFIG_PATH) -> "CpgenConfig":
@@ -241,6 +246,11 @@ class CpgenConfig:
             manual_channel_definitions=list(data.get("manual_channels") or []),
             codeplug_definitions=list(data.get("codeplugs") or []),
             expert_mode=bool(data.get("expert_mode", True)),
+            radiohorizon_background_enabled=bool(data.get("radiohorizon_background_enabled", True)),
+            radiohorizon_background_workers=(
+                int(data["radiohorizon_background_workers"])
+                if data.get("radiohorizon_background_workers") else None
+            ),
             # "verbose_generation_log: true" was this field's own old, boolean-only shape -
             # honored as a fallback only for a config saved before "log_level" existed at
             # all, never written back to that old key again (see GeneralTab.values()).

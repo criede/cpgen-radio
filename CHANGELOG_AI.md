@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Main-toolbar actions now wrap onto additional rows in narrow windows instead of disappearing
+  behind Qt's three-dot overflow menu; background progress and controls stay grouped on the right.
 - Added a live Radio Horizon background-job progress bar and start/pause toggle to the right
   end of the main toolbar. It stays synchronized with Cache Management and persists its state.
   An adjacent button opens a non-modal, continuously updated background-job log whose own
