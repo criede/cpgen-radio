@@ -160,12 +160,12 @@ class ZoneProgressWidget(QWidget):
         )
         if event.phase == "zones" and not event.zones_total:
             self.title.setText(event.codeplug)
-            for phase in ("preparation", "prewarm1", "prewarm2", "reachability"):
+            for phase in PHASE_LABELS:
                 self._set_phase(phase, 0, 0, "skipped")
         if event.phase == "zone":
             self.title.setText(f"{event.codeplug} · {event.zone}")
             if event.status == "running":
-                for phase in ("preparation", "prewarm1", "prewarm2", "reachability"):
+                for phase in PHASE_LABELS:
                     self._set_phase(phase, 0, 0, "waiting")
             elif event.status == "error":
                 self.finish("Fehler / Abgebrochen")

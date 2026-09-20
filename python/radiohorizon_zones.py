@@ -934,6 +934,7 @@ def _prewarm_via_rust(
         preparation_failed = True
         warn(f"Zone {zone_name}: Rust-Cache-Prewarm übersprungen ({exc}).")
         emit("preparation", status="done")
+        emit("jobs", status="skipped")
         emit("prewarm1", status="skipped")
         emit("prewarm2", status="skipped")
         return
@@ -1075,6 +1076,15 @@ def _prewarm_via_rust(
                 user_agent, worker_count, report, warn, emit, cancel_event,
             )
         planned_count = 0
+        # When every plan is already there (Rust just planned them, or an earlier run cached
+        # them) the loop below no longer plans anything: it only decodes the plans and builds
+        # the Rust jobs from them - its own phase "jobs", not a second "preparation".
+        plans_ready = plan_cache is not None and all(plan_cache.has(r) for r in outside_repeaters)
+        loop_phase = "jobs" if plans_ready else "preparation"
+        if plans_ready:
+            stages.add("jobs")
+            emit("preparation", len(outside_repeaters), len(outside_repeaters), "done")
+            emit("jobs", total=len(outside_repeaters))
         with ThreadPoolExecutor(max_workers=worker_count, thread_name_prefix="rust-prewarm-plan") as executor:
             futures = [executor.submit(plan_one, repeater) for repeater in outside_repeaters]
             for future in as_completed(futures):
@@ -1082,7 +1092,7 @@ def _prewarm_via_rust(
                     break  # caller raises ZoneCheckCancelled once this function returns
                 planned_count += 1
                 if planning_progress_due() or planned_count == len(outside_repeaters):
-                    emit("preparation", planned_count, len(outside_repeaters))
+                    emit(loop_phase, planned_count, len(outside_repeaters))
                 if planning_log_due() or planned_count == len(outside_repeaters):
                     report(
                         f"Zone {zone_name}: Rust-Prewarm-Vorbereitung: "
@@ -1115,7 +1125,7 @@ def _prewarm_via_rust(
         if plan_cache is not None and not (cancel_event is not None and cancel_event.is_set()):
             plan_cache.flush()
         preparation_finished = True
-        emit("preparation", planned_count, len(outside_repeaters),
+        emit(loop_phase, planned_count, len(outside_repeaters),
              "done" if planned_count == len(outside_repeaters) else "partial")
 
         if not run_stage("prewarm1", stage1_jobs, stage1_cached, stage1_needed) or not full_plans:
@@ -1199,7 +1209,7 @@ def _prewarm_via_rust(
                  "partial" if planned_count or preparation_failed or (
                      cancel_event is not None and cancel_event.is_set()
                  ) else "done")
-        for stage in ("prewarm1", "prewarm2"):
+        for stage in ("jobs", "prewarm1", "prewarm2"):
             if stage not in stages:
                 emit(stage, status="skipped")
 
@@ -2270,7 +2280,7 @@ def select_repeaters_for_zone(
             f"Cache-Trefferquote), {cached_zone_result['assumed_unreachable_link_count']} als 0 %/200 dB übernommen."
         )
         if phase_progress is not None:
-            for stage in ("preparation", "prewarm1", "prewarm2", "reachability"):
+            for stage in PHASE_LABELS:
                 phase_progress(ZoneProgress(stage, status="cached"))
         return ZoneRepeaterResult(
             repeaters=tuple(selected),

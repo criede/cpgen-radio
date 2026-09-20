@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- New progress phase "Rechenaufträge vorbereiten" (`jobs`): after the Rust planning, the pass that
+  decodes the cached plans and builds the Rust jobs is reported under its own label instead of a
+  second "Relais im Umkreis bestimmen"; progress widget and log pick it up from `PHASE_LABELS`.
 - Background planning is stopped completely while foreground work runs (generation, map/zone
   builds, Radio Horizon tools) and resumes afterwards ("Background wartet" in the status display).
 - Decoding cached candidate plans no longer calls H3 once per cell (per-zone parent list): the
