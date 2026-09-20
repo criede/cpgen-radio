@@ -4551,6 +4551,21 @@ class _FlowContainer(QWidget):
     once minimumHeight() is set, the parent layout treats this like any normal fixed-content
     widget, no height-for-width negotiation needed at all."""
 
+    def hasHeightForWidth(self) -> bool:
+        # The height is pinned via minimumHeight() (see resizeEvent()); advertising
+        # height-for-width to parent layouts made them size to the narrowest-width wrapping.
+        return False
+
+    def sizeHint(self) -> QSize:
+        """The default hint asks the layout's heightForWidth() at the hint's own (narrow)
+        width - many wrapped rows, e.g. a huge empty band under the main toolbar that never
+        shrank again. The height the container really needs at its CURRENT width is what
+        resizeEvent() pins as minimumHeight(), so use that."""
+        hint = super().sizeHint()
+        flow_layout = self.layout()
+        single_row = flow_layout.minimumSize().height() if isinstance(flow_layout, _FlowLayout) else 0
+        return QSize(hint.width(), max(self.minimumHeight(), single_row))
+
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         flow_layout = self.layout()
