@@ -194,6 +194,8 @@ new ones under the appropriate category, or create a new category when necessary
 
 ## Hytera CPS Automation (`hytera_automation.py`)
 
+- [x] Explain invalid Rx/Tx frequency imports as a possible mismatch between cpgen's
+  selected VHF/UHF model and the hardware variant of the codeplug opened in CPS.
 - [x] Write channel-import Rx/Tx frequencies as numeric XLSX cells so PD755 CPS accepts
   Digital and Analog Channel rows instead of rejecting both at row 2.
 - [x] Verify the CPS record position after every Scan/Roam tree navigation so a silently

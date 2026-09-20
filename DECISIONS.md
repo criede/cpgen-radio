@@ -7695,3 +7695,11 @@ type. CPS validates those columns' underlying cell type. `write_channel_roster()
 every header containing `Frequency [MHz]` as `float` with `0.000000` number formatting while
 retaining text cells for aliases and enumerated settings. The shared writer applies this to
 all Hytera models and both channel sheets; no model-specific import path is needed.
+
+370. **An invalid Hytera `Rx, Tx Frequency` import error must include the configured band
+and point to a possible CPS hardware-variant mismatch.** The live PD755 failure was valid:
+cpgen was configured for `PD755 VHF`, while the codeplug opened in CPS belonged to a UHF
+radio. CPS reports only the affected row/sheet and never identifies this cause. The shared
+import-result check now receives the resolved model name and appends the selected VHF/2 m or
+UHF/70 cm band plus a concrete instruction to compare it with the codeplug opened in CPS.
+The original CPS text remains intact because the same validation can still have other causes.

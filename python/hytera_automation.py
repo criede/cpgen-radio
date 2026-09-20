@@ -4794,10 +4794,21 @@ _ANALOG_CHANNEL_XLS_HEADER = [
 _CHANNEL_IMPORT_TYPE_CHECKBOXES = ["Digital Channel", "Analog Channel", "Erasure"]
 
 
-def _check_channel_import_result(message: str) -> None:
-    """Rejects CPS's final Channel-import error text instead of trusting its generic title."""
+def _check_channel_import_result(message: str, model_name: str | None = None) -> None:
+    """Rejects CPS's final Channel-import error and explains its common band mismatch."""
     if "fail" in message.casefold() or "not valid" in message.casefold():
-        raise HyteraAutomationError(f"Hytera CPS Channel-Import fehlgeschlagen: {message}")
+        detail = ""
+        if model_name and "rx, tx frequency" in message.casefold():
+            configured_band = "VHF/2 m" if model_name.upper().endswith(" VHF") else "UHF/70 cm"
+            other_band = "UHF" if configured_band.startswith("VHF") else "VHF"
+            detail = (
+                f"\n\nMögliche Ursache: In cpgen ist {model_name} ({configured_band}) eingestellt. "
+                f"Im geöffneten Hytera-CPS-Codeplug könnte stattdessen die {other_band}-Gerätevariante "
+                "geladen sein. Dann lehnt CPS alle Frequenzen des anderen Bandes genau mit "
+                "„Rx, Tx Frequency ... not valid“ ab. Bitte Modell/Band in cpgen und den im CPS "
+                "geöffneten Codeplug abgleichen."
+            )
+        raise HyteraAutomationError(f"Hytera CPS Channel-Import fehlgeschlagen: {message}{detail}")
 
 
 def _format_frequency_cell(value: object) -> str:
@@ -4910,7 +4921,9 @@ def export_channel_list(main_hwnd: int, dest_path: Path, timeout: float = 20.0) 
         )
 
 
-def import_channel_list(main_hwnd: int, src_path: Path, timeout: float = 20.0) -> None:
+def import_channel_list(
+    main_hwnd: int, src_path: Path, timeout: float = 20.0, model_name: str | None = None
+) -> None:
     """Imports `src_path` (the exact file shape export_channel_list()/write_channel_roster()
     produce) via Tools > "Import Conventional Channel", with every checkbox in
     _CHANNEL_IMPORT_TYPE_CHECKBOXES ensured CHECKED - full reconcile ("Erasure") of BOTH
@@ -4956,7 +4969,7 @@ def import_channel_list(main_hwnd: int, src_path: Path, timeout: float = 20.0) -
         if win32gui.GetClassName(hwnd) == "Static" and win32gui.GetWindowText(hwnd)
     )
     _click_dialog_button(success_dlg, "OK")
-    _check_channel_import_result(message)
+    _check_channel_import_result(message, model_name)
 
 
 def write_channel_roster(
@@ -5146,7 +5159,9 @@ def sync_channels_via_import(
                 f"Channel: importiere {len(digital_rows)} digitale und {len(analog_rows)} analoge "
                 "Kanäle (volle Ersetzung) ..."
             )
-        import_channel_list(main_hwnd, import_path, timeout=_CHANNEL_IMPORT_TIMEOUT)
+        import_channel_list(
+            main_hwnd, import_path, timeout=_CHANNEL_IMPORT_TIMEOUT, model_name=model_name
+        )
         if progress:
             progress("Channel: XLS-Import fertig - verifiziere Ergebnis ...")
         export_channel_list(main_hwnd, export_path, timeout=_CHANNEL_IMPORT_TIMEOUT)

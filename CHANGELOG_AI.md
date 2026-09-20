@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Hytera CPS channel-import errors about invalid Rx/Tx frequencies now name the model and
+  band selected in cpgen and explain that the opened CPS codeplug may belong to the opposite
+  VHF/UHF hardware variant.
 - Fixed PD755 Conventional Channel XLS import rejecting row 2 in both Digital and Analog
   sheets as "Rx, Tx Frequency ... not valid": receive/transmit frequencies are now stored
   as numeric XLSX cells with six-decimal formatting instead of numeric-looking text cells.
