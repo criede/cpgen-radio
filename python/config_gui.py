@@ -188,6 +188,42 @@ def _restore_radiohorizon_background_settings() -> None:
     if enabled:
         radiohorizon_background.set_paused(paused)
 
+
+def _set_radiohorizon_background_running(running: bool, config_path: Path | None) -> None:
+    """Keeps every GUI control on the same persisted start/pause operation."""
+    import radiohorizon_background
+
+    settings = QSettings(str(WINDOW_STATE_PATH), QSettings.Format.IniFormat)
+    if running:
+        settings.setValue(RADIOHORIZON_BACKGROUND_ENABLED_KEY, True)
+        settings.setValue(RADIOHORIZON_BACKGROUND_PAUSED_KEY, False)
+        radiohorizon_background.set_enabled(True)
+        radiohorizon_background.set_paused(False)
+        if config_path is not None:
+            radiohorizon_background.request_replan(config_path)
+    else:
+        settings.setValue(RADIOHORIZON_BACKGROUND_PAUSED_KEY, True)
+        radiohorizon_background.set_paused(True)
+
+
+def _radiohorizon_background_state_label(state: object) -> str:
+    return {
+        "disabled": tr("ausgeschaltet"), "idle": tr("bereit"),
+        "running": tr("läuft"), "paused": tr("pausiert"),
+        "done": tr("fertig"), "error": tr("Fehler"),
+    }.get(str(state), str(state))
+
+
+def _radiohorizon_background_progress(background: dict[str, Any]) -> tuple[int, int, str]:
+    zones_total = int(background.get("zones_total") or 0)
+    if zones_total:
+        return int(background.get("zones_done") or 0), zones_total, tr("Zonen")
+    return (
+        int(background.get("done") or 0),
+        int(background.get("total") or 0),
+        tr("Codeplugs"),
+    )
+
 # 16x6 grid sprite sheets (each cell 64x64px, 96 cells - 94 used, the two trailing cells of
 # the last row unused) for the primary ("/") and alternate ("\") APRS symbol tables -
 # github.com/OK-DMR/aprs-symbols (itself built from github.com/hessu/aprs-symbols, aprs.fi's
@@ -14483,35 +14519,20 @@ class CacheManagerDialog(QDialog):
             self._refresh_radiohorizon_background_status()
 
     def _pause_radiohorizon_background(self) -> None:
-        import radiohorizon_background
-        radiohorizon_background.set_paused(True)
-        QSettings(str(WINDOW_STATE_PATH), QSettings.Format.IniFormat).setValue(
-            RADIOHORIZON_BACKGROUND_PAUSED_KEY, True
-        )
+        _set_radiohorizon_background_running(False, None)
         self._refresh_status()
 
     def _resume_radiohorizon_background(self) -> None:
-        import radiohorizon_background
-        radiohorizon_background.set_paused(False)
         self._last_background_error = ""
-        QSettings(str(WINDOW_STATE_PATH), QSettings.Format.IniFormat).setValue(
-            RADIOHORIZON_BACKGROUND_PAUSED_KEY, False
-        )
         parent = self.parent()
         path = getattr(parent, "current_path", None)
-        if path is not None:
-            radiohorizon_background.request_replan(path)
+        _set_radiohorizon_background_running(True, path)
         self._refresh_status()
 
     def _refresh_radiohorizon_background_status(self) -> None:
         import radiohorizon_background
         background = radiohorizon_background.status()
-        state_labels = {
-            "disabled": tr("ausgeschaltet"), "idle": tr("bereit"),
-            "running": tr("läuft"), "paused": tr("pausiert"),
-            "done": tr("fertig"), "error": tr("Fehler"),
-        }
-        state = state_labels.get(background["state"], str(background["state"]))
+        state = _radiohorizon_background_state_label(background["state"])
         details = tr("Codeplugs: {done}/{total}").format(**background)
         if background["zones_total"]:
             details += tr("; Zonen: {zones_done}/{zones_total}").format(**background)
@@ -14521,11 +14542,8 @@ class CacheManagerDialog(QDialog):
         self._radiohorizon_background_label.setText(
             tr("Status: {state}; {details}").format(state=state, details=details)
         )
-        progress_total = int(background["zones_total"] or background["total"] or 1)
-        progress_done = int(
-            background["zones_done"] if background["zones_total"] else background["done"]
-        )
-        self._radiohorizon_background_progress.setRange(0, progress_total)
+        progress_done, progress_total, _unit = _radiohorizon_background_progress(background)
+        self._radiohorizon_background_progress.setRange(0, max(progress_total, 1))
         self._radiohorizon_background_progress.setValue(progress_done)
         enabled = bool(background["enabled"])
         self._radiohorizon_background_pause.setEnabled(enabled and not background["paused"])
@@ -16546,6 +16564,65 @@ class MainWindow(QMainWindow):
         cache_action.triggered.connect(lambda: CacheManagerDialog(self).exec())
         new_codeplug_wizard_action = toolbar.addAction(tr("🧭 Neuer-Codeplug-Assistent"))
         new_codeplug_wizard_action.triggered.connect(lambda: NewCodeplugWizard(self).exec())
+
+        spacer = QWidget(toolbar)
+        spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        toolbar.addWidget(spacer)
+        self._radiohorizon_toolbar_progress = QProgressBar(toolbar)
+        self._radiohorizon_toolbar_progress.setMinimumWidth(210)
+        self._radiohorizon_toolbar_progress.setMaximumWidth(280)
+        self._radiohorizon_toolbar_progress.setTextVisible(True)
+        toolbar.addWidget(self._radiohorizon_toolbar_progress)
+        self._radiohorizon_toolbar_toggle = QPushButton(toolbar)
+        self._radiohorizon_toolbar_toggle.clicked.connect(
+            self._toggle_radiohorizon_background_from_toolbar
+        )
+        toolbar.addWidget(self._radiohorizon_toolbar_toggle)
+        self._radiohorizon_toolbar_timer = QTimer(self)
+        self._radiohorizon_toolbar_timer.setInterval(1000)
+        self._radiohorizon_toolbar_timer.timeout.connect(self._refresh_radiohorizon_toolbar)
+        self._radiohorizon_toolbar_timer.start()
+        self._refresh_radiohorizon_toolbar()
+
+    def _toggle_radiohorizon_background_from_toolbar(self) -> None:
+        import radiohorizon_background
+
+        background = radiohorizon_background.status()
+        running = bool(background["enabled"]) and not bool(background["paused"])
+        _set_radiohorizon_background_running(not running, self.current_path)
+        self._refresh_radiohorizon_toolbar()
+
+    def _refresh_radiohorizon_toolbar(self) -> None:
+        import radiohorizon_background
+
+        background = radiohorizon_background.status()
+        done, total, unit = _radiohorizon_background_progress(background)
+        state = _radiohorizon_background_state_label(background["state"])
+        self._radiohorizon_toolbar_progress.setRange(0, max(total, 1))
+        self._radiohorizon_toolbar_progress.setValue(done)
+        if total:
+            self._radiohorizon_toolbar_progress.setFormat(
+                tr("Hintergrund: {unit} %v/%m (%p%)").format(unit=unit)
+            )
+        else:
+            self._radiohorizon_toolbar_progress.setFormat(
+                tr("Hintergrund: {state}").format(state=state)
+            )
+        current = str(background["zone"] or background["message"] or "")
+        error = str(background["error"] or "")
+        tooltip = tr("Radiohorizont-Hintergrundberechnung: {state}").format(state=state)
+        if current:
+            tooltip += f"\n{current}"
+        if error:
+            tooltip += f"\n{error}"
+        self._radiohorizon_toolbar_progress.setToolTip(tooltip)
+        running = bool(background["enabled"]) and not bool(background["paused"])
+        if running:
+            self._radiohorizon_toolbar_toggle.setText(tr("⏸ Pause"))
+            self._radiohorizon_toolbar_toggle.setToolTip(tr("Hintergrundberechnung pausieren"))
+        else:
+            self._radiohorizon_toolbar_toggle.setText(tr("▶ Start"))
+            self._radiohorizon_toolbar_toggle.setToolTip(tr("Hintergrundberechnung starten"))
 
     def is_dirty(self) -> bool:
         return self.collect() != self._saved_snapshot

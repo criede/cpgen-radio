@@ -1198,6 +1198,8 @@ atomic `radiohorizon-background-state.json` under the configured cache root with
 SHA-256, completed/total codeplugs, and timestamp. Cache Management polls live status once a
 second and shows codeplug and zone progress. Its persistent local enable switch and separate
 pause/resume controls cooperatively cancel work; cache invalidation resumes and replans it.
+A compact progress bar and one start/pause toggle at the right end of the main toolbar expose
+the same persisted control state continuously; both surfaces call the same control helpers.
 A plan exception is retained as structured status and shown once as an actionable dialog.
 Planning stays sequential outside Rust and is cooperatively superseded on configuration changes.
 

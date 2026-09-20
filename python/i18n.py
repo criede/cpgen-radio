@@ -153,6 +153,22 @@ def tr(text: str) -> str:
 # area each entry belongs to (a comment header per area), extended incrementally as more of
 # config_gui.py is migrated (see this module's own docstring).
 _CATALOG_EN: dict[str, str] = {
+    "ausgeschaltet": "disabled",
+    "bereit": "ready",
+    "läuft": "running",
+    "pausiert": "paused",
+    "fertig": "finished",
+    "Fehler": "Error",
+    "Zonen": "Zones",
+    "Codeplugs": "Codeplugs",
+    "Hintergrund: {unit} %v/%m (%p%)": "Background: {unit} %v/%m (%p%)",
+    "Hintergrund: {state}": "Background: {state}",
+    "Radiohorizont-Hintergrundberechnung: {state}":
+        "Radio Horizon background calculation: {state}",
+    "⏸ Pause": "⏸ Pause",
+    "▶ Start": "▶ Start",
+    "Hintergrundberechnung pausieren": "Pause background calculation",
+    "Hintergrundberechnung starten": "Start background calculation",
     # --- Menu bar (MainWindow._build_menu()) ---
     "&Datei": "&File",
     "&Neue Konfiguration…": "&New Configuration…",
