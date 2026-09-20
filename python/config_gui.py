@@ -9367,6 +9367,23 @@ class CodeplugWidget(QScrollArea):
             self.talkgroups_override.inner.set_values(entry.get("talkgroups") or [])
 
 
+class _LazyCodeplugPage(QWidget):
+    """Placeholder page of one codeplug tab: holds the raw config entry and builds the real
+    (expensive) CodeplugWidget only when the page is first shown - see CodeplugsEditor."""
+
+    def __init__(self, editor: "CodeplugsEditor", entry: dict[str, Any]):
+        super().__init__()
+        self.editor = editor
+        self.entry: dict[str, Any] | None = entry
+        self.widget: "CodeplugWidget | None" = None
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self.editor._build_page(self)
+
+
 class CodeplugsEditor(QWidget):
     """QTabWidget of CodeplugWidget instances, one per "codeplugs:" entry, with Add/Remove.
     `full_config_provider` (set by MainWindow after construction, since it needs
@@ -9409,11 +9426,16 @@ class CodeplugsEditor(QWidget):
     # tells the operator it hasn't been generated yet. Purely a read of whatever's already on
     # disk - unlike generate_requested, never touches self.current_path/is_dirty() at all.
     view_requested = Signal(str)
+    # (raw config entry, values() of the freshly built widget) when building a tab lazily
+    # normalized the entry (defaults filled in, ...) - MainWindow patches its dirty-tracking
+    # snapshot with it so merely opening a tab never makes the form look modified.
+    entry_normalized = Signal(dict, dict)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         import radiohorizon
 
+        self._loading = False
         self.full_config_provider: Callable[[], dict[str, Any]] | None = None
         self.global_section_widgets: dict[str, Any] = {}
         self._radio_height_presets = dict(
@@ -9441,7 +9463,22 @@ class CodeplugsEditor(QWidget):
         layout.addWidget(self.tabs)
 
     def _widget(self, index: int) -> CodeplugWidget:
-        return cast(CodeplugWidget, self.tabs.widget(index))
+        """The real CodeplugWidget of tab `index`, building it first if it is still a lazy
+        placeholder (costs a moment - prefer _values_at() when only data is needed)."""
+        page = cast(_LazyCodeplugPage, self.tabs.widget(index))
+        self._build_page(page)
+        return cast(CodeplugWidget, page.widget)
+
+    def _values_at(self, index: int) -> dict[str, Any]:
+        """values() of tab `index` without forcing it to be built: the raw entry while it
+        is still a placeholder."""
+        page = cast(_LazyCodeplugPage, self.tabs.widget(index))
+        if page.widget is not None:
+            return page.widget.values()
+        return copy.deepcopy(page.entry or {})
+
+    def device_ids(self) -> set[str]:
+        return {str(self._values_at(i).get("device_id") or "").strip() for i in range(self.tabs.count())}
 
     def _tab_title(self, entry: dict[str, Any]) -> str:
         callsign = entry.get("callsign") or "?"
@@ -9457,7 +9494,23 @@ class CodeplugsEditor(QWidget):
         widget = self.global_section_widgets.get(key)
         return widget.values() if widget is not None else {}
 
-    def _add_tab(self, entry: dict[str, Any], insert_at: int | None = None) -> CodeplugWidget:
+    def _add_tab(self, entry: dict[str, Any], insert_at: int | None = None) -> _LazyCodeplugPage:
+        page = _LazyCodeplugPage(self, copy.deepcopy(entry))
+        if insert_at is None:
+            self.tabs.addTab(page, self._tab_title(entry))
+        else:
+            self.tabs.insertTab(insert_at, page, self._tab_title(entry))
+        if not self._loading:
+            self.tabs.setCurrentWidget(page)
+        if not entry:
+            self._build_page(page)  # brand-new codeplug: shown right away, build now
+        self.names_changed.emit(self.current_names())
+        return page
+
+    def _build_page(self, page: _LazyCodeplugPage) -> None:
+        if page.widget is not None:
+            return
+        entry = page.entry or {}
         widget = CodeplugWidget()
         widget.radiohorizon_device_override.inner.set_height_presets(
             self._radio_height_presets
@@ -9465,7 +9518,7 @@ class CodeplugsEditor(QWidget):
         widget.set_expert_mode(self._expert_mode)
         widget.channels_map_panel.configure(
             config_provider=lambda: (self.full_config_provider() if self.full_config_provider else {}),
-            match_provider=lambda w=widget: self.tabs.indexOf(w),
+            match_provider=lambda p=page: self.tabs.indexOf(p),
             stats_callback=lambda stats, w=widget: self.stats_updated.emit(self._tab_title(w.values()), stats),
         )
         widget.aprs_talkgroups_override.configure(lambda: self._global_section_values("aprs_talkgroups"))
@@ -9490,23 +9543,25 @@ class CodeplugsEditor(QWidget):
             # instead of CodeplugWidget's own "Zonen" default, which assumes there's
             # already something to look at there.
             widget.section_tabs.setCurrentWidget(widget.identity_page)
-        if insert_at is None:
-            self.tabs.addTab(widget, self._tab_title(entry))
-        else:
-            self.tabs.insertTab(insert_at, widget, self._tab_title(entry))
-        self.tabs.setCurrentWidget(widget)
+        page.layout().addWidget(widget)
+        page.widget = widget
         widget._refresh_section_tabs_layout()
         for edit in (widget.callsign_edit, widget.device_id_edit):
-            edit.textChanged.connect(lambda _=None, w=widget: self._retitle(w))
-        self.names_changed.emit(self.current_names())
-        return widget
+            edit.textChanged.connect(lambda _=None, p=page: self._retitle(p))
+        if entry:
+            built = widget.values()
+            if built != entry:
+                self.entry_normalized.emit(entry, built)
+        page.entry = None
 
     def set_radio_height_presets(self, presets: dict[str, float]) -> None:
         self._radio_height_presets = dict(presets)
         for index in range(self.tabs.count()):
-            self._widget(index).radiohorizon_device_override.inner.set_height_presets(
-                self._radio_height_presets
-            )
+            page = cast(_LazyCodeplugPage, self.tabs.widget(index))
+            if page.widget is not None:  # unbuilt pages pick the presets up when built
+                page.widget.radiohorizon_device_override.inner.set_height_presets(
+                    self._radio_height_presets
+                )
 
     def _next_clone_device_id(self, source_id: str) -> str:
         """Return a display-safe device ID distinct from every current tab.
@@ -9516,17 +9571,14 @@ class CodeplugsEditor(QWidget):
         easy to recognize and edit before saving.
         """
         base = source_id.strip() or "Kopie"
-        existing = {self._widget(index).device_id_edit.text().strip() for index in range(self.tabs.count())}
+        existing = self.device_ids()
         suffix = 2
         while f"{base}-{suffix}" in existing:
             suffix += 1
         return f"{base}-{suffix}"
 
     def _clone_tab(self, index: int) -> None:
-        source = self._widget(index)
-        if source is None:
-            return
-        clone = copy.deepcopy(source.values())
+        clone = self._values_at(index)
         clone["device_id"] = self._next_clone_device_id(str(clone.get("device_id", "")))
         self._add_tab(clone, insert_at=index + 1)
 
@@ -9542,26 +9594,26 @@ class CodeplugsEditor(QWidget):
         delete_action = menu.addAction(tr("Codeplug löschen"))
         action = menu.exec(self.tabs.tabBar().mapToGlobal(position))
         if action is generate_action:
-            self.generate_requested.emit(self._tab_title(self._widget(index).values()))
+            self.generate_requested.emit(self._tab_title(self._values_at(index)))
         elif action is pdf_action:
-            self.pdf_requested.emit(self._tab_title(self._widget(index).values()))
+            self.pdf_requested.emit(self._tab_title(self._values_at(index)))
         elif action is view_action:
-            self.view_requested.emit(self._tab_title(self._widget(index).values()))
+            self.view_requested.emit(self._tab_title(self._values_at(index)))
         elif action is clone_action:
             self._clone_tab(index)
         elif action is delete_action:
             self._on_tab_close_requested(index)
 
-    def _retitle(self, widget: CodeplugWidget) -> None:
-        index = self.tabs.indexOf(widget)
+    def _retitle(self, page: _LazyCodeplugPage) -> None:
+        index = self.tabs.indexOf(page)
         if index >= 0:
-            self.tabs.setTabText(index, self._tab_title(widget.values()))
+            self.tabs.setTabText(index, self._tab_title(self._values_at(index)))
         self.names_changed.emit(self.current_names())
 
     def current_names(self) -> list[str]:
         """Every current tab's own "<callsign>-<device_id>" name, in display order - see
         stats_updated's own docstring for why names, not indexes, identify a codeplug here."""
-        return [self._tab_title(self._widget(i).values()) for i in range(self.tabs.count())]
+        return [self._tab_title(self._values_at(i)) for i in range(self.tabs.count())]
 
     def show_codeplug(self, name: str) -> bool:
         """Switches to the tab whose current name matches `name` - used by MainWindow's
@@ -9569,7 +9621,7 @@ class CodeplugsEditor(QWidget):
         Returns whether a match was actually found (a stale/renamed name from before a
         config reload wouldn't be, harmlessly - the caller just has nothing to switch to)."""
         for index in range(self.tabs.count()):
-            if self._tab_title(self._widget(index).values()) == name:
+            if self._tab_title(self._values_at(index)) == name:
                 self.tabs.setCurrentIndex(index)
                 return True
         return False
@@ -9587,9 +9639,8 @@ class CodeplugsEditor(QWidget):
         ask" pattern as everywhere else destructive. `files_dir`/`zip_path` are computed
         with the exact same convention cpgen.py's own main() uses: base_dir / codeplug.name
         for the files directory, base_dir / "<name>.zip" for the zip."""
-        widget = self._widget(index)
-        values = widget.values() if widget else {}
-        name = self._tab_title(values) if widget else tr("dieses Codeplug")
+        values = self._values_at(index)
+        name = self._tab_title(values)
         output_dir = default_output_dir()
         files_dir = output_dir / name
         zip_path = output_dir / f"{name}.zip"
@@ -9621,25 +9672,35 @@ class CodeplugsEditor(QWidget):
                 QMessageBox.warning(self, tr("Löschen fehlgeschlagen"), f"{path}:\n{exc}")
 
     def _remove_tab(self, index: int) -> None:
-        widget = self._widget(index)
+        widget = self.tabs.widget(index)
         self.tabs.removeTab(index)
         if widget:
             widget.deleteLater()
         self.names_changed.emit(self.current_names())
 
     def values(self) -> list[dict[str, Any]]:
-        return [self._widget(i).values() for i in range(self.tabs.count())]
+        return [self._values_at(i) for i in range(self.tabs.count())]
 
     def set_values(self, entries: list[dict[str, Any]]) -> None:
         while self.tabs.count():
             self._remove_tab(0)
-        for entry in entries:
-            self._add_tab(entry)
+        # Tabs are only placeholders until first shown (see _LazyCodeplugPage), so loading a
+        # config with many codeplugs stays fast; the last tab ends up current as before.
+        self._loading = True
+        try:
+            for entry in entries:
+                self._add_tab(entry)
+        finally:
+            self._loading = False
+        if self.tabs.count():
+            self.tabs.setCurrentIndex(self.tabs.count() - 1)
 
     def set_expert_mode(self, enabled: bool) -> None:
         self._expert_mode = enabled
         for i in range(self.tabs.count()):
-            self._widget(i).set_expert_mode(enabled)
+            page = cast(_LazyCodeplugPage, self.tabs.widget(i))
+            if page.widget is not None:  # unbuilt pages apply it when built
+                page.widget.set_expert_mode(enabled)
 
 
 # --------------------------------------------------------------------------------------
@@ -16005,10 +16066,7 @@ class NewCodeplugWizard(QWizard):
             self._tokens_page = _WizardTokensPage()
             self.addPage(self._tokens_page)
 
-        existing_device_names = {
-            main_window.codeplugs_tab._widget(index).device_id_edit.text().strip()
-            for index in range(main_window.codeplugs_tab.tabs.count())
-        }
+        existing_device_names = main_window.codeplugs_tab.device_ids()
         self._identity_page = _WizardIdentityPage(existing_device_names)
         self.addPage(self._identity_page)
         self._dok_page = _WizardDokPage(main_window, self._fresh)
@@ -16214,6 +16272,7 @@ class MainWindow(QMainWindow):
         self.manual_channels_tab = ManualChannelsEditor()
         self.channel_comparison_tab = ChannelComparisonTab()
         self.codeplugs_tab = CodeplugsEditor()
+        self.codeplugs_tab.entry_normalized.connect(self._on_codeplug_entry_normalized)
         self.codeplugs_tab.full_config_provider = self.collect
         # Lets every codeplug's own "Globale Einstellungen in diesen codeplug kopieren (überschreibt im Codeplug vorhandene Einstellungen)" button (see
         # OverridableSection) copy from these same, stable global tab widgets - calling
@@ -16753,7 +16812,7 @@ class MainWindow(QMainWindow):
         happened to visit a codeplug tab and click that button first."""
         callsigns: set[str] = set()
         for index in range(self.codeplugs_tab.tabs.count()):
-            widget = self.codeplugs_tab.tabs.widget(index)
+            widget = self.codeplugs_tab._widget(index)
             callsigns.update(widget.channels_map_panel.ensure_built())
         return sorted(callsigns)
 
@@ -16834,6 +16893,17 @@ class MainWindow(QMainWindow):
         running = _radiohorizon_background_is_active(background)
         _set_radiohorizon_background_running(not running, self.current_path)
         self._refresh_radiohorizon_toolbar()
+
+    def _on_codeplug_entry_normalized(self, old: dict, new: dict) -> None:
+        """A lazily built codeplug tab normalized its entry (see CodeplugsEditor.
+        entry_normalized) - keep the saved snapshot comparable so opening a tab is not a change."""
+        snapshot = self._saved_snapshot
+        codeplugs = snapshot.get("codeplugs") if isinstance(snapshot, dict) else None
+        if isinstance(codeplugs, list):
+            for i, item in enumerate(codeplugs):
+                if item == old:
+                    codeplugs[i] = new
+                    break
 
     def _sync_background_controls_from_status(self, background: dict[str, Any]) -> None:
         """The toolbar/dialog Start button can re-enable the planner behind the Allgemein
@@ -17248,12 +17318,10 @@ class MainWindow(QMainWindow):
         global_countries = self.zones_tab.countries_editor.values()
         errors = []
         for index in range(self.codeplugs_tab.tabs.count()):
-            widget = self.codeplugs_tab.tabs.widget(index)
-            own_countries = (
-                widget.zones_override.inner.countries_editor.values() if widget.zones_override.enabled() else []
-            )
+            entry = self.codeplugs_tab._values_at(index)
+            own_countries = (entry.get("zones") or {}).get("countries") or []
             if not (own_countries or global_countries):
-                label = f"{widget.callsign_edit.text().strip() or '?'}-{widget.device_id_edit.text().strip() or '?'}"
+                label = f"{str(entry.get('callsign') or '').strip() or '?'}-{str(entry.get('device_id') or '').strip() or '?'}"
                 errors.append(
                     tr("Codeplug {label!r} hat keine Länder - weder in seiner eigenen "
                        "Zonen-Überschreibung noch global.").format(label=label)

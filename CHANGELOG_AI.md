@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Codeplug tabs are built lazily: loading a config only creates placeholders, the real editor is
+  built when a tab is first shown (or when its widget is needed). Startup with 10 codeplugs drops
+  from ~5.4 s to ~1 s; the dirty-tracking snapshot is kept consistent when a tab gets built.
 - Radio Horizon: the per-candidate planning step ("Relais im Umkreis bestimmen") is cached per
   zone (`radiohorizon-candidate-plan`), keyed by repeater callsign/frequency/position and the
   zone/antenna/link-budget parameters, so changed or removed repeaters miss/drop out automatically
