@@ -179,6 +179,7 @@ _CATALOG_EN: dict[str, str] = {
     "&Über": "&About",
     "ℹ️ Über cpgen Radio": "ℹ️ About cpgen Radio",
     "Datenquellen": "Data Sources",
+    "Daten bereitgestellt von {url}": "Data courtesy of {url}",
 
     # --- General tab (GeneralTab) ---
     "Rufzeichen (für API-Zugriffe):": "Callsign (for API access):",

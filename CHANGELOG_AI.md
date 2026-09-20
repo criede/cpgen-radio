@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Localized the data-source attribution entries in the About menu instead of always showing
+  their English wording in the German UI.
 - Clearly mark idle Radio Horizon planner lines as `HINTERGRUND` when their process-wide
   output appears inside a concurrently running codeplug generation dialog.
 - Mark active codeplug-generation lines as `VORDERGRUND` and report its major post-zone

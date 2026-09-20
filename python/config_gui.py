@@ -16349,7 +16349,9 @@ class MainWindow(QMainWindow):
         about_action.triggered.connect(self._show_about_dialog)
         data_sources_menu = about_menu.addMenu(tr("Datenquellen"))
         for url in DATA_SOURCE_URLS.values():
-            attribution_action = data_sources_menu.addAction(f"Data courtesy of {url}")
+            attribution_action = data_sources_menu.addAction(
+                tr("Daten bereitgestellt von {url}").format(url=url)
+            )
             attribution_action.triggered.connect(lambda checked=False, u=url: QDesktopServices.openUrl(QUrl(f"https://{u}")))
 
     # (preference, display label) pairs, in menu order - "Systemsprache" first since it's the
