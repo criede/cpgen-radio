@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Codeplug tabs after loading: the visible tab appears at once, then all others are built back to
+  back while a small modal window with a progress bar, centered over the main window, blocks the
+  interface (replaces the delayed one-tab-per-250-ms background build and its status-bar bar).
 - A progress bar in the status bar ("Codeplug-Tabs werden vorbereitet: n/m") shows the background
   pre-building of the codeplug tabs and disappears when done.
 - radioid.net repeaters with a wrong offset (sign flipped, or rx/tx swapped when it was computed):

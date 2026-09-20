@@ -9607,6 +9607,47 @@ class CodeplugWidget(QScrollArea):
             self.talkgroups_override.inner.set_values(entry.get("talkgroups") or [])
 
 
+class _PrebuildProgressDialog(QDialog):
+    """Small modal window, centered over the main window, shown while the codeplug tabs are
+    being built one after the other (see CodeplugsEditor._prebuild_all())."""
+
+    def __init__(self, parent: QWidget | None, total: int):
+        super().__init__(parent)
+        self.setWindowTitle(tr("Codeplugs werden vorbereitet"))
+        self.setWindowModality(Qt.WindowModality.ApplicationModal)
+        # No close button: the wait is short and must not be interrupted half-way.
+        self.setWindowFlags(
+            Qt.WindowType.Dialog | Qt.WindowType.CustomizeWindowHint | Qt.WindowType.WindowTitleHint
+        )
+        layout = QVBoxLayout(self)
+        self._label = QLabel(tr("Codeplug-Tabs werden vorbereitet …"))
+        self._label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self._label)
+        self._bar = QProgressBar()
+        self._bar.setRange(0, max(total, 1))
+        self._bar.setMinimumWidth(420)
+        self._bar.setMinimumHeight(24)
+        self._bar.setFormat("%v / %m")
+        layout.addWidget(self._bar)
+        self._detail = QLabel("")
+        self._detail.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._detail.setStyleSheet("color: #666666;")
+        layout.addWidget(self._detail)
+        hint = QLabel(tr("Danach lässt sich zwischen den Codeplugs ohne Wartezeit umschalten."))
+        hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        hint.setStyleSheet("color: #666666;")
+        layout.addWidget(hint)
+        self.adjustSize()
+        if parent is not None:
+            center = parent.geometry().center()
+            self.move(center.x() - self.width() // 2, center.y() - self.height() // 2)
+
+    def set_progress(self, done: int, total: int, current_title: str) -> None:
+        self._bar.setRange(0, max(total, 1))
+        self._bar.setValue(done)
+        self._detail.setText(current_title)
+
+
 class _LazyCodeplugPage(QWidget):
     """Placeholder page of one codeplug tab: holds the raw config entry and builds the real
     (expensive) CodeplugWidget only when the page is first shown - see CodeplugsEditor."""
@@ -9670,9 +9711,6 @@ class CodeplugsEditor(QWidget):
     # normalized the entry (defaults filled in, ...) - MainWindow patches its dirty-tracking
     # snapshot with it so merely opening a tab never makes the form look modified.
     entry_normalized = Signal(dict, dict)
-    # (tabs built so far, total tabs) while the remaining tabs are pre-built in the background;
-    # done == total when finished - MainWindow shows/hides a progress bar in the status bar.
-    prebuild_progress = Signal(int, int)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -9939,34 +9977,42 @@ class CodeplugsEditor(QWidget):
             self.tabs.setCurrentIndex(self.tabs.count() - 1)
         self._prebuild_generation = getattr(self, "_prebuild_generation", 0) + 1
         generation = self._prebuild_generation
-        QTimer.singleShot(
-            self.PREBUILD_START_DELAY_MS, lambda: self._prebuild_next(generation)
-        )
+        # Runs once the event loop is going (i.e. after the main window is shown).
+        QTimer.singleShot(0, lambda: self._prebuild_all(generation))
 
-    #: After loading a config the tabs that were not shown yet are built one by one in the
-    #: background (GUI thread, between events), nearest to the current tab first, so switching
-    #: to one later finds it ready instead of building it while the user waits.
-    PREBUILD_START_DELAY_MS = 1500
-    PREBUILD_STEP_DELAY_MS = 250
-
-    def _prebuild_next(self, generation: int) -> None:
+    def _prebuild_all(self, generation: int) -> None:
+        """After loading a config: the visible tab is built first (so it appears at once), then
+        every other tab is built back to back while a modal progress window blocks the
+        interface - one short, clearly visible wait instead of a stutter per tab switch."""
         if generation != getattr(self, "_prebuild_generation", 0):
-            return  # a newer load superseded this chain
-        current = self.tabs.currentIndex()
+            return  # a newer load superseded this one
         total = self.tabs.count()
+        if not total:
+            return
+        current = self.tabs.currentIndex()
+        if current >= 0:
+            self._build_page(cast(_LazyCodeplugPage, self.tabs.widget(current)))
         pending = [
             index for index in range(total)
             if cast(_LazyCodeplugPage, self.tabs.widget(index)).widget is None
         ]
-        self.prebuild_progress.emit(total - len(pending), total)
         if not pending:
             return
-        # Let the bar repaint BEFORE the (blocking) build of the next tab starts.
-        QApplication.processEvents()
-        # Nearest neighbours of the current tab first.
-        index = min(pending, key=lambda i: (abs(i - current), i))
-        self._build_page(cast(_LazyCodeplugPage, self.tabs.widget(index)))
-        QTimer.singleShot(self.PREBUILD_STEP_DELAY_MS, lambda: self._prebuild_next(generation))
+        pending.sort(key=lambda i: (abs(i - current), i))  # nearest to the current tab first
+        dialog = _PrebuildProgressDialog(self.window(), total)
+        dialog.show()
+        try:
+            for done, index in enumerate(pending, start=total - len(pending)):
+                if generation != getattr(self, "_prebuild_generation", 0):
+                    break
+                page = cast(_LazyCodeplugPage, self.tabs.widget(index))
+                dialog.set_progress(done, total, self._tab_title(page.entry or {}))
+                QApplication.processEvents()  # repaint the window BEFORE the blocking build
+                self._build_page(page)
+            dialog.set_progress(total, total, "")
+        finally:
+            dialog.close()
+            dialog.deleteLater()
 
     def set_expert_mode(self, enabled: bool) -> None:
         self._expert_mode = enabled
@@ -16636,16 +16682,6 @@ class MainWindow(QMainWindow):
         self.channel_comparison_tab = ChannelComparisonTab()
         self.codeplugs_tab = CodeplugsEditor()
         self.codeplugs_tab.entry_normalized.connect(self._on_codeplug_entry_normalized)
-        self._prebuild_bar = QProgressBar()
-        self._prebuild_bar.setMaximumWidth(240)
-        self._prebuild_bar.setFormat(tr("Codeplug-Tabs werden vorbereitet: %v/%m"))
-        self._prebuild_bar.setToolTip(tr(
-            "Die noch nicht angezeigten Codeplug-Tabs werden im Hintergrund vorbereitet, damit "
-            "das Umschalten später sofort geht. Die Oberfläche reagiert dabei kurz verzögert."
-        ))
-        self._prebuild_bar.hide()
-        self.statusBar().addPermanentWidget(self._prebuild_bar)
-        self.codeplugs_tab.prebuild_progress.connect(self._on_prebuild_progress)
         self.codeplugs_tab.full_config_provider = self.collect
         # Lets every codeplug's own "Globale Einstellungen in diesen codeplug kopieren (überschreibt im Codeplug vorhandene Einstellungen)" button (see
         # OverridableSection) copy from these same, stable global tab widgets - calling
@@ -17257,11 +17293,6 @@ class MainWindow(QMainWindow):
         running = _radiohorizon_background_is_active(background)
         _set_radiohorizon_background_running(not running, self._background_plan_source())
         self._refresh_radiohorizon_toolbar()
-
-    def _on_prebuild_progress(self, done: int, total: int) -> None:
-        self._prebuild_bar.setRange(0, max(total, 1))
-        self._prebuild_bar.setValue(done)
-        self._prebuild_bar.setVisible(done < total)
 
     def _on_codeplug_entry_normalized(self, old: dict, new: dict) -> None:
         """A lazily built codeplug tab normalized its entry (see CodeplugsEditor.

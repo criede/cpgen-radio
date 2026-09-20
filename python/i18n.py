@@ -1116,6 +1116,9 @@ _CATALOG_EN: dict[str, str] = {
     "Vordergrundarbeit (Codeplug-Erzeugung, Kartenberechnung, Radiohorizont-Werkzeug) läuft: Die Hintergrundberechnung ist so lange komplett angehalten, damit die Vordergrundarbeit den ganzen Rechner bekommt. Sie startet danach von selbst wieder.": "Foreground work (codeplug generation, map calculation, Radio Horizon tool) is running: the background calculation is completely stopped meanwhile so the foreground work gets the whole machine. It restarts by itself afterwards.",
     "Codeplug-Tabs werden vorbereitet: %v/%m": "Preparing codeplug tabs: %v/%m",
     "Die noch nicht angezeigten Codeplug-Tabs werden im Hintergrund vorbereitet, damit das Umschalten später sofort geht. Die Oberfläche reagiert dabei kurz verzögert.": "The codeplug tabs not shown yet are prepared in the background so switching later is instant. The interface responds with a short delay meanwhile.",
+    "Codeplugs werden vorbereitet": "Preparing codeplugs",
+    "Codeplug-Tabs werden vorbereitet …": "Preparing codeplug tabs …",
+    "Danach lässt sich zwischen den Codeplugs ohne Wartezeit umschalten.": "Afterwards you can switch between codeplugs without waiting.",
     "Zurücksetzen auf Relais 15W ERP": "Reset to repeater 15W ERP",
 
     # --- Radio Horizon terrain profile chart (TerrainProfileWidget / _radiohorizon_map_html) ---
