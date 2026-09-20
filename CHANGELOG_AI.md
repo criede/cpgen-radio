@@ -10,7 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
-- DOK and Distrikt map pickers have a third state "Scanliste" (purple; right-click checkbox, greyed for
+- Codeplug tab: all zone sections (incl. the generated-channels map and roaming lists) are collapsible, start collapsed, and
+  the fold state is stored per codeplug (`ui_expanded_sections`, written directly to the config file, never marks the form
+  dirty). "Alle aufklappen/zuklappen" sit right below "Eigene Zonen-Einstellung"; collapsed sections leave no white space.
+- Map pickers: higher-contrast colours (scan list is now yellow), thicker hatching; six coloured buttons at the bottom switch
+  DMR-/GPS-roaming/scan list on or off for all selected zones (on = zone colour, off = grey).
+- DOK and Distrikt map pickers have a third state "Scanliste" (own colour; right-click checkbox, greyed for
   manufacturers without scan lists) next to DMR- and GPS-roaming. Cells with two or three flags are
   hatched in the colours of those flags; the legend lists all combinations.
 - The DOK/roaming/scan selection lists show all their rows (no scroll bars).
