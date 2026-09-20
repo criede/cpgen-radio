@@ -150,7 +150,12 @@ class RadioHorizonScheduler:
                 _priority, _sequence, work = heapq.heappop(self._queue)
             jobs = list(work.payload.get("jobs", ()))
             if work.priority == _PRIORITIES["background"]:
-                chunk_jobs = jobs[work.next_job:work.next_job + 1]
+                # One job per worker thread: the Rust side parallelises across the jobs of a
+                # request, so a single-job chunk would use exactly one thread whatever the
+                # configured background-worker count is. Still small enough for foreground
+                # requests to get in between.
+                chunk_size = max(1, int(work.payload.get("threads") or 1))
+                chunk_jobs = jobs[work.next_job:work.next_job + chunk_size]
             else:
                 chunk_jobs = jobs[work.next_job:]
             chunk_payload = dict(work.payload)

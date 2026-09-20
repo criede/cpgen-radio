@@ -134,6 +134,8 @@ class RadioHorizonWorkerManager:
         }
         if "shared_cells" in payload:
             begin["shared_cells"] = payload["shared_cells"]
+        if payload.get("threads"):
+            begin["threads"] = int(payload["threads"])
         self._send(begin)
         for offset in range(0, len(jobs), _JOB_BLOCK_SIZE):
             self._send({

@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- The background-worker setting now reaches Rust: background path-loss requests carry `threads`
+  (dedicated rayon pool of that size) and the scheduler sends that many jobs per request - before,
+  background requests were one job each and therefore ran on a single Rust thread whatever the
+  setting was. A change restarts planning, so it applies immediately. Needs a rebuilt Rust binary.
 - Mouse wheel never changes input fields any more: a tick over a spin box/combo box/slider scrolls
   the enclosing scroll area (or is ignored without one). Enforced app-wide in
   `_NestedScrollFilter` and recorded as a hard rule in AGENTS.md.

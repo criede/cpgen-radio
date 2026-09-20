@@ -206,9 +206,15 @@ fn execute_jobs(
     failed_link_retry_after_s: f64,
     progress: &Progress,
     request_id: Option<&str>,
+    threads: Option<usize>,
 ) -> Vec<String> {
     let errors: Mutex<Vec<String>> = Mutex::new(Vec::new());
-    jobs.par_iter().for_each(|job| {
+    // A capped request runs on its own pool of exactly that many threads, so a changed
+    // worker setting takes effect with the very next request; no cap = rayon's global pool.
+    let pool = threads.filter(|&count| count > 0).and_then(|count| {
+        rayon::ThreadPoolBuilder::new().num_threads(count).build().ok()
+    });
+    let run = || jobs.par_iter().for_each(|job| {
         let cells = job.cells(shared_cells);
         if let Err(err) = process_job(
             dem, job, cells, cache_root, algorithm_version, sample_spacing_m,
@@ -224,6 +230,10 @@ fn execute_jobs(
             errors.lock().unwrap().push(message);
         }
     });
+    match &pool {
+        Some(pool) => pool.install(run),
+        None => run(),
+    }
     progress.finish();
     errors.into_inner().unwrap()
 }
@@ -248,6 +258,8 @@ struct RuntimeConfig {
 struct PendingRequest {
     jobs: Vec<JobIn>,
     shared_cells: Option<Vec<Cell>>,
+    /// Worker-thread cap for this request (the GUI's background-worker setting); `None` = all cores.
+    threads: Option<usize>,
 }
 
 #[derive(Deserialize)]
@@ -264,6 +276,8 @@ enum ProtocolCommand {
         total_links: Option<u64>,
         #[serde(default)]
         priority: Option<String>,
+        #[serde(default)]
+        threads: Option<usize>,
     },
     Jobs { request_id: String, jobs: Vec<JobIn> },
     EndRequest { request_id: String },
@@ -315,7 +329,7 @@ fn run_protocol() -> Result<()> {
                 }
             }
             ProtocolCommand::BeginRequest {
-                request_id, shared_cells, total_jobs, total_links, priority,
+                request_id, shared_cells, total_jobs, total_links, priority, threads,
             } => {
                 if runtime.is_none() {
                     protocol_error(Some(&request_id), "worker is not configured");
@@ -325,7 +339,10 @@ fn run_protocol() -> Result<()> {
                     protocol_error(Some(&request_id), "request_id already exists");
                     continue;
                 }
-                requests.insert(request_id.clone(), PendingRequest { jobs: Vec::new(), shared_cells });
+                requests.insert(
+                    request_id.clone(),
+                    PendingRequest { jobs: Vec::new(), shared_cells, threads },
+                );
                 output::json(&json!({
                     "event": "accepted", "request_id": request_id,
                     "priority": priority.unwrap_or_else(|| "foreground".to_string()),
@@ -371,6 +388,7 @@ fn run_protocol() -> Result<()> {
                     Path::new(&config.cache_dir), config.algorithm_version,
                     config.sample_spacing_m, config.effective_earth_radius_factor,
                     config.failed_link_retry_after_s, &progress, Some(&request_id),
+                    request.threads,
                 );
                 let (done, cache_hits, calculated, failed) = progress.snapshot();
                 output::json(&json!({

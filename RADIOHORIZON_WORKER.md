@@ -48,6 +48,11 @@ A request consists of `begin_request`, one or more `jobs` blocks, and `end_reque
 `total_links`, and `priority` are declarations; the worker calculates the authoritative total from the
 received jobs when `end_request` arrives.
 
+`begin_request` may carry `"threads": N`: the request's jobs then run on a dedicated pool of
+exactly N threads (the GUI's background-worker setting), so a changed setting applies from the next
+request on; without it the global pool (all cores) is used. The parallelism is across jobs, which is
+why the scheduler sends N jobs per background request.
+
 The worker emits:
 
 - `accepted` after `begin_request`;

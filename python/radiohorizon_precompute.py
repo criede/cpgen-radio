@@ -87,6 +87,13 @@ def run_rust_jobs_managed(
     if not binary.is_file():
         return False
     payload = _job_payload(jobs, shared_cells, cache_dir, dem_cache_dir, user_agent)
+    # Background work honors the user's background-worker setting (the calling thread's
+    # radiohorizon_zones.worker_limit(), set by the background planner); a changed setting
+    # restarts planning, so the next request carries the new value. Foreground = all cores.
+    effective_priority = priority or getattr(_worker_context, "priority", "foreground")
+    thread_limit = getattr(radiohorizon_zones._worker_limit_context, "limit", None)
+    if effective_priority == "background" and thread_limit:
+        payload["threads"] = int(thread_limit)
     jobs_by_id: dict[str, dict[str, Any]] = {}
     protocol_jobs = []
     can_import_every_result = True
