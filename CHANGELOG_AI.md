@@ -10,8 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
-- Codeplug tab: the "Eigene Zonen-Einstellung" checkbox line and the zones editor form one bordered, collapsible block
-  ("Zonen-Einstellung"). Map pickers: the map takes all spare height (the counts line no longer grows).
+- Codeplug tab: the "Eigene Zonen-Einstellung" checkbox line is a bordered, collapsible block of its own
+  ("Zonen-Einstellung"), a top-level sibling of the zone boxes below it. Map pickers: the map takes all spare height (the counts line no longer grows).
 - Selected DMR-roaming zones, GPS-roaming zones and scan lists (summed over geo/DOK/Distrikt) are counted live against the
   device maximum - in the roaming/scan selection section and under both map pickers; the count turns red when over the maximum.
 - Fix: channel/zone name de-duplication could still leave duplicates (a repeat's "-2" suffix collided with an existing

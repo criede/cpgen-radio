@@ -7604,7 +7604,10 @@ class OverridableSection(QWidget):
     #: Emitted once, when a lazily built inner editor has just been created.
     built = Signal()
 
-    def __init__(self, label: str, inner: Any, parent=None, *, show_inherited_values: bool = False):
+    def __init__(
+        self, label: str, inner: Any, parent=None, *, show_inherited_values: bool = False,
+        boxed_title: str | None = None,
+    ):
         """`inner` is the editor widget - or a zero-argument factory for it: the editor is then
         built only when the section is first shown or something needs it (`.inner`), which keeps
         rarely opened, heavy sections (the per-codeplug zones editor, ~450 widgets) from being
@@ -7659,7 +7662,15 @@ class OverridableSection(QWidget):
         header.addStretch(1)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addLayout(header)
+        if boxed_title:
+            # The checkbox line as a bordered, foldable block of its own - a sibling of the
+            # editor's own boxes below it, not their parent.
+            header_box = _CollapsibleGroupBox(boxed_title)
+            header_box.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+            QVBoxLayout(header_box).addLayout(header)
+            layout.addWidget(header_box)
+        else:
+            layout.addLayout(header)
         layout.addWidget(self._inner if self._inner is not None else self._placeholder)
 
     @property
@@ -9562,7 +9573,7 @@ class CodeplugWidget(QScrollArea):
             lambda: ZonesEditor(
                 show_geo_zones_map=False, include_roaming_zones_editor=False, collapse_buttons=False
             ),
-            show_inherited_values=True,
+            show_inherited_values=True, boxed_title=tr("Zonen-Einstellung"),
         )
         # A separate, always-enabled RoamingZonesEditor of its own - NOT nested inside
         # zones_override (see ZonesEditor's own include_roaming_zones_editor docstring for
@@ -9613,12 +9624,10 @@ class CodeplugWidget(QScrollArea):
         self.zones_container = QWidget()
         zones_container_layout = QVBoxLayout(self.zones_container)
         zones_container_layout.setContentsMargins(0, 0, 0, 0)
-        # The override checkbox line plus the zones editor form one bordered, foldable block.
+        # The override checkbox line is a bordered block of its own (boxed_title); the editor's
+        # boxes below it are top-level siblings of it, like the roaming box after them.
         self.zones_override.pack_to_top()
-        zones_block = _CollapsibleGroupBox(tr("Zonen-Einstellung"))
-        QVBoxLayout(zones_block).addWidget(self.zones_override)
-        zones_block.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
-        zones_container_layout.addWidget(zones_block)
+        zones_container_layout.addWidget(self.zones_override)
         self.roaming_zones_box = _CollapsibleGroupBox(tr("DMR- und GPS-Roamingzonen"))
         roaming_zones_box_layout = QVBoxLayout(self.roaming_zones_box)
         roaming_zones_box_layout.addWidget(self.roaming_zones_editor)
