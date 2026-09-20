@@ -108,6 +108,12 @@ There is no `tests/` directory and no pytest suite - see "Testing" below.
   truncate.** `cpgen._check_device_limits()` is the single place these are enforced; a
   `warnings.warn()` elsewhere in the same call chain is fine for an already-recovered/
   cosmetic situation, but never as a substitute for the hard check.
+- **The mouse wheel never changes the value of an input field.** Spin boxes, combo boxes,
+  sliders/dials (and anything else a wheel tick would edit) must let the tick scroll the
+  enclosing scroll area instead - or ignore it when there is none - so scrolling a page can
+  never change a value by accident. This is enforced app-wide by `_NestedScrollFilter`
+  (`_WHEEL_INPUT_FIELD_TYPES`, `config_gui.py`); a new input widget type that reacts to the
+  wheel must be added there, and no widget may opt out. Scroll bars are not input fields.
 - **A long-running loop must report progress on a wall-clock cadence, not a fixed step
   count.** Every 5-10 seconds, not every N items - a step count silently drifts back into a
   multi-minute silent stretch the moment a workload turns out bigger or slower than whoever

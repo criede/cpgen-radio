@@ -1109,6 +1109,8 @@ _CATALOG_EN: dict[str, str] = {
     "Grün: Die Hintergrundberechnung läuft gerade. Der Balken zeigt den Anteil der fertig berechneten Kombinationen aus Zone und Geräteparametern über alle Codeplugs.": "Green: the background calculation is running. The bar shows the share of finished zone/device-parameter combinations across all codeplugs.",
     "Grau: Die Hintergrundberechnung ist pausiert. Der Balken zeigt den bisherigen Stand; mit „Start“ geht es weiter.": "Gray: the background calculation is paused. The bar shows progress so far; “Start” resumes it.",
     "Rot: Die Hintergrundberechnung wurde wegen eines Fehlers angehalten. Nach Behebung der Ursache mit „Start“ neu planen.": "Red: the background calculation was stopped by an error. After fixing the cause, re-plan with “Start”.",
+    "⬇ Zum Ende springen": "⬇ Jump to end",
+    "Das Log ist nach oben gescrollt und bleibt stehen. Neue Zeilen erscheinen unten. Springt ans Ende und folgt neuen Zeilen wieder automatisch (geschieht auch, wenn Sie selbst bis ganz nach unten scrollen).": "The log is scrolled up and stays where it is; new lines appear below. Jumps to the end and follows new lines again (this also happens when you scroll all the way down yourself).",
     "Zurücksetzen auf Relais 15W ERP": "Reset to repeater 15W ERP",
 
     # --- Radio Horizon terrain profile chart (TerrainProfileWidget / _radiohorizon_map_html) ---

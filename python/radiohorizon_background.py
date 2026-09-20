@@ -224,6 +224,8 @@ def _run_plan(config_path: Path, cancel: threading.Event) -> None:
                 signature = next(iter(current_units))[1] if current_units else ""
                 _append_log(f"{codeplug_label}: Vorbereitung gestartet.")
 
+                logged = {"text": "", "key": ("", ""), "at": 0.0}
+
                 def progress(event: Any) -> None:
                     if cancel.is_set():
                         return
@@ -238,7 +240,16 @@ def _run_plan(config_path: Path, cancel: threading.Event) -> None:
                     phase = PHASE_LABELS.get(event.phase, event.phase)
                     amount = f" {event.done}/{event.total}" if event.total else ""
                     zone = f" – {event.zone}" if event.zone else ""
-                    _append_log(f"{codeplug_label}: {phase}{amount}{zone}")
+                    text = f"{codeplug_label}: {phase}{amount}{zone}"
+                    # The worker repeats identical progress events (e.g. "1194/1194" over and
+                    # over once a phase is complete) and can send them many times a second:
+                    # log only changed text, at most once per second - except immediately
+                    # when the phase or zone changes.
+                    key = (str(event.phase), str(event.zone))
+                    now = time.monotonic()
+                    if text != logged["text"] and (key != logged["key"] or now - logged["at"] >= 1.0):
+                        logged.update(text=text, key=key, at=now)
+                        _append_log(text)
 
                 result = cpgen.build_codeplug_channels(
                     codeplug, model, cpgen_config.repeaterbook_config(),

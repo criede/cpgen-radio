@@ -99,6 +99,14 @@ def run_rust_jobs_managed(
         if job.get("repeater_ground_height_mm") is None:
             can_import_every_result = False
     payload["jobs"] = protocol_jobs
+    # Background requests are fed to the worker one job at a time (see the scheduler), and
+    # every such request reports progress for ITSELF only (its own cell count, ending in a
+    # final "N/N") - forwarding those numbers unchanged made the progress log/bar jump
+    # around and repeat "1194/1194" for every job. Accumulate across requests instead.
+    stage_total_links = sum(
+        len(job.get("cells") or payload.get("shared_cells") or ()) for job in protocol_jobs
+    )
+    finished_links = [0]
 
     def receive(event: dict[str, Any]) -> None:
         if event.get("event") in {"result", "failed_cell"}:
@@ -107,9 +115,12 @@ def run_rust_jobs_managed(
                 radiohorizon_zones.import_streamed_path_loss_event(cache_dir, job, event)
         if event_callback is not None:
             event_callback(event)
+        if event.get("event") == "request_finished":
+            finished_links[0] += int(event.get("done", 0))
         if event.get("event") == "progress" and phase_progress is not None:
             phase_progress(
-                int(event["done"]), int(event["total"]), str(event["status"]),
+                min(finished_links[0] + int(event["done"]), stage_total_links),
+                stage_total_links, str(event["status"]),
             )
         elif event.get("event") in {"job_error", "request_error"}:
             (progress or print)(str(event.get("error", event)))

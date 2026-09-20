@@ -90,6 +90,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QRadioButton,
     QScrollArea,
+    QScrollBar,
     QSizePolicy,
     QSpinBox,
     QSplitter,
@@ -15187,31 +15188,37 @@ class CacheManagerDialog(QDialog):
         QMessageBox.warning(self, tr("Fehler beim Aktualisieren"), message)
 
 
-#: Widget types that consume a wheel scroll for their OWN purpose (adjusting a value/
-#: selection) rather than merely sitting inertly inside whatever scroll area encloses them -
-#: a hit on one of these (or on one of their own internal child widgets, e.g. a QSpinBox's
-#: own private QLineEdit - see _wheel_redirect_target(), which is what actually checks this,
-#: not a plain isinstance() on the hit widget alone) must never be redirected, so
-#: QAbstractScrollArea-nested instances of them (which is virtually all of them, in this
-#: app) keep responding to the wheel exactly as before. QAbstractSlider covers
-#: QSlider/QDial/QScrollBar alike.
-_WHEEL_CONSUMING_WIDGET_TYPES = (QAbstractSpinBox, QComboBox, QAbstractSlider)
+#: Input fields whose value a mouse-wheel tick would change (spin boxes, combo boxes,
+#: sliders/dials). RULE (explicitly requested, see AGENTS.md "Hard rules"): the wheel NEVER
+#: changes a value in these - a tick over one always scrolls the enclosing scroll area
+#: instead (or is swallowed when there is none), so scrolling a page past a field can never
+#: change it by accident. QScrollBar is a QAbstractSlider too but is not an input field: it
+#: keeps scrolling its own area (see _wheel_hits_input_field()).
+_WHEEL_INPUT_FIELD_TYPES = (QAbstractSpinBox, QComboBox, QAbstractSlider)
+
+
+def _wheel_hits_input_field(hit: QWidget) -> bool:
+    """Whether `hit` is (or sits inside, e.g. a QSpinBox's private line edit) a value input
+    field a wheel tick would otherwise change - see _WHEEL_INPUT_FIELD_TYPES."""
+    w = hit
+    while w is not None:
+        if isinstance(w, QScrollBar):
+            return False
+        if isinstance(w, _WHEEL_INPUT_FIELD_TYPES):
+            return True
+        w = w.parentWidget()
+    return False
 
 
 def _wheel_redirect_target(hit: QWidget) -> QAbstractScrollArea | None:
-    """Walks from `hit` (whatever QApplication.widgetAt() found under the cursor) up
-    through its ancestors, stopping at whichever comes first: a wheel-consuming widget
-    (_WHEEL_CONSUMING_WIDGET_TYPES) - meaning `hit` sits inside (or is) one of those, e.g.
-    widgetAt() resolving to a QSpinBox's own internal "qt_spinbox_lineedit" child rather
-    than the spin box itself - in which case nothing should ever be redirected here at all
-    (returns None, deliberately even if that consuming widget itself happens to also sit
-    inside a scroll area further out - it must keep the wheel for itself); or the nearest
-    enclosing QAbstractScrollArea, which is what should exclusively receive this tick
-    instead (returns that, without needing to look any further outward - see
-    _NestedScrollFilter's own docstring on why only the INNERMOST one is ever wanted)."""
+    """The nearest QAbstractScrollArea enclosing `hit` (whatever QApplication.widgetAt()
+    found under the cursor) - what should exclusively receive this tick instead of any input
+    field in between (see _WHEEL_INPUT_FIELD_TYPES). Only the INNERMOST scroll area is ever
+    wanted - see _NestedScrollFilter's own docstring. A hit on a QScrollBar returns None so
+    the bar keeps scrolling its own area."""
     w = hit
     while w is not None:
-        if isinstance(w, _WHEEL_CONSUMING_WIDGET_TYPES):
+        if isinstance(w, QScrollBar):
             return None
         if isinstance(w, QAbstractScrollArea):
             return w
@@ -15279,16 +15286,13 @@ class _NestedScrollFilter(QObject):
        (letting a now-deliberately-hovered inner scrollable take over, or the outer one if
        the mouse left the inner one's bounds).
 
-    Deliberately narrow-scoped to where this can actually matter: a direct hit on a spin
-    box/combo box/slider (`_WHEEL_CONSUMING_WIDGET_TYPES`) - or on nothing at all - always
-    bails out immediately (`return False`, no bookkeeping, no redirect whatsoever, any prior
-    session dropped), so those keep consuming the wheel for their own purpose exactly as
-    before, including across repeated ticks without the mouse moving in between (which would
-    otherwise look identical, position-wise, to a legitimate sticky session and wrongly
-    hijack it to page-scrolling instead). Likewise bails out entirely while any popup (an
-    open QComboBox dropdown, a QMenu, ...) is active, since those are separate top-level
-    windows Qt already handles correctly on its own and that this filter has no business
-    touching."""
+    3. Input fields never change on the wheel (explicitly requested rule, see AGENTS.md):
+    a tick over a spin box/combo box/slider (`_WHEEL_INPUT_FIELD_TYPES`) is redirected to the
+    enclosing scroll area like any other inert widget, or swallowed when there is none - the
+    wheel never changes a value. A hit on a scroll bar is left alone (it scrolls its own
+    area). The filter bails out entirely while any popup (an open QComboBox dropdown, a
+    QMenu, ...) is active, since those are separate top-level windows Qt already handles
+    correctly on its own."""
 
     def __init__(self, app: QApplication):
         super().__init__(app)
@@ -15332,17 +15336,16 @@ class _NestedScrollFilter(QObject):
             target = self._session_target
         else:
             hit = QApplication.widgetAt(pos)
+            if hit is None and isinstance(obj, QWidget):
+                hit = obj  # e.g. a synthetic event; classify by the receiver instead
             target = _wheel_redirect_target(hit) if hit is not None else None
             if target is None:
-                # Nothing under the cursor, a wheel-consuming widget, or no scroll area
-                # anywhere in its ancestry at all - always left alone, and any prior session
-                # dropped, so a wheel-consuming widget keeps consuming the wheel for its own
-                # purpose exactly as before, including across repeated ticks without the
-                # mouse moving (which would otherwise look identical, position-wise, to a
-                # legitimate sticky session).
+                # Nothing under the cursor, a scroll bar, or no scroll area anywhere in its
+                # ancestry - any prior session dropped. A wheel tick over an input field with
+                # no scroll area around it is swallowed: the wheel never changes a value.
                 self._session_target = None
                 self._session_pos = None
-                return False
+                return hit is not None and _wheel_hits_input_field(hit)
             self._session_target = target
             self._session_pos = pos
 
@@ -16358,6 +16361,19 @@ class RadioHorizonBackgroundLogWindow(QDialog):
         self.text_edit.setReadOnly(True)
         self.text_edit.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         layout.addWidget(self.text_edit)
+        # "Follow the tail" like a terminal: new lines keep the view at the bottom as long as
+        # it IS at the bottom; scrolling up freezes the view (new lines append out of sight)
+        # and shows this button; scrolling back down to the end - or the button - resumes.
+        self.jump_to_end_button = QPushButton(tr("⬇ Zum Ende springen"), self.text_edit)
+        self.jump_to_end_button.setToolTip(tr(
+            "Das Log ist nach oben gescrollt und bleibt stehen. Neue Zeilen erscheinen unten. "
+            "Springt ans Ende und folgt neuen Zeilen wieder automatisch (geschieht auch, wenn "
+            "Sie selbst bis ganz nach unten scrollen)."
+        ))
+        self.jump_to_end_button.clicked.connect(self._scroll_to_end)
+        self.jump_to_end_button.hide()
+        self.text_edit.verticalScrollBar().valueChanged.connect(self._update_jump_button)
+        self.text_edit.verticalScrollBar().rangeChanged.connect(self._update_jump_button)
         self.pause_button = QPushButton(tr("⏸ Pause"))
         self.pause_button.setToolTip(tr(RADIOHORIZON_PAUSE_EXPLANATION))
         self.start_button = QPushButton(tr("▶ Start / Fortsetzen"))
@@ -16376,6 +16392,25 @@ class RadioHorizonBackgroundLogWindow(QDialog):
         self._timer.timeout.connect(self._poll)
         self._timer.start()
         self._poll()
+
+    def _at_end(self) -> bool:
+        bar = self.text_edit.verticalScrollBar()
+        return bar.value() >= bar.maximum() - 2
+
+    def _scroll_to_end(self) -> None:
+        bar = self.text_edit.verticalScrollBar()
+        bar.setValue(bar.maximum())
+
+    def _update_jump_button(self, *_args) -> None:
+        self.jump_to_end_button.setVisible(not self._at_end())
+        self.jump_to_end_button.move(
+            self.text_edit.viewport().width() - self.jump_to_end_button.sizeHint().width() - 6,
+            self.text_edit.viewport().height() - self.jump_to_end_button.sizeHint().height() - 6,
+        )
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._update_jump_button()
 
     def _pause(self) -> None:
         _set_radiohorizon_background_running(False, None)
@@ -16402,13 +16437,20 @@ class RadioHorizonBackgroundLogWindow(QDialog):
             self._last_sequence = max(self._last_sequence, int(entry["sequence"]))
             timestamp = time.strftime("%H:%M:%S", time.localtime(float(entry["timestamp"])))
             lines.append(f"[{timestamp}] [{entry['level']}] {entry['message']}")
+        # Decide BEFORE appending whether the view is following the tail: the text grows below
+        # the visible area, so afterwards the position alone no longer tells.
+        following = self._at_end()
+        bar = self.text_edit.verticalScrollBar()
+        position = bar.value()
         insert_cursor = QTextCursor(self.text_edit.document())
         insert_cursor.movePosition(QTextCursor.MoveOperation.End)
         prefix = "" if self.text_edit.document().isEmpty() else "\n"
         insert_cursor.insertText(prefix + "\n".join(lines))
-        if not self.text_edit.textCursor().hasSelection():
-            self.text_edit.setTextCursor(insert_cursor)
-            self.text_edit.ensureCursorVisible()
+        if following:
+            self._scroll_to_end()
+        else:
+            bar.setValue(position)  # scrolled up: stay exactly where the reader is
+        self._update_jump_button()
 
 
 def _open_radiohorizon_background_log(owner: QWidget) -> None:

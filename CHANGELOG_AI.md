@@ -10,6 +10,16 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Mouse wheel never changes input fields any more: a tick over a spin box/combo box/slider scrolls
+  the enclosing scroll area (or is ignored without one). Enforced app-wide in
+  `_NestedScrollFilter` and recorded as a hard rule in AGENTS.md.
+- Cache-Management: scroll area, one Start/Pause toggle, colored progress bars / "Background idle"
+  text (shared with the main toolbar, which also gained a worker-count field and the total CPU load).
+- Background log window follows the tail like a terminal: stays put when scrolled up, resumes when
+  scrolled back to the end, plus a "Zum Ende springen" button while scrolled up.
+- Background progress: per-request Rust progress is accumulated across the one-job-at-a-time
+  background requests (it repeated "1194/1194" for every job), and identical/rapid log lines are
+  de-duplicated.
 - Radio Horizon candidate planning ("Relais im Umkreis bestimmen") now runs in Rust
   (`radiohorizon_precompute --plan`, rayon-parallel, worker count from the background-worker
   setting) for every candidate not yet in the planning cache; the results land in the same cache.
