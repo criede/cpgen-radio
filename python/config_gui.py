@@ -247,6 +247,9 @@ class _BackgroundStatusBar(QStackedWidget):
         if limit_width:
             self.setMinimumWidth(210)
             self.setMaximumWidth(280)
+        # Exactly as tall as a push button, so it lines up with the Start/Pause and Log
+        # buttons beside it instead of stretching to whatever row height the parent gives it.
+        self.setFixedHeight(QPushButton("M").sizeHint().height())
         self._bar_color: str | None = "unset"
 
     def _set_bar_color(self, color: str | None) -> None:
@@ -329,6 +332,84 @@ def _style_background_toggle(button: QPushButton, background: dict[str, Any]) ->
     else:
         button.setText(tr("▶ Start"))
         button.setToolTip(tr("Hintergrundberechnung starten"))
+
+
+class _BackgroundControlsWidget(QWidget):
+    """The Radio Horizon background job's control strip: total CPU load, worker count,
+    progress display (colored bar / "Background idle") and the Start/Pause toggle - shared by
+    the main toolbar (top right, with a Log button) and the background log window. It
+    refreshes itself once a second while visible; user actions go through `main_window`
+    (set_background_workers()/_toggle_radiohorizon_background_from_toolbar()), which keeps the
+    config, the Allgemein tab and the Rust worker in step."""
+
+    def __init__(
+        self, main_window: "MainWindow", *, show_log_button: bool, parent: QWidget | None = None,
+    ):
+        super().__init__(parent)
+        import radiohorizon_background
+
+        self._main_window = main_window
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(4)
+        self.cpu_label = QLabel("CPU …")
+        self.cpu_label.setToolTip(tr("Gesamt-Systemlast (CPU)"))
+        self.cpu_label.setMinimumWidth(64)
+        layout.addWidget(self.cpu_label)
+        layout.addWidget(QLabel(tr("Worker:")))
+        self.workers_spin = QSpinBox()
+        self.workers_spin.setRange(1, radiohorizon_background.max_workers())
+        self.workers_spin.setValue(radiohorizon_background.workers())
+        self.workers_spin.setToolTip(tr(
+            "Anzahl paralleler Worker der Hintergrundberechnung (1 bis Anzahl logischer "
+            "Kerne inkl. Hyperthreading; Standard: die Hälfte)."
+        ))
+        self.workers_spin.valueChanged.connect(main_window.set_background_workers)
+        layout.addWidget(self.workers_spin)
+        self.status = _BackgroundStatusBar()
+        layout.addWidget(self.status)
+        self.toggle_button = QPushButton()
+        self.toggle_button.clicked.connect(self._toggle)
+        layout.addWidget(self.toggle_button)
+        self.log_button: QPushButton | None = None
+        if show_log_button:
+            self.log_button = QPushButton(tr("📋 Log"))
+            self.log_button.setToolTip(tr("Hintergrund-Log anzeigen"))
+            self.log_button.clicked.connect(main_window._show_radiohorizon_background_log)
+            layout.addWidget(self.log_button)
+        self._timer = QTimer(self)
+        self._timer.setInterval(1000)
+        self._timer.timeout.connect(self.refresh)
+        self.refresh()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self.refresh()
+        self._timer.start()
+
+    def hideEvent(self, event) -> None:
+        self._timer.stop()
+        super().hideEvent(event)
+
+    def _toggle(self) -> None:
+        self._main_window._toggle_radiohorizon_background_from_toolbar()
+        self.refresh()
+
+    def refresh(self) -> None:
+        import radiohorizon_background
+        import system_load
+
+        load = system_load.cpu_load_percent()
+        if load is not None:
+            self.cpu_label.setText(f"CPU {load:.0f} %")
+        workers = radiohorizon_background.workers()
+        if self.workers_spin.value() != workers and not self.workers_spin.hasFocus():
+            self.workers_spin.blockSignals(True)
+            self.workers_spin.setValue(workers)
+            self.workers_spin.blockSignals(False)
+        background = radiohorizon_background.status()
+        self.status.update_from_status(background)
+        _style_background_toggle(self.toggle_button, background)
 
 
 def _radiohorizon_background_is_active(background: dict[str, Any]) -> bool:
@@ -16360,7 +16441,7 @@ class RadioHorizonBackgroundLogWindow(QDialog):
         self.text_edit = QPlainTextEdit()
         self.text_edit.setReadOnly(True)
         self.text_edit.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
-        layout.addWidget(self.text_edit)
+        layout.addWidget(self.text_edit, 1)  # the log takes all spare height
         # "Follow the tail" like a terminal: new lines keep the view at the bottom as long as
         # it IS at the bottom; scrolling up freezes the view (new lines append out of sight)
         # and shows this button; scrolling back down to the end - or the button - resumes.
@@ -16374,17 +16455,13 @@ class RadioHorizonBackgroundLogWindow(QDialog):
         self.jump_to_end_button.hide()
         self.text_edit.verticalScrollBar().valueChanged.connect(self._update_jump_button)
         self.text_edit.verticalScrollBar().rangeChanged.connect(self._update_jump_button)
-        self.pause_button = QPushButton(tr("⏸ Pause"))
-        self.pause_button.setToolTip(tr(RADIOHORIZON_PAUSE_EXPLANATION))
-        self.start_button = QPushButton(tr("▶ Start / Fortsetzen"))
-        self.pause_button.clicked.connect(self._pause)
-        self.start_button.clicked.connect(self._start)
         close_button = QPushButton(tr("Schließen"))
         close_button.clicked.connect(self.close)
         row = QHBoxLayout()
-        row.addWidget(self.pause_button)
-        row.addWidget(self.start_button)
         row.addStretch(1)
+        # Same strip as the main window's top right (no Log button: this IS the log).
+        if isinstance(parent, MainWindow):
+            row.addWidget(_BackgroundControlsWidget(parent, show_log_button=False))
         row.addWidget(close_button)
         layout.addLayout(row)
         self._timer = QTimer(self)
@@ -16412,23 +16489,9 @@ class RadioHorizonBackgroundLogWindow(QDialog):
         super().resizeEvent(event)
         self._update_jump_button()
 
-    def _pause(self) -> None:
-        _set_radiohorizon_background_running(False, None)
-        self._poll()
-
-    def _start(self) -> None:
-        parent = self.parent()
-        path = getattr(parent, "current_path", None)
-        _set_radiohorizon_background_running(True, path)
-        self._poll()
-
     def _poll(self) -> None:
         import radiohorizon_background
 
-        background = radiohorizon_background.status()
-        active = _radiohorizon_background_is_active(background)
-        self.pause_button.setEnabled(active)
-        self.start_button.setEnabled(not active)
         entries = radiohorizon_background.log_entries(self._last_sequence)
         if not entries:
             return
@@ -17093,36 +17156,11 @@ class MainWindow(QMainWindow):
         add_button(tr("🧭 Neuer-Codeplug-Assistent"), lambda: NewCodeplugWizard(self).exec())
         content_layout.addWidget(action_container, 1)
 
-        background_controls = QWidget(content)
-        background_layout = QHBoxLayout(background_controls)
-        background_layout.setContentsMargins(0, 0, 0, 0)
-        background_layout.setSpacing(4)
-        # Total CPU load of the whole machine, top right (refreshed by the toolbar timer).
-        self._system_load_toolbar_label = QLabel("CPU …", background_controls)
-        self._system_load_toolbar_label.setToolTip(tr("Gesamt-Systemlast (CPU)"))
-        self._system_load_toolbar_label.setMinimumWidth(64)
-        background_layout.addWidget(self._system_load_toolbar_label)
-        # Worker count of the background job, synced with the Allgemein tab's own field.
-        import radiohorizon_background as _rb
-        background_layout.addWidget(QLabel(tr("Worker:"), background_controls))
-        self._toolbar_workers_spin = QSpinBox(background_controls)
-        self._toolbar_workers_spin.setRange(1, _rb.max_workers())
-        self._toolbar_workers_spin.setValue(self.general_tab.background_workers_spin.value())
-        self._toolbar_workers_spin.setToolTip(self.general_tab.background_workers_spin.toolTip())
-        self._toolbar_workers_spin.valueChanged.connect(self.set_background_workers)
-        background_layout.addWidget(self._toolbar_workers_spin)
-        self._radiohorizon_toolbar_progress = _BackgroundStatusBar(background_controls)
-        background_layout.addWidget(self._radiohorizon_toolbar_progress)
-        self._radiohorizon_toolbar_toggle = QPushButton(background_controls)
-        self._radiohorizon_toolbar_toggle.clicked.connect(
-            self._toggle_radiohorizon_background_from_toolbar
+        # CPU load, worker count, progress and Start/Pause - top right (shared with the log window).
+        self._background_controls = _BackgroundControlsWidget(
+            self, show_log_button=True, parent=content
         )
-        background_layout.addWidget(self._radiohorizon_toolbar_toggle)
-        self._radiohorizon_toolbar_log = QPushButton(tr("📋 Log"), background_controls)
-        self._radiohorizon_toolbar_log.setToolTip(tr("Hintergrund-Log anzeigen"))
-        self._radiohorizon_toolbar_log.clicked.connect(self._show_radiohorizon_background_log)
-        background_layout.addWidget(self._radiohorizon_toolbar_log)
-        content_layout.addWidget(background_controls, 0, Qt.AlignmentFlag.AlignTop)
+        content_layout.addWidget(self._background_controls, 0, Qt.AlignmentFlag.AlignTop)
         toolbar.addWidget(content)
         self._radiohorizon_toolbar_timer = QTimer(self)
         self._radiohorizon_toolbar_timer.setInterval(1000)
@@ -17208,12 +17246,10 @@ class MainWindow(QMainWindow):
             spin.blockSignals(True)
             spin.setValue(count)
             spin.blockSignals(False)
-        toolbar_spin = getattr(self, "_toolbar_workers_spin", None)
-        if toolbar_spin is not None and toolbar_spin.value() != count:
-            toolbar_spin.blockSignals(True)
-            toolbar_spin.setValue(count)
-            toolbar_spin.blockSignals(False)
         radiohorizon_background.set_workers(count)
+        controls = getattr(self, "_background_controls", None)
+        if controls is not None:
+            controls.refresh()  # keep the toolbar strip's spin in step at once
         self._persist_background_setting("radiohorizon_background_workers", count)
         # Takes effect for planning started from now on - restart it so the new count applies.
         if self.current_path and radiohorizon_background.status()["enabled"]:
@@ -17223,13 +17259,7 @@ class MainWindow(QMainWindow):
         """After a config file was loaded into the form: make the planner match it."""
         import radiohorizon_background
 
-        workers = self.general_tab.background_workers_spin.value()
-        toolbar_spin = getattr(self, "_toolbar_workers_spin", None)
-        if toolbar_spin is not None:
-            toolbar_spin.blockSignals(True)
-            toolbar_spin.setValue(workers)
-            toolbar_spin.blockSignals(False)
-        radiohorizon_background.set_workers(workers)
+        radiohorizon_background.set_workers(self.general_tab.background_workers_spin.value())
         radiohorizon_background.set_enabled(self.general_tab.background_enabled_check.isChecked())
 
     def _refresh_radiohorizon_toolbar(self) -> None:
@@ -17238,12 +17268,8 @@ class MainWindow(QMainWindow):
         background = radiohorizon_background.status()
         import system_load
 
-        load = system_load.cpu_load_percent()
-        if load is not None:
-            self._system_load_toolbar_label.setText(f"CPU {load:.0f} %")
-        self._radiohorizon_toolbar_progress.update_from_status(background)
+        self._background_controls.refresh()
         self._sync_background_controls_from_status(background)
-        _style_background_toggle(self._radiohorizon_toolbar_toggle, background)
         self.general_tab.update_background_status(background)
 
     def is_dirty(self) -> bool:

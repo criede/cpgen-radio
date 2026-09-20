@@ -4,9 +4,13 @@ from __future__ import annotations
 
 import sys
 import threading
+import time
 
 _lock = threading.Lock()
 _previous: tuple[int, int] | None = None  # (busy ticks, total ticks)
+_last_value: float | None = None
+_last_time = 0.0
+_MIN_INTERVAL_S = 0.4  # several widgets may ask; sampling much faster than this only adds noise
 
 
 def _read_ticks() -> tuple[int, int] | None:
@@ -38,12 +42,18 @@ def _read_ticks() -> tuple[int, int] | None:
 
 def cpu_load_percent() -> float | None:
     """Load since the previous call (the first call has no baseline and returns None)."""
-    global _previous
+    global _previous, _last_value, _last_time
+    now = time.monotonic()
+    with _lock:
+        if _last_value is not None and now - _last_time < _MIN_INTERVAL_S:
+            return _last_value
     ticks = _read_ticks()
     if ticks is None:
         return None
     with _lock:
         previous, _previous = _previous, ticks
-    if previous is None or ticks[1] <= previous[1]:
-        return None
-    return max(0.0, min(100.0, 100.0 * (ticks[0] - previous[0]) / (ticks[1] - previous[1])))
+        if previous is None or ticks[1] <= previous[1]:
+            return _last_value
+        _last_value = max(0.0, min(100.0, 100.0 * (ticks[0] - previous[0]) / (ticks[1] - previous[1])))
+        _last_time = now
+        return _last_value

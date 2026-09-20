@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Background log window has the same control strip as the main toolbar (CPU load, worker count,
+  colored progress / "Background idle", one Start/Pause toggle) via the shared
+  `_BackgroundControlsWidget`; the strip's progress display is as tall as the buttons.
 - The background-worker setting now reaches Rust: background path-loss requests carry `threads`
   (dedicated rayon pool of that size) and the scheduler sends that many jobs per request - before,
   background requests were one job each and therefore ran on a single Rust thread whatever the
