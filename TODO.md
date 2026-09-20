@@ -90,7 +90,7 @@ new ones under the appropriate category, or create a new category when necessary
   structured errors/progress, and clean shutdown (`RADIOHORIZON_WORKER.md`).
 - [x] Phase 2: add the Python worker process manager, handshake validation, event routing,
   restart handling, and legacy one-shot fallback.
-- [ ] Phase 3: route foreground codeplug prewarm through the persistent worker and consume
+- [x] Phase 3: route foreground codeplug prewarm through the persistent worker and consume
   streamed results without reopening cache files.
 - [ ] Phase 4: add foreground/background scheduling, cancellation, deduplication,
   backpressure, and priority preemption between job boundaries.

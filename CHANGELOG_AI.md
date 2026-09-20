@@ -18,7 +18,11 @@ before the tag is pushed, not after.
 - Added phase 2 of the persistent Radio Horizon worker: Python can now own and reuse one
   worker, validate its handshake, correlate structured events, reconfigure it, restart it
   after failure, shut it down cleanly, and fall back to the existing one-shot handoff after
-  two protocol failures. Foreground generation remains on the old path until phase 3.
+  two protocol failures.
+- Added phase 3 of the persistent Radio Horizon worker. Foreground zone generation and the
+  Radio Horizon map now reuse the managed process, and streamed durable results update live
+  Python cache objects directly instead of scanning every retained cache file after each
+  run. Existing cancellation can terminate only the managed request owned by that thread.
 
 ## v0.0.22 (2026-09-20)
 

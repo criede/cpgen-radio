@@ -1150,8 +1150,8 @@ just that one repeater (reported, and counted toward `MAX_UNEXPECTED_CACHE_MISSE
 than crashing the whole zone check.
 
 The binary has two compatible front doors. The existing
-`radiohorizon_precompute <handoff.json>` one-shot interface remains the Python bridge used
-today. `radiohorizon_precompute --protocol jsonl` is protocol version 1 of the planned
+`radiohorizon_precompute <handoff.json>` one-shot interface remains the compatibility
+fallback. `radiohorizon_precompute --protocol jsonl` is protocol version 1 of the
 long-lived worker: stdin accepts configuration and blockwise request commands, while stdout
 contains JSONL events only (results, per-cell failures, progress, request failures, and
 completion). Newly calculated results are published only after their normal shared-cache
@@ -1167,11 +1167,16 @@ worker while the caller consumes stdout events. Requests are serialized until ph
 real scheduling. A dead or malformed worker is discarded and restarted once; a second
 failure invokes the existing one-shot handoff path. The manager is assigned to the same
 Windows kill-on-parent-exit Job Object as one-shot children and closes through an `atexit`
-hook. `radiohorizon_precompute.run_rust_jobs_managed()` exposes this complete path for
-testing, while normal foreground generation deliberately stays on `run_rust_jobs()` until
-phase 3 also updates retained in-memory cache objects directly from streamed results.
-After each live Rust invocation, including partial failure, the bridge refreshes existing
-Python attenuation-cache objects for that cache root in place. The live handoff also
+hook. Normal foreground zone and map prewarm now use
+`radiohorizon_precompute.run_rust_jobs_managed()`. Each submitted job receives a request-local
+ID; `result` and `failed_cell` events use it to identify the exact repeater/height cache key
+and update an already-retained `_RepeaterPathLossCache` without marking it dirty. Rust sent
+the event only after its disk merge, so Python must not rewrite or reread that same file.
+Custom legacy jobs without the canonical repeater ground height cannot reconstruct their
+cache key and retain the old refresh scan. If both protocol attempts fail, the one-shot
+fallback performs its established refresh after importing any partial writes. That one-shot
+path, including partial failure, refreshes existing Python attenuation-cache objects for
+the cache root in place. The live handoff also
 supplies the planner's canonical repeater ground height, so Rust can check fully cached
 jobs without repeating DEM lookup/decoding. Legacy handoffs without this optional field
 still sample the raw repeater location. Cache-hit progress updates are batched per job.
@@ -1191,9 +1196,9 @@ superseded build's own thread cooperatively checks between/within zones, raising
 `ZoneCheckCancelled` to actually stop early instead of running to completion in the
 background regardless - the cross-process lock above only stops that overlap from
 corrupting data, this stops the overlap (and the wasted work) itself. Forwarded into
-`_prewarm_via_rust()`/`run_rust_jobs()` too, so a Rust subprocess still running at
-cancellation time gets killed within about a second rather than finishing its whole job
-list.
+`_prewarm_via_rust()`/`run_rust_jobs_managed()` too. The manager polls it every 100 ms, and
+the existing GUI thread-targeted kill additionally terminates the singleton only when that
+thread owns its active request.
 
 Each `radiohorizon-path-loss/*.json` file also carries a `failed` map (cell_id -> unix
 timestamp) alongside `values`, for a link neither language could compute at all (typically

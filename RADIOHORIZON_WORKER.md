@@ -98,10 +98,11 @@ they do not create a second persistence format.
    unchanged legacy handoff mode.
 2. **Implemented:** a Python process manager starts one worker, validates the handshake,
    correlates events, restarts after failure, shuts down cleanly, and uses the legacy
-   invocation after two failed protocol attempts. The independently callable managed bridge
-   exists now; normal generation switches to it in phase 3.
-3. Route foreground codeplug prewarm through that manager and consume streamed results in
-   retained Python cache objects without rereading files.
+   invocation after two failed protocol attempts.
+3. **Implemented:** foreground codeplug and map prewarm use that manager. Durable result and
+   failed-cell events update matching retained Python cache objects directly without reading
+   the cache files back. Legacy custom jobs without a canonical repeater ground height retain
+   the disk-refresh compatibility path.
 4. Add foreground/background queues, cancellation, deduplication, backpressure, and priority
    preemption between job boundaries.
 5. Build idle background plans for every configured codeplug, persist plan state, react to

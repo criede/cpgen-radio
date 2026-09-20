@@ -9931,7 +9931,7 @@ class RadioHorizonHexGridWorker(_LowPriorityThread):
             minimum_quality_percent,
         )
         # Passed into prewarm_repeater_cells_via_rust() below, which threads it down into
-        # radiohorizon_precompute.run_rust_jobs() - checked before/while the Rust subprocess
+        # radiohorizon_precompute.run_rust_jobs_managed() - checked while the Rust worker
         # runs, unlike select_repeaters_for_zone()'s own cancel_event this doesn't raise, it
         # just stops early and returns, so run() below explicitly checks it afterward instead
         # of relying on an exception. This thread is never hard-killed (DECISIONS.md #1).
@@ -16797,7 +16797,6 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
-
 
 
 

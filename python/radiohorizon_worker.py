@@ -50,6 +50,7 @@ class RadioHorizonWorkerManager:
         self._stderr_lines: queue.Queue[str] | None = None
         self._configuration: tuple[Any, ...] | None = None
         self._recent_stderr: deque[str] = deque(maxlen=20)
+        self._request_thread_ident: int | None = None
 
     @property
     def pid(self) -> int | None:
@@ -76,27 +77,44 @@ class RadioHorizonWorkerManager:
         cells instead of corrupting or duplicating persisted state.
         """
         with self._operation_lock:
-            if cancel_event is not None and cancel_event.is_set():
-                return False
-            for attempt in range(2):
-                try:
-                    return self._run_request_once(payload, event, diagnostic, cancel_event)
-                except (OSError, WorkerProtocolError) as exc:
-                    self._report(
-                        diagnostic,
-                        f"Radio-Horizon-Worker fehlgeschlagen"
-                        f" ({attempt + 1}/2): {exc}",
-                    )
-                    self._stop_locked(graceful=False)
-                    if cancel_event is not None and cancel_event.is_set():
-                        return False
-            if fallback is None:
-                return False
-            self._report(
-                diagnostic,
-                "Radio-Horizon-Worker nicht verfügbar; verwende einmaligen Handoff.",
-            )
-            return fallback()
+            self._request_thread_ident = threading.get_ident()
+            try:
+                if cancel_event is not None and cancel_event.is_set():
+                    return False
+                for attempt in range(2):
+                    try:
+                        return self._run_request_once(payload, event, diagnostic, cancel_event)
+                    except (OSError, WorkerProtocolError) as exc:
+                        self._report(
+                            diagnostic,
+                            f"Radio-Horizon-Worker fehlgeschlagen"
+                            f" ({attempt + 1}/2): {exc}",
+                        )
+                        self._stop_locked(graceful=False)
+                        if cancel_event is not None and cancel_event.is_set():
+                            return False
+                if fallback is None:
+                    return False
+                self._report(
+                    diagnostic,
+                    "Radio-Horizon-Worker nicht verfügbar; verwende einmaligen Handoff.",
+                )
+                return fallback()
+            finally:
+                self._request_thread_ident = None
+
+    def terminate_request_for_thread(self, thread_ident: int) -> bool:
+        """Terminate the worker only if it currently serves this Python thread."""
+        process = self._process
+        if self._request_thread_ident != thread_ident or process is None:
+            return False
+        if process.poll() is not None:
+            return False
+        try:
+            process.terminate()
+            return True
+        except OSError:
+            return False
 
     def shutdown(self) -> None:
         with self._operation_lock:
@@ -369,6 +387,12 @@ def shutdown_default_manager() -> None:
         _default_manager = None
     if manager is not None:
         manager.shutdown()
+
+
+def terminate_default_request_for_thread(thread_ident: int) -> bool:
+    with _default_manager_lock:
+        manager = _default_manager
+    return manager is not None and manager.terminate_request_for_thread(thread_ident)
 
 
 atexit.register(shutdown_default_manager)

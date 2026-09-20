@@ -158,12 +158,7 @@ def run_rust_jobs_managed(
     phase_progress: Callable[[int, int, str], None] | None = None,
     event_callback: Callable[[dict[str, Any]], None] | None = None,
 ) -> bool:
-    """Submit through the phase-2 persistent manager, with the old handoff as fallback.
-
-    Normal generation deliberately keeps calling `run_rust_jobs()` until phase 3 wires
-    streamed results into its retained cache objects. This entry point makes the complete
-    manager independently usable and testable without changing that production path early.
-    """
+    """Submit through the persistent manager and import durable events into live caches."""
     if not jobs or (cancel_event is not None and cancel_event.is_set()):
         return False
     binary = _default_rust_binary()
@@ -173,8 +168,24 @@ def run_rust_jobs_managed(
         jobs, shared_cells, cache_dir, dem_cache_dir, user_agent,
         structured_progress=True,
     )
+    jobs_by_id: dict[str, dict[str, Any]] = {}
+    protocol_jobs = []
+    can_import_every_result = True
+    for index, original_job in enumerate(payload["jobs"]):
+        job = dict(original_job)
+        job_id = f"cpgen-{index}"
+        job["job_id"] = job_id
+        jobs_by_id[job_id] = job
+        protocol_jobs.append(job)
+        if job.get("repeater_ground_height_mm") is None:
+            can_import_every_result = False
+    payload["jobs"] = protocol_jobs
 
     def receive(event: dict[str, Any]) -> None:
+        if event.get("event") in {"result", "failed_cell"}:
+            job = jobs_by_id.get(str(event.get("job_id", "")))
+            if job is not None:
+                radiohorizon_zones.import_streamed_path_loss_event(cache_dir, job, event)
         if event_callback is not None:
             event_callback(event)
         if event.get("event") == "progress" and phase_progress is not None:
@@ -187,21 +198,28 @@ def run_rust_jobs_managed(
     from radiohorizon_worker import default_manager
 
     manager = default_manager(binary, process_started=_assign_to_windows_job_object)
-    try:
-        return manager.run_request(
-            payload,
-            event=receive,
-            diagnostic=progress,
+    used_fallback = False
+
+    def fallback() -> bool:
+        nonlocal used_fallback
+        used_fallback = True
+        return run_rust_jobs(
+            jobs, shared_cells, cache_dir, dem_cache_dir, user_agent,
+            progress=progress,
             cancel_event=cancel_event,
-            fallback=lambda: run_rust_jobs(
-                jobs, shared_cells, cache_dir, dem_cache_dir, user_agent,
-                progress=progress,
-                cancel_event=cancel_event,
-                phase_progress=phase_progress,
-            ),
+            phase_progress=phase_progress,
         )
-    finally:
+
+    succeeded = manager.run_request(
+        payload,
+        event=receive,
+        diagnostic=progress,
+        cancel_event=cancel_event,
+        fallback=fallback,
+    )
+    if not used_fallback and not can_import_every_result:
         radiohorizon_zones.refresh_shared_repeater_caches(cache_dir, progress or print)
+    return succeeded
 
 
 def shutdown_rust_worker() -> None:
@@ -215,18 +233,18 @@ def shutdown_rust_worker() -> None:
 # threading.get_ident()) that started them - lets an unrelated thread (typically the Qt
 # main thread, reacting to the user closing a codeplug-generation window, or a new build
 # superseding an older still-running one - see config_gui.py's own
-# kill_rust_processes_for_thread() call sites) terminate a specific build's own subprocess
-# without touching any other build's. A build can invoke run_rust_jobs() more than once
-# (stage 1, then stage 2) sequentially on the same thread, so this maps to a SET of
-# processes, not just the latest one - though in practice at most one is ever running per
-# thread at a time (this module never starts a second one before the first returns).
+# kill_rust_processes_for_thread() call sites) terminate a specific build's own one-shot
+# fallback subprocess without touching another build's. The persistent manager separately
+# records its active request owner. A build can invoke the fallback more than once (stage 1,
+# then stage 2) sequentially on the same thread, so this maps to a SET of processes, not just
+# the latest one - though in practice at most one is ever running per thread at a time.
 _active_processes_lock = threading.Lock()
 _active_processes_by_thread: dict[int, set["subprocess.Popen[str]"]] = {}
 
 
 def kill_rust_processes_for_thread(thread_ident: int) -> int:
     """Terminates every currently-running Rust radiohorizon_precompute subprocess that was
-    started (via run_rust_jobs()) by the Python thread identified by `thread_ident` (i.e.
+    serving (via either bridge) the Python thread identified by `thread_ident` (i.e.
     `threading.get_ident()`, NOT a Qt-level thread handle). Safe to call from any thread,
     including while no such process is running (returns 0) or after one already exited on
     its own between lookup and terminate() (that race is just ignored, not an error) - see
@@ -234,10 +252,13 @@ def kill_rust_processes_for_thread(thread_ident: int) -> int:
     killed rather than left running: two Rust processes concurrently read-merge-writing the
     same cache file (one from a superseded build nobody is waiting on anymore, one from
     its replacement) can lose the later write's own values. Returns how many processes were
-    signaled."""
+    signaled. The persistent singleton records its current request owner, so this never
+    terminates it for a different queued caller."""
+    from radiohorizon_worker import terminate_default_request_for_thread
+
+    killed = int(terminate_default_request_for_thread(thread_ident))
     with _active_processes_lock:
         processes = list(_active_processes_by_thread.get(thread_ident, ()))
-    killed = 0
     for process in processes:
         try:
             process.terminate()

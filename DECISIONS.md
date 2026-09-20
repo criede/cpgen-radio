@@ -7727,3 +7727,15 @@ merge (decision #371) makes that replay safe. The second failure uses the establ
 one-shot file path. Normal generation does not call the manager until phase 3 can update
 retained Python caches from result events, avoiding a half-migration where it would still
 reread every just-written cache file.
+
+373. **Foreground prewarm imports durable worker events directly into retained Python cache
+objects.** Refreshing every cache file under the root after each Rust run made the new
+persistent transport pay the old handoff's synchronization cost anyway. Phase 3 assigns a
+request-local ID to each copied job, maps `result`/`failed_cell` events back to the same
+digest inputs used by `_repeater_cache_key()`, and updates only an object already present in
+`_shared_repeater_caches`. The imported value stays clean because Rust emitted it only after
+the disk merge succeeded. A cache with no retained object needs no memory update. A custom
+legacy job lacking canonical `repeater_ground_height_mm` cannot reconstruct the key and uses
+the old refresh path. GUI cancellation still targets by originating Python thread: the
+manager records the active owner and terminates its singleton process only for that exact
+thread, avoiding cancellation of an unrelated queued caller.

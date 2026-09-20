@@ -394,7 +394,7 @@ def _plan_candidate_cells(
     (its own H3-snapped position, i.e. `RepeaterPathLossEvaluator.repeater_lat/.repeater_lon`,
     not its raw database lat/lon) would need evaluated. This is the single source of truth
     both `_evaluate_candidate_inner()` below (the real per-candidate loop) and
-    `radiohorizon_precompute.run_rust_jobs()` (the Rust cache-prewarm bridge)
+    `radiohorizon_precompute.run_rust_jobs_managed()` (the Rust cache-prewarm bridge)
     call - previously the latter carried its own hand-maintained reimplementation of this
     same logic, which repeatedly drifted out of sync (missed gate 1 entirely, then missed
     that gate 2's own coarse-cell aggregation is a THIRD cache-relevant step) - see git
@@ -539,7 +539,7 @@ def _prewarm_via_rust(
     that exception, skipping the affected repeater rather than being computed live.
     `cancel_event` (optional, see select_repeaters_for_zone()'s own
     docstring) stops the planning loop early and is forwarded into every
-    `run_rust_jobs()` call so a long-running Rust subprocess gets killed promptly instead of
+    `run_rust_jobs_managed()` call so a long-running Rust subprocess gets killed promptly instead of
     finishing its whole job list first - the actual ZoneCheckCancelled is raised by the
     caller after this returns, never here (this function itself never raises)."""
     warn = warning or report
@@ -588,7 +588,7 @@ def _prewarm_via_rust(
             if not jobs:
                 return True
             stage_label = PHASE_LABELS.get(stage, stage)
-            success = radiohorizon_precompute.run_rust_jobs(
+            success = radiohorizon_precompute.run_rust_jobs_managed(
                 jobs, None, cache_dir, dem_cache_dir, user_agent,
                 progress=lambda line: report(f"Zone {zone_name}: {stage_label}: {line}"),
                 cancel_event=cancel_event,
@@ -1009,6 +1009,12 @@ class _RepeaterPathLossCache:
         self._values[cell_id] = path_loss_db
         self._dirty = True
 
+    def import_persisted_value(self, cell_id: str, path_loss_db: float) -> None:
+        """Import a Rust event whose matching disk merge already succeeded."""
+        self._values[cell_id] = path_loss_db
+        self._failed.pop(cell_id, None)
+        self._failed_removed.discard(cell_id)
+
     def failed_at(self, cell_id: str) -> float | None:
         """Unix timestamp Rust (or a previous call to cached_path_loss_db()) last recorded
         being unable to compute this cell's link, or None if it has no such record - see
@@ -1019,6 +1025,12 @@ class _RepeaterPathLossCache:
         self._failed[cell_id] = timestamp
         self._failed_removed.discard(cell_id)
         self._dirty = True
+
+    def import_persisted_failure(self, cell_id: str, timestamp: float) -> None:
+        """Import a durable Rust failure without making Python rewrite the same file."""
+        if cell_id not in self._values:
+            self._failed[cell_id] = timestamp
+            self._failed_removed.discard(cell_id)
 
     def clear_failed(self, cell_id: str) -> None:
         """The recorded failure above is older than FAILED_LINK_RETRY_AFTER_S - drop it so
@@ -1137,6 +1149,40 @@ def refresh_shared_repeater_caches(
         cache.refresh()
         if progress_due():
             report(f"Dämpfungswerte-Speichercache aktualisieren: {index + 1}/{len(caches)}.")
+
+
+def import_streamed_path_loss_event(
+    cache_dir: Path, job: dict[str, Any], event: dict[str, Any],
+) -> bool:
+    """Apply one durable worker result to an already-retained cache without disk I/O.
+
+    Rust emits `result`/`failed_cell` only after its cache merge succeeds. Importing that
+    acknowledgement must therefore leave the Python cache clean; marking it dirty would
+    rewrite the same data and partly defeat the persistent protocol.
+    """
+    kind = event.get("event")
+    if kind not in {"result", "failed_cell"}:
+        return False
+    ground_height_mm = job.get("repeater_ground_height_mm")
+    if ground_height_mm is None:
+        return False
+    digest = _repeater_cache_key(
+        str(job["repeater_h3_cell"]), int(ground_height_mm),
+        float(job["frequency_mhz"]),
+        radiohorizon.meters_to_mm(float(job["repeater_height_m"])),
+        radiohorizon.meters_to_mm(float(job["radio_height_m"])),
+    )
+    path = Path(cache_dir) / "radiohorizon-path-loss" / f"{digest}.json"
+    with _shared_repeater_caches_lock:
+        cache = _shared_repeater_caches.get(path)
+    if cache is None:
+        return True  # Durable on disk; no retained object needs updating.
+    cell_id = str(event["cell_id"])
+    if kind == "result":
+        cache.import_persisted_value(cell_id, float(event["path_loss_db"]))
+    else:
+        cache.import_persisted_failure(cell_id, float(event["failed_at"]))
+    return True
 
 
 def flush_shared_repeater_caches() -> None:
@@ -1537,7 +1583,7 @@ def prewarm_repeater_cells_via_rust(
         repeater, repeater_cell_id, repeater_lat, repeater_lon,
         repeater_height_m, radio_height_m, cells, ground_m,
     )
-    return radiohorizon_precompute.run_rust_jobs(
+    return radiohorizon_precompute.run_rust_jobs_managed(
         [job], None, cache_dir, dem_config.cache_dir, dem_config.user_agent(),
         progress=progress, cancel_event=cancel_event, phase_progress=phase_progress,
     )
@@ -1739,7 +1785,7 @@ def select_repeaters_for_zone(
 
     Before evaluating external candidates, this also pre-warms the same
     radiohorizon-path-loss cache via the Rust `radiohorizon_precompute` binary (see
-    `radiohorizon_precompute.run_rust_jobs()`) if one happens to be built. Not merely a
+    `radiohorizon_precompute.run_rust_jobs_managed()`) if one happens to be built. Not merely a
     speed optimization: Python itself never computes a link's path loss (see
     MissingPathLossCacheError's own docstring) - a candidate whose links this prewarm pass
     doesn't end up covering (missing binary, a failed/cancelled Rust run, a genuine desync)
