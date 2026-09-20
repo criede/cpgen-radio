@@ -55,7 +55,7 @@ def load(path: Path = DEFAULT_PATH) -> CeptFrequencyData:
     if not path.exists():
         return {}
     with open(path, encoding="utf-8") as f:
-        raw = yaml.safe_load(f) or {}
+        raw = yaml.load(f, Loader=yaml.CSafeLoader if hasattr(yaml, "CSafeLoader") else yaml.SafeLoader) or {}
     return {
         country: [(float(lo), float(hi)) for lo, hi in ranges]
         for country, ranges in (raw.get("countries") or {}).items()

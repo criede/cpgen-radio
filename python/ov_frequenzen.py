@@ -169,7 +169,7 @@ def load(path: Path | str = DEFAULT_PATH) -> tuple[list[OvSite], list[OvChannelS
     OvSite/OvChannelSpec (same "still a real, existing Ortsverband" reasoning as the
     frequenzen case above) - just with `latitude`/`longitude` left at None, which every
     downstream Voronoi/geo computation already treats as "no site here"."""
-    data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    data = yaml.load(Path(path).read_text(encoding="utf-8"), Loader=yaml.CSafeLoader if hasattr(yaml, "CSafeLoader") else yaml.SafeLoader) or {}
     sites: list[OvSite] = []
     specs: list[OvChannelSpec] = []
     for entry in data.get("ortsverbaende") or []:

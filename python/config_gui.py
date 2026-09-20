@@ -1452,7 +1452,7 @@ def load_yaml(path: Path) -> dict[str, Any]:
     if not path.exists():
         return {}
     with path.open("r", encoding="utf-8") as handle:
-        data = yaml.safe_load(handle)
+        data = yaml.load(handle, Loader=yaml.CSafeLoader if hasattr(yaml, "CSafeLoader") else yaml.SafeLoader)
     return decrypt_secret_fields(data) if isinstance(data, dict) else {}
 
 
@@ -4408,6 +4408,13 @@ def _cached_ov_sites() -> tuple[ov_frequenzen.OvSite, ...]:
     return tuple(sites)
 
 
+@functools.lru_cache(maxsize=1)
+def _cached_ortsverband_by_dok() -> dict[str, str]:
+    """dok -> ortsverband name over _cached_ov_sites(), built once (it is looked up for every
+    editor refresh while loading a config)."""
+    return {site.dok: site.ortsverband for site in _cached_ov_sites()}
+
+
 class _FlowLayout(QLayout):
     """Left-to-right, top-to-bottom wrapping layout: fills each line with as many child
     widgets as fit the CURRENT available width, wrapping to a new line instead of a fixed
@@ -4417,12 +4424,16 @@ class _FlowLayout(QLayout):
     (C++ docs: doc.qt.io/qt-6/qtwidgets-layouts-flowlayout-example.html), ported here."""
 
     def __init__(self, parent=None, margin: int = 0, h_spacing: int = -1, v_spacing: int = -1):
+        # Set before super().__init__(): Qt calls the invalidate() override during it.
+        self._items: list = []
+        # width -> wrapped height; Qt asks heightForWidth() thousands of times while a large
+        # form is built. Cleared whenever items change or Qt invalidates the layout.
+        self._height_cache: dict[int, int] = {}
         super().__init__(parent)
         if parent is not None:
             self.setContentsMargins(margin, margin, margin, margin)
         self._h_spacing = h_spacing
         self._v_spacing = v_spacing
-        self._items: list = []
 
     def __del__(self):
         while self.count():
@@ -4430,6 +4441,11 @@ class _FlowLayout(QLayout):
 
     def addItem(self, item) -> None:
         self._items.append(item)
+        self._height_cache.clear()
+
+    def invalidate(self) -> None:
+        self._height_cache.clear()
+        super().invalidate()
 
     def horizontalSpacing(self) -> int:
         if self._h_spacing >= 0:
@@ -4448,6 +4464,7 @@ class _FlowLayout(QLayout):
         return self._items[index] if 0 <= index < len(self._items) else None
 
     def takeAt(self, index: int):
+        self._height_cache.clear()
         return self._items.pop(index) if 0 <= index < len(self._items) else None
 
     def expandingDirections(self):
@@ -4457,7 +4474,11 @@ class _FlowLayout(QLayout):
         return True
 
     def heightForWidth(self, width: int) -> int:
-        return self._do_layout(QRect(0, 0, width, 0), test_only=True)
+        height = self._height_cache.get(width)
+        if height is None:
+            height = self._do_layout(QRect(0, 0, width, 0), test_only=True)
+            self._height_cache[width] = height
+        return height
 
     def setGeometry(self, rect: QRect) -> None:
         super().setGeometry(rect)
@@ -5424,7 +5445,7 @@ def _refresh_roaming_dok_distrikt_names(dok_zones_editor: "DokZonesEditor", roam
     whichever DokZonesEditor - inherited-global or locally-overridden - is CURRENTLY
     effective; see CodeplugWidget's own wiring comment for why that one isn't nested inside
     zones_override at all)."""
-    ortsverband_by_dok = {site.dok: site.ortsverband for site in _cached_ov_sites()}
+    ortsverband_by_dok = _cached_ortsverband_by_dok()
     selected_doks = dok_zones_editor.selected_doks()
     roaming_zones_editor.set_dok_zone_names(
         [(dok, f"{dok} {ortsverband_by_dok.get(dok, '')}".strip()) for dok in selected_doks]
@@ -5478,6 +5499,14 @@ class _RoamingNameChecklist(QListWidget):
         self._pending_selection: set[str] = set()
 
     def set_items(self, items: list[tuple[str, str]]) -> None:
+        # Unchanged catalog (the common case: many editors re-announce the same selection
+        # while a config loads) - nothing to rebuild; every key already has an item, so no
+        # pending selection could be resolved by a rebuild either.
+        if self.count() == len(items) and all(
+            self.item(i).data(Qt.ItemDataRole.UserRole) == key and self.item(i).text() == label
+            for i, (key, label) in enumerate(items)
+        ):
+            return
         previously_checked = {
             self.item(i).data(Qt.ItemDataRole.UserRole) for i in range(self.count()) if self.item(i).checkState() == Qt.CheckState.Checked
         }
@@ -17254,7 +17283,19 @@ class MainWindow(QMainWindow):
         return True
 
 
+def _preload_heavy_modules() -> None:
+    """numpy + numba (imported by radiohorizon) take 1-4 s to import and are needed while the
+    main window is still being built. Importing them on a helper thread overlaps that
+    disk/CPU time with widget construction; the main thread's own later `import` then finds
+    them already loaded (or waits only for the remainder)."""
+    try:
+        import radiohorizon  # noqa: F401  (imports numpy and numba)
+    except Exception:  # noqa: BLE001 - purely an optimization; the real import reports errors
+        pass
+
+
 def main() -> int:
+    threading.Thread(target=_preload_heavy_modules, name="preload-heavy-modules", daemon=True).start()
     app = QApplication(sys.argv)
     if APP_ICON_PATH.exists():
         app.setWindowIcon(QIcon(str(APP_ICON_PATH)))

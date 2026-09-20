@@ -83,7 +83,7 @@ def _load_settings_yaml() -> dict[str, Any]:
         return {}
     try:
         with path.open("r", encoding="utf-8") as handle:
-            data = yaml.safe_load(handle)
+            data = yaml.load(handle, Loader=yaml.CSafeLoader if hasattr(yaml, "CSafeLoader") else yaml.SafeLoader)
     except (OSError, yaml.YAMLError):
         return {}
     return data if isinstance(data, dict) else {}

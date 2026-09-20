@@ -642,7 +642,7 @@ def _read_yaml(path: Path) -> dict[str, Any]:
         return {}
     try:
         with path.open("r", encoding="utf-8") as handle:
-            data = yaml.safe_load(handle)
+            data = yaml.load(handle, Loader=yaml.CSafeLoader if hasattr(yaml, "CSafeLoader") else yaml.SafeLoader)
     except yaml.YAMLError as exc:
         raise CpgenConfigError(f"Invalid YAML in {path}: {exc}") from exc
     if data is None:
