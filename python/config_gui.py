@@ -17254,7 +17254,7 @@ class MainWindow(QMainWindow):
 
     #: Editing a codeplug (or any setting) restarts the background planning for the edited form
     #: once the form has stayed unchanged for this long - not only after Save.
-    PLAN_FORM_SETTLE_S = 4.0
+    PLAN_FORM_SETTLE_S = 15.0
 
     def _form_digest(self) -> str:
         import hashlib

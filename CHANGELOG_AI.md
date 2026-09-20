@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- radioid.net repeaters with a wrong offset (sign flipped, or rx/tx swapped when it was computed):
+  when rx + offset lies outside the band and reversing the offset puts both frequencies inside it,
+  the higher frequency is now used as the repeater output (RX) and the lower as TX, resolving both
+  cases at once (before, only the sign was flipped and RX stayed the listed frequency). One shared
+  helper `_radioid_rx_tx()` serves the import and the comparison view.
+- Form-edit replanning waits 15 s (was 4 s) after the last edit.
 - Editing the configuration now restarts the background planning for the edited form, not only after
   Save: once the form has stayed unchanged for 4 s the planner restarts with the form data (unsaved
   edits included; an incomplete form just waits, no error dialog). Load/Save/worker/enable changes

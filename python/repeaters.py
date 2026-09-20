@@ -833,19 +833,17 @@ def compare_country_channels(
         diffs = record.get("brandmeister_differences")
         if diffs:
             brandmeister_diffs[repeater.callsign] = diffs
-        rx = _to_float(record.get("frequency"))
-        offset = _to_float(record.get("offset"))
-        if rx is not None and offset is not None:
-            raw_tx = rx + offset
-            if not frequency_in_amateur_band(raw_tx, band=_band_for(rx)):
-                reversed_tx = rx - offset
-                if frequency_in_amateur_band(reversed_tx, band=_band_for(rx)):
-                    radioid_offset_fixes[repeater.callsign] = ChannelConflict(
-                        "tx_offset_sign", "medium",
-                        f"radioid: TX {raw_tx:.4f} MHz liegt außerhalb des Amateurfunkbands - "
-                        f"mit umgekehrtem Offset-Vorzeichen ist TX {reversed_tx:.4f} MHz (im "
-                        "Band); wird automatisch so verwendet.",
-                    )
+        listed_rx = _to_float(record.get("frequency"))
+        if listed_rx is not None and _to_float(record.get("offset")) is not None:
+            fixed_rx, fixed_tx, raw_tx = _radioid_rx_tx(listed_rx, _to_float(record.get("offset")))
+            if raw_tx is not None:
+                radioid_offset_fixes[repeater.callsign] = ChannelConflict(
+                    "tx_offset_sign", "medium",
+                    f"radioid: TX {raw_tx:.4f} MHz liegt außerhalb des Amateurfunkbands - mit "
+                    f"umgekehrtem Offset liegen beide Frequenzen im Band; die höhere "
+                    f"({fixed_rx:.4f} MHz) wird als Relais-Ausgabe (RX), die niedrigere "
+                    f"({fixed_tx:.4f} MHz) als TX verwendet.",
+                )
     for record in analog_records:
         repeater = _from_repeaterbook(record)
         if repeater is None:
@@ -1081,20 +1079,40 @@ def zones_by_network(repeaters: list[Repeater]) -> list[Zone]:
     return [Zone(name, members) for name, members in sorted(buckets.items())]
 
 
+def _radioid_rx_tx(rx: float, offset: float | None) -> tuple[float, float, float | None]:
+    """The radio-side (rx, tx) frequencies of a radioid.net repeater record from its listed
+    frequency and offset, plus the raw out-of-band tx if a correction was applied (else None).
+
+    radioid's offset is sometimes wrong: either its sign points the wrong way, or rx and tx
+    were swapped when it was computed. Both mistakes show up the same way - rx + offset lies
+    outside the band - and reversing the offset puts both frequencies into the band. Then the
+    higher of the two is taken as the repeater's output (= the radio's rx), the lower one as
+    its input (= the radio's tx), which resolves both cases at once."""
+    if offset is None:
+        return rx, rx, None
+    band = _band_for(rx)
+    tx = rx + offset
+    if frequency_in_amateur_band(tx, band=band):
+        return rx, tx, None
+    reversed_tx = rx - offset
+    if frequency_in_amateur_band(reversed_tx, band=band):
+        return round(max(rx, reversed_tx), 6), round(min(rx, reversed_tx), 6), tx
+    return rx, tx, None
+
+
 def _from_radioid(record: dict[str, Any]) -> Repeater | None:
     rx = _to_float(record.get("frequency"))
     if rx is None:
         return None
-    offset = _to_float(record.get("offset"))
-    tx = rx + offset if offset is not None else rx
-    if offset is not None and not frequency_in_amateur_band(tx, band=_band_for(rx)):
-        reversed_tx = rx - offset
-        if frequency_in_amateur_band(reversed_tx, band=_band_for(rx)):
-            warnings.warn(
-                f"{record.get('callsign')!r}: TX {tx:.4f} MHz is outside the amateur band; "
-                f"reversing the offset sign gives {reversed_tx:.4f} MHz, which is inside - using that."
-            )
-            tx = reversed_tx
+    listed_rx = rx
+    rx, tx, raw_tx = _radioid_rx_tx(rx, _to_float(record.get("offset")))
+    if raw_tx is not None:
+        warnings.warn(
+            f"{record.get('callsign')!r}: TX {raw_tx:.4f} MHz is outside the amateur band; "
+            f"reversing the offset puts both frequencies inside it - using the higher one "
+            f"({rx:.4f} MHz) as the repeater output (RX) and the lower ({tx:.4f} MHz) as TX "
+            f"(listed frequency {listed_rx:.4f} MHz)."
+        )
 
     device = record.get("brandmeister") or {}
     networks = _networks_from_text(record.get("ipsc_network") or "")
