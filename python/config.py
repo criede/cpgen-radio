@@ -480,6 +480,7 @@ class CpgenConfig:
             generic_override = raw.pop("generic", None) or {}
             raw.pop("radiohorizon_device", None)
             raw.pop("radiohorizon_repeater", None)
+            raw.pop("ui_expanded_sections", None)  # GUI-only fold state (config_gui.py)
             codeplug_fields = {key: value for key, value in raw.items() if key in self._CODEPLUG_FIELDS}
             backend_overrides = {key: value for key, value in raw.items() if key not in self._CODEPLUG_FIELDS}
 
