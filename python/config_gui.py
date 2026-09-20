@@ -9611,9 +9611,6 @@ class CodeplugWidget(QScrollArea):
         zones_container_layout = QVBoxLayout(self.zones_container)
         zones_container_layout.setContentsMargins(0, 0, 0, 0)
         zones_container_layout.addWidget(self.zones_override)
-        # "Alle aufklappen/zuklappen" directly under the "Eigene Zonen-Einstellung" line; acts on
-        # every section of this codeplug tab (zones, roaming/scan lists, generated-channels map).
-        self.zones_override.insert_row_below_header(_section_buttons_row(self))
         self.zones_override.pack_to_top()
         self.roaming_zones_box = _CollapsibleGroupBox(tr("DMR- und GPS-Roamingzonen"))
         roaming_zones_box_layout = QVBoxLayout(self.roaming_zones_box)
@@ -9720,6 +9717,16 @@ class CodeplugWidget(QScrollArea):
         layout = QVBoxLayout(body)
         layout.addWidget(channels_map_box)
         layout.addWidget(self.section_tabs)
+
+        # "Alle aufklappen/zuklappen" above the map, pinned: a child of this scroll area in its
+        # top viewport margin, so it stays put while the form scrolls. Acts on every collapsible
+        # section of this codeplug tab (zones, roaming/scan lists, generated-channels map).
+        self._section_bar = QWidget(self)
+        section_bar_layout = _section_buttons_row(self)
+        section_bar_layout.setContentsMargins(0, 4, 0, 4)
+        self._section_bar.setLayout(section_bar_layout)
+        self._section_bar_height = self._section_bar.sizeHint().height()
+        self.setViewportMargins(0, self._section_bar_height, 0, 0)
 
         # Configured after this widget is actually added to CodeplugsEditor's tabs (see
         # CodeplugsEditor._add_tab()) - only then is this codeplug's own tab index (needed
@@ -10094,6 +10101,13 @@ class CodeplugWidget(QScrollArea):
 
     #: Emitted when the user folds/unfolds a section (MainWindow stores the state in the config).
     section_state_changed = Signal()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().resizeEvent(event)
+        frame = self.frameWidth()
+        self._section_bar.setGeometry(
+            frame, frame, max(0, self.width() - 2 * frame), self._section_bar_height
+        )
 
     def _sync_section_boxes(self) -> None:
         """Applies the stored fold state to every collapsible box below this widget (also boxes

@@ -17,7 +17,7 @@ before the tag is pushed, not after.
   chosen to be unique, and the qdmr error lists the duplicate names. Unexpected exceptions are recorded in generate.log.
 - Codeplug tab: all zone sections (incl. the generated-channels map and roaming lists) are collapsible, start collapsed, and
   the fold state is stored per codeplug (`ui_expanded_sections`, written directly to the config file, never marks the form
-  dirty). "Alle aufklappen/zuklappen" sit right below "Eigene Zonen-Einstellung"; collapsed sections leave no white space.
+  dirty). "Alle aufklappen/zuklappen" sit pinned above the map (they do not scroll with the form); collapsed sections leave no white space.
 - Map pickers: higher-contrast colours (scan list is now yellow), thicker hatching; six coloured buttons at the bottom switch
   DMR-/GPS-roaming/scan list on or off for all selected zones (on = zone colour, off = grey).
 - DOK and Distrikt map pickers have a third state "Scanliste" (own colour; right-click checkbox, greyed for
