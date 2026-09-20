@@ -32,7 +32,6 @@ class _Work:
     payload: dict[str, Any]
     priority: int
     sequence: int
-    fallback: Callable[[], bool] | None
     subscribers: list[_Subscriber]
     next_job: int = 0
     successful: bool = True
@@ -78,7 +77,6 @@ class RadioHorizonScheduler:
         event: Callable[[dict[str, Any]], None] | None = None,
         diagnostic: Callable[[str], None] | None = None,
         cancel_event: threading.Event | None = None,
-        fallback: Callable[[], bool] | None = None,
     ) -> bool:
         priority_value = _PRIORITIES.get(priority)
         if priority_value is None:
@@ -114,7 +112,7 @@ class RadioHorizonScheduler:
                         return False
                     self._sequence += 1
                     work = _Work(
-                        signature, payload, priority_value, self._sequence, fallback, [subscriber],
+                        signature, payload, priority_value, self._sequence, [subscriber],
                     )
                     self._by_signature[signature] = work
                     self._queued_jobs += job_count
@@ -177,14 +175,6 @@ class RadioHorizonScheduler:
                     event=emit,
                     diagnostic=report,
                     cancel_event=_AllSubscribersCancelled(work),  # type: ignore[arg-type]
-                    # A foreground fallback owns the whole original request. Background
-                    # work is chunked for preemption, so replaying its whole-request
-                    # fallback for every chunk would duplicate work; it fails and can be
-                    # replanned by the phase-5 planner instead.
-                    fallback=(
-                        work.fallback
-                        if work.priority == _PRIORITIES["foreground"] else None
-                    ),
                 )
             except Exception as exc:  # noqa: BLE001 - one bad request must not kill scheduler
                 report(f"Radio-Horizon-Scheduler fehlgeschlagen: {exc}")

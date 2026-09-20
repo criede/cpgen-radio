@@ -1,18 +1,17 @@
 //! Rust half of cpgen's terrain path-loss precompute pipeline (see AGENTS.md/ARCHITECTURE.md
 //! for the split): `python/radiohorizon_zones.py` resolves repeater data and
-//! H3/Voronoi zone geometry. `python/radiohorizon_precompute.py` serializes its resolved
-//! jobs to a JSON handoff file and invokes this binary on it. This binary does only the
+//! H3/Voronoi zone geometry. `python/radiohorizon_precompute.py` streams resolved jobs over
+//! the versioned JSONL protocol. This binary does only the
 //! CPU-heavy inner loop: DEM sampling + terrain-propagation path-loss per (repeater, target
 //! H3 cell, antenna-height) link, writing results into the same
 //! `radiohorizon-path-loss/<sha256>.json` cache files the Python app already reads.
 //!
-//! Usage: radiohorizon_precompute <path to handoff JSON>
-//!        radiohorizon_precompute --protocol jsonl
+//! Usage: radiohorizon_precompute --protocol jsonl
 
 mod cache;
-mod handoff;
 mod output;
 mod progress;
+mod protocol;
 mod radiohorizon;
 
 use std::collections::HashMap;
@@ -27,8 +26,8 @@ use rayon::prelude::*;
 use serde::Deserialize;
 use serde_json::json;
 
-use handoff::{Cell, HandoffFile, JobIn};
 use progress::Progress;
+use protocol::{Cell, JobIn};
 
 /// Unix timestamp (seconds, fractional) - matches Python's `time.time()`, which is what
 /// `cached_path_loss_db()` stamps its own "failed" entries with (see cache.rs's own
@@ -227,45 +226,6 @@ fn execute_jobs(
     errors.into_inner().unwrap()
 }
 
-fn run(handoff_path: &Path) -> Result<()> {
-    let text = std::fs::read_to_string(handoff_path)
-        .with_context(|| format!("cannot read handoff file {handoff_path:?}"))?;
-    let handoff: HandoffFile = serde_json::from_str(&text).context("invalid handoff JSON")?;
-
-    let dem = CopernicusDem::new(CopernicusDemConfig {
-        cache_dir: PathBuf::from(&handoff.dem_cache_dir),
-        request_timeout: Duration::from_secs(120),
-        user_agent: handoff.user_agent.clone(),
-    })?;
-    let cache_root = PathBuf::from(&handoff.cache_dir);
-
-    let total_links: u64 = handoff
-        .jobs
-        .iter()
-        .map(|job| job.cells(&handoff.shared_cells).len() as u64)
-        .sum();
-    println!(
-        "Precomputing {total_links} links in {} repeater/height jobs (Rust core).",
-        handoff.jobs.len()
-    );
-    let progress = Progress::new(total_links, handoff.structured_progress);
-
-    let errors = execute_jobs(
-        &dem, &handoff.jobs, &handoff.shared_cells, &cache_root,
-        handoff.algorithm_version, handoff.sample_spacing_m,
-        handoff.effective_earth_radius_factor, handoff.failed_link_retry_after_s,
-        &progress, None,
-    );
-    if !errors.is_empty() {
-        eprintln!("{} job(s) failed:", errors.len());
-        for message in &errors {
-            eprintln!("  {message}");
-        }
-        bail!("Precomputation completed with errors");
-    }
-    Ok(())
-}
-
 #[derive(Deserialize)]
 struct ProtocolConfig {
     protocol_version: u32,
@@ -432,8 +392,5 @@ fn main() -> Result<()> {
     if args.as_slice() == [args[0].as_str(), "--protocol", "jsonl"] {
         return run_protocol();
     }
-    let [_, handoff_path] = args.as_slice() else {
-        bail!("usage: radiohorizon_precompute <handoff.json> | --protocol jsonl");
-    };
-    run(Path::new(handoff_path))
+    bail!("usage: radiohorizon_precompute --protocol jsonl")
 }

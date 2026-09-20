@@ -131,7 +131,7 @@ MAX_UNEXPECTED_CACHE_MISSES = 20
 # tile fetch that failed over a flaky connection), not a permanent terrain-coverage gap.
 # Python itself never retries a dropped record - see MissingPathLossCacheError's own
 # docstring on why Python no longer computes path loss live at all. Sent through the
-# handoff JSON (`failed_link_retry_after_s`) so this one value is the single source of
+# worker configuration (`failed_link_retry_after_s`) so this one value is the single source of
 # truth for both languages' identical skip-if-recently-failed check (main.rs's own
 # process_job()).
 FAILED_LINK_RETRY_AFTER_S = 24.0 * 3600.0
@@ -627,7 +627,7 @@ def _prewarm_via_rust(
         # a tile faster once downloaded, but cannot make a slow network fetch itself any
         # faster, and moving this planning step's geometry/H3 logic to Rust would drag H3
         # into it too (this codebase deliberately keeps that out of Rust, see
-        # rust/radiohorizon_precompute's own handoff.rs docstring).
+        # rust/radiohorizon_precompute's own protocol.rs docstring).
         report(
             f"Zone {zone_name}: Rust-Prewarm wird für {len(outside_repeaters)} Kandidaten "
             "vorbereitet (Geländehöhen abfragen) …"

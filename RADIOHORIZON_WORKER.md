@@ -2,19 +2,13 @@
 
 ## Goal
 
-`radiohorizon_precompute` will become one long-lived worker shared by interactive codeplug
+`radiohorizon_precompute` is one long-lived worker shared by interactive codeplug
 generation and idle background precomputation. Python remains responsible for configuration,
 repeater selection, H3 cells, zone geometry, priorities, and deciding which work is useful.
 Rust remains responsible for DEM sampling, path-loss calculation, and the durable shared
 path-loss cache.
 
-The migration is incremental. The existing one-shot invocation stays supported:
-
-```text
-radiohorizon_precompute <handoff.json>
-```
-
-Phase 1 adds a second interface:
+Its only interface is:
 
 ```text
 radiohorizon_precompute --protocol jsonl
@@ -50,9 +44,8 @@ A request consists of `begin_request`, one or more `jobs` blocks, and `end_reque
 {"command":"end_request","request_id":"generation-42"}
 ```
 
-`shared_cells` is optional. A job can instead contain its own `cells`, exactly as in the
-legacy handoff schema. `total_jobs`, `total_links`, and `priority` are declarations for the
-future scheduler; Phase 1 acknowledges them but calculates the authoritative total from the
+`shared_cells` is optional. A job can instead contain its own `cells`. `total_jobs`,
+`total_links`, and `priority` are declarations; the worker calculates the authoritative total from the
 received jobs when `end_request` arrives.
 
 The worker emits:
@@ -68,8 +61,8 @@ The worker emits:
 Newly calculated `result` and `failed_cell` events are emitted only after the matching
 read-merge-write cache operation succeeds. Receiving such an event therefore means the
 result is durable. Cache hits can be emitted immediately. Jobs run in parallel, so event
-order between jobs is deliberately unspecified. `job_id` is caller-owned; a legacy job
-without it uses its label.
+order between jobs is deliberately unspecified. `job_id` is caller-owned; when omitted,
+the worker uses the label.
 
 Clean termination uses:
 
@@ -94,11 +87,9 @@ they do not create a second persistence format.
 ## Delivery phases
 
 1. **Implemented:** versioned JSONL transport, handshake/configuration, chunked request
-   submission, streamed results/errors/progress, durable cache writes, clean shutdown, and
-   unchanged legacy handoff mode.
+   submission, streamed results/errors/progress, durable cache writes, and clean shutdown.
 2. **Implemented:** a Python process manager starts one worker, validates the handshake,
-   correlates events, restarts after failure, shuts down cleanly, and uses the legacy
-   invocation after two failed protocol attempts.
+   correlates events, restarts after failure, and shuts down cleanly.
 3. **Implemented:** foreground codeplug and map prewarm use that manager. Durable result and
    failed-cell events update matching retained Python cache objects directly without reading
    the cache files back. Legacy custom jobs without a canonical repeater ground height retain
@@ -114,9 +105,10 @@ they do not create a second persistence format.
 6. **Implemented:** Cache Management provides a persistent enable/disable switch, separate
    pause/resume controls, and live codeplug/zone progress. Cache invalidation triggers a new
    plan, and a failed plan shows one actionable error dialog with the original exception.
-7. **Pending:** remove the legacy handoff only after GUI and CLI generation, cancellation,
-   worker restart, Python/Rust cache equality, and Windows/Linux/macOS package inclusion are
-   verified.
+7. **Implemented:** the one-shot file handoff and fallback are removed. GUI/CLI use the same
+   persistent path; cancellation, restart, and Python/Rust cache compatibility are covered
+   by live protocol checks. Portable and installed packages build the native worker on each
+   target platform and smoke-test its protocol during release CI.
 
 Phase 5 must never precompute from stale configuration snapshots. Python regenerates desired
 work after a configuration change and cancels or supersedes older background requests.

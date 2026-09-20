@@ -1118,8 +1118,8 @@ time and count of completed non-cache zones supplied by `cpgen`, excluding whole
 cache-hit durations and counts, plus zones without support points or external candidates.
 All successfully finished zones still advance completion.
 Cached/skipped phases are explicit, while failed zones never increment completion.
-Rust emits JSON Lines when the handoff requests structured progress; the Python bridge
-separates these events from human-readable output. No text-log parsing fallback exists.
+Rust emits structured JSON Lines; the Python bridge separates these events from diagnostics
+on stderr. No text-log parsing fallback exists.
 `verbose_generation_log` (General, default false) controls detailed zone/Rust messages
 independently of progress signals; important cache/prewarm failures remain visible.
 
@@ -1132,15 +1132,15 @@ fallback for this (see `radiohorizon_zones.MissingPathLossCacheError`'s own docs
 a build of this binary is no longer purely a speed optimization for that path - without
 it, `select_repeaters_for_zone()` cannot evaluate ANY external candidate at all, only
 report geometric zone members. All H3/Voronoi/config/live-
-repeater-API logic stays in Python; the Rust binary only ever receives a JSON handoff of
-already-resolved coordinates and H3 index strings (see `rust/radiohorizon_precompute/src/
-handoff.rs`'s own docstring) and writes the exact same on-disk cache format
+repeater-API logic stays in Python; the Rust binary only ever receives JSONL protocol jobs
+containing already-resolved coordinates and H3 index strings (see
+`rust/radiohorizon_precompute/src/protocol.rs`) and writes the exact same on-disk cache format
 `select_repeaters_for_zone()` already reads. `radiohorizon_zones._prewarm_via_rust()` calls
 it, best-effort, right before the real per-candidate loop starts: two invocations, mirroring
 that loop's own coarse-then-fine adaptive shape - `_plan_candidate_cells()`'s coarse cells
 (and gate-1 nearest cells) first, then only the fine children of whichever coarse cells come
 back "undecided" after reading stage 1's own results back, never every fine cell
-unconditionally. Missing Rust binary, a failed handoff, or any other error here is caught
+unconditionally. Missing Rust binary, a failed worker request, or any other error here is caught
 and logged, never fatal to THIS function - but Python itself never computes a link's path
 loss (see `radiohorizon_zones.MissingPathLossCacheError`'s own docstring, and the git
 history for why the two independent physics implementations this used to allow were
@@ -1149,14 +1149,11 @@ exception when `select_repeaters_for_zone()`'s own per-candidate loop reaches it
 just that one repeater (reported, and counted toward `MAX_UNEXPECTED_CACHE_MISSES`) rather
 than crashing the whole zone check.
 
-The binary has two compatible front doors. The existing
-`radiohorizon_precompute <handoff.json>` one-shot interface remains the compatibility
-fallback. `radiohorizon_precompute --protocol jsonl` is protocol version 1 of the
-long-lived worker: stdin accepts configuration and blockwise request commands, while stdout
+The binary has one front door: `radiohorizon_precompute --protocol jsonl` is protocol
+version 1 of the long-lived worker. stdin accepts configuration and blockwise request commands, while stdout
 contains JSONL events only (results, per-cell failures, progress, request failures, and
 completion). Newly calculated results are published only after their normal shared-cache
-merge succeeds. Both modes call the same Rust job executor and cache writer. The exact
-contract and the remaining process-manager/background-precompute phases are documented in
+merge succeeds. The exact contract and rollout phases are documented in
 `RADIOHORIZON_WORKER.md`.
 
 `radiohorizon_worker.RadioHorizonWorkerManager` owns the phase-2 persistent subprocess. It
@@ -1165,21 +1162,18 @@ changes, splits jobs into bounded blocks, assigns an opaque request ID, and reje
 for any other request. A reader thread per output stream prevents stderr from blocking the
 worker while the caller consumes stdout events. Requests are serialized until phase 4 adds
 real scheduling. A dead or malformed worker is discarded and restarted once; a second
-failure invokes the existing one-shot handoff path. The manager is assigned to the same
-Windows kill-on-parent-exit Job Object as one-shot children and closes through an `atexit`
+failure is returned to the caller. The manager is assigned to a Windows
+kill-on-parent-exit Job Object and closes through an `atexit`
 hook. Normal foreground zone and map prewarm now use
 `radiohorizon_precompute.run_rust_jobs_managed()`. Each submitted job receives a request-local
 ID; `result` and `failed_cell` events use it to identify the exact repeater/height cache key
 and update an already-retained `_RepeaterPathLossCache` without marking it dirty. Rust sent
 the event only after its disk merge, so Python must not rewrite or reread that same file.
-Custom legacy jobs without the canonical repeater ground height cannot reconstruct their
-cache key and retain the old refresh scan. If both protocol attempts fail, the one-shot
-fallback performs its established refresh after importing any partial writes. That one-shot
-path, including partial failure, refreshes existing Python attenuation-cache objects for
-the cache root in place. The live handoff also
+Custom jobs without the canonical repeater ground height cannot reconstruct their
+cache key and retain the disk refresh scan. The live protocol also
 supplies the planner's canonical repeater ground height, so Rust can check fully cached
-jobs without repeating DEM lookup/decoding. Legacy handoffs without this optional field
-still sample the raw repeater location. Cache-hit progress updates are batched per job.
+jobs without repeating DEM lookup/decoding. Jobs without this optional field still sample
+the raw repeater location. Cache-hit progress updates are batched per job.
 Disk additions become
 visible to retained evaluators without discarding unflushed Python values or adding disk
 checks to hot lookups. This prevents false misses from snapshots retained across zones.
@@ -1229,7 +1223,7 @@ timestamp) alongside `values`, for a link neither language could compute at all 
 no DEM elevation near the target point, e.g. genuinely outside coverage). `main.rs`'s
 `process_job()` records a per-cell failure there and logs it instead of aborting the rest
 of that job's own cell list; Python's `cached_path_loss_db()` treats a record younger than
-`radiohorizon_zones.FAILED_LINK_RETRY_AFTER_S` (24h, sent to Rust via the handoff's
+`radiohorizon_zones.FAILED_LINK_RETRY_AFTER_S` (24h, sent to Rust via the worker's
 `failed_link_retry_after_s`) as a settled non-miss (the existing 200 dB "assumed
 unreachable" sentinel, `cache_hit=True`), and drops a stale one so the next attempt (a
 later Rust run, or immediately, live) tries again - catching and re-recording the same
@@ -1315,7 +1309,10 @@ identity is kept in the same local state and matched after the asynchronous list
 ## Packaging and releases
 
 `build_portable.py` runs PyInstaller (`--onedir --windowed`) to produce a portable
-`dist/cpgen/` folder (optionally zipped). Its `build_icon()`
+`dist/cpgen/` folder (optionally zipped). It builds `radiohorizon_precompute` with Cargo in
+release mode and adds that native sidecar to PyInstaller's runtime directory; frozen Python
+resolves it from `sys._MEIPASS`. Every platform release job locates the bundled executable
+and verifies its JSONL hello event. Its `build_icon()`
 step first converts the one committed app icon source (`assets/icon.png`) into whatever
 format the current platform's own tooling wants (`.ico` on Windows, `.icns` on macOS, via
 Pillow - not a runtime dependency of cpgen itself, only a build-time one) and passes it to

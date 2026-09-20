@@ -34,6 +34,10 @@ before the tag is pushed, not after.
 - Added phase 6 GUI control for background Radio Horizon planning. Cache Management now has
   a restart-persistent enable switch, separate pause/resume controls, live codeplug and zone
   progress, automatic replanning after cache invalidation, and actionable error dialogs.
+- Completed phase 7 of the persistent Radio Horizon worker. Removed the one-shot JSON-file
+  handoff and fallback; GUI, CLI, and idle work now use only the restartable JSONL worker.
+  Portable and installed builds bundle the platform-native worker, and every release job
+  smoke-tests its protocol on Windows, Linux, and macOS.
 
 ## v0.0.22 (2026-09-20)
 

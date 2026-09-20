@@ -21,7 +21,6 @@ _JOB_BLOCK_SIZE = 64
 
 EventCallback = Callable[[dict[str, Any]], None]
 DiagnosticCallback = Callable[[str], None]
-Fallback = Callable[[], bool]
 
 
 class WorkerProtocolError(RuntimeError):
@@ -33,7 +32,7 @@ class RadioHorizonWorkerManager:
 
     Rust phase 1 executes an `end_request` synchronously, so parallel Python writers would
     only make request ownership harder without increasing throughput. One operation lock
-    also makes restart and fallback atomic from a caller's point of view.
+    also makes restart atomic from a caller's point of view.
     """
 
     def __init__(
@@ -68,9 +67,8 @@ class RadioHorizonWorkerManager:
         event: EventCallback | None = None,
         diagnostic: DiagnosticCallback | None = None,
         cancel_event: threading.Event | None = None,
-        fallback: Fallback | None = None,
     ) -> bool:
-        """Run one request, retry once after worker failure, then use `fallback`.
+        """Run one request and restart/retry once after worker failure.
 
         Retrying is safe because Rust publishes calculated events only after its atomic
         cache merge. A repeated job therefore becomes a cache hit for already-finished
@@ -93,13 +91,7 @@ class RadioHorizonWorkerManager:
                         self._stop_locked(graceful=False)
                         if cancel_event is not None and cancel_event.is_set():
                             return False
-                if fallback is None:
-                    return False
-                self._report(
-                    diagnostic,
-                    "Radio-Horizon-Worker nicht verfügbar; verwende einmaligen Handoff.",
-                )
-                return fallback()
+                return False
             finally:
                 self._request_thread_ident = None
 

@@ -4,6 +4,7 @@ containing cpgen(.exe on Windows) - launches config_gui.py's GUI directly, no co
 window - plus every DLL/shared-library/Qt resource PyInstaller finds it needs, the example
 config, DARC-DOK.yaml, cept-frequencies.yaml, the bundled APRS symbol sprite sheets, anytone_templates/ (static
 AnyTone CPS CSVs bundled verbatim - see anytone.py's own comment on why), and
+the native `radiohorizon_precompute` worker, plus
 an optional radiohorizon_preload/ directory if supplied locally (no preload data is
 shipped in the repository). Runs on
 Windows, Linux and macOS alike (see .github/workflows/release.yml, which runs this on all three) -
@@ -20,7 +21,7 @@ macOS: .dmg), which start from this same PyInstaller output.
 Usage (from the repo root):
     python python/build_portable.py [--zip]
 
-Requires PyInstaller and Pillow (pip install pyinstaller Pillow) - neither is a runtime
+Requires PyInstaller, Pillow, and a Rust/Cargo toolchain - none is a runtime
 dependency of cpgen itself, so they're deliberately not in requirements.txt. Pillow is only
 used to turn assets/icon.png (the one committed app icon source) into the platform-specific
 formats PyInstaller/Inno Setup actually want (.ico on Windows, .icns on macOS) - see
@@ -30,6 +31,7 @@ build_icon() below.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import shutil
 import subprocess
@@ -51,11 +53,51 @@ HIDDEN_IMPORTS = [
     "anytone", "brandmeister", "cache_admin", "cept_frequencies", "codeplug", "codeplug_pdf", "config",
     "copernicus_dem", "cpgen", "qdmr",
     "geoapi_world", "germany_border", "h3", "license_free", "manual_channels", "map_style", "opengd77",
-    "ov_frequenzen", "radioid", "repeaterbook", "repeatermapde", "repeaters", "socketio",
+    "ov_frequenzen", "radioid", "radiohorizon_background", "radiohorizon_precompute",
+    "radiohorizon_scheduler", "radiohorizon_worker", "repeaterbook", "repeatermapde",
+    "repeaters", "socketio",
 ]
 
 
 ICON_SOURCE = ROOT / "assets" / "icon.png"
+
+
+def build_rust_worker() -> Path:
+    """Build the mandatory native worker for the current target platform."""
+    target_dir = BUILD_DIR / "rust-target"
+    subprocess.run(
+        ["cargo", "build", "--release", "--target-dir", str(target_dir),
+         "-p", "radiohorizon_precompute"],
+        cwd=ROOT / "rust", check=True,
+    )
+    name = "radiohorizon_precompute.exe" if sys.platform == "win32" else "radiohorizon_precompute"
+    binary = target_dir / "release" / name
+    if not binary.is_file():
+        raise FileNotFoundError(f"Cargo succeeded but did not create {binary}")
+    return binary
+
+
+def verify_bundled_rust_worker(app_dir: Path) -> Path:
+    """Refuse a package whose native worker is missing or cannot speak protocol v1."""
+    name = "radiohorizon_precompute.exe" if sys.platform == "win32" else "radiohorizon_precompute"
+    candidates = list(app_dir.rglob(name))
+    if len(candidates) != 1:
+        raise RuntimeError(f"Expected one bundled {name}, found {len(candidates)}")
+    worker = candidates[0]
+    completed = subprocess.run(
+        [str(worker), "--protocol", "jsonl"], input='{"command":"shutdown"}\n',
+        text=True, encoding="utf-8", errors="replace", capture_output=True,
+        timeout=15, check=True,
+    )
+    first_line = completed.stdout.splitlines()[0] if completed.stdout.splitlines() else ""
+    try:
+        hello = json.loads(first_line)
+    except ValueError as exc:
+        raise RuntimeError(f"Bundled worker returned invalid hello: {first_line!r}") from exc
+    if hello.get("event") != "hello" or hello.get("protocol_version") != 1:
+        raise RuntimeError(f"Bundled worker returned incompatible hello: {hello!r}")
+    print(f"Verified bundled Radio Horizon worker: {worker}")
+    return worker
 
 
 def write_version_file() -> Path:
@@ -111,6 +153,7 @@ def build_exe() -> Path:
 
     icon_path = build_icon()
     version_path = write_version_file()
+    rust_worker = build_rust_worker()
 
     args = [
         "--name", APP_NAME,
@@ -129,6 +172,7 @@ def build_exe() -> Path:
         "--add-data", f"{ICON_SOURCE}{';' if sys.platform == 'win32' else ':'}assets",
         "--add-data",
         f"{ROOT / 'anytone_templates'}{';' if sys.platform == 'win32' else ':'}anytone_templates",
+        "--add-binary", f"{rust_worker}{';' if sys.platform == 'win32' else ':'}.",
     ]
     preload_dir = ROOT / "radiohorizon_preload"
     if preload_dir.is_dir():
@@ -181,7 +225,9 @@ def build_exe() -> Path:
     import PyInstaller.__main__
 
     PyInstaller.__main__.run(args)
-    return DIST_DIR / APP_NAME
+    app_dir = DIST_DIR / APP_NAME
+    verify_bundled_rust_worker(app_dir)
+    return app_dir
 
 
 def zip_dist(app_dir: Path) -> Path:

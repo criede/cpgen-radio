@@ -100,7 +100,7 @@ new ones under the appropriate category, or create a new category when necessary
 - [x] Phase 6: add persistent GUI enable/disable and pause/resume controls, live codeplug and
   zone progress in Cache Management, cache invalidation/replanning links, and actionable
   background failure dialogs.
-- [ ] Phase 7: remove the legacy handoff mode only after GUI and CLI generation, cancellation,
+- [x] Phase 7: remove the legacy handoff mode after GUI and CLI generation, cancellation,
   worker restart, Python/Rust cache equality, and worker inclusion in Windows, Linux, and
   macOS packages have all been verified.
 

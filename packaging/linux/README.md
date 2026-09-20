@@ -47,11 +47,15 @@ To build on Ubuntu 22.04 with Python 3.12 and the requirements installed:
 sudo apt-get update
 source packaging/linux/runtime_dependencies.sh
 sudo apt-get install -y binutils rpm xvfb xauth "${runtime_dependencies[@]}"
+rustup toolchain install stable
 python -m pip install -r requirements.txt pyinstaller Pillow
 export CPGEN_VERSION=0.0.0
 python python/build_portable.py --zip
 bash packaging/linux/build_all.sh
 ```
+
+`build_portable.py` builds the native Radio Horizon worker with Cargo and starts the copy
+inside the finished PyInstaller directory to verify its protocol before packaging continues.
 
 Examples: `cpgen_0.0.0_debian-12_amd64.deb` and
 `cpgen-0.0.0-opensuse-leap-16.0.x86_64.rpm`. The workflow names the common archive

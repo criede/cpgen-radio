@@ -7768,3 +7768,11 @@ than the portable codeplug configuration. Live codeplug/zone counters and except
 to `radiohorizon_background.status()`, allowing Cache Management to remain a thin polling
 view. Disabling or pausing uses the existing cooperative cancellation path; invalidating a
 dependent cache resumes and replans through the same public controls.
+
+377. **The persistent JSONL worker is the only Radio Horizon batch interface.** Phase 7
+removes the one-shot temporary-file CLI and its Python manager/scheduler fallback after live
+checks covered durable cache compatibility, forced worker restart, and active cancellation.
+Keeping both paths would double failure handling and leave the packaged application able to
+silently fall back to a path no longer exercised by normal generation. PyInstaller now
+bundles a Rust release binary built on the target host; each Windows, Linux, and macOS
+release job locates that sidecar and completes a protocol handshake before packaging passes.
