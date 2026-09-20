@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import math
 import os
@@ -282,6 +283,16 @@ def generate_codeplug_pdf(
     channels = list(documentation.get("channels") or [])
     map_cache = tile_cache_dir or output_path.parent / ".map-tile-cache"
     tile_download_enabled = [True]
+    # The document is laid out twice: a first "dry" pass (maps skipped) only records on which page
+    # every zone/list starts, so the clickable table of contents on page 1 can show page numbers.
+    dry_run = [False]
+    start_pages: dict[str, int] = {}
+
+    def mark(key: str) -> None:
+        """Named PDF destination at the current page (the TOC links to it) + its page number."""
+        start_pages[key] = canvas.getPageNumber()
+        if not dry_run[0]:
+            canvas.bookmarkPage(key)
 
     def header(subtitle: str) -> float:
         canvas.setFont("CpgenBold", 16)
@@ -324,6 +335,8 @@ def generate_codeplug_pdf(
         outlines: list[dict[str, Any]] | None = None, show_outline_labels: bool = True,
         show_legend: bool = True,
     ) -> None:
+        if dry_run[0]:
+            return  # page counting pass: a map is always exactly one page, nothing to measure
         canvas.setFillColor(colors.HexColor("#f4f7f9"))
         canvas.setStrokeColor(colors.HexColor("#9aa7b2"))
         canvas.rect(x, y, w, h, fill=1, stroke=1)
@@ -560,13 +573,16 @@ def generate_codeplug_pdf(
         lines = (lines[:-1] + [last]) if lines else [last]
         return lines, font_size
 
-    def draw_table(title_text: str, rows: Iterable[dict[str, Any]], y: float) -> float:
+    def draw_table(title_text: str, rows: Iterable[dict[str, Any]], y: float, mark_key: str | None = None) -> float:
         table_rows = _combine_frequency_rows(rows)
         index = 0
         while index < len(table_rows) or index == 0:
             if y < 76:
                 finish_page()
                 y = header(tr("{title} (Fortsetzung)").format(title=title_text))
+            if mark_key is not None:
+                mark(mark_key)
+                mark_key = None
             canvas.setFont("CpgenBold", 9)
             canvas.drawString(32, y, title_text)
             y -= 13
@@ -624,33 +640,7 @@ def generate_codeplug_pdf(
         # draw the next table's own title flush against this one's last row, overlapping it.
         return y - 16
 
-    y = header(tr("Übersicht - alle Relais und Zonen"))
-    draw_map(
-        channels, 32, 48, width - 64, y - 53, False,
-        _overview_outlines(
-            snapshot, documentation, map_cache.parent / "natural-earth-countries-110m.geojson"
-        ),
-        show_outline_labels=False, show_legend=False,
-    )
-    finish_page()
-
     groups = list(documentation.get("map_groups") or [])
-    if progress_callback is not None:
-        progress_callback(0, len(groups))
-    for group_index, group in enumerate(groups, start=1):
-        members = list(group.get("channels") or [])
-        if canvas.getPageNumber() % 2 != 0:
-            finish_duplex_blank_page()
-        subtitle = f"{group.get('kind', 'Zone')}: {group.get('name', '')}"
-        y = header(subtitle)
-        draw_map(members, 32, 48, width - 64, y - 53, True)
-        finish_page()
-        y = header(subtitle)
-        draw_table(tr("Enthaltene Kanäle"), members, y)
-        finish_page()
-        if progress_callback is not None:
-            progress_callback(group_index, len(groups))
-
     mapped_group_keys = {
         (str(group.get("kind", "Zone")), str(group.get("name", ""))) for group in groups
     }
@@ -658,14 +648,109 @@ def generate_codeplug_pdf(
         group for group in documentation.get("all_groups") or []
         if (str(group.get("kind", "Zone")), str(group.get("name", ""))) not in mapped_group_keys
     ]
-    # Each zone's own table continues right where the previous one's ended, on the same
-    # page, instead of always starting a fresh page - explicitly requested. draw_table()
-    # itself still starts a new page (titled "<this table's own name> (Fortsetzung)") the
-    # moment it actually runs out of room, so a table that doesn't fit is never cut off.
-    y = header(tr("Tabellen aller Zonen und Listen"))
-    for group in remaining_groups:
-        y = draw_table(f"{group.get('kind', 'Zone')}: {group.get('name', '')}", group.get("channels") or [], y)
-    draw_table(tr("Kanäle ohne Kartendarstellung"), documentation.get("unmapped_channels") or [], y)
-    finish_page()
+    unmapped_channels = documentation.get("unmapped_channels") or []
+    # (destination key, label) in document order - the table of contents on page 1.
+    toc_entries: list[tuple[str, str]] = [
+        (f"map{i}", f"{group.get('kind', 'Zone')}: {group.get('name', '')}") for i, group in enumerate(groups)
+    ] + [
+        (f"tab{i}", f"{group.get('kind', 'Zone')}: {group.get('name', '')}") for i, group in enumerate(remaining_groups)
+    ]
+    if unmapped_channels:
+        toc_entries.append(("unmapped", tr("Kanäle ohne Kartendarstellung")))
+
+    _TOC_LINE = 7.0
+    _TOC_FONT = 5.6
+
+    def draw_toc(top: float) -> float:
+        """Compact clickable table of contents: as many narrow columns as needed to keep it to
+        about a third of the page (each entry a link to its page + its page number). Returns the
+        y below it."""
+        if not toc_entries:
+            return top
+        columns_count = 3
+        while columns_count < 6 and -(-len(toc_entries) // columns_count) * _TOC_LINE > height * 0.32:
+            columns_count += 1
+        rows_per_column = -(-len(toc_entries) // columns_count)
+        gap = 10
+        column_width = (width - 64 - gap * (columns_count - 1)) / columns_count
+        canvas.setFont("CpgenBold", 8)
+        canvas.setFillColor(colors.black)
+        canvas.drawString(32, top, tr("Inhalt"))
+        canvas.setFont("Cpgen", 6)
+        canvas.setFillColor(colors.HexColor("#667085"))
+        canvas.drawRightString(width - 32, top, tr("Einträge sind anklickbar"))
+        top -= 8
+        for index, (key, label) in enumerate(toc_entries):
+            column, row = divmod(index, rows_per_column)
+            x = 32 + column * (column_width + gap)
+            line_y = top - (row + 1) * _TOC_LINE + 1.5
+            page_text = str(start_pages.get(key, ""))
+            page_width = canvas.stringWidth(page_text, "Cpgen", _TOC_FONT)
+            text = label
+            available = column_width - page_width - 4
+            while len(text) > 1 and canvas.stringWidth(text, "Cpgen", _TOC_FONT) > available:
+                text = text[:-2].rstrip() + "…"
+            canvas.setFont("Cpgen", _TOC_FONT)
+            canvas.setFillColor(colors.HexColor("#1d4ed8"))
+            canvas.drawString(x, line_y, text)
+            canvas.drawRightString(x + column_width, line_y, page_text)
+            canvas.linkRect(
+                "", key, (x, line_y - 1.5, x + column_width, line_y + _TOC_LINE - 1.5), relative=0, thickness=0
+            )
+            canvas.addOutlineEntry(label, key, level=0)
+        canvas.setFillColor(colors.black)
+        return top - rows_per_column * _TOC_LINE - 6
+
+    def render() -> None:
+        if not dry_run[0]:
+            y = header(tr("Übersicht - alle Relais und Zonen"))
+            y = draw_toc(y)
+            draw_map(
+                channels, 32, 48, width - 64, y - 53, False,
+                _overview_outlines(
+                    snapshot, documentation, map_cache.parent / "natural-earth-countries-110m.geojson"
+                ),
+                show_outline_labels=False, show_legend=False,
+            )
+        finish_page()
+
+        if progress_callback is not None and not dry_run[0]:
+            progress_callback(0, len(groups))
+        for group_index, group in enumerate(groups, start=1):
+            members = list(group.get("channels") or [])
+            if canvas.getPageNumber() % 2 != 0:
+                finish_duplex_blank_page()
+            subtitle = f"{group.get('kind', 'Zone')}: {group.get('name', '')}"
+            y = header(subtitle)
+            mark(f"map{group_index - 1}")
+            draw_map(members, 32, 48, width - 64, y - 53, True)
+            finish_page()
+            y = header(subtitle)
+            draw_table(tr("Enthaltene Kanäle"), members, y)
+            finish_page()
+            if progress_callback is not None and not dry_run[0]:
+                progress_callback(group_index, len(groups))
+
+        # Each zone's own table continues right where the previous one's ended, on the same
+        # page, instead of always starting a fresh page - explicitly requested. draw_table()
+        # itself still starts a new page (titled "<this table's own name> (Fortsetzung)") the
+        # moment it actually runs out of room, so a table that doesn't fit is never cut off.
+        y = header(tr("Tabellen aller Zonen und Listen"))
+        for index, group in enumerate(remaining_groups):
+            y = draw_table(
+                f"{group.get('kind', 'Zone')}: {group.get('name', '')}", group.get("channels") or [], y,
+                mark_key=f"tab{index}",
+            )
+        draw_table(tr("Kanäle ohne Kartendarstellung"), unmapped_channels, y, mark_key="unmapped")
+        finish_page()
+
+    # Pass 1 (dry): page numbers only, into a throw-away canvas. Pass 2: the real document.
+    real_canvas = canvas
+    canvas = Canvas(io.BytesIO(), pagesize=(width, height))
+    dry_run[0] = True
+    render()
+    canvas = real_canvas
+    dry_run[0] = False
+    render()
     canvas.save()
     return output_path

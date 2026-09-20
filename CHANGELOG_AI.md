@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- PDF documentation: page 1 now has a compact, clickable table of contents (multi-column, with page numbers; the
+  entries are also PDF bookmarks) above the overview map, which takes the rest of the page. Page numbers come from a
+  first, map-less layout pass.
 - Codeplug tab: the "Eigene Zonen-Einstellung" checkbox line is a bordered, collapsible block of its own
   ("Zonen-Einstellung"), a top-level sibling of the zone boxes below it. Map pickers: the map takes all spare height (the counts line no longer grows).
 - Selected DMR-roaming zones, GPS-roaming zones and scan lists (summed over geo/DOK/Distrikt) are counted live against the
