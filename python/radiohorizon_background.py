@@ -23,7 +23,7 @@ _workers: int | None = None
 # > 0 the planner is stopped and does not start; the last requested plan is resumed when the
 # count returns to 0.
 _foreground_count = 0
-_last_config_path: Path | None = None
+_last_source: "Path | dict[str, Any] | None" = None
 _status: dict[str, Any] = {
     "state": "idle", "done": 0, "total": 0, "message": "", "error": "",
     "zone": "", "zones_done": 0, "zones_total": 0,
@@ -140,7 +140,7 @@ def foreground_finished() -> None:
     with _lock:
         _foreground_count = max(0, _foreground_count - 1)
         resume = _foreground_count == 0
-        path = _last_config_path
+        path = _last_source
         if resume and _status["state"] == "foreground":
             _status.update(state="idle")
     if resume:
@@ -149,24 +149,30 @@ def foreground_finished() -> None:
             request_replan(path)
 
 
-def request_replan(config_path: Path) -> None:
-    """Supersede stale work and start one low-priority plan from the saved file."""
-    global _cancel, _thread, _last_config_path
+def request_replan(source: "Path | dict[str, Any]") -> None:
+    """Supersede stale work and start one low-priority plan - from the saved config file (a
+    Path) or from the editor's current, possibly unsaved form data (a dict, same shape as the
+    file). Planning only fills content-addressed caches, so planning unsaved edits is harmless
+    and has them ready by the time they are saved and used."""
+    global _cancel, _thread, _last_source
+    is_form = isinstance(source, dict)
     with _lock:
-        _last_config_path = Path(config_path)
+        _last_source = source if is_form else Path(source)
         if _cancel is not None:
             _cancel.set()
-        if not _enabled or _paused or _foreground_count > 0 or not Path(config_path).is_file():
+        if not _enabled or _paused or _foreground_count > 0:
+            return
+        if not is_form and not Path(source).is_file():
             return
         cancel = threading.Event()
         _cancel = cancel
         thread = threading.Thread(
-            target=_run_plan, args=(Path(config_path), cancel),
+            target=_run_plan, args=(_last_source, cancel),
             name="radiohorizon-background-planner", daemon=True,
         )
         _thread = thread
         thread.start()
-    _append_log(f"Neue Planung gestartet: {config_path}")
+    _append_log(f"Neue Planung gestartet: {'Formular (ungespeichert)' if is_form else source}")
 
 
 def _plan_units(cpgen_config: Any, codeplug: Any, dok_data: Any) -> set[tuple[str, str]]:
@@ -207,17 +213,35 @@ def _save_state(cache_dir: Path, data: dict[str, Any]) -> None:
     temporary.replace(path)
 
 
-def _run_plan(config_path: Path, cancel: threading.Event) -> None:
+def _run_plan(source: "Path | dict[str, Any]", cancel: threading.Event) -> None:
     import config
     import cpgen
     import geoapi_world
     import radiohorizon_precompute
 
+    is_form = isinstance(source, dict)
+    config_path = "Formular (ungespeichert)" if is_form else source
     try:
-        raw = config_path.read_bytes()
+        if is_form:
+            raw = json.dumps(source, sort_keys=True, default=str).encode("utf-8")
+        else:
+            raw = source.read_bytes()
         fingerprint = hashlib.sha256(raw).hexdigest()
-        cpgen_config = config.CpgenConfig.load(config_path)
-        definitions = cpgen_config.codeplugs()
+        try:
+            cpgen_config = (
+                config.CpgenConfig.from_dict(source) if is_form else config.CpgenConfig.load(source)
+            )
+            definitions = cpgen_config.codeplugs()
+        except Exception as exc:  # noqa: BLE001
+            if not is_form:
+                raise
+            # A form being typed into is often incomplete/invalid for a while - not an error to
+            # report, the planner just waits for the next valid version.
+            with _lock:
+                if _cancel is cancel:
+                    _status.update(state="idle", message="", zone="", error="")
+            _append_log(f"Formular noch nicht planbar ({type(exc).__name__}: {exc}).", "WARNING")
+            return
         with _lock:
             _status.update(
                 state="running", done=0, total=len(definitions), message="", error="",

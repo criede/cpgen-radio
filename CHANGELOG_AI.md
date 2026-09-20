@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Editing the configuration now restarts the background planning for the edited form, not only after
+  Save: once the form has stayed unchanged for 4 s the planner restarts with the form data (unsaved
+  edits included; an incomplete form just waits, no error dialog). Load/Save/worker/enable changes
+  and the Start button plan the same source; Save skips a restart when that exact content is
+  already planned.
 - The codeplug tabs not shown yet are pre-built one by one in the background after loading (1.5 s
   after load, one per 250 ms, nearest to the current tab first), so switching finds them ready.
 - The background planner no longer aborts the whole plan (red error bar) when one codeplug's final

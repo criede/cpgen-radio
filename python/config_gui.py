@@ -194,7 +194,9 @@ def _restore_radiohorizon_background_settings() -> None:
     radiohorizon_background.set_paused(paused)
 
 
-def _set_radiohorizon_background_running(running: bool, config_path: Path | None) -> None:
+def _set_radiohorizon_background_running(
+    running: bool, config_path: "Path | dict[str, Any] | None",
+) -> None:
     """Keeps every GUI control on the same persisted start/pause operation."""
     import radiohorizon_background
 
@@ -15038,8 +15040,8 @@ class CacheManagerDialog(QDialog):
     def _resume_radiohorizon_background(self) -> None:
         self._last_background_error = ""
         parent = self.parent()
-        path = getattr(parent, "current_path", None)
-        _set_radiohorizon_background_running(True, path)
+        source = parent._background_plan_source() if hasattr(parent, "_background_plan_source") else None
+        _set_radiohorizon_background_running(True, source)
         self._refresh_status()
 
     def _refresh_radiohorizon_background_status(self) -> None:
@@ -17221,6 +17223,11 @@ class MainWindow(QMainWindow):
         self._radiohorizon_toolbar_timer.setInterval(1000)
         self._radiohorizon_toolbar_timer.timeout.connect(self._refresh_radiohorizon_toolbar)
         self._radiohorizon_toolbar_timer.start()
+        # Replan when the form (not only the saved file) changed and settled.
+        self._form_watch_timer = QTimer(self)
+        self._form_watch_timer.setInterval(2000)
+        self._form_watch_timer.timeout.connect(self._watch_form_for_planner)
+        self._form_watch_timer.start()
         self._refresh_radiohorizon_toolbar()
 
     def _show_radiohorizon_background_log(self) -> None:
@@ -17231,7 +17238,7 @@ class MainWindow(QMainWindow):
 
         background = radiohorizon_background.status()
         running = _radiohorizon_background_is_active(background)
-        _set_radiohorizon_background_running(not running, self.current_path)
+        _set_radiohorizon_background_running(not running, self._background_plan_source())
         self._refresh_radiohorizon_toolbar()
 
     def _on_codeplug_entry_normalized(self, old: dict, new: dict) -> None:
@@ -17244,6 +17251,60 @@ class MainWindow(QMainWindow):
                 if item == old:
                     codeplugs[i] = new
                     break
+
+    #: Editing a codeplug (or any setting) restarts the background planning for the edited form
+    #: once the form has stayed unchanged for this long - not only after Save.
+    PLAN_FORM_SETTLE_S = 4.0
+
+    def _form_digest(self) -> str:
+        import hashlib
+
+        return hashlib.sha1(
+            json.dumps(self.collect(), sort_keys=True, default=str).encode("utf-8")
+        ).hexdigest()
+
+    def _background_plan_source(self) -> "Path | dict[str, Any] | None":
+        """What the planner should plan right now: the saved file if the form matches it, else
+        the form itself (unsaved edits)."""
+        if self.current_path is not None and self.current_path.exists() and not self.is_dirty():
+            return self.current_path
+        return self.collect()
+
+    def _request_background_replan(self, *, only_if_changed: bool = False) -> None:
+        """(Re)start the planner for the current form/file. `only_if_changed`: skip when exactly
+        this form content is already planned (e.g. right after Save of edits the watcher already
+        planned - saving must not restart a plan that is running for the same data)."""
+        import radiohorizon_background
+
+        digest = self._form_digest()
+        if only_if_changed and digest == getattr(self, "_planned_form_digest", None):
+            return
+        self._planned_form_digest = digest
+        source = self._background_plan_source()
+        if source is not None:
+            radiohorizon_background.request_replan(source)
+
+    def _watch_form_for_planner(self) -> None:
+        """Timer slot: replan when the form changed and then stayed unchanged for a moment."""
+        import radiohorizon_background
+
+        if not radiohorizon_background.status()["enabled"]:
+            return
+        try:
+            digest = self._form_digest()
+        except Exception:  # noqa: BLE001 - a half-edited form may not collect yet
+            return
+        if digest == getattr(self, "_planned_form_digest", None):
+            self._form_pending = None
+            return
+        pending = getattr(self, "_form_pending", None)
+        now = time.monotonic()
+        if pending is None or pending[0] != digest:
+            self._form_pending = (digest, now)
+            return
+        if now - pending[1] >= self.PLAN_FORM_SETTLE_S:
+            self._form_pending = None
+            self._request_background_replan()
 
     def _sync_background_controls_from_status(self, background: dict[str, Any]) -> None:
         """The toolbar/dialog Start button can re-enable the planner behind the Allgemein
@@ -17288,8 +17349,7 @@ class MainWindow(QMainWindow):
         radiohorizon_background.set_enabled(enabled)
         if enabled:
             radiohorizon_background.set_paused(False)
-            if self.current_path is not None:
-                radiohorizon_background.request_replan(self.current_path)
+            self._request_background_replan()
         self._persist_background_setting("radiohorizon_background_enabled", enabled)
         self._refresh_radiohorizon_toolbar()
 
@@ -17338,8 +17398,8 @@ class MainWindow(QMainWindow):
         radiohorizon_background.set_workers(count)
         self._persist_background_setting("radiohorizon_background_workers", count)
         # Takes effect for planning started from now on - restart it so the new count applies.
-        if self.current_path and radiohorizon_background.status()["enabled"]:
-            radiohorizon_background.request_replan(self.current_path)
+        if radiohorizon_background.status()["enabled"]:
+            self._request_background_replan()
 
     def _apply_background_settings_from_form(self) -> None:
         """After a config file was loaded into the form: make the planner match it."""
@@ -17557,8 +17617,7 @@ class MainWindow(QMainWindow):
             tr("Geladen: {path}").format(path=path) if path.exists()
             else tr("Neu (Datei existiert noch nicht): {path}").format(path=path)
         )
-        import radiohorizon_background
-        radiohorizon_background.request_replan(path)
+        self._request_background_replan()
 
     def _check_structure(self, path: Path, data: dict[str, Any]) -> dict[str, Any]:
         """If `data` has a top-level key this editor doesn't understand (KNOWN_TOP_LEVEL_KEYS)
@@ -17717,8 +17776,7 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(
             tr("Gespeichert: {path} (vorherige Version als .bak gesichert)").format(path=self.current_path)
         )
-        import radiohorizon_background
-        radiohorizon_background.request_replan(self.current_path)
+        self._request_background_replan(only_if_changed=True)
         return True
 
 
