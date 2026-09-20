@@ -169,6 +169,9 @@ _CATALOG_EN: dict[str, str] = {
     "▶ Start": "▶ Start",
     "Hintergrundberechnung pausieren": "Pause background calculation",
     "Hintergrundberechnung starten": "Start background calculation",
+    "Hintergrund-Log": "Background log",
+    "📋 Log": "📋 Log",
+    "Hintergrund-Log anzeigen": "Show background log",
     # --- Menu bar (MainWindow._build_menu()) ---
     "&Datei": "&File",
     "&Neue Konfiguration…": "&New Configuration…",

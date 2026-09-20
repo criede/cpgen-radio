@@ -15955,6 +15955,52 @@ class NewCodeplugWizard(QWizard):
 # --------------------------------------------------------------------------------------
 
 
+class RadioHorizonBackgroundLogWindow(QDialog):
+    """Non-modal live view of the retained idle-planner event stream."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(tr("Hintergrund-Log"))
+        self.setWindowModality(Qt.WindowModality.NonModal)
+        self.resize(900, 560)
+        self._last_sequence = 0
+        layout = QVBoxLayout(self)
+        self.text_edit = QPlainTextEdit()
+        self.text_edit.setReadOnly(True)
+        self.text_edit.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        layout.addWidget(self.text_edit)
+        close_button = QPushButton(tr("Schließen"))
+        close_button.clicked.connect(self.close)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        row.addWidget(close_button)
+        layout.addLayout(row)
+        self._timer = QTimer(self)
+        self._timer.setInterval(500)
+        self._timer.timeout.connect(self._poll)
+        self._timer.start()
+        self._poll()
+
+    def _poll(self) -> None:
+        import radiohorizon_background
+
+        entries = radiohorizon_background.log_entries(self._last_sequence)
+        if not entries:
+            return
+        lines = []
+        for entry in entries:
+            self._last_sequence = max(self._last_sequence, int(entry["sequence"]))
+            timestamp = time.strftime("%H:%M:%S", time.localtime(float(entry["timestamp"])))
+            lines.append(f"[{timestamp}] [{entry['level']}] {entry['message']}")
+        insert_cursor = QTextCursor(self.text_edit.document())
+        insert_cursor.movePosition(QTextCursor.MoveOperation.End)
+        prefix = "" if self.text_edit.document().isEmpty() else "\n"
+        insert_cursor.insertText(prefix + "\n".join(lines))
+        if not self.text_edit.textCursor().hasSelection():
+            self.text_edit.setTextCursor(insert_cursor)
+            self.text_edit.ensureCursorVisible()
+
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -15983,6 +16029,7 @@ class MainWindow(QMainWindow):
         # reference somewhere, or it could be garbage-collected as soon as this method
         # returns despite still being shown.
         self._codeplug_viewer: "CodeplugViewerDialog | None" = None
+        self._radiohorizon_log_window: "RadioHorizonBackgroundLogWindow | None" = None
 
         self.general_tab = GeneralTab()
         self.device_defaults_tab = DeviceDefaultsTab()
@@ -16578,11 +16625,22 @@ class MainWindow(QMainWindow):
             self._toggle_radiohorizon_background_from_toolbar
         )
         toolbar.addWidget(self._radiohorizon_toolbar_toggle)
+        self._radiohorizon_toolbar_log = QPushButton(tr("📋 Log"), toolbar)
+        self._radiohorizon_toolbar_log.setToolTip(tr("Hintergrund-Log anzeigen"))
+        self._radiohorizon_toolbar_log.clicked.connect(self._show_radiohorizon_background_log)
+        toolbar.addWidget(self._radiohorizon_toolbar_log)
         self._radiohorizon_toolbar_timer = QTimer(self)
         self._radiohorizon_toolbar_timer.setInterval(1000)
         self._radiohorizon_toolbar_timer.timeout.connect(self._refresh_radiohorizon_toolbar)
         self._radiohorizon_toolbar_timer.start()
         self._refresh_radiohorizon_toolbar()
+
+    def _show_radiohorizon_background_log(self) -> None:
+        if self._radiohorizon_log_window is None:
+            self._radiohorizon_log_window = RadioHorizonBackgroundLogWindow(self)
+        self._radiohorizon_log_window.show()
+        self._radiohorizon_log_window.raise_()
+        self._radiohorizon_log_window.activateWindow()
 
     def _toggle_radiohorizon_background_from_toolbar(self) -> None:
         import radiohorizon_background

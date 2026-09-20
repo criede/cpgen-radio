@@ -12,6 +12,7 @@ before the tag is pushed, not after.
 
 - Added a live Radio Horizon background-job progress bar and start/pause toggle to the right
   end of the main toolbar. It stays synchronized with Cache Management and persists its state.
+  An adjacent button opens a non-modal, continuously updated background-job log.
 - Localized the data-source attribution entries in the About menu instead of always showing
   their English wording in the German UI.
 - Clearly mark idle Radio Horizon planner lines as `HINTERGRUND` when their process-wide

@@ -1200,6 +1200,8 @@ second and shows codeplug and zone progress. Its persistent local enable switch 
 pause/resume controls cooperatively cancel work; cache invalidation resumes and replans it.
 A compact progress bar and one start/pause toggle at the right end of the main toolbar expose
 the same persisted control state continuously; both surfaces call the same control helpers.
+The adjacent Log button opens a non-modal live window backed by a bounded, thread-safe planner
+event buffer, so inspecting ongoing idle work never blocks the configuration editor.
 A plan exception is retained as structured status and shown once as an actionable dialog.
 Planning stays sequential outside Rust and is cooperatively superseded on configuration changes.
 

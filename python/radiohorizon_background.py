@@ -6,8 +6,11 @@ import hashlib
 import json
 import threading
 import time
+from collections import deque
 from pathlib import Path
 from typing import Any
+
+from generation_progress import PHASE_LABELS
 
 _lock = threading.Lock()
 _cancel: threading.Event | None = None
@@ -18,6 +21,8 @@ _status: dict[str, Any] = {
     "state": "idle", "done": 0, "total": 0, "message": "", "error": "",
     "zone": "", "zones_done": 0, "zones_total": 0,
 }
+_log_sequence = 0
+_log_entries: deque[dict[str, Any]] = deque(maxlen=5000)
 
 
 def _state_path(cache_dir: Path) -> Path:
@@ -27,6 +32,24 @@ def _state_path(cache_dir: Path) -> Path:
 def status() -> dict[str, Any]:
     with _lock:
         return dict(_status, enabled=_enabled, paused=_paused)
+
+
+def log_entries(after_sequence: int = 0) -> list[dict[str, Any]]:
+    """Return retained planner messages newer than ``after_sequence`` for live GUI views."""
+    with _lock:
+        return [dict(entry) for entry in _log_entries if entry["sequence"] > after_sequence]
+
+
+def _append_log(message: str, level: str = "INFO") -> None:
+    global _log_sequence
+    with _lock:
+        _log_sequence += 1
+        _log_entries.append({
+            "sequence": _log_sequence,
+            "timestamp": time.time(),
+            "level": level,
+            "message": message,
+        })
 
 
 def set_enabled(enabled: bool) -> None:
@@ -42,6 +65,7 @@ def set_enabled(enabled: bool) -> None:
             _status.update(state="idle", message="", error="")
     if not enabled and cancel is not None:
         cancel.set()
+    _append_log("Hintergrundberechnung aktiviert." if enabled else "Hintergrundberechnung ausgeschaltet.")
 
 
 def set_paused(paused: bool) -> None:
@@ -54,6 +78,7 @@ def set_paused(paused: bool) -> None:
         _status["state"] = "paused" if paused else "idle"
     if paused and cancel is not None:
         cancel.set()
+    _append_log("Hintergrundberechnung pausiert." if paused else "Hintergrundberechnung fortgesetzt.")
 
 
 def request_replan(config_path: Path) -> None:
@@ -72,6 +97,7 @@ def request_replan(config_path: Path) -> None:
         )
         _thread = thread
         thread.start()
+    _append_log(f"Neue Planung gestartet: {config_path}")
 
 
 def _save_state(cache_dir: Path, data: dict[str, Any]) -> None:
@@ -98,12 +124,14 @@ def _run_plan(config_path: Path, cancel: threading.Event) -> None:
                 state="running", done=0, total=len(definitions), message="", error="",
                 zone="", zones_done=0, zones_total=0,
             )
+        _append_log(f"Plan enthält {len(definitions)} Codeplug(s).")
         ov_sites, ov_channels = cpgen._load_ov_data()
         cept_data = cpgen._load_cept_frequencies()
         geo_client = geoapi_world.GeoApiWorld(cpgen_config.geoapi_world_config())
         with radiohorizon_precompute.worker_priority("background"):
             for index, (backend, codeplug) in enumerate(definitions, start=1):
                 if cancel.is_set():
+                    _append_log("Hintergrundplanung abgebrochen.")
                     return
                 if backend is None:
                     continue
@@ -113,6 +141,7 @@ def _run_plan(config_path: Path, cancel: threading.Event) -> None:
                 # open. Idle-planner output from this independent thread therefore appears
                 # in that same log and must identify its origin on every prefixed line.
                 label = f"HINTERGRUND | {codeplug_label}"
+                _append_log(f"{codeplug_label}: Vorbereitung gestartet.")
 
                 def progress(event: Any) -> None:
                     if cancel.is_set():
@@ -123,6 +152,10 @@ def _run_plan(config_path: Path, cancel: threading.Event) -> None:
                                 message=codeplug_label, zone=event.zone,
                                 zones_done=event.zones_done, zones_total=event.zones_total,
                             )
+                    phase = PHASE_LABELS.get(event.phase, event.phase)
+                    amount = f" {event.done}/{event.total}" if event.total else ""
+                    zone = f" – {event.zone}" if event.zone else ""
+                    _append_log(f"{codeplug_label}: {phase}{amount}{zone}")
 
                 result = cpgen.build_codeplug_channels(
                     codeplug, model, cpgen_config.repeaterbook_config(),
@@ -132,6 +165,7 @@ def _run_plan(config_path: Path, cancel: threading.Event) -> None:
                     zone_progress=progress,
                 )
                 if cancel.is_set():
+                    _append_log(f"{codeplug_label}: Hintergrundplanung abgebrochen.")
                     return
                 if result is None:
                     raise RuntimeError(f"{codeplug_label}: Keine Kanäle konnten vorbereitet werden.")
@@ -139,6 +173,7 @@ def _run_plan(config_path: Path, cancel: threading.Event) -> None:
                     _status.update(
                         done=index, message=codeplug_label, zone="", zones_done=0, zones_total=0,
                     )
+                _append_log(f"{codeplug_label}: Vorbereitung abgeschlossen ({index}/{len(definitions)}).")
                 _save_state(cpgen_config.cache_dir, {
                     "config_path": str(config_path), "fingerprint": fingerprint,
                     "done": index, "total": len(definitions), "updated_at": time.time(),
@@ -146,10 +181,15 @@ def _run_plan(config_path: Path, cancel: threading.Event) -> None:
         with _lock:
             if _cancel is cancel:
                 _status.update(state="done", done=len(definitions), message="", zone="")
+        _append_log("Hintergrundplanung abgeschlossen.")
     except Exception as exc:  # noqa: BLE001 - visible through Cache Management status
+        if cancel.is_set():
+            _append_log("Hintergrundplanung abgebrochen.")
+            return
         with _lock:
             if _cancel is cancel and not cancel.is_set():
                 _status.update(
                     state="error", error=f"{type(exc).__name__}: {exc}",
                     message="", zone="",
                 )
+        _append_log(f"{type(exc).__name__}: {exc}", "ERROR")
