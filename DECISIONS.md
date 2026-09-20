@@ -7666,3 +7666,14 @@ generation worker (see that class's own docstring - `cpgen.main()` now always re
 PDF as part of normal generation; the button only shows the already-generated file). Fixed
 by deleting `wait_for_pdf()` and its now-pointless `_codeplug_actions_widgets` tracking list
 entirely, rather than adding a `self._worker = None` - there is nothing left to wait for.
+
+367. **Hytera list-record navigation must verify the CPS `N of M` counter after every tree
+double-click, for every model line.** A PD755 Scan List run showed the final requested tree
+row while the editor silently remained on row 1. Alias verification consequently read the
+first Alias twice and rejected the otherwise-correct roster as a duplicate. Merely finding
+the expected content dialog and its navigation bar cannot detect this because both belong
+to the still-open preceding record. `_navigate_to_list_record()` now accepts navigation only
+when the counter position equals the requested zero-based tree index plus one and its total
+equals the current tree child count; otherwise its existing bounded retry loop clicks again.
+This belongs in the shared Scan/Roam mechanism, not in a PD755/PD785/PD985 branch, because
+the CPS UI and failure mode are the same across those devices.

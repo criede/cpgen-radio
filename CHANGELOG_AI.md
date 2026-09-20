@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Fixed Hytera CPS Scan/Roam List verification for every supported model line: after each
+  tree double-click cpgen now checks the CPS record counter and retries when CPS silently
+  leaves the preceding record open. This prevents a correctly written final Scan List from
+  being read as a false duplicate of the first list and rejected.
 - Added a New Codeplug Wizard (Tools menu, toolbar, and auto-started on a genuinely fresh
   install with no config yet): an optional, mandatory-together API-token step for
   repeaterbook.com/repeatermap.de (skipped once either already has one), then

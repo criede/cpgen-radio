@@ -2038,16 +2038,21 @@ def record_count_text(main_hwnd: int, category_title: str | None = None) -> str:
     return bytes(buf).decode("utf-16-le", errors="ignore").rstrip("\x00")
 
 
+def _parse_record_counter(text: str) -> tuple[int, int]:
+    """Keep position and total parsing identical wherever CPS record navigation is checked."""
+    try:
+        position_text, total_text = text.split(" of ", 1)
+        return int(position_text.strip()), int(total_text.strip())
+    except (ValueError, IndexError):
+        raise HyteraAutomationError(f'Unerwarteter Inhalt im Datensatzzähler: {text!r}.') from None
+
+
 def record_total(main_hwnd: int, category_title: str | None = None) -> int:
     """The "M" in record_count_text()'s own "N of M" - the current category's total record
     count. Raises HyteraAutomationError if that text isn't in the expected shape (should
     never happen against a real, open record editor). `category_title` - see
     record_count_text()'s own docstring."""
-    text = record_count_text(main_hwnd, category_title)
-    try:
-        return int(text.rsplit(" of ", 1)[-1].strip())
-    except (ValueError, IndexError):
-        raise HyteraAutomationError(f'Unerwarteter Inhalt im Datensatzzähler: {text!r}.') from None
+    return _parse_record_counter(record_count_text(main_hwnd, category_title))[1]
 
 
 def clear_all_channels(
@@ -2954,6 +2959,12 @@ def _navigate_to_list_record(
     runs immediately after the Channel XLS import, right in CPS's own asynchronous
     post-import tree-rebuild window.
 
+    A visible content form and navigation bar alone do not prove the double-click selected
+    the requested record. CPS can leave the preceding record open after a missed click; the
+    alias scan then reads that record twice and reports a false duplicate. Verify the bar's
+    current position against the clicked tree index on every attempt. This is shared by all
+    Hytera model lines because their CPS record navigation is identical.
+
     The record editor's own "#32770" content dialog is titled `content_title`, which is NOT
     always the tree category's own name: confirmed live via direct win32gui inspection that
     Roam's own content dialog is titled "Roam List", not "Roam" (a real live run first hit
@@ -2988,6 +2999,12 @@ def _navigate_to_list_record(
                 break
             content_hwnd = _find_content_dialog(main_hwnd, content_title, timeout=0.2)
             _find_nav_bar(main_hwnd, content_hwnd)
+            position, total = _parse_record_counter(record_count_text(main_hwnd, content_title))
+            if position != index + 1 or total != len(children):
+                raise HyteraAutomationError(
+                    f"{category}-Liste an Position {index + 1} wurde nicht geöffnet "
+                    f"(Datensatzzähler: {position} von {total}, Baum: {len(children)})."
+                )
             return name
         except HyteraAutomationError as exc:
             last_error = exc

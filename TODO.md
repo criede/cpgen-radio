@@ -192,6 +192,8 @@ new ones under the appropriate category, or create a new category when necessary
 
 ## Hytera CPS Automation (`hytera_automation.py`)
 
+- [x] Verify the CPS record position after every Scan/Roam tree navigation so a silently
+  missed double-click cannot read the first Alias twice and report a false duplicate.
 - [x] Write the codeplug DMR ID to `Conventional > Digital Common > Basic > Radio ID [Digital]`
   and its `<callsign>-<device_id>` name to `Common > Setting > Radio Alias`, then verify both.
 - [x] Verify and enable IP Multi-site Connect while clicking every digital channel, and add
