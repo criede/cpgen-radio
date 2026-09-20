@@ -1128,6 +1128,8 @@ _CATALOG_EN: dict[str, str] = {
     "Erst per Klick als Zone auswählen, bevor DMR-/GPS-Roaming und Scanliste aktivierbar sind.": "First select it as a zone by clicking before DMR/GPS roaming and scan list can be enabled.",
     "Klick auf eine Zelle wählt das zugehörige DOK aus oder ab. Rechtsklick auf eine ausgewählte Zelle schaltet DMR-/GPS-Roaming und Scanliste um.": "Click a cell to select or deselect its DOK. Right-click a selected cell to toggle DMR/GPS roaming and scan list.",
     "Klick auf ein Gebiet wählt das zugehörige Distrikt aus oder ab. Rechtsklick auf ein ausgewähltes Gebiet schaltet DMR-/GPS-Roaming und Scanliste um.": "Click an area to select or deselect its district. Right-click a selected area to toggle DMR/GPS roaming and scan list.",
+    "alle an": "all on",
+    "alle aus": "all off",
     "Zurücksetzen auf Relais 15W ERP": "Reset to repeater 15W ERP",
 
     # --- Radio Horizon terrain profile chart (TerrainProfileWidget / _radiohorizon_map_html) ---

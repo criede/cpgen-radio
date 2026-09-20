@@ -38,6 +38,7 @@ import io
 import json
 import os
 import platform
+import re
 import shutil
 import sys
 import threading
@@ -4811,10 +4812,10 @@ class _FlowContainer(QWidget):
 # _dok_roaming_hatch_defs_js() - since Leaflet itself has no pattern-fill support and no
 # such plugin is loaded here) instead of either flat color alone.
 _DOK_ZONE_UNSELECTED_COLOR = "#9e9e9e"
-_DOK_ZONE_NORMAL_COLOR = "#2e7d32"
+_DOK_ZONE_NORMAL_COLOR = "#1b7f2a"
 _DOK_ZONE_DMR_ROAMING_COLOR = ROAMING_MEMBER_OUTLINE_COLOR
-_DOK_ZONE_GPS_ROAMING_COLOR = "#1e6fff"
-_DOK_ZONE_SCAN_COLOR = "#8e44ad"
+_DOK_ZONE_GPS_ROAMING_COLOR = "#0033cc"
+_DOK_ZONE_SCAN_COLOR = "#ffc800"
 #: Prefix of the SVG hatch patterns the map JS generates for cells with two or three of the
 #: DMR-roaming / GPS-roaming / scan-list flags set (one pattern per combination, see
 #: ensureHatchPatterns() in _dok_roaming_map_script()).
@@ -4869,7 +4870,7 @@ def _dok_roaming_map_script(
       if (c[0]) {{ colors.push(FLAG_COLORS.dmr); }}
       if (c[1]) {{ colors.push(FLAG_COLORS.gps); }}
       if (c[2]) {{ colors.push(FLAG_COLORS.scan); }}
-      var stripe = 5, width = stripe * colors.length;
+      var stripe = 6, width = stripe * colors.length;
       html += '<pattern id="' + hatchId(c[0], c[1], c[2]) + '" patternUnits="userSpaceOnUse" width="' + width +
         '" height="10" patternTransform="rotate(45)">';
       colors.forEach(function(color, i) {{
@@ -4890,7 +4891,7 @@ def _dok_roaming_map_script(
     var fillColor = '{_DOK_ZONE_UNSELECTED_COLOR}';
     var fillOpacity = 0.15;
     if (selected) {{
-      fillOpacity = 0.6;
+      fillOpacity = 0.85;
       var count = (dmr ? 1 : 0) + (gps ? 1 : 0) + (scan ? 1 : 0);
       if (count >= 2) {{ fillColor = 'url(#' + hatchId(dmr, gps, scan) + ')'; }}
       else if (dmr) {{ fillColor = FLAG_COLORS.dmr; }}
@@ -4898,7 +4899,7 @@ def _dok_roaming_map_script(
       else if (scan) {{ fillColor = FLAG_COLORS.scan; }}
       else {{ fillColor = '{_DOK_ZONE_NORMAL_COLOR}'; }}
     }}
-    return {{color: '#333333', weight: 1, fillColor: fillColor, fillOpacity: fillOpacity}};
+    return {{color: selected ? '#000000' : '#333333', weight: selected ? 2 : 1, fillColor: fillColor, fillOpacity: fillOpacity}};
   }}
 
   function refreshCellStyle(key) {{
@@ -4973,7 +4974,7 @@ def _dok_roaming_legend_html() -> str:
     def stripes(*colors: str) -> str:
         parts = []
         for index, color in enumerate(colors):
-            parts.append(f"{color} {index * 4}px, {color} {(index + 1) * 4}px")
+            parts.append(f"{color} {index * 6}px, {color} {(index + 1) * 6}px")
         return "repeating-linear-gradient(45deg, " + ", ".join(parts) + ")"
 
     dmr, gps, scan = _DOK_ZONE_DMR_ROAMING_COLOR, _DOK_ZONE_GPS_ROAMING_COLOR, _DOK_ZONE_SCAN_COLOR
@@ -5105,6 +5106,60 @@ def _build_dok_picker_map_html(
 </body></html>"""
 
 
+def _apply_roaming_bulk(
+    dialog: QDialog, kind: str, value: bool, keys: list[str],
+    on_roaming_bulk: "Callable[[str, list[str], bool], None] | None",
+) -> None:
+    """Shared by both map pickers: set `kind` roaming for all `keys` in the real editor lists and
+    restyle those cells in the map."""
+    if on_roaming_bulk is None or not keys:
+        return
+    on_roaming_bulk(kind, keys, value)
+    view = getattr(dialog, "map_view", None)
+    if view is not None:
+        view.page().runJavaScript(
+            f"{json.dumps(keys)}.forEach(function(k) {{ setCellRoaming(k, {json.dumps(kind)}, "
+            f"{'true' if value else 'false'}); }});"
+        )
+
+
+def _add_roaming_bulk_buttons(
+    dialog: QDialog, layout: QVBoxLayout,
+    on_roaming_bulk: "Callable[[str, list[str], bool], None] | None",
+    gps_supported: bool, scan_supported: bool,
+) -> None:
+    """Six buttons under a map picker (DMR-/GPS-roaming/scan list: all on / all off), coloured
+    like the zone colours on the map. They act on every currently SELECTED zone (roaming only
+    exists for selected ones): the real editor lists are updated in one go via `on_roaming_bulk`,
+    then the map cells are restyled from the JavaScript side."""
+    row = QHBoxLayout()
+    for kind, name, color, text_color, supported in (
+        ("dmr", "DMR-Roaming", _DOK_ZONE_DMR_ROAMING_COLOR, "#ffffff", True),
+        ("gps", "GPS-Roaming", _DOK_ZONE_GPS_ROAMING_COLOR, "#ffffff", gps_supported),
+        ("scan", tr("Scanliste"), _DOK_ZONE_SCAN_COLOR, "#000000", scan_supported),
+    ):
+        for value, verb in ((True, tr("alle an")), (False, tr("alle aus"))):
+            button = QPushButton(f"{name} {verb}")
+            button.setEnabled(supported and on_roaming_bulk is not None)
+            # Zone colour = switch on, grey = switch off.
+            if value:
+                button.setStyleSheet(
+                    f"QPushButton {{ background-color: {color}; color: {text_color}; font-weight: bold; "
+                    f"padding: 4px 10px; }} QPushButton:disabled {{ background-color: #bbbbbb; color: #777777; }}"
+                )
+            else:
+                button.setStyleSheet(
+                    "QPushButton { background-color: #b0b0b0; color: #000000; padding: 4px 10px; } "
+                    "QPushButton:disabled { background-color: #dddddd; color: #888888; }"
+                )
+            button.clicked.connect(
+                lambda _checked=False, kind=kind, value=value: dialog._bulk_roaming(kind, value)
+            )
+            row.addWidget(button)
+    row.addStretch(1)
+    layout.addLayout(row)
+
+
 class DokMapPickerDialog(QDialog):
     """Map-based alternative to DokZonesEditor's own individual-OV checkboxes, explicitly
     requested: every known Ortsverband's real Voronoi cell (codeplug._dok_group_data(),
@@ -5131,12 +5186,14 @@ class DokMapPickerDialog(QDialog):
         check_by_dok: dict[str, "_DokItemCheck"], dmr_roaming: set[str], gps_roaming: set[str],
         on_roaming_toggle: Callable[[str, str, bool], None], parent=None, gps_roaming_supported: bool = True,
         scan_roaming: set[str] | None = None, scan_supported: bool = True,
+        on_roaming_bulk: "Callable[[str, list[str], bool], None] | None" = None,
     ):
         super().__init__(parent)
         self.setWindowTitle(tr("DOK-Auswahl auf der Karte"))
         self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint, True)
         self.resize(1000, 750)
         self._check_by_dok = check_by_dok
+        self._on_roaming_bulk = on_roaming_bulk
         self._on_roaming_toggle = on_roaming_toggle
         self._gps_roaming_supported = gps_roaming_supported
         self._scan_supported = scan_supported
@@ -5159,9 +5216,14 @@ class DokMapPickerDialog(QDialog):
                 "Kartenauswahl nicht verfügbar - PySide6-Addons (QtWebEngineWidgets) ist "
                 "nicht installiert."
             )))
+        _add_roaming_bulk_buttons(self, layout, on_roaming_bulk, gps_roaming_supported, scan_supported)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.rejected.connect(self.accept)
         layout.addWidget(buttons)
+
+    def _bulk_roaming(self, kind: str, value: bool) -> None:
+        selected = [key for key, check in self._check_by_dok.items() if check.isChecked()]
+        _apply_roaming_bulk(self, kind, value, selected, self._on_roaming_bulk)
 
     def _on_title_changed(self, title: str) -> None:
         if title.startswith("cpgen-dok-picker:"):
@@ -5305,12 +5367,14 @@ class DistriktMapPickerDialog(QDialog):
         check_by_distrikt: dict[str, QCheckBox], dmr_roaming: set[str], gps_roaming: set[str],
         on_roaming_toggle: Callable[[str, str, bool], None], parent=None, gps_roaming_supported: bool = True,
         scan_roaming: set[str] | None = None, scan_supported: bool = True,
+        on_roaming_bulk: "Callable[[str, list[str], bool], None] | None" = None,
     ):
         super().__init__(parent)
         self.setWindowTitle(tr("Distrikt-Auswahl auf der Karte"))
         self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint, True)
         self.resize(1000, 750)
         self._check_by_distrikt = check_by_distrikt
+        self._on_roaming_bulk = on_roaming_bulk
         self._on_roaming_toggle = on_roaming_toggle
         self._gps_roaming_supported = gps_roaming_supported
         self._scan_supported = scan_supported
@@ -5333,9 +5397,14 @@ class DistriktMapPickerDialog(QDialog):
                 "Kartenauswahl nicht verfügbar - PySide6-Addons (QtWebEngineWidgets) ist "
                 "nicht installiert."
             )))
+        _add_roaming_bulk_buttons(self, layout, on_roaming_bulk, gps_roaming_supported, scan_supported)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.rejected.connect(self.accept)
         layout.addWidget(buttons)
+
+    def _bulk_roaming(self, kind: str, value: bool) -> None:
+        selected = [key for key, check in self._check_by_distrikt.items() if check.isChecked()]
+        _apply_roaming_bulk(self, kind, value, selected, self._on_roaming_bulk)
 
     def _on_title_changed(self, title: str) -> None:
         if title.startswith("cpgen-distrikt-picker:"):
@@ -5478,11 +5547,18 @@ class _CollapsibleGroupBox(QGroupBox):
     (e.g. inside an inherited-values view) does not receive title clicks - use the
     "Alle auf-/zuklappen" buttons there (_set_all_sections_collapsed())."""
 
-    def __init__(self, title: str = "", parent=None):
+    #: (section key, collapsed) whenever the state actually changes.
+    collapsed_changed = Signal(str, bool)
+
+    def __init__(self, title: str = "", parent=None, *, key: str = ""):
         super().__init__(parent)
         self._base_title = title
         self._collapsed = False
         self._content: QWidget | None = None
+        self._saved_height_limits: tuple[int, int] | None = None
+        # Identifies the section in the per-codeplug stored state; derived from the title
+        # (language dependent) unless given.
+        self.section_key = key or re.sub(r"[^0-9a-z]+", "_", title.lower()).strip("_")
         self._refresh_title()
 
     def setTitle(self, title: str) -> None:  # noqa: N802 - Qt override
@@ -5513,8 +5589,18 @@ class _CollapsibleGroupBox(QGroupBox):
             self._content = content
         self._collapsed = collapsed
         self._content.setVisible(not collapsed)
+        if collapsed:
+            # A box with a fixed/large height (e.g. the channel map's 450 px) must not keep it.
+            self._saved_height_limits = (self.minimumHeight(), self.maximumHeight())
+            self.setMinimumHeight(0)
+            self.setMaximumHeight(self.fontMetrics().height() + 16)
+        elif self._saved_height_limits is not None:
+            self.setMinimumHeight(self._saved_height_limits[0])
+            self.setMaximumHeight(self._saved_height_limits[1])
+            self._saved_height_limits = None
         self._refresh_title()
         self.updateGeometry()
+        self.collapsed_changed.emit(self.section_key, collapsed)
 
     def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt override
         title_height = self.fontMetrics().height() + 10
@@ -5888,9 +5974,19 @@ class DokZonesEditor(QWidget):
                     roaming_editor.gps_roaming_dok_zones, roaming_editor.set_gps_roaming_dok_zones, dok, value
                 )
 
+        def _on_roaming_bulk(kind: str, doks: list[str], value: bool) -> None:
+            if roaming_editor is None:
+                return
+            accessors = {
+                "dmr": (roaming_editor.roaming_dok_zones, roaming_editor.set_roaming_dok_zones),
+                "gps": (roaming_editor.gps_roaming_dok_zones, roaming_editor.set_gps_roaming_dok_zones),
+                "scan": (roaming_editor.scan_dok_zones, roaming_editor.set_scan_dok_zones),
+            }
+            _bulk_roaming_selection(*accessors[kind], doks, value)
+
         dialog = DokMapPickerDialog(
             self._dok_picker_cells, self._check_by_dok, dmr_roaming, gps_roaming, _on_roaming_toggle, self,
-            gps_roaming_supported, scan_roaming, scan_supported,
+            gps_roaming_supported, scan_roaming, scan_supported, _on_roaming_bulk,
         )
         dialog.exec()
 
@@ -5939,9 +6035,19 @@ class DokZonesEditor(QWidget):
                     distrikt, value,
                 )
 
+        def _on_roaming_bulk(kind: str, distrikte: list[str], value: bool) -> None:
+            if roaming_editor is None:
+                return
+            accessors = {
+                "dmr": (roaming_editor.roaming_distrikt_zones, roaming_editor.set_roaming_distrikt_zones),
+                "gps": (roaming_editor.gps_roaming_distrikt_zones, roaming_editor.set_gps_roaming_distrikt_zones),
+                "scan": (roaming_editor.scan_distrikt_zones, roaming_editor.set_scan_distrikt_zones),
+            }
+            _bulk_roaming_selection(*accessors[kind], distrikte, value)
+
         dialog = DistriktMapPickerDialog(
             self._distrikt_picker_cells, self._zone_checks, dmr_roaming, gps_roaming, _on_roaming_toggle, self,
-            gps_roaming_supported, scan_roaming, scan_supported,
+            gps_roaming_supported, scan_roaming, scan_supported, _on_roaming_bulk,
         )
         dialog.exec()
 
@@ -5988,6 +6094,20 @@ def _refresh_roaming_dok_distrikt_names(dok_zones_editor: "DokZonesEditor", roam
         [(dok, f"{dok} {ortsverband_by_dok.get(dok, '')}".strip()) for dok in selected_doks]
     )
     roaming_zones_editor.set_distrikt_zone_names(dok_zones_editor.selected_distrikte())
+
+
+def _bulk_roaming_selection(
+    get_current: Callable[[], list[str]], set_current: Callable[[list[str]], None],
+    keys: list[str], value: bool,
+) -> None:
+    """Adds (`value`) or removes all `keys` in one accessor round trip - see
+    _toggle_roaming_selection() for the single-key variant."""
+    current = set(get_current())
+    if value:
+        current.update(keys)
+    else:
+        current.difference_update(keys)
+    set_current(sorted(current))
 
 
 def _toggle_roaming_selection(
@@ -7460,6 +7580,17 @@ class OverridableSection(QWidget):
 
     def is_built(self) -> bool:
         return self._inner is not None
+
+    def insert_row_below_header(self, row: QLayout) -> None:
+        """A layout (e.g. a button row) between the override checkbox line and the editor -
+        outside the editor, so it stays usable while the editor is disabled (inherited view)."""
+        self.layout().insertLayout(1, row)
+
+    def pack_to_top(self) -> None:
+        """Extra height goes below the section instead of being spread between the header line,
+        button row and editor - for editors made of collapsible boxes, which shrink when folded."""
+        self.layout().addStretch(1)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
 
     def defer(self, operation: Callable[[Any], None]) -> None:
         """Run `operation(inner)` now if the inner editor exists, else right after it is built
@@ -9196,7 +9327,7 @@ class CodeplugWidget(QScrollArea):
         # QWebEngineView) soaked up whatever leftover vertical space this QScrollArea's
         # resizable body had, which varied with each sub-tab's own content height.
         self.channels_map_panel = CodeplugChannelsMapPanel()
-        channels_map_box = QGroupBox(tr("Karte: tatsächlich generierte Kanäle"))
+        channels_map_box = _CollapsibleGroupBox(tr("Karte: tatsächlich generierte Kanäle"))
         channels_map_box.setFixedHeight(450)
         channels_map_layout = QVBoxLayout(channels_map_box)
         channels_map_layout.addWidget(self.channels_map_panel)
@@ -9391,12 +9522,16 @@ class CodeplugWidget(QScrollArea):
         self.zones_container = QWidget()
         zones_container_layout = QVBoxLayout(self.zones_container)
         zones_container_layout.setContentsMargins(0, 0, 0, 0)
-        zones_container_layout.addLayout(_section_buttons_row(self.zones_container))
         zones_container_layout.addWidget(self.zones_override)
+        # "Alle aufklappen/zuklappen" directly under the "Eigene Zonen-Einstellung" line; acts on
+        # every section of this codeplug tab (zones, roaming/scan lists, generated-channels map).
+        self.zones_override.insert_row_below_header(_section_buttons_row(self))
+        self.zones_override.pack_to_top()
         self.roaming_zones_box = _CollapsibleGroupBox(tr("DMR- und GPS-Roamingzonen"))
         roaming_zones_box_layout = QVBoxLayout(self.roaming_zones_box)
         roaming_zones_box_layout.addWidget(self.roaming_zones_editor)
         zones_container_layout.addWidget(self.roaming_zones_box)
+        zones_container_layout.addStretch(1)  # collapsed sections stay packed at the top
         self.contacts_override = OverridableSection(
             tr("Eigene Kontaktliste (statt der globalen)"), ContactsEditor(), show_inherited_values=True,
         )
@@ -9515,6 +9650,11 @@ class CodeplugWidget(QScrollArea):
         self.zones_override.defer(_connect_channel_counts)
         # The zones editor appearing (built on first show) changes this tab's height.
         self.zones_override.built.connect(self._refresh_section_tabs_layout)
+        # Fold state of the collapsible sections: expanded keys are stored per codeplug
+        # ("ui_expanded_sections" in its config entry); everything not listed is collapsed.
+        self._expanded_sections: set[str] = set()
+        self.zones_override.defer(lambda _zones_editor: self._sync_section_boxes())
+        self._sync_section_boxes()
 
         self.model_combo.currentTextChanged.connect(self._refresh_scan_list_capacity)
         self._refresh_models(self.manufacturer_combo.currentText())
@@ -9859,9 +9999,38 @@ class CodeplugWidget(QScrollArea):
             result["talkgroups"] = self.talkgroups_override.inner.values()
         if self.manual_channels_override.enabled():
             result["manual_channels"] = self.manual_channels_override.inner.values()
+        if self._expanded_sections:
+            result["ui_expanded_sections"] = sorted(self._expanded_sections)
         return result
 
+    #: Emitted when the user folds/unfolds a section (MainWindow stores the state in the config).
+    section_state_changed = Signal()
+
+    def _sync_section_boxes(self) -> None:
+        """Applies the stored fold state to every collapsible box below this widget (also boxes
+        of lazily built editors - called again when those appear) and starts listening to them."""
+        for box in self.findChildren(_CollapsibleGroupBox):
+            if not box.property("_section_wired"):
+                box.setProperty("_section_wired", True)
+                box.collapsed_changed.connect(self._on_section_toggled)
+            box.blockSignals(True)
+            try:
+                box.set_collapsed(box.section_key not in self._expanded_sections)
+            finally:
+                box.blockSignals(False)
+        self._refresh_section_tabs_layout()
+
+    def _on_section_toggled(self, key: str, collapsed: bool) -> None:
+        if collapsed:
+            self._expanded_sections.discard(key)
+        else:
+            self._expanded_sections.add(key)
+        self._refresh_section_tabs_layout()  # the tab's height follows its content
+        self.section_state_changed.emit()
+
     def set_values(self, entry: dict[str, Any]) -> None:
+        self._expanded_sections = {str(key) for key in entry.get("ui_expanded_sections") or []}
+        self._sync_section_boxes()
         self.callsign_edit.setText(str(entry.get("callsign", "")))
         self.device_id_edit.setText(str(entry.get("device_id", "")))
         manufacturer = entry.get("manufacturer", "Anytone")
@@ -10110,6 +10279,8 @@ class CodeplugsEditor(QWidget):
     # normalized the entry (defaults filled in, ...) - MainWindow patches its dirty-tracking
     # snapshot with it so merely opening a tab never makes the form look modified.
     entry_normalized = Signal(dict, dict)
+    # A codeplug's section fold state changed (UI state stored in the config, not a real edit).
+    ui_state_changed = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -10201,6 +10372,7 @@ class CodeplugsEditor(QWidget):
             match_provider=lambda p=page: self.tabs.indexOf(p),
             stats_callback=lambda stats, w=widget: self.stats_updated.emit(self._tab_title(w.values()), stats),
         )
+        widget.section_state_changed.connect(self.ui_state_changed)
         widget.aprs_talkgroups_override.configure(lambda: self._global_section_values("aprs_talkgroups"))
         widget.generic_override.configure(lambda: self._global_section_values("generic"))
         widget.radiohorizon_device_override.configure(
@@ -17081,6 +17253,7 @@ class MainWindow(QMainWindow):
         self.channel_comparison_tab = ChannelComparisonTab()
         self.codeplugs_tab = CodeplugsEditor()
         self.codeplugs_tab.entry_normalized.connect(self._on_codeplug_entry_normalized)
+        self.codeplugs_tab.ui_state_changed.connect(self._schedule_ui_state_save)
         self.codeplugs_tab.full_config_provider = self.collect
         # Lets every codeplug's own "Globale Einstellungen in diesen codeplug kopieren (überschreibt im Codeplug vorhandene Einstellungen)" button (see
         # OverridableSection) copy from these same, stable global tab widgets - calling
@@ -17870,8 +18043,64 @@ class MainWindow(QMainWindow):
         self._sync_background_controls_from_status(background)
         self.general_tab.update_background_status(background)
 
+    _UI_STATE_KEY = "ui_expanded_sections"
+
+    @classmethod
+    def _without_ui_state(cls, data: "dict[str, Any] | None") -> "dict[str, Any] | None":
+        """`data` without the per-codeplug section fold state: folding a section is not an edit
+        (it is stored in the config file, but never makes the form 'unsaved')."""
+        if not isinstance(data, dict) or not isinstance(data.get("codeplugs"), list):
+            return data
+        stripped = dict(data)
+        stripped["codeplugs"] = [
+            {k: v for k, v in entry.items() if k != cls._UI_STATE_KEY} if isinstance(entry, dict) else entry
+            for entry in data["codeplugs"]
+        ]
+        return stripped
+
     def is_dirty(self) -> bool:
-        return self.collect() != self._saved_snapshot
+        return self._without_ui_state(self.collect()) != self._without_ui_state(self._saved_snapshot)
+
+    def _schedule_ui_state_save(self) -> None:
+        timer = getattr(self, "_ui_state_timer", None)
+        if timer is None:
+            timer = QTimer(self)
+            timer.setSingleShot(True)
+            timer.timeout.connect(self._persist_codeplug_ui_state)
+            self._ui_state_timer = timer
+        timer.start(2000)
+
+    def _persist_codeplug_ui_state(self) -> None:
+        """Writes just the per-codeplug fold state into the config file on disk (the rest of the
+        form may hold unsaved edits that must not be saved implicitly). Skipped when the file's
+        codeplug list no longer matches the form (different count/callsign/device id)."""
+        path = self.current_path
+        if path is None or not path.exists():
+            return
+        entries = self.codeplugs_tab.values()
+        try:
+            data = load_yaml(path)
+            file_entries = data.get("codeplugs")
+            if not isinstance(file_entries, list) or len(file_entries) != len(entries):
+                return
+            changed = False
+            for file_entry, entry in zip(file_entries, entries):
+                if not isinstance(file_entry, dict) or (
+                    file_entry.get("callsign"), file_entry.get("device_id")
+                ) != (entry.get("callsign"), entry.get("device_id")):
+                    return
+                expanded = entry.get(self._UI_STATE_KEY)
+                if expanded:
+                    if file_entry.get(self._UI_STATE_KEY) != expanded:
+                        file_entry[self._UI_STATE_KEY] = expanded
+                        changed = True
+                elif self._UI_STATE_KEY in file_entry:
+                    del file_entry[self._UI_STATE_KEY]
+                    changed = True
+            if changed:
+                save_yaml(path, data)
+        except Exception as exc:  # noqa: BLE001 - shown in the status bar, not a crash
+            self.statusBar().showMessage(f"{path}: {exc}")
 
     def _update_window_title(self) -> None:
         """Keeps the title bar showing which file is actually open - the full path of
