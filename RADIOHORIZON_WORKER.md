@@ -1,0 +1,110 @@
+# Radio Horizon worker
+
+## Goal
+
+`radiohorizon_precompute` will become one long-lived worker shared by interactive codeplug
+generation and idle background precomputation. Python remains responsible for configuration,
+repeater selection, H3 cells, zone geometry, priorities, and deciding which work is useful.
+Rust remains responsible for DEM sampling, path-loss calculation, and the durable shared
+path-loss cache.
+
+The migration is incremental. The existing one-shot invocation stays supported:
+
+```text
+radiohorizon_precompute <handoff.json>
+```
+
+Phase 1 adds a second interface:
+
+```text
+radiohorizon_precompute --protocol jsonl
+```
+
+## JSON Lines protocol, version 1
+
+stdin contains one JSON object per line. stdout contains only protocol JSON objects, one per
+line. Human diagnostics go to stderr. Commands and events carry a `request_id` when they
+belong to a request. Callers must ignore unknown event fields so compatible fields can be
+added later.
+
+The worker immediately writes:
+
+```json
+{"event":"hello","protocol_version":1,"capabilities":["requests","chunked_jobs","streamed_results","durable_cache"]}
+```
+
+The caller then configures the process once:
+
+```json
+{"command":"configure","protocol_version":1,"algorithm_version":7,"sample_spacing_m":100.0,"effective_earth_radius_factor":1.3333333333333333,"failed_link_retry_after_s":86400.0,"cache_dir":"...","dem_cache_dir":"...","user_agent":"..."}
+```
+
+Successful configuration produces `configured`. An unsupported protocol or invalid runtime
+configuration produces `request_error`; the process remains available for another command.
+
+A request consists of `begin_request`, one or more `jobs` blocks, and `end_request`:
+
+```json
+{"command":"begin_request","request_id":"generation-42","priority":"foreground","total_jobs":20,"total_links":35000,"shared_cells":[{"cell_id":"...","lat":50.0,"lon":11.0}]}
+{"command":"jobs","request_id":"generation-42","jobs":[{"job_id":"DB0ABC-2m-10m","label":"DB0ABC 145.600 MHz at 10 m","frequency_mhz":145.6,"repeater_h3_cell":"...","repeater_snapped_lat":50.0,"repeater_snapped_lon":11.0,"repeater_raw_lat":50.0,"repeater_raw_lon":11.0,"repeater_ground_height_mm":400000,"repeater_height_m":20.0,"radio_height_m":10.0}]}
+{"command":"end_request","request_id":"generation-42"}
+```
+
+`shared_cells` is optional. A job can instead contain its own `cells`, exactly as in the
+legacy handoff schema. `total_jobs`, `total_links`, and `priority` are declarations for the
+future scheduler; Phase 1 acknowledges them but calculates the authoritative total from the
+received jobs when `end_request` arrives.
+
+The worker emits:
+
+- `accepted` after `begin_request`;
+- `jobs_received` after each block;
+- `result` for every path-loss value, with `source` set to `cache` or `calculated`;
+- `failed_cell` for a cached or newly calculated per-cell failure, including retry times;
+- wall-clock-throttled `progress` plus one final progress event;
+- `job_error` when a complete job cannot be processed;
+- `request_finished`, with final counters, status, and collected job errors.
+
+Newly calculated `result` and `failed_cell` events are emitted only after the matching
+read-merge-write cache operation succeeds. Receiving such an event therefore means the
+result is durable. Cache hits can be emitted immediately. Jobs run in parallel, so event
+order between jobs is deliberately unspecified. `job_id` is caller-owned; a legacy job
+without it uses its label.
+
+Clean termination uses:
+
+```json
+{"command":"shutdown"}
+```
+
+The worker emits `shutdown` and exits. EOF also ends the process cleanly.
+
+## State and failure rules
+
+Only one configuration is active. Several request IDs may be assembled at once, but Phase 1
+executes one request synchronously when its `end_request` arrives. Duplicate and unknown
+request IDs produce `request_error`. Malformed lines do not terminate the worker. Process
+failure before an event is safe because the cache writer uses cross-process locking and
+atomic replacement; Python may submit missing work again.
+
+The cache remains the source of truth shared with existing Python readers. stdout results
+avoid reopening cache files merely to consume the work that this process just completed;
+they do not create a second persistence format.
+
+## Delivery phases
+
+1. **Implemented:** versioned JSONL transport, handshake/configuration, chunked request
+   submission, streamed results/errors/progress, durable cache writes, clean shutdown, and
+   unchanged legacy handoff mode.
+2. Add a Python process manager which starts one worker, validates the handshake, correlates
+   events, restarts after failure, and keeps the legacy invocation as fallback.
+3. Route foreground codeplug prewarm through that manager and consume streamed results in
+   retained Python cache objects without rereading files.
+4. Add foreground/background queues, cancellation, deduplication, backpressure, and priority
+   preemption between job boundaries.
+5. Build idle background plans for every configured codeplug, persist plan state, react to
+   configuration/cache changes, expose controls and status in Cache Management, and bound
+   CPU/network use while idle.
+
+Phase 5 must never precompute from stale configuration snapshots. Python regenerates desired
+work after a configuration change and cancels or supersedes older background requests.

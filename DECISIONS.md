@@ -7703,3 +7703,15 @@ radio. CPS reports only the affected row/sheet and never identifies this cause. 
 import-result check now receives the resolved model name and appends the selected VHF/2 m or
 UHF/70 cm band plus a concrete instruction to compare it with the codeplug opened in CPS.
 The original CPS text remains intact because the same validation can still have other causes.
+
+371. **Evolve the Radio Horizon Rust precomputer through a versioned JSONL mode while
+retaining the one-shot file interface.** The current Python callers already rely on atomic,
+cross-process cache files and must keep working during migration. Replacing their interface
+in one step would tie protocol, process lifetime, scheduling, and idle planning into one
+unreviewable change. Phase 1 therefore adds `--protocol jsonl` beside the existing handoff
+argument and makes both paths call the same calculation/cache executor. stdin carries
+explicit configuration and blockwise requests; stdout is protocol JSON only and stderr is
+reserved for human diagnostics. A calculated result is emitted only after its cache merge
+succeeds, so an event is a durable acknowledgement and the disk cache remains the shared
+source of truth. Python process ownership, foreground routing, priority/cancellation, and
+idle planning remain separate later phases documented in `RADIOHORIZON_WORKER.md`.

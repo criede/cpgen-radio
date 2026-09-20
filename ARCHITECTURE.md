@@ -1148,6 +1148,16 @@ retired). A link this prewarm never ends up covering surfaces downstream as that
 exception when `select_repeaters_for_zone()`'s own per-candidate loop reaches it, skipping
 just that one repeater (reported, and counted toward `MAX_UNEXPECTED_CACHE_MISSES`) rather
 than crashing the whole zone check.
+
+The binary has two compatible front doors. The existing
+`radiohorizon_precompute <handoff.json>` one-shot interface remains the Python bridge used
+today. `radiohorizon_precompute --protocol jsonl` is protocol version 1 of the planned
+long-lived worker: stdin accepts configuration and blockwise request commands, while stdout
+contains JSONL events only (results, per-cell failures, progress, request failures, and
+completion). Newly calculated results are published only after their normal shared-cache
+merge succeeds. Both modes call the same Rust job executor and cache writer. The exact
+contract and the remaining process-manager/background-precompute phases are documented in
+`RADIOHORIZON_WORKER.md`.
 After each live Rust invocation, including partial failure, the bridge refreshes existing
 Python attenuation-cache objects for that cache root in place. The live handoff also
 supplies the planner's canonical repeater ground height, so Rust can check fully cached

@@ -85,6 +85,19 @@ new ones under the appropriate category, or create a new category when necessary
 
 ## Radio Horizon precomputation
 
+- [x] Phase 1 of the persistent Rust worker: retain file handoffs and add a versioned JSONL
+  stdin/stdout protocol with configuration, chunked requests, durable streamed results,
+  structured errors/progress, and clean shutdown (`RADIOHORIZON_WORKER.md`).
+- [ ] Phase 2: add the Python worker process manager, handshake validation, event routing,
+  restart handling, and legacy one-shot fallback.
+- [ ] Phase 3: route foreground codeplug prewarm through the persistent worker and consume
+  streamed results without reopening cache files.
+- [ ] Phase 4: add foreground/background scheduling, cancellation, deduplication,
+  backpressure, and priority preemption between job boundaries.
+- [ ] Phase 5: continuously plan missing data for all configured codeplugs while idle, with
+  persisted plan state, bounded resources, config-change supersession, and Cache Management
+  controls/status.
+
 - [x] Store the shared antenna-height preset mapping in configuration and resolve it
   consistently in the GUI, codeplug coverage, and cache precomputer.
 - [x] Add a separate DOK/repeater/country CLI that precomputes every radio-height preset,

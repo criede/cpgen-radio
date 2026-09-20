@@ -9,6 +9,7 @@ use std::time::Instant;
 pub struct Progress {
     total: u64,
     structured: bool,
+    request_id: Option<String>,
     done: AtomicU64,
     hits: AtomicU64,
     calculations: AtomicU64,
@@ -23,6 +24,7 @@ impl Progress {
         Self {
             total,
             structured,
+            request_id: None,
             done: AtomicU64::new(0),
             hits: AtomicU64::new(0),
             calculations: AtomicU64::new(0),
@@ -30,6 +32,12 @@ impl Progress {
             started: now,
             last_report: Mutex::new(now),
         }
+    }
+
+    pub fn protocol(total: u64, request_id: String) -> Self {
+        let mut progress = Self::new(total, false);
+        progress.request_id = Some(request_id);
+        progress
     }
 
     // Rate is always the cumulative average since `started`, never a short-window/EMA
@@ -69,10 +77,23 @@ impl Progress {
         self.failed.fetch_add(count, Ordering::Relaxed);
     }
 
+    pub fn mark_failed(&self, count: u64) {
+        self.failed.fetch_add(count, Ordering::Relaxed);
+    }
+
     pub fn finish(&self) {
         let elapsed = self.started.elapsed().as_secs_f64().max(0.001);
         let done = self.done.load(Ordering::Relaxed);
         self.print(done, done as f64 / elapsed, true);
+    }
+
+    pub fn snapshot(&self) -> (u64, u64, u64, u64) {
+        (
+            self.done.load(Ordering::Relaxed),
+            self.hits.load(Ordering::Relaxed),
+            self.calculations.load(Ordering::Relaxed),
+            self.failed.load(Ordering::Relaxed),
+        )
     }
 
     fn print(&self, done: u64, rate: f64, final_line: bool) {
@@ -84,15 +105,30 @@ impl Progress {
             100.0
         };
         let remaining = self.total.saturating_sub(done);
-        let eta_text = if rate > 0.0 {
-            duration_text((remaining as f64 / rate).round() as u64)
+        let hits = self.hits.load(Ordering::Relaxed);
+        let calculations = self.calculations.load(Ordering::Relaxed);
+        let failed = self.failed.load(Ordering::Relaxed);
+        let eta_seconds = if rate > 0.0 {
+            Some((remaining as f64 / rate).round() as u64)
+        } else {
+            None
+        };
+        if let Some(request_id) = &self.request_id {
+            crate::output::json(&serde_json::json!({
+                "event": "progress", "request_id": request_id, "done": done,
+                "total": self.total, "percent": percent, "cache_hits": hits,
+                "calculated": calculations, "failed": failed,
+                "links_per_second": rate, "eta_seconds": eta_seconds,
+                "status": if failed > 0 { "partial" } else if final_line { "done" } else { "running" }
+            }));
+            return;
+        }
+        let eta_text = if let Some(seconds) = eta_seconds {
+            duration_text(seconds)
         } else {
             "unknown".to_string()
         };
         let ending = if final_line { "\n" } else { "\r" };
-        let hits = self.hits.load(Ordering::Relaxed);
-        let calculations = self.calculations.load(Ordering::Relaxed);
-        let failed = self.failed.load(Ordering::Relaxed);
         let attempted = hits + calculations;
         print!(
             "{percent:6.2}%  {done}/{total} links  {rate:.1} links/s  ETA {eta_text}  cache hits {hits}/{attempted}  failed {failed}{ending}",

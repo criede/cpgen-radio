@@ -110,6 +110,12 @@ pub fn flush_cache_merge(
     new_values: &HashMap<String, f64>,
     new_failed: &HashMap<String, f64>,
 ) -> Result<()> {
+    // The streaming worker may receive a brand-new cache root. The lock file lives beside
+    // the value file, so its parent must exist before lock acquisition, not only before
+    // the later temporary-file write.
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
     let _guard = CACHE_WRITE_LOCK.lock().unwrap();
     let _cross_process_guard = CrossProcessFileLock::acquire(
         path,
@@ -129,9 +135,6 @@ pub fn flush_cache_merge(
     let body = serde_json::to_string(&CacheFileBody {
         algorithm: algorithm_version, values: merged_values, failed: merged_failed,
     })?;
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
     let tmp_path: PathBuf = path.with_extension(format!("{}.tmp", std::process::id()));
     fs::write(&tmp_path, body).with_context(|| format!("cannot write {tmp_path:?}"))?;
     fs::rename(&tmp_path, path).with_context(|| format!("cannot rename {tmp_path:?} to {path:?}"))?;

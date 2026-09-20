@@ -4,17 +4,21 @@
 //! for all of that); this binary only ever sees plain coordinates, H3 index strings, and
 //! already-canonicalized numbers - no H3, geometry, or band-table logic lives in Rust.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Deserialize, Clone)]
+#[derive(Deserialize, Serialize, Clone)]
 pub struct Cell {
     pub cell_id: String,
     pub lat: f64,
     pub lon: f64,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 pub struct JobIn {
+    /// Stable caller-owned identifier used by the streaming protocol. Old handoff files
+    /// have none and continue to use the human label as their identity.
+    #[serde(default)]
+    pub job_id: Option<String>,
     /// For error/progress messages only - e.g. "DB0ABC 145.68750 MHz at 10 m".
     pub label: String,
     pub frequency_mhz: f64,
@@ -33,6 +37,12 @@ pub struct JobIn {
     /// in the file) applies instead.
     #[serde(default)]
     pub cells: Option<Vec<Cell>>,
+}
+
+impl JobIn {
+    pub fn identity(&self) -> &str {
+        self.job_id.as_deref().unwrap_or(&self.label)
+    }
 }
 
 /// Matches `radiohorizon_zones.FAILED_LINK_RETRY_AFTER_S` (24h) - only used as a fallback

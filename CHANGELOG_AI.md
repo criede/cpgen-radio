@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Added phase 1 of the persistent Radio Horizon Rust worker. The existing handoff-file CLI
+  remains compatible; `--protocol jsonl` now provides a versioned stdin/stdout handshake,
+  configuration, blockwise requests, durable streamed cache/calculation results, structured
+  progress and errors, and clean shutdown. Added the complete architecture and rollout plan
+  in `RADIOHORIZON_WORKER.md`.
+
 ## v0.0.22 (2026-09-20)
 
 - Hytera CPS channel-import errors about invalid Rx/Tx frequencies now name the model and
