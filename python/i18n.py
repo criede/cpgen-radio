@@ -1088,7 +1088,7 @@ _CATALOG_EN: dict[str, str] = {
     "Dach": "Roof",
     "Mast": "Mast",
     "Relais": "Repeater",
-    "Relais 15 W ERP": "Repeater 15 W ERP",
+    "Zurücksetzen auf Relais 15W ERP": "Reset to repeater 15W ERP",
 
     # --- Radio Horizon terrain profile chart (TerrainProfileWidget / _radiohorizon_map_html) ---
     "<b>FM-Skala (Linkreserve → Qualität):</b> ≤ 0 dB = 0 % keine Verbindung · "

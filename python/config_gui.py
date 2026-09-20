@@ -9813,7 +9813,7 @@ class RadioHorizonRepeaterSettingsEditor(QWidget):
         self.station_widget = RadioStationSettingsWidget(tr("Relais"))
         self.station_widget.set_station(radiohorizon.REPEATER_PRESET)
         self.height_spin.setValue(20.0)
-        preset_button = QPushButton(tr("Relais 15 W ERP"))
+        preset_button = QPushButton(tr("Zurücksetzen auf Relais 15W ERP"))
         preset_button.clicked.connect(
             lambda: self.station_widget.set_station(radiohorizon.REPEATER_PRESET)
         )
