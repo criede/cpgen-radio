@@ -215,6 +215,7 @@ def _radiohorizon_background_state_label(state: object) -> str:
     return {
         "disabled": tr("ausgeschaltet"), "idle": tr("bereit"),
         "running": tr("läuft"), "paused": tr("pausiert"),
+        "foreground": tr("wartet auf Vordergrundarbeit"),
         "done": tr("fertig"), "error": tr("Fehler"),
     }.get(str(state), str(state))
 
@@ -272,6 +273,16 @@ class _BackgroundStatusBar(QStackedWidget):
                 "Die Hintergrundberechnung ist ausgeschaltet. Fehlende Radiohorizont-Ergebnisse "
                 "werden erst beim Erzeugen eines Codeplugs oder Öffnen einer Karte berechnet. "
                 "Mit „Start“ oder der Checkbox „Hintergrundberechnung aktiv“ wieder einschalten."
+            ))
+            self.setCurrentWidget(self.idle_label)
+            return
+        if state == "foreground":
+            self.idle_label.setText(tr("Background wartet"))
+            self.idle_label.setToolTip(tr(
+                "Vordergrundarbeit (Codeplug-Erzeugung, Kartenberechnung, Radiohorizont-Werkzeug) "
+                "läuft: Die Hintergrundberechnung ist so lange komplett angehalten, damit die "
+                "Vordergrundarbeit den ganzen Rechner bekommt. Sie startet danach von selbst "
+                "wieder."
             ))
             self.setCurrentWidget(self.idle_label)
             return
@@ -2719,10 +2730,27 @@ class _LowPriorityThread(QThread):
     switching between the "Codeplugs" and "Kanäle (Quellenvergleich)" tabs while a
     codeplug's own live-preview build and a channel-comparison run happened to overlap took
     over 4 seconds and made Windows show its own "not responding" busy cursor for the
-    duration, before this."""
+    duration, before this.
+
+    A subclass with `HALTS_BACKGROUND = True` is foreground work in the Radio Horizon sense
+    (generation, map/zone builds, the Radio Horizon tools): while it runs the background
+    planner is stopped completely (radiohorizon_background.foreground_started()) and resumes
+    afterwards, so the foreground job gets the whole machine."""
+
+    HALTS_BACKGROUND = False
 
     def start(self, priority=QThread.Priority.LowPriority) -> None:  # noqa: N802 - Qt override
+        if self.HALTS_BACKGROUND:
+            import radiohorizon_background
+
+            radiohorizon_background.foreground_started()
+            self.finished.connect(self._background_may_resume, Qt.ConnectionType.SingleShotConnection)
         super().start(priority)
+
+    def _background_may_resume(self) -> None:
+        import radiohorizon_background
+
+        radiohorizon_background.foreground_finished()
 
 
 class RepeaterFetchWorker(_LowPriorityThread):
@@ -17711,6 +17739,15 @@ def _install_gui_log_sink() -> None:
         return
     sys.stdout = _GuiLogSink("INFO")
     sys.stderr = _GuiLogSink("WARNING")
+
+
+# Foreground work in the Radio Horizon sense: these stop the background planner while running
+# (see _LowPriorityThread).
+for _foreground_worker in (
+    CodeplugChannelsWorker, RadioHorizonRepeaterWorker, RadioHorizonWorker, RadioHorizonZoneWorker,
+    RadioHorizonHexGridWorker, RadioHorizonZoneCatalogWorker, GenerationWorker,
+):
+    _foreground_worker.HALTS_BACKGROUND = True
 
 
 def _preload_heavy_modules() -> None:

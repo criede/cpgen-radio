@@ -1111,6 +1111,9 @@ _CATALOG_EN: dict[str, str] = {
     "Rot: Die Hintergrundberechnung wurde wegen eines Fehlers angehalten. Nach Behebung der Ursache mit „Start“ neu planen.": "Red: the background calculation was stopped by an error. After fixing the cause, re-plan with “Start”.",
     "⬇ Zum Ende springen": "⬇ Jump to end",
     "Das Log ist nach oben gescrollt und bleibt stehen. Neue Zeilen erscheinen unten. Springt ans Ende und folgt neuen Zeilen wieder automatisch (geschieht auch, wenn Sie selbst bis ganz nach unten scrollen).": "The log is scrolled up and stays where it is; new lines appear below. Jumps to the end and follows new lines again (this also happens when you scroll all the way down yourself).",
+    "Background wartet": "Background waiting",
+    "wartet auf Vordergrundarbeit": "waiting for foreground work",
+    "Vordergrundarbeit (Codeplug-Erzeugung, Kartenberechnung, Radiohorizont-Werkzeug) läuft: Die Hintergrundberechnung ist so lange komplett angehalten, damit die Vordergrundarbeit den ganzen Rechner bekommt. Sie startet danach von selbst wieder.": "Foreground work (codeplug generation, map calculation, Radio Horizon tool) is running: the background calculation is completely stopped meanwhile so the foreground work gets the whole machine. It restarts by itself afterwards.",
     "Zurücksetzen auf Relais 15W ERP": "Reset to repeater 15W ERP",
 
     # --- Radio Horizon terrain profile chart (TerrainProfileWidget / _radiohorizon_map_html) ---

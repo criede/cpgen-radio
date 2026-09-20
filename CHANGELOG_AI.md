@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Background planning is stopped completely while foreground work runs (generation, map/zone
+  builds, Radio Horizon tools) and resumes afterwards ("Background wartet" in the status display).
+- Decoding cached candidate plans no longer calls H3 once per cell (per-zone parent list): the
+  second "Relais im Umkreis bestimmen" pass after the Rust planning was a slow Python-only decode.
 - The reachability decision ("Erreichbarkeitsprüfung") now runs in Rust too (`--evaluate`, parallel
   on the background-worker threads) with the Python evaluation as fallback; verified identical
   verdicts and link counts against the Python loop and on a full zone run (same accepted set).

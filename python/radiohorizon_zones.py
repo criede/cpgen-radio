@@ -542,6 +542,7 @@ class _CandidatePlanCache:
         self._support_cells = support_cells
         self._index_by_id = {cell.cell_id: i for i, cell in enumerate(support_cells)}
         self._parent_ids: list[str] | None = None
+        self._coarse_cells: dict[str, _SupportCell] = {}
         self._lock = threading.Lock()
         self._loaded: dict[str, dict] = {}
         self._used: dict[str, dict] = {}
@@ -612,6 +613,17 @@ class _CandidatePlanCache:
                 self._used[key] = entry
             return entry
 
+    def _coarse_cell(self, parent_id: str) -> _SupportCell:
+        """The coarse cell object for `parent_id`, one shared instance per zone."""
+        cell = self._coarse_cells.get(parent_id)
+        if cell is None:
+            import h3
+
+            parent_lat, parent_lon = h3.cell_to_latlng(parent_id)
+            cell = _SupportCell(parent_id, float(parent_lat), float(parent_lon))
+            self._coarse_cells[parent_id] = cell
+        return cell
+
     def support_parent_ids(self) -> list[str]:
         """Coarse (H3-7) parent id of every support cell, in support-cell order (cached)."""
         if self._parent_ids is None:
@@ -634,17 +646,19 @@ class _CandidatePlanCache:
             return _CandidatePlan("none")
         if kind == "nearest":
             return _CandidatePlan("nearest", nearest_cell=self._support_cells[int(entry["nearest"])])
-        import h3
-
-        ordered_cells = [self._support_cells[int(i)] for i in entry["fine"]]
+        # Parent ids come from the per-zone list computed once (support_parent_ids()), not from
+        # one h3.cell_to_parent() call per fine cell - decoding ~1800 candidates x ~500 cells
+        # that way was a slow, GIL-bound pass of its own after the Rust planning.
+        parent_ids = self.support_parent_ids()
         parent_children: dict[str, list[_SupportCell]] = {}
-        for cell in ordered_cells:
-            parent_id = str(h3.cell_to_parent(cell.cell_id, COARSE_H3_RESOLUTION))
-            parent_children.setdefault(parent_id, []).append(cell)
-        coarse_cells = []
-        for parent_id in parent_children:
-            parent_lat, parent_lon = h3.cell_to_latlng(parent_id)
-            coarse_cells.append(_SupportCell(parent_id, float(parent_lat), float(parent_lon)))
+        ordered_cells = []
+        for index in entry["fine"]:
+            cell = self._support_cells[int(index)]
+            ordered_cells.append(cell)
+            parent_children.setdefault(parent_ids[int(index)], []).append(cell)
+        coarse_cells = [
+            self._coarse_cell(parent_id) for parent_id in parent_children
+        ]
         return _CandidatePlan(
             "full", coarse_cells=tuple(coarse_cells), fine_cells=tuple(ordered_cells),
             parent_children=parent_children,

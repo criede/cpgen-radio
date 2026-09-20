@@ -19,6 +19,11 @@ _thread: threading.Thread | None = None
 _enabled = True
 _paused = False
 _workers: int | None = None
+# Foreground work (generation, map/zone builds, Radio Horizon tools) currently running: while
+# > 0 the planner is stopped and does not start; the last requested plan is resumed when the
+# count returns to 0.
+_foreground_count = 0
+_last_config_path: Path | None = None
 _status: dict[str, Any] = {
     "state": "idle", "done": 0, "total": 0, "message": "", "error": "",
     "zone": "", "zones_done": 0, "zones_total": 0,
@@ -113,13 +118,45 @@ def set_paused(paused: bool) -> None:
     _append_log("Hintergrundberechnung pausiert." if paused else "Hintergrundberechnung fortgesetzt.")
 
 
+def foreground_started() -> None:
+    """Foreground work begins: stop the background planner completely (cooperative cancel, also
+    kills its Rust processes) so the foreground job gets the whole machine."""
+    global _foreground_count
+    with _lock:
+        _foreground_count += 1
+        first = _foreground_count == 1
+        cancel = _cancel
+        if first and _enabled and not _paused:
+            _status.update(state="foreground", message="", zone="", error="")
+    if first:
+        if cancel is not None:
+            cancel.set()
+        _append_log("Vordergrundarbeit läuft - Hintergrundberechnung angehalten.")
+
+
+def foreground_finished() -> None:
+    """Foreground work ended; when the last one is done the interrupted plan starts again."""
+    global _foreground_count
+    with _lock:
+        _foreground_count = max(0, _foreground_count - 1)
+        resume = _foreground_count == 0
+        path = _last_config_path
+        if resume and _status["state"] == "foreground":
+            _status.update(state="idle")
+    if resume:
+        _append_log("Vordergrundarbeit beendet.")
+        if path is not None:
+            request_replan(path)
+
+
 def request_replan(config_path: Path) -> None:
     """Supersede stale work and start one low-priority plan from the saved file."""
-    global _cancel, _thread
+    global _cancel, _thread, _last_config_path
     with _lock:
+        _last_config_path = Path(config_path)
         if _cancel is not None:
             _cancel.set()
-        if not _enabled or _paused or not Path(config_path).is_file():
+        if not _enabled or _paused or _foreground_count > 0 or not Path(config_path).is_file():
             return
         cancel = threading.Event()
         _cancel = cancel
