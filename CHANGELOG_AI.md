@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+## v0.0.22 (2026-09-20)
+
 - Hytera CPS channel-import errors about invalid Rx/Tx frequencies now name the model and
   band selected in cpgen and explain that the opened CPS codeplug may belong to the opposite
   VHF/UHF hardware variant.
