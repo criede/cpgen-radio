@@ -5289,6 +5289,101 @@ class DistriktMapPickerDialog(QDialog):
             self._on_roaming_toggle(distrikt, kind, flag == "1")
 
 
+class _DokItemCheck:
+    """Checkbox-like handle (isChecked()/setChecked()) for one item of a _DokCheckList - what
+    DokZonesEditor's callers (map pickers, selected_doks(), the bulk buttons) always used on
+    the former per-Ortsverband QCheckBox widgets, so none of them needed to change."""
+
+    __slots__ = ("_item",)
+
+    def __init__(self, item: "QListWidgetItem"):
+        self._item = item
+
+    def isChecked(self) -> bool:
+        return self._item.checkState() == Qt.CheckState.Checked
+
+    def setChecked(self, checked: bool) -> None:
+        self._item.setCheckState(Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
+
+
+class _DokCheckList(QListWidget):
+    """One checkable, wrapping list per Distrikt instead of one QCheckBox widget per
+    Ortsverband (~1000 widgets per codeplug tab, the main cost of building a tab): items are
+    plain model rows, not widgets. It grows to show all its rows (no inner scroll bar), so the
+    page looks like the inline checkbox grid it replaces; a click anywhere on an entry toggles
+    it. `changed` fires for every user or programmatic change unless signals are blocked
+    (set_all_checked()/set_checked_keys() block them and leave the single notification to the
+    caller)."""
+
+    changed = Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self.setFlow(QListView.Flow.LeftToRight)
+        self.setWrapping(True)
+        self.setResizeMode(QListView.ResizeMode.Adjust)
+        self.setUniformItemSizes(True)
+        self.setSpacing(2)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setStyleSheet("QListWidget { background: transparent; }")
+        self.itemClicked.connect(self._toggle_item)
+        self.itemChanged.connect(lambda _item: self.changed.emit())
+        self.checks: dict[str, _DokItemCheck] = {}
+
+    def add_entry(self, key: str, label: str) -> _DokItemCheck:
+        item = QListWidgetItem(label)
+        item.setData(Qt.ItemDataRole.UserRole, key)
+        item.setCheckState(Qt.CheckState.Unchecked)
+        self.addItem(item)
+        check = _DokItemCheck(item)
+        self.checks[key] = check
+        return check
+
+    def _toggle_item(self, item: "QListWidgetItem") -> None:
+        item.setCheckState(
+            Qt.CheckState.Unchecked if item.checkState() == Qt.CheckState.Checked
+            else Qt.CheckState.Checked
+        )
+
+    def set_all_checked(self, checked: bool) -> bool:
+        """Sets every entry; True if anything changed. No per-item notifications - the caller
+        emits one change for the whole action."""
+        return self.set_checked_keys(set(self.checks) if checked else set())
+
+    def set_checked_keys(self, keys: set[str]) -> bool:
+        changed = False
+        was_blocked = self.blockSignals(True)
+        try:
+            for key, check in self.checks.items():
+                wanted = key in keys
+                if check.isChecked() != wanted:
+                    check.setChecked(wanted)
+                    changed = True
+        finally:
+            self.blockSignals(was_blocked)
+        return changed
+
+    def _fit_height(self) -> None:
+        self.doItemsLayout()
+        height = self.contentsSize().height() + 2 * self.frameWidth() + 4
+        if self.count() and height != self.height():
+            self.setFixedHeight(height)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().resizeEvent(event)
+        self._fit_height()
+
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().showEvent(event)
+        self._fit_height()
+
+    def sizeHint(self) -> QSize:
+        return QSize(200, max(24, self.height()))
+
+
 class DokZonesEditor(QWidget):
     """Replaces every earlier OV-zone selection UI (the original blanket "ov_zone"/
     "ov_voronoi_zones" booleans, then a since-removed ~980-checkbox per-Ortsverband picker
@@ -5349,12 +5444,13 @@ class DokZonesEditor(QWidget):
         distrikte = ov_frequenzen.all_distrikte(list(_cached_ov_sites()))
 
         self._zone_checks: dict[str, QCheckBox] = {}
-        self._individual_dok_checks: dict[str, dict[str, QCheckBox]] = {}
+        self._individual_dok_checks: dict[str, dict[str, _DokItemCheck]] = {}
+        self._dok_lists: dict[str, _DokCheckList] = {}
         # Flat DOK -> checkbox, same checkboxes as self._individual_dok_checks (nested by
         # Distrikt there) - a map-based picker's own click callback only ever has a bare
         # DOK to work with, no reason to make it look up which Distrikt that DOK belongs to
         # first just to reach the same checkbox.
-        self._check_by_dok: dict[str, QCheckBox] = {}
+        self._check_by_dok: dict[str, _DokItemCheck] = {}
         # Lazily computed/cached by _open_dok_map_picker() - None until the picker button is
         # actually clicked once, since building the full Voronoi tessellation for every
         # known site isn't needed at all for anyone who never opens that dialog.
@@ -5509,36 +5605,29 @@ class DokZonesEditor(QWidget):
             # line automatically). Always enabled, regardless of zone_check's own state -
             # explicitly requested: an individual OV zone must be selectable without also
             # building the Distrikt zone itself.
-            dok_container = _FlowContainer()
-            dok_flow = _FlowLayout(dok_container, margin=0, h_spacing=14, v_spacing=2)
-            dok_checks: dict[str, QCheckBox] = {}
+            dok_list = _DokCheckList()
+            dok_list.changed.connect(self.changed.emit)
             # Sorted by DOK code itself (plain string sort), not by Ortsverband name.
             distrikt_doks = sorted(self._doks_by_distrikt.get(distrikt, []))
             for dok in distrikt_doks:
-                label = f"{dok} {self._ortsverband_by_dok.get(dok, '')}".strip()
-                dok_check = QCheckBox(label)
-                dok_check.toggled.connect(lambda _checked: self.changed.emit())
-                dok_flow.addWidget(dok_check)
-                dok_checks[dok] = dok_check
-            row_layout.addWidget(dok_container, 1)
+                dok_list.add_entry(dok, f"{dok} {self._ortsverband_by_dok.get(dok, '')}".strip())
+            dok_checks = dok_list.checks
+            row_layout.addWidget(dok_list, 1)
 
-            def _on_dok_on_clicked(
-                _checked: bool = False, dok_checks: dict[str, QCheckBox] = dok_checks,
-            ) -> None:
-                for dok_check in dok_checks.values():
-                    dok_check.setChecked(True)
+            def _on_dok_on_clicked(_checked: bool = False, dok_list: _DokCheckList = dok_list) -> None:
+                if dok_list.set_all_checked(True):
+                    self.changed.emit()
 
-            def _on_dok_off_clicked(
-                _checked: bool = False, dok_checks: dict[str, QCheckBox] = dok_checks,
-            ) -> None:
-                for dok_check in dok_checks.values():
-                    dok_check.setChecked(False)
+            def _on_dok_off_clicked(_checked: bool = False, dok_list: _DokCheckList = dok_list) -> None:
+                if dok_list.set_all_checked(False):
+                    self.changed.emit()
 
             dok_on_btn.clicked.connect(_on_dok_on_clicked)
             dok_off_btn.clicked.connect(_on_dok_off_clicked)
             zone_check.toggled.connect(lambda _checked: self.changed.emit())
             self._zone_checks[distrikt] = zone_check
             self._individual_dok_checks[distrikt] = dok_checks
+            self._dok_lists[distrikt] = dok_list
             self._check_by_dok.update(dok_checks)
 
             layout.addWidget(row_widget)
@@ -5548,9 +5637,11 @@ class DokZonesEditor(QWidget):
             check.setChecked(checked)
 
     def _turn_off_all_dok_zones(self) -> None:
-        for dok_checks in self._individual_dok_checks.values():
-            for dok_check in dok_checks.values():
-                dok_check.setChecked(False)
+        changed = False
+        for dok_list in self._dok_lists.values():
+            changed = dok_list.set_all_checked(False) or changed
+        if changed:
+            self.changed.emit()
 
     def set_roaming_zones_editor(self, roaming_zones_editor: "RoamingZonesEditor | None") -> None:
         """Lets the map pickers below read the CURRENT DMR-/GPS-roaming selection (to color
@@ -5661,9 +5752,8 @@ class DokZonesEditor(QWidget):
         distrikte_set = set(distrikte)
         for distrikt, check in self._zone_checks.items():
             check.setChecked(distrikt in distrikte_set)
-        for dok_checks in self._individual_dok_checks.values():
-            for dok, dok_check in dok_checks.items():
-                dok_check.setChecked(dok in doks_set)
+        for dok_list in self._dok_lists.values():
+            dok_list.set_checked_keys(doks_set)
         # Unconditional, not just relying on the individual setChecked() calls above's own
         # toggled signal - a fresh load setting every checkbox to a state it already had
         # (e.g. reloading the same config) fires no toggled signal at all, but

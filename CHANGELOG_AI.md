@@ -10,6 +10,13 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- DOK zone selection (global and per codeplug): the ~1000 per-Ortsverband checkboxes became one
+  wrapping checkable list per Distrikt (`_DokCheckList`, items are model rows, not widgets; a click
+  anywhere on an entry toggles it). A codeplug tab has ~930 instead of ~1800 widgets and builds about
+  twice as fast; bulk actions ("DOKs an/aus", loading a selection) notify once instead of per entry.
+- "Rechenaufträge vorbereiten" no longer reads every repeater's path-loss cache file in Python just to
+  count cache hits (~21 s for 1700 candidates); the hit/calculated counts come from Rust's own
+  progress instead.
 - Codeplug tabs after loading: the visible tab appears at once, then all others are built back to
   back while a small modal window with a progress bar, centered over the main window, blocks the
   interface (replaces the delayed one-tab-per-250-ms background build and its status-bar bar).
