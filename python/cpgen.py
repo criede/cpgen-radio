@@ -27,6 +27,7 @@ import shutil
 import sys
 import threading
 import time
+import traceback
 import zipfile
 from dataclasses import replace
 from pathlib import Path
@@ -2100,6 +2101,13 @@ def main(
                 with zipfile.ZipFile(output_path, "a", zipfile.ZIP_DEFLATED) as zip_file:
                     zip_file.writestr(LOG_FILENAME, log_text)
             else:
+                if failure_message is None and sys.exc_info()[0] is not None:
+                    # An unexpected exception (a bug, not a handled CodeplugError): without this
+                    # the log just stopped mid-run with nothing marking why - the traceback only
+                    # went to the console, which a GUI user never sees.
+                    failure_message = (
+                        f"[{label}] Unerwarteter Fehler:\n" + traceback.format_exc().rstrip()
+                    )
                 _write_failure_log(
                     base_dir, codeplug.name, log_text, snapshot=failure_snapshot,
                     error_message=failure_message,
