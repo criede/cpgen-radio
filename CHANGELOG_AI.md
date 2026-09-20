@@ -15,6 +15,10 @@ before the tag is pushed, not after.
   configuration, blockwise requests, durable streamed cache/calculation results, structured
   progress and errors, and clean shutdown. Added the complete architecture and rollout plan
   in `RADIOHORIZON_WORKER.md`.
+- Added phase 2 of the persistent Radio Horizon worker: Python can now own and reuse one
+  worker, validate its handshake, correlate structured events, reconfigure it, restart it
+  after failure, shut it down cleanly, and fall back to the existing one-shot handoff after
+  two protocol failures. Foreground generation remains on the old path until phase 3.
 
 ## v0.0.22 (2026-09-20)
 

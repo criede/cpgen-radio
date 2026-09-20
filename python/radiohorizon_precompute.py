@@ -14,6 +14,31 @@ import radiohorizon
 import radiohorizon_zones
 
 
+def _job_payload(
+    jobs: Sequence[dict[str, Any]],
+    shared_cells: Sequence[dict[str, Any]] | None,
+    cache_dir: Path,
+    dem_cache_dir: Path,
+    user_agent: str,
+    *,
+    structured_progress: bool,
+) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "algorithm_version": radiohorizon_zones.ALGORITHM_VERSION,
+        "sample_spacing_m": 100.0,
+        "effective_earth_radius_factor": radiohorizon.EFFECTIVE_EARTH_RADIUS_FACTOR,
+        "failed_link_retry_after_s": radiohorizon_zones.FAILED_LINK_RETRY_AFTER_S,
+        "jobs": list(jobs),
+        "structured_progress": structured_progress,
+        "cache_dir": str(cache_dir),
+        "dem_cache_dir": str(dem_cache_dir),
+        "user_agent": user_agent,
+    }
+    if shared_cells is not None:
+        payload["shared_cells"] = list(shared_cells)
+    return payload
+
+
 def _default_rust_binary() -> Path:
     root = Path(__file__).resolve().parent.parent
     name = "radiohorizon_precompute.exe" if sys.platform == "win32" else "radiohorizon_precompute"
@@ -80,19 +105,10 @@ def run_rust_jobs(
     binary = _default_rust_binary()
     if not binary.is_file():
         return False
-    payload: dict[str, Any] = {
-        "algorithm_version": radiohorizon_zones.ALGORITHM_VERSION,
-        "sample_spacing_m": 100.0,
-        "effective_earth_radius_factor": radiohorizon.EFFECTIVE_EARTH_RADIUS_FACTOR,
-        "failed_link_retry_after_s": radiohorizon_zones.FAILED_LINK_RETRY_AFTER_S,
-        "jobs": list(jobs),
-        "structured_progress": phase_progress is not None,
-        "cache_dir": str(cache_dir),
-        "dem_cache_dir": str(dem_cache_dir),
-        "user_agent": user_agent,
-    }
-    if shared_cells is not None:
-        payload["shared_cells"] = list(shared_cells)
+    payload = _job_payload(
+        jobs, shared_cells, cache_dir, dem_cache_dir, user_agent,
+        structured_progress=phase_progress is not None,
+    )
     handle = tempfile.NamedTemporaryFile(
         "w", suffix=".json", delete=False, encoding="utf-8", prefix="cpgen-rust-prewarm-",
     )
@@ -128,6 +144,71 @@ def run_rust_jobs(
         # retain their cache object, so clearing the registry would leave them stale.
         radiohorizon_zones.refresh_shared_repeater_caches(cache_dir, progress or print)
     return succeeded
+
+
+def run_rust_jobs_managed(
+    jobs: Sequence[dict[str, Any]],
+    shared_cells: Sequence[dict[str, Any]] | None,
+    cache_dir: Path,
+    dem_cache_dir: Path,
+    user_agent: str,
+    *,
+    progress: Callable[[str], None] | None = None,
+    cancel_event: threading.Event | None = None,
+    phase_progress: Callable[[int, int, str], None] | None = None,
+    event_callback: Callable[[dict[str, Any]], None] | None = None,
+) -> bool:
+    """Submit through the phase-2 persistent manager, with the old handoff as fallback.
+
+    Normal generation deliberately keeps calling `run_rust_jobs()` until phase 3 wires
+    streamed results into its retained cache objects. This entry point makes the complete
+    manager independently usable and testable without changing that production path early.
+    """
+    if not jobs or (cancel_event is not None and cancel_event.is_set()):
+        return False
+    binary = _default_rust_binary()
+    if not binary.is_file():
+        return False
+    payload = _job_payload(
+        jobs, shared_cells, cache_dir, dem_cache_dir, user_agent,
+        structured_progress=True,
+    )
+
+    def receive(event: dict[str, Any]) -> None:
+        if event_callback is not None:
+            event_callback(event)
+        if event.get("event") == "progress" and phase_progress is not None:
+            phase_progress(
+                int(event["done"]), int(event["total"]), str(event["status"]),
+            )
+        elif event.get("event") in {"job_error", "request_error"}:
+            (progress or print)(str(event.get("error", event)))
+
+    from radiohorizon_worker import default_manager
+
+    manager = default_manager(binary, process_started=_assign_to_windows_job_object)
+    try:
+        return manager.run_request(
+            payload,
+            event=receive,
+            diagnostic=progress,
+            cancel_event=cancel_event,
+            fallback=lambda: run_rust_jobs(
+                jobs, shared_cells, cache_dir, dem_cache_dir, user_agent,
+                progress=progress,
+                cancel_event=cancel_event,
+                phase_progress=phase_progress,
+            ),
+        )
+    finally:
+        radiohorizon_zones.refresh_shared_repeater_caches(cache_dir, progress or print)
+
+
+def shutdown_rust_worker() -> None:
+    """Stop the phase-2 persistent worker, if one has been started."""
+    from radiohorizon_worker import shutdown_default_manager
+
+    shutdown_default_manager()
 
 
 # Which Rust subprocesses are currently running, keyed by the Python thread (identified by

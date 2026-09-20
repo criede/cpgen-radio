@@ -1158,6 +1158,18 @@ completion). Newly calculated results are published only after their normal shar
 merge succeeds. Both modes call the same Rust job executor and cache writer. The exact
 contract and the remaining process-manager/background-precompute phases are documented in
 `RADIOHORIZON_WORKER.md`.
+
+`radiohorizon_worker.RadioHorizonWorkerManager` owns the phase-2 persistent subprocess. It
+validates `hello` capabilities and protocol version, sends configuration only when it
+changes, splits jobs into bounded blocks, assigns an opaque request ID, and rejects events
+for any other request. A reader thread per output stream prevents stderr from blocking the
+worker while the caller consumes stdout events. Requests are serialized until phase 4 adds
+real scheduling. A dead or malformed worker is discarded and restarted once; a second
+failure invokes the existing one-shot handoff path. The manager is assigned to the same
+Windows kill-on-parent-exit Job Object as one-shot children and closes through an `atexit`
+hook. `radiohorizon_precompute.run_rust_jobs_managed()` exposes this complete path for
+testing, while normal foreground generation deliberately stays on `run_rust_jobs()` until
+phase 3 also updates retained in-memory cache objects directly from streamed results.
 After each live Rust invocation, including partial failure, the bridge refreshes existing
 Python attenuation-cache objects for that cache root in place. The live handoff also
 supplies the planner's canonical repeater ground height, so Rust can check fully cached

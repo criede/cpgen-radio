@@ -88,7 +88,7 @@ new ones under the appropriate category, or create a new category when necessary
 - [x] Phase 1 of the persistent Rust worker: retain file handoffs and add a versioned JSONL
   stdin/stdout protocol with configuration, chunked requests, durable streamed results,
   structured errors/progress, and clean shutdown (`RADIOHORIZON_WORKER.md`).
-- [ ] Phase 2: add the Python worker process manager, handshake validation, event routing,
+- [x] Phase 2: add the Python worker process manager, handshake validation, event routing,
   restart handling, and legacy one-shot fallback.
 - [ ] Phase 3: route foreground codeplug prewarm through the persistent worker and consume
   streamed results without reopening cache files.

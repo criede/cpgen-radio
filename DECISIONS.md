@@ -7715,3 +7715,15 @@ reserved for human diagnostics. A calculated result is emitted only after its ca
 succeeds, so an event is a durable acknowledgement and the disk cache remains the shared
 source of truth. Python process ownership, foreground routing, priority/cancellation, and
 idle planning remain separate later phases documented in `RADIOHORIZON_WORKER.md`.
+
+372. **Keep one process manager, serialize phase-2 requests, and retry a failed worker once
+before using the legacy handoff.** Rust protocol version 1 executes each `end_request`
+synchronously, so concurrent Python writes cannot improve throughput yet and would make
+event ownership and restart boundaries harder to prove. The manager therefore locks one
+whole request, assigns and validates an opaque request ID, and drains stdout/stderr on
+dedicated reader threads. A crash or protocol violation discards the process and repeats the
+idempotent cache-backed request once; receiving calculated results only after their cache
+merge (decision #371) makes that replay safe. The second failure uses the established
+one-shot file path. Normal generation does not call the manager until phase 3 can update
+retained Python caches from result events, avoiding a half-migration where it would still
+reread every just-written cache file.

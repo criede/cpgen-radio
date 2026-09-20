@@ -96,8 +96,10 @@ they do not create a second persistence format.
 1. **Implemented:** versioned JSONL transport, handshake/configuration, chunked request
    submission, streamed results/errors/progress, durable cache writes, clean shutdown, and
    unchanged legacy handoff mode.
-2. Add a Python process manager which starts one worker, validates the handshake, correlates
-   events, restarts after failure, and keeps the legacy invocation as fallback.
+2. **Implemented:** a Python process manager starts one worker, validates the handshake,
+   correlates events, restarts after failure, shuts down cleanly, and uses the legacy
+   invocation after two failed protocol attempts. The independently callable managed bridge
+   exists now; normal generation switches to it in phase 3.
 3. Route foreground codeplug prewarm through that manager and consume streamed results in
    retained Python cache objects without rereading files.
 4. Add foreground/background queues, cancellation, deduplication, backpressure, and priority
