@@ -10,6 +10,13 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- DOK and Distrikt map pickers have a third state "Scanliste" (purple; right-click checkbox, greyed for
+  manufacturers without scan lists) next to DMR- and GPS-roaming. Cells with two or three flags are
+  hatched in the colours of those flags; the legend lists all combinations.
+- The DOK/roaming/scan selection lists show all their rows (no scroll bars).
+- Every framed section of the zones editor (and the roaming/scan boxes) folds away by clicking its title
+  (`_CollapsibleGroupBox`); "Alle aufklappen"/"Alle zuklappen" buttons on top (above the zones section
+  of a codeplug tab, where the inherited view is disabled and does not take title clicks).
 - DOK zone selection and the DMR-/GPS-roaming and scan-list selections (geo, DOK, Distrikt zones)
   share one list base (`_ToggleList`): no check boxes any more, a click toggles an entry and
   selected entries are marked blue and bold.

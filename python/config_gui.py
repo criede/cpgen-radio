@@ -5471,6 +5471,80 @@ class _ToggleList(QListWidget):
         return QSize(200, max(24, self.height()))
 
 
+class _CollapsibleGroupBox(QGroupBox):
+    """A QGroupBox whose contents fold away: click the title (▾ open / ▸ closed) or use
+    set_collapsed(). Drop-in for QGroupBox - build it and its layout the usual way; the layout
+    is moved into a content widget the first time the box is collapsed. A box that is disabled
+    (e.g. inside an inherited-values view) does not receive title clicks - use the
+    "Alle auf-/zuklappen" buttons there (_set_all_sections_collapsed())."""
+
+    def __init__(self, title: str = "", parent=None):
+        super().__init__(parent)
+        self._base_title = title
+        self._collapsed = False
+        self._content: QWidget | None = None
+        self._refresh_title()
+
+    def setTitle(self, title: str) -> None:  # noqa: N802 - Qt override
+        self._base_title = title
+        self._refresh_title()
+
+    def title(self) -> str:
+        return self._base_title
+
+    def _refresh_title(self) -> None:
+        super().setTitle(("▸ " if self._collapsed else "▾ ") + self._base_title)
+
+    def is_collapsed(self) -> bool:
+        return self._collapsed
+
+    def set_collapsed(self, collapsed: bool) -> None:
+        if collapsed == self._collapsed:
+            return
+        if self._content is None:
+            layout = self.layout()
+            if layout is None:
+                return
+            content = QWidget(self)
+            content.setLayout(layout)  # takes the layout over from this box
+            outer = QVBoxLayout(self)
+            outer.setContentsMargins(0, 0, 0, 0)
+            outer.addWidget(content)
+            self._content = content
+        self._collapsed = collapsed
+        self._content.setVisible(not collapsed)
+        self._refresh_title()
+        self.updateGeometry()
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt override
+        title_height = self.fontMetrics().height() + 10
+        if event.button() == Qt.MouseButton.LeftButton and event.position().y() <= title_height:
+            self.set_collapsed(not self._collapsed)
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+
+def _set_all_sections_collapsed(root: QWidget, collapsed: bool) -> None:
+    """Folds/unfolds every _CollapsibleGroupBox below `root`."""
+    for box in root.findChildren(_CollapsibleGroupBox):
+        box.set_collapsed(collapsed)
+
+
+def _section_buttons_row(root: QWidget) -> QHBoxLayout:
+    """The "Alle aufklappen"/"Alle zuklappen" button row acting on every collapsible box below
+    `root` (looked up when clicked, so sections added later are covered too)."""
+    expand = QPushButton(tr("Alle aufklappen"))
+    collapse = QPushButton(tr("Alle zuklappen"))
+    expand.clicked.connect(lambda: _set_all_sections_collapsed(root, False))
+    collapse.clicked.connect(lambda: _set_all_sections_collapsed(root, True))
+    row = QHBoxLayout()
+    row.addWidget(expand)
+    row.addWidget(collapse)
+    row.addStretch(1)
+    return row
+
+
 class _DokCheckList(_ToggleList):
     """One selectable, wrapping list per Distrikt instead of one QCheckBox widget per
     Ortsverband (~1000 widgets per codeplug tab, the main cost of building a tab): items are
@@ -6026,7 +6100,7 @@ def _build_roaming_checklist_box(title: str, checklist: _RoamingNameChecklist) -
     deaktivieren" buttons, then the (already multi-column, see _RoamingNameChecklist's own
     __init__) checklist itself - shared by all six DMR-/GPS-Roamingzone checklists
     (Geo-/DOK-/Distrikt-Zonen x DMR/GPS) so the button wiring isn't repeated six times."""
-    box = QGroupBox(title)
+    box = _CollapsibleGroupBox(title)
     layout = QVBoxLayout(box)
     buttons_row = QHBoxLayout()
     select_all_btn = QPushButton(tr("Alle aktivieren"))
@@ -6686,7 +6760,10 @@ class ZonesEditor(QWidget):
     always-enabled RoamingZonesEditor of its own, placed right after the whole zones-override
     section rather than nested inside it - see its own __init__ for the wiring."""
 
-    def __init__(self, show_geo_zones_map: bool = True, include_roaming_zones_editor: bool = True, parent=None):
+    def __init__(
+        self, show_geo_zones_map: bool = True, include_roaming_zones_editor: bool = True, parent=None,
+        *, collapse_buttons: bool = True,
+    ):
         super().__init__(parent)
         self._include_roaming_zones_editor = include_roaming_zones_editor
         # See set_expert_mode()/values() - True (the default) keeps every field below at full
@@ -6733,7 +6810,7 @@ class ZonesEditor(QWidget):
             "deren kleinere Teilzellen einzeln nachgeprüft, bis eine reicht oder alle "
             "geprüft wurden."
         ))
-        coverage_box = QGroupBox(tr("Funkabdeckung außerhalb der Zonengrenzen"))
+        coverage_box = _CollapsibleGroupBox(tr("Funkabdeckung außerhalb der Zonengrenzen"))
         coverage_layout = QFormLayout(coverage_box)
         coverage_layout.addRow(self.coverage_for_geo_zones_check)
         coverage_layout.addRow(self.coverage_for_dok_zones_check)
@@ -6917,14 +6994,14 @@ class ZonesEditor(QWidget):
             # instance - see DokZonesEditor.set_roaming_zones_editor()'s own docstring.
             self.dok_zones_editor.set_roaming_zones_editor(roaming_zones_editor)
 
-        countries_box = QGroupBox(tr(
+        countries_box = _CollapsibleGroupBox(tr(
             "Länder (Positivliste - nur diese werden überhaupt berücksichtigt; darf nicht leer sein, "
             "mindestens ein Land muss aktiv sein)"
         ))
         countries_layout = QVBoxLayout(countries_box)
         countries_layout.addWidget(self.countries_editor)
 
-        filter_box = QGroupBox(tr(
+        filter_box = _CollapsibleGroupBox(tr(
             "Filter - nur Relais einschließen, die hierauf passen (leer = alle) - gilt "
             "pauschal für ALLE gebildeten Zonen (alphabetische Länder-/Präfix-Zonen UND Geo-Zonen)"
         ))
@@ -6941,7 +7018,7 @@ class ZonesEditor(QWidget):
         filter_form.addRow(tr("Netzwerke:"), self.networks_editor)
         self._filter_box = filter_box
 
-        split_box = QGroupBox(tr("Aufteilung der Zonen"))
+        split_box = _CollapsibleGroupBox(tr("Aufteilung der Zonen"))
         split_form = QFormLayout(split_box)
         split_form.addRow(self.generate_country_zones_check)
         split_form.addRow(self.restrict_country_zones_check)
@@ -6959,14 +7036,14 @@ class ZonesEditor(QWidget):
         self._marine_scan_list_note = QLabel(_SCAN_LIST_NOTE_TEXT)
         self._marine_scan_list_note.setVisible(False)
 
-        marine_box = QGroupBox(tr("Marine (VHF) (Listen-Only)"))
+        marine_box = _CollapsibleGroupBox(tr("Marine (VHF) (Listen-Only)"))
         marine_layout = QHBoxLayout(marine_box)
         marine_layout.addWidget(self.marine_check)
         marine_layout.addWidget(self.marine_scan_list_check)
         marine_layout.addWidget(self._marine_scan_list_note)
         marine_layout.addStretch(1)
 
-        license_free_box = QGroupBox(tr("Lizenzfreie Zonen (Listen-only)"))
+        license_free_box = _CollapsibleGroupBox(tr("Lizenzfreie Zonen (Listen-only)"))
         license_free_layout = QGridLayout(license_free_box)
         zones_header = QLabel(tr("Zonen erzeugen"))
         zones_header.setStyleSheet("font-weight: bold;")
@@ -6986,20 +7063,24 @@ class ZonesEditor(QWidget):
         license_free_layout.setColumnStretch(2, 1)
         self._license_free_box = license_free_box
 
-        dok_box = QGroupBox(tr("DOK-Zonen (Voronoi)"))
+        dok_box = _CollapsibleGroupBox(tr("DOK-Zonen (Voronoi)"))
         dok_layout = QVBoxLayout(dok_box)
         dok_layout.addWidget(self.dok_zones_editor)
 
-        geo_zones_box = QGroupBox(tr("Geo-Zonen"))
+        geo_zones_box = _CollapsibleGroupBox(tr("Geo-Zonen"))
         geo_zones_layout = QVBoxLayout(geo_zones_box)
         geo_zones_layout.addWidget(self.geo_zones_editor)
 
-        hotspot_zones_box = QGroupBox(tr("Hotspot-Zonen"))
+        hotspot_zones_box = _CollapsibleGroupBox(tr("Hotspot-Zonen"))
         hotspot_zones_layout = QVBoxLayout(hotspot_zones_box)
         hotspot_zones_layout.addWidget(self.hotspot_zones_editor)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        if collapse_buttons:
+            # `collapse_buttons=False`: the owner puts its own row above (CodeplugWidget, whose
+            # row must stay clickable while this editor is disabled/inherited).
+            layout.addLayout(_section_buttons_row(self))
         layout.addWidget(coverage_box)
         layout.addWidget(countries_box)
         layout.addWidget(filter_box)
@@ -7010,7 +7091,7 @@ class ZonesEditor(QWidget):
         layout.addWidget(geo_zones_box)
         layout.addWidget(hotspot_zones_box)
         if self.roaming_zones_editor is not None:
-            roaming_zones_box = QGroupBox(tr("DMR- und GPS-Roamingzonen"))
+            roaming_zones_box = _CollapsibleGroupBox(tr("DMR- und GPS-Roamingzonen"))
             roaming_zones_layout = QVBoxLayout(roaming_zones_box)
             roaming_zones_layout.addWidget(self.roaming_zones_editor)
             layout.addWidget(roaming_zones_box)
@@ -9256,7 +9337,9 @@ class CodeplugWidget(QScrollArea):
 
         self.zones_override = OverridableSection(
             tr("Eigene Zonen-Einstellung (statt der globalen)"),
-            lambda: ZonesEditor(show_geo_zones_map=False, include_roaming_zones_editor=False),
+            lambda: ZonesEditor(
+                show_geo_zones_map=False, include_roaming_zones_editor=False, collapse_buttons=False
+            ),
             show_inherited_values=True,
         )
         # A separate, always-enabled RoamingZonesEditor of its own - NOT nested inside
@@ -9308,8 +9391,9 @@ class CodeplugWidget(QScrollArea):
         self.zones_container = QWidget()
         zones_container_layout = QVBoxLayout(self.zones_container)
         zones_container_layout.setContentsMargins(0, 0, 0, 0)
+        zones_container_layout.addLayout(_section_buttons_row(self.zones_container))
         zones_container_layout.addWidget(self.zones_override)
-        self.roaming_zones_box = QGroupBox(tr("DMR- und GPS-Roamingzonen"))
+        self.roaming_zones_box = _CollapsibleGroupBox(tr("DMR- und GPS-Roamingzonen"))
         roaming_zones_box_layout = QVBoxLayout(self.roaming_zones_box)
         roaming_zones_box_layout.addWidget(self.roaming_zones_editor)
         zones_container_layout.addWidget(self.roaming_zones_box)
