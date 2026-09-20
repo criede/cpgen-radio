@@ -7776,3 +7776,9 @@ Keeping both paths would double failure handling and leave the packaged applicat
 silently fall back to a path no longer exercised by normal generation. PyInstaller now
 bundles a Rust release binary built on the target host; each Windows, Linux, and macOS
 release job locates that sidecar and completes a protocol handshake before packaging passes.
+
+378. **Idle-planner log labels carry an explicit `HINTERGRUND` marker.** Qt generation
+redirects `sys.stdout` and `sys.stderr` process-wide, so output from the independent idle
+planner thread can legitimately appear in the active generation dialog. Prefixing the
+shared `build_codeplug_channels()` label marks all downstream zone and Rust messages without
+duplicating logging code; Cache Management continues to display the plain codeplug name.

@@ -108,7 +108,11 @@ def _run_plan(config_path: Path, cancel: threading.Event) -> None:
                 if backend is None:
                     continue
                 model = backend.resolved_model()
-                label = f"{codeplug.callsign or '?'}-{codeplug.device_id or '?'}"
+                codeplug_label = f"{codeplug.callsign or '?'}-{codeplug.device_id or '?'}"
+                # GenerationWorker redirects process-wide stdout/stderr while its dialog is
+                # open. Idle-planner output from this independent thread therefore appears
+                # in that same log and must identify its origin on every prefixed line.
+                label = f"HINTERGRUND | {codeplug_label}"
 
                 def progress(event: Any) -> None:
                     if cancel.is_set():
@@ -116,7 +120,7 @@ def _run_plan(config_path: Path, cancel: threading.Event) -> None:
                     with _lock:
                         if _cancel is cancel:
                             _status.update(
-                                message=label, zone=event.zone,
+                                message=codeplug_label, zone=event.zone,
                                 zones_done=event.zones_done, zones_total=event.zones_total,
                             )
 
@@ -130,9 +134,11 @@ def _run_plan(config_path: Path, cancel: threading.Event) -> None:
                 if cancel.is_set():
                     return
                 if result is None:
-                    raise RuntimeError(f"{label}: Keine Kanäle konnten vorbereitet werden.")
+                    raise RuntimeError(f"{codeplug_label}: Keine Kanäle konnten vorbereitet werden.")
                 with _lock:
-                    _status.update(done=index, message=label, zone="", zones_done=0, zones_total=0)
+                    _status.update(
+                        done=index, message=codeplug_label, zone="", zones_done=0, zones_total=0,
+                    )
                 _save_state(cpgen_config.cache_dir, {
                     "config_path": str(config_path), "fingerprint": fingerprint,
                     "done": index, "total": len(definitions), "updated_at": time.time(),
