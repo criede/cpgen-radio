@@ -294,18 +294,28 @@ def _run_plan(config_path: Path, cancel: threading.Event) -> None:
                         logged.update(text=text, key=key, at=now)
                         _append_log(text)
 
+                failure_messages: list[str] = []
                 result = cpgen.build_codeplug_channels(
                     codeplug, model, cpgen_config.repeaterbook_config(),
                     cpgen_config.brandmeister_config(), cpgen_config.repeatermap_config(),
                     geo_client, ov_channels, ov_sites, cept_data, label,
                     coverage_cpgen_config=cpgen_config, cancel_event=cancel,
-                    zone_progress=progress,
+                    zone_progress=progress, failure_messages=failure_messages,
                 )
                 if cancel.is_set():
                     _append_log(f"{codeplug_label}: Hintergrundplanung abgebrochen.")
                     return
                 if result is None:
-                    raise RuntimeError(f"{codeplug_label}: Keine Kanäle konnten vorbereitet werden.")
+                    # The Radio Horizon results this planner exists for were already computed
+                    # and cached (they are filled while the zones are built); what failed is the
+                    # final channel/zone assembly - a configuration problem (e.g. a zone over the
+                    # device's channel limit) that real generation would report too. That must
+                    # not stop the plan for the remaining codeplugs, so log it and go on.
+                    reason = failure_messages[-1] if failure_messages else "keine Kanäle erzeugt"
+                    _append_log(
+                        f"{codeplug_label}: Radiohorizont-Vorberechnung fertig, aber die "
+                        f"Codeplug-Erzeugung würde scheitern: {reason}", "WARNING",
+                    )
                 mark_units(current_units)
                 with _lock:
                     _status.update(

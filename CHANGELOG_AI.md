@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- The background planner no longer aborts the whole plan (red error bar) when one codeplug's final
+  channel/zone assembly fails (e.g. a zone over the device's channel limit): the Radio Horizon
+  results were already cached by then, so it logs a warning with the reason and continues with the
+  remaining codeplugs.
 - Path-loss precompute is ~12x faster on a benchmark (136k links: 61 s -> 5 s, byte-identical
   values): the DEM reader no longer takes the shared tile-map lock for every elevation sample (the
   cause of the low CPU load and of ~500 CPU-seconds burnt in lock contention), the cells of a job
