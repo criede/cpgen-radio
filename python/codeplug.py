@@ -2132,13 +2132,32 @@ def _pack_runs(runs: list[list[GeneratedChannel]], cap: int) -> list[list[Genera
 def _dedupe_zone_names(zones: list[GeneratedZone], model) -> None:
     """Truncation to the device's name length can make distinct zones collide - append a
     disambiguating suffix ("-2", "-3", ...) to every repeat of a name after the first."""
-    seen: dict[str, int] = {}
-    for zone in zones:
-        seen[zone.name] = seen.get(zone.name, 0) + 1
-        occurrence = seen[zone.name]
-        if occurrence > 1:
-            suffix = f"-{occurrence}"
-            zone.name = zone.name[: max(0, model.channel_name_max_length - len(suffix))] + suffix
+    _dedupe_names(zones, model)
+
+
+def _dedupe_names(items: list, model) -> None:
+    """Shared by _dedupe_zone_names()/_dedupe_channel_names(): every repeat of a name (after
+    the first) gets the smallest "-N" suffix (N >= 2) that collides with NO name in the list.
+    Checking against all names matters: a repeat may be a second dedupe pass over a list that
+    already holds an earlier "X-2" (a plain per-name occurrence counter then produced a second
+    "X-2", i.e. duplicates again)."""
+    used = {item.name for item in items}
+    seen: set[str] = set()
+    for item in items:
+        if item.name not in seen:
+            seen.add(item.name)
+            continue
+        base = item.name
+        number = 2
+        while True:
+            suffix = f"-{number}"
+            candidate = base[: max(0, model.channel_name_max_length - len(suffix))] + suffix
+            if candidate not in used:
+                break
+            number += 1
+        item.name = candidate
+        used.add(candidate)
+        seen.add(candidate)
 
 
 def _dedupe_channel_names(channels: list[GeneratedChannel], model) -> None:
@@ -2149,13 +2168,7 @@ def _dedupe_channel_names(channels: list[GeneratedChannel], model) -> None:
     duplicate leaves that reference ambiguous - observed as AnyTone CPS's own "subscript out
     of range" runtime error when importing DMRZone.CSV. Same disambiguating-suffix fix as
     _dedupe_zone_names(), applied to channels instead."""
-    seen: dict[str, int] = {}
-    for channel in channels:
-        seen[channel.name] = seen.get(channel.name, 0) + 1
-        occurrence = seen[channel.name]
-        if occurrence > 1:
-            suffix = f"-{occurrence}"
-            channel.name = channel.name[: max(0, model.channel_name_max_length - len(suffix))] + suffix
+    _dedupe_names(channels, model)
 
 
 def _zone_name(country: str, group_key: str, chunk: list[GeneratedChannel], model) -> str:

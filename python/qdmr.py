@@ -10,7 +10,6 @@ from __future__ import annotations
 import csv
 import io
 import re
-import warnings
 from typing import Any
 
 import yaml
@@ -187,17 +186,13 @@ def build_files(codeplug: Codeplug) -> dict[str, bytes]:
     group_ids = {group["name"]: group["id"] for group in groups}
     radio_rows, preferred_radio = build_radio_id_rows(codeplug)
     radio_ids = {row["Name"]: f"id{i}" for i, row in enumerate(radio_rows, 1)}
-    # Every row gets its own id; scan-list members are linked by NAME, so with duplicate channel
-    # names (legitimate in the native files) a member links to the first channel of that name.
-    # This qdmr rendering is a secondary output - it must not abort the whole codeplug.
-    row_ids = [f"ch{i}" for i in range(1, len(rows) + 1)]
-    channel_ids: dict[str, str] = {}
-    for row, row_id in zip(rows, row_ids):
-        channel_ids.setdefault(row["Channel Name"], row_id)
+    channel_ids = {row["Channel Name"]: f"ch{i}" for i, row in enumerate(rows, 1)}
     if len(channel_ids) != len(rows):
-        warnings.warn(
-            f"qdmr: {len(rows) - len(channel_ids)} duplicate channel name(s) - scan-list members with "
-            "such a name are linked to the first channel of that name."
+        names = [row["Channel Name"] for row in rows]
+        duplicates = sorted({name for name in names if names.count(name) > 1})
+        raise ValueError(
+            "qdmr: duplicate native channel names cannot be linked unambiguously: "
+            + ", ".join(repr(name) for name in duplicates[:10])
         )
     positioning, digital_aprs_ids = _positioning(codeplug, anytone, rows, contact)
 
@@ -214,10 +209,10 @@ def build_files(codeplug: Codeplug) -> dict[str, bytes]:
     scan_ids = {scan["name"]: scan["id"] for scan in scans}
     default_number, default_name = codeplug.resolved_default_talkgroup or (
         DEFAULT_CONTACT_TALKGROUP_ID, f"{DEFAULT_CONTACT_TALKGROUP_ID}/{DEFAULT_CONTACT_TALKGROUP_NAME}")
-    for row_index, row in enumerate(rows):
+    for row in rows:
         digital = row["Channel Type"] == ("D-Digital" if anytone else "Digital")
         channel: dict[str, Any] = {
-            "id": row_ids[row_index], "name": row["Channel Name"],
+            "id": channel_ids[row["Channel Name"]], "name": row["Channel Name"],
             "rxFrequency": row["Receive Frequency" if anytone else "Rx Frequency"] + " MHz",
             "txFrequency": row["Transmit Frequency" if anytone else "Tx Frequency"] + " MHz",
             "rxOnly": row["PTT Prohibit" if anytone else "Rx Only"] in ("On", "Yes"),
