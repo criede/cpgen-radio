@@ -10,6 +10,14 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Per-codeplug zones editor (the heaviest section, ~450 widgets) is built lazily by
+  `OverridableSection` (inner factory + `defer()`): only when the section is first shown, when its
+  override is enabled, or when something needs it; wiring and device-dependent settings are queued
+  and replayed in order. The Ortsverband catalog for the DOK lists is computed once per process
+  (`_dok_catalog()`). A codeplug tab now builds in ~0.07 s (was ~0.36 s at the start of this work).
+- DOK list bug: checked entries had no visible check box (the style sheet on the list made the
+  style draw checked indicators invisibly) - the style sheet is gone (transparent base via palette),
+  and selected DOKs are additionally marked bold on a tinted background.
 - DOK zone selection (global and per codeplug): the ~1000 per-Ortsverband checkboxes became one
   wrapping checkable list per Distrikt (`_DokCheckList`, items are model rows, not widgets; a click
   anywhere on an entry toggles it). A codeplug tab has ~930 instead of ~1800 widgets and builds about

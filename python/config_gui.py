@@ -51,8 +51,9 @@ from generation_progress_widget import ZoneProgressWidget
 import yaml
 from PySide6.QtCore import QEvent, QEventLoop, QObject, QPoint, QPointF, QRect, QSettings, QSize, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import (
-    QActionGroup, QColor, QDesktopServices, QFont, QFontMetrics, QIcon, QKeySequence, QPainter,
-    QPen, QPixmap, QPolygonF, QTextCharFormat, QTextCursor, QWheelEvent,
+    QActionGroup, QBrush, QColor, QDesktopServices, QFont, QFontMetrics, QGuiApplication, QIcon,
+    QKeySequence, QPainter, QPalette, QPen, QPixmap, QPolygonF, QTextCharFormat, QTextCursor,
+    QWheelEvent,
 )
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -5289,6 +5290,43 @@ class DistriktMapPickerDialog(QDialog):
             self._on_roaming_toggle(distrikt, kind, flag == "1")
 
 
+def _style_dok_item(item: "QListWidgetItem") -> None:
+    """Selected entries stand out at a glance - bold text on a tinted background in the
+    system highlight colour - in addition to the check box itself, so a selection stays easy
+    to see in a long list (and even where the style draws a faint check box)."""
+    checked = item.checkState() == Qt.CheckState.Checked
+    font = item.font()
+    font.setBold(checked)
+    item.setFont(font)
+    if checked:
+        tint = QGuiApplication.palette().color(QPalette.ColorRole.Highlight)
+        tint.setAlpha(55)
+        item.setBackground(QBrush(tint))
+    else:
+        item.setBackground(QBrush())
+
+
+@functools.lru_cache(maxsize=1)
+def _dok_catalog() -> "tuple[tuple[str, ...], dict[str, list[tuple[str, str]]], dict[str, str]]":
+    """The Ortsverband catalog every DokZonesEditor needs - Distrikte, per Distrikt the sorted
+    (dok, label) entries, dok -> Ortsverband name - computed ONCE per process from the DARC
+    file instead of again for every editor (every codeplug tab has one)."""
+    sites = list(_cached_ov_sites())
+    ortsverband_by_dok = {site.dok: site.ortsverband for site in sites}
+    doks_by_distrikt: dict[str, list[str]] = {}
+    for site in sites:
+        if site.distrikt:
+            doks_by_distrikt.setdefault(site.distrikt, []).append(site.dok)
+    entries_by_distrikt = {
+        distrikt: [
+            (dok, f"{dok} {ortsverband_by_dok.get(dok, '')}".strip())
+            for dok in sorted(doks)  # plain string sort by DOK code, not by Ortsverband name
+        ]
+        for distrikt, doks in doks_by_distrikt.items()
+    }
+    return tuple(ov_frequenzen.all_distrikte(sites)), entries_by_distrikt, ortsverband_by_dok
+
+
 class _DokItemCheck:
     """Checkbox-like handle (isChecked()/setChecked()) for one item of a _DokCheckList - what
     DokZonesEditor's callers (map pickers, selected_doks(), the bulk buttons) always used on
@@ -5304,6 +5342,7 @@ class _DokItemCheck:
 
     def setChecked(self, checked: bool) -> None:
         self._item.setCheckState(Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
+        _style_dok_item(self._item)  # also while the list's signals are blocked
 
 
 class _DokCheckList(QListWidget):
@@ -5328,9 +5367,14 @@ class _DokCheckList(QListWidget):
         self.setSpacing(2)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.setStyleSheet("QListWidget { background: transparent; }")
+        # Transparent background via the palette, NOT a style sheet: a style sheet on an item
+        # view switches it to QStyleSheetStyle, under which checked indicators came out invisible.
+        palette = self.palette()
+        palette.setColor(QPalette.ColorRole.Base, Qt.GlobalColor.transparent)
+        self.setPalette(palette)
+        self.viewport().setAutoFillBackground(False)
         self.itemClicked.connect(self._toggle_item)
-        self.itemChanged.connect(lambda _item: self.changed.emit())
+        self.itemChanged.connect(self._on_item_changed)
         self.checks: dict[str, _DokItemCheck] = {}
 
     def add_entry(self, key: str, label: str) -> _DokItemCheck:
@@ -5341,6 +5385,16 @@ class _DokCheckList(QListWidget):
         check = _DokItemCheck(item)
         self.checks[key] = check
         return check
+
+    def _on_item_changed(self, item: "QListWidgetItem") -> None:
+        # Styling the item (font/background) itself raises itemChanged again - keep that quiet,
+        # one real change is one notification.
+        was_blocked = self.blockSignals(True)
+        try:
+            _style_dok_item(item)
+        finally:
+            self.blockSignals(was_blocked)
+        self.changed.emit()
 
     def _toggle_item(self, item: "QListWidgetItem") -> None:
         item.setCheckState(
@@ -5435,13 +5489,7 @@ class DokZonesEditor(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._doks_by_distrikt: dict[str, list[str]] = {}
-        self._ortsverband_by_dok: dict[str, str] = {}
-        for site in _cached_ov_sites():
-            self._ortsverband_by_dok[site.dok] = site.ortsverband
-            if site.distrikt:
-                self._doks_by_distrikt.setdefault(site.distrikt, []).append(site.dok)
-        distrikte = ov_frequenzen.all_distrikte(list(_cached_ov_sites()))
+        distrikte, self._dok_entries_by_distrikt, self._ortsverband_by_dok = _dok_catalog()
 
         self._zone_checks: dict[str, QCheckBox] = {}
         self._individual_dok_checks: dict[str, dict[str, _DokItemCheck]] = {}
@@ -5607,10 +5655,8 @@ class DokZonesEditor(QWidget):
             # building the Distrikt zone itself.
             dok_list = _DokCheckList()
             dok_list.changed.connect(self.changed.emit)
-            # Sorted by DOK code itself (plain string sort), not by Ortsverband name.
-            distrikt_doks = sorted(self._doks_by_distrikt.get(distrikt, []))
-            for dok in distrikt_doks:
-                dok_list.add_entry(dok, f"{dok} {self._ortsverband_by_dok.get(dok, '')}".strip())
+            for dok, label in self._dok_entries_by_distrikt.get(distrikt, ()):
+                dok_list.add_entry(dok, label)
             dok_checks = dok_list.checks
             row_layout.addWidget(dok_list, 1)
 
@@ -7174,9 +7220,27 @@ class OverridableSection(QWidget):
     overwriting/discarding" pattern as everywhere else in this file that can lose already-
     entered data."""
 
+    #: Emitted once, when a lazily built inner editor has just been created.
+    built = Signal()
+
     def __init__(self, label: str, inner: Any, parent=None, *, show_inherited_values: bool = False):
+        """`inner` is the editor widget - or a zero-argument factory for it: the editor is then
+        built only when the section is first shown or something needs it (`.inner`), which keeps
+        rarely opened, heavy sections (the per-codeplug zones editor, ~450 widgets) from being
+        built for every codeplug tab at load time. Until then, changes that would touch the
+        editor are queued (defer()) and replayed in order right after it is built."""
         super().__init__(parent)
-        self.inner = inner
+        self._factory = None
+        self._inner: Any = None
+        self._placeholder: QWidget | None = None
+        self._pending_ops: list[Callable[[Any], None]] = []
+        self._inner_enabled = False
+        self._inner_visible = False
+        if isinstance(inner, QWidget):
+            self._inner = inner
+        else:
+            self._factory = inner
+            self._placeholder = QWidget()
         self._show_inherited_values = show_inherited_values
         self._global_values_provider = None
         # The last local override values seen when the section was hidden - restored on the
@@ -7203,8 +7267,9 @@ class OverridableSection(QWidget):
         ))
         self.copy_btn.clicked.connect(self._copy_from_global)
         self.copy_btn.setVisible(False)
-        inner.setEnabled(False)
-        inner.setVisible(False)
+        if self._inner is not None:
+            self._inner.setEnabled(False)
+            self._inner.setVisible(False)
         header = QHBoxLayout()
         header.addWidget(self.checkbox)
         if paren_text:
@@ -7214,7 +7279,60 @@ class OverridableSection(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addLayout(header)
-        layout.addWidget(inner)
+        layout.addWidget(self._inner if self._inner is not None else self._placeholder)
+
+    @property
+    def inner(self) -> Any:
+        """The inner editor - built now if it is still a lazy placeholder."""
+        if self._inner is None:
+            self._build_inner()
+        return self._inner
+
+    def is_built(self) -> bool:
+        return self._inner is not None
+
+    def defer(self, operation: Callable[[Any], None]) -> None:
+        """Run `operation(inner)` now if the inner editor exists, else right after it is built
+        (in the order the operations were deferred) - for wiring and state that must not force
+        the build."""
+        if self._inner is not None:
+            operation(self._inner)
+        else:
+            self._pending_ops.append(operation)
+
+    def _build_inner(self) -> None:
+        factory, self._factory = self._factory, None
+        assert factory is not None
+        widget = factory()
+        widget.setEnabled(self._inner_enabled)
+        widget.setVisible(self._inner_visible)
+        self._inner = widget
+        placeholder, self._placeholder = self._placeholder, None
+        if placeholder is not None:
+            self.layout().replaceWidget(placeholder, widget)
+            placeholder.deleteLater()
+        operations, self._pending_ops = self._pending_ops, []
+        for operation in operations:
+            operation(widget)
+        self.built.emit()
+
+    def _set_inner_state(self, *, enabled: bool | None = None, visible: bool | None = None) -> None:
+        """setEnabled()/setVisible() on the inner editor without forcing it to be built: the
+        state is remembered and applied when it is."""
+        if enabled is not None:
+            self._inner_enabled = enabled
+        if visible is not None:
+            self._inner_visible = visible
+        if self._inner is not None:
+            if enabled is not None:
+                self._inner.setEnabled(enabled)
+            if visible is not None:
+                self._inner.setVisible(visible)
+
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().showEvent(event)
+        if self._inner is None:
+            self._build_inner()  # first time the section is actually on screen
 
     def configure(self, global_values_provider) -> None:
         """`global_values_provider` is a zero-arg callable returning the matching global
@@ -7225,8 +7343,8 @@ class OverridableSection(QWidget):
         self._global_values_provider = global_values_provider
         self.copy_btn.setVisible(self.checkbox.isChecked() and global_values_provider is not None)
         if not self.checkbox.isChecked() and self._show_inherited_values:
-            self._show_global_values()
-            self.inner.setVisible(True)
+            self.defer(lambda _inner: self._show_global_values())
+            self._set_inner_state(visible=True)
 
     def _show_global_values(self) -> None:
         if self._global_values_provider is not None:
@@ -7244,8 +7362,7 @@ class OverridableSection(QWidget):
             self._local_values = self.inner.values()
             if self._show_inherited_values:
                 self._show_global_values()
-        self.inner.setEnabled(checked)
-        self.inner.setVisible(checked or self._show_inherited_values)
+        self._set_inner_state(enabled=checked, visible=checked or self._show_inherited_values)
         self.copy_btn.setVisible(checked and self._global_values_provider is not None)
 
     def _copy_from_global(self) -> None:
@@ -7272,8 +7389,7 @@ class OverridableSection(QWidget):
 
     def set_enabled(self, value: bool) -> None:
         self.checkbox.setChecked(value)
-        self.inner.setEnabled(value)
-        self.inner.setVisible(value or self._show_inherited_values)
+        self._set_inner_state(enabled=value, visible=value or self._show_inherited_values)
         self.copy_btn.setVisible(value and self._global_values_provider is not None)
 
 
@@ -9051,7 +9167,7 @@ class CodeplugWidget(QScrollArea):
 
         self.zones_override = OverridableSection(
             tr("Eigene Zonen-Einstellung (statt der globalen)"),
-            ZonesEditor(show_geo_zones_map=False, include_roaming_zones_editor=False),
+            lambda: ZonesEditor(show_geo_zones_map=False, include_roaming_zones_editor=False),
             show_inherited_values=True,
         )
         # A separate, always-enabled RoamingZonesEditor of its own - NOT nested inside
@@ -9063,22 +9179,27 @@ class CodeplugWidget(QScrollArea):
         # (inherited-global or locally-overridden, whichever applies) via its `changed`
         # signal - same wiring ZonesEditor itself uses for its own nested instance.
         self.roaming_zones_editor = RoamingZonesEditor()
-        self.zones_override.inner.geo_zones_editor.changed.connect(
-            lambda: self.roaming_zones_editor.set_geo_zone_names(
-                [str(entry.get("name", "")) for entry in self.zones_override.inner.geo_zones_editor.values()]
+        def _wire_zones_editor(zones_editor: "ZonesEditor") -> None:
+            zones_editor.geo_zones_editor.changed.connect(
+                lambda: self.roaming_zones_editor.set_geo_zone_names(
+                    [str(entry.get("name", "")) for entry in zones_editor.geo_zones_editor.values()]
+                )
             )
-        )
-        self.zones_override.inner.dok_zones_editor.changed.connect(
-            lambda: _refresh_roaming_dok_distrikt_names(
-                self.zones_override.inner.dok_zones_editor, self.roaming_zones_editor
+            zones_editor.dok_zones_editor.changed.connect(
+                lambda: _refresh_roaming_dok_distrikt_names(
+                    zones_editor.dok_zones_editor, self.roaming_zones_editor
+                )
             )
-        )
-        # Same reasoning as ZonesEditor's own identical wiring - lets this codeplug's own
-        # DOK-/Distrikt-Zonen map pickers color by, and toggle, this codeplug's own
-        # RoamingZonesEditor instance (never the global one, since this is CodeplugWidget's
-        # own always-enabled instance, not nested inside zones_override - see its own
-        # construction comment).
-        self.zones_override.inner.dok_zones_editor.set_roaming_zones_editor(self.roaming_zones_editor)
+            # Same reasoning as ZonesEditor's own identical wiring - lets this codeplug's own
+            # DOK-/Distrikt-Zonen map pickers color by, and toggle, this codeplug's own
+            # RoamingZonesEditor instance (never the global one, since this is CodeplugWidget's
+            # own always-enabled instance, not nested inside zones_override - see its own
+            # construction comment).
+            zones_editor.dok_zones_editor.set_roaming_zones_editor(self.roaming_zones_editor)
+
+        # The zones editor is built lazily (see OverridableSection), so its wiring is deferred
+        # until it exists.
+        self.zones_override.defer(_wire_zones_editor)
         self.manual_channels_override = OverridableSection(
             tr("Eigene manuelle Kanäle (statt der globalen)"), ManualChannelsEditor(), show_inherited_values=True,
         )
@@ -9089,8 +9210,10 @@ class CodeplugWidget(QScrollArea):
         # set_manual_channels_available()'s own docstring on why this listens to `inner`'s
         # own `changed` rather than tracking the override's checkbox state itself).
         self.manual_channels_override.inner.changed.connect(
-            lambda: self.zones_override.inner.set_manual_channels_available(
-                bool(self.manual_channels_override.inner.values())
+            lambda: self.zones_override.defer(
+                lambda zones_editor: zones_editor.set_manual_channels_available(
+                    bool(self.manual_channels_override.inner.values())
+                )
             )
         )
         self.zones_container = QWidget()
@@ -9211,9 +9334,14 @@ class CodeplugWidget(QScrollArea):
         # (see GeoZonesEditor's own docstring) - real, device-filtered ones, reusing this
         # same live computation rather than a second, generic (device-unaware) one like the
         # global "Zonen (global)" tab's own live-fetch button computes.
-        geo_zones_editor = self.zones_override.inner.geo_zones_editor
-        geo_zones_editor.configure_channel_counts(self.channels_map_panel.geo_zone_counts)
-        self.channels_map_panel.built.connect(geo_zones_editor.refresh_channel_counts)
+        def _connect_channel_counts(zones_editor: "ZonesEditor") -> None:
+            geo_zones_editor = zones_editor.geo_zones_editor
+            geo_zones_editor.configure_channel_counts(self.channels_map_panel.geo_zone_counts)
+            self.channels_map_panel.built.connect(geo_zones_editor.refresh_channel_counts)
+
+        self.zones_override.defer(_connect_channel_counts)
+        # The zones editor appearing (built on first show) changes this tab's height.
+        self.zones_override.built.connect(self._refresh_section_tabs_layout)
 
         self.model_combo.currentTextChanged.connect(self._refresh_scan_list_capacity)
         self._refresh_models(self.manufacturer_combo.currentText())
@@ -9285,10 +9413,16 @@ class CodeplugWidget(QScrollArea):
         # OpenGD77 has no scan-list concept at all - see ZonesEditor.set_scan_lists_supported().
         # Hytera does (cpsprogrammer.py's own ScanList.csv, from the same zone.scan_list flags
         # AnyTone uses), so it stays supported here.
-        self.zones_override.inner.set_scan_lists_supported(manufacturer != "OpenGD77")
+        self.zones_override.defer(
+            lambda zones_editor, supported=manufacturer != "OpenGD77":
+            zones_editor.set_scan_lists_supported(supported)
+        )
         # Hytera never gets alphabetical country/prefix zones - see
         # ZonesEditor.set_country_zones_supported()'s own docstring.
-        self.zones_override.inner.set_country_zones_supported(manufacturer != "Hytera")
+        self.zones_override.defer(
+            lambda zones_editor, supported=manufacturer != "Hytera":
+            zones_editor.set_country_zones_supported(supported)
+        )
         self.set_analog_aprs_supported(manufacturer != "Hytera")
         # OpenGD77 has no roaming concept at all, native or via cpsprogrammer.py's bonus
         # export (grep confirms zero "roaming" mentions anywhere in opengd77.py) - explicitly
@@ -9336,9 +9470,11 @@ class CodeplugWidget(QScrollArea):
             model = hytera.HYTERA_MODELS.get(model_name)
         else:
             model = None
-        self.zones_override.inner.set_scan_list_capacity(
-            model.max_scan_list_channels if model is not None else None,
-            model.name if model is not None else "",
+        self.zones_override.defer(
+            lambda zones_editor,
+            capacity=model.max_scan_list_channels if model is not None else None,
+            model_label=model.name if model is not None else "":
+            zones_editor.set_scan_list_capacity(capacity, model_label)
         )
         # Explicitly requested: state the device's own real roaming capacity at
         # configuration time, not just warn about it after a full generation run (which
