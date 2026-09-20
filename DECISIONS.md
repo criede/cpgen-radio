@@ -7782,3 +7782,10 @@ redirects `sys.stdout` and `sys.stderr` process-wide, so output from the indepen
 planner thread can legitimately appear in the active generation dialog. Prefixing the
 shared `build_codeplug_channels()` label marks all downstream zone and Rust messages without
 duplicating logging code; Cache Management continues to display the plain codeplug name.
+
+379. **Foreground generation labels and phase boundaries stay visible beside idle work.**
+Once zone coverage is complete, contact discovery, talkgroup resolution, backend rendering,
+PDF rendering, and disk/ZIP output can still take time. `cpgen.main()` now labels all of its
+per-codeplug diagnostics `VORDERGRUND` and prints these major boundaries. This uses the same
+shared label passed downstream, so foreground and background output remain distinguishable
+even when Qt's process-wide stream redirection combines both threads in one log.

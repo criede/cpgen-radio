@@ -12,6 +12,8 @@ before the tag is pushed, not after.
 
 - Clearly mark idle Radio Horizon planner lines as `HINTERGRUND` when their process-wide
   output appears inside a concurrently running codeplug generation dialog.
+- Mark active codeplug-generation lines as `VORDERGRUND` and report its major post-zone
+  phases, so background precomputation cannot make a still-running foreground build look idle.
 - Added phase 1 of the persistent Radio Horizon Rust worker. The existing handoff-file CLI
   remains compatible; `--protocol jsonl` now provides a versioned stdin/stdout handshake,
   configuration, blockwise requests, durable streamed cache/calculation results, structured

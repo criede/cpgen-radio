@@ -1783,6 +1783,7 @@ def main(
     radioid_config = cpgen_config.radioid_config()
 
     brandmeister_client = brandmeister.Brandmeister(brandmeister_config)
+    print("[VORDERGRUND | ALLGEMEIN] BrandMeister-Talkgroup-Katalog laden …")
     talkgroup_catalog = brandmeister_client.get_talkgroups()
     geoapi_world_client = geoapi_world.GeoApiWorld(cpgen_config.geoapi_world_config())
     # Same for every codeplug (not derived from any codeplug's own config), so loaded once
@@ -1791,8 +1792,9 @@ def main(
     cept_frequencies_data = _load_cept_frequencies()
 
     exit_code = 0
-    for index, (backend_config, codeplug) in enumerate(codeplugs, start=1):
-        label = f"{codeplug.callsign or '?'}-{codeplug.device_id or '?'}"
+    for backend_config, codeplug in codeplugs:
+        codeplug_label = f"{codeplug.callsign or '?'}-{codeplug.device_id or '?'}"
+        label = f"VORDERGRUND | {codeplug_label}"
 
         # Captures everything printed/warned while generating THIS codeplug (via _TeeStream,
         # which also still forwards to the real stdout/stderr - a CLI run keeps seeing output
@@ -1819,6 +1821,7 @@ def main(
         # the free-text log is the real failure.
         failure_message: str | None = None
         try:
+            print(f"[{label}] Erzeugung gestartet.")
             builder_cls = BUILDERS.get(codeplug.manufacturer)
             if builder_cls is None:
                 failure_message = (
@@ -1834,7 +1837,7 @@ def main(
                 backend_config.resolved_callsign()
                 backend_config.resolved_device_id()
             except BUILDER_ERRORS as exc:
-                failure_message = f"[codeplug {index}] {exc}"
+                failure_message = f"[{label}] {exc}"
                 print(failure_message, file=sys.stderr)
                 exit_code = 1
                 continue
@@ -1844,10 +1847,12 @@ def main(
             if not codeplug.callsign.strip():
                 codeplug.callsign = "SWL"
 
+            print(f"[{label}] DMR-IDs und manuelle Kontakte auflösen …")
             radioid_client = radioid.Radioid(radioid_config)
             codeplug.available_dmr_ids = _resolve_own_dmr_ids(radioid_client, codeplug.callsign)
             codeplug.resolved_contacts = _resolve_contacts(codeplug.contacts, radioid_client, label)
 
+            print(f"[{label}] Kanäle und Zonen erzeugen …")
             zone_failure_messages: list[str] = []
             total_repeaters = build_codeplug_channels(
                 codeplug, model, repeaterbook_config, brandmeister_config, repeatermap_config,
@@ -1865,6 +1870,7 @@ def main(
                 exit_code = 1
                 continue
             _apply_dmr_id_policy(codeplug, label)
+            print(f"[{label}] Zonen fertig; Kontakte und Talkgroups aufbauen …")
 
             for adjustment in codeplug.geo_zone_adjustments:
                 print(f"[{label}] {adjustment.message}")
@@ -1965,6 +1971,7 @@ def main(
                 resolved_names=pinned_talkgroup_names,
             )
 
+            print(f"[{label}] Gerätedateien erzeugen …")
             codeplug = builder_cls(backend_config).build_codeplug(codeplug)
             # Not a manufacturer of its own - an alternate rendering of this SAME already-
             # built codeplug (same channels/zones/contacts/roaming, already sized for `model`
@@ -2039,6 +2046,7 @@ def main(
             # relies on rather than special-casing the zip.
             pdf_filename = pdf_documentation_filename(codeplug.name)
             try:
+                print(f"[{label}] PDF-Dokumentation erzeugen …")
                 codeplug_pdf.generate_codeplug_pdf(
                     snapshot, files_dir / pdf_filename, _APP_ICON_PATH,
                     cpgen_config.cache_dir / "map_tiles" / "osm",
@@ -2046,6 +2054,7 @@ def main(
                 codeplug.files[pdf_filename] = (files_dir / pdf_filename).read_bytes()
             except Exception as exc:  # noqa: BLE001 - documentation is best-effort, never fatal
                 print(f"[{label}] PDF-Dokumentation konnte nicht erzeugt werden: {exc}", file=sys.stderr)
+            print(f"[{label}] Dateien und ZIP schreiben …")
             for filename, content in codeplug.files.items():
                 path = files_dir / filename
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -2054,7 +2063,7 @@ def main(
             zip_bytes = codeplug.to_zip_bytes()
             output_path.write_bytes(zip_bytes)
             print(
-                f"[{codeplug.name}] {total_repeaters} repeaters -> {files_dir}/ "
+                f"[{label}] {total_repeaters} repeaters -> {files_dir}/ "
                 f"({len(codeplug.files)} files), {output_path} ({len(zip_bytes)} bytes)"
             )
             success = True
