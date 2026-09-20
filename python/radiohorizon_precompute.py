@@ -7,11 +7,24 @@ import subprocess
 import sys
 import tempfile
 import threading
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable, Sequence
 
 import radiohorizon
 import radiohorizon_zones
+
+_worker_context = threading.local()
+
+
+@contextmanager
+def worker_priority(priority: str):
+    previous = getattr(_worker_context, "priority", "foreground")
+    _worker_context.priority = priority
+    try:
+        yield
+    finally:
+        _worker_context.priority = previous
 
 
 def _job_payload(
@@ -157,7 +170,7 @@ def run_rust_jobs_managed(
     cancel_event: threading.Event | None = None,
     phase_progress: Callable[[int, int, str], None] | None = None,
     event_callback: Callable[[dict[str, Any]], None] | None = None,
-    priority: str = "foreground",
+    priority: str | None = None,
 ) -> bool:
     """Submit through the persistent manager and import durable events into live caches."""
     if not jobs or (cancel_event is not None and cancel_event.is_set()):
@@ -215,7 +228,7 @@ def run_rust_jobs_managed(
 
     succeeded = scheduler.run_request(
         payload,
-        priority=priority,
+        priority=priority or getattr(_worker_context, "priority", "foreground"),
         event=receive,
         diagnostic=progress,
         cancel_event=cancel_event,

@@ -1195,6 +1195,16 @@ Cancellation returns immediately for one subscriber and stops Rust only after ev
 subscriber to that deduplicated work has cancelled. Scheduler shutdown forces cancellation
 and drains the worker before process-manager shutdown.
 
+`radiohorizon_background` is the phase-5 idle planner. A saved configuration load or save
+cancels the preceding plan and starts a daemon pass over `CpgenConfig.codeplugs()`, using the
+same `cpgen.build_codeplug_channels()` pipeline as real generation. A thread-local worker
+priority marks only its Rust submissions as background; the phase-4 scheduler therefore
+yields between repeater/height jobs whenever foreground work arrives. The planner writes an
+atomic `radiohorizon-background-state.json` under the configured cache root with the config
+SHA-256, completed/total codeplugs, and timestamp. Cache Management polls live status once a
+second and provides pause and resume/replan controls. Planning stays sequential outside Rust
+and is cooperatively superseded on configuration changes.
+
 Both writers of `radiohorizon-path-loss/*.json` (Python's `_RepeaterPathLossCache.flush()`
 and Rust's `cache::flush_cache_merge()`) take a cross-process lockfile (`<cache file
 path>.lock`, exclusive-create, same naming scheme in both languages, stale-lock stealing

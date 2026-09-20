@@ -94,7 +94,7 @@ new ones under the appropriate category, or create a new category when necessary
   streamed results without reopening cache files.
 - [x] Phase 4: add foreground/background scheduling, cancellation, deduplication,
   backpressure, and priority preemption between job boundaries.
-- [ ] Phase 5: continuously plan missing data for all configured codeplugs while idle, with
+- [x] Phase 5: continuously plan missing data for all configured codeplugs while idle, with
   persisted plan state, bounded resources, config-change supersession, and Cache Management
   controls/status.
 

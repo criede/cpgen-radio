@@ -14297,6 +14297,7 @@ class CacheManagerDialog(QDialog):
             layout.addWidget(self._build_source_box(source))
         layout.addWidget(self._build_last_heard_box())
         layout.addWidget(self._build_radiohorizon_cache_box())
+        layout.addWidget(self._build_radiohorizon_background_box())
         layout.addWidget(self._build_elevation_box())
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
@@ -14305,6 +14306,9 @@ class CacheManagerDialog(QDialog):
         layout.addWidget(buttons)
         self.resize(680, 800)
         self._refresh_status()
+        self._background_status_timer = QTimer(self)
+        self._background_status_timer.timeout.connect(self._refresh_radiohorizon_background_status)
+        self._background_status_timer.start(1000)
 
     def _build_source_box(self, source: str) -> QGroupBox:
         import cache_admin
@@ -14418,6 +14422,43 @@ class CacheManagerDialog(QDialog):
         box_layout.addLayout(all_row)
         return box
 
+    def _build_radiohorizon_background_box(self) -> QGroupBox:
+        box = QGroupBox(tr("Radiohorizont-Hintergrundberechnung"))
+        layout = QVBoxLayout(box)
+        self._radiohorizon_background_label = _wrapped_label("…")
+        layout.addWidget(self._radiohorizon_background_label)
+        row = QHBoxLayout()
+        pause = QPushButton(tr("Pausieren"))
+        resume = QPushButton(tr("Fortsetzen / neu planen"))
+        pause.clicked.connect(self._pause_radiohorizon_background)
+        resume.clicked.connect(self._resume_radiohorizon_background)
+        row.addWidget(pause)
+        row.addWidget(resume)
+        row.addStretch(1)
+        layout.addLayout(row)
+        return box
+
+    def _pause_radiohorizon_background(self) -> None:
+        import radiohorizon_background
+        radiohorizon_background.set_paused(True)
+        self._refresh_status()
+
+    def _resume_radiohorizon_background(self) -> None:
+        import radiohorizon_background
+        radiohorizon_background.set_paused(False)
+        parent = self.parent()
+        path = getattr(parent, "current_path", None)
+        if path is not None:
+            radiohorizon_background.request_replan(path)
+        self._refresh_status()
+
+    def _refresh_radiohorizon_background_status(self) -> None:
+        import radiohorizon_background
+        background = radiohorizon_background.status()
+        self._radiohorizon_background_label.setText(
+            tr("Status: {state}; Codeplugs: {done}/{total}; {message}").format(**background)
+        )
+
     def _last_heard_config(self):
         import config as config_module
         return config_module.CpgenConfig.load().brandmeister_config()
@@ -14459,6 +14500,7 @@ class CacheManagerDialog(QDialog):
         import cache_admin
 
         deleted = cache_admin.elevation_invalidate_all()
+        self._resume_radiohorizon_background()
         self._refresh_status()
         QMessageBox.information(
             self, tr("Invalidiert"), tr("{count} Cache-Datei(en) gelöscht.").format(count=deleted)
@@ -14469,6 +14511,7 @@ class CacheManagerDialog(QDialog):
         import config as config_module
 
         deleted = cache_admin.invalidate_radiohorizon_path_loss(config_module.CpgenConfig.load().cache_dir)
+        self._resume_radiohorizon_background()
         self._refresh_status()
         QMessageBox.information(
             self, tr("Invalidiert"),
@@ -14480,6 +14523,7 @@ class CacheManagerDialog(QDialog):
         import config as config_module
 
         deleted = cache_admin.invalidate_radiohorizon_membership(config_module.CpgenConfig.load().cache_dir)
+        self._resume_radiohorizon_background()
         self._refresh_status()
         QMessageBox.information(
             self, tr("Invalidiert"),
@@ -14556,6 +14600,7 @@ class CacheManagerDialog(QDialog):
                 membership_mb=membership_status["total_bytes"] / 1_000_000,
             )
         )
+        self._refresh_radiohorizon_background_status()
         entries = cache_admin.last_heard_cache_entries(brandmeister_config)
         selected_day = self._last_heard_day_combo.currentData()
         selected_repeater = self._last_heard_repeater_combo.currentData()
@@ -16616,6 +16661,8 @@ class MainWindow(QMainWindow):
             tr("Geladen: {path}").format(path=path) if path.exists()
             else tr("Neu (Datei existiert noch nicht): {path}").format(path=path)
         )
+        import radiohorizon_background
+        radiohorizon_background.request_replan(path)
 
     def _check_structure(self, path: Path, data: dict[str, Any]) -> dict[str, Any]:
         """If `data` has a top-level key this editor doesn't understand (KNOWN_TOP_LEVEL_KEYS)
@@ -16775,6 +16822,8 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(
             tr("Gespeichert: {path} (vorherige Version als .bak gesichert)").format(path=self.current_path)
         )
+        import radiohorizon_background
+        radiohorizon_background.request_replan(self.current_path)
         return True
 
 
@@ -16797,6 +16846,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
-
-
-

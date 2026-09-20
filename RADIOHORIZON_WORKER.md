@@ -107,9 +107,10 @@ they do not create a second persistence format.
    subscriber cancellation, and always runs foreground work before queued background work.
    Background requests run one job at a time and return to the priority queue between jobs,
    so newly arrived foreground work preempts them at a safe cache-durable boundary.
-5. Build idle background plans for every configured codeplug, persist plan state, react to
-   configuration/cache changes, expose controls and status in Cache Management, and bound
-   CPU/network use while idle.
+5. **Implemented:** saving or loading a configuration supersedes the old plan and starts a
+   low-priority pass over every configured codeplug. Progress/fingerprint state is persisted
+   in the cache, work stays bounded by phase 4's one-job background scheduling, and Cache
+   Management shows live status with pause and resume/replan controls.
 
 Phase 5 must never precompute from stale configuration snapshots. Python regenerates desired
 work after a configuration change and cancels or supersedes older background requests.

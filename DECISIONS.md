@@ -7750,3 +7750,13 @@ heap after each. The queue is bounded by unique jobs, exact canonical request ha
 one execution, and subscribers cancel independently; Rust is stopped only when every
 subscriber has cancelled. This provides priority, deduplication and backpressure without a
 second cache or an independently maintained Rust scheduler.
+
+375. **Idle precomputation reuses the real codeplug build planner instead of maintaining a
+second zone planner.** On every saved configuration load/save, a daemon resolves the same
+`CpgenConfig.codeplugs()` entries and calls `build_codeplug_channels()` with Radio Horizon
+requests marked background. Thus every configured geo/DOK/Distrikt rule, candidate gate,
+height preset and future planner fix stays shared with generation. A new configuration sets
+the preceding plan's cooperative cancel event before starting its replacement. State
+(configuration SHA-256, completed/total codeplugs, timestamp) is written atomically under
+the cache root; Cache Management exposes live status plus pause and explicit resume/replan.
+Actual Rust work remains bounded and foreground-preemptible by decision #374.

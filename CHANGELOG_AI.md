@@ -27,6 +27,10 @@ before the tag is pushed, not after.
   foreground requests, splits background work at job boundaries for safe preemption,
   deduplicates identical concurrent requests, applies backpressure, and keeps cancellation
   independent for every subscriber.
+- Added phase 5 background Radio Horizon planning. Loading or saving a configuration now
+  supersedes stale work and precomputes every configured codeplug at background priority;
+  progress and the configuration fingerprint are persisted, while Cache Management shows
+  live status and provides pause and resume/replan controls.
 
 ## v0.0.22 (2026-09-20)
 

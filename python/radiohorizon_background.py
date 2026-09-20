@@ -1,0 +1,108 @@
+"""Idle background planning for every codeplug in the saved configuration."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+_lock = threading.Lock()
+_cancel: threading.Event | None = None
+_thread: threading.Thread | None = None
+_paused = False
+_status: dict[str, Any] = {"state": "idle", "done": 0, "total": 0, "message": ""}
+
+
+def _state_path(cache_dir: Path) -> Path:
+    return Path(cache_dir) / "radiohorizon-background-state.json"
+
+
+def status() -> dict[str, Any]:
+    with _lock:
+        return dict(_status, paused=_paused)
+
+
+def set_paused(paused: bool) -> None:
+    global _paused
+    with _lock:
+        _paused = paused
+        cancel = _cancel
+        _status["state"] = "paused" if paused else "idle"
+    if paused and cancel is not None:
+        cancel.set()
+
+
+def request_replan(config_path: Path) -> None:
+    """Supersede stale work and start one low-priority plan from the saved file."""
+    global _cancel, _thread
+    with _lock:
+        if _cancel is not None:
+            _cancel.set()
+        if _paused or not Path(config_path).is_file():
+            return
+        cancel = threading.Event()
+        _cancel = cancel
+        thread = threading.Thread(
+            target=_run_plan, args=(Path(config_path), cancel),
+            name="radiohorizon-background-planner", daemon=True,
+        )
+        _thread = thread
+        thread.start()
+
+
+def _save_state(cache_dir: Path, data: dict[str, Any]) -> None:
+    path = _state_path(cache_dir)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    temporary.replace(path)
+
+
+def _run_plan(config_path: Path, cancel: threading.Event) -> None:
+    import config
+    import cpgen
+    import geoapi_world
+    import radiohorizon_precompute
+
+    try:
+        raw = config_path.read_bytes()
+        fingerprint = hashlib.sha256(raw).hexdigest()
+        cpgen_config = config.CpgenConfig.load(config_path)
+        definitions = cpgen_config.codeplugs()
+        with _lock:
+            _status.update(state="running", done=0, total=len(definitions), message="")
+        ov_sites, ov_channels = cpgen._load_ov_data()
+        cept_data = cpgen._load_cept_frequencies()
+        geo_client = geoapi_world.GeoApiWorld(cpgen_config.geoapi_world_config())
+        with radiohorizon_precompute.worker_priority("background"):
+            for index, (backend, codeplug) in enumerate(definitions, start=1):
+                if cancel.is_set():
+                    return
+                if backend is None:
+                    continue
+                model = backend.resolved_model()
+                label = f"{codeplug.callsign or '?'}-{codeplug.device_id or '?'}"
+                cpgen.build_codeplug_channels(
+                    codeplug, model, cpgen_config.repeaterbook_config(),
+                    cpgen_config.brandmeister_config(), cpgen_config.repeatermap_config(),
+                    geo_client, ov_channels, ov_sites, cept_data, label,
+                    coverage_cpgen_config=cpgen_config, cancel_event=cancel,
+                )
+                if cancel.is_set():
+                    return
+                with _lock:
+                    _status.update(done=index, message=label)
+                _save_state(cpgen_config.cache_dir, {
+                    "config_path": str(config_path), "fingerprint": fingerprint,
+                    "done": index, "total": len(definitions), "updated_at": time.time(),
+                })
+        with _lock:
+            if _cancel is cancel:
+                _status.update(state="done", done=len(definitions), message="")
+    except Exception as exc:  # noqa: BLE001 - visible through Cache Management status
+        with _lock:
+            if _cancel is cancel and not cancel.is_set():
+                _status.update(state="error", message=str(exc))
