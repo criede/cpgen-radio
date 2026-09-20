@@ -78,6 +78,12 @@ def _append_log(message: str, level: str = "INFO") -> None:
         })
 
 
+def append_external_log(message: str, level: str = "INFO") -> None:
+    """Adds a line to the retained log shown in the GUI's background log window - used by the
+    GUI's stdout/stderr sink (config_gui._install_gui_log_sink()) for everything printed."""
+    _append_log(message, level)
+
+
 def set_enabled(enabled: bool) -> None:
     """Enable idle planning globally; disabling cooperatively stops current work."""
     global _enabled, _paused

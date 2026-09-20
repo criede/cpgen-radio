@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- The GUI no longer writes log output to stdout/stderr: both are replaced by a sink feeding the
+  background log window (`CPGEN_CONSOLE_LOG=1` keeps console output for development). Worker-count
+  changes are applied only after the value settled for 1.5 s.
 - Background log window has the same control strip as the main toolbar (CPU load, worker count,
   colored progress / "Background idle", one Start/Pause toggle) via the shared
   `_BackgroundControlsWidget`; the strip's progress display is as tall as the buttons.

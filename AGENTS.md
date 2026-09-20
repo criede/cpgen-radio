@@ -108,6 +108,10 @@ There is no `tests/` directory and no pytest suite - see "Testing" below.
   truncate.** `cpgen._check_device_limits()` is the single place these are enforced; a
   `warnings.warn()` elsewhere in the same call chain is fine for an already-recovered/
   cosmetic situation, but never as a substitute for the hard check.
+- **The GUI writes no log output to stdout or stderr.** `config_gui.main()` replaces both with
+  a sink (`_GuiLogSink`) that feeds the background log window's retained log; a generation run
+  still captures its own output. Shared code may keep printing - it just must not reach the
+  terminal from the GUI process. `CPGEN_CONSOLE_LOG=1` restores console output for development.
 - **The mouse wheel never changes the value of an input field.** Spin boxes, combo boxes,
   sliders/dials (and anything else a wheel tick would edit) must let the tick scroll the
   enclosing scroll area instead - or ignore it when there is none - so scrolling a page can

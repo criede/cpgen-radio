@@ -17668,6 +17668,51 @@ class MainWindow(QMainWindow):
         return True
 
 
+class _GuiLogSink(io.TextIOBase):
+    """Replaces sys.stdout/sys.stderr in the GUI process: whatever the shared generation code
+    prints (cpgen.py's progress lines, warnings, ...) goes into the background log window's
+    retained log instead of the terminal. A generation run still captures its own output first
+    (contextlib.redirect_stdout) and only what is printed outside such a capture ends up here."""
+
+    encoding = "utf-8"
+
+    def __init__(self, level: str):
+        super().__init__()
+        self._level = level
+        self._pending = ""
+        self._lock = threading.Lock()
+
+    def writable(self) -> bool:
+        return True
+
+    def isatty(self) -> bool:
+        return False
+
+    def write(self, text: str) -> int:
+        import radiohorizon_background
+
+        with self._lock:
+            self._pending += text
+            *lines, self._pending = self._pending.split("\n")
+        for line in lines:
+            line = line.rstrip()
+            if line:
+                radiohorizon_background.append_external_log(line, self._level)
+        return len(text)
+
+    def flush(self) -> None:
+        pass
+
+
+def _install_gui_log_sink() -> None:
+    """RULE (AGENTS.md): the GUI writes no log output to stdout/stderr. Set the environment
+    variable CPGEN_CONSOLE_LOG=1 to keep console output for development."""
+    if os.environ.get("CPGEN_CONSOLE_LOG"):
+        return
+    sys.stdout = _GuiLogSink("INFO")
+    sys.stderr = _GuiLogSink("WARNING")
+
+
 def _preload_heavy_modules() -> None:
     """numpy + numba (imported by radiohorizon) take 1-4 s to import and are needed while the
     main window is still being built. Importing them on a helper thread overlaps that
@@ -17680,6 +17725,7 @@ def _preload_heavy_modules() -> None:
 
 
 def main() -> int:
+    _install_gui_log_sink()
     threading.Thread(target=_preload_heavy_modules, name="preload-heavy-modules", daemon=True).start()
     app = QApplication(sys.argv)
     if APP_ICON_PATH.exists():
