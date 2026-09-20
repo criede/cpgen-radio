@@ -1131,6 +1131,13 @@ _CATALOG_EN: dict[str, str] = {
     "alle an": "all on",
     "alle aus": "all off",
     "Wird von diesem Gerät nicht unterstützt.": "Not supported by this device.",
+    "DMR-Roamingzonen": "DMR roaming zones",
+    "GPS-Roamingzonen": "GPS roaming zones",
+    "{count} ausgewählt": "{count} selected",
+    "{count} von max. {max}": "{count} of max. {max}",
+    "Scanlisten ({model}): ": "Scan lists ({model}): ",
+    "GPS-Roamingzonen ({model}): ": "GPS roaming zones ({model}): ",
+    "{count} von max. {max} ausgewählt": "{count} of max. {max} selected",
     "Zurücksetzen auf Relais 15W ERP": "Reset to repeater 15W ERP",
 
     # --- Radio Horizon terrain profile chart (TerrainProfileWidget / _radiohorizon_map_html) ---

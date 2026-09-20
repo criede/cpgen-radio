@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Selected DMR-roaming zones, GPS-roaming zones and scan lists (summed over geo/DOK/Distrikt) are counted live against the
+  device maximum - in the roaming/scan selection section and under both map pickers; the count turns red when over the maximum.
 - Fix: channel/zone name de-duplication could still leave duplicates (a repeat's "-2" suffix collided with an existing
   "X-2" from an earlier pass, e.g. after scan-list channel duplication), which aborted the qdmr export; suffixes are now
   chosen to be unique, and the qdmr error lists the duplicate names. Unexpected exceptions are recorded in generate.log.

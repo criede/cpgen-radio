@@ -5106,6 +5106,45 @@ def _build_dok_picker_map_html(
 </body></html>"""
 
 
+def _limit_count_html(text: str, over: bool) -> str:
+    """`text` HTML-escaped; on a red background with white text when `over` (limit exceeded)."""
+    escaped = html.escape(text)
+    if over:
+        return f'<span style="background-color:#e3342f;color:#ffffff;font-weight:bold">&nbsp;{escaped}&nbsp;</span>'
+    return escaped
+
+
+def _selection_limits_html(entries: "list[tuple[str, int, int | None]]") -> str:
+    """One line "DMR-Roamingzonen: 12 von max. 64 | GPS-...: ... | Scanlisten: ..." for
+    (name, selected count, maximum or None) entries - the count part turns red when it exceeds
+    the maximum. Entries without a known maximum just show the count."""
+    parts = []
+    for name, count, maximum in entries:
+        if maximum is None:
+            counted = tr("{count} ausgewählt").format(count=count)
+        else:
+            counted = tr("{count} von max. {max}").format(count=count, max=maximum)
+        parts.append(f"{html.escape(name)}: {_limit_count_html(counted, maximum is not None and count > maximum)}")
+    return " &nbsp;|&nbsp; ".join(parts)
+
+
+def _make_limits_label(provider: "Callable[[], list[tuple[str, int, int | None]]] | None") -> QLabel:
+    """A label under a map picker showing the live selection counts against the device limits;
+    call `.refresh()` after any change. Hidden without a provider or without entries."""
+    label = QLabel()
+    label.setTextFormat(Qt.TextFormat.RichText)
+    label.setWordWrap(True)
+
+    def refresh() -> None:
+        entries = provider() if provider is not None else []
+        label.setText(_selection_limits_html(entries))
+        label.setVisible(bool(entries))
+
+    label.refresh = refresh  # type: ignore[attr-defined]
+    refresh()
+    return label
+
+
 def _apply_roaming_bulk(
     dialog: QDialog, kind: str, value: bool, keys: list[str],
     on_roaming_bulk: "Callable[[str, list[str], bool], None] | None",
@@ -5189,6 +5228,7 @@ class DokMapPickerDialog(QDialog):
         on_roaming_toggle: Callable[[str, str, bool], None], parent=None, gps_roaming_supported: bool = True,
         scan_roaming: set[str] | None = None, scan_supported: bool = True,
         on_roaming_bulk: "Callable[[str, list[str], bool], None] | None" = None,
+        limits_provider: "Callable[[], list[tuple[str, int, int | None]]] | None" = None,
     ):
         super().__init__(parent)
         self.setWindowTitle(tr("DOK-Auswahl auf der Karte"))
@@ -5196,6 +5236,7 @@ class DokMapPickerDialog(QDialog):
         self.resize(1000, 750)
         self._check_by_dok = check_by_dok
         self._on_roaming_bulk = on_roaming_bulk
+        self._limits_label = _make_limits_label(limits_provider)
         self._on_roaming_toggle = on_roaming_toggle
         self._gps_roaming_supported = gps_roaming_supported
         self._scan_supported = scan_supported
@@ -5218,6 +5259,7 @@ class DokMapPickerDialog(QDialog):
                 "Kartenauswahl nicht verfügbar - PySide6-Addons (QtWebEngineWidgets) ist "
                 "nicht installiert."
             )))
+        layout.addWidget(self._limits_label)
         _add_roaming_bulk_buttons(self, layout, on_roaming_bulk, gps_roaming_supported, scan_supported)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.rejected.connect(self.accept)
@@ -5226,6 +5268,7 @@ class DokMapPickerDialog(QDialog):
     def _bulk_roaming(self, kind: str, value: bool) -> None:
         selected = [key for key, check in self._check_by_dok.items() if check.isChecked()]
         _apply_roaming_bulk(self, kind, value, selected, self._on_roaming_bulk)
+        self._limits_label.refresh()
 
     def _on_title_changed(self, title: str) -> None:
         if title.startswith("cpgen-dok-picker:"):
@@ -5242,6 +5285,7 @@ class DokMapPickerDialog(QDialog):
             if (kind == "gps" and not self._gps_roaming_supported) or (kind == "scan" and not self._scan_supported):
                 return  # defense in depth - the checkbox is already `disabled` in the JS itself
             self._on_roaming_toggle(dok, kind, flag == "1")
+            self._limits_label.refresh()
 
 
 def _build_distrikt_picker_map_html(
@@ -5370,6 +5414,7 @@ class DistriktMapPickerDialog(QDialog):
         on_roaming_toggle: Callable[[str, str, bool], None], parent=None, gps_roaming_supported: bool = True,
         scan_roaming: set[str] | None = None, scan_supported: bool = True,
         on_roaming_bulk: "Callable[[str, list[str], bool], None] | None" = None,
+        limits_provider: "Callable[[], list[tuple[str, int, int | None]]] | None" = None,
     ):
         super().__init__(parent)
         self.setWindowTitle(tr("Distrikt-Auswahl auf der Karte"))
@@ -5377,6 +5422,7 @@ class DistriktMapPickerDialog(QDialog):
         self.resize(1000, 750)
         self._check_by_distrikt = check_by_distrikt
         self._on_roaming_bulk = on_roaming_bulk
+        self._limits_label = _make_limits_label(limits_provider)
         self._on_roaming_toggle = on_roaming_toggle
         self._gps_roaming_supported = gps_roaming_supported
         self._scan_supported = scan_supported
@@ -5399,6 +5445,7 @@ class DistriktMapPickerDialog(QDialog):
                 "Kartenauswahl nicht verfügbar - PySide6-Addons (QtWebEngineWidgets) ist "
                 "nicht installiert."
             )))
+        layout.addWidget(self._limits_label)
         _add_roaming_bulk_buttons(self, layout, on_roaming_bulk, gps_roaming_supported, scan_supported)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.rejected.connect(self.accept)
@@ -5407,6 +5454,7 @@ class DistriktMapPickerDialog(QDialog):
     def _bulk_roaming(self, kind: str, value: bool) -> None:
         selected = [key for key, check in self._check_by_distrikt.items() if check.isChecked()]
         _apply_roaming_bulk(self, kind, value, selected, self._on_roaming_bulk)
+        self._limits_label.refresh()
 
     def _on_title_changed(self, title: str) -> None:
         if title.startswith("cpgen-distrikt-picker:"):
@@ -5423,6 +5471,7 @@ class DistriktMapPickerDialog(QDialog):
             if (kind == "gps" and not self._gps_roaming_supported) or (kind == "scan" and not self._scan_supported):
                 return  # defense in depth - the checkbox is already `disabled` in the JS itself
             self._on_roaming_toggle(distrikt, kind, flag == "1")
+            self._limits_label.refresh()
 
 
 #: Item data role holding "is this DOK selected" (a bool). Deliberately NOT Qt's check state:
@@ -5989,6 +6038,7 @@ class DokZonesEditor(QWidget):
         dialog = DokMapPickerDialog(
             self._dok_picker_cells, self._check_by_dok, dmr_roaming, gps_roaming, _on_roaming_toggle, self,
             gps_roaming_supported, scan_roaming, scan_supported, _on_roaming_bulk,
+            roaming_editor.selection_limits if roaming_editor else None,
         )
         dialog.exec()
 
@@ -6050,6 +6100,7 @@ class DokZonesEditor(QWidget):
         dialog = DistriktMapPickerDialog(
             self._distrikt_picker_cells, self._zone_checks, dmr_roaming, gps_roaming, _on_roaming_toggle, self,
             gps_roaming_supported, scan_roaming, scan_supported, _on_roaming_bulk,
+            roaming_editor.selection_limits if roaming_editor else None,
         )
         dialog.exec()
 
@@ -6330,6 +6381,7 @@ class RoamingZonesEditor(QWidget):
         self._max_roaming_channels_per_zone: int | None = None
         self._max_roaming_zones: int | None = None
         self._max_gps_roaming_zones: int | None = None
+        self._max_scan_lists: int | None = None
         # Cached by set_gps_roaming_supported() - see its own docstring/gps_roaming_supported().
         self._gps_roaming_supported = True
         # Cached by set_manual_scan_zones_supported() - see its own docstring/
@@ -6422,6 +6474,7 @@ class RoamingZonesEditor(QWidget):
         self._scan_distrikt_zones_box.setEnabled(False)
 
         self.device_limits_label = QLabel()
+        self.device_limits_label.setTextFormat(Qt.TextFormat.RichText)
         self.device_limits_label.setStyleSheet("color: gray;")
         self.device_limits_label.setWordWrap(True)
         self.device_limits_label.setVisible(False)
@@ -6432,6 +6485,7 @@ class RoamingZonesEditor(QWidget):
             self.geo_zones_list, self.gps_geo_zones_list,
             self.dok_zones_list, self.gps_dok_zones_list,
             self.distrikt_zones_list, self.gps_distrikt_zones_list,
+            self.scan_geo_zones_list, self.scan_dok_zones_list, self.scan_distrikt_zones_list,
         ):
             checklist.itemChanged.connect(lambda _item: self._refresh_device_limits_label())
 
@@ -6520,6 +6574,7 @@ class RoamingZonesEditor(QWidget):
     def set_device_limits(
         self, model_name: str, max_roaming_channels: int | None, max_roaming_channels_per_zone: int | None,
         max_roaming_zones: int | None, max_gps_roaming_zones: int | None = None,
+        max_scan_lists: int | None = None,
     ) -> None:
         """Caches the CURRENTLY SELECTED device's own real DMR-roaming/GPS-Roaming capacity
         and (re)draws the informational label above the checklists from it - explicitly
@@ -6559,6 +6614,7 @@ class RoamingZonesEditor(QWidget):
         self._max_roaming_channels_per_zone = max_roaming_channels_per_zone
         self._max_roaming_zones = max_roaming_zones
         self._max_gps_roaming_zones = max_gps_roaming_zones
+        self._max_scan_lists = max_scan_lists
         self._refresh_device_limits_label()
 
     def set_gps_roaming_supported(self, supported: bool) -> None:
@@ -6600,40 +6656,70 @@ class RoamingZonesEditor(QWidget):
         after a country/capacity split, e.g.) - same "state it at configuration time, not
         after a full generation run" approximation set_device_limits() already documents for
         max_roaming_channels."""
-        dmr_count = len(self.roaming_zone_names()) + len(self.roaming_dok_zones()) + len(self.roaming_distrikt_zones())
-        gps_count = (
-            len(self.gps_roaming_zone_names()) + len(self.gps_roaming_dok_zones())
-            + len(self.gps_roaming_distrikt_zones())
-        )
+        dmr_count, gps_count, scan_count = self._selection_counts()
         lines = []
         dmr_parts = []
         if self._max_roaming_zones is not None:
-            dmr_parts.append(
+            dmr_parts.append(_limit_count_html(
                 tr("{count} von max. {max} Roamingzonen ausgewählt").format(
                     count=dmr_count, max=self._max_roaming_zones
-                )
-            )
+                ),
+                dmr_count > self._max_roaming_zones,
+            ))
         if self._max_roaming_channels_per_zone is not None:
-            dmr_parts.append(
+            dmr_parts.append(html.escape(
                 tr("max. {max} Relais je Roamingzone").format(max=self._max_roaming_channels_per_zone)
-            )
+            ))
         if self._max_roaming_channels is not None:
-            dmr_parts.append(
+            dmr_parts.append(html.escape(
                 tr("max. {max} Roamingkanäle insgesamt (nach Dedup)").format(max=self._max_roaming_channels)
-            )
+            ))
         if dmr_parts:
             lines.append(
-                tr("DMR-Roamingzonen ({model}): ").format(model=self._device_model_name)
+                html.escape(tr("DMR-Roamingzonen ({model}): ").format(model=self._device_model_name))
                 + ", ".join(dmr_parts) + "."
             )
         if self._max_gps_roaming_zones is not None:
             lines.append(
-                tr("GPS-Roamingzonen ({model}): {count} von max. {max} ausgewählt.").format(
-                    model=self._device_model_name, count=gps_count, max=self._max_gps_roaming_zones,
-                )
+                html.escape(tr("GPS-Roamingzonen ({model}): ").format(model=self._device_model_name))
+                + _limit_count_html(
+                    tr("{count} von max. {max} ausgewählt").format(count=gps_count, max=self._max_gps_roaming_zones),
+                    gps_count > self._max_gps_roaming_zones,
+                ) + "."
             )
-        self.device_limits_label.setText("\n".join(lines))
+        if self._max_scan_lists is not None and self._manual_scan_zones_supported:
+            lines.append(
+                html.escape(tr("Scanlisten ({model}): ").format(model=self._device_model_name))
+                + _limit_count_html(
+                    tr("{count} von max. {max} ausgewählt").format(count=scan_count, max=self._max_scan_lists),
+                    scan_count > self._max_scan_lists,
+                ) + "."
+            )
+        self.device_limits_label.setText("<br>".join(lines))
         self.device_limits_label.setVisible(bool(lines))
+
+    def _selection_counts(self) -> tuple[int, int, int]:
+        """Selected (DMR-roaming zones, GPS-roaming zones, scan lists), each summed over the
+        geo-, DOK- and Distrikt-zone selections."""
+        dmr = len(self.roaming_zone_names()) + len(self.roaming_dok_zones()) + len(self.roaming_distrikt_zones())
+        gps = (
+            len(self.gps_roaming_zone_names()) + len(self.gps_roaming_dok_zones())
+            + len(self.gps_roaming_distrikt_zones())
+        )
+        scan = len(self.scan_zone_names()) + len(self.scan_dok_zones()) + len(self.scan_distrikt_zones())
+        return dmr, gps, scan
+
+    def selection_limits(self) -> "list[tuple[str, int, int | None]]":
+        """(name, selected count, device maximum or None) for the DMR-roaming zones, GPS-roaming
+        zones (only where supported) and scan lists (only where supported) - what the map pickers
+        show live, red when over the maximum."""
+        dmr, gps, scan = self._selection_counts()
+        entries: list[tuple[str, int, int | None]] = [(tr("DMR-Roamingzonen"), dmr, self._max_roaming_zones)]
+        if self._gps_roaming_supported:
+            entries.append((tr("GPS-Roamingzonen"), gps, self._max_gps_roaming_zones))
+        if self._manual_scan_zones_supported:
+            entries.append((tr("Scanlisten"), scan, self._max_scan_lists))
+        return entries
 
     def set_geo_zone_names(self, names: list[str]) -> None:
         items = [(name, name) for name in names]
@@ -9806,6 +9892,7 @@ class CodeplugWidget(QScrollArea):
             getattr(model, "max_roaming_channels_per_zone", None) or getattr(model, "max_channels_per_roaming_zone", None),
             getattr(model, "max_roaming_zones", None),
             getattr(model, "max_gps_roaming_zones", None),
+            getattr(model, "max_scan_lists", None),
         )
 
     def set_expert_mode(self, enabled: bool) -> None:
