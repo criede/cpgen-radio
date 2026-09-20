@@ -402,7 +402,8 @@ class _BackgroundControlsWidget(QWidget):
         load = system_load.cpu_load_percent()
         if load is not None:
             self.cpu_label.setText(f"CPU {load:.0f} %")
-        workers = radiohorizon_background.workers()
+        pending = self._main_window.pending_background_workers()
+        workers = pending if pending is not None else radiohorizon_background.workers()
         if self.workers_spin.value() != workers and not self.workers_spin.hasFocus():
             self.workers_spin.blockSignals(True)
             self.workers_spin.setValue(workers)
@@ -17238,18 +17239,49 @@ class MainWindow(QMainWindow):
         self._persist_background_setting("radiohorizon_background_enabled", enabled)
         self._refresh_radiohorizon_toolbar()
 
-    def set_background_workers(self, count: int) -> None:
-        import radiohorizon_background
+    #: A worker-count change is applied only after the value has stopped changing for this
+    #: long: every spin-box click otherwise cancelled and restarted the whole background
+    #: planning, once per step (up/down through several values = several restarts).
+    WORKER_CHANGE_SETTLE_MS = 1500
 
+    def pending_background_workers(self) -> int | None:
+        """The worker count the user has entered but that is not applied yet (None if none)."""
+        return getattr(self, "_pending_workers", None)
+
+    def set_background_workers(self, count: int) -> None:
+        """Called on every change of any worker field. The fields show the new value at once;
+        the planner is only reconfigured (and planning restarted, and the value saved) once
+        the user has left the value alone for WORKER_CHANGE_SETTLE_MS."""
+        self._pending_workers = count
         spin = self.general_tab.background_workers_spin
         if spin.value() != count:
             spin.blockSignals(True)
             spin.setValue(count)
             spin.blockSignals(False)
-        radiohorizon_background.set_workers(count)
         controls = getattr(self, "_background_controls", None)
         if controls is not None:
             controls.refresh()  # keep the toolbar strip's spin in step at once
+        timer = getattr(self, "_worker_settle_timer", None)
+        if timer is None:
+            timer = QTimer(self)
+            timer.setSingleShot(True)
+            timer.timeout.connect(self._apply_pending_background_workers)
+            self._worker_settle_timer = timer
+        timer.start(self.WORKER_CHANGE_SETTLE_MS)
+
+    def _apply_pending_background_workers(self) -> None:
+        import radiohorizon_background
+
+        count = self.pending_background_workers()
+        if count is None:
+            return
+        self._pending_workers = None
+        timer = getattr(self, "_worker_settle_timer", None)
+        if timer is not None:
+            timer.stop()
+        if count == radiohorizon_background.workers():
+            return
+        radiohorizon_background.set_workers(count)
         self._persist_background_setting("radiohorizon_background_workers", count)
         # Takes effect for planning started from now on - restart it so the new count applies.
         if self.current_path and radiohorizon_background.status()["enabled"]:
@@ -17344,6 +17376,7 @@ class MainWindow(QMainWindow):
         settings.setValue("main_window/geometry", self.saveGeometry())
 
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        self._apply_pending_background_workers()  # don't lose a value entered just before closing
         self._save_window_geometry()
         self._save_codeplug_tab_selection()
         if not self.is_dirty():
