@@ -346,6 +346,11 @@ class Repeater:
     # (BrandMeister/radioid.net, RepeaterBook, repeatermap.de) report real channel spacing,
     # so this is only ever set by manual_channels.py (ManualChannelSpec.wide_band).
     wide_band: bool = False
+    # True when latitude/longitude were NOT reported by any source but estimated by
+    # geocoding `city` inside the country implied by the callsign prefix (see
+    # estimate_missing_locations()) - city-level accuracy only; maps draw such a repeater as
+    # a square instead of a circle.
+    location_estimated: bool = False
 
 
 @dataclass
@@ -1391,6 +1396,43 @@ def _maidenhead(lat: float, lon: float, precision: int = 6) -> str:
     subsquare_lat = int(lat * 24)
     grid += chr(ord("a") + subsquare_lon) + chr(ord("a") + subsquare_lat)
     return grid
+
+
+def estimate_missing_locations(repeaters: list[Repeater], geoapi_world_client: Any) -> int:
+    """For every repeater no source gave coordinates for, geocode its city (radioid.net etc.
+    provide city names, not coordinates) via geoapi.world, restricted to the country the
+    callsign prefix belongs to (country_from_station_callsign()) so ambiguous place names
+    can't resolve abroad. A repeater whose prefix identifies no country, or without a city,
+    is left unlocated rather than guessed. Marks the result location_estimated. Returns the
+    number of repeaters located this way. A geoapi.world request failure stops further
+    attempts (with a warning) instead of retrying for every remaining city."""
+    from geoapi_world import GeoApiWorldError
+
+    resolved: dict[tuple[str, str], tuple[float, float] | None] = {}
+    located = 0
+    for repeater in repeaters:
+        if repeater.latitude is not None and repeater.longitude is not None:
+            continue
+        city = (repeater.city or "").strip()
+        country = country_from_station_callsign(_base_callsign(repeater.callsign))
+        info = COUNTRY_INFO.get(country) if country else None
+        if not city or info is None:
+            continue
+        key = (city.casefold(), info[0])
+        if key not in resolved:
+            try:
+                resolved[key] = geoapi_world_client.geocode_in_country(city, info[0])
+            except GeoApiWorldError as exc:
+                warnings.warn(f"Standortschätzung per Ortsname abgebrochen: {exc}")
+                return located
+        coordinates = resolved[key]
+        if coordinates is None:
+            continue
+        repeater.latitude, repeater.longitude = coordinates
+        repeater.grid_square = _maidenhead(*coordinates)
+        repeater.location_estimated = True
+        located += 1
+    return located
 
 
 def _plausible_coordinates(lat: float | None, lon: float | None) -> tuple[float | None, float | None]:

@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Repeaters without coordinates from any source (radioid.net only has a city name) now get an
+  estimated position: the city is geocoded via geoapi.world, restricted to the country implied
+  by the callsign prefix (no guess when the prefix is unknown). The estimate is used for the Radio
+  Horizon calculation and drawn as a square (instead of a circle) on the Leaflet maps and in the
+  PDF, with a legend entry.
 ## v0.0.23 (2026-09-20)
 
 - Radio Horizon background planner: "Hintergrundberechnung aktiv" and a configurable worker count

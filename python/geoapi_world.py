@@ -74,8 +74,26 @@ class GeoApiWorld:
         self._write_cache(cache_path, list(coordinates) if coordinates is not None else None)
         return coordinates
 
-    def _download(self, place_name: str) -> tuple[float, float] | None:
-        params = {"q": place_name, "limit": 1}
+    def geocode_in_country(
+        self, place_name: str, country_code: str, force_refresh: bool = False,
+    ) -> tuple[float, float] | None:
+        """Like geocode(), but only accepts a match inside `country_code` (ISO 3166-1
+        alpha-2) - the API ignores a country in the query text and returns the most populous
+        match worldwide ("Springfield" -> USA), so several candidates are requested and the
+        first one in that country wins. Cached separately per (place, country)."""
+        code = country_code.strip().upper()
+        cache_path = self._cache_path(f"{place_name}__{code}")
+        if not force_refresh and self._is_cache_fresh(cache_path):
+            cached = self._read_cache(cache_path)
+            return (cached[0], cached[1]) if cached is not None else None
+        coordinates = self._download(place_name, limit=50, country_code=code)
+        self._write_cache(cache_path, list(coordinates) if coordinates is not None else None)
+        return coordinates
+
+    def _download(
+        self, place_name: str, limit: int = 1, country_code: str | None = None,
+    ) -> tuple[float, float] | None:
+        params = {"q": place_name, "limit": limit}
         if self.config.api_key:
             params["key"] = self.config.api_key
         url = f"{SEARCH_API_URL}?{urllib.parse.urlencode(params)}"
@@ -101,6 +119,8 @@ class GeoApiWorld:
             ) from exc
 
         results = payload.get("results") or []
+        if country_code is not None:
+            results = [r for r in results if str(r.get("country_code", "")).upper() == country_code]
         if not results:
             return None
         first = results[0]

@@ -351,7 +351,8 @@ def generate_codeplug_pdf(
         canvas.drawRightString(x + w - 3, y + 3, _OSM_ATTRIBUTION)
         entries = [(row.get("name"), row.get("latitude"), row.get("longitude"), row.get("mode"), row.get("network")) for row in located]
         marker_colors = mode_network_colors(entries)
-        legend_height = 15 + 10 * len(marker_colors)
+        has_estimated = any(row.get("location_estimated") for row in located)
+        legend_height = 15 + 10 * (len(marker_colors) + (1 if has_estimated else 0))
         legend_width = min(w * 0.48, 132)
         legend_x, legend_y = x + 5, y + h - legend_height - 5
         outline_labels = []
@@ -426,10 +427,14 @@ def generate_codeplug_pdf(
             sy = y + h - (py - top) / pixel_height * h
             marker_color = marker_colors[mode_network_key(row.get("mode"), row.get("network"))]
             canvas.setFillColor(colors.HexColor(marker_color))
-            canvas.circle(sx, sy, 2.4, fill=1, stroke=0)
+            if row.get("location_estimated"):
+                # Estimated (geocoded city) location: square instead of circle.
+                canvas.rect(sx - 2.2, sy - 2.2, 4.4, 4.4, fill=1, stroke=0)
+            else:
+                canvas.circle(sx, sy, 2.4, fill=1, stroke=0)
             markers.append((row, sx, sy))
         legend_line_height = 10
-        legend_height = 15 + legend_line_height * len(marker_colors)
+        legend_height = 15 + legend_line_height * (len(marker_colors) + (1 if has_estimated else 0))
         if labels:
             # Place the longer labels first. Each one tries positions around its marker and
             # takes the first free rectangle; dense maps fall back to the position with the
@@ -495,6 +500,12 @@ def generate_codeplug_pdf(
                 canvas.circle(legend_x + 8, line_y + 2, 2.5, fill=1, stroke=0)
                 canvas.setFillColor(colors.black)
                 canvas.drawString(legend_x + 14, line_y, key)
+                line_y -= legend_line_height
+            if has_estimated:
+                canvas.setFillColor(colors.HexColor("#9aa0a6"))
+                canvas.rect(legend_x + 5.7, line_y - 0.3, 4.6, 4.6, fill=1, stroke=0)
+                canvas.setFillColor(colors.black)
+                canvas.drawString(legend_x + 14, line_y, tr("Geschätzter Standort"))
                 line_y -= legend_line_height
 
     # Fixed-width columns first, "Kanal" takes whatever's left of the full available row

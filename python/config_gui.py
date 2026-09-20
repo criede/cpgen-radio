@@ -606,6 +606,11 @@ def _build_map_html(
             f'<li><span class="cpgen-legend-swatch" style="background:#ffffff;border-color:'
             f'{ROAMING_MEMBER_OUTLINE_COLOR};border-width:3px"></span>In Roaming-Zone</li>'
         )
+    if any(len(entry) > 7 and entry[7] for entry in repeater_markers):
+        legend_rows += (
+            '<li><span class="cpgen-legend-swatch" style="background:#bbbbbb;border-radius:0">'
+            '</span>Geschätzter Standort (Ort geokodiert)</li>'
+        )
 
     # A second legend section explaining every distinct zone OUTLINE style the JS below
     # (the zones.forEach() block) can actually draw - only ever previously explained by the
@@ -921,6 +926,7 @@ def _build_map_html(
         entry[0], entry[1], entry[2], entry[3] if len(entry) > 3 else None,
         entry[4] if len(entry) > 4 else None, tuple(entry[1:3]) in roaming_coords,
         entry[5] if len(entry) > 5 else None, entry[6] if len(entry) > 6 else None,
+        bool(entry[7]) if len(entry) > 7 else False,
       ]
       for entry in repeater_markers
   ])};
@@ -939,12 +945,28 @@ def _build_map_html(
     var textColor = colorKey ? (modeNetworkTextColors[colorKey] || '#ffffff') : '#000000';
     // A roaming-zone member gets a bold, distinct outline instead of the usual thin dark
     // one - fill color stays mode/network-based, so both facts stay visible on the same marker.
-    var marker = L.circleMarker([r[1], r[2]], {{
-      radius: 5,
-      color: isRoamingMember ? roamingOutlineColor : '#222222',
-      weight: isRoamingMember ? 3 : 1,
-      fillColor: fillColor, fillOpacity: 1
-    }}).addTo(map);
+    var marker;
+    if (r[8]) {{
+      // Estimated location (geocoded city, no source gave coordinates): a square instead of
+      // a circle. A divIcon (plain CSS box, no image file) keeps the L.marker API
+      // (getLatLng/setLatLng/bindTooltip) the rest of this page relies on.
+      var border = isRoamingMember ? ('3px solid ' + roamingOutlineColor) : '1px solid #222222';
+      marker = L.marker([r[1], r[2]], {{
+        icon: L.divIcon({{
+          className: '', iconSize: [11, 11], iconAnchor: [5.5, 5.5],
+          html: '<div style="width:11px;height:11px;box-sizing:border-box;background:' +
+                fillColor + ';border:' + border + '"></div>'
+        }}),
+        keyboard: false
+      }}).addTo(map);
+    }} else {{
+      marker = L.circleMarker([r[1], r[2]], {{
+        radius: 5,
+        color: isRoamingMember ? roamingOutlineColor : '#222222',
+        weight: isRoamingMember ? 3 : 1,
+        fillColor: fillColor, fillOpacity: 1
+      }}).addTo(map);
+    }}
     // Mouseover info popup (Rufzeichen/Frequenz/Mode/Netzwerk) - explicitly requested.
     // r[6]/r[7] (callsign/frequency display) are only present for CodeplugChannelsMapPanel's
     // own 7-element marker tuples (see CodeplugChannelsWorker.run()'s own `result` list) -
@@ -7331,6 +7353,7 @@ class CodeplugChannelsWorker(_LowPriorityThread):
                     channel.name, channel.repeater.latitude, channel.repeater.longitude,
                     channel.mode, channel.network, channel.repeater.callsign,
                     f"{channel.repeater.rx_frequency:.5f} / {channel.repeater.tx_frequency:.5f} MHz",
+                    channel.repeater.location_estimated,
                 )
                 for channel in self.codeplug.channels
                 if channel.repeater.latitude is not None and channel.repeater.longitude is not None

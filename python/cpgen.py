@@ -506,6 +506,7 @@ def _build_view_snapshot(codeplug, model, source_config_sha256: str | None = Non
             "country": repeater.country,
             "latitude": repeater.latitude,
             "longitude": repeater.longitude,
+            "location_estimated": repeater.location_estimated,
             "roaming_lists": roaming_list_names_by_channel_id.get(id(channel), []),
             "scan_lists": scan_list_names_by_channel_id.get(id(channel), []),
         }
@@ -571,7 +572,12 @@ def _build_view_snapshot(codeplug, model, source_config_sha256: str | None = Non
         },
         "map": {
             "channels": [
-                [channel.name, channel.repeater.latitude, channel.repeater.longitude, channel.mode, channel.network]
+                [
+                    channel.name, channel.repeater.latitude, channel.repeater.longitude,
+                    channel.mode, channel.network, channel.repeater.callsign,
+                    f"{channel.repeater.rx_frequency:.5f} / {channel.repeater.tx_frequency:.5f} MHz",
+                    channel.repeater.location_estimated,
+                ]
                 for channel in codeplug.channels
                 if channel.repeater.latitude is not None and channel.repeater.longitude is not None
             ],
@@ -1487,6 +1493,21 @@ def build_codeplug_channels(
         if hotspot_callsigns
         else []
     )
+
+    # No source reported coordinates for many repeaters (radioid.net only has a city name):
+    # estimate them from the geocoded city, restricted to the callsign prefix's country.
+    # The estimate feeds the Radio Horizon calculation like a real position and is drawn as
+    # a square on the maps (Repeater.location_estimated).
+    estimated_count = 0
+    for _country, country_reps in country_repeaters:
+        estimated_count += repeaters.estimate_missing_locations(country_reps, geoapi_world_client)
+    estimated_count += repeaters.estimate_missing_locations(hotspot_repeaters, geoapi_world_client)
+    if estimated_count:
+        log_levels.log(
+            f"[{label}] {estimated_count} Relais ohne Koordinaten: Standort aus dem Ortsnamen "
+            "geschätzt (im Land laut Rufzeichen-Präfix).",
+            level="INFO",
+        )
 
     if collect_all_repeaters is not None:
         collect_all_repeaters.extend(repeater for _, country_reps in country_repeaters for repeater in country_reps)
