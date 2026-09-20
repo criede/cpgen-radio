@@ -7687,3 +7687,11 @@ each codeplug channel map only when its visible widget receives `showEvent`; a z
 event-loop callback lets the main window paint before even the initially selected map starts
 Chromium. Data and render requests made while a map is hidden remain in the owning widget
 and are rendered by its creation callback, so lazy construction does not discard state.
+
+369. **Hytera channel-import frequencies are numeric XLSX cells, not strings that merely
+look numeric.** A PD755 rejected row 2 of both `Digital Channel` and `Analog Channel` with
+`Rx, Tx Frequency ... not valid` when cpgen forced every generated cell to Excel's string
+type. CPS validates those columns' underlying cell type. `write_channel_roster()` now writes
+every header containing `Frequency [MHz]` as `float` with `0.000000` number formatting while
+retaining text cells for aliases and enumerated settings. The shared writer applies this to
+all Hytera models and both channel sheets; no model-specific import path is needed.

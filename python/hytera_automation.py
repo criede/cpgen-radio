@@ -4998,6 +4998,15 @@ def write_channel_roster(
             for row_values in rows:
                 r = sheet.max_row + 1
                 for c, value in enumerate(row_values, start=1):
+                    header = expected_header[c - 1]
+                    if "Frequency [MHz]" in header:
+                        # PD755 CPS validates Rx/Tx frequency cells by XLSX cell type, not
+                        # merely by their displayed text. A numeric-looking string such as
+                        # "438.500000" is rejected as "Rx, Tx Frequency ... not valid" in
+                        # both sheets. Keep the six-decimal display but store a real number.
+                        cell = sheet.cell(row=r, column=c, value=float(value))
+                        cell.number_format = "0.000000"
+                        continue
                     # Decoded radio aliases can start with '='. XLSX has a native
                     # text type, so no CSV protection prefix belongs in this cell.
                     cell = sheet.cell(row=r, column=c, value=value)

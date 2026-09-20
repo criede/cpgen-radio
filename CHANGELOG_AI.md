@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Fixed PD755 Conventional Channel XLS import rejecting row 2 in both Digital and Analog
+  sheets as "Rx, Tx Frequency ... not valid": receive/transmit frequencies are now stored
+  as numeric XLSX cells with six-decimal formatting instead of numeric-looking text cells.
 - Removed the slow burst of small helper windows before the Windows GUI appeared. Hidden
   geo-zone and per-codeplug maps now create their QtWebEngine/Chromium processes only when
   first shown; the initially visible map starts after the main window has painted.
