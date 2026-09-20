@@ -12447,11 +12447,40 @@ class GeneralTab(QWidget):
             "Kerne inkl. Hyperthreading; Standard: die Hälfte)."
         ))
         background_box = QGroupBox(tr("Radiohorizont-Hintergrundberechnung"))
-        background_layout = QHBoxLayout(background_box)
+        background_outer = QVBoxLayout(background_box)
+        background_layout = QHBoxLayout()
         background_layout.addWidget(self.background_enabled_check)
         background_layout.addStretch(1)
         background_layout.addWidget(QLabel(tr("Worker:")))
         background_layout.addWidget(self.background_workers_spin)
+        background_outer.addLayout(background_layout)
+        self._system_load_label = QLabel()
+        background_outer.addWidget(self._system_load_label)
+        # Sampled only while this tab is visible (see showEvent()/hideEvent()).
+        self._system_load_timer = QTimer(self)
+        self._system_load_timer.setInterval(1000)
+        self._system_load_timer.timeout.connect(self._update_system_load)
+        background_outer.addWidget(_wrapped_label(tr(
+            "<b>Wozu?</b> Für jede Zone (Geo-, DOK-, Distrikt-Zonen) wird berechnet, welche "
+            "Relais außerhalb der Zone per Funkabdeckung erreichbar sind. Das ist die "
+            "aufwendigste Rechnung in cpgen. Im Hintergrund wird sie für alle Codeplugs der "
+            "geladenen Konfiguration vorab erledigt und zwischengespeichert - die Codeplug-"
+            "Erzeugung, die Vorschau-Karten und die PDF-Dokumentation finden ihre Ergebnisse "
+            "dann fertig im Cache, statt sie erst zu berechnen.<br>"
+            "<b>Wenn ausgeschaltet:</b> Nichts geht verloren und nichts wird falsch. Fehlende "
+            "Ergebnisse werden beim Erzeugen eines Codeplugs oder Öffnen einer Karte live "
+            "berechnet; das dauert dann beim ersten Mal entsprechend länger (bei großen Zonen "
+            "Minuten). Bereits berechnete Ergebnisse bleiben erhalten. Die Berechnung startet "
+            "nach dem Laden oder Speichern der Konfiguration neu.<br>"
+            "<b>Systemlast:</b> Rechenlast (bis zu so viele Prozessorkerne wie eingestellte "
+            "Worker, mit niedriger Priorität; Vordergrundarbeit hat Vorrang), etwas Arbeits"
+            "speicher, Schreibzugriffe auf das Cache-Verzeichnis und - beim ersten Mal - "
+            "Netzwerkverkehr für Geländedaten (Copernicus DEM) sowie Relaisdaten.<br>"
+            "<b>Beeinflussen:</b> Weniger Worker (Feld oben; Standard: die Hälfte der "
+            "logischen Kerne), vorübergehend pausieren (Pause-Knopf in der Werkzeugleiste) "
+            "oder ganz abschalten. Der Fortschritt steht als Balken in der Werkzeugleiste, "
+            "Details im Cache-Management."
+        )))
         self._form.addRow(background_box)
 
         connectivity_box = QGroupBox(tr("Zugänge zu den Datenquellen"))
@@ -12477,6 +12506,24 @@ class GeneralTab(QWidget):
         # value silently in effect.
         self.expert_mode_check.toggled.connect(self.set_expert_mode)
         self.set_expert_mode(self.expert_mode_check.isChecked())
+
+    def _update_system_load(self) -> None:
+        import system_load
+
+        load = system_load.cpu_load_percent()
+        self._system_load_label.setText(
+            tr("Gesamt-Systemlast (CPU): {load:.0f} %").format(load=load) if load is not None
+            else tr("Gesamt-Systemlast (CPU): …")
+        )
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._update_system_load()  # first sample only sets the baseline
+        self._system_load_timer.start()
+
+    def hideEvent(self, event) -> None:
+        self._system_load_timer.stop()
+        super().hideEvent(event)
 
     def set_expert_mode(self, enabled: bool) -> None:
         import log_levels

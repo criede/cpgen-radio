@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Allgemein tab: explanation of the Radio Horizon background calculation (purpose, effect of
+  switching it off, system load, how to influence it), the worker count field and a live total
+  CPU load percentage (no bar; sampled only while the tab is visible).
 - Codeplug tabs are built lazily: loading a config only creates placeholders, the real editor is
   built when a tab is first shown (or when its widget is needed). Startup with 10 codeplugs drops
   from ~5.4 s to ~1 s; the dirty-tracking snapshot is kept consistent when a tab gets built.
