@@ -167,6 +167,26 @@ from map_style import (
 # from cpgen-config.yaml itself: this is local-machine UI state, not something that belongs
 # in a config file meant to be portable/shareable between machines.
 WINDOW_STATE_PATH = USER_CONFIG_PATH.parent / "window-state.ini"
+RADIOHORIZON_BACKGROUND_ENABLED_KEY = "radiohorizon_background/enabled"
+RADIOHORIZON_BACKGROUND_PAUSED_KEY = "radiohorizon_background/paused"
+
+
+def _bool_setting(settings: QSettings, key: str, default: bool) -> bool:
+    value = settings.value(key, default)
+    if isinstance(value, bool):
+        return value
+    return str(value).strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _restore_radiohorizon_background_settings() -> None:
+    import radiohorizon_background
+
+    settings = QSettings(str(WINDOW_STATE_PATH), QSettings.Format.IniFormat)
+    enabled = _bool_setting(settings, RADIOHORIZON_BACKGROUND_ENABLED_KEY, True)
+    paused = _bool_setting(settings, RADIOHORIZON_BACKGROUND_PAUSED_KEY, False)
+    radiohorizon_background.set_enabled(enabled)
+    if enabled:
+        radiohorizon_background.set_paused(paused)
 
 # 16x6 grid sprite sheets (each cell 64x64px, 96 cells - 94 used, the two trailing cells of
 # the last row unused) for the primary ("/") and alternate ("\") APRS symbol tables -
@@ -14276,6 +14296,7 @@ class CacheManagerDialog(QDialog):
         self.setWindowTitle(tr("Cache-Management"))
         self._worker: CacheRefreshWorker | None = None
         self._rows: dict[str, dict[str, Any]] = {}
+        self._last_background_error = ""
 
         layout = QVBoxLayout(self)
         layout.addWidget(_wrapped_label(tr(
@@ -14427,25 +14448,55 @@ class CacheManagerDialog(QDialog):
         layout = QVBoxLayout(box)
         self._radiohorizon_background_label = _wrapped_label("…")
         layout.addWidget(self._radiohorizon_background_label)
+        self._radiohorizon_background_progress = QProgressBar()
+        self._radiohorizon_background_progress.setRange(0, 1)
+        self._radiohorizon_background_progress.setValue(0)
+        layout.addWidget(self._radiohorizon_background_progress)
+        settings = QSettings(str(WINDOW_STATE_PATH), QSettings.Format.IniFormat)
+        self._radiohorizon_background_enabled = QCheckBox(tr("Hintergrundberechnung aktiv"))
+        self._radiohorizon_background_enabled.setChecked(
+            _bool_setting(settings, RADIOHORIZON_BACKGROUND_ENABLED_KEY, True)
+        )
+        self._radiohorizon_background_enabled.toggled.connect(self._enable_radiohorizon_background)
+        layout.addWidget(self._radiohorizon_background_enabled)
         row = QHBoxLayout()
-        pause = QPushButton(tr("Pausieren"))
-        resume = QPushButton(tr("Fortsetzen / neu planen"))
-        pause.clicked.connect(self._pause_radiohorizon_background)
-        resume.clicked.connect(self._resume_radiohorizon_background)
-        row.addWidget(pause)
-        row.addWidget(resume)
+        self._radiohorizon_background_pause = QPushButton(tr("Pausieren"))
+        self._radiohorizon_background_resume = QPushButton(tr("Fortsetzen / neu planen"))
+        self._radiohorizon_background_pause.clicked.connect(self._pause_radiohorizon_background)
+        self._radiohorizon_background_resume.clicked.connect(self._resume_radiohorizon_background)
+        row.addWidget(self._radiohorizon_background_pause)
+        row.addWidget(self._radiohorizon_background_resume)
         row.addStretch(1)
         layout.addLayout(row)
         return box
 
+    def _enable_radiohorizon_background(self, enabled: bool) -> None:
+        import radiohorizon_background
+
+        settings = QSettings(str(WINDOW_STATE_PATH), QSettings.Format.IniFormat)
+        settings.setValue(RADIOHORIZON_BACKGROUND_ENABLED_KEY, enabled)
+        settings.setValue(RADIOHORIZON_BACKGROUND_PAUSED_KEY, False)
+        radiohorizon_background.set_enabled(enabled)
+        if enabled:
+            self._resume_radiohorizon_background()
+        else:
+            self._refresh_radiohorizon_background_status()
+
     def _pause_radiohorizon_background(self) -> None:
         import radiohorizon_background
         radiohorizon_background.set_paused(True)
+        QSettings(str(WINDOW_STATE_PATH), QSettings.Format.IniFormat).setValue(
+            RADIOHORIZON_BACKGROUND_PAUSED_KEY, True
+        )
         self._refresh_status()
 
     def _resume_radiohorizon_background(self) -> None:
         import radiohorizon_background
         radiohorizon_background.set_paused(False)
+        self._last_background_error = ""
+        QSettings(str(WINDOW_STATE_PATH), QSettings.Format.IniFormat).setValue(
+            RADIOHORIZON_BACKGROUND_PAUSED_KEY, False
+        )
         parent = self.parent()
         path = getattr(parent, "current_path", None)
         if path is not None:
@@ -14455,9 +14506,39 @@ class CacheManagerDialog(QDialog):
     def _refresh_radiohorizon_background_status(self) -> None:
         import radiohorizon_background
         background = radiohorizon_background.status()
+        state_labels = {
+            "disabled": tr("ausgeschaltet"), "idle": tr("bereit"),
+            "running": tr("läuft"), "paused": tr("pausiert"),
+            "done": tr("fertig"), "error": tr("Fehler"),
+        }
+        state = state_labels.get(background["state"], str(background["state"]))
+        details = tr("Codeplugs: {done}/{total}").format(**background)
+        if background["zones_total"]:
+            details += tr("; Zonen: {zones_done}/{zones_total}").format(**background)
+        current = background["zone"] or background["message"]
+        if current:
+            details += f"; {current}"
         self._radiohorizon_background_label.setText(
-            tr("Status: {state}; Codeplugs: {done}/{total}; {message}").format(**background)
+            tr("Status: {state}; {details}").format(state=state, details=details)
         )
+        progress_total = int(background["zones_total"] or background["total"] or 1)
+        progress_done = int(
+            background["zones_done"] if background["zones_total"] else background["done"]
+        )
+        self._radiohorizon_background_progress.setRange(0, progress_total)
+        self._radiohorizon_background_progress.setValue(progress_done)
+        enabled = bool(background["enabled"])
+        self._radiohorizon_background_pause.setEnabled(enabled and not background["paused"])
+        self._radiohorizon_background_resume.setEnabled(enabled)
+        error = str(background["error"])
+        if error and error != self._last_background_error:
+            self._last_background_error = error
+            QMessageBox.warning(
+                self, tr("Hintergrundberechnung fehlgeschlagen"),
+                tr("Die Radiohorizont-Hintergrundberechnung wurde angehalten.\n\n"
+                   "{error}\n\nBeheben Sie die Ursache und klicken Sie danach auf "
+                   "„Fortsetzen / neu planen“.").format(error=error),
+            )
 
     def _last_heard_config(self):
         import config as config_module
@@ -15859,6 +15940,7 @@ class NewCodeplugWizard(QWizard):
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
+        _restore_radiohorizon_background_settings()
         self.setWindowTitle("cpgen-config.yaml Editor")
         self.resize(1000, 800)
         self._restore_window_geometry()

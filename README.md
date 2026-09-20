@@ -189,7 +189,9 @@ canonical integer millimetres internally/cache-side and continue to appear as me
 GUI. Interior terrain samples retain the DEM's precision. Model version 7 recalculates
 older attenuation and zone-result caches while reusing downloaded DEM tiles.
 Cache Management reports sizes and separately invalidates attenuation values or cached
-zone memberships.
+zone memberships. It also controls idle Radio Horizon precomputation: enable or disable it,
+pause or resume it, and inspect live codeplug/zone progress. Invalidating related caches
+automatically starts a fresh plan when background calculation is enabled.
 Independent external-repeater checks run concurrently. Worker count follows the available
 logical CPU count, leaves one CPU free, and is capped at eight concurrent terrain profiles.
 During codeplug generation, repeaters outside the selected radio model's supported bands or

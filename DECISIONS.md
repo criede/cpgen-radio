@@ -7760,3 +7760,11 @@ the preceding plan's cooperative cancel event before starting its replacement. S
 (configuration SHA-256, completed/total codeplugs, timestamp) is written atomically under
 the cache root; Cache Management exposes live status plus pause and explicit resume/replan.
 Actual Rust work remains bounded and foreground-preemptible by decision #374.
+
+376. **Background Radio Horizon control is local GUI state, while computation status stays
+in the planner.** Whether this installation may spend idle resources and whether the operator
+paused it are workstation preferences, so the GUI persists them in `window-state.ini` rather
+than the portable codeplug configuration. Live codeplug/zone counters and exceptions belong
+to `radiohorizon_background.status()`, allowing Cache Management to remain a thin polling
+view. Disabling or pausing uses the existing cooperative cancellation path; invalidating a
+dependent cache resumes and replans through the same public controls.

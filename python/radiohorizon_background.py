@@ -12,8 +12,12 @@ from typing import Any
 _lock = threading.Lock()
 _cancel: threading.Event | None = None
 _thread: threading.Thread | None = None
+_enabled = True
 _paused = False
-_status: dict[str, Any] = {"state": "idle", "done": 0, "total": 0, "message": ""}
+_status: dict[str, Any] = {
+    "state": "idle", "done": 0, "total": 0, "message": "", "error": "",
+    "zone": "", "zones_done": 0, "zones_total": 0,
+}
 
 
 def _state_path(cache_dir: Path) -> Path:
@@ -22,12 +26,29 @@ def _state_path(cache_dir: Path) -> Path:
 
 def status() -> dict[str, Any]:
     with _lock:
-        return dict(_status, paused=_paused)
+        return dict(_status, enabled=_enabled, paused=_paused)
+
+
+def set_enabled(enabled: bool) -> None:
+    """Enable idle planning globally; disabling cooperatively stops current work."""
+    global _enabled, _paused
+    with _lock:
+        _enabled = enabled
+        _paused = False if not enabled else _paused
+        cancel = _cancel
+        if not enabled:
+            _status.update(state="disabled", message="", error="", zone="")
+        elif _status["state"] == "disabled":
+            _status.update(state="idle", message="", error="")
+    if not enabled and cancel is not None:
+        cancel.set()
 
 
 def set_paused(paused: bool) -> None:
     global _paused
     with _lock:
+        if not _enabled:
+            return
         _paused = paused
         cancel = _cancel
         _status["state"] = "paused" if paused else "idle"
@@ -41,7 +62,7 @@ def request_replan(config_path: Path) -> None:
     with _lock:
         if _cancel is not None:
             _cancel.set()
-        if _paused or not Path(config_path).is_file():
+        if not _enabled or _paused or not Path(config_path).is_file():
             return
         cancel = threading.Event()
         _cancel = cancel
@@ -73,7 +94,10 @@ def _run_plan(config_path: Path, cancel: threading.Event) -> None:
         cpgen_config = config.CpgenConfig.load(config_path)
         definitions = cpgen_config.codeplugs()
         with _lock:
-            _status.update(state="running", done=0, total=len(definitions), message="")
+            _status.update(
+                state="running", done=0, total=len(definitions), message="", error="",
+                zone="", zones_done=0, zones_total=0,
+            )
         ov_sites, ov_channels = cpgen._load_ov_data()
         cept_data = cpgen._load_cept_frequencies()
         geo_client = geoapi_world.GeoApiWorld(cpgen_config.geoapi_world_config())
@@ -85,24 +109,41 @@ def _run_plan(config_path: Path, cancel: threading.Event) -> None:
                     continue
                 model = backend.resolved_model()
                 label = f"{codeplug.callsign or '?'}-{codeplug.device_id or '?'}"
-                cpgen.build_codeplug_channels(
+
+                def progress(event: Any) -> None:
+                    if cancel.is_set():
+                        return
+                    with _lock:
+                        if _cancel is cancel:
+                            _status.update(
+                                message=label, zone=event.zone,
+                                zones_done=event.zones_done, zones_total=event.zones_total,
+                            )
+
+                result = cpgen.build_codeplug_channels(
                     codeplug, model, cpgen_config.repeaterbook_config(),
                     cpgen_config.brandmeister_config(), cpgen_config.repeatermap_config(),
                     geo_client, ov_channels, ov_sites, cept_data, label,
                     coverage_cpgen_config=cpgen_config, cancel_event=cancel,
+                    zone_progress=progress,
                 )
                 if cancel.is_set():
                     return
+                if result is None:
+                    raise RuntimeError(f"{label}: Keine Kanäle konnten vorbereitet werden.")
                 with _lock:
-                    _status.update(done=index, message=label)
+                    _status.update(done=index, message=label, zone="", zones_done=0, zones_total=0)
                 _save_state(cpgen_config.cache_dir, {
                     "config_path": str(config_path), "fingerprint": fingerprint,
                     "done": index, "total": len(definitions), "updated_at": time.time(),
                 })
         with _lock:
             if _cancel is cancel:
-                _status.update(state="done", done=len(definitions), message="")
+                _status.update(state="done", done=len(definitions), message="", zone="")
     except Exception as exc:  # noqa: BLE001 - visible through Cache Management status
         with _lock:
             if _cancel is cancel and not cancel.is_set():
-                _status.update(state="error", message=str(exc))
+                _status.update(
+                    state="error", error=f"{type(exc).__name__}: {exc}",
+                    message="", zone="",
+                )

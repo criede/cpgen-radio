@@ -97,6 +97,12 @@ new ones under the appropriate category, or create a new category when necessary
 - [x] Phase 5: continuously plan missing data for all configured codeplugs while idle, with
   persisted plan state, bounded resources, config-change supersession, and Cache Management
   controls/status.
+- [x] Phase 6: add persistent GUI enable/disable and pause/resume controls, live codeplug and
+  zone progress in Cache Management, cache invalidation/replanning links, and actionable
+  background failure dialogs.
+- [ ] Phase 7: remove the legacy handoff mode only after GUI and CLI generation, cancellation,
+  worker restart, Python/Rust cache equality, and worker inclusion in Windows, Linux, and
+  macOS packages have all been verified.
 
 - [x] Store the shared antenna-height preset mapping in configuration and resolve it
   consistently in the GUI, codeplug coverage, and cache precomputer.

@@ -31,6 +31,9 @@ before the tag is pushed, not after.
   supersedes stale work and precomputes every configured codeplug at background priority;
   progress and the configuration fingerprint are persisted, while Cache Management shows
   live status and provides pause and resume/replan controls.
+- Added phase 6 GUI control for background Radio Horizon planning. Cache Management now has
+  a restart-persistent enable switch, separate pause/resume controls, live codeplug and zone
+  progress, automatic replanning after cache invalidation, and actionable error dialogs.
 
 ## v0.0.22 (2026-09-20)
 

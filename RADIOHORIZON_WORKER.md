@@ -111,6 +111,12 @@ they do not create a second persistence format.
    low-priority pass over every configured codeplug. Progress/fingerprint state is persisted
    in the cache, work stays bounded by phase 4's one-job background scheduling, and Cache
    Management shows live status with pause and resume/replan controls.
+6. **Implemented:** Cache Management provides a persistent enable/disable switch, separate
+   pause/resume controls, and live codeplug/zone progress. Cache invalidation triggers a new
+   plan, and a failed plan shows one actionable error dialog with the original exception.
+7. **Pending:** remove the legacy handoff only after GUI and CLI generation, cancellation,
+   worker restart, Python/Rust cache equality, and Windows/Linux/macOS package inclusion are
+   verified.
 
 Phase 5 must never precompute from stale configuration snapshots. Python regenerates desired
 work after a configuration change and cancels or supersedes older background requests.
