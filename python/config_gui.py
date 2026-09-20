@@ -14529,8 +14529,11 @@ class CacheManagerDialog(QDialog):
         path_btn.clicked.connect(self._invalidate_radiohorizon_path_loss)
         membership_btn = QPushButton(tr("Zugehörigkeiten invalidieren"))
         membership_btn.clicked.connect(self._invalidate_radiohorizon_membership)
+        plans_btn = QPushButton(tr("Kandidatenplanung invalidieren"))
+        plans_btn.clicked.connect(self._invalidate_radiohorizon_plans)
         row.addWidget(path_btn)
         row.addWidget(membership_btn)
+        row.addWidget(plans_btn)
         row.addStretch(1)
         box_layout.addLayout(row)
         return box
@@ -14736,6 +14739,18 @@ class CacheManagerDialog(QDialog):
             tr("{count} Dämpfungs-Cache-Datei(en) gelöscht.").format(count=deleted),
         )
 
+    def _invalidate_radiohorizon_plans(self) -> None:
+        import cache_admin
+        import config as config_module
+
+        deleted = cache_admin.invalidate_radiohorizon_plans(config_module.CpgenConfig.load().cache_dir)
+        self._resume_radiohorizon_background()
+        self._refresh_status()
+        QMessageBox.information(
+            self, tr("Invalidiert"),
+            tr("{count} Kandidatenplanungs-Cache-Datei(en) gelöscht.").format(count=deleted),
+        )
+
     def _invalidate_radiohorizon_membership(self) -> None:
         import cache_admin
         import config as config_module
@@ -14810,9 +14825,12 @@ class CacheManagerDialog(QDialog):
         radiohorizon_status = cache_admin.radiohorizon_cache_status(cpgen_config.cache_dir)
         path_status = radiohorizon_status["path_loss"]
         membership_status = radiohorizon_status["membership"]
+        plans_status = radiohorizon_status["plans"]
         self._radiohorizon_cache_status_label.setText(
             tr("Dämpfungswerte: {path_count} Datei(en), {path_mb:.1f} MB; Zugehörigkeiten: "
-               "{membership_count} Datei(en), {membership_mb:.1f} MB").format(
+               "{membership_count} Datei(en), {membership_mb:.1f} MB; Kandidatenplanung: "
+               "{plans_count} Datei(en), {plans_mb:.1f} MB").format(
+                plans_count=plans_status["file_count"], plans_mb=plans_status["total_bytes"] / 1_000_000,
                 path_count=path_status["file_count"], path_mb=path_status["total_bytes"] / 1_000_000,
                 membership_count=membership_status["file_count"],
                 membership_mb=membership_status["total_bytes"] / 1_000_000,

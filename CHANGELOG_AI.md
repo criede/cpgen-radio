@@ -10,6 +10,14 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Radio Horizon: the per-candidate planning step ("Relais im Umkreis bestimmen") is cached per
+  zone (`radiohorizon-candidate-plan`), keyed by repeater callsign/frequency/position and the
+  zone/antenna/link-budget parameters, so changed or removed repeaters miss/drop out automatically
+  after a source update while unchanged ones are reused. Shared by codeplug generation, map
+  previews, PDF runs and the background planner; new "Kandidatenplanung invalidieren" button in
+  Cache-Management.
+- Faster startup: libyaml loader, cached OV lookups, cached flow-layout heights, fewer redundant
+  checklist rebuilds, numpy/numba preloaded on a helper thread.
 - Repeaters without coordinates from any source (radioid.net only has a city name) now get an
   estimated position: the city is geocoded via geoapi.world, restricted to the country implied
   by the callsign prefix (no guess when the prefix is unknown). The estimate is used for the Radio

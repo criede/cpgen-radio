@@ -494,6 +494,136 @@ def _plan_candidate_cells(
     )
 
 
+CANDIDATE_PLAN_CACHE_NAME = "radiohorizon-candidate-plan"
+CANDIDATE_PLAN_CACHE_VERSION = 1
+
+
+class _CandidatePlanCache:
+    """Persistent per-zone cache of every candidate's planning result ("Relais im Umkreis
+    bestimmen": DEM ground height, H3 snap and _plan_candidate_cells()), the slowest step
+    left once the path losses themselves are cached - about a second per candidate.
+
+    One JSON file per zone identity: the digest covers everything the plan depends on
+    besides the repeater itself (zone support cells, their terrain heights, both antenna
+    heights, the maximum path loss, algorithm/cache versions), so changing any of those just
+    selects a different file. Inside, entries are keyed by _repeater_key() (callsign,
+    frequency, position): a repeater whose data changed in a source update simply misses,
+    an unchanged one keeps hitting. Only entries used (read or written) during a run are
+    written back, so repeaters that vanished from the sources drop out on their own -
+    the "invalidation" on a source-cache update. Cells are stored as indices into
+    `support_cells` (the digest pins their order), not as ids, to keep the file small.
+    Selection, map previews and the PDF all go through select_repeaters_for_zone(), so
+    they share this cache."""
+
+    def __init__(
+        self, cache_dir: Path, support_cells: Sequence[_SupportCell],
+        support_elevation_array: np.ndarray, repeater_height_mm: int, radio_height_mm: int,
+        maximum_path_loss_db: float,
+    ):
+        payload = {
+            "cache_version": CANDIDATE_PLAN_CACHE_VERSION,
+            "algorithm_version": ALGORITHM_VERSION,
+            "h3_resolution": H3_RESOLUTION,
+            "coarse_h3_resolution": COARSE_H3_RESOLUTION,
+            "cells": hashlib.sha256(
+                ",".join(cell.cell_id for cell in support_cells).encode("utf-8")
+            ).hexdigest(),
+            "elevations": hashlib.sha256(
+                np.ascontiguousarray(support_elevation_array, dtype=np.float64).tobytes()
+            ).hexdigest(),
+            "repeater_height_mm": repeater_height_mm,
+            "radio_height_mm": radio_height_mm,
+            "maximum_path_loss_db": round(float(maximum_path_loss_db), 6),
+        }
+        digest = hashlib.sha256(
+            json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()
+        self._path = Path(cache_dir) / CANDIDATE_PLAN_CACHE_NAME / f"{digest}.json"
+        self._support_cells = support_cells
+        self._index_by_id = {cell.cell_id: i for i, cell in enumerate(support_cells)}
+        self._lock = threading.Lock()
+        self._loaded: dict[str, dict] = {}
+        self._used: dict[str, dict] = {}
+        self._dirty = False
+        try:
+            data = json.loads(self._path.read_text(encoding="utf-8"))
+            if int(data["cache_version"]) == CANDIDATE_PLAN_CACHE_VERSION:
+                self._loaded = dict(data["entries"])
+        except (OSError, ValueError, KeyError, TypeError):
+            self._loaded = {}
+
+    def get(self, repeater: Any) -> "tuple[str, float, float, float, _CandidatePlan] | None":
+        key = _repeater_key(repeater)
+        with self._lock:
+            entry = self._used.get(key) or self._loaded.get(key)
+            if entry is None:
+                return None
+            self._used[key] = entry
+        try:
+            return (
+                str(entry["h3"]), float(entry["slat"]), float(entry["slon"]), float(entry["ground"]),
+                self._decode_plan(entry),
+            )
+        except (KeyError, TypeError, ValueError, IndexError):
+            return None
+
+    def put(
+        self, repeater: Any, h3_cell_id: str, snapped_lat: float, snapped_lon: float,
+        ground_m: float, plan: _CandidatePlan,
+    ) -> None:
+        entry: dict[str, Any] = {
+            "h3": h3_cell_id, "slat": snapped_lat, "slon": snapped_lon, "ground": ground_m,
+            "kind": plan.kind,
+        }
+        if plan.kind == "nearest":
+            assert plan.nearest_cell is not None  # guaranteed by kind == "nearest"
+            entry["nearest"] = self._index_by_id[plan.nearest_cell.cell_id]
+        elif plan.kind == "full":
+            entry["fine"] = [self._index_by_id[cell.cell_id] for cell in plan.fine_cells]
+        with self._lock:
+            self._used[_repeater_key(repeater)] = entry
+            self._dirty = True
+
+    def _decode_plan(self, entry: dict) -> _CandidatePlan:
+        kind = entry["kind"]
+        if kind == "none":
+            return _CandidatePlan("none")
+        if kind == "nearest":
+            return _CandidatePlan("nearest", nearest_cell=self._support_cells[int(entry["nearest"])])
+        import h3
+
+        ordered_cells = [self._support_cells[int(i)] for i in entry["fine"]]
+        parent_children: dict[str, list[_SupportCell]] = {}
+        for cell in ordered_cells:
+            parent_id = str(h3.cell_to_parent(cell.cell_id, COARSE_H3_RESOLUTION))
+            parent_children.setdefault(parent_id, []).append(cell)
+        coarse_cells = []
+        for parent_id in parent_children:
+            parent_lat, parent_lon = h3.cell_to_latlng(parent_id)
+            coarse_cells.append(_SupportCell(parent_id, float(parent_lat), float(parent_lon)))
+        return _CandidatePlan(
+            "full", coarse_cells=tuple(coarse_cells), fine_cells=tuple(ordered_cells),
+            parent_children=parent_children,
+        )
+
+    def flush(self) -> None:
+        """Writes the entries used/created this run (dropping the rest); a no-op when
+        nothing new was computed and nothing dropped out."""
+        with self._lock:
+            if not self._dirty and set(self._used) == set(self._loaded):
+                return
+            data = {"cache_version": CANDIDATE_PLAN_CACHE_VERSION, "entries": dict(self._used)}
+            self._loaded = dict(self._used)
+            self._dirty = False
+        try:
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            temporary = self._path.with_suffix(f".{threading.get_ident()}.tmp")
+            temporary.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
+            os.replace(temporary, self._path)
+        except OSError:
+            pass  # purely an optimization
+
+
 def _rust_prewarm_job(
     repeater: Any, h3_cell_id: str, snapped_lat: float, snapped_lon: float,
     repeater_height_m: float, radio_height_m: float, cells: Sequence[_SupportCell],
@@ -534,6 +664,7 @@ def _prewarm_via_rust(
     cancel_event: threading.Event | None = None,
     phase_progress: ProgressSink | None = None,
     warning: Callable[[str], None] | None = None,
+    plan_cache: "_CandidatePlanCache | None" = None,
 ) -> None:
     """Best-effort: fills radiohorizon-path-loss with every link the real per-candidate
     loop below (`_evaluate_candidate_inner()`) is about to need, via the Rust
@@ -657,6 +788,10 @@ def _prewarm_via_rust(
             # OTHER candidate - confirmed live: a wide, multi-country GEO zone candidate
             # list is exactly where this fires.
             try:
+                cached_plan = plan_cache.get(repeater) if plan_cache is not None else None
+                if cached_plan is not None:
+                    h3_cell_id, snapped_lat, snapped_lon, ground_m, plan = cached_plan
+                    return repeater, h3_cell_id, snapped_lat, snapped_lon, ground_m, plan
                 ground_m = elevations.elevation(float(repeater.latitude), float(repeater.longitude))
                 if ground_m is None:
                     return None
@@ -671,6 +806,8 @@ def _prewarm_via_rust(
                     lowest_support_elevation_m, highest_support_elevation_m,
                     frequency_mhz, maximum_path_loss_db,
                 )
+                if plan_cache is not None:
+                    plan_cache.put(repeater, h3_cell_id, snapped_lat, snapped_lon, ground_m, plan)
             except Exception as exc:  # noqa: BLE001 - one bad candidate must not sink the rest
                 warn(
                     f"Zone {zone_name}: Rust-Prewarm-Vorbereitung: {repeater.callsign} "
@@ -747,6 +884,8 @@ def _prewarm_via_rust(
                     ))
                 # plan.kind == "none" -> Python itself touches no cache entry either, nothing to do.
 
+        if plan_cache is not None and not (cancel_event is not None and cancel_event.is_set()):
+            plan_cache.flush()
         preparation_finished = True
         emit("preparation", planned_count, len(outside_repeaters),
              "done" if planned_count == len(outside_repeaters) else "partial")
@@ -2015,6 +2154,10 @@ def select_repeaters_for_zone(
         - minimum_quality_percent / 5.0,
     )
 
+    plan_cache = _CandidatePlanCache(
+        cache_dir, support_cells, support_elevation_array, repeater_height_mm, radio_height_mm,
+        maximum_path_loss_db,
+    )
     # Best-effort: fills radiohorizon-path-loss with every link the evaluation loop below
     # is about to need, via the (much faster) Rust radiohorizon_precompute binary if one
     # happens to be built - see _prewarm_via_rust()'s own docstring for why this is always
@@ -2030,6 +2173,7 @@ def select_repeaters_for_zone(
         radio_tx_eirp_dbm, repeater_rx_gain_db, repeater_rx_sensitivity_dbm,
         elevations, cache_dir, report, cancel_event, phase_progress,
         lambda message: report(message, level="WARNING"),
+        plan_cache,
     )
     _check_cancelled()
 
@@ -2074,13 +2218,21 @@ def select_repeaters_for_zone(
             # they were really just taking turns for the GIL rather than running
             # concurrently.
             frequency_mhz = repeaters_module.propagation_frequency_mhz(float(repeater.rx_frequency))
-            plan = _plan_candidate_cells(
-                evaluator.repeater_lat, evaluator.repeater_lon, evaluator.repeater_ground_elevation_m,
-                repeater_height_mm, radio_height_mm,
-                support_cells, support_lats, support_lons, support_elevation_array,
-                lowest_support_elevation_m, highest_support_elevation_m,
-                frequency_mhz, maximum_path_loss_db,
-            )
+            cached_plan = plan_cache.get(repeater)
+            if cached_plan is not None:
+                plan = cached_plan[4]
+            else:
+                plan = _plan_candidate_cells(
+                    evaluator.repeater_lat, evaluator.repeater_lon, evaluator.repeater_ground_elevation_m,
+                    repeater_height_mm, radio_height_mm,
+                    support_cells, support_lats, support_lons, support_elevation_array,
+                    lowest_support_elevation_m, highest_support_elevation_m,
+                    frequency_mhz, maximum_path_loss_db,
+                )
+                plan_cache.put(
+                    repeater, evaluator.repeater_cell_id, evaluator.repeater_lat,
+                    evaluator.repeater_lon, evaluator.repeater_ground_elevation_m, plan,
+                )
             if plan.kind == "nearest":
                 # Persist the nearest pair's 200 dB result through the normal path cache.
                 # Every other support point is farther away and therefore necessarily
@@ -2358,6 +2510,7 @@ def select_repeaters_for_zone(
         accepted_outside_repeaters=tuple(accepted),
         rejected_outside_repeaters=tuple(rejected_outside),
     )
+    plan_cache.flush()  # also covers runs without the Rust prewarm (which flushes earlier)
     _save_zone_result(zone_result_cache_path, {
         "cache_version": ZONE_RESULT_CACHE_VERSION,
         "inside_keys": [_repeater_key(repeater) for repeater in inside],

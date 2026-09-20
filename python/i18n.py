@@ -1095,6 +1095,9 @@ _CATALOG_EN: dict[str, str] = {
     "Zonen: %v/%m (%p%)": "Zones: %v/%m (%p%)",
     "Status: {state}": "Status: {state}",
     "Anzahl paralleler Worker der Hintergrundberechnung (1 bis Anzahl logischer Kerne inkl. Hyperthreading; Standard: die Hälfte).": "Number of parallel background workers (1 to the number of logical cores incl. hyper-threading; default: half).",
+    "Kandidatenplanung invalidieren": "Invalidate candidate planning",
+    "{count} Kandidatenplanungs-Cache-Datei(en) gelöscht.": "{count} candidate planning cache file(s) deleted.",
+    "Dämpfungswerte: {path_count} Datei(en), {path_mb:.1f} MB; Zugehörigkeiten: {membership_count} Datei(en), {membership_mb:.1f} MB; Kandidatenplanung: {plans_count} Datei(en), {plans_mb:.1f} MB": "Attenuation values: {path_count} file(s), {path_mb:.1f} MB; memberships: {membership_count} file(s), {membership_mb:.1f} MB; candidate planning: {plans_count} file(s), {plans_mb:.1f} MB",
     "Zurücksetzen auf Relais 15W ERP": "Reset to repeater 15W ERP",
 
     # --- Radio Horizon terrain profile chart (TerrainProfileWidget / _radiohorizon_map_html) ---

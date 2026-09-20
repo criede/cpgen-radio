@@ -242,6 +242,7 @@ def elevation_invalidate_all(config: "copernicus_dem.CopernicusDemConfig | None"
 
 RADIOHORIZON_PATH_CACHE = "radiohorizon-path-loss"
 RADIOHORIZON_MEMBERSHIP_CACHE = "radiohorizon-zone-result"
+RADIOHORIZON_PLAN_CACHE = "radiohorizon-candidate-plan"
 
 
 def _directory_cache_status(cache_dir: Path, name: str) -> dict:
@@ -261,6 +262,7 @@ def radiohorizon_cache_status(cache_dir: Path) -> dict[str, dict]:
     return {
         "path_loss": _directory_cache_status(cache_dir, RADIOHORIZON_PATH_CACHE),
         "membership": _directory_cache_status(cache_dir, RADIOHORIZON_MEMBERSHIP_CACHE),
+        "plans": _directory_cache_status(cache_dir, RADIOHORIZON_PLAN_CACHE),
     }
 
 
@@ -280,6 +282,13 @@ def _invalidate_directory_cache(cache_dir: Path, name: str) -> int:
 
 def invalidate_radiohorizon_path_loss(cache_dir: Path) -> int:
     return _invalidate_directory_cache(cache_dir, RADIOHORIZON_PATH_CACHE)
+
+
+def invalidate_radiohorizon_plans(cache_dir: Path) -> int:
+    """Per-candidate planning results ("Relais im Umkreis bestimmen"). Entries are keyed by
+    repeater callsign/frequency/position, so a source update already invalidates exactly the
+    changed repeaters; this drops everything."""
+    return _invalidate_directory_cache(cache_dir, RADIOHORIZON_PLAN_CACHE)
 
 
 def invalidate_radiohorizon_membership(cache_dir: Path) -> int:
