@@ -5281,6 +5281,7 @@ class DokMapPickerDialog(QDialog):
             if self.map_view is not None:
                 selected_js = "true" if check.isChecked() else "false"
                 self.map_view.page().runJavaScript(f"setCellSelected({json.dumps(dok)}, {selected_js});")
+            self._limits_label.refresh()  # (de)selecting a zone changes the roaming/scan counts
         elif title.startswith("cpgen-dok-roaming:"):
             _prefix, kind, dok, flag, _timestamp = title.split(":", 4)
             if (kind == "gps" and not self._gps_roaming_supported) or (kind == "scan" and not self._scan_supported):
@@ -5467,6 +5468,7 @@ class DistriktMapPickerDialog(QDialog):
             if self.map_view is not None:
                 selected_js = "true" if check.isChecked() else "false"
                 self.map_view.page().runJavaScript(f"setCellSelected({json.dumps(distrikt)}, {selected_js});")
+            self._limits_label.refresh()  # (de)selecting a zone changes the roaming/scan counts
         elif title.startswith("cpgen-distrikt-roaming:"):
             _prefix, kind, distrikt, flag, _timestamp = title.split(":", 4)
             if (kind == "gps" and not self._gps_roaming_supported) or (kind == "scan" and not self._scan_supported):
