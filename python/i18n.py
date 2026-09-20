@@ -1102,6 +1102,13 @@ _CATALOG_EN: dict[str, str] = {
     "Gesamt-Systemlast (CPU): {load:.0f} %": "Total system load (CPU): {load:.0f} %",
     "Gesamt-Systemlast (CPU): …": "Total system load (CPU): …",
     "Gesamt-Systemlast (CPU)": "Total system load (CPU)",
+    "Background idle": "Background idle",
+    "Background aus": "Background off",
+    "Die Hintergrundberechnung ist ausgeschaltet. Fehlende Radiohorizont-Ergebnisse werden erst beim Erzeugen eines Codeplugs oder Öffnen einer Karte berechnet. Mit „Start“ oder der Checkbox „Hintergrundberechnung aktiv“ wieder einschalten.": "Background calculation is switched off. Missing Radio Horizon results are only computed when a codeplug is generated or a map is opened. Switch it back on with “Start” or the “Background calculation active” checkbox.",
+    "Background idle: Es steht keine Berechnung an - alle Zonen der geladenen Konfiguration sind im Cache, oder es wurde noch nichts angestoßen. Die Hintergrundberechnung startet von selbst wieder, sobald die Konfiguration geladen oder gespeichert wird und Ergebnisse fehlen. Solange sie läuft, erscheint hier ein grüner Fortschrittsbalken.": "Background idle: nothing is pending - all zones of the loaded configuration are cached, or nothing has been triggered yet. The background calculation restarts by itself when the configuration is loaded or saved and results are missing. While it runs, a green progress bar appears here.",
+    "Grün: Die Hintergrundberechnung läuft gerade. Der Balken zeigt den Anteil der fertig berechneten Kombinationen aus Zone und Geräteparametern über alle Codeplugs.": "Green: the background calculation is running. The bar shows the share of finished zone/device-parameter combinations across all codeplugs.",
+    "Grau: Die Hintergrundberechnung ist pausiert. Der Balken zeigt den bisherigen Stand; mit „Start“ geht es weiter.": "Gray: the background calculation is paused. The bar shows progress so far; “Start” resumes it.",
+    "Rot: Die Hintergrundberechnung wurde wegen eines Fehlers angehalten. Nach Behebung der Ursache mit „Start“ neu planen.": "Red: the background calculation was stopped by an error. After fixing the cause, re-plan with “Start”.",
     "Zurücksetzen auf Relais 15W ERP": "Reset to repeater 15W ERP",
 
     # --- Radio Horizon terrain profile chart (TerrainProfileWidget / _radiohorizon_map_html) ---
