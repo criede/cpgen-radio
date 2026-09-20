@@ -1183,6 +1183,18 @@ still sample the raw repeater location. Cache-hit progress updates are batched p
 Disk additions become
 visible to retained evaluators without discarding unflushed Python values or adding disk
 checks to hot lookups. This prevents false misses from snapshots retained across zones.
+
+`radiohorizon_scheduler.RadioHorizonScheduler` sits above the process manager. Its bounded
+queue accounts for unique queued jobs and blocks producers when 4,096 jobs are already
+waiting (one oversized request is allowed when otherwise empty, preventing self-deadlock).
+An SHA-256 of canonical request JSON deduplicates identical concurrent submissions; each
+subscriber keeps its own callback and cancellation event. Foreground requests retain their
+whole-request shape. Background requests execute one job per worker request and re-enter the
+priority heap after every job, so waiting foreground work runs at that durable boundary.
+Cancellation returns immediately for one subscriber and stops Rust only after every
+subscriber to that deduplicated work has cancelled. Scheduler shutdown forces cancellation
+and drains the worker before process-manager shutdown.
+
 Both writers of `radiohorizon-path-loss/*.json` (Python's `_RepeaterPathLossCache.flush()`
 and Rust's `cache::flush_cache_merge()`) take a cross-process lockfile (`<cache file
 path>.lock`, exclusive-create, same naming scheme in both languages, stale-lock stealing

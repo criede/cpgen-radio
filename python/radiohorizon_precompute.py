@@ -157,6 +157,7 @@ def run_rust_jobs_managed(
     cancel_event: threading.Event | None = None,
     phase_progress: Callable[[int, int, str], None] | None = None,
     event_callback: Callable[[dict[str, Any]], None] | None = None,
+    priority: str = "foreground",
 ) -> bool:
     """Submit through the persistent manager and import durable events into live caches."""
     if not jobs or (cancel_event is not None and cancel_event.is_set()):
@@ -195,9 +196,11 @@ def run_rust_jobs_managed(
         elif event.get("event") in {"job_error", "request_error"}:
             (progress or print)(str(event.get("error", event)))
 
+    from radiohorizon_scheduler import default_scheduler
     from radiohorizon_worker import default_manager
 
     manager = default_manager(binary, process_started=_assign_to_windows_job_object)
+    scheduler = default_scheduler(manager)
     used_fallback = False
 
     def fallback() -> bool:
@@ -210,8 +213,9 @@ def run_rust_jobs_managed(
             phase_progress=phase_progress,
         )
 
-    succeeded = manager.run_request(
+    succeeded = scheduler.run_request(
         payload,
+        priority=priority,
         event=receive,
         diagnostic=progress,
         cancel_event=cancel_event,
@@ -223,9 +227,11 @@ def run_rust_jobs_managed(
 
 
 def shutdown_rust_worker() -> None:
-    """Stop the phase-2 persistent worker, if one has been started."""
+    """Stop the persistent scheduler and worker, if they have been started."""
+    from radiohorizon_scheduler import shutdown_default_scheduler
     from radiohorizon_worker import shutdown_default_manager
 
+    shutdown_default_scheduler()
     shutdown_default_manager()
 
 

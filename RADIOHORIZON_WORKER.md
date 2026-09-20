@@ -103,8 +103,10 @@ they do not create a second persistence format.
    failed-cell events update matching retained Python cache objects directly without reading
    the cache files back. Legacy custom jobs without a canonical repeater ground height retain
    the disk-refresh compatibility path.
-4. Add foreground/background queues, cancellation, deduplication, backpressure, and priority
-   preemption between job boundaries.
+4. **Implemented:** a bounded scheduler deduplicates identical requests, supports independent
+   subscriber cancellation, and always runs foreground work before queued background work.
+   Background requests run one job at a time and return to the priority queue between jobs,
+   so newly arrived foreground work preempts them at a safe cache-durable boundary.
 5. Build idle background plans for every configured codeplug, persist plan state, react to
    configuration/cache changes, expose controls and status in Cache Management, and bound
    CPU/network use while idle.

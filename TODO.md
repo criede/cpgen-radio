@@ -92,7 +92,7 @@ new ones under the appropriate category, or create a new category when necessary
   restart handling, and legacy one-shot fallback.
 - [x] Phase 3: route foreground codeplug prewarm through the persistent worker and consume
   streamed results without reopening cache files.
-- [ ] Phase 4: add foreground/background scheduling, cancellation, deduplication,
+- [x] Phase 4: add foreground/background scheduling, cancellation, deduplication,
   backpressure, and priority preemption between job boundaries.
 - [ ] Phase 5: continuously plan missing data for all configured codeplugs while idle, with
   persisted plan state, bounded resources, config-change supersession, and Cache Management

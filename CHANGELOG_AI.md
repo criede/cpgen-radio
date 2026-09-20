@@ -23,6 +23,10 @@ before the tag is pushed, not after.
   Radio Horizon map now reuse the managed process, and streamed durable results update live
   Python cache objects directly instead of scanning every retained cache file after each
   run. Existing cancellation can terminate only the managed request owned by that thread.
+- Added phase 4 of the persistent Radio Horizon worker: a bounded scheduler prioritizes
+  foreground requests, splits background work at job boundaries for safe preemption,
+  deduplicates identical concurrent requests, applies backpressure, and keeps cancellation
+  independent for every subscriber.
 
 ## v0.0.22 (2026-09-20)
 

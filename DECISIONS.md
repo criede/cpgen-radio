@@ -7739,3 +7739,14 @@ legacy job lacking canonical `repeater_ground_height_mm` cannot reconstruct the 
 the old refresh path. GUI cancellation still targets by originating Python thread: the
 manager records the active owner and terminates its singleton process only for that exact
 thread, avoiding cancellation of an unrelated queued caller.
+
+374. **Schedule above the process manager and preempt background work only at job
+boundaries.** Rust version 1 completes one submitted request synchronously and cache-merges
+each job before acknowledging its results. Killing it inside a job would waste computation
+and complicate result ownership; waiting for a whole country-sized background request would
+delay an interactive codeplug. The Python scheduler therefore submits foreground requests
+whole, but submits background requests one job at a time and re-enters a foreground-first
+heap after each. The queue is bounded by unique jobs, exact canonical request hashes share
+one execution, and subscribers cancel independently; Rust is stopped only when every
+subscriber has cancelled. This provides priority, deduplication and backpressure without a
+second cache or an independently maintained Rust scheduler.
