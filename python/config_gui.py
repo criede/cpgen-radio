@@ -13903,7 +13903,7 @@ class CodeplugViewerWidget(QWidget):
         # language, not the literal German source string - translating only the addTab()
         # call itself would otherwise silently break restoring "Karte" as the default
         # vertical tab under any language but German.
-        self._current_vertical_tab_label = tr("Karte")
+        self._current_vertical_tab_label = tr("Vorschau-Karte")
         self._codeplug_tabs.currentChanged.connect(self._restore_vertical_tab)
         status_names = []
         for codeplug_dir in codeplug_dirs:
@@ -13971,7 +13971,7 @@ class CodeplugViewerWidget(QWidget):
                         alphabetical_zone_names=list(map_data.get("alphabetical_zone_names") or []),
                         geo_zone_channel_map=dict(map_data.get("geo_zone_channel_map") or {}),
                     )
-                file_tabs.addTab(map_panel, tr("Karte"))
+                file_tabs.addTab(map_panel, tr("Vorschau-Karte"))
                 for csv_path in _sorted_csv_files(codeplug_dir):
                     file_tabs.addTab(_load_csv_into_table(csv_path), csv_path.name)
             # Statistics are a separate concern from the file tabs above - a FAILED codeplug

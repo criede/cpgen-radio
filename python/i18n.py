@@ -1054,6 +1054,7 @@ _CATALOG_EN: dict[str, str] = {
 
     # --- Codeplug viewer widget (CodeplugViewerWidget / _CHANNEL_TABLE_COLUMNS) ---
     "Karte": "Map",
+    "Vorschau-Karte": "Preview map",
     "Actions": "Actions",
     "Log": "Log",
     "Listen-only": "Listen-only",

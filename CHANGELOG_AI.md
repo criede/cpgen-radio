@@ -10,6 +10,16 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+## v0.0.23 (2026-09-20)
+
+- Radio Horizon background planner: "Hintergrundberechnung aktiv" and a configurable worker count
+  (1..logical cores, default half) now live in Allgemein and Cache-Management and are stored in
+  the config file. The toolbar bar shows one overall percentage over unique (zone, device
+  parameters) units; Cache-Management shows separate codeplug and zone bars.
+- Map labels use PDF-style decluttering (longest first, avoid markers/zone labels).
+- Screen lock/sleep is prevented while the Hytera CPS automation runs.
+- Viewer tab "Karte" renamed to "Vorschau-Karte"; repeater preset button renamed
+  "Zurücksetzen auf Relais 15W ERP".
 - Main-toolbar actions now wrap onto additional rows in narrow windows instead of disappearing
   behind Qt's three-dot overflow menu; background progress and controls stay grouped on the right.
 - Added a live Radio Horizon background-job progress bar and start/pause toggle to the right
