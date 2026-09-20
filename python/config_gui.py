@@ -6519,7 +6519,7 @@ class RoamingZonesEditor(QWidget):
         self.cluster_columns_layout.setContentsMargins(0, 0, 0, 0)
         self.cluster_columns_container.setMinimumHeight(260)
 
-        cluster_box = QGroupBox(tr(
+        cluster_box = _CollapsibleGroupBox(tr(
             "BrandMeister-Cluster nach Land (DMR-Roaming - Katalog, Zuordnung zu konkreten "
             "Relais folgt als separater Schritt)"
         ))
