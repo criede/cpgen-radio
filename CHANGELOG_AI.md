@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Fix: duplicate channel names no longer abort codeplug generation in the secondary qdmr export (it warns and links scan-list
+  members to the first channel of that name); unexpected exceptions are now recorded with a traceback in generate.log.
 - Codeplug tab: all zone sections (incl. the generated-channels map and roaming lists) are collapsible, start collapsed, and
   the fold state is stored per codeplug (`ui_expanded_sections`, written directly to the config file, never marks the form
   dirty). "Alle aufklappen/zuklappen" sit right below "Eigene Zonen-Einstellung"; collapsed sections leave no white space.
