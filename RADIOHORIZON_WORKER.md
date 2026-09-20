@@ -117,3 +117,21 @@ they do not create a second persistence format.
 
 Phase 5 must never precompute from stale configuration snapshots. Python regenerates desired
 work after a configuration change and cancels or supersedes older background requests.
+
+## One-shot modes: `--plan` and `--evaluate`
+
+Besides the persistent `--protocol jsonl` worker, the binary has two stateless modes for the
+zone-reachability pipeline (`python/radiohorizon_precompute.py` `_run_rust_oneshot()`): one JSON
+request on stdin, JSONL events out (`started`, one `plan`/`eval` per candidate, `progress`,
+`finished`), computed in parallel on `threads` rayon threads.
+
+- `--plan` (`plan.rs`): per candidate the DEM ground height and which support cells need a path
+  loss (the two gates of `_plan_candidate_cells()`); Python passes the H3-snapped position and the
+  support cells with their heights, so Rust needs no H3.
+- `--evaluate` (`evaluate.rs`): per candidate the reachability verdict from the path losses already
+  in the `radiohorizon-path-loss` cache (plus the read-only preload cache and fresh failure records):
+  coarse cells chunk by chunk, then the fine cells, same rule and counts as
+  `_evaluate_candidate_inner()`. A missing path loss is reported as `missing`.
+
+Both fall back to the Python implementation when the binary is missing/too old or fails.
+

@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- The reachability decision ("Erreichbarkeitsprüfung") now runs in Rust too (`--evaluate`, parallel
+  on the background-worker threads) with the Python evaluation as fallback; verified identical
+  verdicts and link counts against the Python loop and on a full zone run (same accepted set).
+  The Rust DEM reader loads each tile once (single flight) instead of once per thread that needs
+  it, cutting CPU and memory on the first touch. Needs a rebuilt Rust binary.
 - The GUI no longer writes log output to stdout/stderr: both are replaced by a sink feeding the
   background log window (`CPGEN_CONSOLE_LOG=1` keeps console output for development). Worker-count
   changes are applied only after the value settled for 1.5 s.

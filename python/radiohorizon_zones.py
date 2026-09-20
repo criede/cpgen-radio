@@ -541,6 +541,7 @@ class _CandidatePlanCache:
         self._path = Path(cache_dir) / CANDIDATE_PLAN_CACHE_NAME / f"{digest}.json"
         self._support_cells = support_cells
         self._index_by_id = {cell.cell_id: i for i, cell in enumerate(support_cells)}
+        self._parent_ids: list[str] | None = None
         self._lock = threading.Lock()
         self._loaded: dict[str, dict] = {}
         self._used: dict[str, dict] = {}
@@ -600,6 +601,27 @@ class _CandidatePlanCache:
         with self._lock:
             self._used[_repeater_key(repeater)] = entry
             self._dirty = True
+
+    def raw_entry(self, repeater: Any) -> dict | None:
+        """The stored plan entry as is (indices, no decoding) - what the Rust reachability
+        run needs; None if this repeater has no cached plan."""
+        key = _repeater_key(repeater)
+        with self._lock:
+            entry = self._used.get(key) or self._loaded.get(key)
+            if entry is not None:
+                self._used[key] = entry
+            return entry
+
+    def support_parent_ids(self) -> list[str]:
+        """Coarse (H3-7) parent id of every support cell, in support-cell order (cached)."""
+        if self._parent_ids is None:
+            import h3
+
+            self._parent_ids = [
+                str(h3.cell_to_parent(cell.cell_id, COARSE_H3_RESOLUTION))
+                for cell in self._support_cells
+            ]
+        return self._parent_ids
 
     def has(self, repeater: Any) -> bool:
         key = _repeater_key(repeater)
@@ -748,6 +770,88 @@ def _plan_missing_candidates_in_rust(
             )
     except Exception as exc:  # noqa: BLE001 - best-effort speed-up, Python planning follows
         warn(f"Zone {zone_name}: Rust-Planung übersprungen ({exc}).")
+
+
+def _evaluate_candidates_in_rust(
+    candidates: Sequence[tuple[int, float, Any]],
+    plan_cache: "_CandidatePlanCache",
+    support_cells: Sequence[_SupportCell],
+    repeater_height_mm: int, radio_height_mm: int, minimum_quality_percent: float,
+    repeater_tx_eirp_dbm: float, radio_rx_gain_db: float, radio_rx_sensitivity_dbm: float,
+    radio_tx_eirp_dbm: float, repeater_rx_gain_db: float, repeater_rx_sensitivity_dbm: float,
+    cache_dir: Path, worker_count: int, phase_progress: ProgressSink | None,
+    cancel_event: threading.Event | None, warn: Callable[[str], None],
+    zone_name: str,
+) -> dict[int, tuple[str, dict[str, Any]]]:
+    """Decides reachability for every candidate that has a cached plan in ONE parallel Rust run
+    (`radiohorizon_precompute --evaluate`): it reads the path losses the prewarm just wrote and
+    applies the same coarse-then-fine quality rule as `_evaluate_candidate_inner()`. Returns
+    {candidate_index: (plan kind, Rust verdict)}; candidates missing from it (no plan, Rust
+    unavailable or failed) are evaluated by the Python code exactly as before."""
+    try:
+        import radiohorizon_precompute
+
+        if not radiohorizon_precompute.rust_binary_available():
+            return {}
+        request_candidates = []
+        kinds: dict[int, str] = {}
+        for candidate_index, _boundary_distance, repeater in candidates:
+            stored = plan_cache.raw_entry(repeater)
+            if stored is None:
+                continue
+            kind = str(stored["kind"])
+            entry: dict[str, Any] = {
+                "id": candidate_index, "h3_cell": stored["h3"],
+                "ground_mm": radiohorizon.meters_to_mm(float(stored["ground"])),
+                "frequency_mhz": repeaters_module.propagation_frequency_mhz(
+                    float(repeater.rx_frequency)
+                ),
+                "kind": kind,
+            }
+            if kind == "nearest":
+                entry["nearest"] = int(stored["nearest"])
+            elif kind == "full":
+                entry["fine"] = stored["fine"]
+            request_candidates.append(entry)
+            kinds[candidate_index] = kind
+        if not request_candidates:
+            return {}
+        request = {
+            "cache_dir": str(cache_dir),
+            "preload_dir": str(PRELOAD_CACHE_DIR) if PRELOAD_CACHE_DIR.is_dir() else None,
+            "threads": worker_count,
+            "algorithm_version": ALGORITHM_VERSION, "sample_spacing_m": 100.0,
+            "effective_earth_radius_factor": radiohorizon.EFFECTIVE_EARTH_RADIUS_FACTOR,
+            "failed_link_retry_after_s": FAILED_LINK_RETRY_AFTER_S,
+            "failed_link_path_loss_db": FAILED_LINK_PATH_LOSS_DB,
+            "repeater_height_mm": repeater_height_mm, "radio_height_mm": radio_height_mm,
+            "minimum_quality_percent": float(minimum_quality_percent),
+            "batch_size": _CANDIDATE_CELL_BATCH_SIZE,
+            "repeater_tx_eirp_dbm": repeater_tx_eirp_dbm, "radio_rx_gain_db": radio_rx_gain_db,
+            "radio_rx_sensitivity_dbm": radio_rx_sensitivity_dbm,
+            "radio_tx_eirp_dbm": radio_tx_eirp_dbm, "repeater_rx_gain_db": repeater_rx_gain_db,
+            "repeater_rx_sensitivity_dbm": repeater_rx_sensitivity_dbm,
+            "support_cell_ids": [cell.cell_id for cell in support_cells],
+            "support_parents": plan_cache.support_parent_ids(),
+            "candidates": request_candidates,
+        }
+        total = len(candidates)
+        results = radiohorizon_precompute.run_rust_evaluate(
+            request,
+            progress=lambda done, _count: (
+                phase_progress(ZoneProgress("reachability", done, total))
+                if phase_progress is not None else None
+            ),
+            cancel_event=cancel_event,
+        )
+        if results is None:
+            if not (cancel_event is not None and cancel_event.is_set()):
+                warn(f"Zone {zone_name}: Rust-Erreichbarkeitsprüfung nicht verfügbar; Python prüft.")
+            return {}
+        return {index: (kinds[index], event) for index, event in results.items() if index in kinds}
+    except Exception as exc:  # noqa: BLE001 - best-effort speed-up, Python evaluation follows
+        warn(f"Zone {zone_name}: Rust-Erreichbarkeitsprüfung übersprungen ({exc}).")
+        return {}
 
 
 def _prewarm_via_rust(
@@ -2289,9 +2393,58 @@ def select_repeaters_for_zone(
 
     active_worker_count = 0
     active_worker_lock = threading.Lock()
+    # candidate_index -> (plan kind, Rust verdict), filled by _evaluate_candidates_in_rust()
+    # below; a candidate found here is not evaluated again in Python.
+    rust_evaluations: dict[int, tuple[str, dict[str, Any]]] = {}
+
+    def _result_from_rust_verdict(candidate, kind: str, verdict: dict[str, Any]):
+        """The tuple `_evaluate_candidate_inner()` would return for this candidate."""
+        candidate_index, boundary_distance, repeater = candidate
+        timings = _ZonePerformanceTimings()
+        if verdict.get("status") == "missing":
+            exc = MissingPathLossCacheError(
+                repeater, str(verdict.get("missing_cell")), str(verdict.get("digest"))
+            )
+            record_cache_miss(str(exc))
+            return repeater, False, 0, 0, 0, (
+                f"Zone {zone_name}: {repeater.callsign} übersprungen ({exc})",
+            ), timings
+        if kind == "none":
+            return repeater, False, 0, 0, len(support_cells), (), timings
+        if kind == "nearest":
+            return repeater, False, int(verdict["cached"]), 0, len(support_cells) - 1, (), timings
+        reachable = bool(verdict["reachable"])
+        messages = [
+            f"Zone {zone_name}: Kandidat {candidate_index}/{len(outside)} "
+            f"{repeater.callsign} {float(repeater.rx_frequency):.5f} MHz "
+            f"({boundary_distance / 1000.0:.1f} km zur Grenze), benötigt mindestens "
+            f"eine H3-Zelle mit {minimum_quality_percent:.0f} % Qualität in beiden "
+            "Richtungen.",
+            f"Zone {zone_name}: {repeater.callsign} geprüft: "
+            f"{verdict['coarse_evaluated']}/{verdict['coarse_total']} "
+            f"H3-{COARSE_H3_RESOLUTION}-Zellen, "
+            f"{verdict['refinement_count']}/{verdict['refine_total']} "
+            f"H3-{H3_RESOLUTION}-Verfeinerungen.",
+        ]
+        if reachable:
+            messages.append(
+                f"Zone {zone_name}: {repeater.callsign} "
+                f"{float(repeater.rx_frequency):.5f} MHz aufgenommen (mindestens eine "
+                f"H3-Zelle erreicht {minimum_quality_percent:.0f} % Qualität)."
+            )
+        else:
+            messages.append(
+                f"Zone {zone_name}: {repeater.callsign} "
+                f"{float(repeater.rx_frequency):.5f} MHz abgelehnt; keine H3-Zelle "
+                f"erreicht {minimum_quality_percent:.0f} % Qualität."
+            )
+        return repeater, reachable, int(verdict["cached"]), 0, 0, tuple(messages), timings
 
     def evaluate_candidate(candidate):
         nonlocal active_worker_count
+        prepared = rust_evaluations.get(candidate[0])
+        if prepared is not None:
+            return _result_from_rust_verdict(candidate, *prepared)
         with active_worker_lock:
             active_worker_count += 1
         try:
@@ -2507,6 +2660,16 @@ def select_repeaters_for_zone(
     candidate_phase_started = time.monotonic()
     performance_timings = _ZonePerformanceTimings()
     if candidates:
+        # The parallel Rust run decides (nearly) every candidate at once; the pool below then
+        # only replays those verdicts and evaluates any leftover candidate in Python.
+        rust_evaluations.update(_evaluate_candidates_in_rust(
+            candidates, plan_cache, support_cells, repeater_height_mm, radio_height_mm,
+            minimum_quality_percent, repeater_tx_eirp_dbm, radio_rx_gain_db,
+            radio_rx_sensitivity_dbm, radio_tx_eirp_dbm, repeater_rx_gain_db,
+            repeater_rx_sensitivity_dbm, cache_dir, worker_count, phase_progress, cancel_event,
+            lambda message: report(message, level="WARNING"), zone_name,
+        ))
+        _check_cancelled()
         executor = ThreadPoolExecutor(
             max_workers=worker_count, thread_name_prefix="radiohorizon-zone"
         )

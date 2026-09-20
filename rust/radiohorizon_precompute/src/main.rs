@@ -8,8 +8,10 @@
 //!
 //! Usage: radiohorizon_precompute --protocol jsonl
 //!        radiohorizon_precompute --plan   (one candidate-planning request on stdin, see plan.rs)
+//!        radiohorizon_precompute --evaluate   (one reachability request on stdin, see evaluate.rs)
 
 mod cache;
+mod evaluate;
 mod output;
 mod plan;
 mod progress;
@@ -415,5 +417,8 @@ fn main() -> Result<()> {
     if args.as_slice() == [args[0].as_str(), "--plan"] {
         return plan::run_plan();
     }
-    bail!("usage: radiohorizon_precompute --protocol jsonl | --plan")
+    if args.as_slice() == [args[0].as_str(), "--evaluate"] {
+        return evaluate::run_evaluate();
+    }
+    bail!("usage: radiohorizon_precompute --protocol jsonl | --plan | --evaluate")
 }

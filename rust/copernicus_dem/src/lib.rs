@@ -11,7 +11,7 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
@@ -54,10 +54,15 @@ struct GeoTransform {
     nodata: Option<f64>,
 }
 
+/// One tile's load outcome, shared by every thread asking for it: the first one loads (download,
+/// decode), the others wait on the `OnceLock` instead of each decoding the same ~50 MB tile again
+/// (which used to multiply CPU and memory use by the thread count on the first touch).
+type TileSlot = Arc<OnceLock<std::result::Result<Option<Arc<Tile>>, String>>>;
+
 pub struct CopernicusDem {
     config: CopernicusDemConfig,
     client: reqwest::blocking::Client,
-    tiles: Mutex<HashMap<String, Option<std::sync::Arc<Tile>>>>,
+    tiles: Mutex<HashMap<String, TileSlot>>,
 }
 
 /// Entspricht Python's `_tile_name()`.
@@ -158,30 +163,33 @@ impl CopernicusDem {
             .join(format!("{name}{MISSING_MARKER_SUFFIX}"))
     }
 
-    fn load_tile(&self, name: &str) -> Result<Option<std::sync::Arc<Tile>>> {
-        {
-            let tiles = self.tiles.lock().unwrap();
-            if let Some(cached) = tiles.get(name) {
-                return Ok(cached.clone());
+    fn load_tile(&self, name: &str) -> Result<Option<Arc<Tile>>> {
+        let slot: TileSlot = {
+            let mut tiles = self.tiles.lock().unwrap();
+            tiles.entry(name.to_string()).or_default().clone()
+        };
+        // Single flight: concurrent callers for the same tile block here until the one that
+        // got to initialise the slot is done, then all share its result.
+        let outcome = slot.get_or_init(|| self.load_tile_uncached(name).map_err(|err| format!("{err:#}")));
+        match outcome {
+            Ok(tile) => Ok(tile.clone()),
+            Err(message) => {
+                // A failed load (network hiccup, ...) must stay retryable later: drop the slot.
+                self.tiles.lock().unwrap().remove(name);
+                bail!("{message}")
             }
         }
+    }
+
+    fn load_tile_uncached(&self, name: &str) -> Result<Option<Arc<Tile>>> {
         if self.missing_marker_path(name).exists() {
-            let mut tiles = self.tiles.lock().unwrap();
-            tiles.insert(name.to_string(), None);
             return Ok(None);
         }
         let path = self.tile_path(name);
-        if !path.exists() {
-            if !self.download_tile(name, &path)? {
-                let mut tiles = self.tiles.lock().unwrap();
-                tiles.insert(name.to_string(), None);
-                return Ok(None);
-            }
+        if !path.exists() && !self.download_tile(name, &path)? {
+            return Ok(None);
         }
-        let tile = std::sync::Arc::new(self.read_tile(&path)?);
-        let mut tiles = self.tiles.lock().unwrap();
-        tiles.insert(name.to_string(), Some(tile.clone()));
-        Ok(Some(tile))
+        Ok(Some(Arc::new(self.read_tile(&path)?)))
     }
 
     fn read_tile(&self, path: &Path) -> Result<Tile> {

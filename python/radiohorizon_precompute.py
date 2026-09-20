@@ -157,11 +157,38 @@ def run_rust_plan(
     cancel_event: threading.Event | None = None,
     priority: str | None = None,
 ) -> dict[int, dict[str, Any]] | None:
-    """Candidate planning in Rust (`radiohorizon_precompute --plan`, see rust/.../plan.rs):
-    one JSON request on stdin, JSONL `plan` events out, computed in parallel by rayon.
-    Returns {candidate id: plan event} for every candidate the process answered, or None if
-    the binary is missing/failed/cancelled before finishing (the caller then plans in Python).
-    `priority` "background" starts the process below normal priority."""
+    """Candidate planning in Rust (`radiohorizon_precompute --plan`, see rust/.../plan.rs).
+    Returns {candidate id: plan event}, or None if the binary is missing/failed/cancelled
+    before finishing (the caller then plans in Python)."""
+    return _run_rust_oneshot("--plan", "plan", request, progress, cancel_event, priority)
+
+
+def run_rust_evaluate(
+    request: dict[str, Any],
+    *,
+    progress: Callable[[int, int], None] | None = None,
+    cancel_event: threading.Event | None = None,
+    priority: str | None = None,
+) -> dict[int, dict[str, Any]] | None:
+    """Reachability decisions in Rust (`radiohorizon_precompute --evaluate`, see
+    rust/.../evaluate.rs). Returns {candidate id: eval event}, or None if the binary is
+    missing/failed/cancelled before finishing (the caller then evaluates in Python)."""
+    return _run_rust_oneshot("--evaluate", "eval", request, progress, cancel_event, priority)
+
+
+def _run_rust_oneshot(
+    mode_argument: str,
+    result_event: str,
+    request: dict[str, Any],
+    progress: Callable[[int, int], None] | None,
+    cancel_event: threading.Event | None,
+    priority: str | None,
+) -> dict[int, dict[str, Any]] | None:
+    """One JSON request on stdin to `radiohorizon_precompute <mode_argument>`, JSONL events
+    out (`result_event` per candidate, `progress`, `finished`), computed in parallel by rayon.
+    Returns {candidate id: event} for every candidate answered, or None if the binary is
+    missing, fails or is cancelled before `finished`. `priority` "background" starts the
+    process below normal priority."""
     binary = _default_rust_binary()
     if not binary.is_file():
         return None
@@ -174,7 +201,7 @@ def run_rust_plan(
         creationflags = 0x00004000  # BELOW_NORMAL_PRIORITY_CLASS
     try:
         process = subprocess.Popen(
-            [str(binary), "--plan"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            [str(binary), mode_argument], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
             creationflags=creationflags,
         )
@@ -222,7 +249,7 @@ def run_rust_plan(
             except json.JSONDecodeError:
                 continue
             kind = event.get("event")
-            if kind == "plan":
+            if kind == result_event:
                 results[int(event["id"])] = event
             elif kind == "progress" and progress is not None:
                 progress(int(event["done"]), int(event["total"]))
