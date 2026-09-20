@@ -16908,6 +16908,11 @@ class MainWindow(QMainWindow):
         background_layout = QHBoxLayout(background_controls)
         background_layout.setContentsMargins(0, 0, 0, 0)
         background_layout.setSpacing(4)
+        # Total CPU load of the whole machine, top right (refreshed by the toolbar timer).
+        self._system_load_toolbar_label = QLabel("CPU …", background_controls)
+        self._system_load_toolbar_label.setToolTip(tr("Gesamt-Systemlast (CPU)"))
+        self._system_load_toolbar_label.setMinimumWidth(64)
+        background_layout.addWidget(self._system_load_toolbar_label)
         self._radiohorizon_toolbar_progress = QProgressBar(background_controls)
         self._radiohorizon_toolbar_progress.setMinimumWidth(210)
         self._radiohorizon_toolbar_progress.setMaximumWidth(280)
@@ -17025,6 +17030,11 @@ class MainWindow(QMainWindow):
         import radiohorizon_background
 
         background = radiohorizon_background.status()
+        import system_load
+
+        load = system_load.cpu_load_percent()
+        if load is not None:
+            self._system_load_toolbar_label.setText(f"CPU {load:.0f} %")
         state = _radiohorizon_background_state_label(background["state"])
         total = int(background["units_total"])
         done = int(background["units_done"])
