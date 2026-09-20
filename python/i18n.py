@@ -1130,6 +1130,7 @@ _CATALOG_EN: dict[str, str] = {
     "Klick auf ein Gebiet wählt das zugehörige Distrikt aus oder ab. Rechtsklick auf ein ausgewähltes Gebiet schaltet DMR-/GPS-Roaming und Scanliste um.": "Click an area to select or deselect its district. Right-click a selected area to toggle DMR/GPS roaming and scan list.",
     "alle an": "all on",
     "alle aus": "all off",
+    "Wird von diesem Gerät nicht unterstützt.": "Not supported by this device.",
     "Zurücksetzen auf Relais 15W ERP": "Reset to repeater 15W ERP",
 
     # --- Radio Horizon terrain profile chart (TerrainProfileWidget / _radiohorizon_map_html) ---

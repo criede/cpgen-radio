@@ -5141,6 +5141,8 @@ def _add_roaming_bulk_buttons(
         for value, verb in ((True, tr("alle an")), (False, tr("alle aus"))):
             button = QPushButton(f"{name} {verb}")
             button.setEnabled(supported and on_roaming_bulk is not None)
+            if not supported:
+                button.setToolTip(tr("Wird von diesem Gerät nicht unterstützt."))
             # Zone colour = switch on, grey = switch off.
             if value:
                 button.setStyleSheet(
