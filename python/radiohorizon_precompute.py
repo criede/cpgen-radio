@@ -79,6 +79,7 @@ def run_rust_jobs_managed(
     phase_progress: Callable[[int, int, str], None] | None = None,
     event_callback: Callable[[dict[str, Any]], None] | None = None,
     priority: str | None = None,
+    link_stats: Callable[[int, int], None] | None = None,
 ) -> bool:
     """Submit through the persistent manager and import durable events into live caches."""
     if not jobs or (cancel_event is not None and cancel_event.is_set()):
@@ -121,6 +122,8 @@ def run_rust_jobs_managed(
         len(job.get("cells") or payload.get("shared_cells") or ()) for job in protocol_jobs
     )
     finished_links = [0]
+    finished_hits = [0]
+    finished_calculated = [0]
 
     def receive(event: dict[str, Any]) -> None:
         if event.get("event") in {"result", "failed_cell"}:
@@ -131,6 +134,16 @@ def run_rust_jobs_managed(
             event_callback(event)
         if event.get("event") == "request_finished":
             finished_links[0] += int(event.get("done", 0))
+            finished_hits[0] += int(event.get("cache_hits", 0))
+            finished_calculated[0] += int(event.get("calculated", 0))
+        if event.get("event") in {"progress", "request_finished"} and link_stats is not None:
+            # Rust counts how many links were already cached vs calculated itself - no need
+            # for Python to pre-read every repeater's cache file to know.
+            current = event if event.get("event") == "progress" else {}
+            link_stats(
+                finished_hits[0] + int(current.get("cache_hits", 0)),
+                finished_calculated[0] + int(current.get("calculated", 0)),
+            )
         if event.get("event") == "progress" and phase_progress is not None:
             phase_progress(
                 min(finished_links[0] + int(event["done"]), stage_total_links),
