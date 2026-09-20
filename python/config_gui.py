@@ -14511,13 +14511,21 @@ class CacheManagerDialog(QDialog):
         row = QHBoxLayout()
         self._radiohorizon_background_pause = QPushButton(tr("Pausieren"))
         self._radiohorizon_background_resume = QPushButton(tr("Fortsetzen / neu planen"))
+        self._radiohorizon_background_log = QPushButton(tr("📋 Log anzeigen"))
         self._radiohorizon_background_pause.clicked.connect(self._pause_radiohorizon_background)
         self._radiohorizon_background_resume.clicked.connect(self._resume_radiohorizon_background)
+        self._radiohorizon_background_log.clicked.connect(
+            self._show_radiohorizon_background_log
+        )
         row.addWidget(self._radiohorizon_background_pause)
         row.addWidget(self._radiohorizon_background_resume)
+        row.addWidget(self._radiohorizon_background_log)
         row.addStretch(1)
         layout.addLayout(row)
         return box
+
+    def _show_radiohorizon_background_log(self) -> None:
+        _open_radiohorizon_background_log(self)
 
     def _enable_radiohorizon_background(self, enabled: bool) -> None:
         import radiohorizon_background
@@ -16040,6 +16048,17 @@ class RadioHorizonBackgroundLogWindow(QDialog):
             self.text_edit.ensureCursorVisible()
 
 
+def _open_radiohorizon_background_log(owner: QWidget) -> None:
+    """Open or raise one non-modal planner log owned by the requesting window."""
+    window = getattr(owner, "_radiohorizon_log_window", None)
+    if window is None:
+        window = RadioHorizonBackgroundLogWindow(owner)
+        setattr(owner, "_radiohorizon_log_window", window)
+    window.show()
+    window.raise_()
+    window.activateWindow()
+
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -16675,11 +16694,7 @@ class MainWindow(QMainWindow):
         self._refresh_radiohorizon_toolbar()
 
     def _show_radiohorizon_background_log(self) -> None:
-        if self._radiohorizon_log_window is None:
-            self._radiohorizon_log_window = RadioHorizonBackgroundLogWindow(self)
-        self._radiohorizon_log_window.show()
-        self._radiohorizon_log_window.raise_()
-        self._radiohorizon_log_window.activateWindow()
+        _open_radiohorizon_background_log(self)
 
     def _toggle_radiohorizon_background_from_toolbar(self) -> None:
         import radiohorizon_background

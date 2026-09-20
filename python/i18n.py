@@ -172,6 +172,7 @@ _CATALOG_EN: dict[str, str] = {
     "Hintergrund-Log": "Background log",
     "📋 Log": "📋 Log",
     "Hintergrund-Log anzeigen": "Show background log",
+    "📋 Log anzeigen": "📋 Show log",
     "▶ Start / Fortsetzen": "▶ Start / Resume",
     "Pausieren ist unproblematisch: Fehlende Radiohorizont-Daten werden beim Erzeugen "
     "eines Codeplugs live berechnet. Ohne abgeschlossene Vorberechnung kann die Erzeugung "

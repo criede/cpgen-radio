@@ -15,6 +15,7 @@ before the tag is pushed, not after.
   An adjacent button opens a non-modal, continuously updated background-job log whose own
   Pause and Start/Resume buttons control the same worker state. The window explains that
   pausing is safe because generation calculates missing data live, though it may take longer.
+  Cache Management exposes the same live log directly beside its background controls.
 - Localized the data-source attribution entries in the About menu instead of always showing
   their English wording in the German UI.
 - Clearly mark idle Radio Horizon planner lines as `HINTERGRUND` when their process-wide
