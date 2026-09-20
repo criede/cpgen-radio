@@ -224,6 +224,14 @@ def _radiohorizon_background_progress(background: dict[str, Any]) -> tuple[int, 
         tr("Codeplugs"),
     )
 
+
+def _radiohorizon_background_is_active(background: dict[str, Any]) -> bool:
+    return (
+        bool(background.get("enabled"))
+        and not bool(background.get("paused"))
+        and background.get("state") == "running"
+    )
+
 # 16x6 grid sprite sheets (each cell 64x64px, 96 cells - 94 used, the two trailing cells of
 # the last row unused) for the primary ("/") and alternate ("\") APRS symbol tables -
 # github.com/OK-DMR/aprs-symbols (itself built from github.com/hessu/aprs-symbols, aprs.fi's
@@ -14546,7 +14554,9 @@ class CacheManagerDialog(QDialog):
         self._radiohorizon_background_progress.setRange(0, max(progress_total, 1))
         self._radiohorizon_background_progress.setValue(progress_done)
         enabled = bool(background["enabled"])
-        self._radiohorizon_background_pause.setEnabled(enabled and not background["paused"])
+        self._radiohorizon_background_pause.setEnabled(
+            _radiohorizon_background_is_active(background)
+        )
         self._radiohorizon_background_resume.setEnabled(enabled)
         error = str(background["error"])
         if error and error != self._last_background_error:
@@ -15969,9 +15979,15 @@ class RadioHorizonBackgroundLogWindow(QDialog):
         self.text_edit.setReadOnly(True)
         self.text_edit.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         layout.addWidget(self.text_edit)
+        self.pause_button = QPushButton(tr("⏸ Pause"))
+        self.start_button = QPushButton(tr("▶ Start / Fortsetzen"))
+        self.pause_button.clicked.connect(self._pause)
+        self.start_button.clicked.connect(self._start)
         close_button = QPushButton(tr("Schließen"))
         close_button.clicked.connect(self.close)
         row = QHBoxLayout()
+        row.addWidget(self.pause_button)
+        row.addWidget(self.start_button)
         row.addStretch(1)
         row.addWidget(close_button)
         layout.addLayout(row)
@@ -15981,9 +15997,23 @@ class RadioHorizonBackgroundLogWindow(QDialog):
         self._timer.start()
         self._poll()
 
+    def _pause(self) -> None:
+        _set_radiohorizon_background_running(False, None)
+        self._poll()
+
+    def _start(self) -> None:
+        parent = self.parent()
+        path = getattr(parent, "current_path", None)
+        _set_radiohorizon_background_running(True, path)
+        self._poll()
+
     def _poll(self) -> None:
         import radiohorizon_background
 
+        background = radiohorizon_background.status()
+        active = _radiohorizon_background_is_active(background)
+        self.pause_button.setEnabled(active)
+        self.start_button.setEnabled(not active)
         entries = radiohorizon_background.log_entries(self._last_sequence)
         if not entries:
             return
@@ -16646,7 +16676,7 @@ class MainWindow(QMainWindow):
         import radiohorizon_background
 
         background = radiohorizon_background.status()
-        running = bool(background["enabled"]) and not bool(background["paused"])
+        running = _radiohorizon_background_is_active(background)
         _set_radiohorizon_background_running(not running, self.current_path)
         self._refresh_radiohorizon_toolbar()
 
@@ -16674,7 +16704,7 @@ class MainWindow(QMainWindow):
         if error:
             tooltip += f"\n{error}"
         self._radiohorizon_toolbar_progress.setToolTip(tooltip)
-        running = bool(background["enabled"]) and not bool(background["paused"])
+        running = _radiohorizon_background_is_active(background)
         if running:
             self._radiohorizon_toolbar_toggle.setText(tr("⏸ Pause"))
             self._radiohorizon_toolbar_toggle.setToolTip(tr("Hintergrundberechnung pausieren"))

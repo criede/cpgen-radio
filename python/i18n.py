@@ -172,6 +172,7 @@ _CATALOG_EN: dict[str, str] = {
     "Hintergrund-Log": "Background log",
     "📋 Log": "📋 Log",
     "Hintergrund-Log anzeigen": "Show background log",
+    "▶ Start / Fortsetzen": "▶ Start / Resume",
     # --- Menu bar (MainWindow._build_menu()) ---
     "&Datei": "&File",
     "&Neue Konfiguration…": "&New Configuration…",
