@@ -9932,6 +9932,32 @@ class CodeplugsEditor(QWidget):
             self._loading = False
         if self.tabs.count():
             self.tabs.setCurrentIndex(self.tabs.count() - 1)
+        self._prebuild_generation = getattr(self, "_prebuild_generation", 0) + 1
+        generation = self._prebuild_generation
+        QTimer.singleShot(
+            self.PREBUILD_START_DELAY_MS, lambda: self._prebuild_next(generation)
+        )
+
+    #: After loading a config the tabs that were not shown yet are built one by one in the
+    #: background (GUI thread, between events), nearest to the current tab first, so switching
+    #: to one later finds it ready instead of building it while the user waits.
+    PREBUILD_START_DELAY_MS = 1500
+    PREBUILD_STEP_DELAY_MS = 250
+
+    def _prebuild_next(self, generation: int) -> None:
+        if generation != getattr(self, "_prebuild_generation", 0):
+            return  # a newer load superseded this chain
+        current = self.tabs.currentIndex()
+        pending = [
+            index for index in range(self.tabs.count())
+            if cast(_LazyCodeplugPage, self.tabs.widget(index)).widget is None
+        ]
+        if not pending:
+            return
+        # Nearest neighbours of the current tab first.
+        index = min(pending, key=lambda i: (abs(i - current), i))
+        self._build_page(cast(_LazyCodeplugPage, self.tabs.widget(index)))
+        QTimer.singleShot(self.PREBUILD_STEP_DELAY_MS, lambda: self._prebuild_next(generation))
 
     def set_expert_mode(self, enabled: bool) -> None:
         self._expert_mode = enabled

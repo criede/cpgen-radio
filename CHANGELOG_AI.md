@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- The codeplug tabs not shown yet are pre-built one by one in the background after loading (1.5 s
+  after load, one per 250 ms, nearest to the current tab first), so switching finds them ready.
 - The background planner no longer aborts the whole plan (red error bar) when one codeplug's final
   channel/zone assembly fails (e.g. a zone over the device's channel limit): the Radio Horizon
   results were already cached by then, so it logs a warning with the reason and continues with the
