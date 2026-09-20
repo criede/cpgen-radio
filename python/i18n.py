@@ -173,6 +173,11 @@ _CATALOG_EN: dict[str, str] = {
     "📋 Log": "📋 Log",
     "Hintergrund-Log anzeigen": "Show background log",
     "▶ Start / Fortsetzen": "▶ Start / Resume",
+    "Pausieren ist unproblematisch: Fehlende Radiohorizont-Daten werden beim Erzeugen "
+    "eines Codeplugs live berechnet. Ohne abgeschlossene Vorberechnung kann die Erzeugung "
+    "dadurch länger dauern.":
+        "Pausing is safe: missing Radio Horizon data is calculated live when a codeplug is "
+        "generated. Without completed precomputation, generation may therefore take longer.",
     # --- Menu bar (MainWindow._build_menu()) ---
     "&Datei": "&File",
     "&Neue Konfiguration…": "&New Configuration…",

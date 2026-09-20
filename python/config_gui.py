@@ -169,6 +169,11 @@ from map_style import (
 WINDOW_STATE_PATH = USER_CONFIG_PATH.parent / "window-state.ini"
 RADIOHORIZON_BACKGROUND_ENABLED_KEY = "radiohorizon_background/enabled"
 RADIOHORIZON_BACKGROUND_PAUSED_KEY = "radiohorizon_background/paused"
+RADIOHORIZON_PAUSE_EXPLANATION = (
+    "Pausieren ist unproblematisch: Fehlende Radiohorizont-Daten werden beim Erzeugen "
+    "eines Codeplugs live berechnet. Ohne abgeschlossene Vorberechnung kann die Erzeugung "
+    "dadurch länger dauern."
+)
 
 
 def _bool_setting(settings: QSettings, key: str, default: bool) -> bool:
@@ -15975,11 +15980,15 @@ class RadioHorizonBackgroundLogWindow(QDialog):
         self.resize(900, 560)
         self._last_sequence = 0
         layout = QVBoxLayout(self)
+        explanation = _wrapped_label(tr(RADIOHORIZON_PAUSE_EXPLANATION))
+        explanation.setStyleSheet("color: #a05000;")
+        layout.addWidget(explanation)
         self.text_edit = QPlainTextEdit()
         self.text_edit.setReadOnly(True)
         self.text_edit.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         layout.addWidget(self.text_edit)
         self.pause_button = QPushButton(tr("⏸ Pause"))
+        self.pause_button.setToolTip(tr(RADIOHORIZON_PAUSE_EXPLANATION))
         self.start_button = QPushButton(tr("▶ Start / Fortsetzen"))
         self.pause_button.clicked.connect(self._pause)
         self.start_button.clicked.connect(self._start)
@@ -16707,7 +16716,10 @@ class MainWindow(QMainWindow):
         running = _radiohorizon_background_is_active(background)
         if running:
             self._radiohorizon_toolbar_toggle.setText(tr("⏸ Pause"))
-            self._radiohorizon_toolbar_toggle.setToolTip(tr("Hintergrundberechnung pausieren"))
+            self._radiohorizon_toolbar_toggle.setToolTip(
+                tr("Hintergrundberechnung pausieren") + "\n\n"
+                + tr(RADIOHORIZON_PAUSE_EXPLANATION)
+            )
         else:
             self._radiohorizon_toolbar_toggle.setText(tr("▶ Start"))
             self._radiohorizon_toolbar_toggle.setToolTip(tr("Hintergrundberechnung starten"))
