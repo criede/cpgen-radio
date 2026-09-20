@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- A progress bar in the status bar ("Codeplug-Tabs werden vorbereitet: n/m") shows the background
+  pre-building of the codeplug tabs and disappears when done.
 - radioid.net repeaters with a wrong offset (sign flipped, or rx/tx swapped when it was computed):
   when rx + offset lies outside the band and reversing the offset puts both frequencies inside it,
   the higher frequency is now used as the repeater output (RX) and the lower as TX, resolving both

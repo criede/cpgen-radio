@@ -9670,6 +9670,9 @@ class CodeplugsEditor(QWidget):
     # normalized the entry (defaults filled in, ...) - MainWindow patches its dirty-tracking
     # snapshot with it so merely opening a tab never makes the form look modified.
     entry_normalized = Signal(dict, dict)
+    # (tabs built so far, total tabs) while the remaining tabs are pre-built in the background;
+    # done == total when finished - MainWindow shows/hides a progress bar in the status bar.
+    prebuild_progress = Signal(int, int)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -9950,12 +9953,16 @@ class CodeplugsEditor(QWidget):
         if generation != getattr(self, "_prebuild_generation", 0):
             return  # a newer load superseded this chain
         current = self.tabs.currentIndex()
+        total = self.tabs.count()
         pending = [
-            index for index in range(self.tabs.count())
+            index for index in range(total)
             if cast(_LazyCodeplugPage, self.tabs.widget(index)).widget is None
         ]
+        self.prebuild_progress.emit(total - len(pending), total)
         if not pending:
             return
+        # Let the bar repaint BEFORE the (blocking) build of the next tab starts.
+        QApplication.processEvents()
         # Nearest neighbours of the current tab first.
         index = min(pending, key=lambda i: (abs(i - current), i))
         self._build_page(cast(_LazyCodeplugPage, self.tabs.widget(index)))
@@ -16629,6 +16636,16 @@ class MainWindow(QMainWindow):
         self.channel_comparison_tab = ChannelComparisonTab()
         self.codeplugs_tab = CodeplugsEditor()
         self.codeplugs_tab.entry_normalized.connect(self._on_codeplug_entry_normalized)
+        self._prebuild_bar = QProgressBar()
+        self._prebuild_bar.setMaximumWidth(240)
+        self._prebuild_bar.setFormat(tr("Codeplug-Tabs werden vorbereitet: %v/%m"))
+        self._prebuild_bar.setToolTip(tr(
+            "Die noch nicht angezeigten Codeplug-Tabs werden im Hintergrund vorbereitet, damit "
+            "das Umschalten später sofort geht. Die Oberfläche reagiert dabei kurz verzögert."
+        ))
+        self._prebuild_bar.hide()
+        self.statusBar().addPermanentWidget(self._prebuild_bar)
+        self.codeplugs_tab.prebuild_progress.connect(self._on_prebuild_progress)
         self.codeplugs_tab.full_config_provider = self.collect
         # Lets every codeplug's own "Globale Einstellungen in diesen codeplug kopieren (überschreibt im Codeplug vorhandene Einstellungen)" button (see
         # OverridableSection) copy from these same, stable global tab widgets - calling
@@ -17240,6 +17257,11 @@ class MainWindow(QMainWindow):
         running = _radiohorizon_background_is_active(background)
         _set_radiohorizon_background_running(not running, self._background_plan_source())
         self._refresh_radiohorizon_toolbar()
+
+    def _on_prebuild_progress(self, done: int, total: int) -> None:
+        self._prebuild_bar.setRange(0, max(total, 1))
+        self._prebuild_bar.setValue(done)
+        self._prebuild_bar.setVisible(done < total)
 
     def _on_codeplug_entry_normalized(self, old: dict, new: dict) -> None:
         """A lazily built codeplug tab normalized its entry (see CodeplugsEditor.
