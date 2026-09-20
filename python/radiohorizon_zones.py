@@ -1127,7 +1127,9 @@ def _prewarm_via_rust(
                 h3_cell_id, radiohorizon.meters_to_mm(ground_m), float(repeater.rx_frequency),
                 repeater_height_mm, radio_height_mm,
             )
-            values = _read_cache_file(Path(cache_dir) / "radiohorizon-path-loss" / f"{digest}.json")
+            values, failed_links = _read_cache_body(
+                Path(cache_dir) / "radiohorizon-path-loss" / f"{digest}.json"
+            )
             # Batched once per candidate, not once per coarse cell (that used to wrap a
             # single float in its own length-1 numpy array and call the vectorized quality
             # function on it twice per cell) - with a large zone's coarse-cell count in the
@@ -1155,6 +1157,19 @@ def _prewarm_via_rust(
             # itself no longer computes it (see MissingPathLossCacheError's own docstring);
             # the real per-candidate loop raises that exception for it later and skips this
             # whole repeater, same as any other missing cache entry.
+            # Only cells Rust would actually have to compute go into the job: a cell that is
+            # already cached (or has a fresh recorded failure) would just be skipped over by
+            # Rust anyway, but building, hashing and sending hundreds of thousands of such
+            # cells made a fully cached re-run take many seconds for nothing.
+            now = time.time()
+            refine_cells = [
+                cell for cell in refine_cells
+                if cell.cell_id not in values
+                and not (
+                    cell.cell_id in failed_links
+                    and now - failed_links[cell.cell_id] < FAILED_LINK_RETRY_AFTER_S
+                )
+            ]
             if refine_cells:
                 stage2_jobs.append(_rust_prewarm_job(
                     repeater, h3_cell_id, snapped_lat, snapped_lon,

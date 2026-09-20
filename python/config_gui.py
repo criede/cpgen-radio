@@ -5290,17 +5290,24 @@ class DistriktMapPickerDialog(QDialog):
             self._on_roaming_toggle(distrikt, kind, flag == "1")
 
 
+#: Item data role holding "is this DOK selected" (a bool). Deliberately NOT Qt's check state:
+#: a selected entry is shown by a blue highlight and bold text only, without any check box.
+_DOK_SELECTED_ROLE = Qt.ItemDataRole.UserRole + 1
+
+
+def _dok_item_selected(item: "QListWidgetItem") -> bool:
+    return bool(item.data(_DOK_SELECTED_ROLE))
+
+
 def _style_dok_item(item: "QListWidgetItem") -> None:
-    """Selected entries stand out at a glance - bold text on a tinted background in the
-    system highlight colour - in addition to the check box itself, so a selection stays easy
-    to see in a long list (and even where the style draws a faint check box)."""
-    checked = item.checkState() == Qt.CheckState.Checked
+    """Selected entries are marked blue (system highlight colour) with bold text - no check box."""
+    selected = _dok_item_selected(item)
     font = item.font()
-    font.setBold(checked)
+    font.setBold(selected)
     item.setFont(font)
-    if checked:
+    if selected:
         tint = QGuiApplication.palette().color(QPalette.ColorRole.Highlight)
-        tint.setAlpha(55)
+        tint.setAlpha(95)
         item.setBackground(QBrush(tint))
     else:
         item.setBackground(QBrush())
@@ -5338,19 +5345,53 @@ class _DokItemCheck:
         self._item = item
 
     def isChecked(self) -> bool:
-        return self._item.checkState() == Qt.CheckState.Checked
+        return _dok_item_selected(self._item)
 
     def setChecked(self, checked: bool) -> None:
-        self._item.setCheckState(Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
+        self._item.setData(_DOK_SELECTED_ROLE, bool(checked))
         _style_dok_item(self._item)  # also while the list's signals are blocked
 
 
-class _DokCheckList(QListWidget):
-    """One checkable, wrapping list per Distrikt instead of one QCheckBox widget per
+class _ToggleList(QListWidget):
+    """Wrapping list of entries that toggle on a click: a selected entry is marked blue and bold,
+    there is no check box (see _style_dok_item()). Shared by the DOK zone selection
+    (_DokCheckList) and the roaming/scan-list selections (_RoamingNameChecklist) so they look
+    and behave the same. The selection lives in the _DOK_SELECTED_ROLE item data; changing it
+    raises itemChanged."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self.setFlow(QListView.Flow.LeftToRight)
+        self.setWrapping(True)
+        self.setResizeMode(QListView.ResizeMode.Adjust)
+        self.setSpacing(2)
+        # Transparent background via the palette, NOT a style sheet: a style sheet on an item
+        # view switches it to QStyleSheetStyle and changes how its items are drawn.
+        palette = self.palette()
+        palette.setColor(QPalette.ColorRole.Base, Qt.GlobalColor.transparent)
+        self.setPalette(palette)
+        self.viewport().setAutoFillBackground(False)
+        self.itemClicked.connect(self._toggle_item)
+        self.itemChanged.connect(self._style_changed_item)
+
+    def _style_changed_item(self, item: "QListWidgetItem") -> None:
+        # Styling the item (font/background) itself raises itemChanged again - keep that quiet.
+        was_blocked = self.blockSignals(True)
+        try:
+            _style_dok_item(item)
+        finally:
+            self.blockSignals(was_blocked)
+
+    def _toggle_item(self, item: "QListWidgetItem") -> None:
+        item.setData(_DOK_SELECTED_ROLE, not _dok_item_selected(item))
+
+
+class _DokCheckList(_ToggleList):
+    """One selectable, wrapping list per Distrikt instead of one QCheckBox widget per
     Ortsverband (~1000 widgets per codeplug tab, the main cost of building a tab): items are
-    plain model rows, not widgets. It grows to show all its rows (no inner scroll bar), so the
-    page looks like the inline checkbox grid it replaces; a click anywhere on an entry toggles
-    it. `changed` fires for every user or programmatic change unless signals are blocked
+    plain model rows, not widgets. It grows to show all its rows (no inner scroll bar).
+    `changed` fires for every user or programmatic change unless signals are blocked
     (set_all_checked()/set_checked_keys() block them and leave the single notification to the
     caller)."""
 
@@ -5359,48 +5400,20 @@ class _DokCheckList(QListWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setFrameShape(QFrame.Shape.NoFrame)
-        self.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
-        self.setFlow(QListView.Flow.LeftToRight)
-        self.setWrapping(True)
-        self.setResizeMode(QListView.ResizeMode.Adjust)
         self.setUniformItemSizes(True)
-        self.setSpacing(2)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        # Transparent background via the palette, NOT a style sheet: a style sheet on an item
-        # view switches it to QStyleSheetStyle, under which checked indicators came out invisible.
-        palette = self.palette()
-        palette.setColor(QPalette.ColorRole.Base, Qt.GlobalColor.transparent)
-        self.setPalette(palette)
-        self.viewport().setAutoFillBackground(False)
-        self.itemClicked.connect(self._toggle_item)
-        self.itemChanged.connect(self._on_item_changed)
+        self.itemChanged.connect(lambda _item: self.changed.emit())
         self.checks: dict[str, _DokItemCheck] = {}
 
     def add_entry(self, key: str, label: str) -> _DokItemCheck:
         item = QListWidgetItem(label)
         item.setData(Qt.ItemDataRole.UserRole, key)
-        item.setCheckState(Qt.CheckState.Unchecked)
+        item.setData(_DOK_SELECTED_ROLE, False)
         self.addItem(item)
         check = _DokItemCheck(item)
         self.checks[key] = check
         return check
-
-    def _on_item_changed(self, item: "QListWidgetItem") -> None:
-        # Styling the item (font/background) itself raises itemChanged again - keep that quiet,
-        # one real change is one notification.
-        was_blocked = self.blockSignals(True)
-        try:
-            _style_dok_item(item)
-        finally:
-            self.blockSignals(was_blocked)
-        self.changed.emit()
-
-    def _toggle_item(self, item: "QListWidgetItem") -> None:
-        item.setCheckState(
-            Qt.CheckState.Unchecked if item.checkState() == Qt.CheckState.Checked
-            else Qt.CheckState.Checked
-        )
 
     def set_all_checked(self, checked: bool) -> bool:
         """Sets every entry; True if anything changed. No per-item notifications - the caller
@@ -5847,8 +5860,8 @@ def _toggle_roaming_selection(
     set_current(sorted(current))
 
 
-class _RoamingNameChecklist(QListWidget):
-    """One checkable list of (key, label) pairs, keyed separately from its own displayed
+class _RoamingNameChecklist(_ToggleList):
+    """One selectable list of (key, label) pairs (blue = selected, see _ToggleList), keyed separately from its own displayed
     text - shared by every checklist inside RoamingZonesEditor (Geo-/DOK-/Distrikt-Zonen),
     since all three need the exact same "replace the catalog, but keep whatever was already
     checked (by key, not by list position) - and remember a selection that arrived before a
@@ -5860,7 +5873,6 @@ class _RoamingNameChecklist(QListWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         # Space-saving multi-column layout via native Qt list-flow wrapping - column count
         # follows the widget's own width automatically (Adjust), no resize handling needed,
         # unlike RoamingZonesEditor's own BrandMeister-cluster columns (a hand-rolled
@@ -5869,9 +5881,7 @@ class _RoamingNameChecklist(QListWidget):
         # plain wrapping QListWidget can't already do on its own). Explicitly requested: "die
         # geo-zonen, dok-zonen und distrik-zonen bei DMR-Roaming und GPS-Roaming platzsparend
         # mehrspaltig".
-        self.setFlow(QListView.Flow.LeftToRight)
-        self.setWrapping(True)
-        self.setResizeMode(QListView.ResizeMode.Adjust)
+        # (flow, wrapping and resize mode come from _ToggleList)
         self._pending_selection: set[str] = set()
 
     def set_items(self, items: list[tuple[str, str]]) -> None:
@@ -5884,15 +5894,16 @@ class _RoamingNameChecklist(QListWidget):
         ):
             return
         previously_checked = {
-            self.item(i).data(Qt.ItemDataRole.UserRole) for i in range(self.count()) if self.item(i).checkState() == Qt.CheckState.Checked
+            self.item(i).data(Qt.ItemDataRole.UserRole) for i in range(self.count())
+            if _dok_item_selected(self.item(i))
         }
         wanted = previously_checked | self._pending_selection
         self.clear()
         for key, label in items:
             item = QListWidgetItem(label)
-            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             item.setData(Qt.ItemDataRole.UserRole, key)
-            item.setCheckState(Qt.CheckState.Checked if key in wanted else Qt.CheckState.Unchecked)
+            item.setData(_DOK_SELECTED_ROLE, key in wanted)
+            _style_dok_item(item)
             self.addItem(item)
         self._pending_selection -= {key for key, _label in items}
 
@@ -5901,7 +5912,10 @@ class _RoamingNameChecklist(QListWidget):
         # with a matching key at the moment this is read (e.g. right after set_selected_keys()
         # during a fast save/reload cycle) - without this, a real saved choice would
         # silently look like "nothing selected" just because its own catalog wasn't ready.
-        checked = [self.item(i).data(Qt.ItemDataRole.UserRole) for i in range(self.count()) if self.item(i).checkState() == Qt.CheckState.Checked]
+        checked = [
+            self.item(i).data(Qt.ItemDataRole.UserRole) for i in range(self.count())
+            if _dok_item_selected(self.item(i))
+        ]
         return checked + list(self._pending_selection)
 
     def set_selected_keys(self, keys: list[str]) -> None:
@@ -5911,7 +5925,7 @@ class _RoamingNameChecklist(QListWidget):
             item = self.item(i)
             key = item.data(Qt.ItemDataRole.UserRole)
             known.add(key)
-            item.setCheckState(Qt.CheckState.Checked if key in wanted else Qt.CheckState.Unchecked)
+            item.setData(_DOK_SELECTED_ROLE, key in wanted)
         # Not yet an item at all - keep it pending instead of silently dropping it; also
         # drop any stale pending key set_items() already resolved (or that's no longer
         # wanted) so a later set_items() call doesn't spuriously re-check something this
@@ -5923,12 +5937,12 @@ class _RoamingNameChecklist(QListWidget):
         layout above, once these lists could hold enough entries (many OVs/Distrikte) that
         checking each individually became tedious."""
         for i in range(self.count()):
-            self.item(i).setCheckState(Qt.CheckState.Checked)
+            self.item(i).setData(_DOK_SELECTED_ROLE, True)
 
     def deselect_all(self) -> None:
         """"Alle deaktivieren" button - counterpart to select_all() above."""
         for i in range(self.count()):
-            self.item(i).setCheckState(Qt.CheckState.Unchecked)
+            self.item(i).setData(_DOK_SELECTED_ROLE, False)
         self._pending_selection.clear()
 
 

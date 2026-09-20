@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- DOK zone selection and the DMR-/GPS-roaming and scan-list selections (geo, DOK, Distrikt zones)
+  share one list base (`_ToggleList`): no check boxes any more, a click toggles an entry and
+  selected entries are marked blue and bold.
+- Fine-stage prewarm ("Ausbreitungsrechnung fein") only builds and sends the cells that are not in
+  the path-loss cache yet (a fully cached zone no longer serialises/hashes/sends ~500k cells).
 - Per-codeplug zones editor (the heaviest section, ~450 widgets) is built lazily by
   `OverridableSection` (inner factory + `defer()`): only when the section is first shown, when its
   override is enabled, or when something needs it; wiring and device-dependent settings are queued
