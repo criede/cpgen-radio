@@ -10,6 +10,13 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Radio Horizon candidate planning ("Relais im Umkreis bestimmen") now runs in Rust
+  (`radiohorizon_precompute --plan`, rayon-parallel, worker count from the background-worker
+  setting) for every candidate not yet in the planning cache; the results land in the same cache.
+  Python only does the H3 snap. Verified identical to the Python planner (ground height, gate
+  decisions and cell order) on 1800 candidates x 4921 cells: 134 s single-threaded Python vs
+  4 s Rust. Falls back to Python planning when the binary is missing or too old - rebuild the
+  Rust binary to use it.
 - Allgemein tab: explanation of the Radio Horizon background calculation (purpose, effect of
   switching it off, system load, how to influence it), the worker count field and a live total
   CPU load percentage (no bar; sampled only while the tab is visible).

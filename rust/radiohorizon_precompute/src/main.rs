@@ -7,9 +7,11 @@
 //! `radiohorizon-path-loss/<sha256>.json` cache files the Python app already reads.
 //!
 //! Usage: radiohorizon_precompute --protocol jsonl
+//!        radiohorizon_precompute --plan   (one candidate-planning request on stdin, see plan.rs)
 
 mod cache;
 mod output;
+mod plan;
 mod progress;
 mod protocol;
 mod radiohorizon;
@@ -392,5 +394,8 @@ fn main() -> Result<()> {
     if args.as_slice() == [args[0].as_str(), "--protocol", "jsonl"] {
         return run_protocol();
     }
-    bail!("usage: radiohorizon_precompute --protocol jsonl")
+    if args.as_slice() == [args[0].as_str(), "--plan"] {
+        return plan::run_plan();
+    }
+    bail!("usage: radiohorizon_precompute --protocol jsonl | --plan")
 }

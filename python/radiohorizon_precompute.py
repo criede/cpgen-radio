@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 import threading
 from contextlib import contextmanager
@@ -129,6 +130,91 @@ def run_rust_jobs_managed(
     if not can_import_every_result:
         radiohorizon_zones.refresh_shared_repeater_caches(cache_dir, progress or print)
     return succeeded
+
+
+def run_rust_plan(
+    request: dict[str, Any],
+    *,
+    progress: Callable[[int, int], None] | None = None,
+    cancel_event: threading.Event | None = None,
+    priority: str | None = None,
+) -> dict[int, dict[str, Any]] | None:
+    """Candidate planning in Rust (`radiohorizon_precompute --plan`, see rust/.../plan.rs):
+    one JSON request on stdin, JSONL `plan` events out, computed in parallel by rayon.
+    Returns {candidate id: plan event} for every candidate the process answered, or None if
+    the binary is missing/failed/cancelled before finishing (the caller then plans in Python).
+    `priority` "background" starts the process below normal priority."""
+    binary = _default_rust_binary()
+    if not binary.is_file():
+        return None
+    import queue
+    import subprocess
+
+    effective_priority = priority or getattr(_worker_context, "priority", "foreground")
+    creationflags = 0
+    if sys.platform == "win32" and effective_priority == "background":
+        creationflags = 0x00004000  # BELOW_NORMAL_PRIORITY_CLASS
+    try:
+        process = subprocess.Popen(
+            [str(binary), "--plan"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
+            creationflags=creationflags,
+        )
+    except OSError:
+        return None
+    _assign_to_windows_job_object(process.pid)
+    assert process.stdin is not None and process.stdout is not None and process.stderr is not None
+    lines: "queue.Queue[str | None]" = queue.Queue()
+
+    def read_stdout() -> None:
+        try:
+            for line in process.stdout:  # type: ignore[union-attr]
+                lines.put(line)
+        finally:
+            lines.put(None)
+
+    def write_stdin() -> None:
+        try:
+            process.stdin.write(json.dumps(request, separators=(",", ":")))  # type: ignore[union-attr]
+            process.stdin.close()  # type: ignore[union-attr]
+        except (OSError, ValueError):
+            pass
+
+    stderr_lines: list[str] = []
+    threading.Thread(target=read_stdout, daemon=True, name="rust-plan-stdout").start()
+    threading.Thread(target=write_stdin, daemon=True, name="rust-plan-stdin").start()
+    threading.Thread(
+        target=lambda: stderr_lines.extend(process.stderr),  # type: ignore[arg-type]
+        daemon=True, name="rust-plan-stderr",
+    ).start()
+    results: dict[int, dict[str, Any]] = {}
+    finished = False
+    try:
+        while True:
+            if cancel_event is not None and cancel_event.is_set():
+                return None
+            try:
+                line = lines.get(timeout=0.1)
+            except queue.Empty:
+                continue
+            if line is None:
+                break
+            try:
+                event = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            kind = event.get("event")
+            if kind == "plan":
+                results[int(event["id"])] = event
+            elif kind == "progress" and progress is not None:
+                progress(int(event["done"]), int(event["total"]))
+            elif kind == "finished":
+                finished = True
+    finally:
+        if process.poll() is None:
+            process.kill()
+        process.wait()
+    return results if finished and process.returncode == 0 else None
 
 
 def shutdown_rust_worker() -> None:

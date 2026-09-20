@@ -584,6 +584,28 @@ class _CandidatePlanCache:
             self._used[_repeater_key(repeater)] = entry
             self._dirty = True
 
+    def put_raw(
+        self, repeater: Any, h3_cell_id: str, snapped_lat: float, snapped_lon: float,
+        ground_m: float, kind: str, nearest: int | None, fine: Sequence[int],
+    ) -> None:
+        """Stores a plan exactly as Rust returned it (indices into the support cells)."""
+        entry: dict[str, Any] = {
+            "h3": h3_cell_id, "slat": snapped_lat, "slon": snapped_lon, "ground": ground_m,
+            "kind": kind,
+        }
+        if kind == "nearest":
+            entry["nearest"] = int(nearest)  # type: ignore[arg-type]
+        elif kind == "full":
+            entry["fine"] = [int(i) for i in fine]
+        with self._lock:
+            self._used[_repeater_key(repeater)] = entry
+            self._dirty = True
+
+    def has(self, repeater: Any) -> bool:
+        key = _repeater_key(repeater)
+        with self._lock:
+            return key in self._used or key in self._loaded
+
     def _decode_plan(self, entry: dict) -> _CandidatePlan:
         kind = entry["kind"]
         if kind == "none":
@@ -645,6 +667,87 @@ def _rust_prewarm_job(
         "radio_height_m": radio_height_m,
         "cells": [{"cell_id": cell.cell_id, "lat": cell.lat, "lon": cell.lon} for cell in cells],
     }
+
+
+def _plan_missing_candidates_in_rust(
+    zone_name: str,
+    outside_repeaters: Sequence[Any],
+    plan_cache: "_CandidatePlanCache",
+    support_cells: Sequence[_SupportCell],
+    support_lats: np.ndarray, support_lons: np.ndarray, support_elevation_array: np.ndarray,
+    lowest_support_elevation_m: float, highest_support_elevation_m: float,
+    repeater_height_mm: int, radio_height_mm: int, maximum_path_loss_db: float,
+    dem_cache_dir: Path, user_agent: str, worker_count: int,
+    report: Callable[[str], None], warn: Callable[[str], None],
+    emit: Callable[..., None], cancel_event: threading.Event | None,
+) -> None:
+    """Plans every candidate that is not in the plan cache yet in ONE parallel Rust run
+    (`radiohorizon_precompute --plan`) and stores the results in `plan_cache`. Best-effort:
+    whatever Rust does not deliver (binary missing, failure, a candidate without terrain
+    data) is planned by the Python code that follows, exactly as before. Python only does
+    the cheap H3 snap per candidate; ground height and the gate/cell selection run in Rust."""
+    missing = [r for r in outside_repeaters if not plan_cache.has(r)]
+    if not missing:
+        return
+    try:
+        import radiohorizon_precompute
+
+        if not radiohorizon_precompute.rust_binary_available():
+            return
+        snapped: dict[int, tuple[str, float, float]] = {}
+        candidates = []
+        for index, repeater in enumerate(missing):
+            h3_cell_id, snapped_lat, snapped_lon = _h3_cell_and_center(
+                float(repeater.latitude), float(repeater.longitude)
+            )
+            snapped[index] = (h3_cell_id, snapped_lat, snapped_lon)
+            candidates.append({
+                "id": index,
+                "raw_lat": float(repeater.latitude), "raw_lon": float(repeater.longitude),
+                "snapped_lat": snapped_lat, "snapped_lon": snapped_lon,
+                "frequency_mhz": repeaters_module.propagation_frequency_mhz(
+                    float(repeater.rx_frequency)
+                ),
+            })
+        request = {
+            "dem_cache_dir": str(dem_cache_dir), "user_agent": user_agent,
+            "threads": worker_count,
+            "repeater_height_mm": repeater_height_mm, "radio_height_mm": radio_height_mm,
+            "maximum_path_loss_db": float(maximum_path_loss_db),
+            "lowest_support_elevation_m": float(lowest_support_elevation_m),
+            "highest_support_elevation_m": float(highest_support_elevation_m),
+            "support_lats": support_lats.tolist(), "support_lons": support_lons.tolist(),
+            "support_elevations": [
+                None if not np.isfinite(value) else float(value) for value in support_elevation_array
+            ],
+            "candidates": candidates,
+        }
+        already_planned = len(outside_repeaters) - len(missing)
+        total = len(outside_repeaters)
+        report(
+            f"Zone {zone_name}: {len(missing)} von {total} Kandidaten werden parallel in Rust "
+            f"geplant ({already_planned} aus dem Planungs-Cache)."
+        )
+        results = radiohorizon_precompute.run_rust_plan(
+            request,
+            progress=lambda done, _count: emit("preparation", already_planned + done, total),
+            cancel_event=cancel_event,
+        )
+        if results is None:
+            if not (cancel_event is not None and cancel_event.is_set()):
+                warn(f"Zone {zone_name}: Rust-Planung nicht verfügbar; Python plant die Kandidaten.")
+            return
+        for index, repeater in enumerate(missing):
+            event = results.get(index)
+            if event is None or event.get("status") != "ok":
+                continue  # no terrain data / error: the Python path decides (and reports)
+            h3_cell_id, snapped_lat, snapped_lon = snapped[index]
+            plan_cache.put_raw(
+                repeater, h3_cell_id, snapped_lat, snapped_lon, float(event["ground_m"]),
+                str(event["kind"]), event.get("nearest"), event.get("fine") or (),
+            )
+    except Exception as exc:  # noqa: BLE001 - best-effort speed-up, Python planning follows
+        warn(f"Zone {zone_name}: Rust-Planung übersprungen ({exc}).")
 
 
 def _prewarm_via_rust(
@@ -846,6 +949,13 @@ def _prewarm_via_rust(
         # _coverage_worker_count()'s own docstring) - these threads likewise share one
         # CopernicusDem instance rather than each holding a full separate tile cache.
         worker_count = _coverage_worker_count(len(outside_repeaters), bytes_per_worker=64 * 1024**2)
+        if plan_cache is not None:
+            _plan_missing_candidates_in_rust(
+                zone_name, outside_repeaters, plan_cache, support_cells, support_lats, support_lons,
+                support_elevation_array, lowest_support_elevation_m, highest_support_elevation_m,
+                repeater_height_mm, radio_height_mm, maximum_path_loss_db, dem_cache_dir,
+                user_agent, worker_count, report, warn, emit, cancel_event,
+            )
         planned_count = 0
         with ThreadPoolExecutor(max_workers=worker_count, thread_name_prefix="rust-prewarm-plan") as executor:
             futures = [executor.submit(plan_one, repeater) for repeater in outside_repeaters]
