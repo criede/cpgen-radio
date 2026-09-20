@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Path-loss precompute is ~12x faster on a benchmark (136k links: 61 s -> 5 s, byte-identical
+  values): the DEM reader no longer takes the shared tile-map lock for every elevation sample (the
+  cause of the low CPU load and of ~500 CPU-seconds burnt in lock contention), the cells of a job
+  are computed in parallel (no straggler jobs), and without an event consumer the worker no longer
+  streams one JSON event per link to Python (`stream_results: false`; Python re-reads the cache
+  files). Background requests carry 4 jobs per thread now. Needs a rebuilt Rust binary.
 - New progress phase "Rechenaufträge vorbereiten" (`jobs`): after the Rust planning, the pass that
   decodes the cached plans and builds the Rust jobs is reported under its own label instead of a
   second "Relais im Umkreis bestimmen"; progress widget and log pick it up from `PHASE_LABELS`.

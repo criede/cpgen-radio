@@ -94,6 +94,11 @@ def run_rust_jobs_managed(
     thread_limit = getattr(radiohorizon_zones._worker_limit_context, "limit", None)
     if effective_priority == "background" and thread_limit:
         payload["threads"] = int(thread_limit)
+    # Nobody consumes the per-link result events unless an event_callback was passed - without
+    # one the durable cache files are read afterwards (refresh below), which is far cheaper
+    # than Python parsing an event per link.
+    if event_callback is None:
+        payload["stream_results"] = False
     jobs_by_id: dict[str, dict[str, Any]] = {}
     protocol_jobs = []
     can_import_every_result = True
@@ -105,6 +110,8 @@ def run_rust_jobs_managed(
         protocol_jobs.append(job)
         if job.get("repeater_ground_height_mm") is None:
             can_import_every_result = False
+    if event_callback is None:
+        can_import_every_result = False  # no per-link events: re-read the cache files instead
     payload["jobs"] = protocol_jobs
     # Background requests are fed to the worker one job at a time (see the scheduler), and
     # every such request reports progress for ITSELF only (its own cell count, ending in a

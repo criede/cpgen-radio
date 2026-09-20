@@ -127,6 +127,11 @@ impl CopernicusDem {
         let Some(tile) = self.load_tile(&name)? else {
             return Ok(None);
         };
+        Ok(Self::sample_tile(&tile, lat, lon))
+    }
+
+    /// The elevation of `(lat, lon)` in an already loaded tile (nodata counts as `None`).
+    fn sample_tile(tile: &Tile, lat: f64, lon: f64) -> Option<f64> {
         let row = ((tile.geo.origin_lat - lat) / tile.geo.pixel_height) as i64;
         let col = ((lon - tile.geo.origin_lon) / tile.geo.pixel_width) as i64;
         let height = tile.samples.len() / tile.width;
@@ -135,10 +140,10 @@ impl CopernicusDem {
         let value = tile.samples[row * tile.width + col] as f64;
         if let Some(nodata) = tile.geo.nodata {
             if value == nodata {
-                return Ok(None);
+                return None;
             }
         }
-        Ok(Some(value))
+        Some(value)
     }
 
     /// Batched Aequivalent zu wiederholtem `elevation()` - da bereits geladene Kacheln in
@@ -147,10 +152,20 @@ impl CopernicusDem {
     /// zu nutzen) genauso schnell: jeder Lookup nach dem ersten pro Kachel ist ein simpler
     /// HashMap-Treffer plus Array-Index, kein erneuter Tile-Load.
     pub fn elevation_profile(&self, points: &[(f64, f64)]) -> Result<Vec<Option<f64>>> {
-        points
-            .iter()
-            .map(|&(lat, lon)| self.elevation(lat, lon))
-            .collect()
+        // Consecutive points of a profile almost always lie in the same tile: keep the current
+        // tile instead of going through the shared tile map (a mutex) for every single point -
+        // with many threads computing links at once that lock was the bottleneck.
+        let mut result = Vec::with_capacity(points.len());
+        let mut current: Option<((i32, i32), Option<Arc<Tile>>)> = None;
+        for &(lat, lon) in points {
+            let cell = tile_cell(lat, lon);
+            if current.as_ref().map_or(true, |(known, _)| *known != cell) {
+                current = Some((cell, self.load_tile(&tile_name(cell.0, cell.1))?));
+            }
+            let tile = current.as_ref().and_then(|(_, tile)| tile.as_deref());
+            result.push(tile.and_then(|tile| Self::sample_tile(tile, lat, lon)));
+        }
+        Ok(result)
     }
 
     fn tile_path(&self, name: &str) -> PathBuf {

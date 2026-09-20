@@ -53,6 +53,11 @@ exactly N threads (the GUI's background-worker setting), so a changed setting ap
 request on; without it the global pool (all cores) is used. The parallelism is across jobs, which is
 why the scheduler sends N jobs per background request.
 
+`begin_request` may also carry `"stream_results": false`: the worker then emits no per-link `result`/
+`failed_cell` events (progress and job errors still come; the results are in the durable cache files
+either way), for callers that re-read the cache afterwards instead of parsing one event per link.
+The cells of one job are computed in parallel as well (nested rayon).
+
 The worker emits:
 
 - `accepted` after `begin_request`;

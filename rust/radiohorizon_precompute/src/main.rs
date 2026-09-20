@@ -132,19 +132,29 @@ fn process_job(
     let mut new_values: HashMap<String, f64> = HashMap::new();
     let mut new_failed: HashMap<String, f64> = HashMap::new();
     let mut failure_messages: HashMap<String, String> = HashMap::new();
-    for cell in to_compute {
-        let outcome = if cell.cell_id == job.repeater_h3_cell {
-            Ok(0.0)
-        } else {
-            let point_b = (cell.lat, cell.lon, radiohorizon::mm_to_meters(radio_height_mm));
-            radiohorizon::path_loss_db(
-                point_a,
-                point_b,
-                job.frequency_mhz,
-                dem,
-                radiohorizon::mm_to_meters(repeater_ground_mm),
-            )
-        };
+    // The cells of one job are computed in parallel too (nested rayon, same pool): jobs differ a
+    // lot in size, and with the parallelism only across jobs the last few big ones left most
+    // threads idle at the end of every request.
+    let outcomes: Vec<(&Cell, Result<f64>)> = to_compute
+        .into_par_iter()
+        .map(|cell| {
+            let outcome = if cell.cell_id == job.repeater_h3_cell {
+                Ok(0.0)
+            } else {
+                let point_b = (cell.lat, cell.lon, radiohorizon::mm_to_meters(radio_height_mm));
+                radiohorizon::path_loss_db(
+                    point_a,
+                    point_b,
+                    job.frequency_mhz,
+                    dem,
+                    radiohorizon::mm_to_meters(repeater_ground_mm),
+                )
+            };
+            progress.link(false);
+            (cell, outcome)
+        })
+        .collect();
+    for (cell, outcome) in outcomes {
         match outcome {
             Ok(path_loss_db) => {
                 new_values.insert(cell.cell_id.clone(), path_loss_db);
@@ -167,7 +177,6 @@ fn process_job(
                 progress.mark_failed(1);
             }
         }
-        progress.link(false);
     }
 
     if !new_values.is_empty() || !new_failed.is_empty() {
@@ -209,6 +218,7 @@ fn execute_jobs(
     progress: &Progress,
     request_id: Option<&str>,
     threads: Option<usize>,
+    stream_results: bool,
 ) -> Vec<String> {
     let errors: Mutex<Vec<String>> = Mutex::new(Vec::new());
     // A capped request runs on its own pool of exactly that many threads, so a changed
@@ -218,9 +228,12 @@ fn execute_jobs(
     });
     let run = || jobs.par_iter().for_each(|job| {
         let cells = job.cells(shared_cells);
+        // Without streaming, process_job() gets no request id and so emits no per-link events
+        // (the results are still written to the cache files; job errors below still report).
+        let event_request_id = if stream_results { request_id } else { None };
         if let Err(err) = process_job(
             dem, job, cells, cache_root, algorithm_version, sample_spacing_m,
-            effective_earth_radius_factor, failed_link_retry_after_s, progress, request_id,
+            effective_earth_radius_factor, failed_link_retry_after_s, progress, event_request_id,
         ) {
             let message = format!("{}: {err:#}", job.label);
             if let Some(request_id) = request_id {
@@ -262,6 +275,10 @@ struct PendingRequest {
     shared_cells: Option<Vec<Cell>>,
     /// Worker-thread cap for this request (the GUI's background-worker setting); `None` = all cores.
     threads: Option<usize>,
+    /// Emit one `result`/`failed_cell` event per link (default). Callers that read the durable
+    /// cache files afterwards switch it off: Python parsing ~7000 events per second was the
+    /// bottleneck once the Rust side got fast.
+    stream_results: bool,
 }
 
 #[derive(Deserialize)]
@@ -280,10 +297,16 @@ enum ProtocolCommand {
         priority: Option<String>,
         #[serde(default)]
         threads: Option<usize>,
+        #[serde(default = "default_true")]
+        stream_results: bool,
     },
     Jobs { request_id: String, jobs: Vec<JobIn> },
     EndRequest { request_id: String },
     Shutdown,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 fn protocol_error(request_id: Option<&str>, message: impl std::fmt::Display) {
@@ -331,7 +354,7 @@ fn run_protocol() -> Result<()> {
                 }
             }
             ProtocolCommand::BeginRequest {
-                request_id, shared_cells, total_jobs, total_links, priority, threads,
+                request_id, shared_cells, total_jobs, total_links, priority, threads, stream_results,
             } => {
                 if runtime.is_none() {
                     protocol_error(Some(&request_id), "worker is not configured");
@@ -343,7 +366,7 @@ fn run_protocol() -> Result<()> {
                 }
                 requests.insert(
                     request_id.clone(),
-                    PendingRequest { jobs: Vec::new(), shared_cells, threads },
+                    PendingRequest { jobs: Vec::new(), shared_cells, threads, stream_results },
                 );
                 output::json(&json!({
                     "event": "accepted", "request_id": request_id,
@@ -390,7 +413,7 @@ fn run_protocol() -> Result<()> {
                     Path::new(&config.cache_dir), config.algorithm_version,
                     config.sample_spacing_m, config.effective_earth_radius_factor,
                     config.failed_link_retry_after_s, &progress, Some(&request_id),
-                    request.threads,
+                    request.threads, request.stream_results,
                 );
                 let (done, cache_hits, calculated, failed) = progress.snapshot();
                 output::json(&json!({
