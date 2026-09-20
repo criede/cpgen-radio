@@ -7677,3 +7677,13 @@ when the counter position equals the requested zero-based tree index plus one an
 equals the current tree child count; otherwise its existing bounded retry loop clicks again.
 This belongs in the shared Scan/Roam mechanism, not in a PD755/PD785/PD985 branch, because
 the CPS UI and failure mode are the same across those devices.
+
+368. **Embedded maps are created on first visibility through one shared lazy host.** The
+main window constructs every codeplug tab before it can be shown. Eagerly constructing each
+tab's `QWebEngineView` therefore started several Chromium renderer processes for maps the
+operator had not opened, causing a long blank startup and brief helper-window flashes in
+the packaged Windows build. `_LazyWebEngineHost` now creates the global geo-zone preview and
+each codeplug channel map only when its visible widget receives `showEvent`; a zero-delay
+event-loop callback lets the main window paint before even the initially selected map starts
+Chromium. Data and render requests made while a map is hidden remain in the owning widget
+and are rendered by its creation callback, so lazy construction does not discard state.

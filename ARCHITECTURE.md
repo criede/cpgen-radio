@@ -668,6 +668,11 @@ below) - only "Generic" is shared across both manufacturers now.
 - `MainWindow` hosts one tab per config section (General, Device Defaults, Zones (global),
   Contacts, Talkgroups, Manual Channels, Channel Comparison, Codeplugs) - no top status
   bar; `CodeplugStatusBar` now lives in `CodeplugViewerDialog` instead (see below).
+- Embedded QtWebEngine maps in the global geo-zone editor and every per-codeplug channel
+  panel are created by one shared `_LazyWebEngineHost` only when their containing widget is
+  first shown. Hidden codeplug tabs therefore do not start Chromium renderer processes
+  during `MainWindow` construction, and the selected map is deferred until the event loop
+  has first painted the main window.
 - The "Allgemein" tab (`GeneralTab` - callsign, output_dir, cache_dir,
   max_cache_age_days, request_timeout, the four data-source API credential blocks,
   expert_mode) saves together with whichever `cpgen-config.yaml` is open, like every other

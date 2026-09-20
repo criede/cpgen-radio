@@ -101,6 +101,8 @@ new ones under the appropriate category, or create a new category when necessary
   HTML containing the new JS).
 
 ## Configuration GUI
+- [x] Lazily create embedded QtWebEngine maps when first shown so hidden codeplug tabs do
+  not start multiple Chromium helper processes or delay the main window at startup.
 - [x] New Codeplug Wizard (Tools menu, toolbar button, and auto-started on a genuinely
   fresh install): optional API-token step (repeaterbook.com/repeatermap.de, mandatory
   together and skipped once either already has a stored token), then Gerätename/Rufzeichen/

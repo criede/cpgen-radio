@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Removed the slow burst of small helper windows before the Windows GUI appeared. Hidden
+  geo-zone and per-codeplug maps now create their QtWebEngine/Chromium processes only when
+  first shown; the initially visible map starts after the main window has painted.
 - Fixed Hytera CPS Scan/Roam List verification for every supported model line: after each
   tree double-click cpgen now checks the CPS record counter and retries when CPS silently
   leaves the preceding record open. This prevents a correctly written final Scan List from

@@ -1466,6 +1466,35 @@ def _wrapped_label(text: str, parent: QWidget | None = None) -> QLabel:
     return label
 
 
+class _LazyWebEngineHost(QWidget):
+    """Creates an embedded browser only after its containing tab becomes visible.
+
+    Constructing every hidden map during MainWindow.__init__ starts one Chromium renderer
+    per page before the main window can paint. Besides delaying startup, packaged Windows
+    builds can briefly flash those helper-process windows. One host owns the shared lazy
+    lifecycle so each map user cannot drift into a different startup workaround.
+    """
+
+    def __init__(self, create_view: Callable[[], QWidget], parent=None):
+        super().__init__(parent)
+        self._create_view = create_view
+        self._created = False
+        self._layout = QVBoxLayout(self)
+        self._layout.setContentsMargins(0, 0, 0, 0)
+
+    def ensure_created(self) -> None:
+        if self._created:
+            return
+        self._created = True
+        self._layout.addWidget(self._create_view())
+
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().showEvent(event)
+        # Let the containing main window paint first. Chromium startup then cannot hold the
+        # whole application invisible even for the map that is selected at launch.
+        QTimer.singleShot(0, self.ensure_created)
+
+
 def _split_main_and_parenthetical(label: str) -> tuple[str, str]:
     """Splits e.g. "Eigene Zonen-Einstellung (statt der globalen)" into
     ("Eigene Zonen-Einstellung", "(statt der globalen)") - see OverridableSection, whose
@@ -3412,10 +3441,10 @@ class GeoZonesEditor(QWidget):
         right_layout.setContentsMargins(0, 0, 0, 0)
         right_layout.addWidget(map_open_btn)
         if QWebEngineView is not None:
-            self.inline_map_view = QWebEngineView()
-            self.inline_map_view.titleChanged.connect(lambda title: _dispatch_zone_edit(title, self.edit_named_zone))
-            self.inline_map_view.setMinimumWidth(200)
-            right_layout.addWidget(self.inline_map_view)
+            self.inline_map_view = None
+            self._inline_map_host = _LazyWebEngineHost(self._create_inline_map_view)
+            self._inline_map_host.setMinimumWidth(200)
+            right_layout.addWidget(self._inline_map_host)
         else:
             self.inline_map_view = None
             right_layout.addWidget(_wrapped_label(tr(
@@ -3434,6 +3463,14 @@ class GeoZonesEditor(QWidget):
         layout.addWidget(splitter)
 
         self._refresh_inline_map()
+
+    def _create_inline_map_view(self) -> QWidget:
+        assert QWebEngineView is not None
+        view = QWebEngineView()
+        view.titleChanged.connect(lambda title: _dispatch_zone_edit(title, self.edit_named_zone))
+        self.inline_map_view = view
+        self._refresh_inline_map()
+        return view
 
     def _refresh_inline_map(self) -> None:
         if not self._show_map or self.inline_map_view is None:
@@ -7747,10 +7784,10 @@ class CodeplugChannelsMapPanel(QWidget):
         splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.addWidget(zone_select_box)
         if QWebEngineView is not None:
-            self.map_view = QWebEngineView()
-            self.map_view.titleChanged.connect(self._edit_zone_from_map)
-            self.map_view.setMinimumHeight(350)
-            splitter.addWidget(self.map_view)
+            self.map_view = None
+            self._map_host = _LazyWebEngineHost(self._create_map_view)
+            self._map_host.setMinimumHeight(350)
+            splitter.addWidget(self._map_host)
         else:
             self.map_view = None
             splitter.addWidget(_wrapped_label(tr(
@@ -7760,6 +7797,14 @@ class CodeplugChannelsMapPanel(QWidget):
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
         layout.addWidget(splitter)
+
+    def _create_map_view(self) -> QWidget:
+        assert QWebEngineView is not None
+        view = QWebEngineView()
+        view.titleChanged.connect(self._edit_zone_from_map)
+        self.map_view = view
+        self._render_map()
+        return view
 
     def _edit_zone_from_map(self, title: str) -> None:
         if self.edit_zone is not None:
@@ -16752,7 +16797,6 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
-
 
 
 
