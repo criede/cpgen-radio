@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Codeplug status table: in narrow columns the bar and zone-name suffix are dropped ("466/1024 46%" instead of a truncated bar).
 - Channel calculation no longer fails hard when a Distrikt zone exceeds the device's per-zone limit: it keeps the one
   oversized zone and warns (real generation still refuses via the device-limit check). The map panel shows the device limits
   (same table as the codeplug viewer: used/maximum per metric) below the map, with a red background when exceeded.

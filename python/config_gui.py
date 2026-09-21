@@ -16368,6 +16368,9 @@ class CodeplugStatusBar(QWidget):
         super().__init__(parent)
         self._stats: dict[str, dict[str, Any]] = {}
         self._names: list[str] = []
+        # Narrow columns: the "used/max" text alone (no bar, no zone-name suffix) - see
+        # _needs_compact().
+        self._compact = False
 
         self.table = QTableWidget(0, len(self._COLUMNS))
         self.table.setHorizontalHeaderLabels([tr(column) for column in self._COLUMNS])
@@ -16405,7 +16408,21 @@ class CodeplugStatusBar(QWidget):
         if 0 <= row < len(self._names):
             self.clicked.emit(self._names[row])
 
+    def _needs_compact(self) -> bool:
+        """True when a metric column is too narrow for "used/max <bar> percent"."""
+        sample = "9999/9999 " + "█" * 10 + " 100%"
+        columns = len(self._COLUMNS) - 1
+        per_column = (self.table.viewport().width() - self.table.columnWidth(0)) / columns
+        return self.table.fontMetrics().horizontalAdvance(sample) + 14 > per_column
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().resizeEvent(event)
+        compact = self._needs_compact()
+        if compact != self._compact:
+            self._refresh()
+
     def _refresh(self) -> None:
+        self._compact = self._needs_compact()
         self.table.setRowCount(len(self._names))
         row_height = self.table.fontMetrics().height() + 10
         rows_stats = [self._stats.get(name) for name in self._names]
@@ -16599,10 +16616,10 @@ class CodeplugStatusBar(QWidget):
         used_text = f"{used:g}" if isinstance(used, float) else str(used)
         return f"{used_text}/{maximum}"
 
-    @classmethod
     def _metric_item(
-        cls, used: int | float, maximum: int, used_max_width: int = 0, suffix: str = ""
+        self, used: int | float, maximum: int, used_max_width: int = 0, suffix: str = ""
     ) -> QTableWidgetItem:
+        cls = type(self)
         fraction = (used / maximum) if maximum else 0.0
         percent = round(fraction * 100)
         if fraction > 1.0:
@@ -16615,7 +16632,10 @@ class CodeplugStatusBar(QWidget):
         # starting at the same column position across every row (see _refresh()'s own
         # column_width()), rather than drifting with each row's own digit count.
         used_max_text = cls._used_max_text(used, maximum).ljust(used_max_width)
-        item = QTableWidgetItem(f"{used_max_text} {cls._text_bar(fraction)} {percent:>3}%{suffix}")
+        if self._compact:
+            item = QTableWidgetItem(f"{cls._used_max_text(used, maximum)} {percent}%")
+        else:
+            item = QTableWidgetItem(f"{used_max_text} {cls._text_bar(fraction)} {percent:>3}%{suffix}")
         if fraction > 1.0:
             item.setBackground(QColor(cls._COLOR_CRITICAL))  # over the limit: red background
             item.setForeground(QColor("#ffffff"))
