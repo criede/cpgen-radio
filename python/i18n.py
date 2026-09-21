@@ -1141,6 +1141,7 @@ _CATALOG_EN: dict[str, str] = {
     "Zonen-Einstellung": "Zone settings",
     "Inhalt": "Contents",
     "Einträge sind anklickbar": "Entries are clickable",
+    "Aktuelle Berechnung": "Current calculation",
     "Zurücksetzen auf Relais 15W ERP": "Reset to repeater 15W ERP",
 
     # --- Radio Horizon terrain profile chart (TerrainProfileWidget / _radiohorizon_map_html) ---

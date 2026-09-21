@@ -8757,7 +8757,15 @@ class CodeplugChannelsMapPanel(QWidget):
             )))
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
-        layout.addWidget(splitter)
+        layout.addWidget(splitter, 1)
+        # The device limits of this calculation, in the same table as the generated-codeplug
+        # viewer's status bar (used/maximum per metric, red background when over the limit).
+        self._limits_row_name = tr("Aktuelle Berechnung")
+        self.limits_bar = CodeplugStatusBar()
+        self.limits_bar.set_names([self._limits_row_name])
+        self.limits_bar.setMaximumHeight(self.limits_bar.natural_height())
+        self.limits_bar.setVisible(False)
+        layout.addWidget(self.limits_bar)
 
     def _create_map_view(self) -> QWidget:
         assert QWebEngineView is not None
@@ -8919,6 +8927,8 @@ class CodeplugChannelsMapPanel(QWidget):
             self.channel_filter_button.set_selected(default_selection)
         self._render_map()
         self._full_channels = list(self._worker.codeplug.channels) if self._worker is not None else []
+        self.limits_bar.update_stats(self._limits_row_name, stats)
+        self.limits_bar.setVisible(True)
         if self._stats_callback is not None:
             self._stats_callback(stats)
         self.built.emit()
@@ -9432,7 +9442,7 @@ class CodeplugWidget(QScrollArea):
         # resizable body had, which varied with each sub-tab's own content height.
         self.channels_map_panel = CodeplugChannelsMapPanel()
         channels_map_box = _CollapsibleGroupBox(tr("Karte: tatsächlich generierte Kanäle"))
-        channels_map_box.setFixedHeight(450)
+        channels_map_box.setFixedHeight(520)  # map + the device-limits table below it
         channels_map_layout = QVBoxLayout(channels_map_box)
         channels_map_layout.addWidget(self.channels_map_panel)
 
@@ -16606,7 +16616,11 @@ class CodeplugStatusBar(QWidget):
         # column_width()), rather than drifting with each row's own digit count.
         used_max_text = cls._used_max_text(used, maximum).ljust(used_max_width)
         item = QTableWidgetItem(f"{used_max_text} {cls._text_bar(fraction)} {percent:>3}%{suffix}")
-        item.setForeground(QColor(color))
+        if fraction > 1.0:
+            item.setBackground(QColor(cls._COLOR_CRITICAL))  # over the limit: red background
+            item.setForeground(QColor("#ffffff"))
+        else:
+            item.setForeground(QColor(color))
         return item
 
     @staticmethod

@@ -4096,8 +4096,10 @@ def _zones_from_groups(
     the old `_fits_scan_list()`-based determination unreachable for every real manufacturer).
 
     `allow_split` (default True) - when False, an oversized key's own group is never chunked
-    at all: raises CodeplugError immediately instead, aborting generation entirely rather
-    than silently splitting one Distrikt's own zone into several. `_build_dok_distrikt_zones()`
+    at all: kept as ONE oversized zone with a warning (no hard failure - the GUI's live
+    calculation must still finish; cpgen._check_device_limits() refuses an oversized AnyTone/
+    Hytera zone when really generating) rather than silently splitting one Distrikt's own
+    zone into several. `_build_dok_distrikt_zones()`
     passes False - explicitly requested: "distrikt-zonen nie in unterzonen aufteilen.
     Fehlermeldung, wenn die Anzahl Kanäle in einer Zone die Kapazität des spezifischen
     Geräts überschreitet und Codeplug nicht generieren" - a Distrikt is a real administrative
@@ -4182,7 +4184,21 @@ def _zones_from_groups(
         # Computed once per key, shared by reference across every chunk this key's own zone
         # gets split into below - see this function's own "gps_roaming_keys" docstring.
         gps_roaming_circle = _cell_circle(cell) if key_gps_roams and cell else None
-        if len(member_channels) + len(call_channels) <= model.max_channels_per_zone:
+        oversized = len(member_channels) + len(call_channels) > model.max_channels_per_zone
+        if oversized and not allow_split:
+            # No hard failure any more (this also ran the GUI's live channel calculation into an
+            # error dialog): keep the one oversized zone and warn. The overshoot is still caught
+            # where it matters - cpgen._check_device_limits() refuses to write an AnyTone/Hytera
+            # codeplug with an oversized zone, OpenGD77 truncates at CSV-write time, and the GUI
+            # shows the limit in red.
+            warnings.warn(
+                f"{base_name!r} has {len(member_channels)} channels, exceeding {model.name}'s "
+                f"limit of {model.max_channels_per_zone} per zone, even split by mode and network "
+                f"(see _split_oversized_distrikt_group()) - narrow this Distrikt's own membership "
+                f"(fewer countries configured alongside Germany, or a smaller channel filter) or "
+                f"choose a device with a higher per-zone capacity."
+            )
+        if not oversized or not allow_split:
             name = sanitize_channel_name(base_name, model.channel_name_allowed_chars, model.channel_name_max_length)
             roaming_list_name = (
                 sanitize_channel_name(roaming_base_name, model.channel_name_allowed_chars, model.channel_name_max_length)
@@ -4202,14 +4218,6 @@ def _zones_from_groups(
             if anchor:
                 label_anchors[id(zone)] = anchor
             continue
-        if not allow_split:
-            raise CodeplugError(
-                f"{base_name!r} has {len(member_channels)} channels, exceeding {model.name}'s "
-                f"limit of {model.max_channels_per_zone} per zone, even split by mode and network "
-                f"(see _split_oversized_distrikt_group()) - narrow this Distrikt's own membership "
-                f"(fewer countries configured alongside Germany, or a smaller channel filter) or "
-                f"choose a device with a higher per-zone capacity."
-            )
         chunks = _pack_channels_into_chunks(
             member_channels, model, base_name,
             max_channels_per_zone=max(1, model.max_channels_per_zone - len(call_channels)),

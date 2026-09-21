@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Channel calculation no longer fails hard when a Distrikt zone exceeds the device's per-zone limit: it keeps the one
+  oversized zone and warns (real generation still refuses via the device-limit check). The map panel shows the device limits
+  (same table as the codeplug viewer: used/maximum per metric) below the map, with a red background when exceeded.
 - PDF documentation: page 1 now has a compact, clickable table of contents (multi-column, with page numbers; the
   entries are also PDF bookmarks) above the overview map, which takes the rest of the page. Page numbers come from a
   first, map-less layout pass.
