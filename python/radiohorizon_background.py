@@ -222,10 +222,10 @@ LAST_HEARD_MIN_INTERVAL_S = 5.0
 def _warm_last_heard(
     cpgen_config: Any, codeplug: Any, label: str, codeplug_label: str, cancel: threading.Event
 ) -> None:
-    """Last Heard TG determination for this codeplug's geo-zone repeaters, in the background:
-    fills the same per-day snapshots/caches a real generation reads, so its "Last Heard
-    TG-Ermittlung" finds everything already there. Only geo-zones with the static-talkgroups
-    option take part (as in generation); failures are logged, never fatal for the plan."""
+    """Last Heard TG determination and heard-contact collection for this codeplug's geo-zone
+    repeaters, in the background: fills the same per-day snapshots/caches a real generation
+    reads, so its Last Heard steps find everything already there. Only geo-zones with the
+    matching option take part (as in generation); failures are logged, never fatal for the plan."""
     import brandmeister
     import cpgen
 
@@ -236,6 +236,18 @@ def _warm_last_heard(
                 _status.update(message=f"{codeplug_label}: Last Heard", zone="")
         cpgen._collect_geo_zone_static_talkgroups(
             codeplug.zones, client, label, cancel_event=cancel, min_live_interval_s=LAST_HEARD_MIN_INTERVAL_S,
+        )
+        if cancel.is_set():
+            return
+        # Contact collection (geo-zones with "collect heard contacts"): the same Last Heard
+        # snapshots per repeater/TG plus the radioid.net resolution, filling the caches a real
+        # generation reads. Same limits (daily snapshot per query, caches, rate-limit cooldown)
+        # and the pacing above.
+        import radioid
+
+        cpgen._collect_geo_zone_heard_contacts(
+            codeplug.zones, client, radioid.Radioid(cpgen_config.radioid_config()), label,
+            cancel_event=cancel, min_live_interval_s=LAST_HEARD_MIN_INTERVAL_S,
         )
     except Exception as exc:  # noqa: BLE001 - optional warm-up
         if not cancel.is_set():

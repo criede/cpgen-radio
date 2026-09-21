@@ -134,6 +134,8 @@ class Radioid:
         dmr_ids: Sequence[int],
         progress: Callable[[int, int, int], None] | None = None,
         on_error: Callable[[int, "RadioidError"], None] | None = None,
+        cancel_event: "threading.Event | None" = None,
+        min_miss_interval_s: float = 0.0,
     ) -> dict[int, dict[str, Any] | None]:
         """Batch counterpart to get_user_by_id() for resolving many DMR IDs at once (cpgen.py's
         own Last Heard contact resolution can pass several thousand) - identical per-ID result,
@@ -153,7 +155,10 @@ class Radioid:
         behavior (see this module's own history - up to 8 concurrent requests once tripped a
         real radioid.net 429) untouched. A miss that raises RadioidError is reported to
         `on_error(dmr_id, exc)` if given and resolves to None, matching a caller's own previous
-        per-ID try/except instead of aborting the whole batch. `progress`, if given, is called
+        per-ID try/except instead of aborting the whole batch. Background use: `cancel_event`
+        stops the batch as soon as it is set, `min_miss_interval_s` spaces the real network
+        lookups, and an active radioid.net rate-limit cooldown ends the batch early (IDs left
+        over are simply looked up by a later run; they are then missing from the result). `progress`, if given, is called
         with (completed, total, known_so_far) after every ID."""
         cutoff = time.time() - self.config.max_cache_age_days * 86400
         try:
@@ -164,6 +169,7 @@ class Radioid:
         results: dict[int, dict[str, Any] | None] = {}
         total = len(dmr_ids)
         known_count = 0
+        last_miss_end = 0.0
         for completed, dmr_id in enumerate(dmr_ids, start=1):
             cache_path = self._cache_path(f"user_id_{dmr_id}")
             mtime = mtimes.get(cache_path.name)
@@ -172,8 +178,16 @@ class Radioid:
                     (r for r in self._read_cache(cache_path) if int(r.get("id", -1)) == int(dmr_id)), None
                 )
             else:
+                if cancel_event is not None:
+                    if cancel_event.is_set() or _rate_limit_remaining_seconds() > 0:
+                        break
+                    if min_miss_interval_s > 0 and cancel_event.wait(
+                        max(0.0, last_miss_end + min_miss_interval_s - time.monotonic())
+                    ):
+                        break
                 try:
                     record = self.get_user_by_id(dmr_id)
+                    last_miss_end = time.monotonic()
                 except RadioidError as exc:
                     record = None
                     if on_error:

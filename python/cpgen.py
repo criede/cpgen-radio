@@ -948,6 +948,41 @@ def _resolve_default_talkgroup(
     return talkgroup_id, f"{talkgroup_id}/{name}"
 
 
+# Pause between radioid.net lookups that miss the cache, in background use (foreground: none).
+RADIOID_BACKGROUND_MIN_INTERVAL_S = 1.0
+# Wall-clock cadence of the "still working" progress lines for cheap (cached) steps.
+LAST_HEARD_PROGRESS_INTERVAL_S = 5.0
+
+
+class _LivePacer:
+    """Pause between live BrandMeister requests for the background caller: `wait()` before a
+    request that really goes out (returns False if `cancel_event` was set meanwhile), `done()`
+    after it - the pause counts from the END of the previous live request. Without a
+    `min_interval_s` (foreground use) it never waits."""
+
+    def __init__(self, cancel_event: "threading.Event | None", min_interval_s: float):
+        self._cancel = cancel_event
+        self._interval = min_interval_s
+        self._last_end = 0.0
+
+    def cancelled(self) -> bool:
+        return self._cancel is not None and self._cancel.is_set()
+
+    def wait(self) -> bool:
+        if self.cancelled():
+            return False
+        if self._interval > 0:
+            remaining = self._last_end + self._interval - time.monotonic()
+            if remaining > 0:
+                if self._cancel is not None:
+                    return not self._cancel.wait(remaining)
+                time.sleep(remaining)
+        return True
+
+    def done(self) -> None:
+        self._last_end = time.monotonic()
+
+
 def _collect_geo_zone_static_talkgroups(
     zones: list,
     brandmeister_client: "brandmeister.Brandmeister",
@@ -999,22 +1034,24 @@ def _collect_geo_zone_static_talkgroups(
             f"[{label}] Last Heard TG-Ermittlung startet für {len(device_repeaters)} Relais; "
             f"der erste Lauf kann mehrere Minuten dauern."
         )
-    last_live_at = 0.0
+    pacer = _LivePacer(cancel_event, min_live_interval_s)
+    progress_due = radiohorizon_zones._time_gated(LAST_HEARD_PROGRESS_INTERVAL_S)
     for device_index, device_id in enumerate(sorted(device_repeaters), start=1):
-        if cancel_event is not None and cancel_event.is_set():
+        if pacer.cancelled():
             break
-        needs_live = min_live_interval_s > 0 and (
+        needs_live = (
             brandmeister_client.static_talkgroups_need_live_query(device_id)
             or brandmeister_client.last_heard_needs_live_query("ContextID", device_id)
         )
         if needs_live:
-            wait = last_live_at + min_live_interval_s - time.monotonic()
-            if wait > 0:
-                if cancel_event is not None:
-                    if cancel_event.wait(wait):
-                        break
-                else:
-                    time.sleep(wait)
+            if not pacer.wait():
+                break
+            # A live request can take a while (first run: minutes for many repeaters) - say
+            # which one is being asked before waiting for it.
+            print(
+                f"[{label}] Last Heard TGs {device_index}/{len(device_repeaters)}: "
+                f"Live-Abfrage {', '.join(sorted(device_repeaters[device_id]))} ({device_id}) …"
+            )
         static_ids: set[int] = set()
         try:
             for talkgroup_id, _slot in brandmeister_client.get_static_talkgroups(device_id):
@@ -1046,13 +1083,17 @@ def _collect_geo_zone_static_talkgroups(
                 file=sys.stderr,
             )
         if needs_live:
-            last_live_at = time.monotonic()  # the pause counts from the END of the live requests
-        callsigns = ", ".join(sorted(device_repeaters[device_id]))
-        print(
-            f"[{label}] Last Heard TGs {device_index}/{len(device_repeaters)}: {callsigns} "
-            f"({device_id}) - {history_count} Historieneinträge, {len(static_ids)} statische, "
-            f"{len(recent_ids)} in 90 Tagen aktive TGs."
-        )
+            pacer.done()
+        # Result line for every live request; cached ones only on the wall-clock cadence (and
+        # the last one), instead of one line per repeater for dozens of instant cache hits.
+        if needs_live or progress_due() or device_index == len(device_repeaters):
+            callsigns = ", ".join(sorted(device_repeaters[device_id]))
+            source = "" if needs_live else " (Cache)"
+            print(
+                f"[{label}] Last Heard TGs {device_index}/{len(device_repeaters)}: {callsigns} "
+                f"({device_id}){source} - {history_count} Historieneinträge, {len(static_ids)} statische, "
+                f"{len(recent_ids)} in 90 Tagen aktive TGs."
+            )
     repeater_names_by_device_id = {
         device_id: sorted(callsigns)[0] for device_id, callsigns in device_repeaters.items()
     }
@@ -1082,8 +1123,16 @@ def _collect_geo_zone_heard_contacts(
     label: str,
     *,
     now: float | None = None,
+    cancel_event: "threading.Event | None" = None,
+    min_live_interval_s: float = 0.0,
 ) -> list[tuple[str, int]]:
     """Collect known operators heard via selected geo-zones or TGs active there.
+
+    `cancel_event` / `min_live_interval_s`: background use, see _LivePacer and
+    _collect_geo_zone_static_talkgroups() - stops early when the event is set (returning []
+    - a partial contact list would be misleading; the per-day Last Heard snapshots and the
+    radioid.net cache already written stay) and paces live BrandMeister/radioid.net requests.
+    The daily Last Heard limit and the radioid.net rate-limit cooldown apply either way.
 
     Each distinct repeater, static TG, and dynamically active TG gets its own query. This
     matters for busy wide-area TGs: the repeater query discovers which dynamic TGs were
@@ -1120,12 +1169,25 @@ def _collect_geo_zone_heard_contacts(
     source_ids: set[int] = set()
     cutoff = (time.time() if now is None else now) - 90 * 86400
 
-    def collect(field: str, value: int, description: str) -> tuple[int, int, set[int]]:
+    pacer = _LivePacer(cancel_event, min_live_interval_s)
+    progress_due = radiohorizon_zones._time_gated(LAST_HEARD_PROGRESS_INTERVAL_S)
+
+    def collect(field: str, value: int, description: str) -> tuple[int, int, set[int], bool]:
+        """(rows, users, talkgroups, was_live) for one Last Heard query."""
+        needs_live = brandmeister_client.last_heard_needs_live_query(field, value)
+        if pacer.cancelled() or (needs_live and not pacer.wait()):
+            return 0, 0, set(), False
+        if needs_live:
+            print(f"[{label}] Last Heard: Live-Abfrage {description} …")
         try:
             rows = brandmeister_client.get_last_heard(field, value)
         except brandmeister.BrandmeisterError as exc:
             print(f"[{label}] could not read Last Heard for {description}: {exc}", file=sys.stderr)
-            return 0, 0, set()
+            if needs_live:
+                pacer.done()
+            return 0, 0, set(), needs_live
+        if needs_live:
+            pacer.done()
         query_source_ids: set[int] = set()
         query_talkgroups: set[int] = set()
         for row in rows:
@@ -1141,25 +1203,33 @@ def _collect_geo_zone_heard_contacts(
                 if destination_id > 0:
                     query_talkgroups.add(destination_id)
         source_ids.update(query_source_ids)
-        return len(rows), len(query_source_ids), query_talkgroups
+        return len(rows), len(query_source_ids), query_talkgroups, needs_live
 
     print(
         f"[{label}] Last Heard Kontaktsammlung startet für {len(device_callsigns)} Relais; "
         f"Historie und RadioID-Auflösung können beim ersten Lauf mehrere Minuten dauern."
     )
     for device_index, device_id in enumerate(sorted(device_callsigns), start=1):
-        row_count, user_count, repeater_talkgroups = collect(
+        row_count, user_count, repeater_talkgroups, was_live = collect(
             "ContextID", device_id, f"repeater {device_id}"
         )
+        if pacer.cancelled():
+            return []
         active_talkgroups.update(repeater_talkgroups)
-        print(
-            f"[{label}] Last Heard Relais {device_index}/{len(device_callsigns)}: {device_id} - "
-            f"{row_count} Einträge, {user_count} Nutzer innerhalb 90 Tagen."
-        )
+        if was_live or progress_due() or device_index == len(device_callsigns):
+            print(
+                f"[{label}] Last Heard Relais {device_index}/{len(device_callsigns)}: {device_id} - "
+                f"{row_count} Einträge, {user_count} Nutzer innerhalb 90 Tagen."
+            )
+        static_live = brandmeister_client.static_talkgroups_need_live_query(device_id)
+        if static_live and not pacer.wait():
+            return []
         try:
             static_talkgroups.update(
                 talkgroup_id for talkgroup_id, _slot in brandmeister_client.get_static_talkgroups(device_id)
             )
+            if static_live:
+                pacer.done()
         except brandmeister.BrandmeisterError as exc:
             callsigns = ", ".join(sorted(device_callsigns[device_id]))
             print(
@@ -1176,14 +1246,17 @@ def _collect_geo_zone_heard_contacts(
         )
     for tg_index, talkgroup_id in enumerate(sorted(queried_talkgroups), start=1):
         source_kind = "dynamic TG" if talkgroup_id in dynamic_talkgroups else "static TG"
-        row_count, user_count, _destinations = collect(
+        row_count, user_count, _destinations, was_live = collect(
             "DestinationID", talkgroup_id, f"{source_kind} {talkgroup_id}"
         )
-        print(
-            f"[{label}] Last Heard TG {tg_index}/{len(queried_talkgroups)}: {talkgroup_id} "
-            f"({source_kind}) - "
-            f"{row_count} Einträge, {user_count} Nutzer innerhalb 90 Tagen."
-        )
+        if pacer.cancelled():
+            return []
+        if was_live or progress_due() or tg_index == len(queried_talkgroups):
+            print(
+                f"[{label}] Last Heard TG {tg_index}/{len(queried_talkgroups)}: {talkgroup_id} "
+                f"({source_kind}) - "
+                f"{row_count} Einträge, {user_count} Nutzer innerhalb 90 Tagen."
+            )
 
     def contact_from_record(source_id: int, record: dict | None) -> tuple[str, int] | None:
         callsign = str((record or {}).get("callsign") or "").strip().upper()
@@ -1219,7 +1292,12 @@ def _collect_geo_zone_heard_contacts(
                 )
 
         sorted_source_ids = sorted(source_ids)
-        records = radioid_client.get_users_by_ids(sorted_source_ids, progress=report, on_error=on_resolve_error)
+        records = radioid_client.get_users_by_ids(
+            sorted_source_ids, progress=report, on_error=on_resolve_error, cancel_event=cancel_event,
+            min_miss_interval_s=RADIOID_BACKGROUND_MIN_INTERVAL_S if min_live_interval_s > 0 else 0.0,
+        )
+        if pacer.cancelled():
+            return []
         for source_id in sorted_source_ids:
             contact = contact_from_record(source_id, records.get(source_id))
             if contact is not None:

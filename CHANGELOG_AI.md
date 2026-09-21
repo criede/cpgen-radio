@@ -10,9 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
-- Background planner also runs the Last Heard TG determination for each codeplug's geo-zone repeaters (fills the per-day
-  snapshots/caches a real generation reads). Limits kept: one live Last Heard search per repeater and day, static-TG cache
-  lifetime, and at least 5 s between repeaters that need a live request; stops immediately when foreground work starts.
+- Background planner also runs the Last Heard TG determination and the heard-contact collection (Last Heard per repeater/TG
+  + radioid.net resolution) for each codeplug's geo-zone repeaters, filling the caches a real generation reads. Limits kept: one
+  live Last Heard search per query and day, static-TG/radioid.net cache lifetime, radioid.net rate-limit cooldown, at least 5 s
+  between repeaters/TGs needing a live request (1 s between radioid.net lookups); stops immediately when foreground work starts.
+- Last Heard steps report progress: a line before each live query (which repeater/TG) and its result; cached steps only on a
+  5 s wall-clock cadence instead of one line per repeater.
 - Zones editor: the "Funkabdeckung außerhalb der Zonengrenzen" box has a prose explanation on the right (what it does, how it is calculated, how it is decided).
 - Codeplug status table: in narrow columns the bar and zone-name suffix are dropped ("466/1024 46%" instead of a truncated bar).
 - Channel calculation no longer fails hard when a Distrikt zone exceeds the device's per-zone limit: it keeps the one
