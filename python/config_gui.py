@@ -7024,11 +7024,39 @@ class ZonesEditor(QWidget):
             "geprüft wurden."
         ))
         coverage_box = _CollapsibleGroupBox(tr("Funkabdeckung außerhalb der Zonengrenzen"))
-        coverage_layout = QFormLayout(coverage_box)
+        coverage_form = QWidget()
+        coverage_layout = QFormLayout(coverage_form)
+        coverage_layout.setContentsMargins(0, 0, 0, 0)
         coverage_layout.addRow(self.coverage_for_geo_zones_check)
         coverage_layout.addRow(self.coverage_for_dok_zones_check)
         coverage_layout.addRow(self.coverage_for_dok_distrikt_zones_check)
         coverage_layout.addRow(tr("Mindestqualität Up-/Downlink:"), self.coverage_min_quality_percent)
+        coverage_explanation = QLabel(tr(
+            "<b>Was das bewirkt:</b> Eine Zone enthält zunächst nur Relais innerhalb ihrer "
+            "Grenze. Mit dieser Funktion kommen zusätzlich Relais von außerhalb hinzu, die "
+            "von der Zone aus trotzdem gut erreichbar sind.<br>"
+            "<b>Wie gerechnet wird:</b> Die Zone wird in ein Raster aus H3-Sechsecken zerlegt. "
+            "Für jedes Sechseck wird der Funkweg zum Relais aus Geländedaten (Copernicus-DEM) "
+            "berechnet: Freiraumdämpfung, Erdkrümmung (4/3-Erdradius), Fresnel-Zone und "
+            "Beugung an Bergkämmen (ITU-R P.526, Deygout) - getrennt für beide Richtungen "
+            "(Uplink zum Relais, Downlink zum Funkgerät). Aus der Reserve über der "
+            "Empfängerempfindlichkeit ergibt sich eine Qualität (20 dB Reserve = 100 %, "
+            "10 dB = 50 %).<br>"
+            "<b>Wie entschieden wird:</b> Ein Relais gilt als erreichbar, wenn mindestens ein "
+            "Sechseck der Zone in beiden Richtungen die Mindestqualität erreicht. Zuerst "
+            "werden große Sechsecke geprüft; reicht keines, werden deren kleinere Teilzellen "
+            "einzeln nachgeprüft. Erreichbare Relais werden der Zone hinzugefügt. Die "
+            "Kästchen bestimmen, für welche Zonenart das gilt.<br>"
+            "Das Ergebnis ist eine Schätzung: Gebäude, Bewuchs, Wetter und Überreichweiten "
+            "sind nicht berücksichtigt."
+        ))
+        coverage_explanation.setWordWrap(True)
+        coverage_explanation.setTextFormat(Qt.TextFormat.RichText)
+        coverage_explanation.setStyleSheet("color: gray;")
+        coverage_explanation.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        coverage_box_layout = QHBoxLayout(coverage_box)
+        coverage_box_layout.addWidget(coverage_form, 0, Qt.AlignmentFlag.AlignTop)
+        coverage_box_layout.addWidget(coverage_explanation, 1)
 
         self.generate_country_zones_check = QCheckBox(tr("Alphabetische Länder-/Präfix-Zonen generieren"))
         self.generate_country_zones_check.setChecked(True)
