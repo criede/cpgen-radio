@@ -213,6 +213,35 @@ def _save_state(cache_dir: Path, data: dict[str, Any]) -> None:
     temporary.replace(path)
 
 
+# Minimum pause between two repeaters that need a live BrandMeister request (static TGs or the
+# Last Heard search) in the background. On top of the limits brandmeister.py already enforces:
+# one live Last Heard search per repeater and day, static TGs cached for max_cache_age_days.
+LAST_HEARD_MIN_INTERVAL_S = 5.0
+
+
+def _warm_last_heard(
+    cpgen_config: Any, codeplug: Any, label: str, codeplug_label: str, cancel: threading.Event
+) -> None:
+    """Last Heard TG determination for this codeplug's geo-zone repeaters, in the background:
+    fills the same per-day snapshots/caches a real generation reads, so its "Last Heard
+    TG-Ermittlung" finds everything already there. Only geo-zones with the static-talkgroups
+    option take part (as in generation); failures are logged, never fatal for the plan."""
+    import brandmeister
+    import cpgen
+
+    try:
+        client = brandmeister.Brandmeister(cpgen_config.brandmeister_config())
+        with _lock:
+            if _cancel is cancel:
+                _status.update(message=f"{codeplug_label}: Last Heard", zone="")
+        cpgen._collect_geo_zone_static_talkgroups(
+            codeplug.zones, client, label, cancel_event=cancel, min_live_interval_s=LAST_HEARD_MIN_INTERVAL_S,
+        )
+    except Exception as exc:  # noqa: BLE001 - optional warm-up
+        if not cancel.is_set():
+            _append_log(f"{codeplug_label}: Last Heard TG-Ermittlung fehlgeschlagen ({type(exc).__name__}: {exc})", "WARNING")
+
+
 def _run_plan(source: "Path | dict[str, Any]", cancel: threading.Event) -> None:
     import config
     import cpgen
@@ -341,6 +370,11 @@ def _run_plan(source: "Path | dict[str, Any]", cancel: threading.Event) -> None:
                         f"Codeplug-Erzeugung würde scheitern: {reason}", "WARNING",
                     )
                 mark_units(current_units)
+                if result is not None:
+                    _warm_last_heard(cpgen_config, codeplug, label, codeplug_label, cancel)
+                    if cancel.is_set():
+                        _append_log(f"{codeplug_label}: Hintergrundplanung abgebrochen.")
+                        return
                 with _lock:
                     _status.update(
                         done=index, message=codeplug_label, zone="", zones_done=0, zones_total=0,

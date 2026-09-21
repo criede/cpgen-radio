@@ -954,8 +954,17 @@ def _collect_geo_zone_static_talkgroups(
     label: str,
     *,
     now: float | None = None,
+    cancel_event: "threading.Event | None" = None,
+    min_live_interval_s: float = 0.0,
 ) -> tuple[dict[int, set[str]], dict[int, str]]:
     """Every selected geo-zone repeater's static and recently-active talkgroups.
+
+    `cancel_event` / `min_live_interval_s` are for the background caller: the loop stops as soon
+    as the event is set (returning what it has so far), and at least `min_live_interval_s`
+    seconds pass between two repeaters that need a live BrandMeister request. A repeater whose
+    static TGs are cached and whose Last Heard snapshot for today exists needs none, so it is
+    never delayed. The existing limits (one live Last Heard search per repeater and day, the
+    static-TG cache lifetime) apply either way - they live in brandmeister.py.
 
     Static assignments come from Brandmeister.get_static_talkgroups(); DestinationIDs heard
     directly through that repeater during the available Last Heard window are added when
@@ -990,7 +999,22 @@ def _collect_geo_zone_static_talkgroups(
             f"[{label}] Last Heard TG-Ermittlung startet für {len(device_repeaters)} Relais; "
             f"der erste Lauf kann mehrere Minuten dauern."
         )
+    last_live_at = 0.0
     for device_index, device_id in enumerate(sorted(device_repeaters), start=1):
+        if cancel_event is not None and cancel_event.is_set():
+            break
+        needs_live = min_live_interval_s > 0 and (
+            brandmeister_client.static_talkgroups_need_live_query(device_id)
+            or brandmeister_client.last_heard_needs_live_query("ContextID", device_id)
+        )
+        if needs_live:
+            wait = last_live_at + min_live_interval_s - time.monotonic()
+            if wait > 0:
+                if cancel_event is not None:
+                    if cancel_event.wait(wait):
+                        break
+                else:
+                    time.sleep(wait)
         static_ids: set[int] = set()
         try:
             for talkgroup_id, _slot in brandmeister_client.get_static_talkgroups(device_id):
@@ -1021,6 +1045,8 @@ def _collect_geo_zone_static_talkgroups(
                 f"{device_id}: {exc}",
                 file=sys.stderr,
             )
+        if needs_live:
+            last_live_at = time.monotonic()  # the pause counts from the END of the live requests
         callsigns = ", ".join(sorted(device_repeaters[device_id]))
         print(
             f"[{label}] Last Heard TGs {device_index}/{len(device_repeaters)}: {callsigns} "

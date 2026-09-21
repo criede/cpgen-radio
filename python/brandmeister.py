@@ -366,6 +366,16 @@ class Brandmeister:
                 self._write_cache(today_path, rows)
             return self._merged_last_heard_snapshots(field, value, today)
 
+    def last_heard_needs_live_query(self, field: str, value: int) -> bool:
+        """True if get_last_heard() would have to make its one live search for today (no snapshot
+        of today's run exists yet) - lets a background caller pace/skip without triggering it."""
+        today = datetime.now().astimezone().date()
+        return not self._last_heard_snapshot_path(field, int(value), today).exists()
+
+    def static_talkgroups_need_live_query(self, device_id: int) -> bool:
+        """True if get_static_talkgroups() would fetch live (no fresh cache entry)."""
+        return not self._is_cache_fresh(self.config.cache_dir / f"static_talkgroups_{device_id}.json")
+
     def last_heard_snapshot_days(self) -> list[str]:
         """Dates for which at least one retained Last Heard snapshot exists."""
         self._prune_last_heard_snapshots(datetime.now().astimezone().date())
