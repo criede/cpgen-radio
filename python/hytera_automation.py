@@ -136,7 +136,6 @@ from pathlib import Path
 from typing import Any, Callable
 
 import ctypes
-import ctypes.wintypes
 
 import win32api
 import win32con
@@ -1190,12 +1189,87 @@ def _set_combo_by_text(content_hwnd: int, control_hwnd: int, value: str) -> None
     win32gui.SendMessage(content_hwnd, win32con.WM_COMMAND, wparam, control_hwnd)
 
 
-# Confirmed live, real screen pixels: the vertical spacing between adjacent item centers in a
-# ComboBoxEx32's own dropdown list (see _set_comboex_by_text()'s own docstring for how this was
-# derived - CB_GETDROPPEDCONTROLRECT's own real-screen-coordinate rect, cross-checked against
-# two known-good click points 3 rows apart).
+# Fallback only, and only if the popup itself ever refuses to answer LB_GETITEMHEIGHT:
+# confirmed live, real screen pixels, as the vertical spacing between adjacent item centers in
+# a ComboBoxEx32's own dropdown list. The real row height is asked of the open popup now
+# (_dropdown_row_click_point()), since a hardcoded one silently mis-clicks on any machine whose
+# DPI/theme/font makes a row taller or shorter than whatever it was first measured against.
 _COMBOEX_DROPDOWN_ROW_HEIGHT = 17
-CB_GETDROPPEDCONTROLRECT = 0x0152
+CB_GETDROPPEDSTATE = 0x0157
+LB_GETTOPINDEX = 0x018E
+LB_SETTOPINDEX = 0x0197
+LB_GETITEMHEIGHT = 0x01A1
+
+
+def _find_dropdown_popup(control_hwnd: int) -> int:
+    """The open dropdown's own popup list window for combo `control_hwnd` - a real TOP-LEVEL
+    window (class "ComboLBox", desktop-parented, so EnumWindows finds it but EnumChildWindows
+    on the combo never would), scoped to the combo's own owning thread so a stray popup from
+    some other process can't be picked up by mistake.
+
+    Raises unless there's exactly one - the same refuse-to-click-blind rule the F4 open check
+    follows: every ComboLBox this app ever opened stays around HIDDEN after closing (which is
+    also why IsWindowVisible() is the filter that matters here), so "none visible" means the
+    dropdown isn't really open despite CB_GETDROPPEDSTATE, and "more than one" means some
+    earlier interaction left one open."""
+    owner_tid = win32process.GetWindowThreadProcessId(control_hwnd)[0]
+    found: list[int] = []
+
+    def _enum(hwnd: int, _: None) -> None:
+        if not win32gui.IsWindowVisible(hwnd):
+            return
+        if win32gui.GetClassName(hwnd) != "ComboLBox":
+            return
+        if win32process.GetWindowThreadProcessId(hwnd)[0] != owner_tid:
+            return
+        found.append(hwnd)
+
+    win32gui.EnumWindows(_enum, None)
+    if len(found) != 1:
+        raise HyteraAutomationError(
+            f"Expected exactly one open ComboLBox dropdown popup for this combo, found "
+            f"{len(found)} - refusing to click blind."
+        )
+    return found[0]
+
+
+def _dropdown_row_click_point(popup_hwnd: int, target_index: int) -> tuple[int, int]:
+    """Real SCREEN coordinates of item `target_index`'s own row center inside open dropdown
+    popup `popup_hwnd`, scrolling the list with LB_SETTOPINDEX first if that item isn't among
+    the currently visible rows (a real codeplug's own Rx Group List/Scan List easily has 20-30+
+    entries, well past the ~14 rows visible without scrolling).
+
+    Everything here is asked of the popup live rather than assumed: LB_GETITEMHEIGHT for the row
+    height, LB_GETTOPINDEX for which item is actually at the top (a dropdown does NOT necessarily
+    open with item 0 at the top - it positions itself around whichever item is currently selected,
+    a real, live-confirmed source of clicking a completely different, wrong item), and
+    LB_GETTOPINDEX AGAIN after scrolling, because LB_SETTOPINDEX clamps at the list's own end and
+    silently leaves the target somewhere below the top row whenever it's within the last
+    screenful. If the row still doesn't land inside the visible area, this raises rather than
+    returning a point that would click a wrong item or fall through onto the form underneath.
+
+    X is a third of the way in from the left edge, deliberately not the middle: it clears both
+    the item's own icon on the left and the vertical scroll bar on the right."""
+    row_height = win32gui.SendMessage(popup_hwnd, LB_GETITEMHEIGHT, 0, 0) or _COMBOEX_DROPDOWN_ROW_HEIGHT
+    client_left, client_top, client_right, client_bottom = win32gui.GetClientRect(popup_hwnd)
+    visible_rows = (client_bottom - client_top) // row_height
+    top_index = win32gui.SendMessage(popup_hwnd, LB_GETTOPINDEX, 0, 0)
+    if not top_index <= target_index < top_index + visible_rows:
+        win32gui.SendMessage(popup_hwnd, LB_SETTOPINDEX, target_index, 0)
+        time.sleep(0.15)
+        top_index = win32gui.SendMessage(popup_hwnd, LB_GETTOPINDEX, 0, 0)
+    row = target_index - top_index
+    if not 0 <= row < visible_rows:
+        raise HyteraAutomationError(
+            f"Item {target_index} still isn't among the dropdown's own {visible_rows} visible "
+            f"rows after scrolling (top item is {top_index}) - refusing to click blind."
+        )
+    screen_left, screen_top = win32gui.ClientToScreen(popup_hwnd, (client_left, client_top))
+    screen_right, _ = win32gui.ClientToScreen(popup_hwnd, (client_right, client_bottom))
+    return (
+        screen_left + (screen_right - screen_left) // 3,
+        screen_top + row * row_height + row_height // 2,
+    )
 
 
 def _set_comboex_by_text(content_hwnd: int, control_hwnd: int, value: str) -> None:
@@ -1215,27 +1289,25 @@ def _set_comboex_by_text(content_hwnd: int, control_hwnd: int, value: str) -> No
     reset), even with a `{HOME}` reset and a retry loop.
 
     The only mechanism confirmed live to work RELIABLY: open the dropdown for real (F4) and
-    real-click the target item's own row directly, by SCREEN position - CB_GETDROPPEDCONTROLRECT
-    returns the open dropdown's own rect in genuine screen coordinates (a documented Win32
-    guarantee, unlike this app's OWN internal coordinate space most other forms in this module
-    use - see the module docstring), so the target row's Y center can be computed directly:
-    the closed control's own bottom edge (win32gui.GetWindowRect()) is where the LIST portion
-    starts (confirmed live), then _COMBOEX_DROPDOWN_ROW_HEIGHT per item down to the target's
-    own index (found via a plain CB_GETLBTEXT scan - exact text match, case-sensitive, matching
-    _select_listbox_item()'s own convention).
+    real-click the target item's own row directly, by SCREEN position, inside the dropdown's
+    own popup window - a real, top-level "ComboLBox" listbox owned by the combo's own thread
+    (_find_dropdown_popup()), whose GetWindowRect()/ClientToScreen() geometry is in genuine
+    screen coordinates (a documented Win32 guarantee, unlike this app's OWN internal coordinate
+    space most other forms in this module use - see the module docstring). The target's own
+    index comes from a plain CB_GETLBTEXT scan (exact text match, case-sensitive, matching
+    _select_listbox_item()'s own convention); the popup itself answers LB_GETITEMHEIGHT/
+    LB_GETTOPINDEX/LB_SETTOPINDEX, so _dropdown_row_click_point() can scroll the target into
+    view and compute its row center with no assumption at all about where the list opens, which
+    item happens to be selected, or how tall a row is.
 
-    A target beyond the first screenful is reached via plain {DOWN} keystrokes instead of a
-    screen-position click - confirmed live necessary: a real codeplug's own Rx Group List can
-    easily have 20-30+ entries, well past the ~14 rows visible without scrolling, and this
-    was the actual root cause of every Digital Channel's own service-field correction failing
-    in one full live run (correct_digital_channel_service_fields() never got past its own
-    first field for any of 69 channels as a result). CB_SETCURSEL(0) before opening the
-    dropdown (see below) puts the highlight at item 0, so `target_index` {DOWN} presses move
-    it exactly onto the target row, auto-scrolling the native list the same way a sighted
-    user's own keyboard navigation would; {ENTER} then commits it. This is plain positional
-    arrow-key navigation, NOT the incremental type-ahead search this docstring's own history
-    above already found unreliable - a different, much simpler keyboard interaction with the
-    same control, not a retry of that abandoned approach.
+    A target beyond the first screenful used to be reached by `target_index` {DOWN} keystrokes
+    plus {ENTER} instead - REMOVED after a full live run in which that {ENTER} failed to commit
+    and close the dropdown for EVERY affected Digital Channel (474+ in a row, all aborted by the
+    still-open-dropdown guard below). Screenshot-confirmed during that run: the {DOWN} presses
+    landed on exactly the right item and the list highlighted it correctly - only {ENTER} was
+    swallowed, so the ONE step that failed is precisely the one a real mouse click on the row
+    doesn't need at all. Scrolling with LB_SETTOPINDEX and clicking the row is the same proven
+    mechanism the short-list case always used, and now the only one.
 
     Raises HyteraAutomationError if `value` isn't a real item at all.
 
@@ -1258,21 +1330,8 @@ def _set_comboex_by_text(content_hwnd: int, control_hwnd: int, value: str) -> No
             "reference it."
         )
 
-    control_rect = win32gui.GetWindowRect(control_hwnd)
-    list_top = control_rect[3]
-    list_center_x = (control_rect[0] + control_rect[2]) // 2
     main_hwnd = win32gui.GetAncestor(content_hwnd, win32con.GA_ROOT)
     _focus_control(content_hwnd, control_hwnd)
-    # CONFIRMED LIVE: the dropdown does NOT always open with item 0 at the very top of the
-    # list - it scrolls/positions itself around whichever item is CURRENTLY selected instead
-    # (a real, live-confirmed miss: with some other item already selected, list_top's own
-    # "item 0 starts here" assumption was off by exactly that item's own row offset, clicking
-    # a completely different, wrong item as a result). CB_SETCURSEL(0) doesn't update the
-    # control's own visible text (see this function's own docstring on why that alone can't be
-    # used to SET the field) but it DOES still update the control's own internal current-
-    # selection index, which is enough to make the dropdown open from item 0 predictably.
-    win32gui.SendMessage(control_hwnd, CB_SETCURSEL, 0, 0)
-    CB_GETDROPPEDSTATE = 0x0157
     current_tid, target_tid = _attach_foreground(main_hwnd)
     try:
         is_open = False
@@ -1296,47 +1355,33 @@ def _set_comboex_by_text(content_hwnd: int, control_hwnd: int, value: str) -> No
                 f"Dropdown for this ComboBoxEx32 never actually opened after {open_attempt + 1} "
                 "F4 attempts - refusing to click blind."
             )
-        dropped_rect = ctypes.wintypes.RECT()
-        ctypes.windll.user32.SendMessageW(control_hwnd, CB_GETDROPPEDCONTROLRECT, 0, ctypes.byref(dropped_rect))
-        max_visible_rows = max(0, (dropped_rect.bottom - list_top) // _COMBOEX_DROPDOWN_ROW_HEIGHT)
-        if target_index >= max_visible_rows:
-            # CB_SETCURSEL(0) above already put the highlight at item 0 - {DOWN} moves it one
-            # row at a time onto the target, auto-scrolling the native list as needed; {ENTER}
-            # commits the selection and closes the dropdown, the same as a sighted user's own
-            # keyboard-driven selection would.
-            for _ in range(target_index):
-                send_keys("{DOWN}", pause=0.03)
-            send_keys("{ENTER}", pause=0.1)
+        click_x, click_y = _dropdown_row_click_point(_find_dropdown_popup(control_hwnd), target_index)
+        _real_click(click_x, click_y, double=False)
+        time.sleep(0.2)
+        # A still-open ComboLBox popup left behind gets mistaken for the real main window by
+        # pywinauto's own top_window() resolution in EVERY later call, corrupting far more than
+        # just this one field (confirmed live). Force it shut and fail loudly rather than ever
+        # return with it left open.
+        if win32gui.SendMessage(control_hwnd, CB_GETDROPPEDSTATE, 0, 0):
+            send_keys("{ESC}", pause=0.05)
             time.sleep(0.2)
-            # {ENTER} can fail to close the dropdown under a long run of {DOWN} presses
-            # (confirmed live) - a still-open ComboLBox popup left behind then gets mistaken
-            # for the real main window by pywinauto's own top_window() resolution in EVERY
-            # later call, corrupting far more than just this one field. Force it shut and
-            # fail loudly rather than ever return with it left open.
-            if win32gui.SendMessage(control_hwnd, CB_GETDROPPEDSTATE, 0, 0):
-                send_keys("{ESC}", pause=0.05)
-                time.sleep(0.2)
-                raise HyteraAutomationError(
-                    f"Dropdown for this ComboBoxEx32 did not close after selecting {value!r} - "
-                    "aborted before it could corrupt later window resolution."
-                )
-            # The dropdown's own now-hidden ComboLBox popup can still be what Windows itself
-            # considers the process's "last active" top-level window for a moment after it
-            # closes (confirmed live: pywinauto's own top_window() resolution then latched onto
-            # that invisible popup instead of the real main window for the NEXT, unrelated
-            # navigation call, which failed looking for a tree control under it). Explicitly
-            # re-assert the real main window now, rather than trusting that settles in time on
-            # its own before the caller's very next call.
-            win32gui.BringWindowToTop(main_hwnd)
-            try:
-                win32gui.SetForegroundWindow(main_hwnd)
-            except Exception:
-                pass
-            time.sleep(0.2)
-        else:
-            click_y = list_top + target_index * _COMBOEX_DROPDOWN_ROW_HEIGHT + _COMBOEX_DROPDOWN_ROW_HEIGHT // 2
-            _real_click(list_center_x, click_y, double=False)
-            time.sleep(0.2)
+            raise HyteraAutomationError(
+                f"Dropdown for this ComboBoxEx32 did not close after selecting {value!r} - "
+                "aborted before it could corrupt later window resolution."
+            )
+        # The dropdown's own now-hidden ComboLBox popup can still be what Windows itself
+        # considers the process's "last active" top-level window for a moment after it
+        # closes (confirmed live: pywinauto's own top_window() resolution then latched onto
+        # that invisible popup instead of the real main window for the NEXT, unrelated
+        # navigation call, which failed looking for a tree control under it). Explicitly
+        # re-assert the real main window now, rather than trusting that settles in time on
+        # its own before the caller's very next call.
+        win32gui.BringWindowToTop(main_hwnd)
+        try:
+            win32gui.SetForegroundWindow(main_hwnd)
+        except Exception:
+            pass
+        time.sleep(0.2)
     finally:
         _detach_foreground(current_tid, target_tid)
 

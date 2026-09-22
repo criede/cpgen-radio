@@ -7789,3 +7789,15 @@ PDF rendering, and disk/ZIP output can still take time. `cpgen.main()` now label
 per-codeplug diagnostics `VORDERGRUND` and prints these major boundaries. This uses the same
 shared label passed downstream, so foreground and background output remain distinguishable
 even when Qt's process-wide stream redirection combines both threads in one log.
+380. **A ComboBoxEx32 dropdown item is always reached by real-clicking its row in the popup
+listbox, never by `{DOWN}`/`{ENTER}` keystrokes.** The keyboard path (entry-less, added for
+targets past the first visible screenful) failed live for 474+ Digital Channels in a row:
+the `{DOWN}` presses highlighted exactly the right item, screenshot-confirmed, but `{ENTER}`
+never committed or closed the dropdown, so every field aborted on the still-open-dropdown
+guard. `hytera_automation._set_comboex_by_text()` now has one path for every index: open the
+dropdown (F4), find its own top-level `ComboLBox` popup, scroll the target into view with
+`LB_SETTOPINDEX`, and click the row - the mechanism that already worked for short lists.
+Row geometry is asked of the popup live (`LB_GETITEMHEIGHT`, `LB_GETTOPINDEX` re-read after
+scrolling, because `LB_SETTOPINDEX` clamps at the list's end) instead of assuming a fixed
+17px row and that the list opens at item 0; `CB_SETCURSEL(0)`, which only existed to make
+that open position predictable, is gone with it.

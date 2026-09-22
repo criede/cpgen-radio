@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Hytera CPS automation: selecting a Scan List/Roam List, Rx Group List or Tx Contact Name entry that sits below the
+  dropdown's visible rows works again - the list is scrolled and the row clicked instead of arrowing down and pressing
+  Enter, which silently stopped committing (a full run reported "Dropdown did not close" for every channel).
 - Background planner also runs the Last Heard TG determination and the heard-contact collection (Last Heard per repeater/TG
   + radioid.net resolution) for each codeplug's geo-zone repeaters, filling the caches a real generation reads. Limits kept: one
   live Last Heard search per query and day, static-TG/radioid.net cache lifetime, radioid.net rate-limit cooldown, at least 5 s
