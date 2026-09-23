@@ -7822,3 +7822,14 @@ whole add up to `_MAX_COMMIT_ATTEMPTS` times. The final error reports the last s
 the Members count before/after, because an unchanged count with no CPS dialog points at a silent
 refusal (e.g. the zone's own channel limit) rather than a mis-aimed click.
 
+383. **Zone membership prunes stale members BEFORE adding new ones.** `set_zone_fields()` used
+to add every missing target first and only then remove stale members, so that a fresh zone never
+ran into CPS's refusal to remove a Zone's last member. On a zone already at this model's per-zone
+channel limit that ordering can't work: a live '+FRANKEN MAX' holding 256 channels (numbered
+1-256) silently swallowed every further Add - no error dialog, the member simply never appeared,
+which is what #382's retry then reported. The order is now prune (keeping one stale member so the
+list is never empty) -> add the first target -> prune that last stale member immediately, before
+the next Add needs its slot -> add the rest. Verified offline against a fake Zone form with a
+256-row cap that ignores Add when full: the rebuild completes, never exceeds the cap, and the
+pre-change code fails that same scenario exactly as the live run did.
+

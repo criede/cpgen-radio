@@ -2831,8 +2831,46 @@ def set_zone_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
         rect = wrapper.get_item_rect(index)
         wrapper.click_input(coords=(rect.left + 10, rect.top + 9))
 
-    # CPS refuses to remove the last member of a Zone. Add missing targets first, then remove
-    # stale ones; a fresh/default zone therefore always keeps at least one member throughout.
+    target_names = set(values.members)
+
+    def remove_stale(*, keep_one: bool) -> None:
+        """Removes every member that isn't in `values.members`. With `keep_one`, stops while
+        exactly one member is left - CPS refuses to remove the last member of a Zone, so that
+        one is pruned only after the real targets have been added."""
+        while True:
+            current = names(members)
+            stale_index = next(
+                (index for index, member in enumerate(current) if member not in target_names), None
+            )
+            if stale_index is None or (keep_one and len(current) <= 1):
+                return
+            select(members, stale_index)
+            app.window(handle=buttons["<< &Remove"]).click_input()
+            time.sleep(0.05)
+            action_error = _dismiss_error_dialog_if_any(main_hwnd)
+            remove_succeeded, _actual = _wait_for_listview_state(
+                members, lambda actual, stale=current[stale_index]: stale not in actual
+            )
+            if action_error is not None and not (
+                remove_succeeded and action_error.strip().casefold() == "the alias exist!"
+            ):
+                raise HyteraAutomationError(
+                    f"Altes Zonenmitglied {current[stale_index]!r} konnte nicht entfernt werden: {action_error}"
+                )
+            if not remove_succeeded:
+                raise HyteraAutomationError(
+                    f"Altes Zonenmitglied {current[stale_index]!r} konnte nicht entfernt werden."
+                )
+
+    # Prune BEFORE adding, not after: a zone whose old roster already sits at this model's own
+    # per-zone channel limit has no room for a single further Add, and CPS refuses that Add
+    # silently - no error dialog, the member just never appears (confirmed live on a 256-member
+    # zone, which is exactly max_channels_per_zone). Adding first only ever worked while the
+    # old roster happened to be small. One stale member is left in place throughout, because
+    # CPS equally refuses to remove the LAST member of a Zone; it's pruned again at the end,
+    # once the real targets are in.
+    remove_stale(keep_one=True)
+    stale_pruned = False
     for member in values.members:
         if member in names(members):
             continue
@@ -2887,29 +2925,18 @@ def set_zone_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
                 f"Kanal {member!r} konnte der Zone {values.name!r} nach {_MAX_COMMIT_ATTEMPTS} "
                 f"Versuchen nicht hinzugefügt werden (zuletzt ausgewählte Zeile: {selected_seen!r}; "
                 f"Members {members_before} -> {members_now} Einträge). Bleibt die Anzahl gleich und "
-                "zeigt CPS keinen Fehler, lehnt CPS den Eintrag stumm ab - dann prüfen, ob die Zone "
-                "die Kanal-Obergrenze dieses Modells erreicht hat."
+                "zeigt CPS keinen Fehler, ist die Zone an ihrer Kanal-Obergrenze - CPS lehnt jeden "
+                "weiteren Add dann stumm ab (live bestätigt an einer vollen 256er-Zone)."
             )
+        if not stale_pruned:
+            # The zone holds at least two members now, so the single stale one deliberately
+            # left in place above can finally go - and it has to go HERE, before the next Add,
+            # not at the end: on a zone that was already at the per-zone limit it occupies the
+            # very slot the last target member needs.
+            remove_stale(keep_one=False)
+            stale_pruned = True
 
-    target_names = set(values.members)
-    while any(member not in target_names for member in names(members)):
-        current = names(members)
-        stale_index = next(index for index, member in enumerate(current) if member not in target_names)
-        select(members, stale_index)
-        app.window(handle=buttons["<< &Remove"]).click_input()
-        time.sleep(0.05)
-        action_error = _dismiss_error_dialog_if_any(main_hwnd)
-        remove_succeeded, _actual = _wait_for_listview_state(
-            members, lambda actual, stale=current[stale_index]: stale not in actual
-        )
-        if action_error is not None and not (
-            remove_succeeded and action_error.strip().casefold() == "the alias exist!"
-        ):
-            raise HyteraAutomationError(
-                f"Altes Zonenmitglied {current[stale_index]!r} konnte nicht entfernt werden: {action_error}"
-            )
-        if not remove_succeeded:
-            raise HyteraAutomationError(f"Altes Zonenmitglied {current[stale_index]!r} konnte nicht entfernt werden.")
+    remove_stale(keep_one=False)
 
     # Add appends. Move every requested member into its exact CSV order using the form's own
     # Up button, so retained default members cannot perturb the order.
