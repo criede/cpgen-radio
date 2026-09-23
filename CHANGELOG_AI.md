@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Hytera CPS automation: frequency checks no longer fail on the CPS's own 32-bit float rounding (written 439.05000 reads
+  back as 439.050018) - channels are no longer rewritten three times and then reported as failed with an identical
+  Ist/Soll pair. Comparison tolerance is 1 kHz, well under the 6.25 kHz raster.
+- Hytera CPS automation: adding a channel to a zone verifies the selected row before pressing Add and retries when CPS
+  rebuilt the Available list underneath the click; the failure message now names the last selected row and the Members
+  count before/after.
 - Hytera CPS automation: selecting a Scan List/Roam List, Rx Group List or Tx Contact Name entry that sits below the
   dropdown's visible rows works again - the list is scrolled and the row clicked instead of arrowing down and pressing
   Enter, which silently stopped committing (a full run reported "Dropdown did not close" for every channel).

@@ -1102,6 +1102,25 @@ def _floats_close(a: str, b: str, tol: float = 1e-4) -> bool:
         return False
 
 
+# A written frequency never reads back bit-exact: this app stores it as a 32-bit float, so
+# e.g. "439.05000" comes back as "439.050018" and "431.45000" as "431.449982" (both confirmed
+# live on real 70cm channels). That round-trip error grows with the frequency itself
+# (~2^-23 relative, i.e. ~30 Hz at 439 MHz, ~150 Hz at 1.2 GHz), so any comparison tighter than
+# it can never succeed - an earlier 1e-5 (10 Hz) here made EVERY Analog Channel's own frequency
+# re-check fail, rewrite the identical value three times and then report the record as failed
+# with Ist/Soll printing two numbers that are the same channel. 1 kHz is comfortably above the
+# round-trip error and still far below the tightest channel raster in use (6.25 kHz), so a
+# genuinely wrong frequency is still caught.
+_FREQUENCY_TOL_MHZ = 1e-3
+
+
+def _frequencies_match(a: str, b: str) -> bool:
+    """Whether two frequency strings (MHz) mean the same channel - _floats_close() at
+    _FREQUENCY_TOL_MHZ. Every frequency comparison in this module goes through here, so the
+    float32 round-trip above is handled in exactly one place."""
+    return _floats_close(a, b, tol=_FREQUENCY_TOL_MHZ)
+
+
 def _send_message_text(hwnd: int, message: int, wparam: int, text: str) -> int:
     """win32gui.SendMessage() with a string lparam - WM_SETTEXT, CB_SELECTSTRING,
     LB_FINDSTRINGEXACT, or any other message whose lparam is documented as an LPCTSTR.
@@ -2327,13 +2346,14 @@ def read_digital_channel_fields(main_hwnd: int) -> HyteraChannelValues:
 def digital_channel_matches(current: HyteraChannelValues, target: HyteraChannelValues) -> bool:
     """Whether `current` (read_digital_channel_fields()'s own result) already matches `target`
     closely enough that rewriting it would be a no-op - frequencies compared numerically
-    (_floats_close(), since this app always reformats a written frequency to 6 decimals on
-    display - see that helper's own docstring), everything else compared as exact text/bool."""
+    (_frequencies_match(), since this app both reformats a written frequency to 6 decimals on
+    display and stores it as a 32-bit float - see that helper's own docstring), everything else
+    compared as exact text/bool."""
     return (
         current.name == target.name
         and current.color_code == target.color_code
-        and _floats_close(current.rx_frequency_mhz, target.rx_frequency_mhz)
-        and _floats_close(current.tx_frequency_mhz, target.tx_frequency_mhz)
+        and _frequencies_match(current.rx_frequency_mhz, target.rx_frequency_mhz)
+        and _frequencies_match(current.tx_frequency_mhz, target.tx_frequency_mhz)
         and current.power_level == target.power_level
         and current.rx_only == target.rx_only
         and current.rx_group_list == target.rx_group_list
@@ -2383,9 +2403,9 @@ def analog_channel_matches(current: HyteraAnalogChannelValues, target: HyteraAna
     digital_channel_matches()."""
     if current.name != target.name or current.power_level != target.power_level or current.rx_only != target.rx_only:
         return False
-    if not _floats_close(current.rx_frequency_mhz, target.rx_frequency_mhz):
+    if not _frequencies_match(current.rx_frequency_mhz, target.rx_frequency_mhz):
         return False
-    if not _floats_close(current.tx_frequency_mhz, target.tx_frequency_mhz):
+    if not _frequencies_match(current.tx_frequency_mhz, target.tx_frequency_mhz):
         return False
     if (current.ctcss_tone is None) != (target.ctcss_tone is None):
         return False
@@ -2749,6 +2769,26 @@ def _add_zone(main_hwnd: int, model_name: str) -> None:
     navigate_to_zone(main_hwnd, model_name, index)
 
 
+LVM_GETNEXTITEM = 0x100C  # LVM_FIRST (0x1000) + 12
+LVNI_SELECTED = 0x0002
+
+
+def _selected_listview_name(hwnd: int) -> str | None:
+    """Text of the one currently selected row of ListView `hwnd`, or None when nothing is
+    selected - LVM_GETNEXTITEM, an index-returning message with no pointer parameter, so it
+    works cross-process unmodified, plus _listview_names_resilient() for the text itself.
+
+    The return value is re-read through ctypes.c_int32() for the same reason
+    _set_combo_by_text() does: pywin32's own generic SendMessage() wrapper hands back an
+    UNSIGNED 32-bit value, so "nothing selected" (-1) arrives as 4294967295 and a plain
+    `< 0` test would never fire."""
+    index = ctypes.c_int32(win32gui.SendMessage(hwnd, LVM_GETNEXTITEM, -1, LVNI_SELECTED)).value
+    if index < 0:
+        return None
+    names = _listview_names_resilient(hwnd)
+    return names[index] if index < len(names) else None
+
+
 def _zone_listviews(content_hwnd: int) -> tuple[int, int]:
     views = sorted(_find_descendants_by_class(content_hwnd, "SysListView32"), key=lambda hwnd: _rect(hwnd)[0])
     if len(views) != 2:
@@ -2796,33 +2836,60 @@ def set_zone_fields(main_hwnd: int, values: HyteraZoneValues) -> None:
     for member in values.members:
         if member in names(members):
             continue
-        available_names = names(available)
-        if member not in available_names:
-            # Available and Members move independently while CPS rebuilds Zone references
-            # after Channel import. The channel may have reached Members after the first
-            # snapshot and therefore correctly disappeared from Available meanwhile.
-            current_members = names(members)
-            if member in current_members:
+        members_before = len(names(members))
+        add_succeeded = False
+        selected_seen: str | None = None
+        # Retried as a whole, not just waited on: a single Add attempt was confirmed live to
+        # leave the member missing with no CPS error dialog at all, and the click that precedes
+        # it is only as good as the row index it was aimed at (see the selection read-back
+        # below).
+        for _attempt in range(_MAX_COMMIT_ATTEMPTS):
+            available_names = names(available)
+            if member not in available_names:
+                # Available and Members move independently while CPS rebuilds Zone references
+                # after Channel import. The channel may have reached Members after the first
+                # snapshot and therefore correctly disappeared from Available meanwhile.
+                current_members = names(members)
+                if member in current_members:
+                    add_succeeded = True
+                    break
+                raise HyteraAutomationError(
+                    f"Kanal {member!r} ist weder in CPS Available noch bereits in Members vorhanden; "
+                    f"Members={current_members!r}."
+                )
+            select(available, available_names.index(member))
+            # CPS rebuilds the Available list asynchronously, so the row sitting at this index
+            # when the snapshot above was taken is not necessarily the row the click just
+            # landed on - and Add acts on the real selection, silently adding a DIFFERENT
+            # channel while the wanted one never appears. Read the selection back and re-aim
+            # rather than pressing Add on an unverified row.
+            selected_seen = _selected_listview_name(available)
+            if selected_seen != member:
+                time.sleep(0.2)
                 continue
-            raise HyteraAutomationError(
-                f"Kanal {member!r} ist weder in CPS Available noch bereits in Members vorhanden; "
-                f"Members={current_members!r}."
+            app.window(handle=buttons["&Add >>"]).click_input()
+            time.sleep(0.05)
+            action_error = _dismiss_error_dialog_if_any(main_hwnd)
+            add_succeeded, _actual = _wait_for_listview_state(
+                members, lambda current, wanted=member: wanted in current
             )
-        select(available, available_names.index(member))
-        app.window(handle=buttons["&Add >>"]).click_input()
-        time.sleep(0.05)
-        action_error = _dismiss_error_dialog_if_any(main_hwnd)
-        add_succeeded, _actual = _wait_for_listview_state(
-            members, lambda current, wanted=member: wanted in current
-        )
-        if action_error is not None and not (
-            add_succeeded and action_error.strip().casefold() == "the alias exist!"
-        ):
-            raise HyteraAutomationError(
-                f"Kanal {member!r} konnte der Zone {values.name!r} nicht hinzugefügt werden: {action_error}"
-            )
+            if action_error is not None and not (
+                add_succeeded and action_error.strip().casefold() == "the alias exist!"
+            ):
+                raise HyteraAutomationError(
+                    f"Kanal {member!r} konnte der Zone {values.name!r} nicht hinzugefügt werden: {action_error}"
+                )
+            if add_succeeded:
+                break
         if not add_succeeded:
-            raise HyteraAutomationError(f"Kanal {member!r} konnte der Zone {values.name!r} nicht hinzugefügt werden.")
+            members_now = len(names(members))
+            raise HyteraAutomationError(
+                f"Kanal {member!r} konnte der Zone {values.name!r} nach {_MAX_COMMIT_ATTEMPTS} "
+                f"Versuchen nicht hinzugefügt werden (zuletzt ausgewählte Zeile: {selected_seen!r}; "
+                f"Members {members_before} -> {members_now} Einträge). Bleibt die Anzahl gleich und "
+                "zeigt CPS keinen Fehler, lehnt CPS den Eintrag stumm ab - dann prüfen, ob die Zone "
+                "die Kanal-Obergrenze dieses Modells erreicht hat."
+            )
 
     target_names = set(values.members)
     while any(member not in target_names for member in names(members)):
@@ -5399,11 +5466,11 @@ def correct_digital_channel_service_fields(
                     _set_combo_by_text(
                         content_hwnd, _find_value_control(content_hwnd, labels["color_code"]), target.color_code
                     )
-                if not _floats_close(known.rx_frequency_mhz, target.rx_frequency_mhz, tol=1e-5):
+                if not _frequencies_match(known.rx_frequency_mhz, target.rx_frequency_mhz):
                     _set_edit_text(
                         content_hwnd, _find_value_control(content_hwnd, labels["rx_frequency"]), target.rx_frequency_mhz
                     )
-                if not _floats_close(known.tx_frequency_mhz, target.tx_frequency_mhz, tol=1e-5):
+                if not _frequencies_match(known.tx_frequency_mhz, target.tx_frequency_mhz):
                     _set_edit_text(
                         content_hwnd, _find_value_control(content_hwnd, labels["tx_frequency"]), target.tx_frequency_mhz
                     )
@@ -5584,8 +5651,8 @@ def correct_analog_channel_service_fields(
             continue
         scan_list_ok = target.scan_list is None or current.scan_list == target.scan_list
         frequencies_ok = (
-            _floats_close(current.rx_frequency_mhz, target.rx_frequency_mhz, tol=1e-5)
-            and _floats_close(current.tx_frequency_mhz, target.tx_frequency_mhz, tol=1e-5)
+            _frequencies_match(current.rx_frequency_mhz, target.rx_frequency_mhz)
+            and _frequencies_match(current.tx_frequency_mhz, target.tx_frequency_mhz)
         )
         if scan_list_ok and frequencies_ok:
             corrected += 1
@@ -5606,11 +5673,11 @@ def correct_analog_channel_service_fields(
                     _set_combo_by_text(
                         content_hwnd, _find_value_control(content_hwnd, labels["scan_list"]), target.scan_list
                     )
-                if not _floats_close(known.rx_frequency_mhz, target.rx_frequency_mhz, tol=1e-5):
+                if not _frequencies_match(known.rx_frequency_mhz, target.rx_frequency_mhz):
                     _set_edit_text(
                         content_hwnd, _find_value_control(content_hwnd, labels["rx_frequency"]), target.rx_frequency_mhz
                     )
-                if not _floats_close(known.tx_frequency_mhz, target.tx_frequency_mhz, tol=1e-5):
+                if not _frequencies_match(known.tx_frequency_mhz, target.tx_frequency_mhz):
                     _set_edit_text(
                         content_hwnd, _find_value_control(content_hwnd, labels["tx_frequency"]), target.tx_frequency_mhz
                     )
@@ -5625,8 +5692,8 @@ def correct_analog_channel_service_fields(
             known = recheck
             committed_ok = write_error is None and (
                 (target.scan_list is None or recheck.scan_list == target.scan_list)
-                and _floats_close(recheck.rx_frequency_mhz, target.rx_frequency_mhz, tol=1e-5)
-                and _floats_close(recheck.tx_frequency_mhz, target.tx_frequency_mhz, tol=1e-5)
+                and _frequencies_match(recheck.rx_frequency_mhz, target.rx_frequency_mhz)
+                and _frequencies_match(recheck.tx_frequency_mhz, target.tx_frequency_mhz)
             )
             if committed_ok or attempt == _MAX_COMMIT_ATTEMPTS:
                 break

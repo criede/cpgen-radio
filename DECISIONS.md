@@ -7801,3 +7801,24 @@ Row geometry is asked of the popup live (`LB_GETITEMHEIGHT`, `LB_GETTOPINDEX` re
 scrolling, because `LB_SETTOPINDEX` clamps at the list's end) instead of assuming a fixed
 17px row and that the list opens at item 0; `CB_SETCURSEL(0)`, which only existed to make
 that open position predictable, is gone with it.
+
+381. **Frequencies read back from Hytera CPS are compared at 1 kHz, never bit-exact.** The CPS
+stores a frequency as a 32-bit float, so a written "439.05000" reads back as "439.050018" and
+"431.45000" as "431.449982" (both live-confirmed). The Analog/Digital service-field correction
+compared at 1e-5 MHz (10 Hz), below that round-trip error, so every affected record rewrote the
+identical value `_MAX_COMMIT_ATTEMPTS` times and was then reported as failed with an Ist/Soll
+pair naming the same channel. All frequency comparisons now go through one helper,
+`hytera_automation._frequencies_match()` (`_FREQUENCY_TOL_MHZ = 1e-3`): above the float32 error
+even at 1.2 GHz, still far below the tightest 6.25 kHz raster, so a genuinely wrong frequency
+is still caught. `_floats_close()` keeps its own default for CTCSS tones.
+
+382. **A Zone member Add is verified on the selected row and retried, not fired once.** Adding a
+channel to a zone selects a row in the Available list by the index of a snapshot taken moments
+earlier, but CPS rebuilds that list asynchronously while it reconciles Zone references, so Add
+can act on a different row than intended - the wanted channel then never appears and CPS shows
+no error at all. `set_zone_fields()` now reads the real selection back (LVM_GETNEXTITEM, via
+`_selected_listview_name()`) before pressing Add, re-aims when it doesn't match, and retries the
+whole add up to `_MAX_COMMIT_ATTEMPTS` times. The final error reports the last selected row and
+the Members count before/after, because an unchanged count with no CPS dialog points at a silent
+refusal (e.g. the zone's own channel limit) rather than a mis-aimed click.
+
