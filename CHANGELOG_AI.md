@@ -10,6 +10,14 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- New: the "Über" menu now has "🔄 Auf Updates prüfen" - it checks the cpgen Radio GitHub
+  repository for a newer release (public API, no token) and, if one exists, offers a dialog
+  with the release link and its own download assets (the one for the current platform is
+  suggested first), a download button, and - once downloaded - "start on quit", "open
+  folder" and "copy path". The same check also runs once per day on application startup
+  (throttled, silent on error, and dismissible via "don't show again" / "don't check at
+  startup"); a new release then only nudges through a small dialog that can open the full
+  update dialog.
 - Hytera CPS automation: a zone that is already full (e.g. 256 channels) can be rebuilt again - old members are now
   removed before new ones are added, instead of running into the CPS's silent refusal to add a 257th channel.
 - Hytera CPS automation: frequency checks no longer fail on the CPS's own 32-bit float rounding (written 439.05000 reads

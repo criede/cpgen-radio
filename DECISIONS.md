@@ -7833,3 +7833,22 @@ the next Add needs its slot -> add the rest. Verified offline against a fake Zon
 256-row cap that ignores Add when full: the rebuild completes, never exceeds the cap, and the
 pre-change code fails that same scenario exactly as the live run did.
 
+384. **The GitHub update check is best-effort and never blocks or crashes the GUI.** A
+new "🔄 Auf Updates prüfen" entry in the "Über" menu (plus an automatic, once-per-day check
+on application startup) asks GitHub's public `releases/latest` API for a newer release than
+`config.APP_VERSION` and, if one exists, offers a dialog with the release link and its
+download assets (the current platform's own installer/zip suggested first), a download
+button, and - once downloaded - "start on quit", "open folder" and "copy path". Deliberate
+choices: (a) the network call runs on a background `_LowPriorityThread` (`GitHubUpdateWorker`)
+and a failure (offline, rate-limited, API change) is reported as a warning, never raised -
+the check must not make the app unusable when there's no connection; (b) the startup check
+is throttled to at most once per 24 h and persisted in `USER_SETTINGS_PATH`'s own
+`update_check:` section (the same file the recent-files list uses, so no new file to create
+or back up), is completely silent on error, and can be switched off for good by a
+"don't show again" / "don't check at startup" checkbox offered the first time a new release
+is found; (c) a manual menu click is never throttled. "Installation" means launching the
+downloaded file: the Windows installer self-relocates, the portable .zip/.dmg get "open
+folder"/"copy path" - the app itself never extracts or replaces anything, and "start on
+quit" only launches the file after the app has actually closed (closeEvent), so a running
+executable is never in the way.
+

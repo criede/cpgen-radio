@@ -140,6 +140,7 @@ from codeplug import (
     sanitize_channel_name,
 )
 from config import (
+    APP_VERSION,
     DEFAULT_CACHE_DIR,
     DEFAULT_OUTPUT_DIR,
     DEFAULT_USER_AGENT,
@@ -2870,6 +2871,385 @@ DATA_SOURCE_URLS = {
 # cpgen Radio's own GitHub repository - "Über" menu's "Über cpgen Radio" popup (see
 # MainWindow._show_about_dialog()).
 REPOSITORY_URL = "github.com/criede/cpgen-radio"
+
+
+# --------------------------------------------------------------------------------------
+# GitHub update check (see GitHubUpdateWorker / MainWindow._update_menu_action /
+# MainWindow._request_startup_update_check) - the "Über" menu's "Auf Updates prüfen"
+# feature plus the automatic check on application startup. Talks to GitHub's public REST
+# API only (no token needed for a public repository); the app's own version is
+# config.APP_VERSION (the same value build_portable.py bakes in / git describe reports).
+# --------------------------------------------------------------------------------------
+
+GITHUB_RELEASES_LATEST_URL = f"https://api.github.com/repos/{REPOSITORY_URL}/releases/latest"
+GITHUB_RELEASES_PAGE_URL = f"https://github.com/{REPOSITORY_URL}/releases"
+
+# How often the automatic startup check may re-hit the network at most (manual menu clicks
+# are never throttled - they always check) - GitHub's rate limit for unauthenticated API
+# calls is 60/hour per IP, so even a check at every single startup would stay well below
+# it, but a day is plenty of notice for a release and leaves plenty of headroom.
+UPDATE_CHECK_INTERVAL_S = 24 * 3600
+
+# The release-asset file names release.yml's own build jobs upload (see
+# .github/workflows/release.yml), by platform - the one matching this platform's own
+# architecture is suggested first in the update dialog. The Windows installer (.exe)
+# self-relocates its previous installation and can therefore run while the app is still
+# up, which is the one file the "Installieren & Starten" button actually launches.
+UPDATE_ASSET_NAMES: dict[str, tuple[str, ...]] = {
+    "win32": ("cpgen-windows-setup.exe", "cpgen-windows-portable.zip"),
+    "linux": ("cpgen-linux-portable.zip",),
+    "darwin": ("cpgen-macos-portable.zip", "cpgen.dmg"),
+}
+
+
+def _parse_semver(text: str) -> tuple[int, ...] | None:
+    """The numeric core of a version string, comparable with tuple comparison, or None if
+    it isn't one - "v0.0.9" -> (0, 0, 9). config.APP_VERSION is normally exactly that,
+    but `git describe --tags` in a source checkout with commits after the tag reports
+    "<tag>-<n>-g<hash>" instead, so only the leading "vX.Y.Z" part is taken (a
+    development build then correctly reports itself as NEWER than the last real release,
+    which is exactly what's true)."""
+    match = re.match(r"^v?(\d+(?:\.\d+)*)", (text or "").strip())
+    if not match:
+        return None
+    return tuple(int(part) for part in match.group(1).split("."))
+
+
+def _version_is_newer(latest: str, current: str) -> bool:
+    """Whether `latest` (from GitHub) is newer than `current` (this running app). A
+    version that can't be parsed on either side counts as NOT newer - a check that can't
+    understand its own numbers must not claim there is something to update (the same
+    "don't guess" reasoning the device-capacity rules in AGENTS.md follow)."""
+    latest_version = _parse_semver(latest)
+    current_version = _parse_semver(current)
+    if latest_version is None or current_version is None:
+        return False
+    return latest_version > current_version
+
+
+def _update_check_throttle_state() -> tuple[float, bool, bool]:
+    """(seconds of the last startup check, "don't check at startup" flag, "don't show the
+    startup notification" flag) persisted in USER_SETTINGS_PATH's own "update_check:"
+    section - the same settings file the recent-files list already uses (see
+    _ensure_settings_loaded()), so no separate file to create/back up."""
+    settings = load_yaml(USER_SETTINGS_PATH)
+    section = settings.get("update_check")
+    if not isinstance(section, dict):
+        return 0.0, False, False
+    last_check = section.get("last_startup_check")
+    return (
+        float(last_check) if isinstance(last_check, (int, float)) else 0.0,
+        bool(section.get("no_startup_check", False)),
+        bool(section.get("no_startup_notification", False)),
+    )
+
+
+def _persist_update_check_state(
+    last_check: float | None = None,
+    no_startup_check: bool | None = None,
+    no_startup_notification: bool | None = None,
+) -> None:
+    """Merge one or more update_check fields into USER_SETTINGS_PATH (only the ones not
+    None are written) - never touches the file's other keys (recent_files, ...), so the
+    recent-files list is exactly as _persist_recent_files() left it."""
+    on_disk = load_yaml(USER_SETTINGS_PATH)
+    section = on_disk.get("update_check")
+    if not isinstance(section, dict):
+        section = {}
+        on_disk["update_check"] = section
+    if last_check is not None:
+        section["last_startup_check"] = last_check
+    if no_startup_check is not None:
+        section["no_startup_check"] = no_startup_check
+    if no_startup_notification is not None:
+        section["no_startup_notification"] = no_startup_notification
+    save_yaml(USER_SETTINGS_PATH, on_disk)
+
+
+def _is_executable_in_use(path: Path) -> bool:
+    """Whether `path` is locked by the running app itself (Windows only) - the
+    "Installieren & Starten" button is only offered when the file is NOT in use, since a
+    running executable can't be replaced/started from under the app itself."""
+    if os.name != "nt":
+        return False
+    try:
+        handle = os.open(str(path), os.O_RDWR)
+    except OSError:
+        return True
+    os.close(handle)
+    return False
+
+
+def _open_file_or_folder(path: Path) -> None:
+    """Open a file with the system default application, or a folder in the file manager -
+    the portable .zip / .dmg update files get the latter (there is no single "run me" app
+    for an archive/disk image; the installer .exe gets the former)."""
+    url = QUrl.fromLocalFile(str(path)) if path.is_file() else QUrl.fromLocalFile(str(path) + "/")
+    if not QDesktopServices.openUrl(url):
+        raise OSError(f"System default application for {path} could not be started")
+
+
+class _DownloadCancelled(Exception):
+    pass
+
+
+class GitHubUpdateWorker(_LowPriorityThread):
+    """Fetches the newest release of cpgen Radio's own GitHub repository
+    (GITHUB_RELEASES_LATEST_URL, public, no token) on a background thread and reports
+    exactly one outcome: "up_to_date" (no release newer than config.APP_VERSION),
+    "new_release" (one is, with its tag and assets), or "error" (network down, GitHub
+    changed its API, ...). Deliberately a small, dedicated worker rather than reusing
+    ConnectivityCheckWorker - that one checks the five DATA sources the app fetches
+    repeaters from, not the app's own repository, and its results dict shape (status/
+    message per source) doesn't fit a single releases/latest lookup."""
+
+    checked = Signal(str, str, list)  # ("up_to_date"|"new_release", version, assets)
+    failed = Signal(str)
+
+    def run(self) -> None:
+        import urllib.error
+        import urllib.request
+
+        request = urllib.request.Request(GITHUB_RELEASES_LATEST_URL, headers={"User-Agent": DEFAULT_USER_AGENT})
+        try:
+            with urllib.request.urlopen(request, timeout=15.0) as response:
+                data = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            # 404 = the repository has no release yet - that is "up to date", not an
+            # error worth nagging about.
+            if exc.code == 404:
+                self.checked.emit("up_to_date", APP_VERSION, [])
+                return
+            self.failed.emit(f"GitHub-Antwort unerwartet: HTTP {exc.code}")
+            return
+        except Exception as exc:  # noqa: BLE001 - surfaced to the user, not swallowed
+            self.failed.emit(f"GitHub wird nicht erreicht: {exc}")
+            return
+        tag_name = str(data.get("tag_name", "")).strip()
+        if not tag_name:
+            self.failed.emit("GitHub-Antwort unerwartet: keine Release-Angabe")
+            return
+        if _version_is_newer(tag_name, APP_VERSION):
+            assets = [
+                {
+                    "name": str(asset.get("name", "")),
+                    "url": str(asset.get("browser_download_url", "")),
+                    "size": int(asset.get("size", 0)),
+                }
+                for asset in data.get("assets", [])
+                if asset.get("browser_download_url")
+            ]
+            self.checked.emit("new_release", tag_name, assets)
+        else:
+            self.checked.emit("up_to_date", tag_name, [])
+
+
+class GitHubAssetDownloadWorker(_LowPriorityThread):
+    """Downloads one GitHub release asset (urllib, streamed to a .part file, renamed on
+    success) on a background thread - never blocks the GUI. The .part-then-rename
+    pattern means a cancelled/failed download never leaves a half file under the real
+    asset name next to the executable."""
+
+    started = Signal()
+    finished_ok = Signal(Path)
+    finished_failed = Signal(str)
+
+    def __init__(self, url: str, target: Path, parent=None):
+        super().__init__(parent)
+        self._url = url
+        self._target = target
+        self._part = target.with_name(target.name + ".part")
+        self._cancel = threading.Event()
+
+    def cancel(self) -> None:
+        self._cancel.set()
+
+    def run(self) -> None:
+        import urllib.request
+
+        self.started.emit()
+        request = urllib.request.Request(self._url, headers={"User-Agent": DEFAULT_USER_AGENT})
+        try:
+            self._target.parent.mkdir(parents=True, exist_ok=True)
+            with urllib.request.urlopen(request, timeout=30.0) as response, \
+                    self._part.open("wb") as handle:
+                while True:
+                    if self._cancel.is_set():
+                        raise _DownloadCancelled()
+                    chunk = response.read(1024 * 256)
+                    if not chunk:
+                        break
+                    handle.write(chunk)
+            self._part.replace(self._target)
+            self.finished_ok.emit(self._target)
+        except _DownloadCancelled:
+            self._remove_part()
+            self.finished_failed.emit("abgebrochen")
+        except Exception as exc:  # noqa: BLE001 - surfaced to the user, not swallowed
+            self._remove_part()
+            self.finished_failed.emit(str(exc))
+
+    def _remove_part(self) -> None:
+        try:
+            self._part.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+class UpdateDialog(QDialog):
+    """The "🔄 Auf Updates prüfen" dialog shown when a NEW release exists: the release
+    (version, release link), and a list of the release's own download assets - the one
+    matching this platform's own architecture (UPDATE_ASSET_NAMES) is suggested first and
+    selected. "Download starten" saves the asset next to the running executable (the one
+    place a frozen build always knows); once downloaded, the dialog additionally offers
+    "Beim Beenden ... starten" (register the file in MainWindow._startup_update_pending()
+    so it is launched automatically when the app quits) plus "Ordner öffnen" /
+    "Pfad kopieren" for the downloaded file."""
+
+    def __init__(self, version: str, release_url: str, assets: list[dict], parent=None):
+        super().__init__(parent)
+        self._version = version
+        self._release_url = release_url
+        self._assets = list(assets)
+        self._downloaded_path: Path | None = None
+        self._pending_quit_path: Path | None = None
+        self._download_worker: GitHubAssetDownloadWorker | None = None
+        self.setWindowTitle(tr("Neue Version verfügbar"))
+        self.setMinimumWidth(520)
+
+        layout = QVBoxLayout(self)
+
+        text = QLabel()
+        text.setTextFormat(Qt.TextFormat.RichText)
+        text.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+        text.setOpenExternalLinks(True)
+        new_version_text = tr(
+            "Neue Version von cpgen Radio verfügbar: {version} (installiert: {current}). "
+            "Die Update-Downloads stehen im GitHub-Release bereit."
+        ).format(version=html.escape(self._version), current=html.escape(APP_VERSION))
+        text.setText(
+            f"<h3>{html.escape(self._version)}</h3>"
+            f"<p>{new_version_text}</p>"
+            f'<p><a href="{html.escape(self._release_url)}">{tr("GitHub-Release öffnen")}</a></p>'
+        )
+        layout.addWidget(text)
+
+        notes = QPushButton(tr("GitHub-Release öffnen"))
+        notes.setToolTip(tr("Release-Notizen im Browser öffnen"))
+        notes.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(self._release_url)))
+        layout.addWidget(notes)
+
+        layout.addWidget(QLabel(tr("Downloads")))
+        self._asset_list = QListWidget()
+        preferred = UPDATE_ASSET_NAMES.get(sys.platform, ())
+        # Platform-preferred assets first (the ones this app itself was built from), the
+        # rest in the order GitHub lists them - the user is almost always after "the"
+        # installer/zip for their own platform, not every other one.
+        for asset in self._assets:
+            label = asset["name"]
+            if asset["size"]:
+                label += f"  ({asset['size'] / (1024 * 1024):.0f} MB)"
+            self._asset_list.addItem(QListWidgetItem(label))
+        if self._assets:
+            first_preferred = next(
+                (i for i, a in enumerate(self._assets) if a["name"] in preferred), 0
+            )
+            self._asset_list.setCurrentRow(first_preferred)
+        layout.addWidget(self._asset_list)
+
+        self._download_button = QPushButton(tr("Download starten"))
+        self._download_button.setEnabled(bool(self._assets))
+        self._download_button.clicked.connect(self._start_download)
+        layout.addWidget(self._download_button)
+
+        self._quit_start_checkbox = QCheckBox(tr("Beim Beenden die Installationsdatei starten?"))
+        self._quit_start_checkbox.setVisible(False)
+        self._quit_start_checkbox.toggled.connect(self._on_quit_start_toggled)
+        layout.addWidget(self._quit_start_checkbox)
+
+        self._open_folder_button = QPushButton(tr("Ordner öffnen"))
+        self._open_folder_button.setEnabled(False)
+        self._open_folder_button.clicked.connect(self._open_folder)
+        layout.addWidget(self._open_folder_button)
+
+        self._copy_path_button = QPushButton(tr("Pfad kopieren"))
+        self._copy_path_button.setEnabled(False)
+        self._copy_path_button.clicked.connect(self._copy_path)
+        layout.addWidget(self._copy_path_button)
+
+        close_button = QPushButton(tr("Schließen"))
+        close_button.clicked.connect(self.accept)
+        layout.addWidget(close_button)
+
+    def _start_download(self) -> None:
+        row = self._asset_list.currentRow()
+        if row < 0 or row >= len(self._assets):
+            return
+        asset = self._assets[row]
+        if not asset["url"]:
+            return
+        target = Path(sys.executable).resolve().parent / asset["name"]
+        self._download_button.setEnabled(False)
+        self._download_button.setText(tr("Download läuft …"))
+        self._download_worker = GitHubAssetDownloadWorker(asset["url"], target)
+        self._download_worker.finished_ok.connect(self._on_download_done)
+        self._download_worker.finished_failed.connect(self._on_download_failed)
+        self._download_worker.start()
+
+    def _on_download_done(self, path: Path) -> None:
+        path = Path(path)
+        self._downloaded_path = path
+        self._download_button.setText(tr("Download abgeschlossen: {path}").format(path=path.name))
+        self._quit_start_checkbox.setVisible(True)
+        self._open_folder_button.setEnabled(True)
+        self._copy_path_button.setEnabled(True)
+        if self._quit_start_checkbox.isChecked():
+            self._pending_quit_path = path
+
+    def _on_download_failed(self, error: str) -> None:
+        self._download_button.setEnabled(True)
+        self._download_button.setText(tr("Download starten"))
+        QMessageBox.warning(
+            self, tr("Download fehlgeschlagen"),
+            tr("Download fehlgeschlagen: {error}\n\nManueller Download: "
+               "https://github.com/criede/cpgen-radio/releases").format(error=error),
+        )
+
+    def _open_folder(self) -> None:
+        if self._downloaded_path is None:
+            return
+        try:
+            _open_file_or_folder(self._downloaded_path)
+        except OSError as exc:
+            QMessageBox.warning(self, tr("Fehler"), str(exc))
+
+    def _copy_path(self) -> None:
+        if self._downloaded_path is None:
+            return
+        QApplication.clipboard().setText(str(self._downloaded_path))
+        QMessageBox.information(
+            self, tr("Pfad kopiert"),
+            tr("Pfad kopiert: {path}").format(path=self._downloaded_path),
+        )
+
+    def _on_quit_start_toggled(self, checked: bool) -> None:
+        if checked and self._downloaded_path is not None:
+            self._pending_quit_path = self._downloaded_path
+        else:
+            self._pending_quit_path = None
+
+    def pending_quit_path(self) -> Path | None:
+        return self._pending_quit_path
+
+    def exec(self) -> "QDialog.DialogCode":
+        # Re-enable the download button on close if a download was still running when the
+        # dialog was dismissed - the worker keeps running (never hard-killed, see
+        # AGENTS.md's superseded-worker rule) and finishes into a gone dialog; the button
+        # state just needs to not stick at "Download läuft …".
+        result = super().exec()
+        if self._download_worker is not None and self._download_worker.isRunning():
+            self._download_button.setText(tr("Download starten"))
+        return cast("QDialog.DialogCode", result)
 
 
 class ConnectivityCheckWorker(_LowPriorityThread):
@@ -17414,6 +17794,11 @@ class MainWindow(QMainWindow):
         # _ensure_settings_loaded().
         self._recent_files: list[str] = []
         self._recent_files_menu: "QMenu | None" = None
+        # GitHub update check (see the module-level "GitHub update check" section) - the
+        # in-flight worker (kept alive so it isn't garbage-collected mid-request) and the
+        # downloaded update file to launch when the app quits, if the user opted in.
+        self._update_worker: "GitHubUpdateWorker | None" = None
+        self._pending_update_path: "Path | None" = None
         # Kept alive/reused across repeated "📄 Codeplugs anzeigen" clicks (see
         # _view_codeplugs()) - a non-modal QDialog like this one still needs a real Python
         # reference somewhere, or it could be garbage-collected as soon as this method
@@ -17548,6 +17933,8 @@ class MainWindow(QMainWindow):
             if NewCodeplugWizard(self).exec() != QDialog.DialogCode.Accepted:
                 self._create_default_config(confirm=False)
         self._apply_startup_tab_selection()
+        # After the window is usable, not before the wizard/loading (see its own docstring).
+        self._request_startup_update_check()
 
     def _most_recent_existing_file(self) -> Path | None:
         """The most recently opened file (self._recent_files, already most-recent-first)
@@ -17807,6 +18194,9 @@ class MainWindow(QMainWindow):
         self._build_language_menu(tools_menu)
 
         about_menu = self.menuBar().addMenu(tr("&Über"))
+        update_action = about_menu.addAction(tr("🔄 Auf Updates prüfen"))
+        update_action.triggered.connect(self._update_menu_action)
+        about_menu.addSeparator()
         about_action = about_menu.addAction(tr("ℹ️ Über cpgen Radio"))
         about_action.triggered.connect(self._show_about_dialog)
         data_sources_menu = about_menu.addMenu(tr("Datenquellen"))
@@ -17871,6 +18261,93 @@ class MainWindow(QMainWindow):
         )
         box.setStandardButtons(QMessageBox.StandardButton.Ok)
         box.exec()
+
+    # ----------------------------------------------------------------------------------
+    # GitHub update check (see the module-level "GitHub update check" section +
+    # GitHubUpdateWorker / UpdateDialog) - "🔄 Auf Updates prüfen" in the "Über" menu
+    # (manual, always checks) plus the automatic check on application startup (throttled
+    # to at most once per UPDATE_CHECK_INTERVAL_S, disabled by the "Beim Start nicht auf
+    # Updates prüfen" checkbox, which is offered the first time a new release is found).
+    # ----------------------------------------------------------------------------------
+
+    def _update_menu_action(self) -> None:
+        """Manual "Auf Updates prüfen" - always checks (no throttling), then reports:
+        a new release -> UpdateDialog (download/install); up to date -> a short
+        information; an error -> a warning (never a crash, the check is best-effort)."""
+        self._update_worker = GitHubUpdateWorker(self)
+        self._update_worker.checked.connect(self._on_update_checked)
+        self._update_worker.failed.connect(self._on_update_failed)
+        self._update_worker.start()
+
+    def _request_startup_update_check(self) -> None:
+        """The automatic startup check - only if the user has not turned it off
+        ("Beim Start nicht auf Updates prüfen") AND the last one is older than
+        UPDATE_CHECK_INTERVAL_S (manual clicks never touch this throttle). Records the
+        check time BEFORE starting the worker, so a crash mid-check doesn't re-check at
+        the very next startup either."""
+        _last_check, no_startup_check, _no_notification = _update_check_throttle_state()
+        if no_startup_check:
+            return
+        if time.time() - _last_check < UPDATE_CHECK_INTERVAL_S:
+            return
+        _persist_update_check_state(last_check=time.time())
+        self._update_worker = GitHubUpdateWorker(self)
+        self._update_worker.checked.connect(self._on_startup_update_checked)
+        self._update_worker.failed.connect(lambda _error: None)  # startup check is silent
+        self._update_worker.start()
+
+    def _on_update_checked(self, status: str, version: str, assets: list) -> None:
+        if status == "new_release":
+            dialog = UpdateDialog(version, GITHUB_RELEASES_PAGE_URL, assets, self)
+            dialog.exec()
+            pending = dialog.pending_quit_path()
+            if pending is not None:
+                self._register_pending_update(pending)
+        else:
+            QMessageBox.information(
+                self, tr("Aktuelle Version"),
+                tr("cpgen Radio ist auf dem neuesten Stand (Version {version}).").format(version=version),
+            )
+
+    def _on_startup_update_checked(self, status: str, version: str, assets: list) -> None:
+        """The startup check's own result: a new release only nudges via the status bar
+        (never a modal dialog on top of the startup wizard/loading), with the "don't show
+        this again" opt-out offered once; up-to-date and errors are silent."""
+        if status != "new_release":
+            return
+        _last_check, _no_check, no_notification = _update_check_throttle_state()
+        if no_notification:
+            return
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Information)
+        box.setWindowTitle(tr("Neue Version verfügbar"))
+        box.setText(
+            tr("Neue Version von cpgen Radio verfügbar: {version} (installiert: {current}). "
+               "Die Update-Downloads stehen im GitHub-Release bereit.").format(
+                version=version, current=APP_VERSION
+            )
+        )
+        box.setStandardButtons(
+            QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel
+        )
+        box.setCheckBox(QCheckBox(tr("Diese Meldung beim Start nicht mehr anzeigen")))
+        detail = QPushButton(tr("🔄 Auf Updates prüfen"))
+        detail.clicked.connect(self._update_menu_action)
+        box.addButton(detail, QMessageBox.ButtonRole.ActionRole)
+        result = box.exec()
+        if box.checkBox().isChecked():
+            _persist_update_check_state(no_startup_notification=True)
+        if result == QMessageBox.StandardButton.Cancel:
+            _persist_update_check_state(no_startup_check=True)
+
+    def _on_update_failed(self, error: str) -> None:
+        QMessageBox.warning(self, tr("Fehler"), error)
+
+    def _register_pending_update(self, path: Path) -> None:
+        """Remember a downloaded update file to launch when the app quits (see
+        _startup_update_pending() / closeEvent()) - only ever one at a time; a newer
+        download replaces an older one."""
+        self._pending_update_path = Path(path)
 
     def _view_codeplugs(self) -> None:
         """Tools-menu/toolbar "📄 Codeplugs anzeigen" - same viewer and orphan-check as
@@ -18359,30 +18836,49 @@ class MainWindow(QMainWindow):
         self._save_codeplug_tab_selection()
         if not self.is_dirty():
             event.accept()
-            return
-        box = QMessageBox(self)
-        box.setIcon(QMessageBox.Icon.Warning)
-        box.setWindowTitle(tr("Ungespeicherte Änderungen"))
-        box.setText(
-            tr(
-                "Es gibt ungespeicherte Änderungen. Vor dem Beenden speichern?\n\n"
-                "Der Unterschied zwischen gespeicherter und aktueller Konfiguration steht "
-                "unter „Details anzeigen“."
-            )
-        )
-        box.setDetailedText(config_snapshot_diff(self._saved_snapshot, self.collect()))
-        save_btn = box.addButton(tr("Speichern"), QMessageBox.ButtonRole.AcceptRole)
-        discard_btn = box.addButton(tr("Verwerfen"), QMessageBox.ButtonRole.DestructiveRole)
-        box.addButton(tr("Abbrechen"), QMessageBox.ButtonRole.RejectRole)
-        box.setDefaultButton(save_btn)
-        box.exec()
-        clicked = box.clickedButton()
-        if clicked is save_btn:
-            event.accept() if self.save_file() else event.ignore()
-        elif clicked is discard_btn:
-            event.accept()
         else:
-            event.ignore()
+            box = QMessageBox(self)
+            box.setIcon(QMessageBox.Icon.Warning)
+            box.setWindowTitle(tr("Ungespeicherte Änderungen"))
+            box.setText(
+                tr(
+                    "Es gibt ungespeicherte Änderungen. Vor dem Beenden speichern?\n\n"
+                    "Der Unterschied zwischen gespeicherter und aktueller Konfiguration steht "
+                    "unter „Details anzeigen“."
+                )
+            )
+            box.setDetailedText(config_snapshot_diff(self._saved_snapshot, self.collect()))
+            save_btn = box.addButton(tr("Speichern"), QMessageBox.ButtonRole.AcceptRole)
+            discard_btn = box.addButton(tr("Verwerfen"), QMessageBox.ButtonRole.DestructiveRole)
+            box.addButton(tr("Abbrechen"), QMessageBox.ButtonRole.RejectRole)
+            box.setDefaultButton(save_btn)
+            box.exec()
+            clicked = box.clickedButton()
+            if clicked is save_btn:
+                event.accept() if self.save_file() else event.ignore()
+            elif clicked is discard_btn:
+                event.accept()
+            else:
+                event.ignore()
+        if event.isAccepted():
+            self._launch_pending_update()
+
+    def _launch_pending_update(self) -> None:
+        """Launch a downloaded update file the user asked to start on quit (see
+        UpdateDialog's own "Beim Beenden ... starten" checkbox / _register_pending_update())
+        - after the app has actually closed, so a running executable is not in the way.
+        Best-effort: a failure just means the user has to double-click the file themselves."""
+        path = self._pending_update_path
+        if path is None or not path.exists():
+            return
+        self._pending_update_path = None
+        try:
+            if os.name == "nt":
+                os.startfile(str(path))  # type: ignore[attr-defined]
+            else:
+                QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+        except Exception:  # noqa: BLE001 - nothing to do after the window is closing
+            pass
 
     def _generate_codeplugs(self, only: str | None = None) -> None:
         """If there are unsaved changes, ask whether to save them or cancel (rather than

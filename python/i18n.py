@@ -206,6 +206,52 @@ _CATALOG_EN: dict[str, str] = {
     "ℹ️ Über cpgen Radio": "ℹ️ About cpgen Radio",
     "Datenquellen": "Data Sources",
     "Daten bereitgestellt von {url}": "Data courtesy of {url}",
+    # --- About menu: update check (GitHubUpdateWorker / MainWindow._update_menu_action) ---
+    "🔄 Auf Updates prüfen": "🔄 Check for Updates",
+    "GitHub wird nicht erreicht: {error}": "GitHub could not be reached: {error}",
+    "GitHub-Antwort unerwartet: {error}": "Unexpected GitHub response: {error}",
+    "Aktuelle Version": "Current version",
+    "Neueste Version": "Latest version",
+    "cpgen Radio ist auf dem neuesten Stand (Version {version}).":
+        "cpgen Radio is up to date (version {version}).",
+    "Neue Version von cpgen Radio verfügbar: {version} (installiert: {current}).":
+        "New cpgen Radio version available: {version} (installed: {current}).",
+    "Neue cpgen Radio-Version {version} verfügbar (installiert: {current}).":
+        "New cpgen Radio version {version} available (installed: {current}).",
+    "Neue Version von cpgen Radio verfügbar: {version} (installiert: {current}). "
+    "Die Update-Downloads stehen im GitHub-Release bereit.":
+        "New cpgen Radio version available: {version} (installed: {current}). "
+        "Update downloads are available in the GitHub release.",
+    "Release-Notizen": "Release notes",
+    "GitHub-Release öffnen": "Open GitHub Release",
+    "Release-Notizen im Browser öffnen": "Open the release notes in the browser",
+    "Downloads": "Downloads",
+    "Download starten": "Start download",
+    "Download läuft …": "Downloading …",
+    "Neue Version verfügbar": "New version available",
+    "Schließen": "Close",
+    "Datei läuft gerade - bitte vorher beenden, dann Update installieren.":
+        "The file is currently in use - please quit first, then install the update.",
+    "Installieren & Starten": "Install & start",
+    "Download gestartet: {path}": "Download started: {path}",
+    "Download fehlgeschlagen: {error}": "Download failed: {error}",
+    "Download fehlgeschlagen: {error}\n\nManueller Download: "
+    "https://github.com/criede/cpgen-radio/releases":
+        "Download failed: {error}\n\nManual download: "
+        "https://github.com/criede/cpgen-radio/releases",
+    "Download abgeschlossen: {path}": "Download finished: {path}",
+    "Download abgebrochen: {path}": "Download cancelled: {path}",
+    "Beim Beenden die Installationsdatei starten?":
+        "Start the installer file when quitting?",
+    "Installationsdatei: {path}": "Installer file: {path}",
+    "Beim Beenden {name} starten": "Start {name} when quitting",
+    "Neu installieren & starten": "Reinstall & start",
+    "Ordner öffnen": "Open folder",
+    "Pfad kopieren": "Copy path",
+    "Pfad kopiert: {path}": "Path copied: {path}",
+    "Diese Meldung beim Start nicht mehr anzeigen":
+        "Don't show this message again at startup",
+    "Beim Start nicht auf Updates prüfen": "Don't check for updates at startup",
 
     # --- General tab (GeneralTab) ---
     "Rufzeichen (für API-Zugriffe):": "Callsign (for API access):",

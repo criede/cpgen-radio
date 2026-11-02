@@ -422,6 +422,6 @@ new ones under the appropriate category, or create a new category when necessary
 
 ## About Menu, Updates & Documentation
 
-- [ ] About menu with an update feature: check GitHub on application startup and on request for a new version, then offer download and installation.
+- [x] About menu with an update feature: check GitHub on application startup and on request for a new version, then offer download and installation.
 - [ ] Show the roadmap in the About menu.
 - [ ] Publish documentation in the GitHub wiki and include it as a PDF; make both available from the About menu.
