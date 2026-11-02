@@ -399,6 +399,20 @@ class CpgenConfig:
         Codeplug.generate_zones()) are lists, and _deep_merge only merges nested dicts - a
         codeplug's own list entirely replaces the global one rather than appending to it,
         same as any other non-dict value would.
+        Three further "zones:" keys let a codeplug that HAS its own local zone set
+        ADDITIONALLY pull in specific global zones by name, without inheriting the whole
+        global set (the whole point: local zones active, plus a few chosen global ones).
+        "include_global_geo_zones" (a list of global geo_zones entry NAMES),
+        "include_global_dok_zones" (global DOK codes) and
+        "include_global_dok_distrikt_zones" (global Distrikt names) are resolved against
+        self.zone_settings by _add_included_global_zones() right after the deep-merge above
+        and appended to this codeplug's own effective geo_zones/dok_zones/dok_distrikt_zones
+        - after which generate_zones() consumes the imported entries EXACTLY like any locally
+        configured zone (same roaming/scan/enabled/coverage treatment, since roaming & scan
+        selection are name-based and coverage is computed over the final merged list). Only a
+        name that actually exists globally is imported, and a zone already present locally is
+        never duplicated. The three keys themselves are stripped before generate_zones() sees
+        the mapping (see _add_included_global_zones()'s own docstring).
         "hotspot_zones"' callsigns are additionally looked up live against BrandMeister
         before generate_zones() is even called - see cpgen.py's main(). If neither the
         global nor this entry's own "zones:" sets "hotspot_zones", it defaults to a single
@@ -512,6 +526,9 @@ class CpgenConfig:
             codeplug_fields.setdefault("device_id", "")
             codeplug_fields.setdefault("manufacturer", "Anytone")
             codeplug_fields["zone_filters"] = _deep_merge(self.zone_settings, zone_overrides)
+            codeplug_fields["zone_filters"] = _add_included_global_zones(
+                codeplug_fields["zone_filters"], self.zone_settings
+            )
             # Removed zone settings are discarded here so older saved configurations remain
             # loadable even though zone_filters is passed directly to generate_zones().
             # "ov_scan_list" (the OV zone's own manual scan-list toggle) was removed when
@@ -737,3 +754,72 @@ def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any
         else:
             merged[key] = value
     return merged
+
+
+# A codeplug's "zones:" block normally REPLACES the global zone lists wholesale (see
+# _deep_merge()'s own list behavior) - turning on "Eigene Zonen-Einstellung (statt der
+# globalen)" in the GUI means this codeplug's geo_zones/dok_zones/dok_distrikt_zones no
+# longer come from global at all. These three keys let a codeplug that HAS its own local
+# zone set ADDITIONALLY pull in specific global zones by name, without inheriting the whole
+# global set (see CpgenConfig.codeplugs()'s own docstring). They are names of global
+# geo_zones entries / DOK codes / Distrikt names - resolved against the global "zones:"
+# block at load time, appended to this codeplug's effective list, and then consumed by
+# Codeplug.generate_zones() EXACTLY like any locally configured zone (same roaming/scan/
+# enabled/coverage treatment, since roaming & scan selection are name-based and coverage is
+# computed over the final merged list).
+_INCLUDED_GLOBAL_ZONE_KEYS = (
+    "include_global_geo_zones",
+    "include_global_dok_zones",
+    "include_global_dok_distrikt_zones",
+)
+
+
+def _add_included_global_zones(
+    zone_filters: dict[str, Any], global_zone_settings: dict[str, Any]
+) -> dict[str, Any]:
+    """Append the globally-defined zones a codeplug opted into (see _INCLUDED_GLOBAL_ZONE_KEYS)
+    to that codeplug's own effective `zone_filters`, then strip the include-keys themselves
+    (they are config-level bookkeeping, not a key Codeplug.generate_zones() accepts). Only
+    a name that actually exists in the global block is imported - a typo or a global zone
+    that was deleted since never creates a phantom zone, and a zone the codeplug already
+    has locally (same name / DOK / Distrikt) is never duplicated."""
+    geo_include = [str(name) for name in (zone_filters.get("include_global_geo_zones") or [])]
+    dok_include = [str(value) for value in (zone_filters.get("include_global_dok_zones") or [])]
+    distrikt_include = [
+        str(value) for value in (zone_filters.get("include_global_dok_distrikt_zones") or [])
+    ]
+    # The include-keys are config-level bookkeeping, not a key Codeplug.generate_zones()
+    # accepts - strip them once their values are captured above.
+    for key in _INCLUDED_GLOBAL_ZONE_KEYS:
+        zone_filters.pop(key, None)
+    # (wanted, list key in this codeplug, list key in the global block) - dok_zones and
+    # dok_distrikt_zones are lists of plain strings (matched by value); geo_zones (handled
+    # separately below) is a list of dicts (matched by their own "name").
+    for wanted, local_key, global_key in (
+        (dok_include, "dok_zones", "dok_zones"),
+        (distrikt_include, "dok_distrikt_zones", "dok_distrikt_zones"),
+    ):
+        if not wanted:
+            continue
+        wanted_set = set(wanted)
+        global_values = [str(value) for value in (global_zone_settings.get(global_key) or [])]
+        local_values = list(zone_filters.get(local_key) or [])
+        local_set = set(local_values)
+        for value in global_values:
+            if value in wanted_set and value not in local_set:
+                local_values.append(value)
+                local_set.add(value)
+        zone_filters[local_key] = local_values
+    if geo_include:
+        wanted_set = set(geo_include)
+        global_geo = global_zone_settings.get("geo_zones") or []
+        local_geo = [dict(entry) for entry in (zone_filters.get("geo_zones") or [])]
+        local_names = {str(entry.get("name")) for entry in local_geo}
+        for entry in global_geo:
+            name = str(entry.get("name"))
+            if name in wanted_set and name not in local_names:
+                local_geo.append(dict(entry))
+                local_names.add(name)
+        zone_filters["geo_zones"] = local_geo
+    return zone_filters
+

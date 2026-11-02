@@ -10,6 +10,14 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- New: a codeplug that has its OWN zone setting ("Eigene Zonen-Einstellung (statt der globalen)") can now
+  additionally take over specific GLOBAL zones without inheriting the whole global set. The per-codeplug zones
+  tab has a new "Globale Zonen zusätzlich übernehmen" box (geo-zones by name, DOKs, Distrikte) listing the
+  global zones to import. The imported zones behave inside the codeplug exactly like locally configured zones
+  (same roaming/scan-list/enabled/radio-horizon treatment). Only globally-existing zones are imported; a zone
+  already present locally is never duplicated. Stored as `zones: include_global_geo_zones` /
+  `include_global_dok_zones` / `include_global_dok_distrikt_zones`.
+
 ## v0.0.24 (2026-11-02)
 
 - New: the "Über" menu now has "🔄 Auf Updates prüfen" - it checks the cpgen Radio GitHub

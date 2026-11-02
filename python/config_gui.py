@@ -7335,6 +7335,115 @@ class RoamingZonesEditor(QWidget):
 # --------------------------------------------------------------------------------------
 
 
+class _IncludedGlobalZonesEditor(QWidget):
+    """The per-codeplug "Globale Zonen zusätzlich übernehmen" picker (see ZonesEditor's own
+    include_global_zones_editor flag). While a codeplug has its OWN local zone set, this lets
+    the operator ADDITIONALLY pull in specific global zones by name - without inheriting the
+    whole global set (config._add_included_global_zones() does the actual resolution).
+
+    Three checklists: global geo-zones (by name), global DOKs (by DOK code) and global
+    Distrikte (by name). `global_provider` is a zero-arg callable returning the live global
+    "Zonen (global)" tab's own values(); it is read lazily on every refresh, never cached, so
+    the picker always reflects the global tab even mid-edit. A saved selection naming a
+    global zone that no longer exists simply shows as unchecked (nothing phantom).
+
+    Only ever present on a per-codeplug zones override, never on the global tab itself - the
+    global tab IS the source, there is nothing for it to import."""
+
+    changed = Signal()
+
+    _GEO_KEY = "include_global_geo_zones"
+    _DOK_KEY = "include_global_dok_zones"
+    _DISTRIKT_KEY = "include_global_dok_distrikt_zones"
+
+    def __init__(self, global_provider: Callable[[], dict[str, Any]], parent=None):
+        super().__init__(parent)
+        self._global_provider = global_provider
+        self._geo_names: list[str] = []
+        self._dok_names: list[str] = []
+        self._distrikt_names: list[str] = []
+        self._geo_checks: dict[str, QCheckBox] = {}
+        self._dok_checks: dict[str, QCheckBox] = {}
+        self._distrikt_checks: dict[str, QCheckBox] = {}
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+
+        self._geo_box = QGroupBox(tr("Geo-Zonen"))
+        self._dok_box = QGroupBox(tr("DOKs"))
+        self._distrikt_box = QGroupBox(tr("Distrikte"))
+        for box in (self._geo_box, self._dok_box, self._distrikt_box):
+            box_layout = QVBoxLayout(box)
+            box_layout.setContentsMargins(6, 6, 6, 6)
+            layout.addWidget(box)
+        self._empty_geo_note = QLabel(tr("(keine globalen Geo-Zonen konfiguriert)"))
+        self._empty_dok_note = QLabel(tr("(keine globalen DOKs konfiguriert)"))
+        self._empty_distrikt_note = QLabel(tr("(keine globalen Distrikte konfiguriert)"))
+
+        self._refresh_btn = QPushButton(tr("🔄 Globale Zonen neu laden"))
+        self._refresh_btn.setToolTip(tr(
+            "Liest die aktuellen globalen Zonen (Geo-Zonen, DOKs, Distrikte) erneut ein und "
+            "baut die Listen neu - z. B. nachdem im Tab \"Zonen (global)\" etwas geändert wurde."
+        ))
+        self._refresh_btn.clicked.connect(self.refresh_from_global)
+        layout.addWidget(self._refresh_btn)
+        self.refresh_from_global()
+
+    def refresh_from_global(self) -> None:
+        """Re-read the live global zone list and rebuild the three checklists, preserving any
+        currently-checked selection that still exists globally."""
+        global_values = self._global_provider() or {}
+        new_geo = [str(e.get("name", "")) for e in (global_values.get("geo_zones") or []) if e.get("name")]
+        new_dok = [str(d) for d in (global_values.get("dok_zones") or [])]
+        new_distrikt = [str(d) for d in (global_values.get("dok_distrikt_zones") or [])]
+        self._rebuild(self._geo_box, self._geo_checks, new_geo, self._empty_geo_note)
+        self._rebuild(self._dok_box, self._dok_checks, new_dok, self._empty_dok_note)
+        self._rebuild(self._distrikt_box, self._distrikt_checks, new_distrikt, self._empty_distrikt_note)
+        self._geo_names, self._dok_names, self._distrikt_names = new_geo, new_dok, new_distrikt
+        self.changed.emit()
+
+    def _rebuild(self, box: QGroupBox, checks: dict[str, QCheckBox], names: list[str], empty_note: QLabel) -> None:
+        previous = {name: check.isChecked() for name, check in checks.items()}
+        for check in list(checks.values()):
+            box.layout().removeWidget(check)
+            check.deleteLater()
+        checks.clear()
+        if empty_note.parent() is box:
+            box.layout().removeWidget(empty_note)
+        for name in names:
+            check = QCheckBox(name)
+            check.setChecked(previous.get(name, False))
+            check.toggled.connect(lambda _checked=False: self.changed.emit())
+            box.layout().addWidget(check)
+            checks[name] = check
+        empty_note.setVisible(not names)
+        box.layout().addWidget(empty_note)
+
+    def values(self) -> dict[str, Any]:
+        return {
+            self._GEO_KEY: [n for n in self._geo_names if self._geo_checks.get(n) and self._geo_checks[n].isChecked()],
+            self._DOK_KEY: [n for n in self._dok_names if self._dok_checks.get(n) and self._dok_checks[n].isChecked()],
+            self._DISTRIKT_KEY: [n for n in self._distrikt_names if self._distrikt_checks.get(n) and self._distrikt_checks[n].isChecked()],
+        }
+
+    def set_values(self, data: dict[str, Any]) -> None:
+        wanted_geo = set(str(n) for n in (data.get(self._GEO_KEY) or []))
+        wanted_dok = set(str(n) for n in (data.get(self._DOK_KEY) or []))
+        wanted_distrikt = set(str(n) for n in (data.get(self._DISTRIKT_KEY) or []))
+        for name, check in self._geo_checks.items():
+            check.blockSignals(True)
+            check.setChecked(name in wanted_geo)
+            check.blockSignals(False)
+        for name, check in self._dok_checks.items():
+            check.blockSignals(True)
+            check.setChecked(name in wanted_dok)
+            check.blockSignals(False)
+        for name, check in self._distrikt_checks.items():
+            check.blockSignals(True)
+            check.setChecked(name in wanted_distrikt)
+            check.blockSignals(False)
+
+
 class ZonesEditor(QWidget):
     """One "zones:" block - see Codeplug.generate_zones()/the module docstring in
     codeplug.py for what each field does. `show_geo_zones_map` (default True) is passed
@@ -7355,13 +7464,26 @@ class ZonesEditor(QWidget):
 
     def __init__(
         self, show_geo_zones_map: bool = True, include_roaming_zones_editor: bool = True, parent=None,
-        *, collapse_buttons: bool = True,
+        *, collapse_buttons: bool = True, include_global_zones_editor: bool = False,
     ):
         super().__init__(parent)
         self._include_roaming_zones_editor = include_roaming_zones_editor
         # See set_expert_mode()/values() - True (the default) keeps every field below at full
         # effect until MainWindow explicitly wires this to GeneralTab.expert_mode_check.
         self._expert_mode = True
+        # Only the per-codeplug zones override (CodeplugWidget) builds this extra section:
+        # while a codeplug has its OWN local zone set ("Eigene Zonen-Einstellung" on), this
+        # lets it ADDITIONALLY pull in specific global zones by name (see
+        # _IncludedGlobalZonesEditor + config._add_included_global_zones()). The global
+        # "Zonen (global)" tab passes False (the default) - there's nothing to "include"
+        # there, it IS the global source.
+        self._include_global_zones_editor = include_global_zones_editor
+        # Set by CodeplugWidget (see its own __init__) to a zero-arg callable returning the
+        # live global "Zonen (global)" tab's own values() - the source _current_global_zone_values()
+        # reads from. None (the default, e.g. the global tab itself) means "nothing to pick
+        # from". Kept separate from the editor's own construction so the editor is built
+        # unconditionally (cheap) while the provider is wired in later.
+        self._include_global_provider: Callable[[], dict[str, Any]] | None = None
         self.countries_editor = MultiColumnStringListEditor(COUNTRY_SUGGESTIONS, tr("Land"))
         self.bands_editor = StringListEditor(BAND_SUGGESTIONS, tr("Band"), sort_alphabetically=True)
         self.modes_editor = StringListEditor(MODE_SUGGESTIONS, tr("Modus"), sort_alphabetically=True)
@@ -7696,6 +7818,25 @@ class ZonesEditor(QWidget):
         hotspot_zones_layout = QVBoxLayout(hotspot_zones_box)
         hotspot_zones_layout.addWidget(self.hotspot_zones_editor)
 
+        self.include_global_zones_editor: "_IncludedGlobalZonesEditor | None" = None
+        include_global_box: _CollapsibleGroupBox | None = None
+        if self._include_global_zones_editor:
+            self.include_global_zones_editor = _IncludedGlobalZonesEditor(
+                global_provider=self._current_global_zone_values
+            )
+            include_global_box = _CollapsibleGroupBox(tr("Globale Zonen zusätzlich übernehmen"))
+            include_global_box.setToolTip(tr(
+                "Nur wirksam, wenn dieses Codeplug seine eigene Zonen-Einstellung hat (oben "
+                "\"Eigene Zonen-Einstellung\" aktiv). Wählt hier einzelne globale Zonen aus, die "
+                "zusätzlich zu den lokalen Zonen in dieses Codeplug übernommen werden - ohne die "
+                "gesamte globale Zonen-Einstellung zu vererben. Die übernommenen Zonen gelten "
+                "innerhalb dieses Codeplugs genau wie lokal konfigurierte Zonen (gleiche "
+                "Einstellungen, z. B. Roaming-/Scanlist-Auswahl, Aktiv/Deaktiviert, Funkhorizont). "
+                "Nur Zonen, die global tatsächlich existieren, werden übernommen."
+            ))
+            include_global_layout = QVBoxLayout(include_global_box)
+            include_global_layout.addWidget(self.include_global_zones_editor)
+
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         if collapse_buttons:
@@ -7711,6 +7852,8 @@ class ZonesEditor(QWidget):
         layout.addWidget(dok_box)
         layout.addWidget(geo_zones_box)
         layout.addWidget(hotspot_zones_box)
+        if include_global_box is not None:
+            layout.addWidget(include_global_box)
         if self.roaming_zones_editor is not None:
             roaming_zones_box = _CollapsibleGroupBox(tr("DMR- und GPS-Roamingzonen"))
             roaming_zones_layout = QVBoxLayout(roaming_zones_box)
@@ -7930,7 +8073,38 @@ class ZonesEditor(QWidget):
             roaming_clusters = self.roaming_zones_editor.roaming_clusters()
             if roaming_clusters or include_empty_lists:
                 result["roaming_clusters"] = roaming_clusters
+        # Only the per-codeplug zones override (include_global_zones_editor=True) has this
+        # picker - it carries the names of global zones to additionally import (see
+        # _IncludedGlobalZonesEditor + config._add_included_global_zones()). Always written
+        # when non-empty (never gated on include_empty_lists - a non-empty selection is a
+        # real, meaningful override, exactly like a non-empty geo_zones list above).
+        if self.include_global_zones_editor is not None:
+            included = self.include_global_zones_editor.values()
+            for key in ("include_global_geo_zones", "include_global_dok_zones",
+                        "include_global_dok_distrikt_zones"):
+                if included.get(key):
+                    result[key] = included[key]
         return result
+
+    def _current_global_zone_values(self) -> dict[str, Any]:
+        """The live global "Zonen (global)" tab's own values() - the source of truth for which
+        geo-zones/DOKs/Distrikte a codeplug can import. Read at the moment it's needed (a
+        provider callable), never cached, so the picker always reflects the global tab even
+        mid-edit. CodeplugsEditor wires global_section_widgets["zones"] to that tab (see its
+        own __init__); when no provider was set (a standalone ZonesEditor, e.g. the global
+        tab itself) this returns empty and the picker simply shows nothing to pick."""
+        editor = getattr(self, "_include_global_provider", None)
+        if editor is None:
+            return {}
+        return editor()
+
+    def configure_include_global_provider(self, provider: Callable[[], dict[str, Any]]) -> None:
+        """Set the live source of the global zone list the picker offers (see
+        _current_global_zone_values()). CodeplugWidget calls this for its per-codeplug zones
+        override, pointing at the global "Zonen (global)" tab's own values() (via
+        CodeplugsEditor's own global_section_widgets wiring). A no-op when this editor has
+        no picker (the global tab itself) or was built without one."""
+        self._include_global_provider = provider
 
     def set_values(self, data: dict[str, Any]) -> None:
         self.coverage_min_quality_percent.setValue(int(data.get("coverage_min_quality_percent", 50)))
@@ -7989,6 +8163,8 @@ class ZonesEditor(QWidget):
                     "roaming_clusters": data.get("roaming_clusters") or [],
                 }
             )
+        if self.include_global_zones_editor is not None:
+            self.include_global_zones_editor.set_values(data)
 
 
 class OverridableSection(QWidget):
@@ -9991,7 +10167,8 @@ class CodeplugWidget(QScrollArea):
         self.zones_override = OverridableSection(
             tr("Eigene Zonen-Einstellung (statt der globalen)"),
             lambda: ZonesEditor(
-                show_geo_zones_map=False, include_roaming_zones_editor=False, collapse_buttons=False
+                show_geo_zones_map=False, include_roaming_zones_editor=False, collapse_buttons=False,
+                include_global_zones_editor=True,
             ),
             show_inherited_values=True, boxed_title=tr("Zonen-Einstellung"),
         )
@@ -10662,6 +10839,13 @@ class CodeplugWidget(QScrollArea):
             "scan_zone_names", "scan_dok_zones", "scan_distrikt_zones",
             "roaming_clusters",
         }
+        # The include_global_* keys ARE a real local override (they only make sense while the
+        # codeplug has its own zone set), so they must re-check "Eigene Zonen-Einstellung"
+        # exactly like a non-empty geo_zones list does - a codeplug that ONLY imports a few
+        # global zones (local list empty) still needs the override box on, or config.py's
+        # _add_included_global_zones() would never see them (zone_overrides would be empty).
+        # They are not in _roaming_only_zone_keys above, so the set-diff below already treats
+        # them as a real override; nothing extra is needed here beyond that exclusion.
         has_real_zones_override = bool(set(zones_entry) - _roaming_only_zone_keys)
         if has_real_zones_override:
             self.zones_override.set_enabled(True)
@@ -10921,6 +11105,16 @@ class CodeplugsEditor(QWidget):
             lambda: self._global_section_values("radiohorizon_repeater")
         )
         widget.zones_override.configure(lambda: self._global_section_values("zones"))
+        # The per-codeplug "Globale Zonen zusätzlich übernehmen" picker (inside zones_override's
+        # own inner editor) reads the live global zone list from the SAME provider - so it
+        # offers exactly the geo-zones/DOKs/Distrikte the global tab currently holds. Only
+        # called once the inner editor exists (defer() handles the lazy-build case).
+        widget.zones_override.defer(
+            lambda inner: (
+                getattr(inner, "configure_include_global_provider", None)
+                and inner.configure_include_global_provider(lambda: self._global_section_values("zones"))
+            )
+        )
         widget.channels_map_panel.edit_zone = lambda name: self._edit_map_zone(widget, name)
         widget.contacts_override.configure(lambda: self._global_section_values("contacts"))
         widget.talkgroups_override.configure(lambda: self._global_section_values("talkgroups"))

@@ -252,6 +252,30 @@ _CATALOG_EN: dict[str, str] = {
     "Diese Meldung beim Start nicht mehr anzeigen":
         "Don't show this message again at startup",
     "Beim Start nicht auf Updates prüfen": "Don't check for updates at startup",
+    # --- Per-codeplug "include global zones" picker (ZonesEditor / _IncludedGlobalZonesEditor) ---
+    "Globale Zonen zusätzlich übernehmen": "Also take over global zones",
+    "Nur wirksam, wenn dieses Codeplug seine eigene Zonen-Einstellung hat (oben \"Eigene "
+    "Zonen-Einstellung\" aktiv). Wählt hier einzelne globale Zonen aus, die zusätzlich zu den "
+    "lokalen Zonen in dieses Codeplug übernommen werden - ohne die gesamte globale "
+    "Zonen-Einstellung zu vererben. Die übernommenen Zonen gelten innerhalb dieses Codeplugs "
+    "genau wie lokal konfigurierte Zonen (gleiche Einstellungen, z. B. Roaming-/Scanlist-"
+    "Auswahl, Aktiv/Deaktiviert, Funkhorizont). Nur Zonen, die global tatsächlich "
+    "existieren, werden übernommen.":
+        "Only effective when this codeplug has its own zone setting (\"Own zone "
+        "setting\" above is active). Pick individual global zones here to take over into "
+        "this codeplug in addition to the local zones - without inheriting the whole "
+        "global zone setting. The taken-over zones behave inside this codeplug exactly "
+        "like locally configured zones (same settings, e.g. roaming/scan-list selection, "
+        "enabled/disabled, radio horizon). Only zones that actually exist globally are "
+        "taken over.",
+    "🔄 Globale Zonen neu laden": "🔄 Reload global zones",
+    "Liest die aktuellen globalen Zonen (Geo-Zonen, DOKs, Distrikte) erneut ein und baut "
+    "die Listen neu - z. B. nachdem im Tab \"Zonen (global)\" etwas geändert wurde.":
+        "Re-reads the current global zones (geo-zones, DOKs, districts) and rebuilds the "
+        "lists - e.g. after something changed in the \"Zones (global)\" tab.",
+    "(keine globalen Geo-Zonen konfiguriert)": "(no global geo-zones configured)",
+    "(keine globalen DOKs konfiguriert)": "(no global DOKs configured)",
+    "(keine globalen Distrikte konfiguriert)": "(no global districts configured)",
 
     # --- General tab (GeneralTab) ---
     "Rufzeichen (für API-Zugriffe):": "Callsign (for API access):",
