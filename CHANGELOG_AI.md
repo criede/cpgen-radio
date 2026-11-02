@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+## v0.0.24 (2026-11-02)
+
 - New: the "Über" menu now has "🔄 Auf Updates prüfen" - it checks the cpgen Radio GitHub
   repository for a newer release (public API, no token) and, if one exists, offers a dialog
   with the release link and its own download assets (the one for the current platform is
