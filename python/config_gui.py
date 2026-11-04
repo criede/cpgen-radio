@@ -7343,14 +7343,29 @@ class _IncludedGlobalZonesEditor(QWidget):
 
     Three checklists: global geo-zones (by name), global DOKs (by DOK code) and global
     Distrikte (by name). `global_provider` is a zero-arg callable returning the live global
-    "Zonen (global)" tab's own values(); it is read lazily on every refresh, never cached, so
-    the picker always reflects the global tab even mid-edit. A saved selection naming a
-    global zone that no longer exists simply shows as unchecked (nothing phantom).
+    "Zonen (global)" tab's own values().
+
+    The lists are (re)read from that provider every time this widget becomes visible
+    (showEvent()) - deliberately, rather than once in __init__ or behind a manual
+    "reload" button: at __init__ time the provider is not wired yet (OverridableSection
+    builds this whole editor lazily, and CodeplugsEditor only connects the provider right
+    after building it), so building the lists once in __init__ reliably produced an EMPTY
+    picker until the operator pressed a reload button. The lists are short, so re-reading
+    them on every open is cheap and always current.
+
+    The checked selection lives in `_selected_geo/_selected_dok/_selected_distrikt` sets (plus
+    the `_loaded_*` lists `set_values()` got), NOT in the check boxes - rebuilding the lists on
+    every show therefore cannot lose it, and a `set_values()` that arrives before the lists
+    exist (the usual order in a lazy build) is still applied in full by the next refresh. A
+    picker that is never shown at all (the codeplug's zones section stayed folded) hands its
+    loaded selection straight back out of values(), so saving such a config cannot silently
+    delete it. A selection naming a global zone that does not currently exist stays invisible
+    and is not written out; if that global zone is configured again later, the old selection
+    silently applies once more. config `_add_included_global_zones()` only ever imports names
+    that exist globally, so nothing phantom can result either way.
 
     Only ever present on a per-codeplug zones override, never on the global tab itself - the
     global tab IS the source, there is nothing for it to import."""
-
-    changed = Signal()
 
     _GEO_KEY = "include_global_geo_zones"
     _DOK_KEY = "include_global_dok_zones"
@@ -7362,6 +7377,15 @@ class _IncludedGlobalZonesEditor(QWidget):
         self._geo_names: list[str] = []
         self._dok_names: list[str] = []
         self._distrikt_names: list[str] = []
+        self._selected_geo: set[str] = set()
+        self._selected_dok: set[str] = set()
+        self._selected_distrikt: set[str] = set()
+        # Exactly what set_values() loaded, in config order, as the fallback for values()
+        # while no global list is known (see values()).
+        self._loaded_geo: list[str] = []
+        self._loaded_dok: list[str] = []
+        self._loaded_distrikt: list[str] = []
+        self._lists_built = False
         self._geo_checks: dict[str, QCheckBox] = {}
         self._dok_checks: dict[str, QCheckBox] = {}
         self._distrikt_checks: dict[str, QCheckBox] = {}
@@ -7380,30 +7404,33 @@ class _IncludedGlobalZonesEditor(QWidget):
         self._empty_dok_note = QLabel(tr("(keine globalen DOKs konfiguriert)"))
         self._empty_distrikt_note = QLabel(tr("(keine globalen Distrikte konfiguriert)"))
 
-        self._refresh_btn = QPushButton(tr("🔄 Globale Zonen neu laden"))
-        self._refresh_btn.setToolTip(tr(
-            "Liest die aktuellen globalen Zonen (Geo-Zonen, DOKs, Distrikte) erneut ein und "
-            "baut die Listen neu - z. B. nachdem im Tab \"Zonen (global)\" etwas geändert wurde."
-        ))
-        self._refresh_btn.clicked.connect(self.refresh_from_global)
-        layout.addWidget(self._refresh_btn)
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt override
+        """Refresh the three lists from the live global zone config every time this picker is
+        actually shown - i.e. whenever the codeplug's own zones editor is opened. See the
+        class docstring for why this can't just be done once in __init__."""
+        super().showEvent(event)
         self.refresh_from_global()
 
     def refresh_from_global(self) -> None:
-        """Re-read the live global zone list and rebuild the three checklists, preserving any
-        currently-checked selection that still exists globally."""
+        """Re-read the live global zone list and rebuild the three checklists, re-applying the
+        current selection (which lives in the _selected_* sets, so a rebuild never loses it)."""
         global_values = self._global_provider() or {}
         new_geo = [str(e.get("name", "")) for e in (global_values.get("geo_zones") or []) if e.get("name")]
         new_dok = [str(d) for d in (global_values.get("dok_zones") or [])]
         new_distrikt = [str(d) for d in (global_values.get("dok_distrikt_zones") or [])]
-        self._rebuild(self._geo_box, self._geo_checks, new_geo, self._empty_geo_note)
-        self._rebuild(self._dok_box, self._dok_checks, new_dok, self._empty_dok_note)
-        self._rebuild(self._distrikt_box, self._distrikt_checks, new_distrikt, self._empty_distrikt_note)
         self._geo_names, self._dok_names, self._distrikt_names = new_geo, new_dok, new_distrikt
-        self.changed.emit()
+        self._rebuild(self._geo_box, self._geo_checks, self._geo_names, self._selected_geo, self._empty_geo_note)
+        self._rebuild(self._dok_box, self._dok_checks, self._dok_names, self._selected_dok, self._empty_dok_note)
+        self._rebuild(
+            self._distrikt_box, self._distrikt_checks, self._distrikt_names,
+            self._selected_distrikt, self._empty_distrikt_note,
+        )
+        self._lists_built = True
 
-    def _rebuild(self, box: QGroupBox, checks: dict[str, QCheckBox], names: list[str], empty_note: QLabel) -> None:
-        previous = {name: check.isChecked() for name, check in checks.items()}
+    def _rebuild(
+        self, box: QGroupBox, checks: dict[str, QCheckBox], names: list[str],
+        selected: set[str], empty_note: QLabel,
+    ) -> None:
         for check in list(checks.values()):
             box.layout().removeWidget(check)
             check.deleteLater()
@@ -7412,36 +7439,63 @@ class _IncludedGlobalZonesEditor(QWidget):
             box.layout().removeWidget(empty_note)
         for name in names:
             check = QCheckBox(name)
-            check.setChecked(previous.get(name, False))
-            check.toggled.connect(lambda _checked=False: self.changed.emit())
+            check.setChecked(name in selected)
+            check.toggled.connect(lambda checked, name=name: selected.add(name) if checked else selected.discard(name))
             box.layout().addWidget(check)
             checks[name] = check
         empty_note.setVisible(not names)
         box.layout().addWidget(empty_note)
 
     def values(self) -> dict[str, Any]:
+        """The current selection. Only names that currently exist globally are written out - a
+        selected zone that has since been removed from the global config is dropped here rather
+        than persisted as a name nothing can resolve anymore.
+
+        While the lists have never been built (this picker was never shown since the config was
+        loaded - a codeplug tab whose zones section stayed folded), the loaded selection is
+        returned verbatim: nothing was ever editable here, and returning empty would silently
+        DELETE a saved selection on a save that never opened the picker."""
+        if not self._lists_built:
+            return {
+                self._GEO_KEY: list(self._loaded_geo),
+                self._DOK_KEY: list(self._loaded_dok),
+                self._DISTRIKT_KEY: list(self._loaded_distrikt),
+            }
         return {
-            self._GEO_KEY: [n for n in self._geo_names if self._geo_checks.get(n) and self._geo_checks[n].isChecked()],
-            self._DOK_KEY: [n for n in self._dok_names if self._dok_checks.get(n) and self._dok_checks[n].isChecked()],
-            self._DISTRIKT_KEY: [n for n in self._distrikt_names if self._distrikt_checks.get(n) and self._distrikt_checks[n].isChecked()],
+            self._GEO_KEY: [n for n in self._geo_names if n in self._selected_geo],
+            self._DOK_KEY: [n for n in self._dok_names if n in self._selected_dok],
+            self._DISTRIKT_KEY: [n for n in self._distrikt_names if n in self._selected_distrikt],
         }
 
     def set_values(self, data: dict[str, Any]) -> None:
-        wanted_geo = set(str(n) for n in (data.get(self._GEO_KEY) or []))
-        wanted_dok = set(str(n) for n in (data.get(self._DOK_KEY) or []))
-        wanted_distrikt = set(str(n) for n in (data.get(self._DISTRIKT_KEY) or []))
-        for name, check in self._geo_checks.items():
-            check.blockSignals(True)
-            check.setChecked(name in wanted_geo)
-            check.blockSignals(False)
-        for name, check in self._dok_checks.items():
-            check.blockSignals(True)
-            check.setChecked(name in wanted_dok)
-            check.blockSignals(False)
-        for name, check in self._distrikt_checks.items():
-            check.blockSignals(True)
-            check.setChecked(name in wanted_distrikt)
-            check.blockSignals(False)
+        """Record the saved selection and apply it to the checklists built so far. May well run
+        BEFORE the lists exist (a codeplug's own ZonesEditor is built lazily, and this is
+        called as part of loading its entry) - the selection is kept either way and applied in
+        full by the next refresh_from_global().
+
+        The _selected_* sets are updated IN PLACE: each check box's toggled handler holds a
+        reference to the very set it was built with, so rebinding the attribute here would
+        silently disconnect every existing check box from the selection."""
+        self._loaded_geo = [str(n) for n in (data.get(self._GEO_KEY) or [])]
+        self._loaded_dok = [str(n) for n in (data.get(self._DOK_KEY) or [])]
+        self._loaded_distrikt = [str(n) for n in (data.get(self._DISTRIKT_KEY) or [])]
+        self._apply_selection(self._selected_geo, self._loaded_geo)
+        self._apply_selection(self._selected_dok, self._loaded_dok)
+        self._apply_selection(self._selected_distrikt, self._loaded_distrikt)
+        for checks, selected in (
+            (self._geo_checks, self._selected_geo),
+            (self._dok_checks, self._selected_dok),
+            (self._distrikt_checks, self._selected_distrikt),
+        ):
+            for name, check in checks.items():
+                check.blockSignals(True)
+                check.setChecked(name in selected)
+                check.blockSignals(False)
+
+    @staticmethod
+    def _apply_selection(target: set[str], wanted: Any) -> None:
+        target.clear()
+        target.update(str(n) for n in (wanted or []))
 
 
 class ZonesEditor(QWidget):

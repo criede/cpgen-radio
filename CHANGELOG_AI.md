@@ -17,6 +17,10 @@ before the tag is pushed, not after.
   (same roaming/scan-list/enabled/radio-horizon treatment). Only globally-existing zones are imported; a zone
   already present locally is never duplicated. Stored as `zones: include_global_geo_zones` /
   `include_global_dok_zones` / `include_global_dok_distrikt_zones`.
+- Fixed: that new picker showed empty lists until "Globale Zonen neu laden" was pressed, because its
+  lists were built once while the global zone source was not connected yet. The reload button is gone
+  - the lists are simply rebuilt from the live global zone config every time the codeplug's zone
+  editor is opened, and a loaded selection is applied as soon as the lists exist.
 
 ## v0.0.24 (2026-11-02)
 

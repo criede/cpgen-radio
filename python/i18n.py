@@ -253,6 +253,9 @@ _CATALOG_EN: dict[str, str] = {
         "Don't show this message again at startup",
     "Beim Start nicht auf Updates prüfen": "Don't check for updates at startup",
     # --- Per-codeplug "include global zones" picker (ZonesEditor / _IncludedGlobalZonesEditor) ---
+    # "DOKs"/"Distrikte" stay untranslated like every other DARC-specific term in this catalog.
+    "DOKs": "DOKs",
+    "Distrikte": "Distrikte",
     "Globale Zonen zusätzlich übernehmen": "Also take over global zones",
     "Nur wirksam, wenn dieses Codeplug seine eigene Zonen-Einstellung hat (oben \"Eigene "
     "Zonen-Einstellung\" aktiv). Wählt hier einzelne globale Zonen aus, die zusätzlich zu den "
@@ -268,11 +271,6 @@ _CATALOG_EN: dict[str, str] = {
         "like locally configured zones (same settings, e.g. roaming/scan-list selection, "
         "enabled/disabled, radio horizon). Only zones that actually exist globally are "
         "taken over.",
-    "🔄 Globale Zonen neu laden": "🔄 Reload global zones",
-    "Liest die aktuellen globalen Zonen (Geo-Zonen, DOKs, Distrikte) erneut ein und baut "
-    "die Listen neu - z. B. nachdem im Tab \"Zonen (global)\" etwas geändert wurde.":
-        "Re-reads the current global zones (geo-zones, DOKs, districts) and rebuilds the "
-        "lists - e.g. after something changed in the \"Zones (global)\" tab.",
     "(keine globalen Geo-Zonen konfiguriert)": "(no global geo-zones configured)",
     "(keine globalen DOKs konfiguriert)": "(no global DOKs configured)",
     "(keine globalen Distrikte konfiguriert)": "(no global districts configured)",
