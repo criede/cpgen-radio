@@ -21,6 +21,11 @@ before the tag is pushed, not after.
   lists were built once while the global zone source was not connected yet. The reload button is gone
   - the lists are simply rebuilt from the live global zone config every time the codeplug's zone
   editor is opened, and a loaded selection is applied as soon as the lists exist.
+- Fixed: on startup, opening the Codeplugs tab popped one small floating window per codeplug showing
+  "(keine globalen Distrikte konfiguriert)". Those "(none configured)" notes had been created without a
+  parent and only shown/hidden - parentless Qt widgets appear as their own top-level window when shown.
+  They are now regular layout items inside their group box (below the checkbox grid), shown/hidden as
+  before, and _fill_check_grid() removes and re-adds the note on every rebuild so nothing accumulates.
 
 ## v0.0.24 (2026-11-02)
 

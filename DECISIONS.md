@@ -7856,3 +7856,18 @@ executable is never in the way.
 
 386. **The "include global zones" picker refreshes on every `showEvent()`, not once in `__init__`, and has no manual reload button.** As originally built (same unreleased cycle as #385) the picker constructed its three checklists in `__init__` and offered a "🔄 Globale Zonen neu laden" button, so the FIRST time a codeplug's zones editor was opened all three lists were empty - the global zone source is only reachable through `ZonesEditor._current_global_zone_values()`, which returns an empty dict until `CodeplugsEditor._build_page()` calls `configure_include_global_provider()` right AFTER the (lazily built) editor already exists. Any `__init__`-time build of these lists is therefore reliably empty; a one-shot deferred refresh is equally fragile because the lazy build and the provider wiring are not ordered against the widget ever becoming visible. Deliberate choices: (a) rebuild in `showEvent()` - that is exactly "the operator opened this codeplug's zones editor", it needs no wiring knowledge, and the lists are at most a few dozen short names, so re-reading them on each open is free; (b) no reload button - the user's own call: the list is too short for the button to be worth a click, and a button whose absence means an empty dialog is a trap; (c) the checked selection lives in `_selected_geo/_selected_dok/_selected_distrikt` sets, NOT in the check boxes, so rebuilding the boxes on every show cannot lose it, and a `set_values()` that arrives before the lists exist (the usual order in a lazy build) is still applied in full by the next refresh - `values()` then only writes names that currently exist globally, and `config._add_included_global_zones()` ignores non-existent names anyway (see #385a); (d) `set_values()` must update those sets IN PLACE - every check box's `toggled` handler holds a reference to the set it was built with, so rebinding the attribute silently disconnects all existing boxes (this was a real bug, caught by the offline test, not a hypothetical); (e) because the lists now exist only once the picker has been SHOWN, `values()` must not blindly filter the selection against them: a codeplug tab whose zones section was never expanded has a picker that never got a `showEvent`, and filtering its (empty) list would have silently DELETED a saved `include_global_*` selection on the next save. `values()` therefore returns the `set_values()`-loaded lists verbatim until the first refresh, and filters against the live global names afterwards.
 
+387. **Empty-list "(keine ... konfiguriert)" notes in the include-global-zones picker are
+    laid-out children, never standalone widgets.** The picker's three "(none configured)"
+    labels were originally created with no parent and only `setVisible()` toggled, but a
+    parentless Qt widget that becomes visible appears as its own top-level window - so on
+    startup, opening the Codeplugs tab popped one small floating window per codeplug. They
+    are now regular QVBoxLayout items inside their group box, below the checkbox grid.
+    Deliberate choices: (a) `_fill_check_grid()` takes the note as a parameter and, on every
+    rebuild, removes every widget from the box's layout except the `_GRID_SLOT_NAME`
+    placeholder (including a stale note from a previous rebuild) before re-adding it - this
+    keeps the grid slot at a stable position and prevents accumulation across the many
+    rebuilds a session can trigger; (b) `removeWidget()` + `setParent(None)` detaches without
+    destroying the note, so the same object stays referenced by the picker and simply moves
+    back into the layout each time.
+
+

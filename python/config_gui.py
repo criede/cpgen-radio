@@ -7396,19 +7396,25 @@ class _IncludedGlobalZonesEditor(QWidget):
         self._geo_box = QGroupBox(tr("Geo-Zonen"))
         self._dok_box = QGroupBox(tr("DOKs"))
         self._distrikt_box = QGroupBox(tr("Distrikte"))
-        for box in (self._geo_box, self._dok_box, self._distrikt_box):
-            box_layout = QVBoxLayout(box)
-            box_layout.setContentsMargins(6, 6, 6, 6)
-            # The checkbox grid _rebuild() inserts (see _fill_check_grid()) lives BETWEEN
-            # this box's outer layout and its "(keine ... konfiguriert)" note, so that note
-            # always stays below the grid instead of being squeezed in above it.
-            placeholder = QWidget()
-            placeholder.setObjectName(_GRID_SLOT_NAME)
-            box_layout.addWidget(placeholder)
-            layout.addWidget(box)
         self._empty_geo_note = QLabel(tr("(keine globalen Geo-Zonen konfiguriert)"))
         self._empty_dok_note = QLabel(tr("(keine globalen DOKs konfiguriert)"))
         self._empty_distrikt_note = QLabel(tr("(keine globalen Distrikte konfiguriert)"))
+        for box, note in (
+            (self._geo_box, self._empty_geo_note),
+            (self._dok_box, self._empty_dok_note),
+            (self._distrikt_box, self._empty_distrikt_note),
+        ):
+            box_layout = QVBoxLayout(box)
+            box_layout.setContentsMargins(6, 6, 6, 6)
+            # The checkbox grid _fill_check_grid() builds lives in a placeholder QWidget named
+            # _GRID_SLOT_NAME (see its docstring); the "(keine ...)" note is a regular layout
+            # item BELOW that slot, shown/hidden by _rebuild(), and removed/re-added by
+            # _fill_check_grid() on every rebuild so the slot never shifts position.
+            placeholder = QWidget()
+            placeholder.setObjectName(_GRID_SLOT_NAME)
+            box_layout.addWidget(placeholder)
+            box_layout.addWidget(note)
+            layout.addWidget(box)
 
     def showEvent(self, event) -> None:  # noqa: N802 - Qt override
         """Refresh the three lists from the live global zone config every time this picker is
@@ -7472,12 +7478,11 @@ class _IncludedGlobalZonesEditor(QWidget):
         self, box: QGroupBox, checks: dict[str, QCheckBox], entries: "list[tuple[str, str]]",
         selected: set[str], empty_note: QLabel,
     ) -> None:
-        # _fill_check_grid() owns tearing down the box's previous grid slot (its checkboxes go
-        # with it); the "(keine ...)" note is never in the box layout (see _fill_check_grid()'s
-        # own docstring on the named placeholder), so this only drops the stale key->checkbox
-        # mapping and shows/hides the note - it floats over the box when the list is empty.
+        # _fill_check_grid() tears down the box's previous grid and any stale "(keine ...)"
+        # note still in the layout, then re-adds `empty_note` at the end - so the
+        # _GRID_SLOT_NAME placeholder always stays at index 0 and nothing accumulates.
         checks.clear()
-        checks.update(_fill_check_grid(box, entries, selected))
+        checks.update(_fill_check_grid(box, entries, selected, empty_note))
         empty_note.setVisible(not entries)
 
     def values(self) -> dict[str, Any]:
@@ -7535,7 +7540,10 @@ class _IncludedGlobalZonesEditor(QWidget):
 _GRID_SLOT_NAME = "cpgen_check_grid_slot"
 
 
-def _fill_check_grid(box: QGroupBox, entries: "list[tuple[str, str]]", selected: AbstractSet[str]) -> dict[str, QCheckBox]:
+def _fill_check_grid(
+    box: QGroupBox, entries: "list[tuple[str, str]]", selected: AbstractSet[str],
+    empty_note: QLabel,
+) -> dict[str, QCheckBox]:
     """(Re)build `box`'s checkbox grid - a multi-column QGridLayout of one checkbox per (key,
     label) pair in `entries`, checking whichever are already in `selected`; returns the
     resulting key -> QCheckBox mapping.
@@ -7550,13 +7558,13 @@ def _fill_check_grid(box: QGroupBox, entries: "list[tuple[str, str]]", selected:
     column gets an equal stretch, so the last row - usually not full - never leaves a
     column-sized gap on the right.
 
-    `box` must already have a QVBoxLayout built, ending with a zero-stretch placeholder
-    (QWidget()) named _GRID_SLOT_NAME. That placeholder - not a positional index - marks the
-    grid slot, because the "(keine ... konfiguriert)" note every caller keeps re-appending
-    AFTER the grid would otherwise shift the slot to a different index each rebuild; on a
-    re-run the previous grid's wrapper (which keeps the same objectName) is found and torn
-    down entirely in place, so repeated rebuilds never accumulate a dead grid - the exact bug
-    that motivated the named-slot over a positional takeAt()."""
+    `box` must already have a QVBoxLayout built whose first item is a zero-stretch placeholder
+    (QWidget()) named _GRID_SLOT_NAME - that placeholder marks the grid slot, so the grid can
+    be replaced in place regardless of what else is in the layout. On every rebuild, this
+    removes every widget currently in the layout EXCEPT the placeholder (including `empty_note`
+    if it is already there), then re-adds `empty_note` at the end. That is why `empty_note`
+    must be passed in here: it lets this function know which specific widget to preserve and
+    re-add, and prevents stale "(keine ...)" notes from accumulating on repeated rebuilds."""
     outer_layout = box.layout()
     wrapper = None
     for i in range(outer_layout.count()):
@@ -7568,6 +7576,17 @@ def _fill_check_grid(box: QGroupBox, entries: "list[tuple[str, str]]", selected:
         raise RuntimeError(
             f"box has no {_GRID_SLOT_NAME} placeholder - see _fill_check_grid()'s docstring"
         )
+    # Remove every widget from the layout except the named placeholder (including a stale
+    # empty_note from a previous rebuild), then re-add empty_note at the end.
+    to_remove = []
+    for i in range(outer_layout.count()):
+        item = outer_layout.itemAt(i)
+        w = item.widget()
+        if w is not None and w is not wrapper:
+            to_remove.append(w)
+    for w in to_remove:
+        outer_layout.removeWidget(w)
+        w.setParent(None)
     prev_layout_item = wrapper.layout()
     if prev_layout_item is not None:
         while prev_layout_item.count():
@@ -7580,28 +7599,27 @@ def _fill_check_grid(box: QGroupBox, entries: "list[tuple[str, str]]", selected:
     grid.setHorizontalSpacing(12)
     grid.setVerticalSpacing(2)
     check_by_key: dict[str, QCheckBox] = {}
-    if not entries:
-        wrapper.setLayout(grid)
-        return check_by_key
-    metrics = box.fontMetrics()
-    # QCheckBox's own indicator plus the spacing Qt puts between it and the text, on top of
-    # the widest label anywhere in the list (plus a couple px slack - fontMetrics is not
-    # always an exact match for what QCheckBox itself reserves).
-    checkbox_width = max(metrics.horizontalAdvance(label) for _key, label in entries) + 24
-    available_width = max(box.width(), box.minimumWidth(), 320)
-    column_count = max(1, (available_width + grid.horizontalSpacing()) // (checkbox_width + grid.horizontalSpacing()))
-    row_count = -(-len(entries) // column_count)
-    for index, (key, label) in enumerate(entries):
-        check = QCheckBox(label)
-        check.setToolTip(label)
-        check.setChecked(key in selected)
-        check.toggled.connect(
-            lambda checked, key=key: selected.add(key) if checked else selected.discard(key)  # noqa: B023
-        )
-        check_by_key[key] = check
-        grid.addWidget(check, index % row_count, index // row_count)
-        grid.setColumnStretch(index // row_count, 1)
+    if entries:
+        metrics = box.fontMetrics()
+        # QCheckBox's own indicator plus the spacing Qt puts between it and the text, on top of
+        # the widest label anywhere in the list (plus a couple px slack - fontMetrics is not
+        # always an exact match for what QCheckBox itself reserves).
+        checkbox_width = max(metrics.horizontalAdvance(label) for _key, label in entries) + 24
+        available_width = max(box.width(), box.minimumWidth(), 320)
+        column_count = max(1, (available_width + grid.horizontalSpacing()) // (checkbox_width + grid.horizontalSpacing()))
+        row_count = -(-len(entries) // column_count)
+        for index, (key, label) in enumerate(entries):
+            check = QCheckBox(label)
+            check.setToolTip(label)
+            check.setChecked(key in selected)
+            check.toggled.connect(
+                lambda checked, key=key: selected.add(key) if checked else selected.discard(key)  # noqa: B023
+            )
+            check_by_key[key] = check
+            grid.addWidget(check, index % row_count, index // row_count)
+            grid.setColumnStretch(index // row_count, 1)
     wrapper.setLayout(grid)
+    outer_layout.addWidget(empty_note)
     return check_by_key
 
 
