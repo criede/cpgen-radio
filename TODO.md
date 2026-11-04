@@ -319,7 +319,7 @@ new ones under the appropriate category, or create a new category when necessary
 - [x] Add the same always-on IARU Region 1 FM calling channels a geo-zone already gets
   (regardless of what matched geographically) to DOK-Zones and Distrikt-Zones too.
 - [x] Allow zones to be disabled so they are not generated without having to delete them.
-- [ ] Allow global geo-zones to be enabled individually per codeplug. A zone created in a codeplug is created globally, then, after confirmation, enabled either everywhere or only in the current codeplug. Remove local geo-zones while retaining local zone settings.
+- [ ] Allow global geo-zones to be enabled individually per codeplug. A zone created in a codeplug is created globally, then, after confirmation, enabled either everywhere or only in the current codeplug. 
 - [ ] Refactor the zone model: 
   - config zones
     - geo zone

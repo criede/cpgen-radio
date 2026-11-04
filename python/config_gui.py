@@ -7399,6 +7399,12 @@ class _IncludedGlobalZonesEditor(QWidget):
         for box in (self._geo_box, self._dok_box, self._distrikt_box):
             box_layout = QVBoxLayout(box)
             box_layout.setContentsMargins(6, 6, 6, 6)
+            # The checkbox grid _rebuild() inserts (see _fill_check_grid()) lives BETWEEN
+            # this box's outer layout and its "(keine ... konfiguriert)" note, so that note
+            # always stays below the grid instead of being squeezed in above it.
+            placeholder = QWidget()
+            placeholder.setObjectName(_GRID_SLOT_NAME)
+            box_layout.addWidget(placeholder)
             layout.addWidget(box)
         self._empty_geo_note = QLabel(tr("(keine globalen Geo-Zonen konfiguriert)"))
         self._empty_dok_note = QLabel(tr("(keine globalen DOKs konfiguriert)"))
@@ -7413,38 +7419,66 @@ class _IncludedGlobalZonesEditor(QWidget):
 
     def refresh_from_global(self) -> None:
         """Re-read the live global zone list and rebuild the three checklists, re-applying the
-        current selection (which lives in the _selected_* sets, so a rebuild never loses it)."""
+        current selection (which lives in the _selected_* sets, so a rebuild never loses it).
+
+        The DOK list is sorted by DARC-Distrikt first (using _dok_catalog()'s own dok ->
+        Distrikt mapping from DARC-DOK.yaml), so the picker reads as a group per Distrikt
+        instead of a bare alphabetical DOK-code run-on, and every checkbox is labeled
+        "<Distrikt>: <DOK> <Ortsverband>" to make that grouping visible. A global DOK not
+        present in DARC-DOK.yaml at all (unknown/renamed code) has no Distrikt to group under
+        - it sorts last, labeled with just its own code like before."""
         global_values = self._global_provider() or {}
         new_geo = [str(e.get("name", "")) for e in (global_values.get("geo_zones") or []) if e.get("name")]
         new_dok = [str(d) for d in (global_values.get("dok_zones") or [])]
         new_distrikt = [str(d) for d in (global_values.get("dok_distrikt_zones") or [])]
         self._geo_names, self._dok_names, self._distrikt_names = new_geo, new_dok, new_distrikt
-        self._rebuild(self._geo_box, self._geo_checks, self._geo_names, self._selected_geo, self._empty_geo_note)
-        self._rebuild(self._dok_box, self._dok_checks, self._dok_names, self._selected_dok, self._empty_dok_note)
+        self._rebuild(self._geo_box, self._geo_checks, [(n, n) for n in self._geo_names], self._selected_geo, self._empty_geo_note)
         self._rebuild(
-            self._distrikt_box, self._distrikt_checks, self._distrikt_names,
+            self._dok_box, self._dok_checks, self._dok_entries_sorted(new_dok),
+            self._selected_dok, self._empty_dok_note,
+        )
+        self._rebuild(
+            self._distrikt_box, self._distrikt_checks, [(n, n) for n in self._distrikt_names],
             self._selected_distrikt, self._empty_distrikt_note,
         )
         self._lists_built = True
 
+    @staticmethod
+    def _dok_entries_sorted(doks: list[str]) -> "list[tuple[str, str]]":
+        """The given global DOK codes as (dok, label) pairs, sorted by DARC-Distrikt first
+        (alphabetically), then by DOK code within that Distrikt - explicitly requested: the
+        "DOKs" checklist here should read grouped by Distrikt, not as a bare alphabetical
+        DOK-code run-on. `_dok_catalog()`'s own per-Distrikt ordering supplies the Distrikt
+        each known DOK belongs to; an unknown code (not in DARC-DOK.yaml at all) has no
+        Distrikt, gets just its own code as its label instead of the usual
+        "<Distrikt>: <DOK> <Ortsverband>", and sorts last rather than being dropped."""
+        entries_by_distrikt = _dok_catalog()[1]
+        distrikt_by_dok = {
+            dok: distrikt
+            for distrikt, entries in entries_by_distrikt.items()
+            for dok, _label in entries
+        }
+        label_by_dok = {
+            dok: f"{distrikt}: {label}"
+            for distrikt, entries in entries_by_distrikt.items()
+            for dok, label in entries
+        }
+        return sorted(
+            ((dok, label_by_dok.get(dok, dok)) for dok in doks),
+            key=lambda entry: (distrikt_by_dok.get(entry[0]) is None, distrikt_by_dok.get(entry[0], ""), entry[0]),
+        )
+
     def _rebuild(
-        self, box: QGroupBox, checks: dict[str, QCheckBox], names: list[str],
+        self, box: QGroupBox, checks: dict[str, QCheckBox], entries: "list[tuple[str, str]]",
         selected: set[str], empty_note: QLabel,
     ) -> None:
-        for check in list(checks.values()):
-            box.layout().removeWidget(check)
-            check.deleteLater()
+        # _fill_check_grid() owns tearing down the box's previous grid slot (its checkboxes go
+        # with it); the "(keine ...)" note is never in the box layout (see _fill_check_grid()'s
+        # own docstring on the named placeholder), so this only drops the stale key->checkbox
+        # mapping and shows/hides the note - it floats over the box when the list is empty.
         checks.clear()
-        if empty_note.parent() is box:
-            box.layout().removeWidget(empty_note)
-        for name in names:
-            check = QCheckBox(name)
-            check.setChecked(name in selected)
-            check.toggled.connect(lambda checked, name=name: selected.add(name) if checked else selected.discard(name))
-            box.layout().addWidget(check)
-            checks[name] = check
-        empty_note.setVisible(not names)
-        box.layout().addWidget(empty_note)
+        checks.update(_fill_check_grid(box, entries, selected))
+        empty_note.setVisible(not entries)
 
     def values(self) -> dict[str, Any]:
         """The current selection. Only names that currently exist globally are written out - a
@@ -7496,6 +7530,80 @@ class _IncludedGlobalZonesEditor(QWidget):
     def _apply_selection(target: set[str], wanted: Any) -> None:
         target.clear()
         target.update(str(n) for n in (wanted or []))
+
+
+_GRID_SLOT_NAME = "cpgen_check_grid_slot"
+
+
+def _fill_check_grid(box: QGroupBox, entries: "list[tuple[str, str]]", selected: AbstractSet[str]) -> dict[str, QCheckBox]:
+    """(Re)build `box`'s checkbox grid - a multi-column QGridLayout of one checkbox per (key,
+    label) pair in `entries`, checking whichever are already in `selected`; returns the
+    resulting key -> QCheckBox mapping.
+
+    Column count adapts to `box`'s CURRENT width (widen the window and the boxes reflow into
+    more columns, shrink it and they wrap into fewer) rather than being picked once - the same
+    principle as _FlowLayout - but a plain QGridLayout is used here on purpose instead of that
+    layout itself: _FlowContainer's own docstring documents the height-for-width dance a
+    height-for-width child inside a QVBoxLayout needs before it reliably gets its real wrapped
+    height, and this picker can hold several hundred short, uniform checkboxes (a codeplug
+    pulling in every global DOK), which a grid lays out in one pass with none of that. Every
+    column gets an equal stretch, so the last row - usually not full - never leaves a
+    column-sized gap on the right.
+
+    `box` must already have a QVBoxLayout built, ending with a zero-stretch placeholder
+    (QWidget()) named _GRID_SLOT_NAME. That placeholder - not a positional index - marks the
+    grid slot, because the "(keine ... konfiguriert)" note every caller keeps re-appending
+    AFTER the grid would otherwise shift the slot to a different index each rebuild; on a
+    re-run the previous grid's wrapper (which keeps the same objectName) is found and torn
+    down entirely in place, so repeated rebuilds never accumulate a dead grid - the exact bug
+    that motivated the named-slot over a positional takeAt()."""
+    outer_layout = box.layout()
+    wrapper = None
+    for i in range(outer_layout.count()):
+        w = outer_layout.itemAt(i).widget()
+        if w is not None and w.objectName() == _GRID_SLOT_NAME:
+            wrapper = w
+            break
+    if wrapper is None:
+        raise RuntimeError(
+            f"box has no {_GRID_SLOT_NAME} placeholder - see _fill_check_grid()'s docstring"
+        )
+    prev_layout_item = wrapper.layout()
+    if prev_layout_item is not None:
+        while prev_layout_item.count():
+            item = prev_layout_item.takeAt(0)
+            if item.widget() is not None:
+                item.widget().deleteLater()
+        prev_layout_item.deleteLater()
+    grid = QGridLayout()
+    grid.setContentsMargins(0, 0, 0, 0)
+    grid.setHorizontalSpacing(12)
+    grid.setVerticalSpacing(2)
+    check_by_key: dict[str, QCheckBox] = {}
+    if not entries:
+        wrapper.setLayout(grid)
+        return check_by_key
+    metrics = box.fontMetrics()
+    # QCheckBox's own indicator plus the spacing Qt puts between it and the text, on top of
+    # the widest label anywhere in the list (plus a couple px slack - fontMetrics is not
+    # always an exact match for what QCheckBox itself reserves).
+    checkbox_width = max(metrics.horizontalAdvance(label) for _key, label in entries) + 24
+    available_width = max(box.width(), box.minimumWidth(), 320)
+    column_count = max(1, (available_width + grid.horizontalSpacing()) // (checkbox_width + grid.horizontalSpacing()))
+    row_count = -(-len(entries) // column_count)
+    for index, (key, label) in enumerate(entries):
+        check = QCheckBox(label)
+        check.setToolTip(label)
+        check.setChecked(key in selected)
+        check.toggled.connect(
+            lambda checked, key=key: selected.add(key) if checked else selected.discard(key)  # noqa: B023
+        )
+        check_by_key[key] = check
+        grid.addWidget(check, index % row_count, index // row_count)
+        grid.setColumnStretch(index // row_count, 1)
+    wrapper.setLayout(grid)
+    return check_by_key
+
 
 
 class ZonesEditor(QWidget):
