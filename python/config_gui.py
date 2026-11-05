@@ -7587,17 +7587,25 @@ def _fill_check_grid(
     for w in to_remove:
         outer_layout.removeWidget(w)
         w.setParent(None)
-    prev_layout_item = wrapper.layout()
-    if prev_layout_item is not None:
-        while prev_layout_item.count():
-            item = prev_layout_item.takeAt(0)
-            if item.widget() is not None:
-                item.widget().deleteLater()
-        prev_layout_item.deleteLater()
-    grid = QGridLayout()
-    grid.setContentsMargins(0, 0, 0, 0)
-    grid.setHorizontalSpacing(12)
-    grid.setVerticalSpacing(2)
+    # The slot's grid is created once and then emptied and reused on every rebuild - never
+    # replaced: replacing it meant deleteLater() on the old layout followed by an immediate
+    # wrapper.setLayout(new_grid), which Qt REFUSES while the old layout still exists (deletion
+    # is deferred), so every second rebuild left the new checkboxes in an orphaned layout and
+    # the picker showed up empty (and smaller) - alternating on every fold/unfold.
+    grid = wrapper.layout()
+    if not isinstance(grid, QGridLayout):
+        grid = QGridLayout(wrapper)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setHorizontalSpacing(12)
+        grid.setVerticalSpacing(2)
+    while grid.count():
+        item = grid.takeAt(0)
+        old = item.widget() if item is not None else None
+        if old is not None:
+            old.hide()
+            old.deleteLater()
+    for column in range(grid.columnCount()):
+        grid.setColumnStretch(column, 0)
     check_by_key: dict[str, QCheckBox] = {}
     if entries:
         metrics = box.fontMetrics()
@@ -7618,7 +7626,6 @@ def _fill_check_grid(
             check_by_key[key] = check
             grid.addWidget(check, index % row_count, index // row_count)
             grid.setColumnStretch(index // row_count, 1)
-    wrapper.setLayout(grid)
     outer_layout.addWidget(empty_note)
     return check_by_key
 
@@ -8462,7 +8469,9 @@ class OverridableSection(QWidget):
             layout.addWidget(header_box)
         else:
             layout.addLayout(header)
-        layout.addWidget(self._inner if self._inner is not None else self._placeholder)
+        body = self._inner if self._inner is not None else self._placeholder
+        if body is not None:  # __init__ always sets exactly one of the two
+            layout.addWidget(body)
 
     @property
     def inner(self) -> Any:
@@ -14526,14 +14535,14 @@ class GeneralTab(QWidget):
         import radiohorizon_background
         # Signals blocked: loading a file must not itself count as a user toggle (MainWindow
         # applies the loaded values to the planner explicitly, see _populate()).
-        for widget, value in (
-            (self.background_enabled_check, bool(data.get("radiohorizon_background_enabled", True))),
-            (self.background_workers_spin,
-             int(data.get("radiohorizon_background_workers") or radiohorizon_background.default_workers())),
-        ):
-            widget.blockSignals(True)
-            (widget.setChecked if widget is self.background_enabled_check else widget.setValue)(value)
-            widget.blockSignals(False)
+        self.background_enabled_check.blockSignals(True)
+        self.background_enabled_check.setChecked(bool(data.get("radiohorizon_background_enabled", True)))
+        self.background_enabled_check.blockSignals(False)
+        self.background_workers_spin.blockSignals(True)
+        self.background_workers_spin.setValue(
+            int(data.get("radiohorizon_background_workers") or radiohorizon_background.default_workers())
+        )
+        self.background_workers_spin.blockSignals(False)
         import log_levels
         # "verbose_generation_log: true" was this field's own old, boolean-only shape -
         # honored as a fallback only for a config saved before "log_level" existed at all,

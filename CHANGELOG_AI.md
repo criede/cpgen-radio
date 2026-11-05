@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Fix: the per-codeplug "Globale Zonen zusätzlich übernehmen" picker no longer alternates between the
+  zone checklists and an empty (smaller) view on every fold/unfold, and is no longer empty right after
+  startup. Its checkbox grid is now reused instead of replaced - Qt refused the replacement while the
+  old, deleteLater()'d grid layout still existed, orphaning every second rebuild's checkboxes.
 - New: a codeplug that has its OWN zone setting ("Eigene Zonen-Einstellung (statt der globalen)") can now
   additionally take over specific GLOBAL zones without inheriting the whole global set. The per-codeplug zones
   tab has a new "Globale Zonen zusätzlich übernehmen" box (geo-zones by name, DOKs, Distrikte) listing the
