@@ -7664,6 +7664,10 @@ class ZonesEditor(QWidget):
         # from". Kept separate from the editor's own construction so the editor is built
         # unconditionally (cheap) while the provider is wired in later.
         self._include_global_provider: Callable[[], dict[str, Any]] | None = None
+        # Re-entry guard for set_values(): refresh_from_global() triggers the picker's
+        # configure() -> _show_global_values() -> set_values() again; this flag prevents
+        # the second call from re-entering the refresh_from_global() block.
+        self._loading_global_zones: bool = False
         self.countries_editor = MultiColumnStringListEditor(COUNTRY_SUGGESTIONS, tr("Land"))
         self.bands_editor = StringListEditor(BAND_SUGGESTIONS, tr("Band"), sort_alphabetically=True)
         self.modes_editor = StringListEditor(MODE_SUGGESTIONS, tr("Modus"), sort_alphabetically=True)
@@ -8345,6 +8349,27 @@ class ZonesEditor(QWidget):
             )
         if self.include_global_zones_editor is not None:
             self.include_global_zones_editor.set_values(data)
+            # showEvent-based refresh_from_global() (see _IncludedGlobalZonesEditor)
+            # doesn't fire when the page is pre-built by CodeplugsEditor._prebuild_all()
+            # before the tab becomes visible - so the picker lists stay empty until the
+            # user switches to the Zonen sub-tab and back. Populate them here, at load
+            # time, when the provider is already wired (see CodeplugWidget.__init__,
+            # which defers configure_include_global_provider to run before set_values).
+            # A re-entry guard is needed: refresh_from_global() triggers the picker's
+            # configure(), which calls _show_global_values() -> set_values() again;
+            # the second call is harmless (refresh_from_global() returns early when
+            # the lists are already built) but we avoid the redundant work.
+            picker = self.include_global_zones_editor
+            if (
+                self._include_global_provider is not None
+                and not picker._lists_built
+                and not self._loading_global_zones
+            ):
+                self._loading_global_zones = True
+                try:
+                    picker.refresh_from_global()
+                finally:
+                    self._loading_global_zones = False
 
 
 class OverridableSection(QWidget):
@@ -11287,8 +11312,11 @@ class CodeplugsEditor(QWidget):
         widget.zones_override.configure(lambda: self._global_section_values("zones"))
         # The per-codeplug "Globale Zonen zusätzlich übernehmen" picker (inside zones_override's
         # own inner editor) reads the live global zone list from the SAME provider - so it
-        # offers exactly the geo-zones/DOKs/Distrikte the global tab currently holds. Only
-        # called once the inner editor exists (defer() handles the lazy-build case).
+        # offers exactly the geo-zones/DOKs/Distrikte the global tab currently holds. Deferred
+        # (defer()) so it never forces the lazy zones editor to be built, but queued BEFORE
+        # set_values(entry) below: loading an entry that has a real zones override builds that
+        # editor right inside set_values(), and the build's first picker refresh must already
+        # see a wired provider - see that call's own comment for the bug this ordering fixes.
         widget.zones_override.defer(
             lambda inner: (
                 getattr(inner, "configure_include_global_provider", None)
@@ -11300,6 +11328,12 @@ class CodeplugsEditor(QWidget):
         widget.talkgroups_override.configure(lambda: self._global_section_values("talkgroups"))
         widget.manual_channels_override.configure(lambda: self._global_section_values("manual_channels"))
         if entry:
+            # Provider wiring (the defer() above) is deliberately queued BEFORE this call:
+            # a saved real zones override makes set_values() build the lazy zones editor right
+            # there, and that build already refreshes the "Globale Zonen zusätzlich übernehmen"
+            # picker from this provider - wiring it only after set_values() had the picker read
+            # an unwired (empty) provider once and freeze it as built, so a codeplug tab opened
+            # at startup showed empty include-global lists until the tab was left and re-entered.
             widget.set_values(entry)
         else:
             # A brand-new codeplug ("+ Neuer Codeplug", not a config load or _clone_tab()'s
