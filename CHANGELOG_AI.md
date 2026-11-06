@@ -14,6 +14,8 @@ before the tag is pushed, not after.
   zone checklists and an empty (smaller) view on every fold/unfold, and is no longer empty right after
   startup. Its checkbox grid is now reused instead of replaced - Qt refused the replacement while the
   old, deleteLater()'d grid layout still existed, orphaning every second rebuild's checkboxes.
+  The checklists now also re-flow their columns on every resize, so the very first opening already
+  shows the compact multi-column layout instead of a few tall columns sized for a not-yet-final width.
 - New: a codeplug that has its OWN zone setting ("Eigene Zonen-Einstellung (statt der globalen)") can now
   additionally take over specific GLOBAL zones without inheriting the whole global set. The per-codeplug zones
   tab has a new "Globale Zonen zusätzlich übernehmen" box (geo-zones by name, DOKs, Distrikte) listing the

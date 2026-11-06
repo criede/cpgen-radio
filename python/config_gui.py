@@ -7423,6 +7423,16 @@ class _IncludedGlobalZonesEditor(QWidget):
         super().showEvent(event)
         self.refresh_from_global()
 
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        """Re-flow the checklists to the new width - see _reflow_check_grid()."""
+        super().resizeEvent(event)
+        for box, checks in (
+            (self._geo_box, self._geo_checks),
+            (self._dok_box, self._dok_checks),
+            (self._distrikt_box, self._distrikt_checks),
+        ):
+            _reflow_check_grid(box, list(checks.values()))
+
     def refresh_from_global(self) -> None:
         """Re-read the live global zone list and rebuild the three checklists, re-applying the
         current selection (which lives in the _selected_* sets, so a rebuild never loses it).
@@ -7607,27 +7617,54 @@ def _fill_check_grid(
     for column in range(grid.columnCount()):
         grid.setColumnStretch(column, 0)
     check_by_key: dict[str, QCheckBox] = {}
-    if entries:
-        metrics = box.fontMetrics()
-        # QCheckBox's own indicator plus the spacing Qt puts between it and the text, on top of
-        # the widest label anywhere in the list (plus a couple px slack - fontMetrics is not
-        # always an exact match for what QCheckBox itself reserves).
-        checkbox_width = max(metrics.horizontalAdvance(label) for _key, label in entries) + 24
-        available_width = max(box.width(), box.minimumWidth(), 320)
-        column_count = max(1, (available_width + grid.horizontalSpacing()) // (checkbox_width + grid.horizontalSpacing()))
-        row_count = -(-len(entries) // column_count)
-        for index, (key, label) in enumerate(entries):
-            check = QCheckBox(label)
-            check.setToolTip(label)
-            check.setChecked(key in selected)
-            check.toggled.connect(
-                lambda checked, key=key: selected.add(key) if checked else selected.discard(key)  # noqa: B023
-            )
-            check_by_key[key] = check
-            grid.addWidget(check, index % row_count, index // row_count)
-            grid.setColumnStretch(index // row_count, 1)
+    for key, label in entries:
+        check = QCheckBox(label)
+        check.setToolTip(label)
+        check.setChecked(key in selected)
+        check.toggled.connect(
+            lambda checked, key=key: selected.add(key) if checked else selected.discard(key)  # noqa: B023
+        )
+        check_by_key[key] = check
+    # Fresh list: force the reflow below even if the column count happens to be unchanged.
+    box.setProperty(_GRID_COLUMNS_PROPERTY, 0)
+    _reflow_check_grid(box, list(check_by_key.values()))
     outer_layout.addWidget(empty_note)
     return check_by_key
+
+
+_GRID_COLUMNS_PROPERTY = "cpgen_check_grid_columns"
+
+
+def _reflow_check_grid(box: QGroupBox, checks: "list[QCheckBox]") -> None:
+    """Re-arrange `box`'s existing checkboxes (see _fill_check_grid()) into as many columns as
+    its CURRENT width fits - moving the same widgets, never recreating them. Must be called
+    again on every resize: the first build usually runs before the box has its final width
+    (the first show of a freshly unfolded section), which used to freeze the picker at the
+    narrow 320px fallback - 3 tall columns instead of the compact multi-column grid every
+    later fold/unfold showed. No-op while the column count stays the same."""
+    slot = box.findChild(QWidget, _GRID_SLOT_NAME)
+    grid = slot.layout() if slot is not None else None
+    if not isinstance(grid, QGridLayout) or not checks:
+        return
+    metrics = box.fontMetrics()
+    # QCheckBox's own indicator plus the spacing Qt puts between it and the text, on top of
+    # the widest label anywhere in the list (plus a couple px slack - fontMetrics is not
+    # always an exact match for what QCheckBox itself reserves).
+    checkbox_width = max(metrics.horizontalAdvance(check.text()) for check in checks) + 24
+    available_width = max(box.width(), box.minimumWidth(), 320)
+    spacing = grid.horizontalSpacing()
+    column_count = max(1, (available_width + spacing) // (checkbox_width + spacing))
+    if box.property(_GRID_COLUMNS_PROPERTY) == column_count:
+        return
+    box.setProperty(_GRID_COLUMNS_PROPERTY, column_count)
+    while grid.count():
+        grid.takeAt(0)
+    for column in range(grid.columnCount()):
+        grid.setColumnStretch(column, 0)
+    row_count = -(-len(checks) // column_count)
+    for index, check in enumerate(checks):
+        grid.addWidget(check, index % row_count, index // row_count)
+        grid.setColumnStretch(index // row_count, 1)
 
 
 
