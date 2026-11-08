@@ -349,6 +349,8 @@ new ones under the appropriate category, or create a new category when necessary
 - [x] Separate list boxes for geo-zones and roaming zones in the map overview.
 - [x] Show every mode/network channel combination in a distinct colour and update the legend.
 - [x] Apply repeater point colours to their labels too.
+- [ ] In der DOK-Auswahl-Karte unten Zeile ergänzen: Gerätetyp, DMR-Roaming Supported/Unsuported, GPS-Roaming supported/unsupported, Scanlists supported/Unsupported
+- [ ] In der DOK-Auswahl-Karte unten Füllstand der Zonen, Roaming-Lists, GPS Roaming Lists, Scanlists, angeben und rot markieren, wenn max Größe überschritten. Wenn keine Relaisdaten zu einer Zone bekannt sind, dann vorberechnung starten und unten "calculating" bis erledigt.
 
 ## Codeplug PDF Documentation
 
