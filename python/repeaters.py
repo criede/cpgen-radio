@@ -752,7 +752,12 @@ def _fetch_sources(
         complete_missing_inputs(fetched.repeaters, country)
         conflicts = {callsign: list(found) for callsign, found in (fetched.conflicts or {}).items()}
         for repeater in fetched.repeaters:
-            for import_conflict in (fix_offset_sign(repeater, source.key), split_tone_burst(repeater, source.key)):
+            import_conflicts = (
+                trim_callsign_text(repeater, source.key),  # first: the others key by callsign
+                fix_offset_sign(repeater, source.key),
+                split_tone_burst(repeater, source.key),
+            )
+            for import_conflict in import_conflicts:
                 if import_conflict is not None:
                     conflicts.setdefault(repeater.callsign, []).append(import_conflict)
         per_source[source.key] = _dedupe_source_repeaters(fetched.repeaters)
@@ -1463,6 +1468,26 @@ def rx_tx_fixing_offset_sign(
     if frequency_in_amateur_band(reversed_tx, band=band, country=country, bandwidth_khz=bandwidth_khz):
         return round(max(rx, reversed_tx), 6), round(min(rx, reversed_tx), 6), tx
     return rx, tx, None
+
+
+def trim_callsign_text(repeater: Repeater, source_name: str) -> ChannelConflict | None:
+    """Keeps only the text before the first space of a callsign field - owner: "das
+    rufzeichen ist quatsch ... nach dem ersten leerzeichen abschneiden". BrandMeister's
+    device callsign is free text the sysop types: 363 of 2,955 repeater records (live,
+    2026-12-22) add a place or label ("DB0AFZ DARC HQ", "IR0EF Perugia"), which then
+    matched no other source and showed as "BrandMeister kennt das Relais, radioid nicht".
+    Runs for every source in _fetch_sources(); the listed text stays in Repeater.listed."""
+    parts = repeater.callsign.split()
+    if len(parts) < 2:
+        return None
+    repeater.listed["callsign"] = repeater.callsign
+    repeater.callsign = parts[0]
+    return ChannelConflict(
+        "callsign", "low",
+        f"{source_name}: Rufzeichenfeld enthält Zusatztext ({repeater.listed['callsign']!r}) - "
+        f"nur {parts[0]!r} übernommen.",
+        (source_name,),
+    )
 
 
 def split_tone_burst(repeater: Repeater, source_name: str) -> ChannelConflict | None:

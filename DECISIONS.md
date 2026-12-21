@@ -8602,3 +8602,14 @@ executable is never in the way.
     `_build_geo_zones()` now clears both flags on the parsed spec when
     `codeplug.model_has_dmr(model)` is false - one place, read by all three callers. The saved
     entry is untouched, so switching back to a DMR device brings the options back.
+
+460. **A callsign field is cut at its first space, for every source.** Owner: "das rufzeichen ist
+    quatsch ... nach dem ersten leerzeichen abschneiden" (BrandMeister "DB0AFZ DARC HQ").
+    BrandMeister's device callsign is free text: 363 of 2,955 repeater records in the live
+    device list (2026-12-22) carry a place or label after a space; 6 German ones. Such a
+    record matched no other source and raised "BrandMeister kennt das Relais, radioid nicht"
+    (critical). `trim_callsign_text()` runs first among the import fixes in
+    `_fetch_sources()` (the others key conflicts by callsign), keeps the listed text in
+    `Repeater.listed` (shown in the detail window) and reports a harmless "callsign" conflict
+    so the entry can be fixed at the source. Not handled: dash suffixes without a space
+    ("HB9DM-2", "DB0WZ-DMR_BM") - some are real repeater designators, not junk.

@@ -182,12 +182,13 @@ def tone_gap_sources(comparison: Any, sources: list[Any]) -> set[str]:
 _LISTED_FIELDS = {
     "RX MHz (Ausgabe)": ("rx_frequency", "{:.4f}"), "TX MHz (Eingabe)": ("tx_frequency", "{:.4f}"),
     "CTCSS TX": ("ctcss_uplink", "{:.1f}"), "CTCSS RX": ("ctcss_downlink", "{:.1f}"),
+    "Rufzeichen": ("callsign", "{}"),
 }
 
 
 def listed_text(field_label: str, record: Any) -> str | None:
     """What the source itself lists in this row where the importer corrected it (a reversed
-    offset, a 1750 Hz burst in a tone field) - else None. Shown and reported instead of
+    offset, a 1750 Hz burst in a tone field, text after the callsign) - else None. Shown and reported instead of
     the corrected value, so a conflict found in the raw data stays visible next to it
     (DECISIONS #443)."""
     name, form = _LISTED_FIELDS.get(field_label, ("", ""))

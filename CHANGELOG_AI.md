@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Callsigns with extra text after a space (BrandMeister "DB0AFZ DARC HQ") are cut to the
+  callsign, so they match the other sources again; the listed text stays visible in the
+  detail window with a harmless hint.
 - Codeplug viewer actions page: scrolls when it does not fit the screen; the source-conflict
   table keeps a usable height. More compact: PDF button and text in one row, smaller device
   log, filter check boxes wrap instead of being cut off, and the long comparison explanation
