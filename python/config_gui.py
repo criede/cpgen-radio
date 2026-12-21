@@ -16004,9 +16004,11 @@ class ChannelComparisonTab(QWidget):
         "none": "Kein Konflikt",
     }
     SEVERITY_COLORS = {
-        "critical": QColor(248, 205, 205),
-        "medium": QColor(251, 232, 176),
-        "low": QColor(216, 240, 208),
+        # A warm ramp red -> orange -> pale yellow: no green (it read as "fine"), and none
+        # close to the detail window's fusion blue.
+        "critical": QColor(245, 188, 188),
+        "medium": QColor(252, 214, 168),
+        "low": QColor(255, 244, 184),
         "none": None,
     }
     SEVERITY_ORDER = {"critical": 0, "medium": 1, "low": 2, "none": 3}
@@ -16163,9 +16165,9 @@ class ChannelComparisonTab(QWidget):
             "es die eigentliche Codeplug-Generierung tut - Widersprüche zwischen den "
             "Quellen bleiben so sichtbar. \"Kritisch\" (rot) = unterschiedliche RX-Frequenz, "
             "TX-Frequenz oder Farbcode zwischen den Quellen - würde den Kanal auf die "
-            "falsche Frequenz bzw. den falschen Farbcode legen. \"Mittel\" (gelb) = "
+            "falsche Frequenz bzw. den falschen Farbcode legen. \"Mittel\" (orange) = "
             "RX/TX sind zwischen Quellen vertauscht, aber eine Mehrheit bestimmt die Richtung. "
-            "\"Harmlos\" (grün) = z.B. nur die Rufzeichen-Schreibweise oder der Ortsname "
+            "\"Harmlos\" (gelb) = z.B. nur die Rufzeichen-Schreibweise oder der Ortsname "
             "weicht ab. \"Warnungen\" sind kein Konflikt (z.B. dieselbe Quelle listet dasselbe "
             "Rufzeichen nochmal bei einer anderen Frequenz - vermutlich ein eigenständiger "
             "weiterer Kanal). Manuelle Kanäle sind hier nicht enthalten - es gibt nichts, "

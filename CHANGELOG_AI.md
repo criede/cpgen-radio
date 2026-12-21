@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Conflict colors are now a warm ramp: Kritisch red, Mittel orange, Harmlos pale yellow -
+  no green, which read as "fine", and clearly apart from the fusion blue.
 - Channel detail window: opens large enough to show the whole table without scrolling (as far
   as the screen allows). Values taken over by the data fusion - and the result column - are
   blue (a majority vote, not necessarily correct); deviating values are in their conflict's
