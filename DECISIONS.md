@@ -8268,3 +8268,8 @@ executable is never in the way.
     coordinates is compared with the coordinates the merge keeps. Comparing with another
     source's coordinates would flag plain position differences of a few hundred metres that
     cross a subsquare border. `comparison_version` 5.
+428. **A live online sighting wins a status tie (amends #417).** DM0BT: FM-Funknetz saw it
+    online, HearHam lists it inactive, the other sources only list it - 1:1, and the tie went
+    to HearHam (rank 35) over the enrich-only dashboard (rank 90), dropping a working
+    repeater. A dashboard sighting is at most hours old, a list's QRT entry can be years
+    stale, so on a tie an online sighting now decides "active". Majorities are unchanged.

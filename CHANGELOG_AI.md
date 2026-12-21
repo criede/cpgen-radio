@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- QRT tie: when as many sources say QRT as active, a dashboard that saw the repeater
+  online (EchoLink, FM-Funknetz, DF6AX) now keeps the channel, instead of the best-ranked
+  list deciding (a stale HearHam "inactive" dropped DM0BT).
 - Locators are normalized ("JO50nw") and compared case-insensitively; the source
   comparison reports a "Locator" conflict when a source's locator does not fit its own
   coordinates (or, without coordinates, the ones the merge keeps).

@@ -1075,9 +1075,11 @@ def _status_votes(group: dict[str, Repeater]) -> dict[str, str]:
 
 def _status_decision(group: dict[str, Repeater], priorities: dict[str, Any]) -> tuple[str | None, bool]:
     """(status, by_majority). Owner: QRT by majority - "off" (inactive or planned) wins only
-    with more votes than "active", and vice versa. A tie goes to the best status-ranked
-    source that voted (a national list before a dashboard). Off-votes split between
-    inactive and planned resolve the same way among themselves."""
+    with more votes than "active", and vice versa. A tie goes to "active" if a dashboard saw
+    the repeater online at its last fetch (hours old at most - a list's QRT entry can be
+    years stale, e.g. HearHam "inactive" against FM-Funknetz online for DM0BT); otherwise to
+    the best status-ranked source that voted (a national list before a dashboard). Off-votes
+    split between inactive and planned resolve the same way among themselves."""
     votes = _status_votes(group)
     if not votes:
         return None, False
@@ -1086,6 +1088,9 @@ def _status_decision(group: dict[str, Repeater], priorities: dict[str, Any]) -> 
     if len(off) != on_count:
         winner_off = len(off) > on_count
         by_majority = True
+    elif any(group[source].online for source, status in votes.items() if status == "active"):
+        winner_off = False
+        by_majority = False
     else:
         best = _ordered_sources(votes, priorities, "status")[0]
         winner_off = votes[best] != "active"
@@ -1111,7 +1116,12 @@ def _status_conflicts(group: dict[str, Repeater], priorities: dict[str, Any]) ->
         f"{source}: {labels.get(votes.get(source) or '', 'gelistet')}" for source in sorted(group)
     )
     outcome = "Kanal bleibt" if decision == "active" else "Kanal entfällt"
-    how = "Mehrheit" if by_majority else "Gleichstand, beste Quelle entscheidet"
+    if by_majority:
+        how = "Mehrheit"
+    elif decision == "active" and any(repeater.online for repeater in group.values()):
+        how = "Gleichstand, online gesehen entscheidet"
+    else:
+        how = "Gleichstand, beste Quelle entscheidet"
     return [ChannelConflict(
         "status", "medium" if by_majority else "critical",
         f"Betriebsstatus weicht ab ({how}: {labels.get(decision or '', '?')}, {outcome}) - {detail}",

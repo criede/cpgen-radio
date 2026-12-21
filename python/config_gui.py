@@ -3490,7 +3490,7 @@ def _country_source_fingerprint(country: str, repeater_sources) -> dict[str, flo
         source.key: source.cache_mtime(country) for source in repeater_sources if source.covers(country)
     }
     # Bumped whenever the comparison logic changes what a cached result would contain.
-    fingerprint["comparison_version"] = 5  # 4: mode conflicts, 5: locator conflicts
+    fingerprint["comparison_version"] = 6  # 4: modes, 5: locator, 6: online wins a status tie
     return fingerprint
 
 
