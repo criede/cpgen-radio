@@ -1,0 +1,128 @@
+# Amateur band plans per ITU region and per country - the frequencies cpgen bases a
+# codeplug on, chosen from the codeplug's callsign (see python/bandplan.py).
+#
+# Only values with a cited source are listed. A country inherits everything it doesn't
+# list from its ITU region; a value missing in both is simply unknown - cpgen then leaves
+# that channel out and says so. Missing or deviating values can be added/overridden in
+# cpgen-config.yaml under "bandplans:" (same shape as this file; cpgen warns about every
+# such entry).
+#
+#   band_edges: band label -> [low MHz, high MHz]   (labels as repeaters.BANDS)
+#   call:       band label -> FM simplex calling frequency MHz
+#   aprs:       band label -> analog 1200 Bd APRS frequency MHz
+#
+# Sources:
+#   [r1]   IARU Region 1 VHF/UHF band plans, https://www.iaru-r1.org/wp-content/uploads/2021/03/UHF-Bandplan.pdf
+#          (and its VHF counterpart) - band edges, calling 145.500/433.500 MHz; values cpgen
+#          used before this file existed.
+#   [2m]   https://en.wikipedia.org/wiki/2-meter_band - 2 m edges per ITU region.
+#   [70cm] https://en.wikipedia.org/wiki/70-centimeter_band - 70 cm edges, regional and US/CA/AU.
+#   [aprs] https://en.wikipedia.org/wiki/Automatic_Packet_Reporting_System - APRS frequencies.
+#   [arrl] https://www.arrl.org/band-plan - US 2 m/70 cm edges and national simplex calling.
+#   [de70] 70 cm APRS 432.500 MHz as used by German digipeaters (DB0INS, DB0ASE, DB0SBN,
+#          DM0HRO, DL4ALI); [aprs] lists 432.5 MHz for Europe.
+
+regions:
+  1:
+    band_edges:
+      160m: [1.810, 2.000]
+      80m: [3.500, 3.800]
+      40m: [7.000, 7.200]
+      30m: [10.100, 10.150]
+      20m: [14.000, 14.350]
+      17m: [18.068, 18.168]
+      15m: [21.000, 21.450]
+      12m: [24.890, 24.990]
+      10m: [28.000, 29.700]
+      6m: [50.000, 52.000]
+      4m: [70.000, 70.500]
+      2m: [144.000, 146.000]
+      70cm: [430.000, 440.000]
+      23cm: [1240.000, 1300.000]
+    call: {2m: 145.500, 70cm: 433.500}   # [r1]
+    aprs: {2m: 144.800, 70cm: 432.500}   # [aprs] Europe/Russia/South Africa, [de70]
+  2:
+    band_edges: {2m: [144.000, 148.000], 70cm: [430.000, 440.000]}   # [2m], [70cm]
+  3:
+    band_edges: {2m: [144.000, 148.000], 70cm: [430.000, 440.000]}   # [2m], [70cm]
+
+# region: ITU region of the country. Countries of repeaters.COUNTRY_INFO only.
+countries:
+  Germany: {region: 1}
+  Austria: {region: 1}
+  Switzerland: {region: 1}
+  Liechtenstein: {region: 1}
+  France: {region: 1}
+  Italy: {region: 1}
+  Spain: {region: 1}
+  Portugal: {region: 1}
+  Netherlands: {region: 1}
+  Belgium: {region: 1}
+  Luxembourg: {region: 1}
+  United Kingdom: {region: 1}
+  Ireland: {region: 1}
+  Denmark: {region: 1}
+  Norway: {region: 1}
+  Sweden: {region: 1}
+  Finland: {region: 1}
+  Iceland: {region: 1}
+  Poland: {region: 1}
+  Czech Republic: {region: 1}
+  Slovakia: {region: 1}
+  Hungary: {region: 1}
+  Slovenia: {region: 1}
+  Croatia: {region: 1}
+  Serbia: {region: 1}
+  Bosnia and Herzegovina: {region: 1}
+  Montenegro: {region: 1}
+  North Macedonia: {region: 1}
+  Albania: {region: 1}
+  Greece: {region: 1}
+  Bulgaria: {region: 1}
+  Romania: {region: 1}
+  Moldova: {region: 1}
+  Ukraine: {region: 1}
+  Belarus: {region: 1}
+  Russia: {region: 1}
+  Estonia: {region: 1}
+  Latvia: {region: 1}
+  Lithuania: {region: 1}
+  Turkey: {region: 1}
+  Cyprus: {region: 1}
+  Malta: {region: 1}
+  Andorra: {region: 1}
+  Monaco: {region: 1}
+  San Marino: {region: 1}
+  Vatican: {region: 1}
+  South Africa: {region: 1}
+  United States:
+    region: 2
+    band_edges: {2m: [144.000, 148.000], 70cm: [420.000, 450.000]}   # [arrl], [70cm]
+    call: {2m: 146.520, 70cm: 446.000}                               # [arrl]
+    aprs: {2m: 144.390}                                              # [aprs] North America
+  Canada:
+    region: 2
+    band_edges: {70cm: [430.000, 450.000]}   # [70cm]
+    aprs: {2m: 144.390}                      # [aprs] North America
+  Mexico: {region: 2}
+  Brazil:
+    region: 2
+    aprs: {2m: 145.570}   # [aprs]
+  Argentina:
+    region: 2
+    aprs: {2m: 144.390}   # [aprs]
+  Australia:
+    region: 3
+    band_edges: {70cm: [430.000, 450.000]}   # [70cm]
+    aprs: {2m: 145.175}                      # [aprs]
+  New Zealand:
+    region: 3
+    aprs: {2m: 144.575}   # [aprs]
+  Japan:
+    region: 3
+    aprs: {2m: 144.660}   # [aprs]
+  South Korea: {region: 3}
+  China:
+    region: 3
+    aprs: {2m: 144.640}   # [aprs]
+  India: {region: 3}

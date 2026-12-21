@@ -478,6 +478,22 @@ manual_channels:
     color_code: 3
     network: BrandMeister
 
+# Band plans (bandplan.py, data/bandplans.yaml): each codeplug's callsign gives its country
+# and ITU region (1 Europe/Africa, 2 Americas, 3 Asia-Pacific); that country's band edges
+# (out-of-band channels become RX-only), FM calling and APRS frequencies apply. A country
+# without own values uses its region's. The GUI writes the plans in use in here; every value
+# that differs from the shipped data is warned about on load and at generation start.
+# band_edges: [lo, hi] or a list of ranges [[lo, hi], ...] in MHz; call/aprs: MHz per band
+# ("2m", "70cm"). Example: add the missing 2 m APRS frequency for a country:
+# bandplans:
+#   countries:
+#     South Korea:
+#       region: 3
+#       aprs: {2m: <MHz>}
+#   regions:
+#     1:
+#       call: {2m: 145.500, 70cm: 433.500}
+
 # One entry per codeplug cpgen.py should build. A codeplug's name is always
 # "<callsign>-<device_id>" (e.g. "DB9CR-HT1") - both are required per entry
 # and are NOT inherited from the top-level "callsign" above, since a codeplug

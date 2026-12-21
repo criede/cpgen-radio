@@ -10,6 +10,15 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Band plan per codeplug: the codeplug's callsign determines the country and ITU region,
+  and that country's band plan decides the band edges (out-of-band channels become
+  RX-only; e.g. 70 cm is 432-438 MHz in Denmark), the FM calling channels and the APRS
+  frequencies (e.g. 144.390 MHz in the US, 145.175 MHz in Australia). Countries without
+  their own values use their region's values. The plans in use are written into
+  `cpgen-config.yaml` under `bandplans:`, where they can be edited; the GUI and the CLI
+  warn about every value that differs from the shipped data. A missing calling/APRS
+  frequency leaves that channel out with a warning; AnyTone and VR-N76 refuse to generate
+  without a 2 m APRS frequency.
 - Radio horizon: the coarse coverage check no longer fails for the cell around a repeater
   ("The two points must be at least one meter apart") when that cell's centre coincides with
   the repeater's own snapped position; it counts as the repeater's own cell.

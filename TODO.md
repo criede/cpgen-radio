@@ -319,6 +319,11 @@ new ones under the appropriate category, or create a new category when necessary
 - [x] Add the same always-on IARU Region 1 FM calling channels a geo-zone already gets
   (regardless of what matched geographically) to DOK-Zones and Distrikt-Zones too.
 - [x] Allow zones to be disabled so they are not generated without having to delete them.
+- [x] Band plan per codeplug from its callsign (country -> ITU region), country band edges,
+  calling and APRS frequencies; plans in use copied into the config, edits warned.
+- [ ] Find sourced 2 m APRS frequencies for Mexico, South Korea and India (and calling
+  frequencies outside Region 1/US) for `data/bandplans.yaml` - without them, AnyTone/VR-N76
+  generation for those callsigns stops until the user adds one under `bandplans:`.
 - [ ] Allow global geo-zones to be enabled individually per codeplug. A zone created in a codeplug is created globally, then, after confirmation, enabled either everywhere or only in the current codeplug. 
 - [ ] Refactor the zone model: 
   - config zones

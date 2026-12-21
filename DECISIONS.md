@@ -8011,3 +8011,26 @@ executable is never in the way.
     treated the cell around the repeater as unreachable. Now any cell centre closer than 1 m
     to the repeater point counts as the own cell (`main.rs`). No algorithm-version bump: only
     previously failed cells change, and their failure records expire by themselves.
+
+401. **Band plan per codeplug, chosen from its callsign: country -> ITU region.** Owner: take
+    country and region from the codeplug's callsign and use that country's band plan. ITU
+    *region* (1/2/3), not ITU *zone*: band plans are set per IARU region and nationally; the
+    90 ITU zones are a contest grid with no band-plan meaning. `bandplan.py` resolves, later
+    wins: region -> CEPT country ranges (`data/cept-frequencies.yaml`, owner: "Bandgrenzen pro
+    Land", e.g. 70 cm Denmark 432-438 vs Germany 430-440) -> `data/bandplans.yaml` country
+    entry -> config `bandplans:`. Band edges are a list of ranges per band, because some
+    allocations have gaps (Italy 70 cm). A country with an empty CEPT list (San Marino,
+    Vatican: no privileges for visitors) falls back to its region instead of "no band". A
+    country with no values of its own takes the region's (owner). Only sourced values are
+    shipped. An unknown value is never guessed: that calling/APRS channel is left out with a
+    warning, and AnyTone APRS.CSV / VR-N76 slot 32 refuse to generate without a 2 m APRS
+    frequency. That is the case today for Mexico, South Korea and India until the user adds
+    one. A callsign without a known country falls back to Region 1 (the old behaviour), with
+    a warning. Portable forms count where the operator is: "OE/DB9CR" means Austria. Owner:
+    the plans in use belong in the config file. The GUI's `collect()` fills missing
+    `bandplans:` entries (codeplug countries and their regions) from the data file only (not
+    CEPT, otherwise those would read as edits). Every value that differs from the data file
+    is warned about on load (GUI) and at CLI start. The out-of-band check (RX-only) uses the
+    codeplug's home plan, not the repeater's country: a cross-border repeater outside the home
+    allocation stays RX-only. Repeater source cleaning (`repeaters.frequency_in_amateur_band`)
+    uses the repeater's own country, from the shipped data only.

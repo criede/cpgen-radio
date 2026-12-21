@@ -56,8 +56,8 @@ import re
 import warnings
 from dataclasses import dataclass
 
+import bandplan
 from codeplug import (
-    APRS_FREQUENCIES,
     RX_GROUP_PINNED,
     Codeplug,
     DEFAULT_CONTACT_TALKGROUP_ID,
@@ -193,8 +193,6 @@ APRS_CSV_HEADER = [
 # Via1/Via1 SSID/Via2/Via2 SSID columns, since OpenGD77's CSV format has no single
 # path-string column of its own.
 _DIGIPEATER_HOP_RE = re.compile(r"([A-Z0-9]+)-(\d+)")
-
-APRS_FALLBACK_FREQUENCY_MHZ = 144.8  # analog 2m APRS calling frequency, same convention as anytone.py
 
 
 @dataclass
@@ -334,7 +332,7 @@ def build_aprs_rows(config: OpenGD77Config, codeplug: Codeplug) -> list[dict[str
 
 def _default_aprs_channel_name(codeplug: Codeplug) -> str:
     """The final (post-sanitize/dedup) Channels.csv name of the "APRS 2M" channel
-    (APRS_FREQUENCIES[0], codeplug.py's own CALL/APRS zone at 144.800 MHz) - explicitly
+    (bandplan.APRS_LABELS["2m"], codeplug.py's own CALL/APRS zone, e.g. 144.800 MHz in Region 1) - explicitly
     requested as every OTHER channel's own default "APRS" column value: "setze jeden
     Channel per default auf APRS im ersten Kanal, den wir in der APRS-Tabelle auf 144.800
     konfiguriert haben." Matched by `repeater.callsign` (set to the plan's own label,
@@ -344,7 +342,7 @@ def _default_aprs_channel_name(codeplug: Codeplug) -> str:
     2m ruled out by model.bands (see _build_call_aprs_channels()'s own device_bands
     filter)."""
     return next(
-        (channel.name for channel in codeplug.channels if channel.repeater.callsign == APRS_FREQUENCIES[0][0]),
+        (channel.name for channel in codeplug.channels if channel.repeater.callsign == bandplan.APRS_LABELS["2m"]),
         "None",
     )
 

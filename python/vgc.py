@@ -21,7 +21,7 @@ memory as vgc_bluetooth.py writes it over Bluetooth - the CSVs lack the channel 
 the receive tone, so they cannot be the transfer source. The image always has all 6 zones x
 32 slots, fixed by the owner: slots 1-31 hold the zone's channels and unused slots are
 cleared; slot 32 of EVERY zone, also of an otherwise unused trailing zone, is actively
-written as the APRS channel (APRS_FREQUENCIES' 2m entry, FM narrow) so the radio's APRS
+written as the APRS channel (the band plan's 2m APRS frequency, FM narrow) so the radio's APRS
 function always finds it.
 """
 
@@ -34,7 +34,6 @@ from dataclasses import asdict, dataclass, replace
 import benshi_protocol
 import cpsprogrammer
 from codeplug import (
-    APRS_FREQUENCIES,
     DEFAULT_NAME_CHARS,
     Codeplug,
     GeneratedChannel,
@@ -156,14 +155,13 @@ def radio_channel(generated: GeneratedChannel, slot: int) -> benshi_protocol.Ben
     )
 
 
-def aprs_channel(slot: int) -> benshi_protocol.BenshiChannel:
-    """The fixed slot-32 APRS channel - same flags as the radio's own factory APRS slot
-    (high power, emphasis bypass for AFSK, `sign`)."""
-    _label, _band, frequency, wide_band = APRS_FREQUENCIES[0]
-    hz = round(frequency * 1_000_000)
+def aprs_channel(slot: int, frequency_mhz: float) -> benshi_protocol.BenshiChannel:
+    """The fixed slot-32 APRS channel at the band plan's 2m APRS frequency, FM narrow - same
+    flags as the radio's own factory APRS slot (high power, emphasis bypass for AFSK, `sign`)."""
+    hz = round(frequency_mhz * 1_000_000)
     return replace(
         _flags_template(), channel_id=slot, rx_freq_hz=hz, tx_freq_hz=hz,
-        bandwidth_wide=wide_band, pre_de_emph_bypass=True, name="APRS",
+        bandwidth_wide=False, pre_de_emph_bypass=True, name="APRS",
     )
 
 
@@ -172,6 +170,10 @@ def build_radio_image(codeplug: Codeplug, model: VgcModel) -> dict:
     by cpgen._check_device_limits() before this runs; the checks here only guard the image
     itself, so a limit bug can never shift a channel into the APRS slot."""
     aprs_slot = model.slots_per_zone - 1
+    try:
+        aprs_mhz = codeplug.resolved_bandplan.aprs_2m_mhz()
+    except ValueError as exc:
+        raise VgcError(str(exc)) from exc
     zones = []
     for index in range(model.max_zones):
         zone = codeplug.zones[index] if index < len(codeplug.zones) else None
@@ -180,7 +182,7 @@ def build_radio_image(codeplug: Codeplug, model: VgcModel) -> dict:
             raise VgcError(f"Zone {zone.name if zone else index}: {len(channels)} channels, the radio has {aprs_slot}")
         records = [radio_channel(c, slot) for slot, c in enumerate(channels)]
         records += [benshi_protocol.empty_channel(slot) for slot in range(len(records), aprs_slot)]
-        records.append(aprs_channel(aprs_slot))
+        records.append(aprs_channel(aprs_slot, aprs_mhz))
         zones.append({
             "name": (zone.name if zone else "")[: model.zone_name_max_length].rstrip(),
             "channels": [asdict(record) for record in records],

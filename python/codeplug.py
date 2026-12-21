@@ -75,9 +75,10 @@ not-actually-license-free reason). Unlike every other scan list in this codebase
 zone of its own in codeplug.zones/DMRZone.CSV, existing only as a self.extra_scan_lists entry
 for anytone.build_scan_list_rows() to pick up - see _build_license_free_zones().
 
-One more fixed zone (marker ".") always holds the IARU Region 1 2m/70cm FM calling
-frequencies (25kHz-wide) and the established German 2m/70cm APRS gateway frequencies
-(12.5kHz) - see _CALL_FREQUENCIES/APRS_FREQUENCIES/_build_call_aprs_zone(). Unlike
+One more fixed zone (marker ".") always holds the 2m/70cm FM calling frequencies
+(25kHz-wide) and the 2m/70cm APRS frequencies (12.5kHz) of the codeplug's band plan - the
+operator's country/ITU region, see bandplan.py and _build_call_aprs_zone(); a frequency the
+band plan doesn't know is left out with a warning. Unlike
 marine/pmr/freenet/lpd, these are genuine amateur-radio frequencies (not
 transmit-prohibited) and are subject to the normal model.bands filter. The two calling
 channels (not the APRS ones) are also added to every geo_zones entry, regardless of
@@ -133,9 +134,9 @@ from repeaters import (
     Repeater,
     _fm_network_sort_key,
     country_prefix,
-    frequency_in_amateur_band,
     normalize_country,
 )
+import bandplan as bandplan_module
 
 
 
@@ -835,10 +836,18 @@ class Codeplug:
     # Populated by generate_zones(), same lifecycle as channels/zones above.
     gps_roaming_zones: list["GPSRoamingZone"] = field(default_factory=list)
     files: dict[str, bytes] = field(default_factory=dict)
+    # Band plan from `callsign` (bandplan.py: country -> ITU region, config overrides
+    # included), set by config.CpgenConfig.codeplugs(). None (a Codeplug built directly, e.g.
+    # in a test) means bandplan.default(), ITU Region 1.
+    bandplan: "bandplan_module.Bandplan | None" = None
 
     @property
     def name(self) -> str:
         return f"{self.callsign}-{self.device_id}"
+
+    @property
+    def resolved_bandplan(self) -> "bandplan_module.Bandplan":
+        return self.bandplan or bandplan_module.default()
 
     def generate_zones(
         self,
@@ -1091,9 +1100,9 @@ class Codeplug:
         "nothing on the radio could ever reach it" reasoning as generate_country_zones=False's
         own orphan-channel drop below.
 
-        Always (not behind any flag): a fixed CALL/APRS zone holding the IARU Region 1
-        2m/70cm FM calling frequencies and the established German 2m/70cm APRS gateway
-        frequencies (see _CALL_FREQUENCIES/APRS_FREQUENCIES/_build_call_aprs_zone()) - real
+        Always (not behind any flag): a fixed CALL/APRS zone holding the band plan's 2m/70cm
+        FM calling and APRS frequencies (self.resolved_bandplan, see bandplan.py and
+        _build_call_aprs_zone()) - real
         amateur-radio frequencies, so subject to model.bands like ov_channels, and never
         part of any country/prefix zone. The two calling channels are additionally added to
         every geo_zones entry, regardless of what matched geographically.
@@ -1142,8 +1151,9 @@ class Codeplug:
         filtered = _filter_repeaters(
             [repeater for repeater in repeaters if not repeater.is_hotspot], countries, bands, modes, networks
         )
-        channels = _build_channels(filtered, modes, name_builder, model)
-        channels.extend(_build_channels(hotspot_pool, None, name_builder, model))
+        plan = self.resolved_bandplan
+        channels = _build_channels(filtered, modes, name_builder, model, plan)
+        channels.extend(_build_channels(hotspot_pool, None, name_builder, model, plan))
 
         license_free_zone_list, combined_license_free_scan_zones = _build_license_free_zones(
             {
@@ -1163,8 +1173,14 @@ class Codeplug:
         ov_channel_ids = {id(channel) for channel in ov_channel_list}
         channels.extend(ov_channel_list)
 
-        call_channels = _build_call_aprs_channels(_CALL_FREQUENCIES, model)
-        aprs_channels = _build_call_aprs_channels(APRS_FREQUENCIES, model)
+        call_channels = _build_call_aprs_channels(plan.call_plan(), model)
+        aprs_channels = _build_call_aprs_channels(plan.aprs_plan(), model)
+        if plan.missing():
+            warnings.warn(
+                f"Bandplan {plan.description}: keine Frequenz bekannt für "
+                f"{', '.join(plan.missing())} - Kanal entfällt; in cpgen-config.yaml unter "
+                "\"bandplans:\" ergänzen."
+            )
         call_aprs_zone = _build_call_aprs_zone(call_channels, aprs_channels, model)
         call_aprs_channel_ids = {id(channel) for channel in call_channels + aprs_channels}
         channels.extend(call_channels)
@@ -1791,7 +1807,8 @@ def _filter_repeaters(
 
 
 def _build_channels(
-    repeaters: list[Repeater], modes_filter: list[str] | None, name_builder, model
+    repeaters: list[Repeater], modes_filter: list[str] | None, name_builder, model,
+    plan: "bandplan_module.Bandplan | None" = None,
 ) -> list[GeneratedChannel]:
     """One channel per (repeater, mode); if the repeater is part of one or more networks
     for that mode (per repeaters.NETWORK_MODES), one channel per such network instead of
@@ -1823,8 +1840,8 @@ def _build_channels(
         if not repeater_supported_by_model(model, repeater):
             continue
         # Safety net: a transmit-capable channel must never keep a TX frequency outside the
-        # real amateur band (repeaters.frequency_in_amateur_band() - precise IARU Region 1
-        # edges, not repeaters.BANDS' own broad labeling range). This should already be
+        # real amateur band of the codeplug's own band plan (`plan`, see bandplan.py - the
+        # operator's country, not repeaters.BANDS' own broad labeling range). This should already be
         # unreachable in practice (repeaters._from_radioid() auto-corrects the one known cause,
         # a reversed offset sign) - a bug that gets a repeater here anyway is an internal data
         # error, not something to hard-refuse generation over, so it's fixed forward instead:
@@ -1836,14 +1853,15 @@ def _build_channels(
         # frequency (repeaters._band_for()), and a genuine cross-band repeater (RX on one
         # amateur band, TX on another - confirmed live: several real French repeaters do
         # this) has a legitimate TX frequency that simply isn't in the SAME band as RX. Let
-        # frequency_in_amateur_band() auto-detect the TX frequency's own band instead, so
+        # in_amateur_band() auto-detect the TX frequency's own band instead, so
         # only a TX frequency outside EVERY known amateur band actually flags.
-        out_of_band = not frequency_in_amateur_band(repeater.tx_frequency)
+        plan = plan or bandplan_module.default()
+        out_of_band = not plan.in_amateur_band(repeater.tx_frequency)
         if out_of_band:
             warnings.warn(
                 f"{repeater.callsign!r}: TX frequency {repeater.tx_frequency:.4f} MHz is "
-                f"outside every known amateur band - internal data bug, should be fixed at "
-                f"the source; setting this channel to RX-only."
+                f"outside every amateur band of the band plan ({plan.description}); "
+                f"setting this channel to RX-only."
             )
         for mode in sorted(repeater.modes):
             if mode not in allowed_modes:
@@ -3853,39 +3871,16 @@ def _build_license_free_zones(
     return zones, combined_scan_zones
 
 
-# (label, band, frequency MHz, wide_band) - the IARU Region 1 VHF/UHF band plan's FM calling
-# frequencies (145.500 MHz on 2m, 433.500 MHz on 70cm - see
-# https://www.iaru-r1.org/wp-content/uploads/2021/03/UHF-Bandplan.pdf and its VHF
-# counterpart), conventionally run 25kHz-wide like the OV channels above (wide_band=True).
-_CALL_FREQUENCIES = [
-    ("CALL 2M", "2m", 145.500, True),
-    ("CALL 70CM", "70cm", 433.500, True),
-]
-# (label, band, frequency MHz, wide_band) - established APRS gateway/digipeater
-# frequencies: 144.800 MHz on 2m (this project's own existing
-# anytone.APRS_FALLBACK_FREQUENCY_MHZ, not imported here to avoid a circular import - just
-# duplicated as a literal); 432.500 MHz on 70cm is the frequency German 70cm APRS
-# digipeaters/gateways (DB0INS, DB0ASE, DB0SBN, DM0HRO, DL4ALI) actually use. Both stay at
-# the project's normal 12.5kHz default (wide_band=False), unlike the calling channels above.
-# Public (no leading underscore), unlike _CALL_FREQUENCIES - opengd77.py imports this
-# directly to find "APRS 2M"'s own final channel name for its own per-channel "APRS" column
-# default (see opengd77._default_aprs_channel_name()).
-APRS_FREQUENCIES = [
-    ("APRS 2M", "2m", 144.800, False),
-    ("APRS 70CM", "70cm", 432.500, False),
-]
-
-
 def is_synthetic_aprs_channel(channel: GeneratedChannel) -> bool:
-    """Whether `channel` is one of the always-generated APRS_FREQUENCIES calling channels -
-    the one test cpsprogrammer.py (Hytera/VGC exclusion) and vgc.py (the VR-N76's fixed
-    APRS slot replaces them) share."""
-    return channel.repeater.callsign in {label for label, *_ in APRS_FREQUENCIES}
+    """Whether `channel` is one of the always-generated APRS channels of the band plan
+    (bandplan.APRS_LABELS) - the one test cpsprogrammer.py (Hytera/VGC exclusion) and vgc.py
+    (the VR-N76's fixed APRS slot replaces them) share."""
+    return channel.repeater.callsign in bandplan_module.APRS_LABELS.values()
 
 
 def _build_call_aprs_channels(plan: list[tuple[str, str, float, bool]], model) -> list[GeneratedChannel]:
     """One simplex GeneratedChannel per (label, band, frequency, wide_band) entry in `plan`
-    (_CALL_FREQUENCIES or APRS_FREQUENCIES) - like _build_ov_channels(), subject to the
+    (the band plan's call_plan()/aprs_plan()) - like _build_ov_channels(), subject to the
     normal model.bands filter (these are genuine amateur-radio frequencies, unlike the
     license-free plans, which deliberately bypass it)."""
     device_bands = set(getattr(model, "bands", ())) or None
@@ -4146,7 +4141,7 @@ def _zones_from_groups(
     already tolerates. `_build_dok_voronoi_zones()` leaves the default True - unchanged,
     per-OV chunking behavior.
 
-    `call_channels` (default None/empty): the same IARU Region 1 FM calling channels
+    `call_channels` (default None/empty): the same band-plan FM calling channels
     `_build_geo_zones()` already appends to every geo-zone regardless of what matched
     geographically (see the module docstring) - appended here to every OV/Distrikt zone's
     own `channels` too, explicitly requested ("die allgemeinen Anruffrequenzen wie bei
@@ -4395,7 +4390,7 @@ def _build_dok_voronoi_zones(
       see _zones_from_groups()'s own docstring for why this, not an average of member
       channels, is what config_gui.py should use for this zone's own map label.
     `call_channels` (default None/empty) - see _zones_from_groups()'s own docstring: the
-    same always-added IARU Region 1 FM calling channels a geo-zone already gets.
+    same always-added band-plan FM calling channels a geo-zone already gets.
     No-op (returns ([], {}, {})) if `selected_doks` is empty."""
     if not selected_doks:
         return [], {}, {}
@@ -4619,7 +4614,7 @@ def _build_dok_distrikt_zones(
     follows.
 
     `call_channels` (default None/empty) - see _zones_from_groups()'s own docstring: the
-    same always-added IARU Region 1 FM calling channels a geo-zone already gets. Reserved
+    same always-added band-plan FM calling channels a geo-zone already gets. Reserved
     for in the "is this Distrikt oversized" check above (so a Distrikt right at the device's
     own limit still gets pre-split rather than only caught later by
     `cpgen._check_device_limits()`'s hard refusal) - NOT reserved for inside

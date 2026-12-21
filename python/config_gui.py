@@ -1760,6 +1760,9 @@ KNOWN_TOP_LEVEL_KEYS = {
     # log_level_combo the moment the file loads, and the next Save writes only "log_level:".
     "verbose_generation_log", "expert_mode", "radiohorizon", "radiohorizon_device",
     "radiohorizon_background_enabled", "radiohorizon_background_workers",
+    # Hand-edited only (no editor tab): carried through unchanged by MainWindow, see
+    # _populate()/collect() and _warn_bandplan_overrides().
+    "bandplans",
 }
 
 
@@ -19837,6 +19840,7 @@ class MainWindow(QMainWindow):
         self._update_window_title()
         self._populate(data)
         self._saved_snapshot = self.collect()
+        self._warn_bandplan_overrides(path)
         if path.exists():
             self._add_recent_file(path)
         self.statusBar().showMessage(
@@ -19887,6 +19891,8 @@ class MainWindow(QMainWindow):
         # client can't just keep using whatever the FIRST-ever geocoding call this process
         # made built it from.
         _reset_geoapi_world_client()
+        # No editor for it - kept verbatim so a Save never drops the user's own entries.
+        self._bandplans = dict(data.get("bandplans") or {})
         self.general_tab.set_values(data)
         self._apply_background_settings_from_form()
         import radiohorizon
@@ -19944,8 +19950,40 @@ class MainWindow(QMainWindow):
         codeplugs = self.codeplugs_tab.values()
         if codeplugs:
             data["codeplugs"] = codeplugs
+        import bandplan
+
+        # Owner: the band plans in use are written into the file where missing, so they
+        # can be edited there (bandplan.config_defaults()); edits are warned on load.
+        bandplans = bandplan.config_defaults(
+            getattr(self, "_bandplans", None),
+            [str(entry.get("callsign") or "") for entry in codeplugs or [] if isinstance(entry, dict)],
+        )
+        if bandplans:
+            data["bandplans"] = bandplans
         return data
 
+    def _warn_bandplan_overrides(self, path: Path) -> None:
+        """Owner: warn when the band plans/frequencies were edited in the config file -
+        they decide band edges, calling and APRS frequencies of every codeplug, and are
+        not checked against any source (see bandplan.py). Non-blocking (open(), not exec()),
+        so loading at startup never waits on it."""
+        import bandplan
+
+        lines = bandplan.config_overrides(self._bandplans)
+        if not lines:
+            return
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(tr("Bandpläne in der Konfiguration geändert"))
+        box.setText(
+            tr(
+                "{path} ändert oder ergänzt unter „bandplans:“ die mitgelieferten Bandpläne. "
+                "Diese Werte bestimmen Bandgrenzen, Anruf- und APRS-Frequenzen und werden nicht "
+                "geprüft:"
+            ).format(path=path)
+            + "\n\n  " + "\n  ".join(lines)
+        )
+        box.open()
     def _countries_validation_errors(self) -> list[str]:
         """One message per codeplug whose effective countries list (its own zones
         override's Positivliste, falling back to the global Zonen tab's one, same

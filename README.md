@@ -50,8 +50,10 @@ for scope and build instructions.
 ## Information Sources
 ### Hardcoded
 * List of all DARC DOKs and districts with OV Frequencies and locators
-* APRS frequencies 2m and 70cm (Analog, not LORA)
-* Call frequencies 2m and 70cm 25kHz
+* Band plans per ITU region and country (`data/bandplans.yaml`, band edges also from the
+  CEPT country list): band edges, APRS frequencies 2m and 70cm (Analog, not LORA) and FM
+  calling frequencies 2m and 70cm (25kHz). The codeplug's callsign selects the country; the
+  plans in use are copied into `cpgen-config.yaml` under `bandplans:` and can be edited there
 
 ### Queries to public databases via API
 To download data from repeaterbook and repeatermap, you need API tokens. All other APIs being used by cpgen work without API keys.

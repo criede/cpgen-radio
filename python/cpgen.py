@@ -28,6 +28,7 @@ import sys
 import threading
 import time
 import traceback
+import warnings
 import zipfile
 from dataclasses import replace
 from pathlib import Path
@@ -36,6 +37,7 @@ from typing import Any
 from generation_progress import ProgressSink, ZoneProgress
 
 import anytone
+import bandplan
 import brandmeister
 import cept_frequencies
 import codeplug_pdf
@@ -1567,6 +1569,12 @@ def build_codeplug_channels(
     if not countries:
         print(f"[{label}] no countries configured, skipping.", file=sys.stderr)
         return None
+    print(f"[{label}] Bandplan: {codeplug.resolved_bandplan.description}")
+    if codeplug.resolved_bandplan.country is None:
+        warnings.warn(
+            f"[{label}] Land aus dem Rufzeichen {codeplug.callsign!r} nicht bestimmbar - "
+            "Bandplan der ITU-Region 1."
+        )
 
     # A model with country_zones=False (Hytera, VGC VR-N76) never gets the automatic
     # alphabetical country/prefix ("#") zones, regardless of what "generate_country_zones"
@@ -1896,6 +1904,8 @@ def main(
     # loading the config this run actually uses, so it's in effect before any of
     # build_codeplug_channels()'s own generation work below starts logging anything.
     log_levels.set_log_level(cpgen_config.log_level)
+    for line in bandplan.config_overrides(cpgen_config.bandplan_settings):
+        warnings.warn(f"Bandplan in der Konfiguration geändert/ergänzt: {line}")
     base_dir = output_dir or cpgen_config.output_dir
     if ignore_codeplug_overrides is None:
         ignore_codeplug_overrides = not cpgen_config.expert_mode

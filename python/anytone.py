@@ -68,7 +68,6 @@ from codeplug import (
 )
 from repeaters import Repeater, country_prefix
 
-APRS_FALLBACK_FREQUENCY_MHZ = 144.8  # analog 2m APRS calling frequency, used when no digital APRS TG is configured
 
 
 class AnytoneError(RuntimeError):
@@ -1385,6 +1384,16 @@ def _resolve_aprs_talkgroup(codeplug: Codeplug, network: str, callsign: str) -> 
     return codeplug.aprs_network_talkgroups.get(network)
 
 
+def _aprs_2m_mhz(codeplug: Codeplug) -> float:
+    """The analog 2m APRS frequency of the codeplug's band plan (bandplan.py) - formatted
+    with :g in APRS.CSV, which keeps Region 1's "144.8" exactly as before band plans were
+    country-aware while showing e.g. North America's 144.39 in full."""
+    try:
+        return codeplug.resolved_bandplan.aprs_2m_mhz()
+    except ValueError as exc:
+        raise AnytoneError(str(exc)) from exc
+
+
 def _aprs_channels(config: AnytoneConfig, codeplug: Codeplug, radio_id_name: str) -> list[dict[str, str]]:
     digital_channels = [generated for generated in codeplug.channels if generated.mode == "DMR"]
     networks = {generated.network for generated in digital_channels if generated.network}
@@ -1419,8 +1428,9 @@ def _aprs_channels(config: AnytoneConfig, codeplug: Codeplug, radio_id_name: str
     if needs_analog_fallback:
         channel = dict(ANALOG_ROW_TEMPLATE)
         channel["Channel Name"] = "APRS-2M"
-        channel["Receive Frequency"] = f"{APRS_FALLBACK_FREQUENCY_MHZ:.5f}"
-        channel["Transmit Frequency"] = f"{APRS_FALLBACK_FREQUENCY_MHZ:.5f}"
+        aprs_mhz = _aprs_2m_mhz(codeplug)
+        channel["Receive Frequency"] = f"{aprs_mhz:.5f}"
+        channel["Transmit Frequency"] = f"{aprs_mhz:.5f}"
         channel["Radio ID"] = radio_id_name
         channels.append(channel)
     return channels
@@ -1446,7 +1456,7 @@ def build_aprs_row(
         "APRS Map Icon": codeplug.aprs_symbol_code,
         "Digipeater Path": config.aprs_digipeater_path,
         "Enter Your Sending Text": config.resolved_aprs_comment(),
-        "Transmission Frequency [MHz]": f"{APRS_FALLBACK_FREQUENCY_MHZ:.1f}",
+        "Transmission Frequency [MHz]": f"{_aprs_2m_mhz(codeplug):g}",
         "Transmit Delay[ms]": "600",
         "Send Sub Tone": "1",
         "CTCSS": "0",
@@ -1470,7 +1480,7 @@ def build_aprs_row(
         row[f"Aprs Tg{n}"] = "0"
         row[f"Call Type{n}"] = "0"
     for index in range(8):
-        row[f"Transmission Frequency{index}"] = f"{APRS_FALLBACK_FREQUENCY_MHZ:.1f}"
+        row[f"Transmission Frequency{index}"] = f"{_aprs_2m_mhz(codeplug):g}"
 
     lat_degree, lat_min_int, lat_min_mark, north_south = _to_degrees_minutes(config.latitude, positive_hemisphere="0")
     lon_degree, lon_min_int, lon_min_mark, east_west = _to_degrees_minutes(config.longitude, positive_hemisphere="1")

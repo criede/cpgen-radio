@@ -172,6 +172,9 @@ class CpgenConfig:
     opengd77_settings: dict[str, Any] = field(default_factory=dict)
     hytera_settings: dict[str, Any] = field(default_factory=dict)
     vgc_settings: dict[str, Any] = field(default_factory=dict)
+    # "bandplans:" - additions/overrides to data/bandplans.yaml (see bandplan.py), same
+    # shape: {regions: {<n>: {...}}, countries: {<name>: {...}}}.
+    bandplan_settings: dict[str, Any] = field(default_factory=dict)
     # Manufacturer-independent defaults - AnytoneConfig/OpenGD77Config's own
     # aprs_digipeater_path/aprs_comment fields (both dataclasses declare them; see
     # codeplugs() below for how this layers under a manufacturer's own "anytone:"/
@@ -256,6 +259,7 @@ class CpgenConfig:
             opengd77_settings=dict(data.get("opengd77") or {}),
             hytera_settings=dict(data.get("hytera") or {}),
             vgc_settings=dict(data.get("vgc") or {}),
+            bandplan_settings=dict(data.get("bandplans") or {}),
             generic_settings=dict(data.get("generic") or {}),
             zone_settings=_migrate_dok_zone_keys(dict(data.get("zones") or {})),
             aprs_talkgroups_settings=_normalize_aprs_talkgroups(data.get("aprs_talkgroups")),
@@ -490,9 +494,11 @@ class CpgenConfig:
         consumed before backend construction. RadioHorizonDialog resolves them separately
         against their shared top-level defaults.
         """
+        import bandplan
         from codeplug import Codeplug
 
         definitions = self.codeplug_definitions or ([{}] if self.anytone_settings else [])
+        bandplan_data = bandplan.load(self.bandplan_settings)
 
         codeplugs = []
         for entry in definitions:
@@ -584,6 +590,7 @@ class CpgenConfig:
                 else self.receive_group_list_enabled
             )
             codeplug = Codeplug(**codeplug_fields)
+            codeplug.bandplan = bandplan.for_callsign(codeplug.callsign, bandplan_data)
             if not codeplug.zone_filters.get("hotspot_zones"):
                 # No "hotspot_zones:" configured (globally or for this entry) - default to
                 # a "My Hotspots" zone for the codeplug's own callsign, so a personal

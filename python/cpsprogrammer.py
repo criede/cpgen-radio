@@ -185,7 +185,7 @@ def build_channel_rows(
     given call (a caller wanting BOTH needs two separate calls, like build_files() does).
 
     `exclude_aprs_channels` (default False): also skip every synthetic APRS calling channel
-    (Codeplug.generate_zones()'s own always-on APRS_FREQUENCIES entries, real callsign "APRS
+    (Codeplug.generate_zones()'s own always-on band-plan APRS entries, real callsign "APRS
     2M"/"APRS 70CM" - see codeplug.py's own module docstring) the same way listen_only
     filtering does above. Explicitly requested for Hytera specifically (hytera.py passes
     True) - "auf Hytera keine APRS-Frequenzen als Kanal anlegen" - so AnyTone/OpenGD77's own

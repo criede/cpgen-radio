@@ -206,8 +206,10 @@ repeater-data fetch or channel build.
   scan list; only the individually selected lists contribute to that summary. Every one of
   these ScanList.CSV names includes its member count, while the editor warns using the
   selected AnyTone model's per-list capacity.
-- **CALL/APRS zone** (`.`) - always present: IARU Region 1 calling frequencies plus the
-  German 2m/70cm APRS gateway frequencies; the two calling channels are also appended to
+- **CALL/APRS zone** (`.`) - always present: the calling and APRS frequencies of the
+  codeplug's band plan (`bandplan.py`: callsign -> country -> ITU region, country values
+  over region values, config `bandplans:` over both; a value unknown there is left out with
+  a warning); the calling channels are also appended to
   every geo-zone regardless of what matched geographically.
 - **OV/Distrikt zones** (`-`) - two independent, per-item-selectable kinds, both from
   `DARC-DOK.yaml` (all 982 German DARC "Ortsverbände" across 24 "Distrikte", not just the
@@ -234,7 +236,7 @@ repeater-data fetch or channel build.
   `_dok_group_data()` over EVERY known Ortsverband regardless of selection - membership needs
   every neighboring site to be geometrically correct), plus, per Ortsverband, its own OV
   round-table channel if it has one (`_build_ov_channels()`'s own `OvChannelSpec`-derived
-  channels, folded in by DOK), plus the same two always-added IARU Region 1 FM calling
+  channels, folded in by DOK), plus the same always-added band-plan FM calling
   channels a geo-zone already gets regardless of what matched geographically (see the module
   docstring above) - `_zones_from_groups()`'s own `call_channels` parameter, reserved for in
   its packing/single-zone capacity math the same way `_build_geo_zones()` already reserves
@@ -613,8 +615,8 @@ distinct cases:
   plausible-looking but meaningless callsign/SSID row. OpenGD77's Channels.csv
   `"APRS"`/`"Latitude"`/`"Longitude"` columns (`CHANNELS_CSV_GPS_COLUMNS`) are always
   written now - there is no config option gating them any more - and `_default_aprs_channel_name()`
-  looks up "APRS 2M" (`codeplug.APRS_FREQUENCIES[0]`, the 144.800 MHz entry in the CALL/APRS
-  zone) by `repeater.callsign` (stable across name truncation/dedup, unlike `.name`) once per
+  looks up "APRS 2M" (`bandplan.APRS_LABELS["2m"]`, the band plan's 2 m APRS entry in the
+  CALL/APRS zone) by `repeater.callsign` (stable across name truncation/dedup, unlike `.name`) once per
   `build_channels()` call and threads it through as every OTHER channel's own "APRS" default
   too - falling back to `"None"` only if 2m itself is unsupported by the device (no such
   channel exists at all then). `"Latitude"`/`"Longitude"` stay `"0"` for every channel,
