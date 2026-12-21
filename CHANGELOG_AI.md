@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Same callsign, different modes and clearly different frequencies (e.g. DM0AX: DMR
+  438.225 and FM 438.300) now count as two repeaters, not as one channel with frequency
+  conflicts - in the comparison and in the generated codeplug.
 - New conflict rule: at a repeater doing FM and DMR, FM only makes sense with a CTCSS tone.
   A source listing FM without one is flagged - "Harmlos" when another source has the tone
   (it is used), "Mittel" when none does; the detail window colors that empty cell and the

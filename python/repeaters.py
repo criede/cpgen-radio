@@ -588,9 +588,13 @@ def _cluster_bucket(
             for j in range(i + 1, len(clusters)):
                 if set(clusters[i]) & set(clusters[j]):
                     continue  # would give the merged cluster two entries from one source
+                pairs = [(source_a, a, source_b, b)
+                         for source_a, a in clusters[i].items() for source_b, b in clusters[j].items()]
+                if any(_distinct_channels(a, b) for _sa, a, _sb, b in pairs):
+                    continue  # one pair is provably two different repeaters at the site
                 matches = [
                     _cluster_pair_score(a, b, tight=source_a in enrich_sources or source_b in enrich_sources)
-                    for source_a, a in clusters[i].items() for source_b, b in clusters[j].items()
+                    for source_a, a, source_b, b in pairs
                 ]
                 matches = [match for match in matches if match is not None]
                 if matches:
@@ -614,6 +618,20 @@ def _frequencies_are_swapped(first: Repeater, second: Repeater) -> bool:
         abs(first.rx_frequency - second.tx_frequency) <= FREQUENCY_MATCH_TOLERANCE_MHZ
         and abs(first.tx_frequency - second.rx_frequency) <= FREQUENCY_MATCH_TOLERANCE_MHZ
     )
+
+
+def _distinct_channels(first: Repeater, second: Repeater) -> bool:
+    """Two same-callsign records with disjoint modes at clearly different frequencies are
+    two real repeaters at one site (DM0AX: DMR 438.225 at radioid, FM 438.300 at
+    RepeaterBook), not one channel with conflicting data - so they never share a cluster,
+    even through a third record that would bridge them. At the same frequency (within
+    FREQUENCY_MATCH_TOLERANCE_MHZ) or as a swapped pair they stay one channel: there a
+    missing mode is a data gap the mode-conflict rules report."""
+    if not first.modes or not second.modes or first.modes & second.modes:
+        return False
+    if abs(first.rx_frequency - second.rx_frequency) <= FREQUENCY_MATCH_TOLERANCE_MHZ:
+        return False
+    return not _frequencies_are_swapped(first, second)
 
 
 def _cluster_pair_score(first: Repeater, second: Repeater, tight: bool = False) -> tuple[int, float] | None:

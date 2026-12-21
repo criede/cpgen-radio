@@ -8393,3 +8393,14 @@ executable is never in the way.
     channel then most likely cannot open the repeater), the detail window (the empty cell
     gets the conflict color) and the correction report (`_tone_difference()`). Limited to
     DMR as the owner stated it; other digital modes sharing an FM repeater are not covered.
+
+441. **Disjoint modes at different frequencies are two repeaters.** Owner (DM0AX: radioid
+    DMR 438.225/430.625, RepeaterBook FM 438.300/430.700, shown as frequency conflicts):
+    "das ist kein konflikt, das sind tatsächlich 2 unterschiedliche Relais mit
+    unterschiedlichen Modes". `repeaters._distinct_channels()` now keeps two same-callsign
+    records apart when their modes don't overlap and their RX differ by more than
+    `FREQUENCY_MATCH_TOLERANCE_MHZ` (and they aren't a swapped pair). `_cluster_bucket()`
+    refuses a merge if ANY cross pair is distinct, so a third FM+DMR record can't bridge
+    them. Same frequency with disjoint modes stays one channel - there a missing mode is a
+    data gap reported by the mode-conflict rules (#438/#439). Shared by merge and
+    comparison, so both now show two channels; comparison cache version 11.
