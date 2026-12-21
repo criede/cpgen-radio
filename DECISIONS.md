@@ -8085,3 +8085,11 @@ executable is never in the way.
     For that, geo zones are now built with one `_build_geo_zones()` call per (entry, part),
     so each zone knows its entry. A half whose repeater part came out empty stays at the end
     of its zone kind.
+
+406. **"Sort by distance" survives the final per-zone sort.** `generate_zones()` re-sorts
+    every zone's channels by name at the end, with OV and calling channels moved to the
+    back. That silently undid a single-point geo zone's distance order from
+    `_zone_channel_sort_key()`, in combined and separate zones alike: owner saw DB0ANN first
+    in Bayreuth. Such zones now carry `GeneratedZone.keep_channel_order`, and the final pass
+    keeps their order: repeaters nearest first, then OV channels nearest first, then the
+    calling channels.

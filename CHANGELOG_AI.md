@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Geo zones: "Kanäle nach Abstand zu diesem Punkt sortieren" works again; the channels
+  were re-sorted alphabetically at the end. Repeaters nearest first, then OV channels
+  nearest first, then the calling channels; in combined and in split zones.
 - VGC VR-N76 Bluetooth: transfer and restore end with a clear, bold green "FERTIG" line
   (radio ready to use), with the number of written slots and the backup path below it.
 - New zone property for geo, OV and Distrikt zones, set per zone in the new

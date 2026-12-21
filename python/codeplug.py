@@ -483,6 +483,10 @@ class GeneratedZone:
     # _place_calls_zones() can put that half right after its repeater zone(s).
     content_key: str | None = None
     calls_part: bool = False
+    # True for a single-point geo zone with sort_by_distance: its channels are already in
+    # distance order (_zone_channel_sort_key()), which generate_zones()' final per-zone
+    # name sort must keep - it overrode it before.
+    keep_channel_order: bool = False
 
 
 @dataclass
@@ -1381,7 +1385,17 @@ class Codeplug:
         # _build_geo_zones()) is moved to the end instead, so a geo-zone's "real" repeater
         # channels always come first.
         tail_channel_ids = ov_channel_ids | {id(channel) for channel in call_channels}
+        call_channel_ids = {id(channel) for channel in call_channels}
         for zone in zones:
+            if zone.keep_channel_order:
+                # Distance order kept (see GeneratedZone.keep_channel_order): repeaters, then
+                # OV channels, both nearest first, then the calling channels.
+                zone.channels = (
+                    [c for c in zone.channels if id(c) not in tail_channel_ids]
+                    + [c for c in zone.channels if id(c) in ov_channel_ids]
+                    + [c for c in zone.channels if id(c) in call_channel_ids and id(c) not in ov_channel_ids]
+                )
+                continue
             head = sorted((c for c in zone.channels if id(c) not in tail_channel_ids), key=lambda c: c.name)
             tail = sorted((c for c in zone.channels if id(c) in tail_channel_ids), key=lambda c: c.name)
             zone.channels = head + tail
@@ -3637,6 +3651,7 @@ def _build_geo_zones(
                     roaming_channels=zone_roaming_channels,
                     scan_channels=zone_scan_channels,
                     roaming_list_name=roaming_list_name,
+                    keep_channel_order=sub_spec.sort_by_distance and len(sub_spec.points) == 1,
                 )
             )
     return zones, adjustments, scan_list_by_piece, channels_by_piece, geo_zone_dropped_repeater_ids
