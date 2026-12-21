@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Source comparison: a repeater listed with D-Star that ircDDB has not seen for over 30 days
+  (or never) gets a harmless "Modi" hint. cpgen keeps its own ircDDB history for this, so
+  a briefly offline repeater is not flagged; the hint starts after 30 days of history.
 - CTCSS tones are now decided by majority of the sources; a tie goes to the tone EchoLink,
   FM-Funknetz or DF6AX confirm, only then to the best-ranked source. The RX tone is taken
   only from a source with the same TX tone, so a channel never mixes two sources' tones.

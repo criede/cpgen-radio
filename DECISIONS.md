@@ -8504,3 +8504,16 @@ executable is never in the way.
     ("critical"); only enrich sources: the best of them. The RX tone comes only from a
     source whose TX tone is the chosen one.
 
+451. **ircDDB checks D-Star as a hint only, with its own "last seen" history.** Owner:
+    "können wir mit ircddb prüfen, ob d-star eine sinnvolle betriebsart ist, ohne dass
+    kurzfristig offline befindliche Relais rausfliegen?" The list only holds currently
+    active modules, so `IrcddbSource.raw()` folds every new download into
+    `cache_dir/ircddb/seen.json` (`ircddb.update_seen()`: base callsign -> last seen).
+    `_compare_group()` asks every `confirms_mode` source (`unconfirmed_mode()`): a group
+    whose sources list D-Star, without an ircDDB record, gets a "low" `modes` conflict
+    blamed on those sources when ircDDB has not seen the callsign for 30 days
+    (`ircddb.STALE_AFTER`) or never. Silent while cpgen's own history is younger than 30
+    days and for countries without any ircDDB repeater (Japan's D-Star runs outside it).
+    "Harmlos", not more: many D-Star repeaters run without ircDDB (DCS/XLX, QuadNet, no
+    gateway). The merge and the codeplug are unaffected - the mode stays.
+

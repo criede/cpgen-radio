@@ -1114,7 +1114,8 @@ attributes are cached), both with a 4-hour cache. Further sources: SRAL (`sral.p
 Finland, JSON API) and ukrepeater.net (`ukrepeater.py`, UK, CSV) rank like national lists;
 przemienniki.net (`przemienniki.py`, RXF XML, Poland and neighbours) and HearHam
 (`hearham.py`, worldwide JSON) and ircDDB (`ircddb.py`, worldwide D-Star XML; traffic in the
-last 24 hours sets `online`, no status vote) are keyless single files; Open Repeater (`openrepeater.py`)
+last 24 hours sets `online`, no status vote; `seen.json` keeps when each callsign was last
+in the list, for the D-Star hint of `confirms_mode`/`unconfirmed_mode()`) are keyless single files; Open Repeater (`openrepeater.py`)
 needs a free API key and is fetched and cached per country (`OpenRepeaterSource`). Their node callsign is reduced to the base
 callsign and their country comes from the callsign prefix. A keyless list downloaded as one
 file derives from `_SingleFileSource`: its module only has `download(SourceConfig)` and

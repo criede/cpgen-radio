@@ -91,3 +91,46 @@ def to_repeaters(data: dict[str, Any]) -> list[repeaters.Repeater]:
             online=True if recent else None,
         ))
     return result
+
+
+# How long a repeater may be missing from the list before a source's "D-Star" counts as
+# unconfirmed (owner: briefly offline repeaters must not be flagged); also the history
+# cpgen needs before it flags anything at all.
+STALE_AFTER = datetime.timedelta(days=30)
+
+
+def update_seen(history: dict[str, Any] | None, data: dict[str, Any]) -> dict[str, Any]:
+    """Merges one download into the "last seen in the list" history
+    {"since": first download, "seen": {BASE CALLSIGN: time}, "countries": [...]} - the list
+    itself only holds currently active modules, so a repeater briefly off would otherwise
+    look as if it never had D-Star. Idempotent for the same download."""
+    history = dict(history or {})
+    fetched = str(data.get("fetched") or "")
+    seen = dict(history.get("seen") or {})
+    countries = set(history.get("countries") or [])
+    for repeater in to_repeaters(data):
+        key = repeaters._base_callsign(repeater.callsign)
+        if fetched > seen.get(key, ""):
+            seen[key] = fetched
+        if repeater.country:
+            countries.add(repeaters.normalize_country(repeater.country))
+    since = str(history.get("since") or "")
+    return {"since": min(since, fetched) if since and fetched else since or fetched,
+            "seen": seen, "countries": sorted(countries)}
+
+
+def unconfirmed_since(history: dict[str, Any], callsign: str, country: str, now: datetime.datetime) -> str | None:
+    """None when ircDDB confirms D-Star for `callsign` closely enough - seen within
+    STALE_AFTER, or the history is younger than that, or the country has no ircDDB
+    repeater at all (Japan's D-Star runs outside it); else the last time seen ("" never)."""
+    since = _parse_time(history.get("since"))
+    if since is None or now - since < STALE_AFTER:
+        return None
+    if repeaters.normalize_country(country) not in set(history.get("countries") or []):
+        return None
+    last = str((history.get("seen") or {}).get(repeaters._base_callsign(callsign), ""))
+    last_time = _parse_time(last)
+    if last_time is not None and now - last_time < STALE_AFTER:
+        return None
+    return last
+

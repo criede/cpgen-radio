@@ -1030,6 +1030,17 @@ def _compare_group(
                 "fehlende Registrierung).",
                 (expected,),
             ))
+    # A mode some sources list that a confirming source (confirms_mode: ircDDB for D-Star)
+    # has not seen for long - a hint only, the mode stays (DECISIONS #451).
+    for checker_key, checker in priorities.items():
+        mode = getattr(checker, "confirms_mode", None)
+        listing = sorted(source for source, repeater in group.items() if mode and mode in repeater.modes)
+        if not mode or not listing or checker_key in full_group:
+            continue
+        representative = full_group[listing[0]]
+        note = checker.unconfirmed_mode(representative.callsign, representative.country)
+        if note:
+            conflicts.append(ChannelConflict("modes", "low", f"{note} - {', '.join(listing)}", tuple(listing)))
     callsigns = {source: repeater.callsign for source, repeater in group.items()}
     normalized_callsigns = {source: _strip_harmless_callsign_suffix(value) for source, value in callsigns.items()}
     if len(set(normalized_callsigns.values())) > 1:

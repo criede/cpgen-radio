@@ -96,9 +96,17 @@ class RepeaterSource:
     # Key of a source that must list every record of this one too; a group without it is
     # a "critical" conflict (BrandMeister's repeaters are all registered at radioid.net).
     expected_in: ClassVar[str | None] = None
+    # A mode this source confirms for other sources' records (ircDDB: D-Star); see
+    # unconfirmed_mode().
+    confirms_mode: ClassVar[str | None] = None
 
     def __init__(self, config: Any):
         self.config = config
+
+    def unconfirmed_mode(self, callsign: str, country: str) -> str | None:
+        """For a `confirms_mode` source: a (German) note when another source's
+        `confirms_mode` for this repeater is not backed by this source, else None."""
+        return None
 
     def correction(self, repeater: Any) -> Correction | None:
         """How to get this source's record `repeater` corrected (the detail window's
@@ -697,6 +705,47 @@ class IrcddbSource(_SingleFileSource):
     # After HearHam: only what the gateway sysop registered, no review - but its
     # frequencies come from the live gateway configuration, so ahead of Open Repeater.
     priority = {"frequency": 38, "ctcss": 38, "color_code": 38, "location": 38, "status": 38}
+
+    confirms_mode = "D-Star"
+
+    def history_cache(self) -> JsonFileCache:
+        return JsonFileCache(self.config.cache_dir / self.key / "seen.json", 24.0 * 365 * 100)
+
+    def raw(self, force_refresh: bool = False) -> Any:
+        """The list, and its entries folded into the seen history (ircddb.update_seen())
+        whenever this download is newer than what the history holds."""
+        import ircddb
+
+        data = super().raw(force_refresh)
+        history_cache = self.history_cache()
+        try:
+            history = history_cache.read()
+        except (OSError, ValueError):
+            history = {}
+        if str(data.get("fetched") or "") not in (history.get("last_fetched"), ""):
+            updated = ircddb.update_seen(history, data)
+            updated["last_fetched"] = data.get("fetched")
+            history_cache.write(updated)
+            history = updated
+        self._history = history
+        return data
+
+    def unconfirmed_mode(self, callsign: str, country: str) -> str | None:
+        import datetime
+
+        import ircddb
+
+        history = getattr(self, "_history", None)
+        if history is None:
+            self.raw()
+            history = getattr(self, "_history", {})
+        now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+        last = ircddb.unconfirmed_since(history, callsign, country, now)
+        if last is None:
+            return None
+        when = f"zuletzt {last[:10]}" if last else "nie"
+        return (f"D-Star bei ircDDB seit über {ircddb.STALE_AFTER.days} Tagen nicht gesehen ({when}) - "
+                "Modus evtl. veraltet (nicht jedes D-Star-Relais ist bei ircDDB).")
 
     def correction(self, repeater: Any) -> Correction | None:
         return Correction("", "ircDDB übernimmt die Daten aus der Gateway-Konfiguration des Sysops; "
