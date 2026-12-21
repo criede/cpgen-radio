@@ -608,11 +608,17 @@ def _build_view_snapshot(codeplug, model, source_config_sha256: str | None = Non
             "max_scan_list_channels": getattr(model, "max_scan_list_channels", None),
         },
         # Every repeater behind a channel (callsign, RX MHz, country) - the viewer's
-        # "Konflikte" tab restricts the source comparison to exactly these.
+        # Actions-tab conflict list restricts the source comparison to exactly these.
         "repeaters": sorted({
             (channel.repeater.callsign, round(channel.repeater.rx_frequency, 6), channel.repeater.country or "")
             for channel in codeplug.channels if channel.repeater.callsign
         }),
+        # {channel name: [[source label, url], ...]} - the CSV tabs' "Quellen" column.
+        "channel_sources": {
+            channel.name: [list(link) for link in links]
+            for channel in codeplug.channels
+            if (links := repeater_source_registry.record_links(channel.repeater))
+        },
         "map": {
             "channels": [
                 [

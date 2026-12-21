@@ -825,6 +825,28 @@ def sources_text(channels: Any) -> str:
     )
 
 
+def record_links(repeater: Any) -> list[tuple[str, str]]:
+    """(source label, web page) for every registry source behind `repeater` - the viewer's
+    "Quellen" column. Reuses each source's verified correction route (DECISIONS #431) when
+    it is a web page - for most that is the record's own entry - else the source's
+    homepage; never a guessed per-record URL. Mail-only routes fall back to the homepage."""
+    classes = {source_class.key: source_class for source_class, _method in SOURCE_CLASSES}
+    links: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for key in getattr(repeater, "sources", None) or {}:
+        owner = _PROVENANCE_OWNERS.get(str(key)) or str(key)
+        source_class = classes.get(owner)
+        if source_class is None or owner in seen:
+            continue
+        seen.add(owner)
+        correction = source_class(None).correction(repeater)
+        if correction is not None and correction.url.startswith("http"):
+            links.append((source_class.label, correction.url))
+        elif source_class.url:
+            links.append((source_class.label, f"https://{source_class.url}"))
+    return links
+
+
 def attributions() -> list[tuple[str, str]]:
     """(attribution text, url) of every source that declares one."""
     return [

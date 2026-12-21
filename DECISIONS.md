@@ -8404,3 +8404,14 @@ executable is never in the way.
     them. Same frequency with disjoint modes stays one channel - there a missing mode is a
     data gap reported by the mode-conflict rules (#438/#439). Shared by merge and
     comparison, so both now show two channels; comparison cache version 11.
+
+442. **Source links in the viewer's channel table reuse the correction routes.** Owner:
+    "Die Channeltabelle hübsch machen und Links zu den Datenquellen ergänzen".
+    `repeater_sources.record_links()` takes each source's `correction()` URL when it is a web
+    page (for most sources the record's own entry), else the source's homepage - no second
+    set of per-record URLs, and none guessed (#431). The links are written into
+    `view-snapshot.json` (`channel_sources`) at generation time, because the viewer shows a
+    past run's files and must not rebuild a codeplug to find them; older output simply has
+    no "Quellen" column. The channel-name column is found by content (names known to the
+    snapshot), since every format names it differently (CPSProgrammer: "callsign"). The CSV
+    reader now detects ";" - the CPSProgrammer files (Hytera, VGC) were shown as one column.

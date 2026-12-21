@@ -16919,22 +16919,122 @@ class GenerationWorker(_LowPriorityThread):
         self.finished_generation.emit(exit_code)
 
 
-def _load_csv_into_table(path: Path) -> QTableWidget:
-    """Parse `path` (one of the generator's own CSV outputs) into a read-only QTableWidget -
-    exactly the header/rows actually written to disk, nothing added or filtered."""
-    with path.open("r", encoding="utf-8", newline="") as handle:
-        rows = list(csv.reader(handle))
-    table = QTableWidget()
+_NUMBER_PATTERN = re.compile(r"^-?\d+(?:[.,]\d+)?$")
+_SOURCES_COLUMN_TINT = QColor(207, 226, 255)
+
+
+def _read_csv_rows(path: Path) -> list[list[str]]:
+    """Rows of one generated CSV - comma for AnyTone/OpenGD77, semicolon for the
+    CPSProgrammer files (Hytera, VGC, the cpsprogrammer/ subfolder); a comma-only reader
+    showed those as one long column."""
+    text = path.read_text(encoding="utf-8")
+    first_line = text.split("\n", 1)[0]
+    delimiter = ";" if first_line.count(";") > first_line.count(",") else ","
+    return list(csv.reader(text.splitlines(), delimiter=delimiter))
+
+
+def _style_data_table(table: QTableWidget) -> None:
+    """Read-only look shared by the viewer's file tables."""
     table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+    table.setAlternatingRowColors(True)
+    table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+    table.setWordWrap(False)
+    header = table.horizontalHeader()
+    header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+    header.setHighlightSections(False)
+    font = header.font()
+    font.setBold(True)
+    header.setFont(font)
+    rows = table.verticalHeader()
+    rows.setDefaultSectionSize(QFontMetrics(table.font()).height() + 6)
+    rows.setDefaultAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+
+
+def _channel_name_column(header: list[str], rows: list[list[str]], names: set[str]) -> int | None:
+    """The column holding the channel names `names` know (header names differ per format:
+    "Channel Name", "Name", CPSProgrammer's "callsign") - picked by content, not by name."""
+    best, best_hits = None, 0
+    for column in range(len(header)):
+        hits = sum(1 for row in rows if column < len(row) and row[column] in names)
+        if hits > best_hits:
+            best, best_hits = column, hits
+    return best
+
+
+def _open_source_links(links: list[list[str]]) -> None:
+    if len(links) == 1:
+        QDesktopServices.openUrl(QUrl(links[0][1]))
+        return
+    menu = QMenu()
+    for label, url in links:
+        menu.addAction(label, lambda url=url: QDesktopServices.openUrl(QUrl(url)))
+    menu.exec(QCursor.pos())
+
+
+def _load_csv_into_table(path: Path, snapshot: dict[str, Any] | None = None) -> QTableWidget:
+    """Parse `path` (one of the generator's own CSV outputs) into a read-only QTableWidget -
+    the header/rows actually written to disk. For a channel file whose names the run's
+    snapshot knows, two things are added on top, never into the file's own cells: the name
+    cell tinted in its mode's map color, and a trailing "Quellen" column (tinted, so it
+    reads as not part of the file) whose click opens the record at each source."""
+    rows = _read_csv_rows(path)
+    table = QTableWidget()
+    _style_data_table(table)
     if not rows:
         return table
     header, *data_rows = rows
-    table.setColumnCount(len(header))
-    table.setHorizontalHeaderLabels(header)
+    channel_sources: dict[str, list[list[str]]] = dict((snapshot or {}).get("channel_sources") or {})
+    map_channels = ((snapshot or {}).get("map") or {}).get("channels") or []
+    channel_modes = {entry[0]: entry[3] for entry in map_channels if len(entry) > 3}
+    name_column = _channel_name_column(header, data_rows, set(channel_sources) | set(channel_modes)) \
+        if channel_sources or channel_modes else None
+    sources_column = len(header) if name_column is not None and channel_sources else None
+    table.setColumnCount(len(header) + (sources_column is not None))
+    table.setHorizontalHeaderLabels(header + ([tr("Quellen")] if sources_column is not None else []))
     table.setRowCount(len(data_rows))
+    number_alignment = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
     for row_index, row in enumerate(data_rows):
         for col_index, value in enumerate(row):
-            table.setItem(row_index, col_index, QTableWidgetItem(value))
+            item = QTableWidgetItem(value)
+            if _NUMBER_PATTERN.match(value):
+                item.setTextAlignment(number_alignment)
+            table.setItem(row_index, col_index, item)
+        if name_column is None or name_column >= len(row):
+            continue
+        name = row[name_column]
+        mode = channel_modes.get(name)
+        if mode:
+            tint = QColor(REPEATER_MODE_COLORS.get(mode, REPEATER_MODE_FALLBACK_COLOR))
+            tint.setAlpha(70)
+            name_item = table.item(row_index, name_column)
+            if name_item is not None:
+                name_item.setBackground(tint)
+                name_item.setToolTip(mode)
+        if sources_column is not None:
+            links = channel_sources.get(name) or []
+            item = QTableWidgetItem(", ".join(label for label, _url in links))
+            item.setBackground(_SOURCES_COLUMN_TINT)
+            if links:
+                item.setForeground(QColor("#1a56c4"))
+                font = item.font()
+                font.setUnderline(True)
+                item.setFont(font)
+                item.setData(Qt.ItemDataRole.UserRole, links)
+                item.setToolTip(tr("Klicken: Eintrag bei der Quelle öffnen") + "\n"
+                                + "\n".join(url for _label, url in links))
+            table.setItem(row_index, sources_column, item)
+    if sources_column is not None:
+        header_item = table.horizontalHeaderItem(sources_column)
+        if header_item is not None:
+            header_item.setToolTip(tr("Nicht Teil der Datei: Datenquellen des Kanals (von cpgen ergänzt)"))
+
+        def open_links(row: int, column: int) -> None:
+            item = table.item(row, column)
+            links = item.data(Qt.ItemDataRole.UserRole) if item is not None and column == sources_column else None
+            if links:
+                _open_source_links(links)
+
+        table.cellClicked.connect(open_links)
     table.resizeColumnsToContents()
     return table
 
@@ -17913,7 +18013,7 @@ class CodeplugViewerWidget(QWidget):
                     )
                 file_tabs.addTab(map_panel, tr("Vorschau-Karte"))
                 for csv_path in _sorted_csv_files(codeplug_dir):
-                    file_tabs.addTab(_load_csv_into_table(csv_path), csv_path.name)
+                    file_tabs.addTab(_load_csv_into_table(csv_path, snapshot), csv_path.name)
             # Statistics are a separate concern from the file tabs above - a FAILED codeplug
             # still shows only its "Log" tab there (nothing else survived), but a snapshot
             # can still exist for it (cpgen.py's own _write_failure_log() writes one when

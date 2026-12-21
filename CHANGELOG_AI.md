@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Codeplug viewer: CSV tables look cleaner (columns of semicolon files like Hytera/VGC
+  are now split properly, alternating rows, numbers right-aligned, channel names tinted in
+  their mode color) and channel files get a "Quellen" column - click to open the entry at
+  each data source. Needs a new generation run.
 - Same callsign, different modes and clearly different frequencies (e.g. DM0AX: DMR
   438.225 and FM 438.300) now count as two repeaters, not as one channel with frequency
   conflicts - in the comparison and in the generated codeplug.

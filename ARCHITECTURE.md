@@ -119,6 +119,10 @@ zone shapes (geo-zones, roaming zones, and DOK-Voronoi/Distrikt zones - `cpgen._
 calls `codeplug._dok_voronoi_zones_to_map_payload()` for the latter two, same payload shape
 config_gui.py's own live map preview uses), plus the complete channel, zone, scan-list, and
 roaming-list membership used by the PDF documentation generator (`codeplug_pdf.py`).
+It also maps every channel name to its source links (`channel_sources`, from
+`repeater_sources.record_links()`); the viewer's CSV tabs (`_load_csv_into_table()`, which
+reads comma and semicolon files alike) tint channel names in their mode color and add a
+clickable "Quellen" column from it.
 `cpgen.main()` now always renders that PDF (`cpgen.pdf_documentation_filename(codeplug.name)`,
 e.g. `"DB9CR-HT1-Dokumentation.pdf"`) right after building `view-snapshot.json`, straight into
 `files_dir`, and folds its bytes into `codeplug.files` so it's written to disk and included in
