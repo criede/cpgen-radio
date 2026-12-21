@@ -137,6 +137,7 @@ from repeaters import (
     normalize_country,
 )
 import bandplan as bandplan_module
+from brandmeister import ascii_safe_name
 
 
 
@@ -264,10 +265,38 @@ class CodeplugError(RuntimeError):
     """Raised for invalid zone-generation input, such as an unsupported manufacturer."""
 
 
-def sanitize_channel_name(name: str, allowed_chars: str, max_length: int) -> str:
-    """Uppercase `name`, drop any character not in `allowed_chars`, and truncate to `max_length`."""
-    cleaned = "".join(char for char in name.upper() if char in allowed_chars)
-    return cleaned[:max_length]
+ELIDED_NAME_MARKER = "~"
+
+
+def sanitize_channel_name(name: str, allowed_chars: str, max_length: int, keep_ends: bool = False) -> str:
+    """Uppercase `name`, drop any character not in `allowed_chars`, and shorten to
+    `max_length`. Accented letters are first reduced to plain ASCII (brandmeister.
+    ascii_safe_name, as for OV labels) - dropping them outright made "+NÜRNBERG" "+NRNBERG".
+
+    `keep_ends` (zone names, owner): cut the middle, not the end, and mark the gap with
+    ELIDED_NAME_MARKER - on a VR-N76 (10 characters) "+BAYREUTH-200" and its calling/OV
+    zone ".+BAYREUTH-200" both came out as "+BAYREUTH-"/".+BAYREUTH", the distinguishing
+    end lost; now "+BAYR~-200"/".+BAY~-200"."""
+    cleaned = "".join(char for char in ascii_safe_name(name, "").upper() if char in allowed_chars)
+    if len(cleaned) <= max_length:
+        return cleaned
+    if not keep_ends:
+        return cleaned[:max_length]
+    marker = ELIDED_NAME_MARKER if ELIDED_NAME_MARKER in allowed_chars and max_length >= 3 else ""
+    keep = max_length - len(marker)
+    head_length = (keep + 1) // 2
+    tail_length = keep - head_length
+    # Strip at the gap: a re-shortened name (a marker prepended to an already shortened
+    # one) must not get a second marker next to its first.
+    head = cleaned[:head_length].rstrip(" " + marker)
+    tail = cleaned[len(cleaned) - tail_length:].lstrip(" " + marker) if tail_length else ""
+    return head + marker + tail
+
+
+def sanitize_zone_name(name: str, model) -> str:
+    """A zone/zone-list name for `model`: zone names share the channel-name character and
+    length limits (the device docs give no separate figure), but keep both ends."""
+    return sanitize_channel_name(name, model.channel_name_allowed_chars, model.channel_name_max_length, keep_ends=True)
 
 
 def band_digits(band: str) -> str:
@@ -2290,7 +2319,7 @@ def _zone_name(country: str, group_key: str, chunk: list[GeneratedChannel], mode
     label = country_prefix(country)
     name = COUNTRY_ZONE_NAME_MARKER + " ".join(part for part in (label, group_key, prefix_range) if part)
     # Zone names share the channel-name length/character limits - the docs give no separate figure.
-    return sanitize_channel_name(name, model.channel_name_allowed_chars, model.channel_name_max_length)
+    return sanitize_zone_name(name, model)
 
 
 # --- Geo-zones: convex hull of circle(s) around given points, see GeoZoneSpec/module docstring ---
@@ -3599,13 +3628,9 @@ def _build_geo_zones(
                 name_parts.append(country_prefix(country))
             if split_suffix:
                 name_parts.append(split_suffix)
-            name = sanitize_channel_name(
-                marker + " ".join(name_parts), model.channel_name_allowed_chars, model.channel_name_max_length
-            )
+            name = sanitize_zone_name(marker + " ".join(name_parts), model)
             roaming_list_name = (
-                sanitize_channel_name(
-                    roaming_marker + " ".join(name_parts), model.channel_name_allowed_chars, model.channel_name_max_length
-                )
+                sanitize_zone_name(roaming_marker + " ".join(name_parts), model)
                 if sub_spec.roaming_zone else None
             )
             # A single-point zone's own roaming_channels_override (see its own computation
@@ -3777,11 +3802,7 @@ def _build_roaming(
             base_name = zone.roaming_list_name or zone.name
             name = base_name
             if multi_country:
-                name = sanitize_channel_name(
-                    f"{base_name} {country_prefix(country)}",
-                    model.channel_name_allowed_chars,
-                    model.channel_name_max_length,
-                )
+                name = sanitize_zone_name(f"{base_name} {country_prefix(country)}", model)
 
             chunks = None
             route_points = zone.route_points
@@ -3841,9 +3862,7 @@ def _build_hotspot_zones(
         if not zone_channels:
             warnings.warn(f"Hotspot zone {spec.name!r} matched no hotspots.")
             continue
-        name = sanitize_channel_name(
-            HOTSPOT_ZONE_NAME_MARKER + spec.name, model.channel_name_allowed_chars, model.channel_name_max_length
-        )
+        name = sanitize_zone_name(HOTSPOT_ZONE_NAME_MARKER + spec.name, model)
         zones.append(GeneratedZone(name=name, channels=zone_channels))
     return zones
 
@@ -3876,7 +3895,7 @@ def _combined_license_free_scan_list_name(zones: list[GeneratedZone], model) -> 
         "+".join(compact_abbreviations.get(label, label) for label in labels) + suffix,
     ]
     name = next((candidate for candidate in names if len(candidate) <= model.channel_name_max_length), names[-1])
-    return sanitize_channel_name(name, model.channel_name_allowed_chars, model.channel_name_max_length)
+    return sanitize_zone_name(name, model)
 
 
 def _build_license_free_zones(
@@ -3918,16 +3937,12 @@ def _build_license_free_zones(
             channels.append(GeneratedChannel(name=name, repeater=repeater, mode="FM", listen_only=True))
         if not channels:
             continue
-        zone_name = sanitize_channel_name(
-            LICENSE_FREE_ZONE_NAME_MARKER + zone_label, model.channel_name_allowed_chars, model.channel_name_max_length
-        )
+        zone_name = sanitize_zone_name(LICENSE_FREE_ZONE_NAME_MARKER + zone_label, model)
         zone = GeneratedZone(
             name=zone_name,
             channels=channels,
             scan_list=bool(flags.get(f"{flag_name}_scan_list")),
-            scan_list_name=sanitize_channel_name(
-                f"{zone_name} {len(channels)}", model.channel_name_allowed_chars, model.channel_name_max_length
-            ),
+            scan_list_name=sanitize_zone_name(f"{zone_name} {len(channels)}", model),
         )
         zones.append(zone)
         if flag_name in _COMBINED_LICENSE_FREE_SCAN_LIST_BANDS and zone.scan_list:
@@ -3969,9 +3984,7 @@ def _zone_content_parts(content: str) -> list[tuple[bool, bool, bool]]:
 def _mark_calls_zone(zone: GeneratedZone, model) -> None:
     """The calling/OV half of a "separate" zone: marked name, and no roaming/talkgroup
     features - those only concern the repeaters, which live in the other half."""
-    zone.name = sanitize_channel_name(
-        CALL_APRS_ZONE_NAME_MARKER + zone.name, model.channel_name_allowed_chars, model.channel_name_max_length
-    )
+    zone.name = sanitize_zone_name(CALL_APRS_ZONE_NAME_MARKER + zone.name, model)
     zone.roaming_zone = False
     zone.gps_roaming_zone = False
     zone.gps_roaming_circle = None
@@ -4130,9 +4143,7 @@ def _build_call_aprs_zone(
     zone_channels = call_channels + aprs_channels
     if not zone_channels:
         return None
-    name = sanitize_channel_name(
-        CALL_APRS_ZONE_NAME_MARKER + "CALL APRS", model.channel_name_allowed_chars, model.channel_name_max_length
-    )
+    name = sanitize_zone_name(CALL_APRS_ZONE_NAME_MARKER + "CALL APRS", model)
     return GeneratedZone(name=name, channels=zone_channels)
 
 
@@ -4147,10 +4158,7 @@ def _build_manual_channels_zone(channels: list[GeneratedChannel], model) -> Gene
     zone_channels = [channel for channel in channels if channel.repeater.sources.get("manual")]
     if not zone_channels:
         return None
-    name = sanitize_channel_name(
-        MANUAL_CHANNELS_ZONE_NAME_MARKER + "Manuelle Kanäle",
-        model.channel_name_allowed_chars, model.channel_name_max_length,
-    )
+    name = sanitize_zone_name(MANUAL_CHANNELS_ZONE_NAME_MARKER + "Manuelle Kanäle", model)
     return GeneratedZone(name=name, channels=zone_channels)
 
 
@@ -4461,9 +4469,9 @@ def _zones_from_groups(
                 f"choose a device with a higher per-zone capacity."
             )
         if not oversized or not allow_split:
-            name = sanitize_channel_name(base_name, model.channel_name_allowed_chars, model.channel_name_max_length)
+            name = sanitize_zone_name(base_name, model)
             roaming_list_name = (
-                sanitize_channel_name(roaming_base_name, model.channel_name_allowed_chars, model.channel_name_max_length)
+                sanitize_zone_name(roaming_base_name, model)
                 if key_roams else None
             )
             zone = GeneratedZone(
@@ -4489,13 +4497,9 @@ def _zones_from_groups(
             first_prefix = _callsign_prefix(chunk[0].repeater.callsign)
             last_prefix = _callsign_prefix(chunk[-1].repeater.callsign)
             prefix_range = first_prefix if first_prefix == last_prefix else f"{first_prefix}-{last_prefix}"
-            name = sanitize_channel_name(
-                f"{base_name} {prefix_range}", model.channel_name_allowed_chars, model.channel_name_max_length
-            )
+            name = sanitize_zone_name(f"{base_name} {prefix_range}", model)
             roaming_list_name = (
-                sanitize_channel_name(
-                    f"{roaming_base_name} {prefix_range}", model.channel_name_allowed_chars, model.channel_name_max_length
-                )
+                sanitize_zone_name(f"{roaming_base_name} {prefix_range}", model)
                 if key_roams else None
             )
             zone = GeneratedZone(
@@ -4680,10 +4684,7 @@ def _add_empty_dok_zone_map_entries(
     for dok, ortsverband in ortsverband_by_dok.items():
         if dok not in selected_doks:
             continue
-        name = sanitize_channel_name(
-            OV_ZONE_NAME_MARKER + ov_frequenzen.zone_label(dok, ortsverband),
-            model.channel_name_allowed_chars, model.channel_name_max_length,
-        )
+        name = sanitize_zone_name(OV_ZONE_NAME_MARKER + ov_frequenzen.zone_label(dok, ortsverband), model)
         if name in zone_points:
             continue  # _build_dok_voronoi_zones() already gave it a real zone above
         zone_points[name] = []

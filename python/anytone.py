@@ -64,7 +64,7 @@ from codeplug import (
     build_receive_group_lists,
     is_swl_callsign,
     normalize_device_modes,
-    sanitize_channel_name,
+    sanitize_zone_name,
 )
 from repeaters import Repeater, country_prefix
 
@@ -823,11 +823,7 @@ def _split_scan_list_zone_by_country(zone: GeneratedZone, model: AnytoneModel) -
 
     split_zones = []
     for country, members in by_country.items():
-        name = sanitize_channel_name(
-            f"{zone.scan_list_name or zone.name} {country_prefix(country)}",
-            model.channel_name_allowed_chars,
-            model.channel_name_max_length,
-        )
+        name = sanitize_zone_name(f"{zone.scan_list_name or zone.name} {country_prefix(country)}", model)
         split_zones.append(GeneratedZone(name=name, channels=members + borderless, scan_list=True))
     return split_zones
 

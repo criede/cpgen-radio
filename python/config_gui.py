@@ -52,7 +52,7 @@ from generation_progress_widget import ZoneProgressWidget
 import yaml
 from PySide6.QtCore import QEvent, QEventLoop, QObject, QPoint, QPointF, QRect, QSettings, QSize, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import (
-    QActionGroup, QBrush, QColor, QDesktopServices, QFont, QFontMetrics, QGuiApplication, QIcon,
+    QActionGroup, QBrush, QColor, QCursor, QDesktopServices, QFont, QFontMetrics, QGuiApplication, QIcon,
     QKeySequence, QPainter, QPalette, QPen, QPixmap, QPolygonF, QTextCharFormat, QTextCursor,
     QWheelEvent,
 )
@@ -105,6 +105,7 @@ from PySide6.QtWidgets import (
     QTreeWidgetItem,
     QToolBar,
     QToolButton,
+    QToolTip,
     QVBoxLayout,
     QWidget,
     QWidgetAction,
@@ -4064,6 +4065,53 @@ class GeoZoneDialog(QDialog):
         self._refresh_map()
 
 
+class _RowDragTable(QTableWidget):
+    """Table whose rows are reordered by dragging the grip in column 0 (only that cell is
+    drag-enabled). Qt's own InternalMove in a QTableWidget moves cell items and overwrites
+    or drops cell widgets, so the drop is taken over here: `move_row(source, target)` gets
+    the row indices and the owner rebuilds its rows from its own data list."""
+
+    def __init__(self, rows: int, columns: int, move_row: Callable[[int, int], None], parent=None):
+        super().__init__(rows, columns, parent)
+        self._move_row = move_row
+        self.setDragEnabled(True)
+        self.setAcceptDrops(True)
+        self.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
+        self.setDragDropOverwriteMode(False)
+        self.setDropIndicatorShown(True)
+        self.setDefaultDropAction(Qt.DropAction.MoveAction)
+        self.setMouseTracking(True)
+
+    def mouseMoveEvent(self, event) -> None:
+        if event.buttons() == Qt.MouseButton.NoButton:
+            on_grip = self.columnAt(int(event.position().x())) == 0 and self.rowAt(int(event.position().y())) >= 0
+            self.viewport().setCursor(
+                Qt.CursorShape.OpenHandCursor if on_grip else Qt.CursorShape.ArrowCursor
+            )
+        super().mouseMoveEvent(event)
+
+    def drop_target_row(self, y: int) -> int:
+        """Insert position for a drop at viewport height `y`: before the row under it, or
+        after it in its lower half; past the last row means the end."""
+        row = self.rowAt(y)
+        if row < 0:
+            return self.rowCount()
+        rect = self.visualRect(self.model().index(row, 0))
+        return row + 1 if y > rect.center().y() else row
+
+    def dropEvent(self, event) -> None:
+        if event.source() not in (self, None):
+            event.ignore()
+            return
+        source = self.currentRow()
+        target = self.drop_target_row(int(event.position().y()))
+        # IgnoreAction: Qt must not remove the dragged items itself.
+        event.setDropAction(Qt.DropAction.IgnoreAction)
+        event.accept()
+        if source >= 0:
+            QTimer.singleShot(0, lambda: self._move_row(source, target))
+
+
 class GeoZonesEditor(QWidget):
     """List of geo_zones entries, each edited via GeoZoneDialog. `countries_provider` (from
     the parent ZonesEditor's own "Länder"-Positivliste) is threaded through to every
@@ -4119,6 +4167,9 @@ class GeoZonesEditor(QWidget):
         ("networks", "Netzwerke", "list", "Zusätzlicher Filter, durch Komma getrennt (leer = keiner)"),
     ]
 
+    # Table column of _EDIT_COLUMNS[0]; column 0 holds the drag grip.
+    _FIRST_EDIT_COLUMN = 1
+
     # Columns/dialog options that only concern DMR (BrandMeister talkgroups/contacts).
     _DMR_ONLY_KEYS = ("read_static_talkgroups", "collect_heard_contacts")
 
@@ -4146,17 +4197,29 @@ class GeoZonesEditor(QWidget):
         # Owner: every setting of the zone dialog as a column, editable right in the table
         # (double-click a text cell, click a check box, pick the mode); "Bearbeiten" still
         # opens the full dialog with its map.
-        self._columns = [tr(title) for _key, title, _kind, _tip in self._EDIT_COLUMNS] + [tr("Kanäle")]
-        self._channels_column = len(self._EDIT_COLUMNS)
+        # Column 0: the grip for dragging a row to another place.
+        self._columns = [""] + [tr(title) for _key, title, _kind, _tip in self._EDIT_COLUMNS] + [tr("Kanäle")]
+        self._channels_column = self._FIRST_EDIT_COLUMN + len(self._EDIT_COLUMNS)
         if self._show_map:
             self._columns.append(tr("Warnung"))
         self._refreshing = False
-        self.table = QTableWidget(0, len(self._columns), self)
+        # (column, ascending) of the last header sort; None after a manual move.
+        self._sort_state: tuple[int, bool] | None = None
+        self.table = _RowDragTable(0, len(self._columns), self._move_to, self)
         self.table.setHorizontalHeaderLabels(self._columns)
-        for column, (_key, _title, _kind, tip) in enumerate(self._EDIT_COLUMNS):
+        header_tips = {self._FIRST_EDIT_COLUMN + column: tip for column, (*_rest, tip) in enumerate(self._EDIT_COLUMNS)}
+        header_tips[0] = "Zeile am Griff ⠿ anfassen und an eine andere Stelle ziehen"
+        header_tips[self._FIRST_EDIT_COLUMN] = "Klick sortiert nach Name (auf-/absteigend)"
+        header_tips[self._channels_column] = (
+            "Klick sortiert nach Kanalzahl (auf-/absteigend) - nur wenn sie für alle Zonen berechnet ist"
+        )
+        for column, tip in header_tips.items():
             header_item = self.table.horizontalHeaderItem(column)
             if header_item is not None and tip:
                 header_item.setToolTip(tr(tip))
+        header = self.table.horizontalHeader()
+        header.setSectionsClickable(True)
+        header.sectionClicked.connect(self._sort_by_column)
         self.table.verticalHeader().setVisible(False)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setEditTriggers(
@@ -4288,7 +4351,7 @@ class GeoZonesEditor(QWidget):
         """Owner: hide the DMR-only options (static talkgroups, heard contacts) for a device
         without DMR - in the table and in the zone dialog. Values stay saved."""
         self._dmr_supported = supported
-        for column, (key, *_rest) in enumerate(self._EDIT_COLUMNS):
+        for column, (key, *_rest) in enumerate(self._EDIT_COLUMNS, start=self._FIRST_EDIT_COLUMN):
             if key in self._DMR_ONLY_KEYS:
                 self.table.setColumnHidden(column, not supported)
 
@@ -4315,7 +4378,12 @@ class GeoZonesEditor(QWidget):
         name = str(entry.get("name", ""))
         self._refreshing = True
         try:
-            for column, (key, _title, kind, _tip) in enumerate(self._EDIT_COLUMNS):
+            grip = QTableWidgetItem("⠿")
+            grip.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            grip.setToolTip(tr("Anfassen und ziehen, um die Zone zu verschieben"))
+            grip.setFlags(Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsDragEnabled)
+            self.table.setItem(row, 0, grip)
+            for column, (key, _title, kind, _tip) in enumerate(self._EDIT_COLUMNS, start=self._FIRST_EDIT_COLUMN):
                 value = entry.get(key)
                 item = QTableWidgetItem()
                 flags = Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled
@@ -4382,10 +4450,11 @@ class GeoZonesEditor(QWidget):
     def _on_item_changed(self, item: "QTableWidgetItem") -> None:
         if self._refreshing or not (0 <= item.row() < len(self._entries)):
             return
-        if item.column() >= len(self._EDIT_COLUMNS):
+        edit_index = item.column() - self._FIRST_EDIT_COLUMN
+        if not (0 <= edit_index < len(self._EDIT_COLUMNS)):
             return
         entry = self._entries[item.row()]
-        key, _title, kind, _tip = self._EDIT_COLUMNS[item.column()]
+        key, _title, kind, _tip = self._EDIT_COLUMNS[edit_index]
         text = item.text().strip()
         if kind == "bool":
             value: Any = item.checkState() == Qt.CheckState.Checked
@@ -4627,14 +4696,84 @@ class GeoZonesEditor(QWidget):
         adjustment - keyed by name, not position, _refresh_row() already looks them up by
         each entry's own name after the swap."""
         row = self.table.currentRow()
-        target = row + delta
-        if row < 0 or not (0 <= target < len(self._entries)):
+        if row >= 0:
+            self._move_to(row, row + delta + (1 if delta > 0 else 0))
+
+    def _move_to(self, source: int, target: int) -> None:
+        """Moves row `source` to insert position `target` (0..len, counted before the
+        removal) - the drag grip and the ↑/↓ buttons share this."""
+        if not (0 <= source < len(self._entries)) or not (0 <= target <= len(self._entries)):
             return
-        self._entries[row], self._entries[target] = self._entries[target], self._entries[row]
-        self._refresh_row(row)
-        self._refresh_row(target)
-        self.table.setCurrentCell(target, 0)
+        if target in (source, source + 1):
+            return
+        entries = list(self._entries)
+        entry = entries.pop(source)
+        entries.insert(target - 1 if target > source else target, entry)
+        self._sort_state = None
+        self._reorder(entries, selected=entry)
+
+    def _reorder(self, entries: list[dict[str, Any]], selected: dict[str, Any] | None = None) -> None:
+        """New order of the same entries: redraw every row, keep the selection, update the
+        sort arrow, tell listeners (the order is saved in the config)."""
+        self._entries = entries
+        for row in range(len(self._entries)):
+            self._refresh_row(row)
+        if selected is not None:
+            row = next((i for i, e in enumerate(self._entries) if e is selected), -1)
+            if row >= 0:
+                self.table.setCurrentCell(row, self._FIRST_EDIT_COLUMN)
+        self._show_sort_indicator()
         self._refresh_inline_map()
+        self.changed.emit()
+
+    def _show_sort_indicator(self) -> None:
+        header = self.table.horizontalHeader()
+        if self._sort_state is None:
+            header.setSortIndicatorShown(False)
+            return
+        column, ascending = self._sort_state
+        header.setSortIndicatorShown(True)
+        header.setSortIndicator(
+            column, Qt.SortOrder.AscendingOrder if ascending else Qt.SortOrder.DescendingOrder
+        )
+
+    def _channel_total(self, entry: dict[str, Any]) -> int | None:
+        """All channels of a zone (every split piece and its calling/OV zone); None when
+        not known."""
+        count = self._channel_counts.get(str(entry.get("name", "")))
+        if count is None:
+            return None
+        if isinstance(count, tuple):
+            repeater_counts, calls_counts = count
+            return sum(repeater_counts) + sum(calls_counts)
+        return int(count)
+
+    def _sort_by_column(self, column: int) -> None:
+        """Owner: header click sorts by Name or Kanäle, again reverses. Kanäle only once
+        every zone has a count. The sort changes the list order itself (as a drag would)."""
+        if column == self._FIRST_EDIT_COLUMN:
+            def key(entry: dict[str, Any]) -> Any:
+                return str(entry.get("name", "")).casefold()
+        elif column == self._channels_column:
+            totals = {id(entry): self._channel_total(entry) for entry in self._entries}
+            if self._counting or any(total is None for total in totals.values()):
+                self._show_sort_indicator()  # Qt may have flipped it on the click
+                QToolTip.showText(QCursor.pos(), tr(
+                    "Sortieren nach Kanälen geht erst, wenn die Kanalzahl für alle Zonen "
+                    "berechnet ist („🛰️ Kanäle berechnen“)."
+                ), self.table)
+                return
+
+            def key(entry: dict[str, Any]) -> Any:
+                return totals[id(entry)]
+        else:
+            self._show_sort_indicator()
+            return
+        ascending = not (self._sort_state is not None and self._sort_state == (column, True))
+        self._sort_state = (column, ascending)
+        current = self.table.currentRow()
+        selected = self._entries[current] if 0 <= current < len(self._entries) else None
+        self._reorder(sorted(self._entries, key=key, reverse=not ascending), selected=selected)
 
     def values(self) -> list[dict[str, Any]]:
         return list(self._entries)
@@ -4648,6 +4787,8 @@ class GeoZonesEditor(QWidget):
         self._count_signatures = {}
         self._warnings = {}
         self._entries = [dict(e) for e in entries]
+        self._sort_state = None
+        self._show_sort_indicator()
         self.table.setRowCount(0)
         for row in range(len(self._entries)):
             self.table.insertRow(row)

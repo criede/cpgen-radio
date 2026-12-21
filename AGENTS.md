@@ -175,7 +175,8 @@ can hold the user's own real, unsaved data and the user may be sitting at it the
 - Name markers on generated zones distinguish their origin at a glance: `+` geo-zone, `*`
   hotspot, `_` license-free, `.` CALL/APRS, `#` country/prefix, `$` (prepended before `+`)
   an automatically-selected AnyTone scan list - see the constants at the top of
-  `codeplug.py`.
+  `codeplug.py`. A "~" inside a zone name (not at its start) marks a middle cut to
+  the device's name length - build zone names with `sanitize_zone_name()`.
 - A capability that only one manufacturer has (roaming, scan lists) is read via
   `getattr(model, "attr", None)`/`hasattr(model, "attr")` rather than an `if manufacturer ==
   "Anytone"` branch, so the check naturally no-ops for a model that doesn't declare it.

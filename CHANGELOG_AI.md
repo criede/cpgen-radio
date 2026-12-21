@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Geo zone table: a "⠿" grip at the start of each row moves the zone by drag and drop;
+  clicking the "Name" or "Kanäle" header sorts ascending/descending (Kanäle once every
+  zone has a count).
+- Too-long zone names now keep their start and end and drop the middle, marked with "~"
+  (VR-N76: "+BAYR~-200" instead of "+BAYREUTH-"). Umlauts in names become plain letters
+  instead of disappearing ("NURNBERG", not "NRNBERG").
 - Geo zone table, "Kanäle" column: "nicht berechnet" instead of "-" until computed,
   "berechne…" while it runs, "(veraltet)" once the zone was changed afterwards; a
   "🛰️ Kanäle berechnen" button under the table in every codeplug too. Split zones show

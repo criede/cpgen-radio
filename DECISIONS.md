@@ -8102,3 +8102,24 @@ executable is never in the way.
     The "Kanäle" cell distinguishes four states: not computed, computing (panel
     `build_started`), result, and stale. A result is stale when the entry differs from its
     snapshot taken at the build.
+
+408. **Zone names lose their middle, not their end, when too long.** Owner request after a
+    VR-N76 (10 characters) showed "+BAYREUTH-" and ".+BAYREUTH": the "-200" and the
+    difference between a zone and its calling/OV half were gone. `sanitize_zone_name()`
+    (`sanitize_channel_name(..., keep_ends=True)`) keeps the start and the end and marks
+    the gap with "~" ("+BAYR~-200"), stripping a marker at the gap so a re-shortened name
+    never gets two. All final zone/zone-list names use it. Channel names keep cutting at the
+    end because the callsign at their start is what identifies them. The intermediate
+    country-split spec name in `_resolve_geo_zone_by_country()` stays plain, because
+    `_build_geo_zones()` recovers the split suffix by exact prefix match against it.
+    `sanitize_channel_name()` now reduces accents to ASCII via `brandmeister.ascii_safe_name()`
+    first (as OV labels already did). Before, the allowed-character filter dropped them, so
+    "NÜRNBERG" became "NRNBERG".
+
+409. **Geo zone table order: drag grip and header sort change the list itself.** Column 0
+    holds a "⠿" grip, the only drag-enabled cell. `_RowDragTable` takes the drop over,
+    because Qt's own InternalMove in a QTableWidget moves items and loses cell widgets such
+    as the mode combo. Clicking the Name or Kanäle header sorts the entries list
+    (ascending, then descending). This is no view-only sort: the order is saved like a
+    drag would save it. Kanäle sorts only once every zone has a count (the total over all
+    split pieces and calling/OV halves).

@@ -70,7 +70,7 @@ from codeplug import (
     GeneratedZone,
     is_roaming_channel,
     is_swl_callsign,
-    sanitize_channel_name,
+    sanitize_zone_name,
     _channel_name_builder,
     _filter_repeaters,
     _merge_distrikt_cells,
@@ -1389,11 +1389,7 @@ def _cluster_roaming_zone_name(cluster_name: str, model) -> str:
     name_without_region = " ".join(
         part for part in cluster_name.split() if part.casefold() != "region"
     )
-    return sanitize_channel_name(
-        f"{ROAMING_CLUSTER_ZONE_NAME_MARKER}BMCL {name_without_region}",
-        model.channel_name_allowed_chars,
-        model.channel_name_max_length,
-    )
+    return sanitize_zone_name(f"{ROAMING_CLUSTER_ZONE_NAME_MARKER}BMCL {name_without_region}", model)
 
 
 def _resolve_geo_zones(geo_zones: list, geoapi_world_client: "geoapi_world.GeoApiWorld", label: str) -> list:

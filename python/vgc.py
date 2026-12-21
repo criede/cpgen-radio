@@ -40,6 +40,7 @@ from codeplug import (
     default_channel_name,
     is_synthetic_aprs_channel,
     normalize_device_modes,
+    sanitize_channel_name,
 )
 from repeaters import Repeater
 
@@ -190,7 +191,9 @@ def build_radio_image(codeplug: Codeplug, model: VgcModel) -> dict:
         records += [benshi_protocol.empty_channel(slot) for slot in range(len(records), aprs_slot)]
         records.append(aprs_channel(aprs_slot, aprs_mhz))
         zones.append({
-            "name": (zone.name if zone else "")[: model.zone_name_max_length].rstrip(),
+            "name": sanitize_channel_name(
+                zone.name if zone else "", model.channel_name_allowed_chars, model.zone_name_max_length, keep_ends=True
+            ).rstrip(),
             "channels": [asdict(record) for record in records],
         })
     return {"format": RADIO_IMAGE_FORMAT, "version": RADIO_IMAGE_VERSION, "model": model.name, "zones": zones}
