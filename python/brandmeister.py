@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from config import DEFAULT_CACHE_DIR, headers_for_log
+from source_cache import cache_file_status as _cache_file_status
 from radioid import Radioid, RadioidConfig
 
 DEVICE_API_URL = "https://api.brandmeister.network/v2/device"
@@ -799,21 +800,6 @@ def _default_config() -> BrandmeisterConfig:
 
     return CpgenConfig.load().brandmeister_config()
 
-
-def _cache_file_status(path: Path, max_age_days: int) -> dict[str, Any]:
-    """{"exists", "age_days", "max_age_days", "remaining_days", "expired"} for one cache
-    file - "age_days"/"remaining_days"/"expired" are None when "exists" is False (nothing
-    to measure the age of). Duplicated (not shared) across brandmeister.py/repeaterbook.py/
-    repeatermapde.py, same as _slugify() already is - a handful of near-identical lines
-    isn't worth a cross-module dependency for."""
-    if not path.exists():
-        return {"exists": False, "age_days": None, "max_age_days": max_age_days, "remaining_days": None, "expired": None}
-    age_days = (time.time() - path.stat().st_mtime) / 86400
-    remaining_days = max_age_days - age_days
-    return {
-        "exists": True, "age_days": age_days, "max_age_days": max_age_days,
-        "remaining_days": remaining_days, "expired": remaining_days <= 0,
-    }
 
 
 def _values_differ(radioid_value: Any, brandmeister_value: Any) -> bool:

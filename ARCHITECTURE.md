@@ -60,10 +60,10 @@ cpgen-config.yaml
                         yielding one (backend_config, Codeplug) pair per "codeplugs:" entry
       |
       v
-  repeaters.py          build_country_repeaters(country) per configured country - fetches
-      |                 and cross-source-merges RepeaterBook + BrandMeister/radioid.net +
-      |                 repeatermap.de + manual_channels.py into one deduplicated
-      |                 Repeater list. Exact RX/TX reversals use a source majority (or the
+  repeaters.py          build_country_repeaters(country, sources) per configured country -
+      |                 fetches every registered source covering it (repeater_sources.py)
+      |                 and cross-source-merges them + manual_channels.py into one
+      |                 deduplicated Repeater list. Exact RX/TX reversals use a source majority (or the
       |                 higher output frequency on a tie); hotspot_repeaters() separately,
       |                 by callsign
       v
@@ -1038,6 +1038,35 @@ below) - only "Generic" is shared across both manufacturers now.
   instead, and the toolbar (like the Tools menu already did) also has a "📂 Codeplug-Ordner
   öffnen" action next to it, opening `output_dir` as a whole
   (`MainWindow._open_codeplug_folder()`).
+
+## Repeater data sources (`repeater_sources.py`)
+
+Every repeater source is one `RepeaterSource` subclass in the registry
+(`repeater_sources.SOURCE_CLASSES`, built with configs by `CpgenConfig.repeater_sources()`).
+Each declares:
+
+- `key` and `label`
+- the countries it covers
+- whether its cache is per country
+- whether it needs a token
+- whether it owns its cache
+- per-field-group `priority` (frequency, ctcss, color_code, location, status - lower wins)
+
+Each implements `fetch(country)`, returning a `SourceFetch` (the repeaters plus conflicts the
+source reports itself, like radioid.net's offset fix), and the cache operations.
+
+Every consumer iterates the registry instead of naming sources:
+
+- `build_country_repeaters()` and `compare_country_channels()` (shared `_fetch_sources()`; a
+  `source_cache.SourceFetchError` only drops that source with a warning)
+- `_resolve_group()` (per-field ranks)
+- the comparison tab's source filter and cache fingerprint
+- `cache_admin.py` and the cache dialog
+- the "Zugänge prüfen" table
+
+`source_cache.py` holds the shared cache-status helper, `http_get()` and `JsonFileCache`
+(locked atomic write, falls back to a stale file when a download fails) for single-file
+sources.
 
 ## Caching
 

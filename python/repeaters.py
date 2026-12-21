@@ -5,12 +5,12 @@ from __future__ import annotations
 import re
 import warnings
 from dataclasses import dataclass, field
+from collections.abc import Sequence
 from typing import Any
 
-from brandmeister import COMPARABLE_FIELD_SEVERITY, Brandmeister, BrandmeisterConfig
+from brandmeister import Brandmeister, BrandmeisterConfig
 from manual_channels import ManualChannels, ManualChannelsConfig
-from repeaterbook import RepeaterBook, RepeaterBookBlockedError, RepeaterBookConfig
-from repeatermapde import RepeaterMap, RepeaterMapConfig, RepeaterMapError
+from repeaterbook import RepeaterBook, RepeaterBookConfig
 
 # (low MHz, high MHz, band label), ordered low to high.
 BANDS = [
@@ -354,31 +354,25 @@ class Zone:
 
 def build_country_repeaters(
     country: str,
-    brandmeister_config: BrandmeisterConfig | None = None,
-    repeaterbook_config: RepeaterBookConfig | None = None,
-    repeatermap_config: RepeaterMapConfig | None = None,
+    sources: Sequence[Any],
     manual_channels_config: ManualChannelsConfig | None = None,
     force_refresh: bool = False,
 ) -> list[Repeater]:
-    """Return the unified repeater list for `country`, merging BrandMeister/radioid.net,
-    RepeaterBook, repeatermap.de and manual_channels.py data.
+    """Return the unified repeater list for `country`, merging every source in `sources`
+    (repeater_sources.RepeaterSource, see CpgenConfig.repeater_sources()) that covers it,
+    plus manual_channels.py data.
 
     Every returned Repeater's `.country` is forced to `country` as passed in here, rather than
     trusting either source's own raw field: radioid.net's is a full name ("Germany") while
     RepeaterBook's is an ISO 3166-1 alpha-2 code ("DE"), so leaving them as-is would silently
     split one country's repeaters across two differently-spelled `.country` values.
 
-    If RepeaterBook is blocked (RepeaterBookBlockedError: rate limit or rejected token/User-Agent - it already falls back
-    to stale cache first, so this only triggers when there's no cache at all for `country`),
-    continues without it rather than losing every other source too - a warning is issued, not
-    an exception, so a whole multi-country run doesn't abort over one source. repeatermap.de
-    (see repeatermapde.RepeaterMap.get_country() - filters its shared response by station
-    country before merging; empty without a configured api_token) is merged the same tolerant way: a
-    genuine fetch failure (RepeaterMapError) is warned about, not fatal. manual_channels.py's
-    own entries (see ManualChannels.get_country()) never fail this way - they're already
-    fully specified in the config itself, nothing to fetch or fail.
+    A source that cannot be fetched (source_cache.SourceFetchError - e.g. RepeaterBook
+    blocked with no cache at all) is warned about and left out, see _fetch_sources().
+    manual_channels.py's own entries never fail this way - they're already fully specified
+    in the config itself, nothing to fetch or fail.
 
-    Cross-source merging (BrandMeister/radioid.net, RepeaterBook, repeatermap.de) uses the
+    Cross-source merging uses the
     same _cluster_by_source() grouping compare_country_channels() reports on, then collapses
     each group into one Repeater via _resolve_group(): if a single source lists the same
     callsign at several genuinely different frequencies (e.g. a 2m and a 70cm repeater
@@ -386,7 +380,7 @@ def build_country_repeaters(
     two of one source's own entries in the same group; if multiple sources disagree about
     the same real channel's rx_frequency/tx_frequency/color_code, exactly one channel is
     still produced. Normally, a disputed value comes from the highest-priority source
-    (_SOURCE_PRIORITY: radioid.net/BrandMeister, then repeatermap.de, then RepeaterBook).
+    (per field group, see repeater_sources.RepeaterSource.priority).
     For an exact RX/TX reversal, a source majority chooses the orientation; a tie chooses the
     higher receiver/output frequency. manual_channels.py entries are still merged afterward
     via the older, tighter _find_match()/_merge_into() (exact callsign + near-exact
@@ -395,35 +389,10 @@ def build_country_repeaters(
     resolution above.
     """
     country = normalize_country(country)
-    digital_records = Brandmeister(brandmeister_config).get_country(country, force_refresh=force_refresh)
-    try:
-        analog_records = RepeaterBook(repeaterbook_config).get_country(country, force_refresh=force_refresh)
-    except RepeaterBookBlockedError as exc:
-        warnings.warn(f"{exc} Continuing without repeaterbook.com data for {country!r}.")
-        analog_records = []
-    try:
-        map_records = RepeaterMap(repeatermap_config).get_country(country, force_refresh=force_refresh)
-    except RepeaterMapError as exc:
-        warnings.warn(f"{exc} Continuing without repeatermap.de data for {country!r}.")
-        map_records = []
+    per_source, _source_conflicts = _fetch_sources(country, sources, force_refresh)
     manual_repeaters = ManualChannels(manual_channels_config).get_country(country)
-
-    per_source: dict[str, list[Repeater]] = {"radioid": [], "repeaterbook": [], "repeatermap": []}
-    for record in digital_records:
-        repeater = _from_radioid(record)
-        if repeater is not None:
-            per_source["radioid"].append(repeater)
-    for record in analog_records:
-        repeater = _from_repeaterbook(record)
-        if repeater is not None:
-            per_source["repeaterbook"].append(repeater)
-    for record in map_records:
-        repeater = _from_repeatermap(record)
-        if repeater is not None:
-            per_source["repeatermap"].append(repeater)
-    per_source = {source: _dedupe_source_repeaters(repeaters) for source, repeaters in per_source.items()}
-
-    repeaters = [_resolve_group(group) for group in _cluster_by_source(per_source)]
+    priorities = _source_priorities(sources)
+    repeaters = [_resolve_group(group, priorities) for group in _cluster_by_source(per_source)]
 
     for candidate in manual_repeaters:
         # Already a full Repeater (ManualChannelSpec.to_repeater()), not a raw record
@@ -621,14 +590,48 @@ def _cluster_pair_score(first: Repeater, second: Repeater) -> tuple[int, float] 
     return None
 
 
-# Priority order for resolving a disputed field (rx_frequency, tx_frequency, color_code)
-# when multiple sources contribute to the same _cluster_by_source() group and disagree -
-# see _resolve_group(). "radioid" already includes BrandMeister's own device-registry
-# enrichment (_from_radioid()'s own `device` argument), so a separate "brandmeister" tier
-# isn't meaningful here - there's no field this module ever prefers BrandMeister's own raw
-# value for over radioid.net's (see brandmeister.Brandmeister._build(), which only lets
-# BrandMeister contribute lat/lon/network membership, never frequency/color_code).
-_SOURCE_PRIORITY = ["radioid", "repeatermap", "repeaterbook"]
+def _source_priorities(sources: Sequence[Any]) -> dict[str, Any]:
+    """{source key -> its repeater_sources.RepeaterSource} - what _resolve_group() and the
+    comparison read each source's per-field rank from."""
+    return {source.key: source for source in sources}
+
+
+def _ordered_sources(group: dict[str, Any], priorities: dict[str, Any], field_group: str) -> list[str]:
+    """The group's source keys, best rank for `field_group` first (see
+    repeater_sources.RepeaterSource.priority); an unknown key ranks last, ties by name."""
+    def rank(source: str) -> tuple[int, str]:
+        entry = priorities.get(source)
+        return (entry.rank(field_group) if entry is not None else 1_000, source)
+
+    return sorted(group, key=rank)
+
+
+def _fetch_sources(
+    country: str, sources: Sequence[Any], force_refresh: bool,
+) -> tuple[dict[str, list[Repeater]], dict[str, dict[str, list[ChannelConflict]]]]:
+    """Every source covering `country`, fetched and deduplicated per source - shared by
+    build_country_repeaters() and compare_country_channels(). A source failing with
+    source_cache.SourceFetchError is warned about and left out, never fatal: one
+    unreachable list must not cost the whole country (the same tolerance RepeaterBook and
+    repeatermap.de always had)."""
+    from source_cache import SourceFetchError
+
+    per_source: dict[str, list[Repeater]] = {}
+    source_conflicts: dict[str, dict[str, list[ChannelConflict]]] = {}
+    for source in sources:
+        if not source.covers(country):
+            continue
+        try:
+            fetched = source.fetch(country, force_refresh=force_refresh)
+        except SourceFetchError as exc:
+            warnings.warn(str(exc))
+            continue
+        per_source[source.key] = _dedupe_source_repeaters(fetched.repeaters)
+        if fetched.conflicts:
+            source_conflicts[source.key] = fetched.conflicts
+    return per_source, source_conflicts
+
+
 
 
 def _majority_value(values: dict[str, Any], tolerance: float = 0.0) -> tuple[Any, list[str]] | None:
@@ -659,11 +662,12 @@ def _majority_value(values: dict[str, Any], tolerance: float = 0.0) -> tuple[Any
     return None
 
 
-def _swapped_frequency_orientations(group: dict[str, Repeater]) -> tuple[list[str], list[str]] | None:
+def _swapped_frequency_orientations(
+    group: dict[str, Repeater], priorities: dict[str, Any],
+) -> tuple[list[str], list[str]] | None:
     """Split a group into its two exact RX/TX orientations, or return None unless every
     source reports the same unordered pair and at least one source reverses it."""
-    ordered_sources = [source for source in _SOURCE_PRIORITY if source in group]
-    ordered_sources.extend(sorted(set(group) - set(ordered_sources)))
+    ordered_sources = _ordered_sources(group, priorities, "frequency")
     baseline = group[ordered_sources[0]]
     same, reversed_sources = [], []
     for source in ordered_sources:
@@ -680,25 +684,26 @@ def _swapped_frequency_orientations(group: dict[str, Repeater]) -> tuple[list[st
     return (same, reversed_sources) if same and reversed_sources else None
 
 
-def _resolved_frequency_primary(group: dict[str, Repeater], ordered: list[Repeater]) -> Repeater:
+def _resolved_frequency_primary(group: dict[str, Repeater], priorities: dict[str, Any]) -> Repeater:
     """Select frequency orientation by a proven reversal majority, falling back to the
     higher RX/output frequency only for an exact tie; unrelated disagreements retain source
     priority through `ordered`."""
-    orientations = _swapped_frequency_orientations(group)
+    ordered = _ordered_sources(group, priorities, "frequency")
+    orientations = _swapped_frequency_orientations(group, priorities)
     if orientations is None:
-        return ordered[0]
+        return group[ordered[0]]
     same, reversed_sources = orientations
     if len(same) != len(reversed_sources):
         winning_sources = set(same if len(same) > len(reversed_sources) else reversed_sources)
-        return next(group[source] for source in _SOURCE_PRIORITY if source in winning_sources)
+        return next(group[source] for source in ordered if source in winning_sources)
     return max(group.values(), key=lambda repeater: repeater.rx_frequency)
 
 
-def _resolve_group(group: dict[str, Repeater]) -> Repeater:
+def _resolve_group(group: dict[str, Repeater], priorities: dict[str, Any]) -> Repeater:
     """Collapse one _cluster_by_source() group (one or more sources' own record of the same
     real channel) into a single Repeater for build_country_repeaters(). Each disputed field
     (rx_frequency, tx_frequency, color_code, ctcss_uplink, ctcss_downlink, latitude/
-    longitude) takes the value from the highest-_SOURCE_PRIORITY source that has one at
+    longitude) takes the value from the best-ranked source for that field that has one at
     all - covering both "sources disagree" (the higher-priority source's own value wins,
     the lower-priority one is discarded) and "the highest-priority source doesn't have this
     repeater/field at all" (falls through to the next one) with the same single rule. An
@@ -707,19 +712,22 @@ def _resolve_group(group: dict[str, Repeater]) -> Repeater:
     meaningful (modes, networks, city, state, notes, sources) still union/gap-fill across
     every contributing source regardless of priority, same as the older _merge_into() already
     did."""
-    ordered = [group[source] for source in _SOURCE_PRIORITY if source in group]
-    primary = ordered[0]
-    frequency_primary = _resolved_frequency_primary(group, ordered)
-    latitude = next((r.latitude for r in ordered if r.latitude is not None), None)
-    longitude = next((r.longitude for r in ordered if r.longitude is not None), None)
+    def ordered(field_group: str) -> list[Repeater]:
+        return [group[source] for source in _ordered_sources(group, priorities, field_group)]
+
+    primary = ordered("frequency")[0]
+    frequency_primary = _resolved_frequency_primary(group, priorities)
+    located = next((r for r in ordered("location") if r.latitude is not None and r.longitude is not None), None)
+    latitude = located.latitude if located is not None else None
+    longitude = located.longitude if located is not None else None
     result = Repeater(
         callsign=primary.callsign,
         rx_frequency=frequency_primary.rx_frequency,
         tx_frequency=frequency_primary.tx_frequency,
         band=_band_for(frequency_primary.rx_frequency),
-        color_code=next((r.color_code for r in ordered if r.color_code is not None), None),
-        ctcss_uplink=next((r.ctcss_uplink for r in ordered if r.ctcss_uplink is not None), None),
-        ctcss_downlink=next((r.ctcss_downlink for r in ordered if r.ctcss_downlink is not None), None),
+        color_code=next((r.color_code for r in ordered("color_code") if r.color_code is not None), None),
+        ctcss_uplink=next((r.ctcss_uplink for r in ordered("ctcss") if r.ctcss_uplink is not None), None),
+        ctcss_downlink=next((r.ctcss_downlink for r in ordered("ctcss") if r.ctcss_downlink is not None), None),
         latitude=latitude,
         longitude=longitude,
         grid_square=_maidenhead(latitude, longitude) if latitude is not None and longitude is not None else "",
@@ -734,41 +742,21 @@ def _resolve_group(group: dict[str, Repeater]) -> Repeater:
     return result
 
 
-def cached_countries(
-    brandmeister_config: BrandmeisterConfig | None = None,
-    repeaterbook_config: RepeaterBookConfig | None = None,
-) -> list[str]:
-    """Every repeaters.COUNTRY_INFO country with an on-disk cache file for either
-    BrandMeister/radioid.net or RepeaterBook (each caches one JSON file per country -
-    repeatermap.de caches a single shared file instead, not per country, and only ever has
-    data for Germany anyway - see repeatermapde.py) - lets a caller (the "Kanäle
-    (Quellenvergleich)" tab) offer "every country already fetched at least once" without the
-    user having to pick countries by hand. Doesn't fetch anything itself, just looks at
-    what's already there; a country never fetched (e.g. via generating a codeplug) simply
-    isn't included."""
-    brandmeister_cache_dir = Brandmeister(brandmeister_config).config.cache_dir
-    repeaterbook_cache_dir = RepeaterBook(repeaterbook_config).config.cache_dir
-    found = [
-        country
-        for country in COUNTRY_INFO
-        if (brandmeister_cache_dir / f"{_country_cache_slug(country)}.json").exists()
-        or (repeaterbook_cache_dir / f"{_country_cache_slug(country)}.json").exists()
-    ]
+def cached_countries(sources: Sequence[Any]) -> list[str]:
+    """Every country some per-country source (repeater_sources.RepeaterSource with
+    per_country_cache) already has a cache file for - lets a caller offer "every country
+    already fetched at least once" without the user having to pick countries by hand.
+    Doesn't fetch anything itself."""
+    found: set[str] = set()
+    for source in sources:
+        if source.per_country_cache:
+            found.update(source.cached_countries())
     return sorted(found)
-
-
-def _country_cache_slug(country: str) -> str:
-    """Matches brandmeister._slugify()/repeaterbook._slugify() exactly (both identical) -
-    duplicated here rather than imported, since it's a one-line transform and importing
-    either module's own private helper for it isn't worth the coupling."""
-    return "".join(c if c.isalnum() else "_" for c in country.strip().lower())
 
 
 def compare_country_channels(
     country: str,
-    brandmeister_config: BrandmeisterConfig | None = None,
-    repeaterbook_config: RepeaterBookConfig | None = None,
-    repeatermap_config: RepeaterMapConfig | None = None,
+    sources: Sequence[Any],
     force_refresh: bool = False,
 ) -> list[ChannelComparison]:
     """Compare the same country's data across radioid.net/BrandMeister, RepeaterBook and
@@ -794,60 +782,8 @@ def compare_country_channels(
     for that source, not fatal to the whole comparison.
     """
     country = normalize_country(country)
-    digital_records = Brandmeister(brandmeister_config).get_country(country, force_refresh=force_refresh)
-    try:
-        analog_records = RepeaterBook(repeaterbook_config).get_country(country, force_refresh=force_refresh)
-    except RepeaterBookBlockedError as exc:
-        warnings.warn(f"{exc} Continuing without repeaterbook.com data for {country!r}.")
-        analog_records = []
-    try:
-        map_records = RepeaterMap(repeatermap_config).get_country(country, force_refresh=force_refresh)
-    except RepeaterMapError as exc:
-        warnings.warn(f"{exc} Continuing without repeatermap.de data for {country!r}.")
-        map_records = []
-
-    per_source: dict[str, list[Repeater]] = {"radioid": [], "repeaterbook": [], "repeatermap": []}
-    brandmeister_diffs: dict[str, dict[str, dict[str, Any]]] = {}
-    # _from_radioid() already silently applies this same fix (rx/offset are only available
-    # here, from the raw record, not from the Repeater it returns - by the time compare_group()
-    # sees a "radioid" Repeater, tx_frequency is already the corrected, in-band value, so this
-    # would otherwise never be visible in the comparison view at all) - recomputed here from the
-    # same raw fields so it can still be surfaced as its own "medium" conflict (see
-    # _compare_group()'s own radioid_offset_fixes parameter) instead of just a warnings.warn().
-    radioid_offset_fixes: dict[str, ChannelConflict] = {}
-    for record in digital_records:
-        repeater = _from_radioid(record)
-        if repeater is None:
-            continue
-        repeater.country = country
-        per_source["radioid"].append(repeater)
-        diffs = record.get("brandmeister_differences")
-        if diffs:
-            brandmeister_diffs[repeater.callsign] = diffs
-        listed_rx = _to_float(record.get("frequency"))
-        if listed_rx is not None and _to_float(record.get("offset")) is not None:
-            fixed_rx, fixed_tx, raw_tx = _radioid_rx_tx(listed_rx, _to_float(record.get("offset")), country)
-            if raw_tx is not None:
-                radioid_offset_fixes[repeater.callsign] = ChannelConflict(
-                    "tx_offset_sign", "medium",
-                    f"radioid: TX {raw_tx:.4f} MHz liegt außerhalb des Amateurfunkbands - mit "
-                    f"umgekehrtem Offset liegen beide Frequenzen im Band; die höhere "
-                    f"({fixed_rx:.4f} MHz) wird als Relais-Ausgabe (RX), die niedrigere "
-                    f"({fixed_tx:.4f} MHz) als TX verwendet.",
-                )
-    for record in analog_records:
-        repeater = _from_repeaterbook(record)
-        if repeater is None:
-            continue
-        repeater.country = country
-        per_source["repeaterbook"].append(repeater)
-    for record in map_records:
-        repeater = _from_repeatermap(record)
-        if repeater is None:
-            continue
-        repeater.country = country
-        per_source["repeatermap"].append(repeater)
-    per_source = {source: _dedupe_source_repeaters(repeaters) for source, repeaters in per_source.items()}
+    per_source, source_conflicts = _fetch_sources(country, sources, force_refresh)
+    priorities = _source_priorities(sources)
 
     # Same source, same exact callsign, genuinely different frequencies (e.g. one callsign
     # covering a 2m AND a 70cm repeater at one site) - not a conflict (nothing to compare
@@ -871,7 +807,7 @@ def compare_country_channels(
 
     comparisons = []
     for group in groups:
-        conflicts = _compare_group(group, brandmeister_diffs, radioid_offset_fixes)
+        conflicts = _compare_group(group, priorities, source_conflicts)
         group_warnings = []
         for source_name, repeater in group.items():
             other_frequencies = duplicate_frequencies.get((source_name, repeater.callsign))
@@ -909,8 +845,8 @@ def compare_country_channels(
 
 
 def _compare_group(
-    group: dict[str, Repeater], brandmeister_diffs: dict[str, dict[str, dict[str, Any]]],
-    radioid_offset_fixes: dict[str, ChannelConflict] | None = None,
+    group: dict[str, Repeater], priorities: "dict[str, Any]",
+    source_conflicts: dict[str, dict[str, list[ChannelConflict]]] | None = None,
 ) -> list[ChannelConflict]:
     conflicts: list[ChannelConflict] = []
 
@@ -921,7 +857,7 @@ def _compare_group(
     # needed for the same reason: a legitimate cross-band repeater (RX/TX on different bands)
     # must not be flagged just because TX isn't in RX's own band. radioid's own tx_frequency
     # here is already whatever _from_radioid() ended up using (silently reversed already, if
-    # that fixed it - see radioid_offset_fixes below for surfacing that) - so this only fires
+    # that fixed it - see RadioidSource's own tx_offset_sign conflict) - so this only fires
     # for a TX that's STILL out of band even after any such automatic fix, i.e. genuinely
     # unfixable by a sign flip alone.
     for source_name, repeater in sorted(group.items()):
@@ -938,7 +874,7 @@ def _compare_group(
         detail = ", ".join(f"{source}: {value}" for source, value in sorted(callsigns.items()))
         conflicts.append(ChannelConflict("callsign", "low", f"Rufzeichen-Schreibweise weicht ab - {detail}"))
 
-    swapped_orientations = _swapped_frequency_orientations(group)
+    swapped_orientations = _swapped_frequency_orientations(group, priorities)
     if swapped_orientations is not None:
         same, reversed_sources = swapped_orientations
         severity = "medium" if len(same) != len(reversed_sources) else "critical"
@@ -997,20 +933,9 @@ def _compare_group(
                 "color_code", "critical", f"Unterschiedlicher Farbcode (keine Mehrheit) - {detail}"
             ))
 
-    radioid_repeater = group.get("radioid")
-    if radioid_repeater is not None and radioid_offset_fixes:
-        fix = radioid_offset_fixes.get(radioid_repeater.callsign)
-        if fix is not None:
-            conflicts.append(fix)
-    if radioid_repeater is not None:
-        for field_name, values in brandmeister_diffs.get(radioid_repeater.callsign, {}).items():
-            severity = COMPARABLE_FIELD_SEVERITY.get(field_name, "medium")
-            conflicts.append(ChannelConflict(
-                f"brandmeister_{field_name}",
-                severity,
-                f"radioid.net vs. BrandMeister unterschiedlich bei {field_name}: "
-                f"{values.get('radioid')!r} vs. {values.get('brandmeister')!r}",
-            ))
+    # Conflicts a source reports itself for its own record (see repeater_sources.SourceFetch).
+    for source_name, repeater in group.items():
+        conflicts.extend((source_conflicts or {}).get(source_name, {}).get(repeater.callsign, []))
 
     return conflicts
 

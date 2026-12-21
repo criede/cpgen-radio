@@ -361,8 +361,8 @@ def _run_plan(source: "Path | dict[str, Any]", cancel: threading.Event) -> None:
 
                 failure_messages: list[str] = []
                 result = cpgen.build_codeplug_channels(
-                    codeplug, model, cpgen_config.repeaterbook_config(),
-                    cpgen_config.brandmeister_config(), cpgen_config.repeatermap_config(),
+                    codeplug, model, cpgen_config.repeater_sources(),
+                    cpgen_config.brandmeister_config(),
                     geo_client, ov_channels, ov_sites, cept_data, label,
                     coverage_cpgen_config=cpgen_config, cancel_event=cancel,
                     zone_progress=progress, failure_messages=failure_messages,

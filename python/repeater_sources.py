@@ -1,0 +1,294 @@
+"""The registry of repeater data sources.
+
+Before, every source was wired by hand in about ten places - build_country_repeaters(),
+compare_country_channels(), the source priority list, the comparison tab's columns and
+cache fingerprint, cache_admin.py and the connectivity check - so adding one meant copying
+that wiring again. Now each source is one RepeaterSource subclass here (or in its own client
+module) and every consumer iterates `CpgenConfig.repeater_sources()`.
+
+A source has a role:
+- ROLE_PRIMARY: its records create channels and vote on frequencies, tones and color code.
+- ROLE_ENRICH: it only knows the output frequency (EchoLink, FM-Funknetz, the network part
+  of DF6AX). It adds networks, online state, a missing tone or missing coordinates to a
+  channel a primary source already has; it never creates one and never votes.
+
+`priority` gives, per field group, the rank of the source when sources disagree (lower
+wins); see repeaters._resolve_group().
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, ClassVar
+
+import repeaters as repeaters_module
+from source_cache import SourceFetchError
+
+ROLE_PRIMARY = "primary"
+ROLE_ENRICH = "enrich"
+
+# Field groups ranked by RepeaterSource.priority.
+PRIORITY_FIELDS = ("frequency", "ctcss", "color_code", "location", "status")
+DEFAULT_PRIORITY = 100
+
+
+@dataclass
+class SourceFetch:
+    """One source's repeaters for one country, plus conflicts the source itself reports
+    for a callsign (radioid.net's offset fix, radioid.net vs. BrandMeister differences) -
+    compare_country_channels() adds them to that callsign's group."""
+
+    repeaters: list[Any]
+    conflicts: dict[str, list[Any]] = field(default_factory=dict)
+
+
+class RepeaterSource:
+    """One repeater data source. Subclasses set the class attributes and implement fetch()
+    and the cache operations; `config` is the source's own config object."""
+
+    key: ClassVar[str] = ""
+    label: ClassVar[str] = ""
+    role: ClassVar[str] = ROLE_PRIMARY
+    # None: every country. Otherwise the only countries the source has data for.
+    countries: ClassVar[frozenset[str] | None] = None
+    # True: one cache file per country (listed per country in the cache dialog).
+    per_country_cache: ClassVar[bool] = False
+    needs_token: ClassVar[bool] = False
+    # False for a second view on another source's cache (DF6AX's network part): the cache
+    # dialog and the connectivity check list the cache only once, under its owner.
+    owns_cache: ClassVar[bool] = True
+    attribution: ClassVar[str] = ""
+    priority: ClassVar[dict[str, int]] = {}
+
+    def __init__(self, config: Any):
+        self.config = config
+
+    def has_token(self) -> bool:
+        return not self.needs_token or bool(getattr(self.config, "api_token", ""))
+
+    def covers(self, country: str) -> bool:
+        return self.countries is None or repeaters_module.normalize_country(country) in self.countries
+
+    def rank(self, field_group: str) -> int:
+        return self.priority.get(field_group, DEFAULT_PRIORITY)
+
+    def fetch(self, country: str, force_refresh: bool = False) -> SourceFetch:
+        raise NotImplementedError
+
+    # --- cache operations (cache_admin.py, the comparison tab's fingerprint) ---
+
+    def cached_countries(self) -> list[str]:
+        return []
+
+    def cache_status(self, country: str | None = None) -> dict[str, Any]:
+        raise NotImplementedError
+
+    def cache_mtime(self, country: str) -> float | None:
+        raise NotImplementedError
+
+    def is_cached(self) -> bool:
+        return bool(self.cached_countries()) if self.per_country_cache else bool(self.cache_status()["exists"])
+
+    def invalidate(self, countries: list[str] | None = None) -> int:
+        raise NotImplementedError
+
+    def refresh(self, countries: list[str] | None = None) -> list[str]:
+        raise NotImplementedError
+
+    def check_connectivity(self) -> tuple[str, str]:
+        raise NotImplementedError
+
+
+def _mtime(path) -> float | None:
+    try:
+        return path.stat().st_mtime
+    except OSError:
+        return None
+
+
+class _PerCountryClientSource(RepeaterSource):
+    """Shared cache operations of the two older per-country clients (BrandMeister,
+    RepeaterBook): one JSON file per country, `invalidate_country()`/`invalidate_all()`."""
+
+    per_country_cache = True
+
+    def client(self) -> Any:
+        raise NotImplementedError
+
+    def cached_countries(self) -> list[str]:
+        return self.client().cached_countries()
+
+    def cache_status(self, country: str | None = None) -> dict[str, Any]:
+        if country is None:
+            raise ValueError(f"{self.label}: country is required for a per-country cache")
+        return self.client().cache_status(country)
+
+    def cache_mtime(self, country: str) -> float | None:
+        return _mtime(self.client()._cache_path(country))
+
+    def invalidate(self, countries: list[str] | None = None) -> int:
+        client = self.client()
+        if countries is None:
+            return client.invalidate_all()
+        return sum(1 for country in countries if client.invalidate_country(country))
+
+    def refresh(self, countries: list[str] | None = None) -> list[str]:
+        targets = countries if countries is not None else self.cached_countries()
+        client = self.client()
+        for country in targets:
+            client.get_country(country, force_refresh=True)
+        return targets
+
+
+class RadioidSource(_PerCountryClientSource):
+    """radioid.net's repeater list enriched with BrandMeister's device registry
+    (brandmeister.Brandmeister) - DMR repeaters with color code and talkgroups."""
+
+    key = "radioid"
+    label = "radioid.net/BrandMeister"
+    # Order of the previous single priority list: radioid.net, repeatermap.de, RepeaterBook.
+    priority = {"frequency": 10, "ctcss": 10, "color_code": 10, "location": 10, "status": 10}
+
+    def client(self) -> Any:
+        from brandmeister import Brandmeister
+
+        return Brandmeister(self.config)
+
+    def fetch(self, country: str, force_refresh: bool = False) -> SourceFetch:
+        from brandmeister import COMPARABLE_FIELD_SEVERITY
+
+        records = self.client().get_country(country, force_refresh=force_refresh)
+        result = SourceFetch([])
+        for record in records:
+            repeater = repeaters_module._from_radioid(record)
+            if repeater is None:
+                continue
+            repeater.country = country
+            result.repeaters.append(repeater)
+            conflicts: list[Any] = []
+            # _from_radioid() silently reverses an out-of-band offset; recomputed here from
+            # the raw fields so the comparison tab can still show it as a "medium" conflict.
+            listed_rx = repeaters_module._to_float(record.get("frequency"))
+            offset = repeaters_module._to_float(record.get("offset"))
+            if listed_rx is not None and offset is not None:
+                fixed_rx, fixed_tx, raw_tx = repeaters_module._radioid_rx_tx(listed_rx, offset, country)
+                if raw_tx is not None:
+                    conflicts.append(repeaters_module.ChannelConflict(
+                        "tx_offset_sign", "medium",
+                        f"radioid: TX {raw_tx:.4f} MHz liegt außerhalb des Amateurfunkbands - mit "
+                        f"umgekehrtem Offset liegen beide Frequenzen im Band; die höhere "
+                        f"({fixed_rx:.4f} MHz) wird als Relais-Ausgabe (RX), die niedrigere "
+                        f"({fixed_tx:.4f} MHz) als TX verwendet.",
+                    ))
+            for field_name, values in (record.get("brandmeister_differences") or {}).items():
+                conflicts.append(repeaters_module.ChannelConflict(
+                    f"brandmeister_{field_name}",
+                    COMPARABLE_FIELD_SEVERITY.get(field_name, "medium"),
+                    f"radioid.net vs. BrandMeister unterschiedlich bei {field_name}: "
+                    f"{values.get('radioid')!r} vs. {values.get('brandmeister')!r}",
+                ))
+            if conflicts:
+                result.conflicts.setdefault(repeater.callsign, []).extend(conflicts)
+        return result
+
+    def check_connectivity(self) -> tuple[str, str]:
+        import brandmeister
+
+        return brandmeister.check_connectivity(self.config)
+
+
+class RepeaterBookSource(_PerCountryClientSource):
+    """repeaterbook.com - needs an approved app token since 2026."""
+
+    key = "repeaterbook"
+    label = "RepeaterBook"
+    needs_token = True
+    priority = {"frequency": 30, "ctcss": 30, "color_code": 30, "location": 30, "status": 30}
+
+    def client(self) -> Any:
+        from repeaterbook import RepeaterBook
+
+        return RepeaterBook(self.config)
+
+    def fetch(self, country: str, force_refresh: bool = False) -> SourceFetch:
+        from repeaterbook import RepeaterBookBlockedError
+
+        try:
+            records = self.client().get_country(country, force_refresh=force_refresh)
+        except RepeaterBookBlockedError as exc:
+            raise SourceFetchError(f"{exc} Continuing without repeaterbook.com data for {country!r}.") from exc
+        return SourceFetch(_converted(records, repeaters_module._from_repeaterbook, country))
+
+    def check_connectivity(self) -> tuple[str, str]:
+        import repeaterbook
+
+        return repeaterbook.check_connectivity(self.config)
+
+
+class RepeaterMapSource(RepeaterSource):
+    """repeatermap.de - one shared, token-scoped (possibly multinational) file."""
+
+    key = "repeatermap"
+    label = "repeatermap.de"
+    needs_token = True
+    priority = {"frequency": 20, "ctcss": 20, "color_code": 20, "location": 20, "status": 20}
+
+    def client(self) -> Any:
+        from repeatermapde import RepeaterMap
+
+        return RepeaterMap(self.config)
+
+    def fetch(self, country: str, force_refresh: bool = False) -> SourceFetch:
+        from repeatermapde import RepeaterMapError
+
+        try:
+            records = self.client().get_country(country, force_refresh=force_refresh)
+        except RepeaterMapError as exc:
+            raise SourceFetchError(f"{exc} Continuing without repeatermap.de data for {country!r}.") from exc
+        return SourceFetch(_converted(records, repeaters_module._from_repeatermap, country))
+
+    def cache_status(self, country: str | None = None) -> dict[str, Any]:
+        return self.client().cache_status()
+
+    def cache_mtime(self, country: str) -> float | None:
+        return _mtime(self.client()._cache_path())
+
+    def invalidate(self, countries: list[str] | None = None) -> int:
+        return 1 if self.client().invalidate() else 0
+
+    def refresh(self, countries: list[str] | None = None) -> list[str]:
+        self.client().get_country("Germany", force_refresh=True)
+        return [self.label]
+
+    def check_connectivity(self) -> tuple[str, str]:
+        import repeatermapde
+
+        return repeatermapde.check_connectivity(self.config)
+
+
+def _converted(records, convert, country: str) -> list[Any]:
+    repeaters = []
+    for record in records:
+        repeater = convert(record)
+        if repeater is not None:
+            repeater.country = country
+            repeaters.append(repeater)
+    return repeaters
+
+
+# Display order (comparison tab, cache dialog, connectivity check); each entry also names
+# the CpgenConfig method building its config.
+SOURCE_CLASSES: list[tuple[type[RepeaterSource], str]] = [
+    (RadioidSource, "brandmeister_config"),
+    (RepeaterBookSource, "repeaterbook_config"),
+    (RepeaterMapSource, "repeatermap_config"),
+]
+
+
+def build_sources(cpgen_config: Any) -> list[RepeaterSource]:
+    """Every registered source with its config from `cpgen_config`."""
+    return [source_class(getattr(cpgen_config, config_method)()) for source_class, config_method in SOURCE_CLASSES]
+
+
+def source_labels() -> dict[str, str]:
+    return {source_class.key: source_class.label for source_class, _method in SOURCE_CLASSES}

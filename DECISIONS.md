@@ -8141,3 +8141,15 @@ executable is never in the way.
     `_build_geo_zones_by_content()`, OV/Distrikt: `_ContentGroups.split_repeater_keys`).
     Channel names carry no logic, so `_simplex_channel_name()` builds them compact right
     away.
+
+411. **Repeater sources go through one registry (`repeater_sources.py`).** Before, the three
+    sources were wired by hand in about ten places, including two copies of the fetch code
+    in `build_country_repeaters()`/`compare_country_channels()` and three copies of the
+    cache-status helper. Adding the planned sources (ÖVSV, USKA, DF6AX, EchoLink,
+    FM-Funknetz) would have multiplied that. The single source priority list became a
+    per-field-group rank, so a national list can win for tones and status while radioid.net
+    keeps winning for the color code. The existing three sources keep their old relative
+    order in every field group and the old registry order. A synthetic before/after run of
+    both fusion and comparison produced identical output. radioid.net's own conflicts (offset
+    fix, BrandMeister differences) moved into `RadioidSource.fetch()` as generic
+    `SourceFetch.conflicts`.

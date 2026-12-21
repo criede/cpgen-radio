@@ -293,6 +293,13 @@ class CpgenConfig:
             request_timeout=self.request_timeout,
         )
 
+    def repeater_sources(self) -> list:
+        """Every repeater data source with its config - see repeater_sources.py, the one
+        place the sources are registered."""
+        import repeater_sources
+
+        return repeater_sources.build_sources(self)
+
     def manual_channels_config(self):
         from manual_channels import ManualChannelsConfig
 

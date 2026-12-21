@@ -126,6 +126,7 @@ else:
         QWebEngineView = None
 
 import repeaters
+import repeater_sources as repeater_sources_module
 import license_free
 import ov_frequenzen
 from codeplug import (
@@ -2844,17 +2845,12 @@ class RepeaterFetchWorker(_LowPriorityThread):
             import repeaters as repeaters_module
 
             cpgen_config = config_module.CpgenConfig.load()
-            brandmeister_config = cpgen_config.brandmeister_config()
-            repeaterbook_config = cpgen_config.repeaterbook_config()
-            repeatermap_config = cpgen_config.repeatermap_config()
+            repeater_sources = cpgen_config.repeater_sources()
             manual_channels_config = cpgen_config.manual_channels_config()
             all_repeaters = []
             for country in self.countries:
                 all_repeaters.extend(
-                    repeaters_module.build_country_repeaters(
-                        country, brandmeister_config, repeaterbook_config, repeatermap_config,
-                        manual_channels_config,
-                    )
+                    repeaters_module.build_country_repeaters(country, repeater_sources, manual_channels_config)
                 )
             self.fetched.emit(all_repeaters)
         except Exception as exc:  # noqa: BLE001 - surfaced to the user, not swallowed
@@ -2913,15 +2909,21 @@ class DmrIdLookupWorker(_LowPriorityThread):
 
 
 # Every live data source GeneralTab's own "Zugänge prüfen" feature checks, in display
-# order - keys match ConnectivityCheckWorker.run()'s own results dict, values are
-# (module name, CpgenConfig builder method name) for that source's check_connectivity().
-CONNECTIVITY_SOURCES = {
-    "repeaterbook.com": ("repeaterbook", "repeaterbook_config"),
-    "repeatermap.de": ("repeatermapde", "repeatermap_config"),
+# order - keys match ConnectivityCheckWorker.run()'s own results dict. The repeater
+# sources come from the registry (repeater_sources.py); these are the other live services,
+# as (module name, CpgenConfig builder method name) for their check_connectivity().
+OTHER_CONNECTIVITY_SOURCES = {
     "radioid.net": ("radioid", "radioid_config"),
     "geoapi.world": ("geoapi_world", "geoapi_world_config"),
-    "BrandMeister": ("brandmeister", "brandmeister_config"),
 }
+
+
+def connectivity_source_names() -> list[str]:
+    import repeater_sources
+
+    return [
+        source_class.label for source_class, _method in repeater_sources.SOURCE_CLASSES if source_class.owns_cache
+    ] + list(OTHER_CONNECTIVITY_SOURCES)
 
 # The same 5 sources' own main project domain (not their API endpoint) - "Über" menu's
 # "Datenquellen" attribution entries (see MainWindow._build_menu()).
@@ -3318,7 +3320,7 @@ class UpdateDialog(QDialog):
 
 
 class ConnectivityCheckWorker(_LowPriorityThread):
-    """Runs check_connectivity() for every CONNECTIVITY_SOURCES entry (see
+    """Runs check_connectivity() for every repeater source and OTHER_CONNECTIVITY_SOURCES entry (see
     repeaterbook.py/repeatermapde.py/radioid.py/geoapi_world.py/brandmeister.py's own
     check_connectivity() - each a single, deliberately small real request, never a full
     country/global fetch) on a background thread - GeneralTab's own "Zugänge prüfen"
@@ -3336,7 +3338,17 @@ class ConnectivityCheckWorker(_LowPriorityThread):
         import importlib
 
         results: dict[str, tuple[str, str]] = {}
-        for source_name, (module_name, config_builder_name) in CONNECTIVITY_SOURCES.items():
+        try:
+            repeater_sources = [source for source in self._cpgen_config.repeater_sources() if source.owns_cache]
+        except Exception as exc:  # noqa: BLE001 - surfaced per source below
+            repeater_sources = []
+            results["?"] = ("error", str(exc))
+        for source in repeater_sources:
+            try:
+                results[source.label] = source.check_connectivity()
+            except Exception as exc:  # noqa: BLE001 - one source's own bug must never sink the rest
+                results[source.label] = ("error", str(exc))
+        for source_name, (module_name, config_builder_name) in OTHER_CONNECTIVITY_SOURCES.items():
             try:
                 module = importlib.import_module(module_name)
                 source_config = getattr(self._cpgen_config, config_builder_name)()
@@ -3370,31 +3382,21 @@ def _comparison_cache_dir(cpgen_config) -> Path:
     return cpgen_config.cache_dir / "comparison"
 
 
-def _country_source_fingerprint(
-    country: str, brandmeister_config, repeaterbook_config, repeatermap_config
-) -> dict[str, float | None]:
-    """mtime (epoch seconds) of each source's own on-disk cache file for `country`, or None
-    if that source has no cache file for it yet - the exact signature
-    repeaters.compare_country_channels()'s own result for this country depends on. Two
-    comparison runs against source files with the same fingerprint are guaranteed to
-    produce the same result, so a persisted comparison can be reused instead of
-    recomputed whenever this still matches what it was last computed against."""
-    slug = _comparison_cache_slug(country)
-
-    def mtime(path: Path) -> float | None:
-        try:
-            return path.stat().st_mtime
-        except OSError:
-            return None
-
-    return {
-        "brandmeister": mtime(brandmeister_config.cache_dir / f"{slug}.json"),
-        "repeaterbook": mtime(repeaterbook_config.cache_dir / f"{slug}.json"),
-        # Invalidate comparisons made before the multinational source was partitioned.
-        "country_assignment_version": 1,
-        # One shared multinational source file contributes to every country's result.
-        "repeatermap": mtime(repeatermap_config.cache_dir / "repeaters.json"),
+def _country_source_fingerprint(country: str, repeater_sources) -> dict[str, float | None]:
+    """mtime (epoch seconds) of each source's own on-disk cache for `country` (a shared
+    multinational file counts for every country), or None if that source has no cache for
+    it yet - the exact signature repeaters.compare_country_channels()'s own result for this
+    country depends on. Two comparison runs against source files with the same fingerprint
+    are guaranteed to produce the same result, so a persisted comparison can be reused
+    instead of recomputed whenever this still matches what it was last computed against.
+    The set of keys itself changes when a source is added or switched off, which also
+    forces a recompute."""
+    fingerprint: dict[str, float | None] = {
+        source.key: source.cache_mtime(country) for source in repeater_sources if source.covers(country)
     }
+    # Bumped whenever the comparison logic changes what a cached result would contain.
+    fingerprint["comparison_version"] = 2
+    return fingerprint
 
 
 def _serialize_repeater(repeater) -> dict[str, Any]:
@@ -3541,9 +3543,7 @@ class ChannelComparisonWorker(_LowPriorityThread):
             import repeaters as repeaters_module
 
             cpgen_config = config_module.CpgenConfig.load()
-            brandmeister_config = cpgen_config.brandmeister_config()
-            repeaterbook_config = cpgen_config.repeaterbook_config()
-            repeatermap_config = cpgen_config.repeatermap_config()
+            repeater_sources = cpgen_config.repeater_sources()
             countries = set(cpgen_config.zone_settings.get("countries") or [])
             for _backend_config, codeplug in cpgen_config.codeplugs():
                 countries.update(codeplug.zone_filters.get("countries") or [])
@@ -3560,17 +3560,13 @@ class ChannelComparisonWorker(_LowPriorityThread):
             fresh_durations: list[float] = []
             total = len(countries)
             for done, country in enumerate(countries, start=1):
-                fingerprint_before = _country_source_fingerprint(
-                    country, brandmeister_config, repeaterbook_config, repeatermap_config
-                )
+                fingerprint_before = _country_source_fingerprint(country, repeater_sources)
                 cached = _load_cached_comparison(cache_dir, country, fingerprint_before)
                 if cached is not None:
                     self.country_ready.emit(country, cached, True)
                 else:
                     start_time = time.monotonic()
-                    result = repeaters_module.compare_country_channels(
-                        country, brandmeister_config, repeaterbook_config, repeatermap_config,
-                    )
+                    result = repeaters_module.compare_country_channels(country, repeater_sources)
                     elapsed = time.monotonic() - start_time
                     fresh_durations.append(elapsed)
                     # Recomputed AFTER compare_country_channels() returns, not reused from
@@ -3581,9 +3577,7 @@ class ChannelComparisonWorker(_LowPriorityThread):
                     # never match again on a later run (the file that was missing/stale then
                     # now exists/is fresh), forcing an unnecessary recompute every single
                     # time - defeating the whole point of this cache.
-                    fingerprint_after = _country_source_fingerprint(
-                        country, brandmeister_config, repeaterbook_config, repeatermap_config
-                    )
+                    fingerprint_after = _country_source_fingerprint(country, repeater_sources)
                     _save_cached_comparison(cache_dir, country, fingerprint_after, result)
                     self.country_ready.emit(country, result, False)
 
@@ -3628,11 +3622,7 @@ class CacheRefreshWorker(_LowPriorityThread):
             import config as config_module
 
             cpgen_config = config_module.CpgenConfig.load()
-            result = cache_admin.refresh(
-                self.source, self.countries,
-                cpgen_config.brandmeister_config(), cpgen_config.repeaterbook_config(),
-                cpgen_config.repeatermap_config(),
-            )
+            result = cache_admin.refresh(cache_admin.source_by_key(cpgen_config, self.source), self.countries)
             self.finished_refresh.emit(result)
         except Exception as exc:  # noqa: BLE001 - surfaced to the user, not swallowed
             self.failed.emit(str(exc))
@@ -9660,8 +9650,8 @@ class CodeplugChannelsWorker(_LowPriorityThread):
             cept_frequencies_data = cpgen_module._load_cept_frequencies()
             all_repeaters: list = []
             total_repeaters = cpgen_module.build_codeplug_channels(
-                self.codeplug, self.model, self.cpgen_config.repeaterbook_config(),
-                self.cpgen_config.brandmeister_config(), self.cpgen_config.repeatermap_config(),
+                self.codeplug, self.model, self.cpgen_config.repeater_sources(),
+                self.cpgen_config.brandmeister_config(),
                 geoapi_world_client, ov_channels, ov_sites, cept_frequencies_data, self.label,
                 collect_all_repeaters=all_repeaters,
                 coverage_cpgen_config=self.cpgen_config,
@@ -12504,9 +12494,7 @@ class RadioHorizonRepeaterWorker(_LowPriorityThread):
                 all_repeaters.extend(
                     repeaters.build_country_repeaters(
                         country,
-                        self.cpgen_config.brandmeister_config(),
-                        self.cpgen_config.repeaterbook_config(),
-                        self.cpgen_config.repeatermap_config(),
+                        self.cpgen_config.repeater_sources(),
                         self.cpgen_config.manual_channels_config(),
                     )
                 )
@@ -13640,10 +13628,7 @@ class RadioHorizonDialog(QDialog):
             countries.update((definition.get("zones") or {}).get("countries") or [])
         if not countries:
             countries.update(
-                repeaters.cached_countries(
-                    self._cpgen_config.brandmeister_config(),
-                    self._cpgen_config.repeaterbook_config(),
-                )
+                repeaters.cached_countries(self._cpgen_config.repeater_sources())
             )
         if known_repeaters is not None:
             self._repeaters_fetched(known_repeaters)
@@ -14849,20 +14834,20 @@ class GeneralTab(QWidget):
         radiohorizon_layout.addWidget(self.radiohorizon_repeater_editor)
         self._radiohorizon_box = radiohorizon_box
 
-        # "Zugänge prüfen" - a live reachability check for every CONNECTIVITY_SOURCES entry
+        # "Zugänge prüfen" - a live reachability check for every connectivity_source_names() entry
         # (see ConnectivityCheckWorker's own docstring), run ONLY on an explicit click of
         # connectivity_check_btn - never automatically (not on tab-show/startup, not on
         # editing a token/User-Agent field) so cpgen never makes a live request - and
         # possibly trips repeaterbook.com's own rate-limit cooldown - without the user
         # deliberately asking for one.
         self._connectivity_worker: "ConnectivityCheckWorker | None" = None
-        self.connectivity_table = QTableWidget(len(CONNECTIVITY_SOURCES), 2)
+        self.connectivity_table = QTableWidget(len(connectivity_source_names()), 2)
         self.connectivity_table.setHorizontalHeaderLabels([tr("Quelle"), tr("Status")])
         self.connectivity_table.verticalHeader().setVisible(False)
         self.connectivity_table.horizontalHeader().setStretchLastSection(True)
         self.connectivity_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.connectivity_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
-        for row, source_name in enumerate(CONNECTIVITY_SOURCES):
+        for row, source_name in enumerate(connectivity_source_names()):
             self.connectivity_table.setItem(row, 0, QTableWidgetItem(source_name))
             self.connectivity_table.setItem(row, 1, QTableWidgetItem(tr("noch nicht geprüft")))
         self.connectivity_table.resizeRowsToContents()
@@ -15129,8 +15114,8 @@ class GeneralTab(QWidget):
 
     def _on_connectivity_checked(self, results: dict[str, tuple[str, str]]) -> None:
         self.connectivity_check_btn.setEnabled(True)
-        for row, source_name in enumerate(CONNECTIVITY_SOURCES):
-            status, message = results.get(source_name, ("error", "?"))
+        for row, source_name in enumerate(connectivity_source_names()):
+            status, message = results.get(source_name, results.get("?", ("error", "?")))
             label = tr(self._CONNECTIVITY_STATUS_LABELS.get(status, status))
             item = QTableWidgetItem(f"{label} - {message}")
             item.setForeground(QColor(self._CONNECTIVITY_STATUS_COLORS.get(status, "#000000")))
@@ -15490,16 +15475,9 @@ class ChannelComparisonTab(QWidget):
         ("all", "Alle Kanäle"),
     ]
 
-    # repeaters.ChannelComparison.per_source's own keys (matching build_country_repeaters()'
-    # internal source names) aren't meant to be user-facing - "radioid" in particular
-    # already includes BrandMeister's own device-registry enrichment (see
-    # brandmeister.Brandmeister/repeaters._from_radioid()), so the plain key alone reads as
-    # "BrandMeister isn't included" even though it is.
-    SOURCE_DISPLAY_NAMES = {
-        "radioid": "radioid.net/BrandMeister",
-        "repeaterbook": "RepeaterBook",
-        "repeatermap": "repeatermap.de",
-    }
+    # repeaters.ChannelComparison.per_source's own keys are the registry's source keys
+    # (repeater_sources.py) - not meant to be user-facing; the registry's labels are.
+    SOURCE_DISPLAY_NAMES = repeater_sources_module.source_labels()
 
     # (key, label) - the "Konflikttyp" checkbox row. Groups repeaters.ChannelConflict.field
     # values into 4 buckets: radioid.net's own "frequency" is what becomes
@@ -15568,7 +15546,7 @@ class ChannelComparisonTab(QWidget):
         self.source_checkboxes: dict[str, QCheckBox] = {}
         source_row = QHBoxLayout()
         source_row.addWidget(QLabel(tr("Quellen:")))
-        for key in ("radioid", "repeaterbook", "repeatermap"):
+        for key in self.SOURCE_DISPLAY_NAMES:
             checkbox = QCheckBox(tr(self.SOURCE_DISPLAY_NAMES[key]))
             checkbox.setChecked(True)
             checkbox.toggled.connect(self._on_source_filter_changed)
@@ -17482,14 +17460,16 @@ class CacheManagerDialog(QDialog):
             "Strg/Umschalt-Klick. Schriftschnitt in den Länderlisten: <b>fett</b> = wird "
             "aktuell in \"Zonen (global)\" oder einem Codeplug verwendet, <i>kursiv</i> = "
             "hat einen Cache, wird aber aktuell nirgends verwendet, normal = weder "
-            "verwendet noch gecacht. repeatermap.de hat keine Länderliste (nur die eine "
-            "gemeinsame Datei) und wird deshalb immer fett angezeigt."
+            "verwendet noch gecacht. Quellen mit nur einer gemeinsamen Datei (z.B. "
+            "repeatermap.de, ÖVSV, EchoLink) haben keine Länderliste und werden deshalb immer "
+            "fett angezeigt."
         )))
 
         import cache_admin
+        import config as config_module
 
-        for source in cache_admin.SOURCES:
-            layout.addWidget(self._build_source_box(source))
+        for cache_source in cache_admin.cache_sources(config_module.CpgenConfig.load()):
+            layout.addWidget(self._build_source_box(cache_source))
         layout.addWidget(self._build_last_heard_box())
         layout.addWidget(self._build_radiohorizon_cache_box())
         layout.addWidget(self._build_radiohorizon_background_box())
@@ -17505,15 +17485,14 @@ class CacheManagerDialog(QDialog):
         self._background_status_timer.timeout.connect(self._refresh_radiohorizon_background_status)
         self._background_status_timer.start(1000)
 
-    def _build_source_box(self, source: str) -> QGroupBox:
-        import cache_admin
-
-        box = QGroupBox(cache_admin.SOURCE_LABELS[source])
+    def _build_source_box(self, cache_source) -> QGroupBox:
+        source = cache_source.key
+        box = QGroupBox(cache_source.label)
         box_layout = QVBoxLayout(box)
 
         country_list = None
         status_label = None
-        if cache_admin.SOURCE_HAS_PER_COUNTRY_CACHE[source]:
+        if cache_source.per_country_cache:
             country_list = QListWidget()
             country_list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
             country_list.setMinimumHeight(140)
@@ -17548,7 +17527,7 @@ class CacheManagerDialog(QDialog):
         all_row.addStretch(1)
         box_layout.addLayout(all_row)
 
-        self._rows[source] = {"status_label": status_label, "country_list": country_list}
+        self._rows[source] = {"status_label": status_label, "country_list": country_list, "label": cache_source.label}
         return box
 
     def _build_elevation_box(self) -> QGroupBox:
@@ -17813,14 +17792,12 @@ class CacheManagerDialog(QDialog):
     def _refresh_status(self) -> None:
         import cache_admin
         import config as config_module
-        import repeatermapde
 
         cpgen_config = config_module.CpgenConfig.load()
         brandmeister_config = cpgen_config.brandmeister_config()
-        repeaterbook_config = cpgen_config.repeaterbook_config()
-        repeatermap_config = cpgen_config.repeatermap_config()
         expected = cache_admin.expected_countries(cpgen_config)
         for source, widgets in self._rows.items():
+            cache_source = cache_admin.source_by_key(cpgen_config, source)
             country_list = widgets["country_list"]
             if country_list is not None:
                 previously_selected = {item.data(Qt.ItemDataRole.UserRole) for item in country_list.selectedItems()}
@@ -17831,7 +17808,7 @@ class CacheManagerDialog(QDialog):
                 # fetched, not currently wanted. Alphabetical within each group.
                 rows = []
                 for country in COUNTRY_SUGGESTIONS:
-                    status = cache_admin.cache_status(source, country, brandmeister_config, repeaterbook_config)
+                    status = cache_source.cache_status(country)
                     if country in expected:
                         group = 0
                     elif status["exists"]:
@@ -17855,9 +17832,9 @@ class CacheManagerDialog(QDialog):
                     if country in previously_selected:
                         list_item.setSelected(True)
             else:
-                status = cache_admin.cache_status(source, repeatermap_config=repeatermap_config)
+                status = cache_source.cache_status()
                 widgets["status_label"].setText(
-                    tr("repeatermap.de: {status}").format(status=_format_cache_status(status))
+                    tr("{source}: {status}").format(source=cache_source.label, status=_format_cache_status(status))
                 )
 
         elevation_status = cache_admin.elevation_cache_status(cpgen_config.copernicus_dem_config())
@@ -17921,11 +17898,7 @@ class CacheManagerDialog(QDialog):
             return
         cpgen_config = config_module.CpgenConfig.load()
         try:
-            deleted = cache_admin.invalidate(
-                source, countries,
-                cpgen_config.brandmeister_config(), cpgen_config.repeaterbook_config(),
-                cpgen_config.repeatermap_config(),
-            )
+            deleted = cache_admin.invalidate(cache_admin.source_by_key(cpgen_config, source), countries)
         except cache_admin.CacheAdminError as exc:
             QMessageBox.warning(self, tr("Invalidieren nicht möglich"), str(exc))
             return

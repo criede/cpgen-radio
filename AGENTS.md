@@ -53,6 +53,9 @@ YAML/JSON data files (`DARC-DOK.yaml`, `cpgen-config.yaml.example`) live under `
   fixed PMR446/Freenet/LPD433/Marine channel plans).
 - `radiohorizon.py`, `radiohorizon_zones.py`, `copernicus_dem.py` - reciprocal terrain-aware
   point-to-point propagation, cached zone-wide repeater selection, and its elevation source.
+- `repeater_sources.py` - the registry of repeater data sources; add a new source there
+  (one `RepeaterSource` subclass), never by wiring it into the consumers by hand.
+  `source_cache.py` - shared cache/HTTP helpers for the sources.
 - `cache_admin.py` - the GUI's cache-management dialog (invalidate/refresh per country).
 - `cache_lock.py` / `rust/cache_lock` - matching filesystem-lock primitives for cache files
   touched by separate GUI/CLI processes or the Rust prewarmer; callers choose operation-sized timeouts.

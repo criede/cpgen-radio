@@ -1524,9 +1524,8 @@ def _load_cept_frequencies() -> cept_frequencies.CeptFrequencyData:
 def build_codeplug_channels(
     codeplug,
     model,
-    repeaterbook_config: "repeaterbook.RepeaterBookConfig",
+    repeater_sources: list,
     brandmeister_config: "brandmeister.BrandmeisterConfig",
-    repeatermap_config: "repeatermapde.RepeaterMapConfig",
     geoapi_world_client: geoapi_world.GeoApiWorld,
     ov_channels: list[ov_frequenzen.OvChannelSpec],
     ov_sites: list[ov_frequenzen.OvSite],
@@ -1619,11 +1618,7 @@ def build_codeplug_channels(
         (
             country,
             repeaters.build_country_repeaters(
-                country,
-                repeaterbook_config=repeaterbook_config,
-                brandmeister_config=brandmeister_config,
-                repeatermap_config=repeatermap_config,
-                manual_channels_config=manual_channels_config,
+                country, repeater_sources, manual_channels_config=manual_channels_config,
             ),
         )
         for country in countries
@@ -1946,9 +1941,8 @@ def main(
             print(f"No codeplug named {only!r} found in {resolved_config_path}.", file=sys.stderr)
             return 1
 
-    repeaterbook_config = cpgen_config.repeaterbook_config()
+    repeater_sources = cpgen_config.repeater_sources()
     brandmeister_config = cpgen_config.brandmeister_config()
-    repeatermap_config = cpgen_config.repeatermap_config()
     radioid_config = cpgen_config.radioid_config()
 
     brandmeister_client = brandmeister.Brandmeister(brandmeister_config)
@@ -2024,7 +2018,7 @@ def main(
             print(f"[{label}] Kanäle und Zonen erzeugen …")
             zone_failure_messages: list[str] = []
             total_repeaters = build_codeplug_channels(
-                codeplug, model, repeaterbook_config, brandmeister_config, repeatermap_config,
+                codeplug, model, repeater_sources, brandmeister_config,
                 geoapi_world_client, ov_channels, ov_sites, cept_frequencies_data, label,
                 coverage_cpgen_config=cpgen_config,
                 zone_progress=zone_progress,
