@@ -15926,8 +15926,8 @@ class _ChannelComparisonDetailDialog(QDialog):
 
     def _add_correction_buttons(self, keys: list[str], records: list, first_column: int) -> None:
         """A last row with one "Daten korrigieren" button per source column, opening the
-        source's own correction route (RepeaterSource.correction()); disabled, with the
-        reason as tooltip, where the source has none."""
+        source's own correction route (RepeaterSource.correction()); where the source has
+        none, a short note on who can fix it (Correction.short) instead."""
         by_key = {source.key: source for source in self._sources}
         row = self.fields_table.rowCount()
         self.fields_table.setRowCount(row + 1)
@@ -15936,13 +15936,18 @@ class _ChannelComparisonDetailDialog(QDialog):
             column = first_column + offset
             source = by_key.get(key)
             correction = source.correction(records[column]) if source is not None else None
-            button = QPushButton(tr("Daten korrigieren"))
             if correction is None or not correction.url:
-                button.setEnabled(False)
-                button.setToolTip(tr(correction.hint) if correction is not None else tr("Kein Korrekturweg bekannt."))
-            else:
-                button.setToolTip(tr(correction.hint) + "\n" + correction.url.split("?")[0])
-                button.clicked.connect(lambda _checked=False, k=key, c=correction: self._open_correction(k, c))
+                # No route: say who can fix it instead of a dead button.
+                note = QLabel(tr(correction.short or correction.hint) if correction is not None
+                              else tr("Kein Korrekturweg bekannt."))
+                note.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                note.setStyleSheet("color: #555; padding: 2px 4px;")
+                note.setToolTip(tr(correction.hint) if correction is not None else "")
+                self.fields_table.setCellWidget(row, column, note)
+                continue
+            button = QPushButton(tr("Daten korrigieren"))
+            button.setToolTip(tr(correction.hint) + "\n" + correction.url.split("?")[0])
+            button.clicked.connect(lambda _checked=False, k=key, c=correction: self._open_correction(k, c))
             self.fields_table.setCellWidget(row, column, button)
 
     def _open_correction(self, key: str, correction) -> None:

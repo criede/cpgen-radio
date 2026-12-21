@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Detail window: sources without a correction route (EchoLink, ircDDB) show a short note
+  ("Nur Sysop: EchoLink-Einstellungen") instead of a greyed-out button.
 - Channel detail window: a source's cell is colored whenever that source causes a conflict
   there, even if its value equals the result (e.g. all sources out of the band plan); the
   correction report includes such conflicts too.

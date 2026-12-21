@@ -56,6 +56,9 @@ class Correction:
     # Our field label (source_corrections.FIELDS) -> the label of the matching field in the
     # source's own form, as read from the form; the fill-in help shows it.
     form_fields: dict[str, str] = field(default_factory=dict)
+    # Without a route (url ""): the detail window shows this instead of a button - short,
+    # one line break at most, so the column stays as narrow as a button; `hint` is the tooltip.
+    short: str = ""
 
 
 def mail_correction(address: str, german: bool) -> Correction:
@@ -538,8 +541,9 @@ class EchoLinkSource(_SingleFileSource):
     priority = _ENRICH_PRIORITY
 
     def correction(self, repeater: Any) -> Correction | None:
-        return Correction("", "EchoLink-Knotendaten (Frequenz, Ton, Standort) stellt der Sysop in "
-                          "seiner EchoLink-Software ein - bitte den Sysop ansprechen.")
+        return Correction("", "Nur durch den Relaisbetreiber korrigierbar, in den EchoLink-Einstellungen des "
+                          "Relais (Frequenz, Ton, Standort) - bitte den Sysop ansprechen.",
+                          short="Nur Sysop:\nEchoLink-Einstellungen")
 
     def module(self) -> Any:
         import echolink
@@ -696,7 +700,8 @@ class IrcddbSource(_SingleFileSource):
 
     def correction(self, repeater: Any) -> Correction | None:
         return Correction("", "ircDDB übernimmt die Daten aus der Gateway-Konfiguration des Sysops; "
-                          "eine Korrekturstelle gibt es nicht - bitte den Sysop ansprechen.")
+                          "eine Korrekturstelle gibt es nicht - bitte den Sysop ansprechen.",
+                          short="Nur Sysop:\nGateway-Konfiguration")
 
     def module(self) -> Any:
         import ircddb

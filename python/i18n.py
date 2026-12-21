@@ -1063,6 +1063,9 @@ _CATALOG_EN: dict[str, str] = {
     "{label} ({count} von {total} · {pct_total:.1f}% aller Kanäle)":
         "{label} ({count} of {total} · {pct_total:.1f}% of all channels)",
     "{label} (0 von 0)": "{label} (0 of 0)",
+    "Nur Sysop:\nEchoLink-Einstellungen": "Sysop only:\nEchoLink settings",
+    "Nur Sysop:\nGateway-Konfiguration": "Sysop only:\ngateway config",
+    "Nur durch den Relaisbetreiber korrigierbar, in den EchoLink-Einstellungen des Relais (Frequenz, Ton, Standort) - bitte den Sysop ansprechen.": "Only the repeater operator can correct this, in the repeater's EchoLink settings (frequency, tone, location) - please contact the sysop.",
     "[bitte prüfen]": "[please check]",
     "Gelistet in:": "Listed in:",
     "Fehlerquelle:": "Error source:",
@@ -1137,7 +1140,6 @@ _CATALOG_EN: dict[str, str] = {
     'RepeaterBook-Eintrag; "Report Update" braucht ein kostenloses Konto, ein Admin prüft die Änderung.': 'RepeaterBook entry; "Report Update" needs a free account, an admin reviews the change.',
     'RepeaterBook-Kontaktformular.': 'RepeaterBook contact form.',
     'repeatermap.de-Formular "Änderung oder Ergänzung melden"; dort das Rufzeichen eingeben.': 'repeatermap.de form "Änderung oder Ergänzung melden"; enter the callsign there.',
-    'EchoLink-Knotendaten (Frequenz, Ton, Standort) stellt der Sysop in seiner EchoLink-Software ein - bitte den Sysop ansprechen.': 'EchoLink node data (frequency, tone, location) is set by the sysop in their EchoLink software - please contact the sysop.',
     'Ticketsystem des FM-Funknetzes.': 'FM-Funknetz ticket system.',
     'SRAL-Stationsseite; Korrekturen an die dort genannten Sysops, sonst an automatic@sral.fi.': 'SRAL station page; corrections to the sysops named there, otherwise to automatic@sral.fi.',
     'ukrepeater.net-Eintrag; dort den zuständigen ETCC-Agent anschreiben oder "Report STATUS Change".': 'ukrepeater.net entry; contact the responsible ETCC agent there or use "Report STATUS Change".',
