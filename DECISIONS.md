@@ -7937,3 +7937,11 @@ executable is never in the way.
     "countries:" stays required for these models. Enforced there via
     `getattr(model, "country_zones", True)`; the GUI only hides the checkbox per selected model.
     Only the model literally named "GD77" is affected; other OpenGD77 models keep country zones.
+
+395. **Hotspot zones require DMR in the model's `modes`.** Hotspots are BrandMeister DMR devices,
+    so a model without DMR (today: VGC VR-N76) could never put a hotspot channel into a zone;
+    before, it still did a hotspot lookup and warned "matched no hotspots" for config.py's
+    automatic "My Hotspots" default. `cpgen.build_codeplug_channels()` clears
+    `zone_filters["hotspot_zones"]` for such a model before the lookup (single enforcement point,
+    like `country_zones`, #394); the GUI only hides the per-codeplug block. No new model field:
+    `"DMR" in model.modes` already says it (#388).

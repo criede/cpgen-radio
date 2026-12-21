@@ -8071,6 +8071,7 @@ class ZonesEditor(QWidget):
         hotspot_zones_box = _CollapsibleGroupBox(tr("Hotspot-Zonen"))
         hotspot_zones_layout = QVBoxLayout(hotspot_zones_box)
         hotspot_zones_layout.addWidget(self.hotspot_zones_editor)
+        self._hotspot_zones_box = hotspot_zones_box
 
         self.include_global_zones_editor: "_IncludedGlobalZonesEditor | None" = None
         include_global_box: _CollapsibleGroupBox | None = None
@@ -8162,6 +8163,13 @@ class ZonesEditor(QWidget):
             self.generate_country_zones_check.setChecked(False)
         self._country_zones_supported = supported
         self._update_split_box_visibility()
+
+    def set_hotspot_zones_supported(self, supported: bool) -> None:
+        """Hides "Hotspot-Zonen" for a model without DMR (hotspots are DMR-only). Hidden, not
+        cleared: the entries stay saved and come back on switching to a DMR model.
+        cpgen.build_codeplug_channels() is the authoritative gate; the global zones tab
+        never calls this."""
+        self._hotspot_zones_box.setVisible(supported)
 
     def _update_split_box_visibility(self) -> None:
         self._split_box.setVisible(self._expert_mode and self._country_zones_supported)
@@ -10770,6 +10778,10 @@ class CodeplugWidget(QScrollArea):
         self.zones_override.defer(
             lambda zones_editor, supported=getattr(device_model, "country_zones", True):
             zones_editor.set_country_zones_supported(supported)
+        )
+        self.zones_override.defer(
+            lambda zones_editor, supported="DMR" in getattr(device_model, "modes", {"DMR"}):
+            zones_editor.set_hotspot_zones_supported(supported)
         )
         # Scan-list/roaming limits below only exist for models that have scan lists at all.
         model = device_model if hasattr(device_model, "max_scan_list_channels") else None

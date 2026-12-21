@@ -1577,6 +1577,11 @@ def build_codeplug_channels(
     # through here). The countries below are still fetched: other zone types need them.
     if not getattr(model, "country_zones", True):
         codeplug.zone_filters["generate_country_zones"] = False
+    # Hotspots are DMR-only (BrandMeister), so a model without DMR in its modes (VGC VR-N76)
+    # gets no hotspot zones - including config.py's automatic "My Hotspots" default - and no
+    # hotspot lookup is even sent below. Same single enforcement point as country_zones above.
+    if "DMR" not in model.modes:
+        codeplug.zone_filters["hotspot_zones"] = []
 
     # (country, repeaters) pairs, in the configured "countries:" order - kept separate
     # rather than one flat list so a whole country can be dropped by name below if the

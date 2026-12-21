@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Hotspot zones are only shown and generated for devices that support DMR. A device without DMR
+  (VGC VR-N76) gets no hotspot zone - not even the automatic "My Hotspots" - and no hotspot lookup
+  is made for it; the per-codeplug "Hotspot-Zonen" block is hidden.
 - New device property: country zones (yes/no). No alphabetical country/prefix zones are generated
   for the VGC VR-N76, the OpenGD77 "GD77" and all Hytera models - their memory is too small. The
   configured countries are still loaded, because geo/DOK/hotspot zones need their repeater data.
