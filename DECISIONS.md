@@ -8093,3 +8093,12 @@ executable is never in the way.
     in Bayreuth. Such zones now carry `GeneratedZone.keep_channel_order`, and the final pass
     keeps their order: repeaters nearest first, then OV channels nearest first, then the
     calling channels.
+
+407. **Per-codeplug geo zone channel counts use `GeneratedZone.content_key`.** The old
+    count re-derived one expected zone name per entry. It therefore missed size-split
+    pieces, the "." half of a separate zone, and deduplicated names, and showed 0 or "-".
+    Counts now group the generated zones by their configured zone. The value is (channels
+    per repeater zone, channels per calling/OV zone); owner: a split zone shows each number.
+    The "Kanäle" cell distinguishes four states: not computed, computing (panel
+    `build_started`), result, and stale. A result is stale when the entry differs from its
+    snapshot taken at the build.

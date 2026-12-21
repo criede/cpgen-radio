@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Geo zone table, "Kanäle" column: "nicht berechnet" instead of "-" until computed,
+  "berechne…" while it runs, "(veraltet)" once the zone was changed afterwards; a
+  "🛰️ Kanäle berechnen" button under the table in every codeplug too. Split zones show
+  one number per device zone, e.g. "31 + 9" or "28 + 5 Anruf/OV" - counted by the
+  configured zone, so split pieces and the calling/OV half are no longer missed.
 - Geo zones: for a device without DMR (VR-N76) the BrandMeister options (static
   talkgroups, heard contacts) are hidden in the table and in the zone dialog; the values
   stay saved. Tooltips explain "area" vs. "waypoints" (especially with several points) and

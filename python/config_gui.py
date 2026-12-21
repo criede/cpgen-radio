@@ -4132,7 +4132,12 @@ class GeoZonesEditor(QWidget):
         # {zone name -> channel count}, see the class docstring - populated either by
         # _on_channel_info_fetched() (global, live/generic) or refresh_channel_counts()
         # (per-codeplug, from the externally-configured provider).
-        self._channel_counts: dict[str, int] = {}
+        self._channel_counts: dict[str, Any] = {}
+        # Owner: show when a count is being computed and when it no longer fits the zone.
+        # {zone name -> the entry as it was when its count was computed}, see _count_text().
+        self._count_signatures: dict[str, str] = {}
+        self._counting = False
+        self._start_build: Callable[[], None] | None = None
         # {zone name -> device model names it's already too large for} - global only.
         self._warnings: dict[str, list[str]] = {}
         self._channel_counts_provider = None
@@ -4184,15 +4189,24 @@ class GeoZonesEditor(QWidget):
         buttons = QHBoxLayout()
         for b in (add_btn, clone_btn, edit_btn, remove_btn, up_btn, down_btn):
             buttons.addWidget(b)
+        self.compute_channels_btn = QPushButton(tr("🛰️ Kanäle berechnen"))
         if self._show_map:
-            self.compute_channels_btn = QPushButton(tr("🛰️ Kanäle berechnen"))
             self.compute_channels_btn.setToolTip(tr(
                 "Lädt live alle Relais der konfigurierten Länder und berechnet für jede "
                 "Zone eine geräteunabhängige Kanalzahl sowie, ob sie damit schon für "
                 "einzelne Anytone-/OpenGD77-Gerätetypen zu groß ist (\"Warnung\"-Spalte)."
             ))
             self.compute_channels_btn.clicked.connect(self._compute_channel_info)
-            buttons.addWidget(self.compute_channels_btn)
+        else:
+            # Per codeplug: the same computation as the codeplug's channel map (real device
+            # counts); shown once configure_channel_counts() provides it.
+            self.compute_channels_btn.setToolTip(tr(
+                "Berechnet den Codeplug dieses Geräts und zeigt je Geo-Zone, wie viele Kanäle "
+                "sie bekommt (wie „🛰️ Kanäle berechnen“ in der Kanalkarte)."
+            ))
+            self.compute_channels_btn.clicked.connect(lambda: self._start_build and self._start_build())
+            self.compute_channels_btn.setVisible(False)
+        buttons.addWidget(self.compute_channels_btn)
         buttons.addStretch(1)
 
         left = QWidget()
@@ -4336,8 +4350,11 @@ class GeoZonesEditor(QWidget):
                     flags |= Qt.ItemFlag.ItemIsEditable
                 item.setFlags(flags)
                 self.table.setItem(row, column, item)
-            count = self._channel_counts.get(name)
-            count_item = QTableWidgetItem("-" if count is None else str(count))
+            text, tooltip, muted = self._count_text(entry)
+            count_item = QTableWidgetItem(text)
+            count_item.setToolTip(tooltip)
+            if muted:
+                count_item.setForeground(QColor("gray"))
             count_item.setFlags(Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled)
             self.table.setItem(row, self._channels_column, count_item)
             if self._show_map:
@@ -4397,7 +4414,57 @@ class GeoZonesEditor(QWidget):
         # Deferred: the item is replaced while Qt still handles its change.
         QTimer.singleShot(0, lambda e=entry, k=key, v=value: self._set_field(e, k, v))
 
-    def configure_channel_counts(self, provider) -> None:
+    @staticmethod
+    def _signature(entry: dict[str, Any]) -> str:
+        return json.dumps(entry, sort_keys=True, default=str)
+
+    def _count_text(self, entry: dict[str, Any]) -> tuple[str, str, bool]:
+        """(text, tooltip, muted) of one "Kanäle" cell."""
+        if self._counting:
+            return tr("berechne…"), tr("Die Kanalzahlen werden gerade berechnet."), True
+        name = str(entry.get("name", ""))
+        count = self._channel_counts.get(name)
+        if count is None:
+            return (
+                tr("nicht berechnet"),
+                tr("Noch keine Kanalzahl - „🛰️ Kanäle berechnen“ unter der Tabelle klicken."),
+                True,
+            )
+        if isinstance(count, tuple):
+            # Per codeplug: one number per device zone - "31 + 9" (split for size),
+            # "+ 5 Anruf/OV" for the calling/OV zone of a separate zone.
+            repeater_counts, calls_counts = count
+            parts = [" + ".join(str(n) for n in repeater_counts)] if repeater_counts else []
+            parts += [tr("{count} Anruf/OV").format(count=n) for n in calls_counts]
+            text = " + ".join(parts) if parts else tr("0 (keine Zone)")
+        else:
+            text = str(count)
+        signature = self._count_signatures.get(name)
+        if signature is not None and signature != self._signature(entry):
+            return (
+                tr("{text} (veraltet)").format(text=text),
+                tr("Die Zone wurde seit der Berechnung geändert - neu berechnen."),
+                True,
+            )
+        return text, tr("Kanäle aus der letzten Berechnung."), False
+
+    def set_counting(self, counting: bool) -> None:
+        """A computation of the counts runs (True) or ended without a result (False)."""
+        self._counting = counting
+        self.compute_channels_btn.setEnabled(not counting)
+        for row in range(len(self._entries)):
+            self._refresh_row(row)
+
+    def _remember_count_signatures(self) -> None:
+        self._count_signatures = {str(entry.get("name", "")): self._signature(entry) for entry in self._entries}
+
+    def _on_counts_built(self) -> None:
+        self._counting = False
+        self.compute_channels_btn.setEnabled(True)
+        self._remember_count_signatures()
+        self.refresh_channel_counts()
+
+    def configure_channel_counts(self, provider, start_build: "Callable[[], None] | None" = None) -> None:
         """External data source for the "Kanäle" column - used only by the per-codeplug
         zones override (show_map=False); see CodeplugWidget.__init__, which wires this to
         CodeplugChannelsMapPanel.geo_zone_counts() and connects refresh_channel_counts() to
@@ -4405,6 +4472,8 @@ class GeoZonesEditor(QWidget):
         this - it computes its own generic counts/device warnings live instead, via its own
         "🛰️ Kanäle berechnen" button (_compute_channel_info())."""
         self._channel_counts_provider = provider
+        self._start_build = start_build
+        self.compute_channels_btn.setVisible(start_build is not None)
         self.refresh_channel_counts()
 
     def refresh_channel_counts(self) -> None:
@@ -4428,8 +4497,8 @@ class GeoZonesEditor(QWidget):
                 ),
             )
             return
-        self.compute_channels_btn.setEnabled(False)
         self.compute_channels_btn.setText(tr("Berechne…"))
+        self.set_counting(True)
         self._channel_info_worker = RepeaterFetchWorker(countries, self)
         self._channel_info_worker.fetched.connect(self._on_channel_info_fetched)
         self._channel_info_worker.failed.connect(self._on_channel_info_failed)
@@ -4456,13 +4525,15 @@ class GeoZonesEditor(QWidget):
             warnings_map[name] = _oversized_device_models(matched)
         self._channel_counts = counts
         self._warnings = warnings_map
+        self._counting = False
         self.compute_channels_btn.setEnabled(True)
         self.compute_channels_btn.setText(tr("🛰️ Kanäle berechnen"))
+        self._remember_count_signatures()
         for row in range(len(self._entries)):
             self._refresh_row(row)
 
     def _on_channel_info_failed(self, message: str) -> None:
-        self.compute_channels_btn.setEnabled(True)
+        self.set_counting(False)
         self.compute_channels_btn.setText(tr("🛰️ Kanäle berechnen"))
         QMessageBox.warning(self, tr("Fehler bei der Kanal-Berechnung"), message)
 
@@ -4574,6 +4645,7 @@ class GeoZonesEditor(QWidget):
         # coincidentally still match by name; refresh_channel_counts() (per-codeplug) or a
         # fresh "🛰️ Kanäle berechnen" click (global) repopulates it for the new ones.
         self._channel_counts = {}
+        self._count_signatures = {}
         self._warnings = {}
         self._entries = [dict(e) for e in entries]
         self.table.setRowCount(0)
@@ -9602,18 +9674,17 @@ class CodeplugChannelsWorker(_LowPriorityThread):
             # when self.codeplug.geo_zone_scan_lists says this entry became a scan list -
             # otherwise the lookup would silently miss it (its real zone.name starts with
             # "$+", not just "+") and report 0 channels for an entry that's actually there.
-            geo_zone_counts: dict[str, int] = {}
-            zones_by_name = {zone.name: zone for zone in self.codeplug.zones}
-            for raw_entry in self.codeplug.zone_filters.get("geo_zones") or []:
-                raw_name = str(raw_entry.get("name", ""))
-                marker = (
-                    SCAN_LIST_NAME_MARKER if self.codeplug.geo_zone_scan_lists.get(raw_name) else ""
-                ) + GEO_ZONE_NAME_MARKER
-                expected_name = sanitize_channel_name(
-                    marker + raw_name, self.model.channel_name_allowed_chars, self.model.channel_name_max_length,
-                )
-                matched_zone = zones_by_name.get(expected_name)
-                geo_zone_counts[raw_name] = len(matched_zone.channels) if matched_zone is not None else 0
+            # Now by GeneratedZone.content_key (the configured zone every piece and every
+            # content half of it carries) - the old name re-derivation missed split pieces
+            # and the "." half of a separate zone. Value: (channel count per repeater zone,
+            # channel count per calling/OV zone) - owner: a split zone shows each number.
+            geo_zone_counts: dict[str, tuple[list[int], list[int]]] = {}
+            geo_names = {str(raw_entry.get("name", "")) for raw_entry in self.codeplug.zone_filters.get("geo_zones") or []}
+            for raw_name in geo_names:
+                geo_zone_counts[raw_name] = ([], [])
+            for zone in self.codeplug.zones:
+                if zone.content_key in geo_names and zone.name.lstrip(".$").startswith(GEO_ZONE_NAME_MARKER):
+                    geo_zone_counts[zone.content_key][1 if zone.calls_part else 0].append(len(zone.channels))
 
             self.finished_build.emit(
                 result, zones, geo_zone_channel_names, missing_geo_names, stats, geo_zone_counts, unused_repeaters,
@@ -9797,6 +9868,8 @@ class CodeplugChannelsMapPanel(QWidget):
     # popup) - lets an external listener (CodeplugViewerDialog's own "Kanäle" tab) know
     # full_channels() has fresh data, without needing its own duplicate live computation.
     built = Signal()
+    # A build really started (GeoZonesEditor shows "berechne…" in its "Kanäle" column).
+    build_started = Signal()
     # Emitted at the end of _on_failed() - lets CodeplugsEditor's own initial-build queue
     # (see its own docstring) know this codeplug's turn is over (successfully or not) and
     # move on to the next queued one, the same way `built` already does for a success.
@@ -9829,7 +9902,7 @@ class CodeplugChannelsMapPanel(QWidget):
         self._full_channels: list = []
         # {raw geo_zones entry name -> channel count} for this codeplug's own device - see
         # geo_zone_counts()/_on_built()'s own docstring.
-        self._geo_zone_counts: dict[str, int] = {}
+        self._geo_zone_counts: dict[str, tuple[list[int], list[int]]] = {}
         self._alphabetical_zone_names: list[str] = []
         # [(callsign, lat, lon), ...] fetched repeaters that did NOT end up as a channel in
         # this codeplug - only drawn (as gray dots) when "Kanäle anzeigen" has FILTER_ALL
@@ -10085,6 +10158,7 @@ class CodeplugChannelsMapPanel(QWidget):
         self.build_btn.setEnabled(False)
         self.build_btn.setText(tr("Berechne…"))
         self._worker = CodeplugChannelsWorker(cpgen_config, model, codeplug, label, self)
+        self.build_started.emit()
         self._worker.finished_build.connect(
             lambda *args, gen=generation: self._on_built_if_current(gen, *args)
         )
@@ -10170,7 +10244,11 @@ class CodeplugChannelsMapPanel(QWidget):
         actually run at least once."""
         return self._full_channels
 
-    def geo_zone_counts(self) -> dict[str, int]:
+    def start_build(self) -> None:
+        """The "🛰️ Kanäle berechnen" button's action, for other widgets (GeoZonesEditor)."""
+        self._build()
+
+    def geo_zone_counts(self) -> dict[str, tuple[list[int], list[int]]]:
         """{raw geo_zones entry name -> channel count} for this codeplug's own device, from
         the most recent successful build - see CodeplugChannelsWorker.run()'s own docstring.
         Empty until "🛰️ Kanäle berechnen" has actually run at least once. Powers the per-
@@ -11022,8 +11100,12 @@ class CodeplugWidget(QScrollArea):
         # global "Zonen (global)" tab's own live-fetch button computes.
         def _connect_channel_counts(zones_editor: "ZonesEditor") -> None:
             geo_zones_editor = zones_editor.geo_zones_editor
-            geo_zones_editor.configure_channel_counts(self.channels_map_panel.geo_zone_counts)
-            self.channels_map_panel.built.connect(geo_zones_editor.refresh_channel_counts)
+            geo_zones_editor.configure_channel_counts(
+                self.channels_map_panel.geo_zone_counts, self.channels_map_panel.start_build
+            )
+            self.channels_map_panel.built.connect(geo_zones_editor._on_counts_built)
+            self.channels_map_panel.build_started.connect(lambda: geo_zones_editor.set_counting(True))
+            self.channels_map_panel.failed.connect(lambda _message: geo_zones_editor.set_counting(False))
 
         self.zones_override.defer(_connect_channel_counts)
         # The zones editor appearing (built on first show) changes this tab's height.
