@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import time
 import urllib.error
@@ -25,6 +26,23 @@ RATE_LIMIT_COOLDOWN_HOURS = 4
 
 RATE_LIMIT_MARKER_FILENAME = "rate_limited_until.json"
 
+# Holds a SHA-256 fingerprint of the rejected (token, User-Agent) pair - never the token
+# itself - plus repeaterbook.com's own message. A different pair lifts the block by itself.
+CREDENTIALS_REJECTED_MARKER_FILENAME = "credentials_rejected.json"
+
+# error_code values repeaterbook.com sends with an explicit "Stop retries" instruction.
+# Any response whose message says "stop retries" is treated the same, so a new code of
+# that kind is honored without a code change.
+_STOP_RETRY_ERROR_CODES = frozenset({"ua_mismatch"})
+
+_CREDENTIALS_REJECTED_EXPLANATION = (
+    "repeaterbook.com lehnt das API-Token für diesen User-Agent ab und verlangt, keine "
+    "weiteren Anfragen zu senden. cpgen fragt repeaterbook.com deshalb nicht mehr an, bis "
+    "das Token oder der User-Agent (user_agent_override) geändert wird. Abhilfe: in der "
+    "repeaterbook.com-App-Registrierung prüfen, für welchen User-Agent das Token ausgestellt "
+    "ist, oder ein neues Token anfordern."
+)
+
 # Explains what an HTTP 429 actually MEANS, not just that one happened - explicitly
 # requested: "die http 429 sperre in den fehlermeldungen inhaltlich erläutern". Prefixed
 # onto every RepeaterBookRateLimitedError message below, so both a live-generation failure
@@ -43,7 +61,21 @@ class RepeaterBookError(RuntimeError):
     """Raised when repeater data cannot be fetched from or parsed from repeaterbook.com."""
 
 
-class RepeaterBookRateLimitedError(RepeaterBookError):
+class RepeaterBookBlockedError(RepeaterBookError):
+    """repeaterbook.com told us not to send more requests for now - either a rate limit or a
+    token/User-Agent rejection. Callers treat both alike: fall back to (even stale) cache,
+    otherwise continue without RepeaterBook data instead of failing the whole run."""
+
+
+class RepeaterBookCredentialsRejectedError(RepeaterBookBlockedError):
+    """repeaterbook.com rejected the token/User-Agent pair with an explicit "Stop retries"
+    (e.g. "error_code": "ua_mismatch"). Retrying the same pair can never succeed and only
+    risks the app token being revoked, so the rejection is persisted (CREDENTIALS_REJECTED_
+    MARKER_FILENAME) and no further request is sent until the token or the User-Agent
+    changes - see RepeaterBook._mark_credentials_rejected()."""
+
+
+class RepeaterBookRateLimitedError(RepeaterBookBlockedError):
     """Raised when repeaterbook.com is rate-limiting requests (HTTP 429 / "error_code":
     "rate_limited") - see RepeaterBook._download(). Once raised, no further request is even
     attempted (from this process or a later one) until RATE_LIMIT_COOLDOWN_HOURS have
@@ -106,7 +138,7 @@ class RepeaterBook:
             return self._read_cache(cache_path)
         try:
             data = self._download(country)
-        except RepeaterBookRateLimitedError:
+        except RepeaterBookBlockedError:
             if cache_path.exists():
                 return self._read_cache(cache_path)
             raise
@@ -128,14 +160,14 @@ class RepeaterBook:
         return False
 
     def invalidate_all(self) -> int:
-        """Deletes every per-country cache file - deliberately leaves the rate-limit
-        marker (_rate_limit_marker_path()) alone: bypassing a real rate limit here could get
-        the configured callsign/IP blocked by repeaterbook.com. Returns how many files were
+        """Deletes every per-country cache file - deliberately leaves the rate-limit and
+        credentials-rejected markers alone: bypassing either here could get the configured
+        callsign/IP/app token blocked by repeaterbook.com. Returns how many files were
         deleted."""
         count = 0
-        marker = self._rate_limit_marker_path()
+        markers = {self._rate_limit_marker_path(), self._credentials_rejected_marker_path()}
         for path in self.config.cache_dir.glob("*.json"):
-            if path == marker:
+            if path in markers:
                 continue
             path.unlink()
             count += 1
@@ -166,6 +198,37 @@ class RepeaterBook:
         until = time.time() + RATE_LIMIT_COOLDOWN_HOURS * 3600
         self._rate_limit_marker_path().write_text(json.dumps({"until": until}), encoding="utf-8")
 
+    def _credentials_rejected_marker_path(self) -> Path:
+        return self.config.cache_dir / CREDENTIALS_REJECTED_MARKER_FILENAME
+
+    def _credentials_fingerprint(self) -> str:
+        """Hash, not the token itself: the marker sits in the cache directory, which users
+        zip up and share when reporting problems."""
+        material = f"{self.config.api_token}\n{self.config.user_agent()}".encode("utf-8")
+        return hashlib.sha256(material).hexdigest()
+
+    def _credentials_rejection(self) -> str | None:
+        """repeaterbook.com's stored rejection message if the CURRENT token/User-Agent pair
+        was rejected before, else None. A marker for a different pair is stale - the user
+        changed the token or User-Agent - and is removed so the next request goes out."""
+        path = self._credentials_rejected_marker_path()
+        if not path.exists():
+            return None
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if data["fingerprint"] == self._credentials_fingerprint():
+                return str(data.get("message", ""))
+        except (json.JSONDecodeError, KeyError, TypeError, OSError):
+            pass
+        path.unlink(missing_ok=True)
+        return None
+
+    def _mark_credentials_rejected(self, message: str) -> None:
+        self._credentials_rejected_marker_path().write_text(
+            json.dumps({"fingerprint": self._credentials_fingerprint(), "message": message, "since": time.time()}),
+            encoding="utf-8",
+        )
+
     def _is_cache_fresh(self, path: Path) -> bool:
         if not path.exists():
             return False
@@ -186,6 +249,12 @@ class RepeaterBook:
                 f"{time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(until))} "
                 f"(noch {(until - time.time()) / 3600:.1f}h) - Anfrage für {country!r} übersprungen."
             )
+        rejection = self._credentials_rejection()
+        if rejection is not None:
+            raise RepeaterBookCredentialsRejectedError(
+                f"{_CREDENTIALS_REJECTED_EXPLANATION} Anfrage für {country!r} übersprungen. "
+                f"(Antwort von repeaterbook.com: {rejection})"
+            )
 
         base_url = US_CA_EXPORT_URL if country.strip().lower() in US_CA_COUNTRIES else ROW_EXPORT_URL
         url = f"{base_url}?{urllib.parse.urlencode({'country': country})}"
@@ -204,6 +273,12 @@ class RepeaterBook:
                     f"{_RATE_LIMIT_EXPLANATION} Anfrage für {country} betroffen. "
                     f"(HTTP {exc.code}: {body}; gesendete Header: {headers_for_log(headers)})"
                 ) from exc
+            if _is_stop_retries(body):
+                self._mark_credentials_rejected(f"HTTP {exc.code}: {body}")
+                raise RepeaterBookCredentialsRejectedError(
+                    f"{_CREDENTIALS_REJECTED_EXPLANATION} Anfrage für {country} betroffen. "
+                    f"(HTTP {exc.code}: {body}; gesendete Header: {headers_for_log(headers)})"
+                ) from exc
             raise RepeaterBookError(
                 f"Failed to fetch repeaterbook data for {country}: HTTP {exc.code}: {body} "
                 f"(gesendete Header: {headers_for_log(headers)})"
@@ -218,6 +293,13 @@ class RepeaterBook:
             ) from exc
 
         if payload.get("ok") is False:
+            # Same "Stop retries" rejection, delivered with HTTP 200 instead of 403.
+            if _is_stop_retries(json.dumps(payload)):
+                self._mark_credentials_rejected(json.dumps(payload))
+                raise RepeaterBookCredentialsRejectedError(
+                    f"{_CREDENTIALS_REJECTED_EXPLANATION} Anfrage für {country} betroffen. "
+                    f"(Antwort: {payload.get('message')})"
+                )
             raise RepeaterBookError(f"repeaterbook.com rejected the request for {country}: {payload.get('message')}")
         results = payload.get("results")
         if results is None:
@@ -260,6 +342,18 @@ def _is_rate_limited(status_code: int, body: str) -> bool:
         return json.loads(body).get("error_code") == "rate_limited"
     except (json.JSONDecodeError, AttributeError):
         return False
+
+
+def _is_stop_retries(body: str) -> bool:
+    """Whether a response tells us to stop retrying this token/User-Agent pair - a known
+    error_code (_STOP_RETRY_ERROR_CODES) or a message saying "stop retries"."""
+    try:
+        data = json.loads(body)
+    except json.JSONDecodeError:
+        return False
+    if not isinstance(data, dict):
+        return False
+    return data.get("error_code") in _STOP_RETRY_ERROR_CODES or "stop retries" in str(data.get("message", "")).lower()
 
 
 def _default_config() -> RepeaterBookConfig:

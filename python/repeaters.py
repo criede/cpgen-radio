@@ -9,7 +9,7 @@ from typing import Any
 
 from brandmeister import COMPARABLE_FIELD_SEVERITY, Brandmeister, BrandmeisterConfig
 from manual_channels import ManualChannels, ManualChannelsConfig
-from repeaterbook import RepeaterBook, RepeaterBookConfig, RepeaterBookRateLimitedError
+from repeaterbook import RepeaterBook, RepeaterBookBlockedError, RepeaterBookConfig
 from repeatermapde import RepeaterMap, RepeaterMapConfig, RepeaterMapError
 
 # (low MHz, high MHz, band label), ordered low to high.
@@ -377,7 +377,7 @@ def build_country_repeaters(
     RepeaterBook's is an ISO 3166-1 alpha-2 code ("DE"), so leaving them as-is would silently
     split one country's repeaters across two differently-spelled `.country` values.
 
-    If RepeaterBook is rate-limited (see RepeaterBookRateLimitedError - it already falls back
+    If RepeaterBook is blocked (RepeaterBookBlockedError: rate limit or rejected token/User-Agent - it already falls back
     to stale cache first, so this only triggers when there's no cache at all for `country`),
     continues without it rather than losing every other source too - a warning is issued, not
     an exception, so a whole multi-country run doesn't abort over one source. repeatermap.de
@@ -407,7 +407,7 @@ def build_country_repeaters(
     digital_records = Brandmeister(brandmeister_config).get_country(country, force_refresh=force_refresh)
     try:
         analog_records = RepeaterBook(repeaterbook_config).get_country(country, force_refresh=force_refresh)
-    except RepeaterBookRateLimitedError as exc:
+    except RepeaterBookBlockedError as exc:
         warnings.warn(f"{exc} Continuing without repeaterbook.com data for {country!r}.")
         analog_records = []
     try:
@@ -806,7 +806,7 @@ def compare_country_channels(
     digital_records = Brandmeister(brandmeister_config).get_country(country, force_refresh=force_refresh)
     try:
         analog_records = RepeaterBook(repeaterbook_config).get_country(country, force_refresh=force_refresh)
-    except RepeaterBookRateLimitedError as exc:
+    except RepeaterBookBlockedError as exc:
         warnings.warn(f"{exc} Continuing without repeaterbook.com data for {country!r}.")
         analog_records = []
     try:

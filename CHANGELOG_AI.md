@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- RepeaterBook: when repeaterbook.com rejects the API token for the sent User-Agent
+  ("ua_mismatch", "Stop retries"), cpgen now reports it once and sends no further requests until
+  the token or the User-Agent changes - like the rate-limit block. Generation continues with the
+  cached RepeaterBook data (or without it) instead of failing.
 - Security: data-source error messages ("gesendete Header: ...") no longer show API tokens in
   plain text - credentials are masked to their last 4 characters in the log and the
   connectivity-check tooltips.

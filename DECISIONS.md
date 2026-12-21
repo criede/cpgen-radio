@@ -7916,3 +7916,15 @@ executable is never in the way.
     cookie is now shown as `***` plus its last 4 characters - enough to tell which token was
     sent, useless to anyone else. The User-Agent stays in clear text because it is exactly what
     a `ua_mismatch` diagnosis needs. Do not log raw `headers` again.
+
+393. **A RepeaterBook "Stop retries" rejection (`ua_mismatch`) blocks further requests until the
+    token or User-Agent changes.** repeaterbook.com explicitly asks clients to stop retrying; doing
+    so anyway on every generation risks the app token being revoked. The rejection is stored in
+    `credentials_rejected.json` in the RepeaterBook cache dir as a SHA-256 of (token, User-Agent),
+    never the token itself (cache dirs get zipped into bug reports). A marker for a different pair
+    is deleted on the next request, so changing either lifts the block with no manual step; there
+    is deliberately no time-based expiry, unlike the 4 h rate-limit block, because waiting never
+    fixes a mismatch. `invalidate_all()` keeps the marker. Both blocks share the base class
+    `RepeaterBookBlockedError`: stale-cache fallback in `get_country()`, warn-and-continue in
+    `repeaters.py`. Detection is by error_code (`_STOP_RETRY_ERROR_CODES`) or a message containing
+    "stop retries", so a new code of that kind is honored without a code change.
