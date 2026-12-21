@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- The codeplug's conflict list starts with a reassurance (cpgen already resolved the
+  disagreements and very likely does the right thing) and asks to fix them at the sources
+  by clicking a conflict.
 - "Daten korrigieren" sends no report without your own callsign, name and email: if one is
   missing it asks for them, stores them in the "Allgemein" tab and then continues.
 - Generated codeplug view, "Actions" tab: the source conflicts of this codeplug's channels

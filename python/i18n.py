@@ -1063,6 +1063,7 @@ _CATALOG_EN: dict[str, str] = {
     "{label} ({count} von {total} · {pct_total:.1f}% aller Kanäle)":
         "{label} ({count} of {total} · {pct_total:.1f}% of all channels)",
     "{label} (0 von 0)": "{label} (0 of 0)",
+    'Keine Sorge: cpgen hat diese Widersprüche zwischen den Quellen beim Erzeugen bereits aufgelöst (Mehrheit bzw. verlässlichste Quelle) und tut damit sehr wahrscheinlich das Richtige. Bitte hilf trotzdem, die Konflikte in den einzelnen Quelldatenbanken zu beheben: auf einen Konflikt klicken, dann "Daten korrigieren" bei der Quelle mit dem falschen Eintrag.': 'Don\'t worry: cpgen already resolved these disagreements between the sources when generating (majority or most reliable source) and very likely does the right thing. Please still help fix the conflicts in the individual source databases: click a conflict, then "Daten korrigieren" at the source with the wrong entry.',
     'Eigene Angaben für Update-Mails': 'Own details for update mails',
     'Für die Meldung an den Datenbankbetreiber fehlen eigene Angaben. Sie werden im Tab "Allgemein" hinterlegt (mit der Konfiguration speichern) und künftig für alle Meldungen verwendet.': 'Your own details are missing for the report to the database operator. They are stored in the "Allgemein" tab (save them with the configuration) and used for all future reports.',
     'Eigenes Rufzeichen:': 'Own callsign:',

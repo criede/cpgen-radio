@@ -17696,7 +17696,22 @@ def _codeplug_conflicts_widget(snapshot: Any) -> QWidget:
         ))
     keys = {comparison_channel_key(str(entry[0]), float(entry[1])) for entry in entries if entry[0]}
     countries = sorted({str(entry[2]) for entry in entries if len(entry) > 2 and entry[2]})
-    return ChannelComparisonTab(countries=countries, channel_keys=keys)
+    container = QWidget()
+    layout = QVBoxLayout(container)
+    layout.setContentsMargins(0, 0, 0, 0)
+    # Owner: reassure first, then ask for fixes at the source - conflicts here are the
+    # sources disagreeing, which the fusion already resolved for this codeplug.
+    hint = _wrapped_label(tr(
+        "Keine Sorge: cpgen hat diese Widersprüche zwischen den Quellen beim Erzeugen bereits "
+        "aufgelöst (Mehrheit bzw. verlässlichste Quelle) und tut damit sehr wahrscheinlich das "
+        "Richtige. Bitte hilf trotzdem, die Konflikte in den einzelnen Quelldatenbanken zu "
+        "beheben: auf einen Konflikt klicken, dann \"Daten korrigieren\" bei der Quelle mit "
+        "dem falschen Eintrag."
+    ))
+    hint.setStyleSheet("background: #eef4ff; border: 1px solid #cfe2ff; padding: 6px;")
+    layout.addWidget(hint)
+    layout.addWidget(ChannelComparisonTab(countries=countries, channel_keys=keys), 1)
+    return container
 
 
 class CodeplugActionsWidget(QWidget):
