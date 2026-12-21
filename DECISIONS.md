@@ -8077,3 +8077,11 @@ executable is never in the way.
       device names, and it carries no roaming or talkgroup flags.
     - **Device limits:** the hard zone-limit check counts the generated zones, so a
       separate zone counts twice.
+
+405. **The calling/OV half of a split zone sits directly after its repeater zone.** Owner
+    request: with plain name sorting, all "." halves ended up together after every repeater
+    zone. `GeneratedZone.content_key` (the configured zone) and `calls_part` let
+    `_place_calls_zones()` move each half to just after the last piece of its repeater zone.
+    For that, geo zones are now built with one `_build_geo_zones()` call per (entry, part),
+    so each zone knows its entry. A half whose repeater part came out empty stays at the end
+    of its zone kind.

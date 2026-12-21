@@ -478,6 +478,11 @@ class GeneratedZone:
     # roaming_channels. Unrelated to `scan_list` above, which only says WHETHER this zone
     # becomes a scan list at all - this says WHICH of its channels populate it once it does.
     scan_channels: list[GeneratedChannel] | None = None
+    # Zone content (see ZONE_CONTENTS): the configured zone (geo name / DOK / Distrikt) this
+    # zone was built from, and whether it is the calling/OV half of a "separate" one - so
+    # _place_calls_zones() can put that half right after its repeater zone(s).
+    content_key: str | None = None
+    calls_part: bool = False
 
 
 @dataclass
@@ -1237,6 +1242,7 @@ class Codeplug:
             )
         )
         geo_zone_list.sort(key=lambda z: z.name)
+        geo_zone_list = _place_calls_zones(geo_zone_list)
         hotspot_zone_list = _build_hotspot_zones(channels, hotspot_zones or [], model)
         hotspot_zone_list.sort(key=lambda z: z.name)
         license_free_zone_list.sort(key=lambda z: z.name)
@@ -1295,6 +1301,7 @@ class Codeplug:
             scan_doks=frozenset(effective_scan_dok_zones or ()),
         )
         dok_voronoi_zone_list.sort(key=lambda z: z.name)
+        dok_voronoi_zone_list = _place_calls_zones(dok_voronoi_zone_list)
         dok_distrikt_zone_list, dok_distrikt_zone_cells_by_id, dok_distrikt_zone_label_anchors_by_id = _build_dok_distrikt_zones(
             dok_groups, cell_by_dok, dok_to_distrikt, site_by_dok,
             set(dok_distrikt_zones or []), model,
@@ -1311,6 +1318,7 @@ class Codeplug:
             scan_distrikte=frozenset(effective_scan_distrikt_zones or ()),
         )
         dok_distrikt_zone_list.sort(key=lambda z: z.name)
+        dok_distrikt_zone_list = _place_calls_zones(dok_distrikt_zone_list)
         if not getattr(model, "call_aprs_zone", True) and (
             geo_zone_list or dok_voronoi_zone_list or dok_distrikt_zone_list
         ):
@@ -3956,6 +3964,26 @@ def _mark_calls_zone(zone: GeneratedZone, model) -> None:
     zone.roaming_list_name = None
     zone.read_static_talkgroups = False
     zone.collect_heard_contacts = False
+    zone.calls_part = True
+
+
+def _place_calls_zones(zones: list[GeneratedZone]) -> list[GeneratedZone]:
+    """Owner: the calling/OV half of a split zone directly after its repeater zone (after
+    the last piece, if that one was split for size), not among the other "." names."""
+    calls_by_key: dict[str | None, list[GeneratedZone]] = {}
+    for zone in zones:
+        if zone.calls_part:
+            calls_by_key.setdefault(zone.content_key, []).append(zone)
+    regular = [zone for zone in zones if not zone.calls_part]
+    last_index = {zone.content_key: index for index, zone in enumerate(regular)}
+    result: list[GeneratedZone] = []
+    for index, zone in enumerate(regular):
+        result.append(zone)
+        if last_index.get(zone.content_key) == index:
+            result.extend(calls_by_key.pop(zone.content_key, []))
+    for leftover in calls_by_key.values():  # repeater half came out empty
+        result.extend(leftover)
+    return result
 
 
 # Group-key suffix of the calling/OV half of a "separate" OV/Distrikt zone.
@@ -4011,20 +4039,22 @@ def _build_geo_zones_by_content(
     _build_geo_zones()."""
     repeater_pool = [c for c in channels if id(c) not in ov_channel_ids]
     ov_pool = [c for c in channels if id(c) in ov_channel_ids]
-    runs: dict[tuple[bool, bool, bool], list[dict[str, Any]]] = {}
+    # One _build_geo_zones() call per (entry, part), so every zone knows its configured zone
+    # (GeneratedZone.content_key) - see _place_calls_zones().
+    runs: list[tuple[str, tuple[bool, bool, bool], dict[str, Any]]] = []
     for entry in geo_zone_entries:
         name = str(entry.get("name", "")) if isinstance(entry, dict) else ""
         for part in _zone_content_parts(content_for_name(name)):
-            runs.setdefault(part, []).append(entry)
+            runs.append((name, part, entry))
     zones: list[GeneratedZone] = []
     adjustments: list[GeoZoneAdjustment] = []
     scan_lists: dict[str, bool] = {}
     channels_by_piece: dict[str, list[str]] = {}
     dropped: set[int] = set()
-    for (with_repeaters, with_calls, calls_zone), entries in runs.items():
+    for name, (with_repeaters, with_calls, calls_zone), entry in runs:
         pool = channels if with_repeaters and with_calls else repeater_pool if with_repeaters else ov_pool
         run_zones, run_adjustments, run_scans, run_channels, run_dropped = _build_geo_zones(
-            pool, entries, model, call_channels if with_calls else [],
+            pool, [entry], model, call_channels if with_calls else [],
             extra_repeaters=extra_repeaters if with_repeaters else None, **kwargs,
         )
         if not with_repeaters:
@@ -4039,6 +4069,8 @@ def _build_geo_zones_by_content(
                 run_scans = {prefix + name: value for name, value in run_scans.items()}
                 run_channels = {prefix + name: value for name, value in run_channels.items()}
                 run_adjustments = []  # the repeater part already reports this zone's adjustments
+        for zone in run_zones:
+            zone.content_key = name
         zones.extend(zone for zone in run_zones if zone.channels)
         adjustments.extend(run_adjustments)
         scan_lists.update(run_scans)
@@ -4468,6 +4500,7 @@ def _zones_from_groups(
                 label_anchors[id(zone)] = anchor
     if content is not None:
         for zone, key in zip(zones, zone_keys):
+            zone.content_key = content.origin.get(key)
             if key in content.calls_zone_keys:
                 _mark_calls_zone(zone, model)
     return zones, cells, label_anchors
