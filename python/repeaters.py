@@ -1178,11 +1178,11 @@ def _fm_tone_conflicts(group: dict[str, Repeater], priorities: dict[str, Any]) -
         known = "/".join(f"{tone:.1f}" for tone in tones)
         return [ChannelConflict(
             "ctcss", "low",
-            f"FM ohne CTCSS-Ton an einem FM/DMR-Relais (Ton {known} Hz von anderer Quelle übernommen) - {', '.join(gaps)}",
+            f"FM ohne CTCSS-Subton an einem FM/DMR-Relais (Subton {known} Hz von anderer Quelle übernommen) - {', '.join(gaps)}",
         )]
     return [ChannelConflict(
         "ctcss", "medium",
-        f"FM/DMR-Relais ohne bekannten CTCSS-Ton - FM ist dort nur mit Ton sinnvoll - {', '.join(gaps)}",
+        f"FM/DMR-Relais ohne bekannten CTCSS-Subton - FM ist dort nur mit CTCSS-Subton sinnvoll - {', '.join(gaps)}",
     )]
 
 

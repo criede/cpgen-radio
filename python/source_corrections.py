@@ -298,15 +298,15 @@ def _tone_difference(merged: Any, others: dict[str, Any], labels: dict[str, str]
     """The FM access tone a source lists FM without, at an FM+DMR repeater
     (repeaters.fm_tone_gaps())."""
     reasons: list[tuple[str, dict[str, str]]] = [
-        ("Das Relais arbeitet in FM und DMR; FM ist dort nur mit CTCSS-Ton sinnvoll.", {}),
+        ("Das Relais arbeitet in FM und DMR; FM ist dort nur mit CTCSS-Subton sinnvoll.", {}),
     ]
     if merged.ctcss_uplink is None:
-        return Difference("CTCSS TX", "", "[Ton bitte ergänzen]", reasons)
+        return Difference("CTCSS TX", "", "[CTCSS-Subton bitte ergänzen]", reasons)
     tone = f"{merged.ctcss_uplink:.1f}"
     stating = sorted(_name(labels, key) for key, other in others.items()
                      if other.ctcss_uplink is not None and f"{other.ctcss_uplink:.1f}" == tone)
     if stating:
-        reasons.append(("Ton {tone} Hz gemeldet von {sources}.", {"tone": tone, "sources": ", ".join(stating)}))
+        reasons.append(("CTCSS-Subton {tone} Hz gemeldet von {sources}.", {"tone": tone, "sources": ", ".join(stating)}))
     return Difference("CTCSS TX", "", tone, reasons)
 
 
