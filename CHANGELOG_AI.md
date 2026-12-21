@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Geo zones: for a device without DMR (VR-N76) the BrandMeister options (static
+  talkgroups, heard contacts) are hidden in the table and in the zone dialog; the values
+  stay saved. Tooltips explain "area" vs. "waypoints" (especially with several points) and
+  how to enter several points in the table ("; " between points).
 - Geo zone table shows every zone setting as a column (active, mode, radius, points,
   distance sort, country splits, static talkgroups, heard contacts, band/mode/network
   filters) and lets you edit them in place: double-click text cells, click check boxes,

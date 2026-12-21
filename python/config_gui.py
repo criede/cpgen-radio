@@ -638,6 +638,29 @@ def _oversized_device_models(repeaters: list) -> list[str]:
     return affected
 
 
+# Owner: explain "area" vs "waypoints", especially for zones with several points - shared by
+# the zone dialog's mode combo and the geo zone table (header and cell combos).
+_GEO_ZONE_MODE_TOOLTIP = (
+    "Wie die Punkte zur Zonenfläche werden:\n\n"
+    "area - eine einzige Fläche: die Hülle um die Radius-Kreise ALLER Punkte zusammen. "
+    "Bei mehreren Punkten wird alles dazwischen mit abgedeckt (wie ein Gummiband um alle "
+    "Kreise) - auch Gebiete weit weg von jedem einzelnen Punkt.\n\n"
+    "waypoints - eine Route: je zwei aufeinanderfolgende Punkte bilden einen Korridor "
+    "(Radius breit) entlang der Strecke; die Reihenfolge der Punkte zählt. Abgedeckt ist nur "
+    "die Umgebung der Strecke. Zu große Routen werden entlang der Strecke in mehrere Zonen "
+    "geteilt.\n\n"
+    "Bei nur einem Punkt sind beide gleich: ein Kreis mit dem Radius um den Punkt."
+)
+
+
+_GEO_ZONE_POINTS_TOOLTIP = (
+    "Doppelklick zum Bearbeiten. Mehrere Punkte mit Semikolon „;“ trennen, z. B.:\n"
+    "Bayreuth, Germany; Nürnberg, Germany; 49.45, 11.08\n\n"
+    "Jeder Punkt ist ein Ortsname oder „Breite, Länge“ (das Komma gehört zum Punkt, nur „;“ "
+    "trennt Punkte). Bei waypoints zählt die Reihenfolge: die Route läuft von Punkt zu Punkt."
+)
+
+
 def _parse_zone_point(raw: str) -> Any:
     """One typed point: "lat, lon" becomes [lat, lon], anything else stays a place name -
     shared by GeoZoneDialog and the editable GeoZonesEditor table."""
@@ -3643,6 +3666,7 @@ class GeoZoneDialog(QDialog):
         self.name_edit = QLineEdit()
         self.mode_combo = NoWheelComboBox()
         self.mode_combo.addItems(["area", "waypoints"])
+        self.mode_combo.setToolTip(tr(_GEO_ZONE_MODE_TOOLTIP))
         self.radius_spin = QDoubleSpinBox()
         self.radius_spin.setRange(0, 10000)
         self.radius_spin.setValue(50)
@@ -3990,6 +4014,11 @@ class GeoZoneDialog(QDialog):
             return
         self.accept()
 
+    def set_dmr_supported(self, supported: bool) -> None:
+        """See GeoZonesEditor.set_dmr_supported() - hidden, values kept."""
+        self.read_static_talkgroups_check.setVisible(supported)
+        self.collect_heard_contacts_check.setVisible(supported)
+
     def to_dict(self) -> dict[str, Any]:
         points = [_parse_zone_point(raw) for raw in self.points_editor.values()]
         return {
@@ -4072,10 +4101,9 @@ class GeoZonesEditor(QWidget):
     _EDIT_COLUMNS: list[tuple[str, str, str, str]] = [
         ("name", "Name", "text", ""),
         ("enabled", "Aktiv", "bool", "Aktiv (wird generiert)"),
-        ("mode", "Modus", "mode", ""),
+        ("mode", "Modus", "mode", _GEO_ZONE_MODE_TOOLTIP),
         ("radius_km", "Radius (km)", "float", ""),
-        ("points", "Punkte", "points", "Punkte, getrennt durch „;“ - Ortsname oder „Breite, Länge“; "
-                                       "die Reihenfolge zählt bei waypoints"),
+        ("points", "Punkte", "points", _GEO_ZONE_POINTS_TOOLTIP),
         ("sort_by_distance", "Nach Abstand", "bool",
          "Kanäle nach Abstand zu diesem Punkt sortieren (nur bei genau einem Punkt)"),
         ("split_by_country", "Route nach Ländern", "bool",
@@ -4091,9 +4119,13 @@ class GeoZonesEditor(QWidget):
         ("networks", "Netzwerke", "list", "Zusätzlicher Filter, durch Komma getrennt (leer = keiner)"),
     ]
 
+    # Columns/dialog options that only concern DMR (BrandMeister talkgroups/contacts).
+    _DMR_ONLY_KEYS = ("read_static_talkgroups", "collect_heard_contacts")
+
     def __init__(self, countries_provider=None, show_map: bool = True, parent=None):
         super().__init__(parent)
         self._countries_provider = countries_provider
+        self._dmr_supported = True
         self._entries: list[dict[str, Any]] = []
         self._map_window: "GeoZonesMapWindow | None" = None
         self._show_map = show_map
@@ -4238,6 +4270,19 @@ class GeoZonesEditor(QWidget):
         html = _build_map_html(resolved_zones, "OpenStreetMap", None, False, editable_zones=True)
         self.inline_map_view.setHtml(html, baseUrl=QUrl("https://cpgen.local/"))
 
+    def set_dmr_supported(self, supported: bool) -> None:
+        """Owner: hide the DMR-only options (static talkgroups, heard contacts) for a device
+        without DMR - in the table and in the zone dialog. Values stay saved."""
+        self._dmr_supported = supported
+        for column, (key, *_rest) in enumerate(self._EDIT_COLUMNS):
+            if key in self._DMR_ONLY_KEYS:
+                self.table.setColumnHidden(column, not supported)
+
+    def _new_dialog(self) -> "GeoZoneDialog":
+        dialog = GeoZoneDialog(countries_provider=self._countries_provider, parent=self)
+        dialog.set_dmr_supported(self._dmr_supported)
+        return dialog
+
     @staticmethod
     def _option_available(entry: dict[str, Any], key: str) -> bool:
         """Same rules as GeoZoneDialog: distance sort needs exactly one point, the country-first
@@ -4272,6 +4317,7 @@ class GeoZonesEditor(QWidget):
                 elif kind == "mode":
                     combo = NoWheelComboBox()
                     combo.addItems(["area", "waypoints"])
+                    combo.setToolTip(tr(_GEO_ZONE_MODE_TOOLTIP))
                     combo.setCurrentText(str(value or "area"))
                     # Deferred: _set_field() redraws the row, replacing this very combo.
                     combo.currentTextChanged.connect(
@@ -4280,6 +4326,7 @@ class GeoZonesEditor(QWidget):
                     self.table.setCellWidget(row, column, combo)
                 elif kind == "points":
                     item.setText("; ".join(_render_zone_points_as_strings(value or [])))
+                    item.setToolTip(tr(_GEO_ZONE_POINTS_TOOLTIP))
                     flags |= Qt.ItemFlag.ItemIsEditable
                 elif kind == "list":
                     item.setText(", ".join(str(v) for v in value or []))
@@ -4420,7 +4467,7 @@ class GeoZonesEditor(QWidget):
         QMessageBox.warning(self, tr("Fehler bei der Kanal-Berechnung"), message)
 
     def _add(self) -> None:
-        dialog = GeoZoneDialog(countries_provider=self._countries_provider, parent=self)
+        dialog = self._new_dialog()
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self._entries.append(dialog.to_dict())
             row = self.table.rowCount()
@@ -4462,7 +4509,7 @@ class GeoZonesEditor(QWidget):
         row = self.table.currentRow()
         if row < 0:
             return
-        dialog = GeoZoneDialog(countries_provider=self._countries_provider, parent=self)
+        dialog = self._new_dialog()
         dialog.load(self._entries[row])
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self._entries[row] = dialog.to_dict()
@@ -8468,12 +8515,13 @@ class ZonesEditor(QWidget):
         self._country_zones_supported = supported
         self._update_split_box_visibility()
 
-    def set_hotspot_zones_supported(self, supported: bool) -> None:
-        """Hides "Hotspot-Zonen" for a model without DMR (hotspots are DMR-only). Hidden, not
-        cleared: the entries stay saved and come back on switching to a DMR model.
-        cpgen.build_codeplug_channels() is the authoritative gate; the global zones tab
-        never calls this."""
+    def set_dmr_supported(self, supported: bool) -> None:
+        """Hides the DMR-only parts for a model without DMR: "Hotspot-Zonen" and the geo
+        zones' BrandMeister talkgroup/contact options. Hidden, not cleared: the values stay
+        saved and come back on switching to a DMR model. cpgen.build_codeplug_channels() is
+        the authoritative gate; the global zones tab never calls this."""
         self._hotspot_zones_box.setVisible(supported)
+        self.geo_zones_editor.set_dmr_supported(supported)
 
     def _update_split_box_visibility(self) -> None:
         self._split_box.setVisible(self._expert_mode and self._country_zones_supported)
@@ -11115,7 +11163,7 @@ class CodeplugWidget(QScrollArea):
         )
         has_dmr = "DMR" in getattr(device_model, "modes", {"DMR"})
         self.zones_override.defer(
-            lambda zones_editor, supported=has_dmr: zones_editor.set_hotspot_zones_supported(supported)
+            lambda zones_editor, supported=has_dmr: zones_editor.set_dmr_supported(supported)
         )
         # Contacts/talkgroups are DMR-only: hide both tabs for an FM-only model (VR-N76).
         # Hidden, not cleared - the overrides stay saved for a switch back to a DMR model.
