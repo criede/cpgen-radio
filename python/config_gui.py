@@ -2862,7 +2862,19 @@ class _LowPriorityThread(QThread):
 
     HALTS_BACKGROUND = False
 
+    def __init__(self, parent: QObject | None = None) -> None:
+        # Never a Qt child of `parent`: deleting a widget (a removed codeplug tab, the main
+        # window at exit) deletes its children, and a QThread destroyed while it runs makes
+        # Qt abort the whole process ("QThread: Destroyed while thread '' is still running").
+        # _LIVE_WORKERS keeps a running worker alive instead, also when its owner replaced it.
+        del parent
+        super().__init__(None)
+
     def start(self, priority=QThread.Priority.LowPriority) -> None:  # noqa: N802 - Qt override
+        _LIVE_WORKERS.add(self)
+        # Bound method of this main-thread object: queued, so the release runs on the GUI
+        # thread after run() has returned - never inside the finishing thread itself.
+        self.finished.connect(self._release, Qt.ConnectionType.SingleShotConnection)
         if self.HALTS_BACKGROUND:
             import radiohorizon_background
 
@@ -2874,6 +2886,33 @@ class _LowPriorityThread(QThread):
         import radiohorizon_background
 
         radiohorizon_background.foreground_finished()
+
+    def _release(self) -> None:
+        self.wait()  # run() has returned; this only joins the OS thread
+        _LIVE_WORKERS.discard(self)
+
+
+# Every started, not yet finished worker - see _LowPriorityThread.__init__().
+_LIVE_WORKERS: set[_LowPriorityThread] = set()
+
+
+def _stop_workers_before_exit(timeout_s: float = 5.0) -> bool:
+    """Ask running workers to stop and wait for them; True when none runs any more. Python
+    tears the window and the workers down after main() returns - a still running one would
+    make Qt abort the process."""
+    workers = [worker for worker in _LIVE_WORKERS if worker.isRunning()]
+    for worker in workers:
+        cancel = getattr(worker, "cancel", None)
+        if callable(cancel):
+            try:
+                cancel()
+            except Exception:  # noqa: BLE001 - best effort at exit
+                pass
+        worker.requestInterruption()
+    deadline = time.monotonic() + timeout_s
+    for worker in workers:
+        worker.wait(max(0, int((deadline - time.monotonic()) * 1000)))
+    return not any(worker.isRunning() for worker in workers)
 
 
 class RepeaterFetchWorker(_LowPriorityThread):
@@ -4318,6 +4357,7 @@ class GeoZonesEditor(QWidget):
         self._warnings: dict[str, list[str]] = {}
         self._channel_counts_provider = None
         self._channel_info_worker: "RepeaterFetchWorker | None" = None
+        self._move_to_global: "Callable[[list[dict[str, Any]]], list[str]] | None" = None
 
         # Owner: every setting of the zone dialog as a column, editable right in the table
         # (double-click a text cell, click a check box, pick the mode); "Bearbeiten" still
@@ -4374,8 +4414,16 @@ class GeoZonesEditor(QWidget):
         remove_btn.clicked.connect(self._remove)
         up_btn.clicked.connect(lambda: self._move(-1))
         down_btn.clicked.connect(lambda: self._move(1))
+        # Shown only once configure_move_to_global() wires it (per-codeplug editor).
+        self.move_to_global_btn = QPushButton(tr("⇧ Nach global verschieben"))
+        self.move_to_global_btn.setToolTip(tr(
+            "Verschiebt die ausgewählten Geo-Zonen nach \"Zonen (global)\" und übernimmt sie "
+            "für diesen Codeplug von dort (\"Globale Zonen zusätzlich übernehmen\")."
+        ))
+        self.move_to_global_btn.clicked.connect(self._move_selected_to_global)
+        self.move_to_global_btn.setVisible(False)
         buttons = QHBoxLayout()
-        for b in (add_btn, clone_btn, edit_btn, remove_btn, up_btn, down_btn):
+        for b in (add_btn, clone_btn, edit_btn, remove_btn, up_btn, down_btn, self.move_to_global_btn):
             buttons.addWidget(b)
         self.compute_channels_btn = QPushButton(tr("🛰️ Kanäle berechnen"))
         if self._show_map:
@@ -4734,12 +4782,23 @@ class GeoZonesEditor(QWidget):
     def _add(self) -> None:
         dialog = self._new_dialog()
         if dialog.exec() == QDialog.DialogCode.Accepted:
-            self._entries.append(dialog.to_dict())
+            self.add_entry(dialog.to_dict())
+
+    def add_entry(self, entry: dict[str, Any], replace_same_name: bool = False) -> None:
+        """Append `entry` - or, with `replace_same_name`, overwrite the entry of the same name
+        in place (keeps its position)."""
+        name = str(entry.get("name", ""))
+        rows = [i for i, e in enumerate(self._entries) if str(e.get("name", "")) == name]
+        if replace_same_name and rows:
+            self._entries[rows[0]] = entry
+            self._refresh_row(rows[0])
+        else:
+            self._entries.append(entry)
             row = self.table.rowCount()
             self.table.insertRow(row)
             self._refresh_row(row)
-            self._refresh_inline_map()
-            self.changed.emit()
+        self._refresh_inline_map()
+        self.changed.emit()
 
     def _clone(self) -> None:
         """Duplicates the selected geo-zone (deep copy - "points" is itself a list, and a
@@ -4805,10 +4864,32 @@ class GeoZonesEditor(QWidget):
     def _remove(self) -> None:
         row = self.table.currentRow()
         if row >= 0:
+            self._remove_rows([row])
+
+    def _remove_rows(self, rows: list[int]) -> None:
+        for row in sorted(set(rows), reverse=True):
             self.table.removeRow(row)
             del self._entries[row]
-            self._refresh_inline_map()
-            self.changed.emit()
+        self._refresh_inline_map()
+        self.changed.emit()
+
+    def configure_move_to_global(self, move: "Callable[[list[dict[str, Any]]], list[str]]") -> None:
+        """Per-codeplug editor only: shows "Nach global verschieben". `move` gets copies of the
+        selected entries and returns the names it actually moved (empty when cancelled) -
+        those are removed here."""
+        self._move_to_global = move
+        self.move_to_global_btn.setVisible(True)
+
+    def _move_selected_to_global(self) -> None:
+        if self._move_to_global is None:
+            return
+        rows = sorted({index.row() for index in self.table.selectionModel().selectedRows()})
+        if not rows and self.table.currentRow() >= 0:
+            rows = [self.table.currentRow()]
+        if not rows:
+            return
+        moved = set(self._move_to_global([copy.deepcopy(self._entries[row]) for row in rows]))
+        self._remove_rows([row for row in rows if str(self._entries[row].get("name", "")) in moved])
 
     def _move(self, delta: int) -> None:
         """Swaps the selected geo-zone with its neighbor - same up/down reordering as the
@@ -8244,6 +8325,15 @@ class _IncludedGlobalZonesEditor(QWidget):
     def _apply_selection(target: set[str], wanted: Any) -> None:
         target.clear()
         target.update(str(n) for n in (wanted or []))
+
+    def include_geo_zones(self, names: list[str]) -> None:
+        """Additionally select these global geo-zones (local zones just moved to the global
+        level) - the rest of the selection stays."""
+        data = self.values()
+        data[self._GEO_KEY] = list(data[self._GEO_KEY]) + [n for n in names if n not in data[self._GEO_KEY]]
+        self.set_values(data)
+        if self._lists_built:
+            self.refresh_from_global()
 
 
 _GRID_SLOT_NAME = "cpgen_check_grid_slot"
@@ -12102,6 +12192,47 @@ class CodeplugsEditor(QWidget):
         if isinstance(zones, ZonesEditor):
             zones.geo_zones_editor.edit_named_zone(name)
 
+    def _move_geo_zones_to_global(self, widget: CodeplugWidget, entries: list[dict[str, Any]]) -> list[str]:
+        """Moves a codeplug's local geo-zones to "Zonen (global)" and includes them in this
+        codeplug from there, so its generated zones stay the same. Codeplugs without their own
+        zone set inherit the global zones and get them too - the confirmation names them.
+        Returns the names actually moved."""
+        global_zones = self.global_section_widgets.get("zones")
+        inner = widget.zones_override.inner
+        if not isinstance(global_zones, ZonesEditor) or not isinstance(inner, ZonesEditor):
+            return []
+        included = inner.include_global_zones_editor
+        if included is None:
+            return []
+        names = [str(entry.get("name", "")) for entry in entries]
+        global_entries = {str(e.get("name", "")): e for e in global_zones.geo_zones_editor.values()}
+        conflicts = [name for name, entry in zip(names, entries) if name in global_entries and global_entries[name] != entry]
+        page = widget.parentWidget()
+        current = self.tabs.indexOf(page) if page is not None else -1
+        inheriting = [
+            self.tabs.tabText(i) for i in range(self.tabs.count())
+            if i != current and "zones" not in self._values_at(i)
+        ]
+        text = tr("Nach \"Zonen (global)\" verschieben:\n\n  {names}").format(names="\n  ".join(names))
+        if conflicts:
+            text += "\n\n" + tr(
+                "Global gibt es schon eine andere Zone gleichen Namens - sie wird überschrieben:\n  {names}"
+            ).format(names="\n  ".join(conflicts))
+        if inheriting:
+            text += "\n\n" + tr(
+                "Diese Codeplugs nutzen die globalen Zonen und bekommen die Zone(n) ebenfalls:\n  {names}"
+            ).format(names="\n  ".join(inheriting))
+        answer = QMessageBox.question(
+            self, tr("Geo-Zonen nach global verschieben"), text,
+            QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel,
+        )
+        if answer != QMessageBox.StandardButton.Ok:
+            return []
+        for entry in entries:
+            global_zones.geo_zones_editor.add_entry(entry, replace_same_name=True)
+        included.include_geo_zones(names)
+        return names
+
     def _global_section_values(self, key: str) -> dict[str, Any]:
         widget = self.global_section_widgets.get(key)
         return widget.values() if widget is not None else {}
@@ -12145,6 +12276,11 @@ class CodeplugsEditor(QWidget):
             lambda: self._global_section_values("radiohorizon_repeater")
         )
         widget.zones_override.configure(lambda: self._global_section_values("zones"))
+        widget.zones_override.defer(
+            lambda inner, w=widget: inner.geo_zones_editor.configure_move_to_global(
+                lambda entries: self._move_geo_zones_to_global(w, entries)
+            )
+        )
         # The per-codeplug "Globale Zonen zusätzlich übernehmen" picker (inside zones_override's
         # own inner editor) reads the live global zone list from the SAME provider - so it
         # offers exactly the geo-zones/DOKs/Distrikte the global tab currently holds. Deferred
@@ -21847,7 +21983,16 @@ def main() -> int:
     install_wheel_guard(app)
     window = MainWindow()
     window.show()
-    return app.exec()
+    exit_code = app.exec()
+    if not _stop_workers_before_exit():
+        # A worker stuck in a network call or long computation: tearing it down would make Qt
+        # abort. Leave without destructors instead - exit handlers (background planner stop,
+        # log flush) still run first.
+        import atexit
+
+        atexit._run_exitfuncs()
+        os._exit(exit_code)
+    return exit_code
 
 
 if __name__ == "__main__":

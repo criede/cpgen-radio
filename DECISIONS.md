@@ -8573,3 +8573,24 @@ executable is never in the way.
     a few seconds, but a plan starts at most after 15 s of unchanged form, and a fresh
     process cannot leak state between configurations. The packaged app needs
     `multiprocessing.freeze_support()` in `config_gui.py`'s `__main__` block - do not remove it.
+
+457. **Workers are never Qt children; running ones are kept alive centrally.** Owner reported
+    the GUI dying with "QThread: Destroyed while thread '' is still running". Qt aborts the
+    process when a running QThread is destroyed, and that happened in two ways: a worker
+    parented to a widget died with it (main window torn down after `app.exec()` returned,
+    `CodeplugsEditor._remove_tab()`'s `deleteLater()`), and a replaced, unparented worker
+    lost its last Python reference. Reproduced offscreen (a replaced running plain QThread
+    aborts with exit 127). `_LowPriorityThread` now ignores the parent and `_LIVE_WORKERS`
+    keeps each started worker until its queued `finished` (released on the GUI thread, after
+    `run()` returned). At exit, `main()` cancels and waits up to 5 s; a worker still stuck
+    makes it leave via `os._exit()` after running the exit handlers, instead of crashing.
+    Which worker ran in the reported case is unknown - the fix covers every worker.
+
+458. **Local geo-zones can be moved to the global level per button.** Owner: "per button
+    lokale geo-zonen auf globale ebene verschiebbar machen". "⇧ Nach global verschieben" in a
+    codeplug's own geo-zone list moves the selected zones to "Zonen (global)" and selects them
+    in that codeplug's "Globale Zonen zusätzlich übernehmen", so its generated zones stay the
+    same. Codeplugs without their own zone set inherit all global zones, so they get the
+    moved zones too - the confirmation lists them instead of silently changing them. A
+    different global zone of the same name is overwritten, again only after the confirmation
+    says so.

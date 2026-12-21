@@ -1063,6 +1063,12 @@ _CATALOG_EN: dict[str, str] = {
     "{label} ({count} von {total} · {pct_total:.1f}% aller Kanäle)":
         "{label} ({count} of {total} · {pct_total:.1f}% of all channels)",
     "{label} (0 von 0)": "{label} (0 of 0)",
+    "⇧ Nach global verschieben": "⇧ Move to global",
+    "Verschiebt die ausgewählten Geo-Zonen nach \"Zonen (global)\" und übernimmt sie für diesen Codeplug von dort (\"Globale Zonen zusätzlich übernehmen\").": "Moves the selected geo-zones to \"Zones (global)\" and includes them in this codeplug from there (\"Additionally include global zones\").",
+    "Geo-Zonen nach global verschieben": "Move geo-zones to global",
+    "Nach \"Zonen (global)\" verschieben:\n\n  {names}": "Move to \"Zones (global)\":\n\n  {names}",
+    "Global gibt es schon eine andere Zone gleichen Namens - sie wird überschrieben:\n  {names}": "A different global zone with the same name exists - it will be overwritten:\n  {names}",
+    "Diese Codeplugs nutzen die globalen Zonen und bekommen die Zone(n) ebenfalls:\n  {names}": "These codeplugs use the global zones and get the zone(s) too:\n  {names}",
     "n. v.": "n/a",
     "Diese Quelle liefert dieses Feld nicht an cpgen (nicht in ihrer Schnittstelle/Liste, auch wenn ihre Webseite es zeigt).": "This source does not deliver this field to cpgen (not in its API/list, even if its website shows it).",
     "Bei dieser Quelle für dieses Relais nicht angegeben.": "Not stated by this source for this repeater.",

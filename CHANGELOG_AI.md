@@ -15,6 +15,12 @@ before the tag is pushed, not after.
   and reopening "Kanäle (Quellenvergleich)" no longer reloads unchanged countries.
 - The Radio Horizon background planner now runs in its own low-priority process, so its work
   no longer slows down the GUI at all.
+- Fixed a GUI crash ("QThread: Destroyed while thread is still running") when a background
+  task was still running while closing the window, removing a codeplug or restarting a
+  calculation.
+- New button "⇧ Nach global verschieben" in a codeplug's own geo-zone list: moves the selected
+  zones to "Zonen (global)" and keeps them in this codeplug via "Globale Zonen zusätzlich
+  übernehmen".
 
 ## v0.0.26 (2026-12-21)
 

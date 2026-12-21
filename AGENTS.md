@@ -201,6 +201,11 @@ can hold the user's own real, unsaved data and the user may be sitting at it the
   real, reproducible segfault here) - see the generation-counter pattern in
   `CodeplugChannelsMapPanel` (`_generation`, `_on_built_if_current()`): let it finish and
   discard its result if stale.
+- A worker is never a Qt child of a widget: `_LowPriorityThread.__init__()` drops the parent,
+  and `_LIVE_WORKERS` holds every running worker until its `finished` arrives. Deleting a
+  widget (a removed codeplug tab, the main window at exit) would otherwise destroy a running
+  QThread, and Qt aborts the whole process ("QThread: Destroyed while thread '' is still
+  running"). `main()` stops running workers before returning (`_stop_workers_before_exit()`).
 
 ## Keeping the docs current
 
