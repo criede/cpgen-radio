@@ -2926,6 +2926,51 @@ class BrandmeisterClusterFetchWorker(_LowPriorityThread):
             self.failed.emit(str(exc))
 
 
+class _SharedClusterFetch(QObject):
+    """One BrandMeister cluster fetch for every RoamingZonesEditor. Each codeplug tab used
+    to start its own worker - parsing the same cached cluster list once per tab (and, with
+    the worker's config snapshot, collecting the whole GUI config once per tab) while the
+    tabs were being prebuilt. The first request starts the fetch, later ones get its result."""
+
+    fetched = Signal(list)
+    failed = Signal(str)
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._clusters: list | None = None
+        self._worker: BrandmeisterClusterFetchWorker | None = None
+
+    def request(self, on_fetched: Callable[[list], None], on_failed: Callable[[str], None],
+                force_refresh: bool) -> None:
+        if self._clusters is not None and not force_refresh:
+            on_fetched(self._clusters)
+            return
+        single_shot = Qt.ConnectionType.SingleShotConnection
+        self.fetched.connect(on_fetched, single_shot)
+        self.failed.connect(on_failed, single_shot)
+        if self._worker is not None and self._worker.isRunning():
+            return
+        worker = BrandmeisterClusterFetchWorker(self)
+        worker.fetched.connect(self._on_fetched)
+        worker.failed.connect(self.failed)
+        self._worker = worker
+        worker.start()
+
+    def _on_fetched(self, clusters: list) -> None:
+        self._clusters = clusters
+        self.fetched.emit(clusters)
+
+
+_shared_cluster_fetch_instance: _SharedClusterFetch | None = None
+
+
+def _shared_cluster_fetch() -> _SharedClusterFetch:
+    global _shared_cluster_fetch_instance
+    if _shared_cluster_fetch_instance is None:
+        _shared_cluster_fetch_instance = _SharedClusterFetch()
+    return _shared_cluster_fetch_instance
+
+
 class DmrIdLookupWorker(_LowPriorityThread):
     """Looks up every DMR ID radioid.net's user database has registered to `callsign`
     (radioid.Radioid.get_dmr_ids() - already sorted ascending, empty if none registered) on a
@@ -7229,7 +7274,6 @@ class RoamingZonesEditor(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._pending_cluster_selection: list[int] | None = None
-        self._fetch_worker: BrandmeisterClusterFetchWorker | None = None
         # Cached by set_device_limits() (called once, whenever the resolved device model
         # changes) and re-read every time _refresh_device_limits_label() recomputes the
         # label from scratch (whenever any checklist's checked state changes) - see that
@@ -7680,11 +7724,9 @@ class RoamingZonesEditor(QWidget):
             tr("Lade BrandMeister-Cluster erneut (live) ...") if force_refresh
             else tr("Lade BrandMeister-Cluster ...")
         )
-        worker = BrandmeisterClusterFetchWorker(self)
-        worker.fetched.connect(self._on_clusters_fetched)
-        worker.failed.connect(self._on_clusters_failed)
-        self._fetch_worker = worker
-        worker.start()
+        _shared_cluster_fetch().request(
+            self._on_clusters_fetched, self._on_clusters_failed, force_refresh
+        )
 
     def _cluster_items(self):
         """Every checkable cluster QTreeWidgetItem (column 0), across every country's own
@@ -15855,6 +15897,12 @@ class ChannelComparisonTab(QWidget):
         filter_row = QHBoxLayout()
         filter_row.addWidget(QLabel(tr("Anzeige:")))
         filter_row.addWidget(self.filter_combo)
+        # Progress of a running (re)computation, next to its text; hidden when idle.
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setFixedWidth(220)
+        self.progress_bar.setFormat("%v / %m")
+        self.progress_bar.setVisible(False)
+        filter_row.addWidget(self.progress_bar)
         filter_row.addWidget(self.status_label)
         filter_row.addStretch(1)
 
@@ -16028,12 +16076,17 @@ class ChannelComparisonTab(QWidget):
         }
         self._rebuild_comparisons()
         self.status_label.setText(tr("Prüfe {count} Land/Länder…").format(count=len(countries)))
+        self.progress_bar.setRange(0, max(1, len(countries)))
+        self.progress_bar.setValue(0)
+        self.progress_bar.setVisible(True)
 
     def _on_country_ready(self, country: str, comparisons: list, was_cache_hit: bool) -> None:
         self._comparisons_by_country[country] = comparisons
         self._rebuild_comparisons()
 
     def _on_progress(self, done: int, total: int, eta_seconds: float | None) -> None:
+        self.progress_bar.setRange(0, max(1, total))
+        self.progress_bar.setValue(done)
         if done >= total:
             return  # _on_finished() sets the final status text instead
         if eta_seconds is not None:
@@ -16047,9 +16100,11 @@ class ChannelComparisonTab(QWidget):
 
     def _on_finished(self) -> None:
         self.status_label.setText("")
+        self.progress_bar.setVisible(False)
 
     def _on_failed(self, message: str) -> None:
         self.status_label.setText(tr("Fehler bei der Berechnung."))
+        self.progress_bar.setVisible(False)
         QMessageBox.warning(self, tr("Fehler beim Kanalvergleich"), message)
 
     def _rebuild_comparisons(self) -> None:

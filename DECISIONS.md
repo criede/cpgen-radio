@@ -8256,3 +8256,8 @@ executable is never in the way.
     voting sources whose mode sets are disjoint raise a `modes` conflict. It is "low" because
     `_resolve_group()` unions the modes: a wrong mode adds a channel, it never drops one.
     `comparison_version` 4 recomputes cached comparisons.
+426. **One BrandMeister cluster fetch for all codeplug tabs.** Every RoamingZonesEditor
+    started its own `BrandmeisterClusterFetchWorker`: while the tabs were prebuilt that parsed
+    the same cached cluster list once per tab, in threads competing with the GUI thread for
+    the GIL, and (since #424) collected the whole GUI config once per tab. `_SharedClusterFetch`
+    runs one fetch and hands its result to every editor; "Neu laden" still refetches.

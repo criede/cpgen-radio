@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Source comparison: progress bar next to the "Aktualisiere N von M Ländern" text.
+- Faster codeplug tab preparation: all tabs share one BrandMeister cluster fetch instead of
+  one background fetch (and config snapshot) per tab.
 - Source comparison: mode conflicts (sources whose modes share nothing, e.g. only FM vs.
   only DMR) are detected as "Harmlos" and selectable as conflict type "Modi".
 - Source comparison: new columns "Frequenz (RX / TX)" (every distinct pair the sources
