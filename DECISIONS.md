@@ -8372,3 +8372,15 @@ executable is never in the way.
     the conflicts belong on the "Actions" page. `_codeplug_conflicts_widget()` sits there in
     a vertical splitter below the device actions (VR-N76 Bluetooth, Hytera CPS), so both
     stay usable and resizable; without device actions it fills the page alone.
+
+439. **Mode conflicts: a missing mode within what the source can list (supersedes the
+    "disjoint only" rule of the mode-conflict entry).** Owner, DB0WMB (DL3EL FM, HearHam DMR,
+    radioid DMR, repeatermap DMR+FM): HearHam must be corrected, radioid/BrandMeister not -
+    a digital-only registry cannot know FM - and DL3EL not either, since cpgen reads only
+    the analog FM part of its list (df6ax.py sets every record to FM). So
+    `RepeaterSource.listed_modes` scopes a source (radioid DMR, ircDDB D-Star, DL3EL FM;
+    DF6AX's network part resets it to None), and `_mode_conflicts()` flags every voting source
+    missing a mode another source reports within that scope. The disjoint-only rule both
+    missed HearHam (DMR is a subset of DMR+FM) and flagged radioid against DL3EL. The detail
+    window and correction reports use the same scope (`source_corrections.agrees()`,
+    `_mode_difference()`). Still "low": the merge unions all modes.

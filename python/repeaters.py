@@ -1042,7 +1042,7 @@ def _compare_group(
                 "color_code", "critical", f"Unterschiedlicher Farbcode (keine Mehrheit) - {detail}"
             ))
 
-    conflicts.extend(_mode_conflicts(group))
+    conflicts.extend(_mode_conflicts(group, priorities))
     conflicts.extend(_locator_conflicts(full_group, priorities))
     conflicts.extend(_ctcss_conflicts(full_group, priorities))
     conflicts.extend(_status_conflicts(full_group, priorities))
@@ -1054,21 +1054,26 @@ def _compare_group(
     return conflicts
 
 
-def _mode_conflicts(group: dict[str, Repeater]) -> list[ChannelConflict]:
-    """Voting sources whose modes share nothing (one says only FM, another only DMR).
-    A mere subset (DMR vs. DMR+FM) is normal - many lists carry one mode only (radioid.net
-    DMR, DL3EL FM) - and is not flagged. "low": the merge unions all modes (_resolve_group()),
-    so a wrong mode adds a channel rather than losing one."""
-    modes = {source: repeater.modes for source, repeater in group.items() if repeater.modes}
-    sources = sorted(modes)
-    if not any(
-        not (modes[first] & modes[second])
-        for index, first in enumerate(sources) for second in sources[index + 1:]
-    ):
+def _mode_conflicts(group: dict[str, Repeater], priorities: dict[str, Any]) -> list[ChannelConflict]:
+    """Voting sources missing a mode another source reports - but only a mode they could
+    list at all (RepeaterSource.listed_modes: radioid.net/BrandMeister DMR, ircDDB D-Star,
+    the DL3EL list FM). radioid "DMR" for a DMR+FM repeater is complete; HearHam "DMR" for
+    it lacks FM (owner, DB0WMB). A source with no modes is incomplete, not wrong. "low":
+    the merge unions all modes (_resolve_group()), so the channel is right either way."""
+    modes = {source: set(repeater.modes) for source, repeater in group.items() if repeater.modes}
+    all_modes = set().union(*modes.values()) if modes else set()
+    missing = {}
+    for source, listed in sorted(modes.items()):
+        limit = getattr(priorities.get(source), "listed_modes", None)
+        lacking = (all_modes if limit is None else all_modes & set(limit)) - listed
+        if lacking:
+            missing[source] = lacking
+    if not missing:
         return []
-    detail = ", ".join(f"{source}: {'/'.join(sorted(modes[source]))}" for source in sources)
+    detail = "; ".join(f"{source}: fehlt {'/'.join(sorted(lacking))}" for source, lacking in missing.items())
+    listed_detail = ", ".join(f"{source}: {'/'.join(sorted(modes[source]))}" for source in sorted(modes))
     return [ChannelConflict(
-        "modes", "low", f"Unterschiedliche Modi (ohne Überschneidung; alle werden übernommen) - {detail}",
+        "modes", "low", f"Modi unvollständig (alle werden übernommen) - {detail} ({listed_detail})",
     )]
 
 

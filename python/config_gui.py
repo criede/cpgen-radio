@@ -3501,7 +3501,7 @@ def _country_source_fingerprint(country: str, repeater_sources) -> dict[str, flo
         source.key: source.cache_mtime(country) for source in repeater_sources if source.covers(country)
     }
     # Bumped whenever the comparison logic changes what a cached result would contain.
-    fingerprint["comparison_version"] = 8  # 4: modes, 5: locator, 6: online tie, 7: inputs from band plan, 8: entry_url
+    fingerprint["comparison_version"] = 9  # 4: modes, 5: locator, 6: online tie, 7: inputs from band plan, 8: entry_url, 9: listed_modes
     return fingerprint
 
 
@@ -15819,6 +15819,10 @@ class _ChannelComparisonDetailDialog(QDialog):
             self._labels.get(key, key) for key in sources_in_group
         ]
         records = ([merged] if merged is not None else []) + [comparison.per_source[key] for key in sources_in_group]
+        source_by_key = {source.key: source for source in sources}
+        column_modes = ([None] if merged is not None else []) + [
+            getattr(source_by_key.get(key), "listed_modes", None) for key in sources_in_group
+        ]
         fields = source_corrections.FIELDS
         self.fields_table.clear()
         self.fields_table.setColumnCount(len(columns))
@@ -15837,7 +15841,7 @@ class _ChannelComparisonDetailDialog(QDialog):
                 value = str(getter(record) or "")
                 item = QTableWidgetItem(value or "–")
                 if merged is not None and value and value != "–":
-                    if col == 0 or source_corrections.agrees(label, getter, record, merged):
+                    if col == 0 or source_corrections.agrees(label, getter, record, merged, column_modes[col]):
                         item.setBackground(self._FUSED_COLOR)
                         item.setToolTip(fused_tip)
                     elif label in row_severity:

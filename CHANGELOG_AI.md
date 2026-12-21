@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Mode conflicts respect what a source can list at all: radioid.net/BrandMeister only DMR,
+  ircDDB only D-Star, the DL3EL list only FM. A missing mode is a (harmless) conflict only for
+  a source that could list it - e.g. HearHam "DMR" for a DMR+FM repeater - and the detail
+  window colors and reports exactly that source.
 - The codeplug's conflict list starts with a reassurance (cpgen already resolved the
   disagreements and very likely does the right thing) and asks to fix them at the sources
   by clicking a conflict.

@@ -98,10 +98,22 @@ class Difference:
         return [translate(template).format(**params) for template, params in self.reasons]
 
 
-def agrees(field_label: str, getter: Callable[[Any], str], record: Any, merged: Any) -> bool:
+def agrees(
+    field_label: str, getter: Callable[[Any], str], record: Any, merged: Any,
+    listed_modes: "frozenset[str] | None" = None,
+) -> bool:
     """Whether `record` has the merged channel's value in this field - what the detail
-    window marks as taken over by the fusion."""
+    window marks as taken over by the fusion. Modes: every merged mode the source can list
+    at all (`listed_modes`, RepeaterSource) - radioid.net's "DMR" for a DMR+FM repeater is
+    complete, it cannot know FM."""
+    if field_label == "Modi":
+        return bool(record.modes) and _missing_modes(record, merged, listed_modes) == set()
     return _same(field_label, record, merged, getter(record), getter(merged))
+
+
+def _missing_modes(record: Any, merged: Any, listed_modes: "frozenset[str] | None") -> set[str]:
+    expected = set(merged.modes) if listed_modes is None else set(merged.modes) & set(listed_modes)
+    return expected - set(record.modes)
 
 
 def _same(field_label: str, mine: Any, other: Any, mine_text: str, other_text: str) -> bool:
@@ -136,7 +148,10 @@ def differences(
     by_key = {source.key: source for source in sources}
     others = {key: value for key, value in comparison.per_source.items() if key != source_key}
     result = []
+    mode_difference = _mode_difference(record, merged, by_key.get(source_key), others, labels)
     for label, getter, group in FIELDS:
+        if label == "Modi" and mode_difference is not None:
+            result.append(mode_difference)
         if group is None:
             continue
         is_input = label == "TX MHz (Eingabe)"
@@ -172,6 +187,27 @@ def differences(
                 reasons.append(("Von {sources} kürzlich online gesehen.", {"sources": ", ".join(online)}))
         result.append(Difference(label, "" if listed == "–" else listed, correct, reasons))
     return result
+
+
+def _mode_difference(
+    record: Any, merged: Any, source: Any, others: dict[str, Any], labels: dict[str, str],
+) -> "Difference | None":
+    """Modes the merged channel has and this source could list but does not - the other
+    sources reporting each one are the reason. None for a source without any mode (an
+    incomplete record, not a wrong one) or with nothing missing."""
+    if not record.modes:
+        return None
+    missing = _missing_modes(record, merged, getattr(source, "listed_modes", None))
+    if not missing:
+        return None
+    reasons = [
+        ("{mode} gemeldet von {sources}.", {
+            "mode": mode,
+            "sources": ", ".join(sorted(_name(labels, key) for key, other in others.items() if mode in other.modes)),
+        })
+        for mode in sorted(missing)
+    ]
+    return Difference("Modi", ", ".join(sorted(record.modes)), ", ".join(sorted(set(record.modes) | missing)), reasons)
 
 
 def _input_reasons(merged: Any, country: str) -> list[tuple[str, dict[str, str]]]:

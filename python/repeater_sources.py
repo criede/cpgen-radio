@@ -87,6 +87,9 @@ class RepeaterSource:
     # One German sentence for the General tab's source table (translated via i18n).
     description: ClassVar[str] = ""
     priority: ClassVar[dict[str, int]] = {}
+    # None: any mode. Otherwise the only modes the source lists at all (a DMR-only registry
+    # cannot report FM) - a missing mode outside them is no mode conflict.
+    listed_modes: ClassVar[frozenset[str] | None] = None
 
     def __init__(self, config: Any):
         self.config = config
@@ -184,6 +187,7 @@ class RadioidSource(_PerCountryClientSource):
     (brandmeister.Brandmeister) - DMR repeaters with color code and talkgroups."""
 
     key = "radioid"
+    listed_modes = frozenset({"DMR"})
     description = "Weltweite DMR-Relaisliste von radioid.net, ergänzt um BrandMeister-Daten (Farbcode, Talkgroups, Online-Status)."
     label = "radioid.net/BrandMeister"
     attribution = "radioid.net Repeaterliste"
@@ -467,6 +471,9 @@ class Dl3elSource(_SingleFileSource):
     channels with input frequency and tone - primary. Owns the shared DF6AX cache file."""
 
     key = "dl3el"
+    # cpgen reads only DF6AX's analog FM part of the DL3EL list (df6ax.py sets every record
+    # to FM); DL3EL's page sends digital entries to their sysops.
+    listed_modes = frozenset({"FM"})
     description = "DARC-Relaisliste (DL3EL) über die DF6AX-Karte: FM-Relais in Deutschland mit Eingabefrequenz und CTCSS."
     label = "DL3EL (via DF6AX)"
     attribution = "DL3EL-Relaisliste über die DF6AX-Relaiskarte (df6ax.de)"
@@ -490,6 +497,7 @@ class Df6axSource(Dl3elSource):
     membership, online state, FM-Funknetz tone - enrich only."""
 
     key = "df6ax"
+    listed_modes = None  # network dashboards of every mode, unlike the DL3EL part it inherits from
     description = "Netzinformationen der DF6AX-Karte (BrandMeister, DMR+, FM-Funknetz, EchoLink); ergänzt nur bestehende Kanäle."
     label = "DF6AX (Netze)"
     attribution = "DF6AX-Relaiskarte (df6ax.de)"
@@ -664,6 +672,7 @@ class IrcddbSource(_SingleFileSource):
     """ircDDB D-Star network repeater list (worldwide), ircddb.py."""
 
     key = "ircddb"
+    listed_modes = frozenset({"D-Star"})
     description = "D-Star-Relais des ircDDB-Netzes weltweit (status.ircddb.net); kurz zuvor gehörter Verkehr zählt als online."
     label = "ircDDB"
     attribution = "ircDDB (status.ircddb.net, DL5DI)"
