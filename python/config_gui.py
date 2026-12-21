@@ -3445,7 +3445,7 @@ def _country_source_fingerprint(country: str, repeater_sources) -> dict[str, flo
         source.key: source.cache_mtime(country) for source in repeater_sources if source.covers(country)
     }
     # Bumped whenever the comparison logic changes what a cached result would contain.
-    fingerprint["comparison_version"] = 3
+    fingerprint["comparison_version"] = 4  # 4: mode conflicts
     return fingerprint
 
 
@@ -15762,6 +15762,7 @@ class ChannelComparisonTab(QWidget):
         ("frequency_direction", "RX/TX vertauscht"),
         ("color_code", "Color Code"),
         ("ctcss", "CTCSS"),
+        ("modes", "Modi"),
         ("status", "Status"),
         ("other", "Sonstige"),
     ]
@@ -15771,6 +15772,7 @@ class ChannelComparisonTab(QWidget):
         "frequency_direction": {"frequency_direction"},
         "color_code": {"color_code", "brandmeister_color_code"},
         "ctcss": {"ctcss"},
+        "modes": {"modes"},
         "status": {"status"},
         "other": {"callsign", "brandmeister_callsign", "brandmeister_city"},
     }

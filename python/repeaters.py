@@ -1010,6 +1010,7 @@ def _compare_group(
                 "color_code", "critical", f"Unterschiedlicher Farbcode (keine Mehrheit) - {detail}"
             ))
 
+    conflicts.extend(_mode_conflicts(group))
     conflicts.extend(_ctcss_conflicts(full_group, priorities))
     conflicts.extend(_status_conflicts(full_group, priorities))
 
@@ -1018,6 +1019,24 @@ def _compare_group(
         conflicts.extend((source_conflicts or {}).get(source_name, {}).get(repeater.callsign, []))
 
     return conflicts
+
+
+def _mode_conflicts(group: dict[str, Repeater]) -> list[ChannelConflict]:
+    """Voting sources whose modes share nothing (one says only FM, another only DMR).
+    A mere subset (DMR vs. DMR+FM) is normal - many lists carry one mode only (radioid.net
+    DMR, DL3EL FM) - and is not flagged. "low": the merge unions all modes (_resolve_group()),
+    so a wrong mode adds a channel rather than losing one."""
+    modes = {source: repeater.modes for source, repeater in group.items() if repeater.modes}
+    sources = sorted(modes)
+    if not any(
+        not (modes[first] & modes[second])
+        for index, first in enumerate(sources) for second in sources[index + 1:]
+    ):
+        return []
+    detail = ", ".join(f"{source}: {'/'.join(sorted(modes[source]))}" for source in sources)
+    return [ChannelConflict(
+        "modes", "low", f"Unterschiedliche Modi (ohne Überschneidung; alle werden übernommen) - {detail}",
+    )]
 
 
 def _ctcss_conflicts(group: dict[str, Repeater], priorities: dict[str, Any]) -> list[ChannelConflict]:

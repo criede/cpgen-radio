@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Source comparison: mode conflicts (sources whose modes share nothing, e.g. only FM vs.
+  only DMR) are detected as "Harmlos" and selectable as conflict type "Modi".
 - Source comparison: new columns "Frequenz (RX / TX)" (every distinct pair the sources
   report) and "Modi", both searchable with examples in the tooltip.
 - Source comparison: search fields above the Rufzeichen, Land, Quellen, Details and Warnungen columns

@@ -8251,3 +8251,8 @@ executable is never in the way.
     on the GUI thread. collect() reads widgets, so workers snapshot it in `__init__` (GUI
     thread), and a call from another thread gets the last snapshot. Generation itself still
     runs from the saved file, as before.
+425. **Mode conflicts only without overlap, severity low.** Many lists carry one mode only
+    (radioid.net DMR, DL3EL FM), so a subset (DMR vs. DMR+FM) is normal and not flagged. Only
+    voting sources whose mode sets are disjoint raise a `modes` conflict. It is "low" because
+    `_resolve_group()` unions the modes: a wrong mode adds a channel, it never drops one.
+    `comparison_version` 4 recomputes cached comparisons.
