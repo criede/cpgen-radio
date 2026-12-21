@@ -7928,3 +7928,12 @@ executable is never in the way.
     `RepeaterBookBlockedError`: stale-cache fallback in `get_country()`, warn-and-continue in
     `repeaters.py`. Detection is by error_code (`_STOP_RETRY_ERROR_CODES`) or a message containing
     "stop retries", so a new code of that kind is honored without a code change.
+
+394. **Country zones are a per-model capability (`country_zones: bool`), not a Hytera check.**
+    False for every Hytera model (#-zones were already suppressed for Hytera by manufacturer
+    name), the VGC VR-N76 and the OpenGD77 "GD77" (owner: their memory is too small for country
+    zones). Only the zones are suppressed: `cpgen.build_codeplug_channels()` still fetches every
+    configured country, because geo/DOK/hotspot zones draw their repeaters from that data - so
+    "countries:" stays required for these models. Enforced there via
+    `getattr(model, "country_zones", True)`; the GUI only hides the checkbox per selected model.
+    Only the model literally named "GD77" is affected; other OpenGD77 models keep country zones.

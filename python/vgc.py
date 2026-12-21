@@ -51,6 +51,11 @@ class VgcModel:
     # Whether the radio can send APRS position reports over DMR (to an APRS talkgroup/
     # destination ID) - gates the GUI's per-codeplug "APRS-Talkgroups" section.
     dmr_aprs: bool = False
+    # VR-N76: only 6 x 31 channels - country zones alone would fill the radio (owner).
+    # Whether automatic alphabetical country/prefix ("#") zones may be generated at all.
+    # The configured "countries:" are still fetched either way - geo/DOK/hotspot zones need
+    # that repeater data - only the country zones themselves are suppressed.
+    country_zones: bool = False
 
     def __post_init__(self) -> None:
         normalize_device_modes(self)

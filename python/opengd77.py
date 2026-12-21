@@ -123,6 +123,10 @@ class OpenGD77Model:
     # Whether the radio can send APRS position reports over DMR (to an APRS talkgroup/
     # destination ID) - gates the GUI's per-codeplug "APRS-Talkgroups" section.
     dmr_aprs: bool = False
+    # Whether automatic alphabetical country/prefix ("#") zones may be generated at all.
+    # The configured "countries:" are still fetched either way - geo/DOK/hotspot zones need
+    # that repeater data - only the country zones themselves are suppressed.
+    country_zones: bool = True
 
     def __post_init__(self) -> None:
         normalize_device_modes(self)
@@ -131,7 +135,7 @@ class OpenGD77Model:
 OPENGD77_MODELS = {
     model.name: model
     for model in [
-        OpenGD77Model("GD77"),
+        OpenGD77Model("GD77", country_zones=False),
         # GD-77S: single 16-position rotary channel selector - only the first 16 channels of
         # any zone are reachable on the radio itself (see the module docstring/build_zone_rows()).
         OpenGD77Model("GD77s", max_channels_per_zone=16),

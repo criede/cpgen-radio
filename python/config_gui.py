@@ -8144,13 +8144,14 @@ class ZonesEditor(QWidget):
 
     def set_country_zones_supported(self, supported: bool) -> None:
         """Hides generate_country_zones_check/restrict_country_zones_check (and, when
-        disabling, force-unchecks the first one) when `supported` is False - Hytera never
-        gets the automatic alphabetical country/prefix zones (explicitly requested).
+        disabling, force-unchecks the first one) when `supported` is False - a model with
+        country_zones=False (Hytera, VGC VR-N76) never gets the automatic alphabetical
+        country/prefix zones (explicitly requested).
         Authoritatively enforced in cpgen.build_codeplug_channels() regardless of this
         widget's own state (see its own comment) - this only keeps the local zones-override
         editor from showing an option that's always overridden to False anyway.
 
-        Called from CodeplugWidget._refresh_models() with that codeplug's own manufacturer;
+        Called from CodeplugWidget._refresh_model_capabilities() with that codeplug's model;
         the global "Zonen (global)" tab never calls this (stays always-supported -
         manufacturer-agnostic, same reasoning as set_scan_lists_supported())."""
         if not supported:
@@ -10704,12 +10705,6 @@ class CodeplugWidget(QScrollArea):
             lambda zones_editor, supported=manufacturer not in ("OpenGD77", "VGC"):
             zones_editor.set_scan_lists_supported(supported)
         )
-        # Hytera never gets alphabetical country/prefix zones - see
-        # ZonesEditor.set_country_zones_supported()'s own docstring.
-        self.zones_override.defer(
-            lambda zones_editor, supported=manufacturer != "Hytera":
-            zones_editor.set_country_zones_supported(supported)
-        )
         # OpenGD77 has no roaming concept at all, native or via cpsprogrammer.py's bonus
         # export (grep confirms zero "roaming" mentions anywhere in opengd77.py) - explicitly
         # requested: hide the whole "DMR- und GPS-Roamingzonen" section rather than show a
@@ -10762,6 +10757,12 @@ class CodeplugWidget(QScrollArea):
         # override straight back.
         self._set_section_tab_visible(
             self.aprs_talkgroups_override, self._expert_mode and getattr(device_model, "dmr_aprs", True)
+        )
+        # No alphabetical country/prefix zones for a model with country_zones=False - see
+        # ZonesEditor.set_country_zones_supported()'s own docstring.
+        self.zones_override.defer(
+            lambda zones_editor, supported=getattr(device_model, "country_zones", True):
+            zones_editor.set_country_zones_supported(supported)
         )
         # Scan-list/roaming limits below only exist for models that have scan lists at all.
         model = device_model if hasattr(device_model, "max_scan_list_channels") else None

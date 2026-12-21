@@ -188,6 +188,10 @@ class AnytoneModel:
     # Whether the radio can send APRS position reports over DMR (to an APRS talkgroup/
     # destination ID) - gates the GUI's per-codeplug "APRS-Talkgroups" section.
     dmr_aprs: bool = True
+    # Whether automatic alphabetical country/prefix ("#") zones may be generated at all.
+    # The configured "countries:" are still fetched either way - geo/DOK/hotspot zones need
+    # that repeater data - only the country zones themselves are suppressed.
+    country_zones: bool = True
 
     def __post_init__(self) -> None:
         normalize_device_modes(self)

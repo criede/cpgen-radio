@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- New device property: country zones (yes/no). No alphabetical country/prefix zones are generated
+  for the VGC VR-N76, the OpenGD77 "GD77" and all Hytera models - their memory is too small. The
+  configured countries are still loaded, because geo/DOK/hotspot zones need their repeater data.
+  The GUI hides the country-zone option for these models.
 - RepeaterBook: when repeaterbook.com rejects the API token for the sent User-Agent
   ("ua_mismatch", "Stop retries"), cpgen now reports it once and sends no further requests until
   the token or the User-Agent changes - like the rate-limit block. Generation continues with the
