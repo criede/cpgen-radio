@@ -419,7 +419,12 @@ new ones under the appropriate category, or create a new category when necessary
   - IC-9700
   - IC-7610
   - [x] VR-N76 (VGC, FM-only, CPSProgrammer CSV output)
-  - [ ] VR-N76: verify real channel-name length (16 assumed)
+  - [x] VR-N76: verify real channel-name length (10, the radio's channel record field)
+  - [ ] VR-N76: write the codeplug over Bluetooth from the codeplug view (plan: DECISIONS.md
+    #396/#397). Done: protocol, BLE link, pairing, radio image. Open: verify the region
+    commands (SET_REGION, WRITE_REGION_NAME) live, transfer/backup/restore workflow
+    (`vgc_bluetooth.py`), GUI block.
+  - [ ] VR-N76: classic-Bluetooth (SPP) fallback, only if a Benshi radio without BLE turns up.
 - [ ] Hytera: use the "APRS-Talkgroups" settings in the generated output (HyteraModel.dmr_aprs is
   True, the GUI shows the section, but cpsprogrammer.py/hytera_automation.py ignore it so far).
   - DG G7

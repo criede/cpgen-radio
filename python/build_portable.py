@@ -50,7 +50,7 @@ APP_NAME = "cpgen"
 # breaking a feature (e.g. codeplug generation) only once packaged, not during normal
 # `python config_gui.py` development runs where every module is just importable from disk.
 HIDDEN_IMPORTS = [
-    "anytone", "brandmeister", "cache_admin", "cept_frequencies", "codeplug", "codeplug_pdf", "config",
+    "anytone", "benshi_protocol", "benshi_transport", "brandmeister", "cache_admin", "cept_frequencies", "codeplug", "codeplug_pdf", "config",
     "copernicus_dem", "cpgen", "qdmr",
     "geoapi_world", "germany_border", "h3", "license_free", "manual_channels", "map_style", "opengd77",
     "ov_frequenzen", "radioid", "radiohorizon_background", "radiohorizon_precompute",
@@ -215,7 +215,13 @@ def build_exe() -> Path:
         # import analysis won't find that binary on its own either.
         "--collect-all", "shapely",
         "--collect-all", "reportlab",
+        # bleak (benshi_transport.py, VR-N76 Bluetooth programming) picks its platform
+        # backend at runtime, invisible to import analysis; on Windows that backend sits on
+        # the compiled WinRT projection packages.
+        "--collect-submodules", "bleak",
     ]
+    if sys.platform == "win32":
+        args += ["--collect-all", "winrt"]
     if icon_path is not None:
         args += ["--icon", str(icon_path)]
     for module in HIDDEN_IMPORTS:

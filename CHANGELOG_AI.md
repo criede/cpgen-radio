@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- VGC VR-N76: channel names are now cut to 10 characters, the radio's real limit. Each VR-N76
+  codeplug also contains `vgc-radio-image.json`, the complete radio memory (6 zones x 32 slots,
+  slot 32 always APRS 144.800 MHz) - the base for writing the radio over Bluetooth (coming).
 - GUI: the codeplug's "Kontakte" and "Talkgroups" tabs are only shown for devices with DMR (hidden
   for the VGC VR-N76). Saved overrides are kept.
 - Hotspot zones are only shown and generated for devices that support DMR. A device without DMR

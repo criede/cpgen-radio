@@ -12,22 +12,41 @@ Capacity, given by the project owner, not independently verified against a spec 
 the radio's own fixed APRS channel and cannot be used - hence 31, and hence the synthetic
 "APRS 2M"/"APRS 70CM" channels are excluded too (exclude_aprs_channels=True): the radio
 already has its APRS channel, a generated copy would only waste one of 31 slots.
-max_channels is derived (6 x 31), not a separate figure. channel_name_max_length (16) is the
-shared default, NOT verified for this radio - flag for correction if the real field is shorter.
+max_channels is derived (6 x 31), not a separate figure. channel_name_max_length (10) and
+the 10-character zone names are the radio's own record fields (verified over Bluetooth, see
+benshi_protocol.py).
+
+Besides the CSV set, every build also writes RADIO_IMAGE_FILENAME: the complete radio
+memory as vgc_bluetooth.py writes it over Bluetooth - the CSVs lack the channel bandwidth and
+the receive tone, so they cannot be the transfer source. The image always has all 6 zones x
+32 slots, fixed by the owner: slots 1-31 hold the zone's channels and unused slots are
+cleared; slot 32 of EVERY zone, also of an otherwise unused trailing zone, is actively
+written as the APRS channel (APRS_FREQUENCIES' 2m entry, FM narrow) so the radio's APRS
+function always finds it.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import json
+import warnings
+from dataclasses import asdict, dataclass, replace
 
+import benshi_protocol
 import cpsprogrammer
 from codeplug import (
+    APRS_FREQUENCIES,
     DEFAULT_NAME_CHARS,
     Codeplug,
+    GeneratedChannel,
     default_channel_name,
+    is_synthetic_aprs_channel,
     normalize_device_modes,
 )
 from repeaters import Repeater
+
+RADIO_IMAGE_FILENAME = "vgc-radio-image.json"
+RADIO_IMAGE_FORMAT = "cpgen-benshi-radio-image"
+RADIO_IMAGE_VERSION = 1
 
 
 class VgcError(RuntimeError):
@@ -41,7 +60,10 @@ class VgcModel:
     name: str
     max_zones: int = 6
     max_channels_per_zone: int = 31
-    channel_name_max_length: int = 16
+    channel_name_max_length: int = benshi_protocol.NAME_BYTES
+    zone_name_max_length: int = benshi_protocol.REGION_NAME_BYTES
+    # Slots per zone in the radio itself; the last one is the fixed APRS slot.
+    slots_per_zone: int = 32
     channel_name_allowed_chars: str = DEFAULT_NAME_CHARS
     modes: frozenset[str] = frozenset({"FM"})
     bands: tuple[str, ...] = ("2m", "70cm")
@@ -56,6 +78,9 @@ class VgcModel:
     # The configured "countries:" are still fetched either way - geo/DOK/hotspot zones need
     # that repeater data - only the country zones themselves are suppressed.
     country_zones: bool = False
+    # Whether cpgen can write the codeplug straight to the radio over Bluetooth (see
+    # vgc_bluetooth.py) - gates the GUI's transfer block in the codeplug view.
+    bluetooth_programming: bool = True
 
     def __post_init__(self) -> None:
         normalize_device_modes(self)
@@ -100,6 +125,80 @@ def channel_name(repeater: Repeater, mode: str, network: str | None, model: VgcM
     return default_channel_name(repeater, mode, network, model)
 
 
+def _flags_template() -> benshi_protocol.BenshiChannel:
+    """Flags every cpgen-written channel shares: high power and the `sign` bit the radio
+    itself sets on every channel it stores (seen on all real channels read back)."""
+    return replace(benshi_protocol.empty_channel(0), tx_at_max_power=True, sign=True)
+
+
+def _sub_audio(tone: float | None, channel_name: str) -> int:
+    try:
+        return benshi_protocol.ctcss_raw(tone)
+    except ValueError:
+        warnings.warn(f"{channel_name}: CTCSS {tone} Hz is not a valid tone - channel written without tone")
+        return 0
+
+
+def radio_channel(generated: GeneratedChannel, slot: int) -> benshi_protocol.BenshiChannel:
+    """One generated channel as a radio record. Repeater.ctcss_uplink is the tone the radio
+    sends, ctcss_downlink the one it listens for."""
+    repeater = generated.repeater
+    return replace(
+        _flags_template(),
+        channel_id=slot,
+        rx_freq_hz=round(repeater.rx_frequency * 1_000_000),
+        tx_freq_hz=round(repeater.tx_frequency * 1_000_000),
+        tx_sub_audio=_sub_audio(repeater.ctcss_uplink, generated.name),
+        rx_sub_audio=_sub_audio(repeater.ctcss_downlink, generated.name),
+        bandwidth_wide=generated.wide_band,
+        tx_disable=generated.listen_only,
+        name=generated.name,
+    )
+
+
+def aprs_channel(slot: int) -> benshi_protocol.BenshiChannel:
+    """The fixed slot-32 APRS channel - same flags as the radio's own factory APRS slot
+    (high power, emphasis bypass for AFSK, `sign`)."""
+    _label, _band, frequency, wide_band = APRS_FREQUENCIES[0]
+    hz = round(frequency * 1_000_000)
+    return replace(
+        _flags_template(), channel_id=slot, rx_freq_hz=hz, tx_freq_hz=hz,
+        bandwidth_wide=wide_band, pre_de_emph_bypass=True, name="APRS",
+    )
+
+
+def build_radio_image(codeplug: Codeplug, model: VgcModel) -> dict:
+    """The full radio memory (see the module docstring). Zone/channel limits are enforced
+    by cpgen._check_device_limits() before this runs; the checks here only guard the image
+    itself, so a limit bug can never shift a channel into the APRS slot."""
+    aprs_slot = model.slots_per_zone - 1
+    zones = []
+    for index in range(model.max_zones):
+        zone = codeplug.zones[index] if index < len(codeplug.zones) else None
+        channels = [] if zone is None else [c for c in zone.channels if not is_synthetic_aprs_channel(c)]
+        if len(channels) > aprs_slot:
+            raise VgcError(f"Zone {zone.name if zone else index}: {len(channels)} channels, the radio has {aprs_slot}")
+        records = [radio_channel(c, slot) for slot, c in enumerate(channels)]
+        records += [benshi_protocol.empty_channel(slot) for slot in range(len(records), aprs_slot)]
+        records.append(aprs_channel(aprs_slot))
+        zones.append({
+            "name": (zone.name if zone else "")[: model.zone_name_max_length].rstrip(),
+            "channels": [asdict(record) for record in records],
+        })
+    return {"format": RADIO_IMAGE_FORMAT, "version": RADIO_IMAGE_VERSION, "model": model.name, "zones": zones}
+
+
+def load_radio_image(data: bytes) -> tuple[str, list[tuple[str, list[benshi_protocol.BenshiChannel]]]]:
+    """(model name, [(zone name, channel records)]) from RADIO_IMAGE_FILENAME's bytes."""
+    image = json.loads(data)
+    if image.get("format") != RADIO_IMAGE_FORMAT or image.get("version") != RADIO_IMAGE_VERSION:
+        raise VgcError("Not a cpgen radio image of a supported version - generate the codeplug again")
+    return image["model"], [
+        (zone["name"], [benshi_protocol.BenshiChannel(**record) for record in zone["channels"]])
+        for zone in image["zones"]
+    ]
+
+
 class Vgc:
     """Fills in a Codeplug for one VGC radio via cpsprogrammer.py's generic renderer."""
 
@@ -119,5 +218,9 @@ class Vgc:
             prefix="",
             exclude_aprs_channels=True,
         )
+        if model.bluetooth_programming:
+            codeplug.files[RADIO_IMAGE_FILENAME] = json.dumps(
+                build_radio_image(codeplug, model), indent=1, ensure_ascii=False
+            ).encode("utf-8")
         codeplug.device_type = model.name
         return codeplug

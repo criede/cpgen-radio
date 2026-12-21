@@ -1312,6 +1312,22 @@ state in `window-state.ini`, not portable codeplug configuration, and is restore
 the numeric fields and Leaflet marker. The selected repeater's callsign/frequency/coordinate
 identity is kept in the same local state and matched after the asynchronous lists load.
 
+## VR-N76 Bluetooth programming
+
+Three layers, so the byte format can be tested without a radio:
+
+- `benshi_protocol.py` - pure functions: message encode/decode, the 25-byte channel record,
+  device info, current zone (region) from the HT status, zone names. No I/O.
+- `benshi_transport.py` - `BenshiBleLink` (bleak): writes a message to the GAIA write
+  characteristic, waits for the reply to that command on the indicate characteristic, skips
+  unrelated events. Also lists LE-paired radios (Windows: told apart by the GAIA service in the
+  cached GATT database), discovers advertising radios and pairs one (WinRT custom pairing).
+- `vgc.py` writes `vgc-radio-image.json` during generation: all 6 zones x 32 slots as exact
+  radio records, slot 32 always APRS (DECISIONS.md #397). The transfer workflow reads only
+  this image, never the CSVs.
+
+Still open (TODO.md): the transfer/backup workflow and the GUI block in the codeplug view.
+
 ## Packaging and releases
 
 `build_portable.py` runs PyInstaller (`--onedir --windowed`) to produce a portable

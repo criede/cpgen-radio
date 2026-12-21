@@ -105,6 +105,7 @@ from codeplug import (
     GeneratedZone,
     build_receive_group_lists,
     is_roaming_channel,
+    is_synthetic_aprs_channel,
 )
 
 CHANNELS_CSV_HEADER = [
@@ -198,7 +199,7 @@ def build_channel_rows(
         c
         for c in codeplug.channels
         if c.listen_only == listen_only_only
-        and not (exclude_aprs_channels and c.repeater.callsign in ("APRS 2M", "APRS 70CM"))
+        and not (exclude_aprs_channels and is_synthetic_aprs_channel(c))
     )
     for num, generated in enumerate(channels, start=1):
         repeater = generated.repeater

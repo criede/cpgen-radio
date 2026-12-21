@@ -11,6 +11,8 @@ scipy
 shapely
 # h3shape_to_cells_experimental(..., contain="overlap") includes clipped boundary cells.
 h3>=4.1
+# VR-N76 Bluetooth programming (benshi_transport.py); pulls in the WinRT Bluetooth packages on Windows.
+bleak>=1.0
 pywin32; sys_platform == "win32"
 pywinauto; sys_platform == "win32"
 openpyxl; sys_platform == "win32"

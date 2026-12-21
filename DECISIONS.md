@@ -7945,3 +7945,24 @@ executable is never in the way.
     `zone_filters["hotspot_zones"]` for such a model before the lookup (single enforcement point,
     like `country_zones`, #394); the GUI only hides the per-codeplug block. No new model field:
     `"DMR" in model.modes` already says it (#388).
+
+396. **VR-N76 Bluetooth programming uses our own protocol code over BLE, not benlink.**
+    benlink 0.1.1 (Apache-2.0) was the reference for command numbers and the channel bit layout,
+    but it rejects the real VR-N76's replies (padding bits and extra bytes it treats as errors),
+    its RFCOMM transport cannot connect on Windows, and it has no region (zone) commands. The
+    needed subset is small: `benshi_protocol.py` (pure bytes, verified against a capture of a
+    real radio) and `benshi_transport.py` (bleak). BLE only, no classic-Bluetooth SPP path: BLE
+    works the same on all three OSes; SPP needed separate WinRT socket code for nothing extra.
+    Pairing on Windows goes through WinRT custom pairing (CONFIRM_ONLY), because bleak's
+    `pair=True` fails and Windows' settings dialog creates only a classic bond, which does not
+    unlock the radio's encrypted GATT characteristics. Safety rule before every write: a record
+    read from the radio must re-encode byte-identically (`channel_roundtrip_ok()`).
+
+397. **The VR-N76 transfer source is a full radio image (`vgc-radio-image.json`), not the CSVs.**
+    CPSProgrammer's Channels.csv has no bandwidth and no receive tone, so `vgc.py` writes the
+    exact radio records too. Owner rules: the image always covers all 6 zones x 32 slots; slots
+    1-31 hold the zone's channels, unused slots are cleared; slot 32 of every zone - also of an
+    unused trailing zone - is actively written as APRS 144.800 MHz FM narrow (same flags as the
+    radio's factory APRS slot), so the radio's APRS function always finds its channel. The
+    synthetic "APRS 2M"/"APRS 70CM" channels are left out (`is_synthetic_aprs_channel()`, shared
+    with cpsprogrammer.py). Zone names are cut to the radio's 10 bytes.

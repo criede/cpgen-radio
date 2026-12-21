@@ -3876,6 +3876,13 @@ APRS_FREQUENCIES = [
 ]
 
 
+def is_synthetic_aprs_channel(channel: GeneratedChannel) -> bool:
+    """Whether `channel` is one of the always-generated APRS_FREQUENCIES calling channels -
+    the one test cpsprogrammer.py (Hytera/VGC exclusion) and vgc.py (the VR-N76's fixed
+    APRS slot replaces them) share."""
+    return channel.repeater.callsign in {label for label, *_ in APRS_FREQUENCIES}
+
+
 def _build_call_aprs_channels(plan: list[tuple[str, str, float, bool]], model) -> list[GeneratedChannel]:
     """One simplex GeneratedChannel per (label, band, frequency, wide_band) entry in `plan`
     (_CALL_FREQUENCIES or APRS_FREQUENCIES) - like _build_ov_channels(), subject to the
