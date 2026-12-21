@@ -3501,7 +3501,7 @@ def _country_source_fingerprint(country: str, repeater_sources) -> dict[str, flo
         source.key: source.cache_mtime(country) for source in repeater_sources if source.covers(country)
     }
     # Bumped whenever the comparison logic changes what a cached result would contain.
-    fingerprint["comparison_version"] = 20  # 20: ircDDB network, 19: ircDDB D-Star check, 18: tone by majority, 17: conflict sources, 16: band edge with bandwidth, 15: sign fix on import for all sources, 14: fixable TX sign medium, 13: BrandMeister own source, 12: listed raw values, 11: disjoint modes split, 4: modes, 5: locator, 6: online tie, 7: inputs from band plan, 8: entry_url, 9: listed_modes, 10: FM tone at FM+DMR
+    fingerprint["comparison_version"] = 21  # 21: tone burst, 20: ircDDB network, 19: ircDDB D-Star check, 18: tone by majority, 17: conflict sources, 16: band edge with bandwidth, 15: sign fix on import for all sources, 14: fixable TX sign medium, 13: BrandMeister own source, 12: listed raw values, 11: disjoint modes split, 4: modes, 5: locator, 6: online tie, 7: inputs from band plan, 8: entry_url, 9: listed_modes, 10: FM tone at FM+DMR
     return fingerprint
 
 
@@ -16120,7 +16120,7 @@ class ChannelComparisonTab(QWidget):
         "tx_frequency": {"tx_frequency", "tx_out_of_band", "tx_offset_sign"},
         "frequency_direction": {"frequency_direction"},
         "color_code": {"color_code"},
-        "ctcss": {"ctcss"},
+        "ctcss": {"ctcss", "tone_burst"},
         "modes": {"modes"},
         "locator": {"locator"},
         "status": {"status"},

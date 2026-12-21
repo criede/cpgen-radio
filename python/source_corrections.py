@@ -45,6 +45,7 @@ FIELDS: list[tuple[str, Callable[[Any], str], str | None]] = [
     ("Farbcode", lambda r: "" if r.color_code is None else str(r.color_code), "color_code"),
     ("CTCSS TX", lambda r: "" if r.ctcss_uplink is None else f"{r.ctcss_uplink:.1f}", "ctcss"),
     ("CTCSS RX", lambda r: "" if r.ctcss_downlink is None else f"{r.ctcss_downlink:.1f}", "ctcss"),
+    ("1750 Hz (Tonruf)", lambda r: "" if r.tone_burst is None else (tr("ja") if r.tone_burst else tr("nein")), None),
     ("Status", lambda r: r.status or "", "status"),
     ("Online", lambda r: "" if r.online is None else (tr("ja") if r.online else tr("nein")), None),
     ("Ort", lambda r: ", ".join(part for part in (r.city, r.state) if part), None),
@@ -60,7 +61,7 @@ CONFLICT_ROWS: dict[str, tuple[str, ...]] = {
     "tx_frequency": ("TX MHz (Eingabe)",), "tx_out_of_band": ("TX MHz (Eingabe)",),
     "tx_offset_sign": ("TX MHz (Eingabe)",),
     "color_code": ("Farbcode",),
-    "ctcss": ("CTCSS TX", "CTCSS RX"), "modes": ("Modi",), "locator": ("Locator", "Koordinaten"),
+    "ctcss": ("CTCSS TX", "CTCSS RX"), "tone_burst": ("CTCSS TX",), "modes": ("Modi",), "locator": ("Locator", "Koordinaten"),
     "status": ("Status",), "callsign": ("Rufzeichen",),
     "missing_listing": ("Rufzeichen",),
 }
@@ -159,15 +160,20 @@ def tone_gap_sources(comparison: Any, sources: list[Any]) -> set[str]:
 
 
 # FIELDS rows whose source value the importer may have corrected (Repeater.listed).
-_LISTED_FIELDS = {"RX MHz (Ausgabe)": "rx_frequency", "TX MHz (Eingabe)": "tx_frequency"}
+_LISTED_FIELDS = {
+    "RX MHz (Ausgabe)": ("rx_frequency", "{:.4f}"), "TX MHz (Eingabe)": ("tx_frequency", "{:.4f}"),
+    "CTCSS TX": ("ctcss_uplink", "{:.1f}"), "CTCSS RX": ("ctcss_downlink", "{:.1f}"),
+}
 
 
 def listed_text(field_label: str, record: Any) -> str | None:
-    """What the source itself lists in this row where the importer corrected it (radioid's
-    reversed offset) - else None. Shown and reported instead of the corrected value, so a
-    conflict found in the raw data stays visible next to it (DECISIONS #443)."""
-    value = (getattr(record, "listed", None) or {}).get(_LISTED_FIELDS.get(field_label, ""))
-    return None if value is None else f"{value:.4f}"
+    """What the source itself lists in this row where the importer corrected it (a reversed
+    offset, a 1750 Hz burst in a tone field) - else None. Shown and reported instead of
+    the corrected value, so a conflict found in the raw data stays visible next to it
+    (DECISIONS #443)."""
+    name, form = _LISTED_FIELDS.get(field_label, ("", ""))
+    value = (getattr(record, "listed", None) or {}).get(name)
+    return None if value is None else form.format(value)
 
 
 def agrees(
@@ -282,7 +288,8 @@ def differences(
                 continue
             covered.add(label)
             listed = listed_text(label, record) or getters[label](record)
-            result.append(Difference(label, "" if listed == "–" else listed, "[bitte prüfen]",
+            correct = "[leer - 1750 Hz als Tonruf angeben]" if conflict.field == "tone_burst" else "[bitte prüfen]"
+            result.append(Difference(label, "" if listed == "–" else listed, correct,
                                      [("{text}", {"text": conflict.description})]))
     return result
 
@@ -371,7 +378,8 @@ def explanation(
         lines.append(t("Vermutlich korrekte Daten:"))
         for diff in diffs:
             lines.append(t("- {field}: bei Ihnen {listed}, vermutlich richtig {correct}").format(
-                field=t(diff.label), listed=diff.listed or t("(keine Angabe)"), correct=diff.correct))
+                field=t(diff.label), listed=diff.listed or t("(keine Angabe)"),
+                correct=t(diff.correct) if diff.correct.startswith("[") else diff.correct))
             for reason in diff.reason_texts(t):
                 lines.append("  " + t("Grund: {reason}").format(reason=reason))
     else:

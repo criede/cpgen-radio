@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- 1750 Hz in a source's CTCSS field is now read as a tone burst (new field "1750 Hz
+  (Tonruf)"), not as a CTCSS tone, and reported as a harmless conflict. Fixes RepeaterBook
+  repeaters that got a 1750 Hz CTCSS tone in generated channels.
 ## v0.0.25 (2026-12-21)
 
 - ircDDB is now a network (for D-Star), shown under "Netze" like EchoLink for FM.

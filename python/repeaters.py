@@ -369,6 +369,9 @@ class Repeater:
     # Whether a dashboard source (EchoLink, FM-Funknetz, DF6AX) saw it connected at its last
     # fetch; None = no such source knows it.
     online: bool | None = None
+    # Accepts a 1750 Hz tone burst (Tonruf) to open: True when a source says so, None when
+    # unknown. A source writing 1750 into its CTCSS field lands here (split_tone_burst()).
+    tone_burst: bool | None = None
     # True when the source gave no input (tx == rx) and tx_frequency was filled from the
     # band plan's repeater ranges (complete_missing_inputs()).
     tx_from_bandplan: bool = False
@@ -746,9 +749,9 @@ def _fetch_sources(
         complete_missing_inputs(fetched.repeaters, country)
         conflicts = {callsign: list(found) for callsign, found in (fetched.conflicts or {}).items()}
         for repeater in fetched.repeaters:
-            sign_conflict = fix_offset_sign(repeater, source.key)
-            if sign_conflict is not None:
-                conflicts.setdefault(repeater.callsign, []).append(sign_conflict)
+            for import_conflict in (fix_offset_sign(repeater, source.key), split_tone_burst(repeater, source.key)):
+                if import_conflict is not None:
+                    conflicts.setdefault(repeater.callsign, []).append(import_conflict)
         per_source[source.key] = _dedupe_source_repeaters(fetched.repeaters)
         if conflicts:
             source_conflicts[source.key] = conflicts
@@ -864,6 +867,8 @@ def _resolve_group(group: dict[str, Repeater], priorities: dict[str, Any]) -> Re
     result.status = _status_decision(group, priorities)[0]
     onlines = [repeater.online for repeater in group.values() if repeater.online is not None]
     result.online = any(onlines) if onlines else None
+    bursts = [repeater.tone_burst for repeater in group.values() if repeater.tone_burst is not None]
+    result.tone_burst = any(bursts) if bursts else None
     for source, repeater in group.items():
         if source in voting:
             # An enrich source's FM-only view of the site must not add modes to its channel.
@@ -1424,6 +1429,28 @@ def rx_tx_fixing_offset_sign(
     return rx, tx, None
 
 
+def split_tone_burst(repeater: Repeater, source_name: str) -> ChannelConflict | None:
+    """Moves a 1750 Hz burst a source wrote into a CTCSS field (parse_ctcss() ->
+    TONE_BURST_HZ) to Repeater.tone_burst and empties the tone - owner: "1750 ist kein
+    sinnvoller ctcss. das ist tbst ... dann unter tbst speichern und den ctcss leer lassen.
+    das ist ein konflikt" (DECISIONS #453). Runs for every source in _fetch_sources(); the
+    listed value stays in Repeater.listed for the comparison."""
+    fields = [name for name in ("ctcss_uplink", "ctcss_downlink")
+              if getattr(repeater, name) is not None and abs(getattr(repeater, name) - TONE_BURST_HZ) < 1.0]
+    if not fields:
+        return None
+    for name in fields:
+        repeater.listed[name] = TONE_BURST_HZ
+        setattr(repeater, name, None)
+    repeater.tone_burst = True
+    return ChannelConflict(
+        "tone_burst", "low",
+        f"{source_name}: 1750 Hz im CTCSS-Feld - das ist ein Tonruf (1750 Hz), kein CTCSS-Ton; "
+        "als Tonruf übernommen, CTCSS bleibt leer.",
+        (source_name,),
+    )
+
+
 def fix_offset_sign(repeater: Repeater, source_name: str) -> ChannelConflict | None:
     """Fixes a reversed offset sign in place - TX out of every band, but inside it with the
     offset reversed (rx_tx_fixing_offset_sign()) - for every source alike (_fetch_sources());
@@ -1597,8 +1624,8 @@ def _from_repeaterbook(record: dict[str, Any]) -> Repeater | None:
         longitude=lon,
         grid_square=_maidenhead(lat, lon) if lat is not None and lon is not None else "",
         color_code=_to_int(record.get(RB_DMR_COLOR_CODE)),
-        ctcss_uplink=_to_float(record.get(RB_PL_UPLINK)),
-        ctcss_downlink=_to_float(record.get(RB_PL_DOWNLINK)),
+        ctcss_uplink=parse_ctcss(record.get(RB_PL_UPLINK)),
+        ctcss_downlink=parse_ctcss(record.get(RB_PL_DOWNLINK)),
         notes=record.get(RB_NOTES) or "",
         sources={"repeaterbook": record.get(RB_ID)},
     )
@@ -1886,17 +1913,21 @@ def _to_float(value: Any) -> float | None:
         return None
 
 
-# Standard CTCSS range (EIA tone set, 67.0-254.1 Hz). A 1750 Hz tone burst or a
-# placeholder like "000.0" is no CTCSS tone.
+# Standard CTCSS range (EIA tone set, 67.0-254.1 Hz). A placeholder like "000.0" is no
+# CTCSS tone; a 1750 Hz tone burst is returned as TONE_BURST_HZ so split_tone_burst() can
+# move it to Repeater.tone_burst.
 CTCSS_MIN_HZ = 67.0
 CTCSS_MAX_HZ = 254.1
+TONE_BURST_HZ = 1750.0
 _CTCSS_NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
 _DCS_CODE = re.compile(r"\s*D(?:CS)?\s*\d", re.IGNORECASE)
 
 
 def parse_ctcss(value: Any) -> float | None:
     """A CTCSS tone from a number or free text ("88.5", "74,4Hz", "TX Tone 67Hz") - None for
-    "keiner", a tone burst or anything outside the CTCSS range. Shared by every source."""
+    "keiner" or anything outside the CTCSS range; TONE_BURST_HZ for a 1750 Hz burst written
+    into a tone field ("1750", "1750.0"), which _fetch_sources() then splits off. Shared by
+    every source."""
     if value is None or isinstance(value, bool):
         return None
     if isinstance(value, (int, float)):
@@ -1908,6 +1939,8 @@ def parse_ctcss(value: Any) -> float | None:
         if match is None:
             return None
         tone = float(match.group().replace(",", "."))
+    if abs(tone - TONE_BURST_HZ) < 1.0:
+        return TONE_BURST_HZ
     return round(tone, 1) if CTCSS_MIN_HZ <= tone <= CTCSS_MAX_HZ else None
 
 

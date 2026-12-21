@@ -1063,6 +1063,8 @@ _CATALOG_EN: dict[str, str] = {
     "{label} ({count} von {total} · {pct_total:.1f}% aller Kanäle)":
         "{label} ({count} of {total} · {pct_total:.1f}% of all channels)",
     "{label} (0 von 0)": "{label} (0 of 0)",
+    "[leer - 1750 Hz als Tonruf angeben]": "[empty - list 1750 Hz as tone burst]",
+    "1750 Hz (Tonruf)": "1750 Hz (tone burst)",
     "Nur Sysop:\nEchoLink-Einstellungen": "Sysop only:\nEchoLink settings",
     "Nur Sysop:\nGateway-Konfiguration": "Sysop only:\ngateway config",
     "Nur durch den Relaisbetreiber korrigierbar, in den EchoLink-Einstellungen des Relais (Frequenz, Ton, Standort) - bitte den Sysop ansprechen.": "Only the repeater operator can correct this, in the repeater's EchoLink settings (frequency, tone, location) - please contact the sysop.",

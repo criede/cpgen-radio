@@ -8523,3 +8523,15 @@ executable is never in the way.
     recognized (`NETWORK_KEYWORDS`). Today display only - no shipped radio does D-Star - but
     a future D-Star model gets an ircDDB-labeled channel the same way FM gets EchoLink.
 
+453. **A 1750 Hz value in a tone field is a tone burst, kept apart from CTCSS.** Owner:
+    "1750 ist kein sinnvoller ctcss. das ist tbst. ob ein relais tbst akzeptiert ist ein
+    sinnvoller weiterer parameter. wenn in einer quelle bei ctcss der tbst drinsteht, dann
+    unter tbst speichern und den ctcss leer lassen. das ist ein konflikt" (also "1750.0").
+    `Repeater.tone_burst` (True/None) is new; `parse_ctcss()` returns `TONE_BURST_HZ` for
+    1750 (+-1 Hz, any spelling) and `split_tone_burst()` in `_fetch_sources()` moves it there
+    for every source, keeps the listed value in `Repeater.listed` and adds a "low"
+    `tone_burst` conflict blamed on that source (CTCSS TX row). RepeaterBook's PL fields now
+    go through `parse_ctcss()` too - before, its "1750" (95 German records in the owner's
+    cache) became a 1750 Hz CTCSS tone in generated channels. The merge ORs `tone_burst`;
+    the detail window shows it as row "1750 Hz (Tonruf)". Codeplug output does not use it yet.
+
