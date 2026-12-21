@@ -14904,7 +14904,6 @@ class GeneralTab(QWidget):
             "übernommen - bis dahin zeigt \"🔒 ... hinterlegt\" weiterhin den zuletzt gespeicherten "
             "Stand."
         )))
-        self._form.addRow(QLabel("<b>repeaterbook.com</b>"))
         self.repeaterbook_token_edit.setToolTip(
             tr(
                 "Ohne Token wird repeaterbook.com als Quelle übersprungen (keine Anfrage, kein "
@@ -14912,47 +14911,37 @@ class GeneralTab(QWidget):
                 "liefern weiterhin Daten."
             )
         )
-        repeaterbook_api_link = QLabel(f'<a href="https://www.repeaterbook.com/user/api_apps.php">{tr("Token anfordern")}</a>')
-        repeaterbook_api_link.setOpenExternalLinks(True)
-        repeaterbook_api_link.setToolTip("https://www.repeaterbook.com/user/api_apps.php")
-        repeaterbook_token_row = QHBoxLayout()
-        repeaterbook_token_row.addWidget(self.repeaterbook_token_hint)
-        repeaterbook_token_row.addWidget(self.repeaterbook_token_delete_btn)
-        repeaterbook_token_row.addWidget(repeaterbook_api_link)
-        repeaterbook_token_row.addWidget(self.repeaterbook_token_edit)
-        self._form.addRow(tr("App-Token (optional):"), repeaterbook_token_row)
-        self._form.addRow(QLabel(
-            f"<b>repeatermap.de</b> ({tr('parallel zu repeaterbook.com, nur Deutschland')})"
-        ))
         self.repeatermap_token_edit.setToolTip(
             tr(
                 "Token auf Anfrage über das Kontaktformular auf repeatermap.de - keine "
                 "Selbstregistrierung. Ohne Token wird diese Quelle einfach übersprungen."
             )
         )
-        repeatermap_api_link = QLabel(f'<a href="https://repeatermap.de/Imprint.php">{tr("Token anfordern")}</a>')
-        repeatermap_api_link.setOpenExternalLinks(True)
-        repeatermap_api_link.setToolTip("https://repeatermap.de/Imprint.php")
-        repeatermap_token_row = QHBoxLayout()
-        repeatermap_token_row.addWidget(self.repeatermap_token_hint)
-        repeatermap_token_row.addWidget(self.repeatermap_token_delete_btn)
-        repeatermap_token_row.addWidget(repeatermap_api_link)
-        repeatermap_token_row.addWidget(self.repeatermap_token_edit)
-        self._form.addRow(tr("API-Token (optional):"), repeatermap_token_row)
-        self._form.addRow(QLabel("<b>Open Repeater</b>"))
         self.openrepeater_token_edit.setToolTip(tr(
             "Kostenloser API-Key nach Registrierung auf openrepeater.org (30 Anfragen pro Tag, "
             "cpgen fragt einmal pro Land und Cache-Alter). Ohne Key wird diese Quelle übersprungen."
         ))
-        openrepeater_api_link = QLabel(f'<a href="https://www.openrepeater.org/api-docs">{tr("Token anfordern")}</a>')
-        openrepeater_api_link.setOpenExternalLinks(True)
-        openrepeater_api_link.setToolTip("https://www.openrepeater.org/api-docs")
-        openrepeater_token_row = QHBoxLayout()
-        openrepeater_token_row.addWidget(self.openrepeater_token_hint)
-        openrepeater_token_row.addWidget(self.openrepeater_token_delete_btn)
-        openrepeater_token_row.addWidget(openrepeater_api_link)
-        openrepeater_token_row.addWidget(self.openrepeater_token_edit)
-        self._form.addRow(tr("API-Key (optional):"), openrepeater_token_row)
+        # Shown in the "API-Key" column of the "Repeater-Datenquellen" table below.
+        token_widgets: dict[str, QWidget] = {}
+        for source_key, edit, hint, delete_btn, request_url in (
+            ("repeaterbook", self.repeaterbook_token_edit, self.repeaterbook_token_hint,
+             self.repeaterbook_token_delete_btn, "https://www.repeaterbook.com/user/api_apps.php"),
+            ("repeatermap", self.repeatermap_token_edit, self.repeatermap_token_hint,
+             self.repeatermap_token_delete_btn, "https://repeatermap.de/Imprint.php"),
+            ("openrepeater", self.openrepeater_token_edit, self.openrepeater_token_hint,
+             self.openrepeater_token_delete_btn, "https://www.openrepeater.org/api-docs"),
+        ):
+            request_link = QLabel(f'<a href="{request_url}">{tr("Token anfordern")}</a>')
+            request_link.setOpenExternalLinks(True)
+            request_link.setToolTip(request_url)
+            token_widget = QWidget()
+            token_row = QHBoxLayout(token_widget)
+            token_row.setContentsMargins(0, 0, 0, 0)
+            token_row.addWidget(hint)
+            token_row.addWidget(delete_btn)
+            token_row.addWidget(request_link)
+            token_row.addWidget(edit, 1)
+            token_widgets[source_key] = token_widget
         self._form.addRow(self._radioid_header)
         # Unlike repeaterbook.com/repeatermap.de above, a missing token here is NOT treated
         # as "skip this source" anywhere (radioid.check_connectivity()/radioid.Radioid's own
@@ -15045,21 +15034,44 @@ class GeneralTab(QWidget):
         # One checkbox per registered repeater source ("repeater_sources:" in the config).
         import repeater_sources as repeater_sources_registry
 
+
         sources_box = QGroupBox(tr("Repeater-Datenquellen"))
         sources_layout = QVBoxLayout(sources_box)
         sources_layout.addWidget(_wrapped_label(tr(
             "Abgeschaltete Quellen werden weder für Codeplugs noch für den Quellenvergleich "
-            "abgerufen. Ohne Token übersprungene Quellen (RepeaterBook, repeatermap.de, "
-            "Open Repeater) bleiben ohnehin ungenutzt."
+            "abgerufen. Quellen, die einen API-Key brauchen, werden ohne Key übersprungen. "
+            "Ein neuer Key gilt erst nach dem Speichern der Konfiguration."
         )))
+        sources_grid = QGridLayout()
+        sources_grid.setHorizontalSpacing(12)
+        sources_grid.setColumnStretch(3, 1)
+        for col, title in enumerate((tr("Quelle"), tr("Aktiv"), tr("API-Key"), tr("Beschreibung"))):
+            sources_grid.addWidget(QLabel(f"<b>{html.escape(title)}</b>"), 0, col)
         self.repeater_source_checks: dict[str, QCheckBox] = {}
-        for source_class, _method in repeater_sources_registry.SOURCE_CLASSES:
-            check = QCheckBox(source_class.label)
+        for row, (source_class, _method) in enumerate(repeater_sources_registry.SOURCE_CLASSES, start=1):
+            website = f"https://{source_class.url}" if source_class.url else ""
+            name = QLabel(
+                f'<a href="{html.escape(website)}">{html.escape(source_class.label)}</a>' if website
+                else html.escape(source_class.label)
+            )
+            name.setOpenExternalLinks(True)
+            if website:
+                name.setToolTip(tr("Klicken öffnet die Webseite") + f"\n{website}")
+            check = QCheckBox()
             check.setChecked(True)
-            if source_class.attribution:
-                check.setToolTip(source_class.attribution)
+            check.setToolTip(tr("Quelle verwenden"))
             self.repeater_source_checks[source_class.key] = check
-            sources_layout.addWidget(check)
+            key_widget = token_widgets.get(source_class.key)
+            if key_widget is None:
+                key_widget = QLabel(tr("nicht nötig"))
+            description = _wrapped_label(tr(source_class.description))
+            if source_class.attribution:
+                description.setToolTip(source_class.attribution)
+            sources_grid.addWidget(name, row, 0, Qt.AlignmentFlag.AlignTop)
+            sources_grid.addWidget(check, row, 1, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
+            sources_grid.addWidget(key_widget, row, 2, Qt.AlignmentFlag.AlignTop)
+            sources_grid.addWidget(description, row, 3, Qt.AlignmentFlag.AlignTop)
+        sources_layout.addLayout(sources_grid)
         self._form.addRow(sources_box)
 
         connectivity_box = QGroupBox(tr("Zugänge zu den Datenquellen"))

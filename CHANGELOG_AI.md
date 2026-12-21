@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- General tab: "Repeater-Datenquellen" is now a table - source name as a link to its
+  website, active checkbox, API key field where one is needed, and a description.
 - Source comparison: clicking a row opens a window with every source's record side by
   side, the merged channel the generation really builds from them (or why there is none),
   and the row's conflicts and warnings.

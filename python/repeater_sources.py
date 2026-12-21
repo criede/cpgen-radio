@@ -61,6 +61,8 @@ class RepeaterSource:
     # `url` without "https://".
     attribution: ClassVar[str] = ""
     url: ClassVar[str] = ""
+    # One German sentence for the General tab's source table (translated via i18n).
+    description: ClassVar[str] = ""
     priority: ClassVar[dict[str, int]] = {}
 
     def __init__(self, config: Any):
@@ -153,6 +155,7 @@ class RadioidSource(_PerCountryClientSource):
     (brandmeister.Brandmeister) - DMR repeaters with color code and talkgroups."""
 
     key = "radioid"
+    description = "Weltweite DMR-Relaisliste von radioid.net, ergänzt um BrandMeister-Daten (Farbcode, Talkgroups, Online-Status)."
     label = "radioid.net/BrandMeister"
     attribution = "radioid.net Repeaterliste"
     url = "radioid.net"
@@ -211,6 +214,7 @@ class RepeaterBookSource(_PerCountryClientSource):
     """repeaterbook.com - needs an approved app token since 2026."""
 
     key = "repeaterbook"
+    description = "Große weltweite Relaisdatenbank (FM, DMR, D-Star, C4FM u.a.), Schwerpunkt Nordamerika; braucht ein App-Token."
     label = "RepeaterBook"
     attribution = "RepeaterBook (repeaterbook.com)"
     url = "repeaterbook.com"
@@ -241,6 +245,7 @@ class RepeaterMapSource(RepeaterSource):
     """repeatermap.de - one shared, token-scoped (possibly multinational) file."""
 
     key = "repeatermap"
+    description = "Relaiskarte für Deutschland und Nachbarländer mit FM- und Digitalrelais; Token nur auf Anfrage."
     label = "repeatermap.de"
     attribution = "repeatermap.de"
     url = "repeatermap.de"
@@ -348,6 +353,7 @@ class OevsvSource(_SingleFileSource):
     """ÖVSV repeater list (Austria), oevsv.py."""
 
     key = "oevsv"
+    description = "Offizielle Relaisliste des österreichischen Amateurfunkverbands (CC BY 4.0), für Relais in Österreich maßgeblich."
     label = "ÖVSV"
     attribution = "ÖVSV Repeaterliste (repeater.oevsv.at), CC BY 4.0"
     url = "repeater.oevsv.at"
@@ -364,6 +370,7 @@ class UskaSource(_SingleFileSource):
     """USKA repeater list (Switzerland), uska.py."""
 
     key = "uska"
+    description = "Offizielle Relaisliste des Schweizer Amateurfunkverbands, für Relais in der Schweiz maßgeblich."
     label = "USKA"
     attribution = "USKA Relaisliste (uska.ch)"
     url = "uska.ch"
@@ -381,6 +388,7 @@ class Dl3elSource(_SingleFileSource):
     channels with input frequency and tone - primary. Owns the shared DF6AX cache file."""
 
     key = "dl3el"
+    description = "DARC-Relaisliste (DL3EL) über die DF6AX-Karte: FM-Relais in Deutschland mit Eingabefrequenz und CTCSS."
     label = "DL3EL (via DF6AX)"
     attribution = "DL3EL-Relaisliste über die DF6AX-Relaiskarte (df6ax.de)"
     url = "df6ax.de"
@@ -400,6 +408,7 @@ class Df6axSource(Dl3elSource):
     membership, online state, FM-Funknetz tone - enrich only."""
 
     key = "df6ax"
+    description = "Netzinformationen der DF6AX-Karte (BrandMeister, DMR+, FM-Funknetz, EchoLink); ergänzt nur bestehende Kanäle."
     label = "DF6AX (Netze)"
     attribution = "DF6AX-Relaiskarte (df6ax.de)"
     role = ROLE_ENRICH
@@ -412,6 +421,7 @@ class EchoLinkSource(_SingleFileSource):
     """EchoLink node locations (echolink.py), worldwide - enrich only."""
 
     key = "echolink"
+    description = "EchoLink-Knotenliste: ergänzt Netz, Online-Status und CTCSS-Ton bestehender Kanäle, erzeugt selbst keine."
     label = "EchoLink"
     attribution = "EchoLink-Knotenliste (echolink.org)"
     url = "echolink.org"
@@ -430,6 +440,7 @@ class FmFunknetzSource(_SingleFileSource):
     """FM-Funknetz dashboard (fmfunknetz.py) - enrich only."""
 
     key = "fmfunknetz"
+    description = "FM-Funknetz-Dashboard: ergänzt Netz, Online-Status und CTCSS-Ton bestehender Kanäle, erzeugt selbst keine."
     label = "FM-Funknetz"
     attribution = "FM-Funknetz-Dashboard (fmdash.dg7aa.de)"
     url = "fmdash.dg7aa.de"
@@ -447,6 +458,7 @@ class SralSource(_SingleFileSource):
     """SRAL station list (Finland), sral.py."""
 
     key = "sral"
+    description = "Offizielle Relaisliste des finnischen Amateurfunkverbands SRAL; nur nichtkommerzielle Nutzung."
     label = "SRAL"
     attribution = "SRAL Toistinlista (automatic.sral.fi), nur nichtkommerzielle Nutzung"
     url = "automatic.sral.fi"
@@ -463,6 +475,7 @@ class UkRepeaterSource(_SingleFileSource):
     """ukrepeater.net (United Kingdom, ETCC-licensed repeaters), ukrepeater.py."""
 
     key = "ukrepeater"
+    description = "Liste der lizenzierten Relais in Großbritannien (ETCC/RSGB)."
     label = "ukrepeater.net"
     attribution = "ukrepeater.net (ETCC)"
     url = "ukrepeater.net"
@@ -479,6 +492,7 @@ class PrzemiennikiSource(_SingleFileSource):
     """przemienniki.net (Poland and neighbours, partly partner data), przemienniki.py."""
 
     key = "przemienniki"
+    description = "Relaisliste für Polen und Nachbarländer, teils Kopien anderer Landeslisten."
     label = "przemienniki.net"
     attribution = "przemienniki.net"
     url = "przemienniki.net"
@@ -496,6 +510,7 @@ class HearHamSource(_SingleFileSource):
     """HearHam (worldwide, crowd-sourced), hearham.py."""
 
     key = "hearham"
+    description = "Weltweite, offene Relaisliste von HearHam; nach den anderen Quellen gewertet."
     label = "HearHam"
     attribution = "HearHam (hearham.com)"
     url = "hearham.com"
@@ -512,6 +527,7 @@ class OpenRepeaterSource(RepeaterSource):
     """Open Repeater (openrepeater.py) - free API key, fetched and cached per country."""
 
     key = "openrepeater"
+    description = "Weltweite Relaisdatenbank Open Repeater; braucht einen kostenlosen API-Key (30 Abfragen pro Tag)."
     label = "Open Repeater"
     attribution = "Open Repeater (openrepeater.org), CC0"
     url = "openrepeater.org"
