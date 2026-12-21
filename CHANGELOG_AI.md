@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- GUI: the codeplug's "Kontakte" and "Talkgroups" tabs are only shown for devices with DMR (hidden
+  for the VGC VR-N76). Saved overrides are kept.
 - Hotspot zones are only shown and generated for devices that support DMR. A device without DMR
   (VGC VR-N76) gets no hotspot zone - not even the automatic "My Hotspots" - and no hotspot lookup
   is made for it; the per-codeplug "Hotspot-Zonen" block is hidden.

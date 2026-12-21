@@ -10779,10 +10779,15 @@ class CodeplugWidget(QScrollArea):
             lambda zones_editor, supported=getattr(device_model, "country_zones", True):
             zones_editor.set_country_zones_supported(supported)
         )
+        has_dmr = "DMR" in getattr(device_model, "modes", {"DMR"})
         self.zones_override.defer(
-            lambda zones_editor, supported="DMR" in getattr(device_model, "modes", {"DMR"}):
-            zones_editor.set_hotspot_zones_supported(supported)
+            lambda zones_editor, supported=has_dmr: zones_editor.set_hotspot_zones_supported(supported)
         )
+        # Contacts/talkgroups are DMR-only: hide both tabs for an FM-only model (VR-N76).
+        # Hidden, not cleared - the overrides stay saved for a switch back to a DMR model.
+        # Runs after set_expert_mode()'s own tab loop (it calls _refresh_models() last).
+        self._set_section_tab_visible(self.contacts_container, self._expert_mode and has_dmr)
+        self._set_section_tab_visible(self.talkgroups_override, self._expert_mode and has_dmr)
         # Scan-list/roaming limits below only exist for models that have scan lists at all.
         model = device_model if hasattr(device_model, "max_scan_list_channels") else None
         self.zones_override.defer(
