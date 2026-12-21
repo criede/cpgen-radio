@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- VR-N76: names on the radio have no type character in front; OV and calling channels on
+  2m end in the last three frequency digits ("B05BAYR287", "CALL 2M500"); the two zones of
+  a split zone end in R (repeaters) and S (simplex: calling/OV), e.g. "BAYR~-200R"/
+  "BAYR~-200S". cpgen's own zone list and map keep the marked names.
 - Geo zone table: a "⠿" grip at the start of each row moves the zone by drag and drop;
   clicking the "Name" or "Kanäle" header sorts ascending/descending (Kanäle once every
   zone has a count).

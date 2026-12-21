@@ -225,6 +225,12 @@ repeater-data fetch or channel build.
   (`_split_groups_by_content()`). The GUI's `ZoneContentEditor` follows the roaming
   selection's ownership: the global tab has its own, each codeplug has its own next to the
   zones override.
+- **Compact device names** (`compact_names`, VR-N76): `vgc.Vgc.build_codeplug()` writes its
+  files from a copy whose zones come from `codeplug.compact_zones()` - no marker in front,
+  R/S at the end of a split zone's halves, shortened in the middle from
+  `GeneratedZone.full_name`. `codeplug.zones` keeps its markers, which statistics, map and
+  limit advice read. OV/calling channel names are compact from the start
+  (`_simplex_channel_name()`, 2m: last three frequency digits at the end).
 - **OV/Distrikt zones** (`-`) - two independent, per-item-selectable kinds, both from
   `DARC-DOK.yaml` (all 982 German DARC "Ortsverbände" across 24 "Distrikte", not just the
   ~96 Ortsverbände with a documented round-table frequency - see `ov_frequenzen.py`'s

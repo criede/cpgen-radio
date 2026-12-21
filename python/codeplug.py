@@ -293,6 +293,53 @@ def sanitize_channel_name(name: str, allowed_chars: str, max_length: int, keep_e
     return head + marker + tail
 
 
+# Every leading type marker of a zone or channel name (see the *_NAME_MARKER constants).
+_TYPE_MARKER_CHARS = "".join(sorted({
+    GEO_ZONE_NAME_MARKER, HOTSPOT_ZONE_NAME_MARKER, COUNTRY_ZONE_NAME_MARKER, LICENSE_FREE_ZONE_NAME_MARKER,
+    CALL_APRS_ZONE_NAME_MARKER, SCAN_LIST_NAME_MARKER, ROAMING_LIST_NAME_MARKER, OV_ZONE_NAME_MARKER,
+    ROAMING_CLUSTER_ZONE_NAME_MARKER, MANUAL_CHANNELS_ZONE_NAME_MARKER,
+}))
+# Owner, VR-N76: the halves of a "separate" zone end in R (repeaters) / S (simplex: calling
+# and OV channels) instead of the "." marker in front.
+SPLIT_REPEATERS_ZONE_SUFFIX = "R"
+SPLIT_SIMPLEX_ZONE_SUFFIX = "S"
+
+
+def compact_zones(zones: "list[GeneratedZone]", model) -> "list[GeneratedZone]":
+    """Copies of `zones` with compact names for a model with `compact_names` (owner,
+    VR-N76): no type marker in front, R/S at the end of a split zone's halves, shortened in
+    the middle from the full name (GeneratedZone.full_name), duplicates numbered. For the
+    device output only - the generated zones keep their markers, which statistics, map and
+    limit messages read."""
+    result = []
+    for zone in zones:
+        source = (zone.full_name or zone.name).lstrip(_TYPE_MARKER_CHARS).strip()
+        suffix = (
+            SPLIT_SIMPLEX_ZONE_SUFFIX if zone.calls_part
+            else SPLIT_REPEATERS_ZONE_SUFFIX if zone.repeaters_part else ""
+        )
+        name = sanitize_channel_name(
+            source, model.channel_name_allowed_chars, model.channel_name_max_length - len(suffix), keep_ends=True,
+        ).rstrip() + suffix
+        result.append(replace(zone, name=name))
+    _dedupe_zone_names(result, model)
+    return result
+
+
+def _simplex_channel_name(label: str, band: str, frequency: float, model, frequency_suffix: bool = True) -> str:
+    """An OV/calling channel's name. With `compact_names` (owner, VR-N76): no type marker in
+    front, and on 2m the last characters replaced by the last three digits of the
+    frequency (145.500 -> "...500") - several of them share the 10 characters otherwise."""
+    allowed, max_length = model.channel_name_allowed_chars, model.channel_name_max_length
+    if not getattr(model, "compact_names", False):
+        return sanitize_channel_name(label, allowed, max_length)
+    label = label.lstrip(_TYPE_MARKER_CHARS).strip()
+    if not frequency_suffix or band != "2m":
+        return sanitize_channel_name(label, allowed, max_length)
+    digits = f"{frequency:.3f}"[-3:]
+    return sanitize_channel_name(label, allowed, max_length - len(digits)).rstrip() + digits
+
+
 def sanitize_zone_name(name: str, model) -> str:
     """A zone/zone-list name for `model`: zone names share the channel-name character and
     length limits (the device docs give no separate figure), but keep both ends."""
@@ -512,6 +559,12 @@ class GeneratedZone:
     # _place_calls_zones() can put that half right after its repeater zone(s).
     content_key: str | None = None
     calls_part: bool = False
+    # The repeater half of a "separate" zone (the other half has calls_part).
+    repeaters_part: bool = False
+    # The name before shortening to the device length, markers included ("" = `name`) -
+    # compact_zones() shortens a compact name from it rather than from the already
+    # shortened `name`, which would waste characters.
+    full_name: str = ""
     # True for a single-point geo zone with sort_by_distance: its channels are already in
     # distance order (_zone_channel_sort_key()), which generate_zones()' final per-zone
     # name sort must keep - it overrode it before.
@@ -1232,7 +1285,7 @@ class Codeplug:
         ov_channel_ids = {id(channel) for channel in ov_channel_list}
         channels.extend(ov_channel_list)
 
-        call_channels = _build_call_aprs_channels(plan.call_plan(), model)
+        call_channels = _build_call_aprs_channels(plan.call_plan(), model, frequency_suffix=True)
         aprs_channels = _build_call_aprs_channels(plan.aprs_plan(), model)
         if plan.missing():
             warnings.warn(
@@ -3662,6 +3715,7 @@ def _build_geo_zones(
             zones.append(
                 GeneratedZone(
                     name=name,
+                    full_name=marker + " ".join(name_parts),
                     channels=country_channels + call_channels,
                     scan_list=is_scan_list,
                     roaming_zone=sub_spec.roaming_zone,
@@ -3984,6 +4038,7 @@ def _zone_content_parts(content: str) -> list[tuple[bool, bool, bool]]:
 def _mark_calls_zone(zone: GeneratedZone, model) -> None:
     """The calling/OV half of a "separate" zone: marked name, and no roaming/talkgroup
     features - those only concern the repeaters, which live in the other half."""
+    zone.full_name = CALL_APRS_ZONE_NAME_MARKER + (zone.full_name or zone.name)
     zone.name = sanitize_zone_name(CALL_APRS_ZONE_NAME_MARKER + zone.name, model)
     zone.roaming_zone = False
     zone.gps_roaming_zone = False
@@ -4031,12 +4086,14 @@ class _ContentGroups:
     calls_only_keys: set[str]
     # part keys that are the second ("separate") zone
     calls_zone_keys: set[str]
+    # part keys that are the first (repeater) zone of a "separate" one
+    split_repeater_keys: set[str]
 
 
 def _split_groups_by_content(
     groups: dict[str, list[GeneratedChannel]], keys, content_for_key, ov_channel_ids: frozenset[int],
 ) -> _ContentGroups:
-    result = _ContentGroups({}, {}, set(), set(), set())
+    result = _ContentGroups({}, {}, set(), set(), set(), set())
     for key in keys:
         members = groups.get(key, [])
         content = content_for_key(key) if content_for_key else ZONE_CONTENT_COMBINED
@@ -4052,6 +4109,8 @@ def _split_groups_by_content(
                 result.calls_only_keys.add(part_key)
             if calls_zone:
                 result.calls_zone_keys.add(part_key)
+            elif content == ZONE_CONTENT_SEPARATE:
+                result.split_repeater_keys.add(part_key)
     return result
 
 
@@ -4069,17 +4128,18 @@ def _build_geo_zones_by_content(
     ov_pool = [c for c in channels if id(c) in ov_channel_ids]
     # One _build_geo_zones() call per (entry, part), so every zone knows its configured zone
     # (GeneratedZone.content_key) - see _place_calls_zones().
-    runs: list[tuple[str, tuple[bool, bool, bool], dict[str, Any]]] = []
+    runs: list[tuple[str, tuple[bool, bool, bool], dict[str, Any], bool]] = []
     for entry in geo_zone_entries:
         name = str(entry.get("name", "")) if isinstance(entry, dict) else ""
-        for part in _zone_content_parts(content_for_name(name)):
-            runs.append((name, part, entry))
+        content = content_for_name(name)
+        for part in _zone_content_parts(content):
+            runs.append((name, part, entry, content == ZONE_CONTENT_SEPARATE))
     zones: list[GeneratedZone] = []
     adjustments: list[GeoZoneAdjustment] = []
     scan_lists: dict[str, bool] = {}
     channels_by_piece: dict[str, list[str]] = {}
     dropped: set[int] = set()
-    for name, (with_repeaters, with_calls, calls_zone), entry in runs:
+    for name, (with_repeaters, with_calls, calls_zone), entry, separate in runs:
         pool = channels if with_repeaters and with_calls else repeater_pool if with_repeaters else ov_pool
         run_zones, run_adjustments, run_scans, run_channels, run_dropped = _build_geo_zones(
             pool, [entry], model, call_channels if with_calls else [],
@@ -4099,6 +4159,7 @@ def _build_geo_zones_by_content(
                 run_adjustments = []  # the repeater part already reports this zone's adjustments
         for zone in run_zones:
             zone.content_key = name
+            zone.repeaters_part = separate and not calls_zone
         zones.extend(zone for zone in run_zones if zone.channels)
         adjustments.extend(run_adjustments)
         scan_lists.update(run_scans)
@@ -4114,7 +4175,9 @@ def is_synthetic_aprs_channel(channel: GeneratedChannel) -> bool:
     return channel.repeater.callsign in bandplan_module.APRS_LABELS.values()
 
 
-def _build_call_aprs_channels(plan: list[tuple[str, str, float, bool]], model) -> list[GeneratedChannel]:
+def _build_call_aprs_channels(
+    plan: list[tuple[str, str, float, bool]], model, frequency_suffix: bool = False,
+) -> list[GeneratedChannel]:
     """One simplex GeneratedChannel per (label, band, frequency, wide_band) entry in `plan`
     (the band plan's call_plan()/aprs_plan()) - like _build_ov_channels(), subject to the
     normal model.bands filter (these are genuine amateur-radio frequencies, unlike the
@@ -4129,7 +4192,7 @@ def _build_call_aprs_channels(plan: list[tuple[str, str, float, bool]], model) -
         repeater = Repeater(
             callsign=label, rx_frequency=frequency, tx_frequency=frequency, band=band, modes={"FM"}
         )
-        name = sanitize_channel_name(label, model.channel_name_allowed_chars, model.channel_name_max_length)
+        name = _simplex_channel_name(label, band, frequency, model, frequency_suffix)
         channels.append(GeneratedChannel(name=name, repeater=repeater, mode="FM", wide_band=wide_band))
     return channels
 
@@ -4208,7 +4271,7 @@ def _build_ov_channels(
             latitude=entry.latitude, longitude=entry.longitude,
         )
         label = ov_frequenzen.channel_label(entry.dok, entry.ortsverband)
-        name = sanitize_channel_name(label, model.channel_name_allowed_chars, model.channel_name_max_length)
+        name = _simplex_channel_name(label, entry.band, entry.frequency, model)
         channels.append(GeneratedChannel(name=name, repeater=repeater, mode="FM", wide_band=True))
     return channels
 
@@ -4475,7 +4538,7 @@ def _zones_from_groups(
                 if key_roams else None
             )
             zone = GeneratedZone(
-                name=name, channels=list(member_channels) + call_channels,
+                name=name, full_name=base_name, channels=list(member_channels) + call_channels,
                 scan_list=key_scans,
                 roaming_zone=key_roams, gps_roaming_zone=key_gps_roams, gps_roaming_circle=gps_roaming_circle,
                 scan_channels=_scan_channels_for(member_channels + call_channels) if key_scans else None,
@@ -4503,7 +4566,7 @@ def _zones_from_groups(
                 if key_roams else None
             )
             zone = GeneratedZone(
-                name=name, channels=chunk + call_channels,
+                name=name, full_name=f"{base_name} {prefix_range}", channels=chunk + call_channels,
                 scan_list=key_scans,
                 roaming_zone=key_roams,
                 gps_roaming_zone=key_gps_roams, gps_roaming_circle=gps_roaming_circle,
@@ -4522,6 +4585,8 @@ def _zones_from_groups(
             zone.content_key = content.origin.get(key)
             if key in content.calls_zone_keys:
                 _mark_calls_zone(zone, model)
+            elif key in content.split_repeater_keys:
+                zone.repeaters_part = True
     return zones, cells, label_anchors
 
 
@@ -4923,7 +4988,7 @@ def _build_dok_distrikt_zones(
     # holds repeaters is ever split by mode/network; the expanded keys below inherit their
     # part's content flags.
     content = _split_groups_by_content(distrikt_groups, sorted(selected_distrikte), content_for_key, ov_channel_ids)
-    expanded_content = _ContentGroups({}, {}, set(), set(), set())
+    expanded_content = _ContentGroups({}, {}, set(), set(), set(), set())
     for part_key, member_channels in content.groups.items():
         distrikt = content.origin[part_key]
         part_calls = call_channels if part_key in content.call_keys else []
@@ -4937,6 +5002,7 @@ def _build_dok_distrikt_zones(
                 (content.call_keys, expanded_content.call_keys),
                 (content.calls_only_keys, expanded_content.calls_only_keys),
                 (content.calls_zone_keys, expanded_content.calls_zone_keys),
+                (content.split_repeater_keys, expanded_content.split_repeater_keys),
             ):
                 if part_key in flags:
                     expanded.add(key)

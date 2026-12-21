@@ -27,6 +27,7 @@ function always finds it.
 
 from __future__ import annotations
 
+import copy
 import json
 import warnings
 from dataclasses import asdict, dataclass, replace
@@ -37,6 +38,7 @@ from codeplug import (
     DEFAULT_NAME_CHARS,
     Codeplug,
     GeneratedChannel,
+    compact_zones,
     default_channel_name,
     is_synthetic_aprs_channel,
     normalize_device_modes,
@@ -84,6 +86,10 @@ class VgcModel:
     # Owner: small zones - repeaters and calling/OV channels of a geo/OV/Distrikt zone go to
     # two separate zones by default (codeplug.resolve_zone_content()).
     zone_content_default: str = "separate"
+    # Owner: names without the type marker in front, OV/calling channels on 2m ending in
+    # the frequency's last three digits, split zones ending in R/S (codeplug.compact_zones(),
+    # codeplug._simplex_channel_name()).
+    compact_names: bool = True
     # Whether cpgen can write the codeplug straight to the radio over Bluetooth (see
     # vgc_bluetooth.py) - gates the GUI's transfer block in the codeplug view.
     bluetooth_programming: bool = True
@@ -219,8 +225,12 @@ class Vgc:
     def build_codeplug(self, codeplug: Codeplug) -> Codeplug:
         model = self.config.resolved_model()
         self.config.resolved_device_id()
+        # The radio's files get the compact zone names; codeplug.zones keeps its markers.
+        device_view = copy.copy(codeplug)
+        if model.compact_names:
+            device_view.zones = compact_zones(codeplug.zones, model)
         codeplug.files = cpsprogrammer.build_files(
-            codeplug,
+            device_view,
             max_zone_channels=model.max_channels_per_zone,
             # No scan lists/roaming on this radio: zones never carry scan_list/roaming flags
             # for VGC, so these only size the (empty) list files' fixed column count.
@@ -231,7 +241,7 @@ class Vgc:
         )
         if model.bluetooth_programming:
             codeplug.files[RADIO_IMAGE_FILENAME] = json.dumps(
-                build_radio_image(codeplug, model), indent=1, ensure_ascii=False
+                build_radio_image(device_view, model), indent=1, ensure_ascii=False
             ).encode("utf-8")
         codeplug.device_type = model.name
         return codeplug

@@ -8123,3 +8123,21 @@ executable is never in the way.
     (ascending, then descending). This is no view-only sort: the order is saved like a
     drag would save it. Kanäle sorts only once every zone has a count (the total over all
     split pieces and calling/OV halves).
+
+410. **VR-N76 compact names (`compact_names`), applied only to the device output.** Owner
+    request:
+    - No type marker in front of zone and channel names.
+    - OV and calling channels on 2m end in the last three digits of their frequency
+      ("B05BAYR287", "CALL 2M500").
+    - The halves of a "separate" zone end in R (repeaters) or S (simplex) instead of the
+      "." in front.
+
+    Zone names are not changed in `codeplug.zones`. Statistics, the map, the GUI channel
+    counts and limit advice tell zone kinds apart by their marker prefix. Instead
+    `vgc.Vgc.build_codeplug()` renders its files from a shallow copy with
+    `codeplug.compact_zones()`. That function shortens from `GeneratedZone.full_name` (the
+    unshortened name), so the dropped marker frees a real character. It then dedupes.
+    `GeneratedZone.repeaters_part` marks the R half (geo:
+    `_build_geo_zones_by_content()`, OV/Distrikt: `_ContentGroups.split_repeater_keys`).
+    Channel names carry no logic, so `_simplex_channel_name()` builds them compact right
+    away.
