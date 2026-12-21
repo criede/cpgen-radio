@@ -137,6 +137,7 @@ from codeplug import (
     ZONE_CONTENTS,
     SCAN_LIST_NAME_MARKER,
     GeoZoneSpec,
+    model_has_dmr,
     _build_channels,
     _geo_zone_hulls,
     _dok_voronoi_zones_to_map_payload,
@@ -11612,7 +11613,7 @@ class CodeplugWidget(QScrollArea):
         self.zone_content_editor.set_device_default(
             getattr(device_model, "zone_content_default", DEFAULT_ZONE_CONTENT)
         )
-        has_dmr = "DMR" in getattr(device_model, "modes", {"DMR"})
+        has_dmr = model_has_dmr(device_model)
         self.zones_override.defer(
             lambda zones_editor, supported=has_dmr: zones_editor.set_dmr_supported(supported)
         )

@@ -8594,3 +8594,11 @@ executable is never in the way.
     moved zones too - the confirmation lists them instead of silently changing them. A
     different global zone of the same name is overwritten, again only after the confirmation
     says so.
+
+459. **FM-only devices skip Last Heard and heard-contact collection.** Owner: "Können wir das
+    bei FM-Only-Codeplugs überspringen?" (a VR-N76 run resolved 3,207 DMR IDs). The geo-zone
+    options "Statische TGs"/"Kontakte 90 T." stay saved when the GUI hides them for a device
+    without DMR, so generation, preview and the background planner still ran them.
+    `_build_geo_zones()` now clears both flags on the parsed spec when
+    `codeplug.model_has_dmr(model)` is false - one place, read by all three callers. The saved
+    entry is untouched, so switching back to a DMR device brings the options back.

@@ -2384,6 +2384,12 @@ _KM_PER_DEGREE_LAT = 111.32  # equirectangular approximation - fine at the regio
 _CIRCLE_SAMPLES = 24  # boundary points approximating each circle, for the convex-hull computation
 
 
+def model_has_dmr(model) -> bool:
+    """Whether the device does DMR - a model without a `modes` attribute is treated as DMR
+    (every DMR family predates the attribute; FM-only models such as the VR-N76 declare it)."""
+    return "DMR" in getattr(model, "modes", {"DMR"})
+
+
 def _parse_geo_zone(
     entry: dict[str, Any],
     roaming_zone_names: frozenset[str] = frozenset(),
@@ -3425,6 +3431,12 @@ def _build_geo_zones(
         spec = _parse_geo_zone(entry, roaming_zone_name_set, gps_roaming_zone_name_set, scan_zone_name_set)
         if not spec.enabled:
             continue
+        if not model_has_dmr(model):
+            # Static TGs and heard contacts are DMR-only, but the entry keeps the options for a
+            # switch back to a DMR device (the GUI only hides them). Without this, an FM-only
+            # codeplug (VR-N76) still ran every Last Heard query and thousands of radioid.net
+            # lookups whose results it can never use.
+            spec = replace(spec, read_static_talkgroups=False, collect_heard_contacts=False)
 
         # split_by_country reorders things entirely (country first, size-based splitting
         # only within a country afterward, if still needed) - handled by its own function,

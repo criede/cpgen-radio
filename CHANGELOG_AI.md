@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- FM-only codeplugs (VR-N76) no longer run BrandMeister Last Heard queries and radioid.net
+  contact lookups for geo-zones - their results only matter for DMR.
 - GUI much more responsive: tab switches no longer stall for seconds while a background
   task runs (the mouse-wheel guard is attached per widget instead of filtering every event),
   and reopening "Kanäle (Quellenvergleich)" no longer reloads unchanged countries.
