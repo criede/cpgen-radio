@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from config import DEFAULT_CACHE_DIR
+from config import DEFAULT_CACHE_DIR, headers_for_log
 
 REPEATER_API_URL = "https://radioid.net/api/dmr/repeater/"
 USER_API_URL = "https://radioid.net/api/dmr/user/"  # radioid.net's per-operator DMR ID database
@@ -280,15 +280,15 @@ class Radioid:
                         "weiteren Anfragen an radioid.net gestellt."
                     ) from exc
                 raise RadioidError(
-                    f"Failed to fetch radioid.net data (page {page}): {exc} (gesendete Header: {headers})"
+                    f"Failed to fetch radioid.net data (page {page}): {exc} (gesendete Header: {headers_for_log(headers)})"
                 ) from exc
             except urllib.error.URLError as exc:
                 raise RadioidError(
-                    f"Failed to fetch radioid.net data (page {page}): {exc} (gesendete Header: {headers})"
+                    f"Failed to fetch radioid.net data (page {page}): {exc} (gesendete Header: {headers_for_log(headers)})"
                 ) from exc
             except json.JSONDecodeError as exc:
                 raise RadioidError(
-                    f"Invalid JSON from radioid.net (page {page}): {exc} (gesendete Header: {headers})"
+                    f"Invalid JSON from radioid.net (page {page}): {exc} (gesendete Header: {headers_for_log(headers)})"
                 ) from exc
 
             page_results = payload.get("results")

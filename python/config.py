@@ -123,6 +123,24 @@ def default_user_agent() -> str:
     return DEFAULT_USER_AGENT
 
 
+# Header-name fragments whose values are credentials. Matched case-insensitively.
+_SECRET_HEADER_MARKERS = ("token", "authorization", "key", "secret", "cookie")
+
+
+def headers_for_log(headers: dict[str, str]) -> dict[str, str]:
+    """`headers` with every credential masked to its last 4 characters, for the
+    "(gesendete Header: ...)" text every data-source error carries. Those errors land in the
+    GUI log, connectivity-check tooltips and bug reports people paste around - a real
+    RepeaterBook app token was leaked exactly that way. The last 4 characters still let the
+    user tell which of their tokens was sent."""
+    masked = {}
+    for name, value in headers.items():
+        if any(marker in name.lower() for marker in _SECRET_HEADER_MARKERS):
+            value = f"***{value[-4:]}" if len(value) > 8 else "***"
+        masked[name] = value
+    return masked
+
+
 class CpgenConfigError(RuntimeError):
     """Raised when cpgen-config.yaml cannot be read or parsed."""
 

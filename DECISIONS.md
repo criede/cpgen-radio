@@ -7908,3 +7908,11 @@ executable is never in the way.
     which by now refreshed more than scan lists) instead of a manufacturer-name list. Consequence,
     accepted deliberately: the section now shows for Hytera, because the hardware supports it,
     even though Hytera's output does not consume it yet (tracked in TODO.md).
+
+392. **Logged request headers mask credentials (`config.headers_for_log()`).** Every data-source
+    error appends the sent headers for diagnosis (User-Agent/token mismatches are a real,
+    recurring failure). That put the full RepeaterBook app token into the GUI log, from where
+    it was pasted elsewhere. Any header whose name contains token/authorization/key/secret/
+    cookie is now shown as `***` plus its last 4 characters - enough to tell which token was
+    sent, useless to anyone else. The User-Agent stays in clear text because it is exactly what
+    a `ua_mismatch` diagnosis needs. Do not log raw `headers` again.

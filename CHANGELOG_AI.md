@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Security: data-source error messages ("gesendete Header: ...") no longer show API tokens in
+  plain text - credentials are masked to their last 4 characters in the log and the
+  connectivity-check tooltips.
 - New device property: APRS over DMR (yes/no) per device model - AnyTone and Hytera yes, OpenGD77
   and VGC no. The per-codeplug "APRS-Talkgroups" section follows it, so it now also shows for
   Hytera codeplugs (Hytera output does not use these talkgroups yet).

@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from config import DEFAULT_CACHE_DIR
+from config import DEFAULT_CACHE_DIR, headers_for_log
 
 US_CA_EXPORT_URL = "https://www.repeaterbook.com/api/export.php"
 ROW_EXPORT_URL = "https://www.repeaterbook.com/api/exportROW.php"
@@ -202,19 +202,19 @@ class RepeaterBook:
                 self._mark_rate_limited()
                 raise RepeaterBookRateLimitedError(
                     f"{_RATE_LIMIT_EXPLANATION} Anfrage für {country} betroffen. "
-                    f"(HTTP {exc.code}: {body}; gesendete Header: {headers})"
+                    f"(HTTP {exc.code}: {body}; gesendete Header: {headers_for_log(headers)})"
                 ) from exc
             raise RepeaterBookError(
                 f"Failed to fetch repeaterbook data for {country}: HTTP {exc.code}: {body} "
-                f"(gesendete Header: {headers})"
+                f"(gesendete Header: {headers_for_log(headers)})"
             ) from exc
         except urllib.error.URLError as exc:
             raise RepeaterBookError(
-                f"Failed to fetch repeaterbook data for {country}: {exc} (gesendete Header: {headers})"
+                f"Failed to fetch repeaterbook data for {country}: {exc} (gesendete Header: {headers_for_log(headers)})"
             ) from exc
         except json.JSONDecodeError as exc:
             raise RepeaterBookError(
-                f"Invalid JSON from repeaterbook for {country}: {exc} (gesendete Header: {headers})"
+                f"Invalid JSON from repeaterbook for {country}: {exc} (gesendete Header: {headers_for_log(headers)})"
             ) from exc
 
         if payload.get("ok") is False:

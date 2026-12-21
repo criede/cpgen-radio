@@ -37,7 +37,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from config import DEFAULT_CACHE_DIR
+from config import DEFAULT_CACHE_DIR, headers_for_log
 
 API_URL = "https://repeatermap.de/api/v1/repeaters.php"
 CACHE_FILENAME = "repeaters.json"
@@ -156,15 +156,15 @@ class RepeaterMap:
         except urllib.error.HTTPError as exc:
             body = exc.read().decode("utf-8", errors="replace")
             raise RepeaterMapError(
-                f"Failed to fetch repeatermap.de data: HTTP {exc.code}: {body} (gesendete Header: {headers})"
+                f"Failed to fetch repeatermap.de data: HTTP {exc.code}: {body} (gesendete Header: {headers_for_log(headers)})"
             ) from exc
         except urllib.error.URLError as exc:
             raise RepeaterMapError(
-                f"Failed to fetch repeatermap.de data: {exc} (gesendete Header: {headers})"
+                f"Failed to fetch repeatermap.de data: {exc} (gesendete Header: {headers_for_log(headers)})"
             ) from exc
         except json.JSONDecodeError as exc:
             raise RepeaterMapError(
-                f"Invalid JSON from repeatermap.de: {exc} (gesendete Header: {headers})"
+                f"Invalid JSON from repeatermap.de: {exc} (gesendete Header: {headers_for_log(headers)})"
             ) from exc
 
         repeaters = payload.get("repeaters")
