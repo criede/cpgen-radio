@@ -427,6 +427,26 @@ Ground work:
 - [ ] Partner copies: przemienniki.net repeats ukrepeater.net/SRAL data for the UK, Sweden
   and Finland, so one original can count twice in frequency and status majorities. Mark
   such sources per country as non-voting copies.
+- [ ] repeatermap.de mode details (researched 2026-12-21, owner decision pending). The
+  token API `api/v1/repeaters.php` returns only `id`, `call`, `locator`, `mode`, `rx`, `tx`,
+  `remarks`, `qth`, `url`, `lat`, `lon` (the cache keeps the raw records, qdmr reads the same
+  subset). The web map loads `api/v1/map.php?bounds=N,E,S,W` (optional `modes`, `bands`,
+  `qrg`) without a token. It returns `mode_detail_defs` (field list per mode) and, per
+  repeater in `locations[].relais[]`, `mode_details`:
+  - FM: `ctcss_rx`, `ctcss_tx` (string), `open_1750` (bool), `open_carrier`, `open_dtmf`,
+    `open_comment`, `wide_narrow` (`wide`/`narrow`), `echolink_id`.
+  - DMR: `cc`, `dmr_id`, `network` (Brandmeister/DMR-MARC/DMRplus).
+
+  Example: DB0WOT 438.6 has `ctcss_rx`/`ctcss_tx` 79.7, `open_1750` true, narrow.
+  `api.php` says tokens are granted only for private, non-commercial use, and projects that
+  publish the data are not supported. `map.php` is the map's internal endpoint, not the
+  documented API. Options:
+  1. Ask DK3ML to add `mode_details` to `repeaters.php` (clean).
+  2. Query `map.php` with the token, tiled by country bounds.
+  3. Build the parser now, source-agnostic, and contact DK3ML first.
+
+  Parser plan: `ctcss_*` via `parse_ctcss`, `open_1750` to `tone_burst`, `narrow` to
+  `wide_band=False`, and CC/network into the comparison.
 - [ ] Open Repeater: verify the record format against a live response once a key exists
   (field names, whether `frequency` is the output, tone direction).
 

@@ -21,6 +21,10 @@ repeatermap.de issues is itself a hex string (confirmed against qdmr's own setti
 which round-trips the stored token through QByteArray::toHex()/fromHex() with no other
 transformation), sent lowercased here to match qdmr's own apiToken.toHex().toLower().
 
+This API carries no tones, 1750 Hz, narrow or color code. The site's web map shows them from
+its own token-free endpoint api/v1/map.php ("mode_details"); whether cpgen may use that is
+open, see TODO.md ("repeatermap.de mode details").
+
 A lat/lon/radius query instead searches worldwide around that point rather than by
 country, and there is no "give me country X" query at all - see get_country()'s own
 docstring for what that means for this client.
