@@ -277,7 +277,10 @@ class _SingleFileSource(RepeaterSource):
     `download(SourceConfig)` (JSON-able raw data) and `to_repeaters(data)`."""
 
     max_cache_age_hours: ClassVar[float] = 24.0
+    # Cache subdirectory and file name; two sources share one file by naming the same one.
     cache_name: ClassVar[str] = ""
+    # The module function turning the cached data into Repeaters.
+    converter: ClassVar[str] = "to_repeaters"
 
     @classmethod
     def make_config(cls, cpgen_config: Any, config_method: str) -> Any:
@@ -294,7 +297,7 @@ class _SingleFileSource(RepeaterSource):
         return self.cache().get(lambda: self.module().download(self.config), force_refresh)
 
     def all_repeaters(self, force_refresh: bool = False) -> list[Any]:
-        return self.module().to_repeaters(self.raw(force_refresh))
+        return getattr(self.module(), self.converter)(self.raw(force_refresh))
 
     def fetch(self, country: str, force_refresh: bool = False) -> SourceFetch:
         country = repeaters_module.normalize_country(country)
@@ -323,6 +326,9 @@ class _SingleFileSource(RepeaterSource):
             return "error", str(exc)
         return "ok", f"{len(found)} Einträge geladen"
 
+
+# Enrich sources rank last everywhere: their tone, color code or location only fills a gap.
+_ENRICH_PRIORITY = {"frequency": 90, "ctcss": 90, "color_code": 90, "location": 90, "status": 90}
 
 # National lists: the club's own data - best for frequencies, tones and status; radioid.net
 # stays first for the DMR color code.
@@ -359,6 +365,37 @@ class UskaSource(_SingleFileSource):
         return uska
 
 
+class Dl3elSource(_SingleFileSource):
+    """The DL3EL list (DARC relay list) as published in DF6AX's relay map, df6ax.py: FM
+    channels with input frequency and tone - primary. Owns the shared DF6AX cache file."""
+
+    key = "dl3el"
+    label = "DL3EL (via DF6AX)"
+    attribution = "DL3EL-Relaisliste über die DF6AX-Relaiskarte (df6ax.de)"
+    countries = frozenset({"Germany"})
+    cache_name = "df6ax"
+    # After radioid.net for frequencies (it reads the running DMR repeater), first for tones.
+    priority = {"frequency": 15, "ctcss": 5, "color_code": 50, "location": 15, "status": 15}
+
+    def module(self) -> Any:
+        import df6ax
+
+        return df6ax
+
+
+class Df6axSource(Dl3elSource):
+    """DF6AX's network part of the same file: BrandMeister/DMR+/FM-Funknetz/EchoLink
+    membership, online state, FM-Funknetz tone - enrich only."""
+
+    key = "df6ax"
+    label = "DF6AX (Netze)"
+    attribution = "DF6AX-Relaiskarte (df6ax.de)"
+    role = ROLE_ENRICH
+    owns_cache = False
+    converter = "to_enrich_repeaters"
+    priority = _ENRICH_PRIORITY
+
+
 def _converted(records, convert, country: str) -> list[Any]:
     repeaters = []
     for record in records:
@@ -377,6 +414,8 @@ SOURCE_CLASSES: list[tuple[type[RepeaterSource], str]] = [
     (RepeaterMapSource, "repeatermap_config"),
     (OevsvSource, "source_config"),
     (UskaSource, "source_config"),
+    (Dl3elSource, "source_config"),
+    (Df6axSource, "source_config"),
 ]
 
 

@@ -1503,6 +1503,7 @@ def _to_float(value: Any) -> float | None:
 CTCSS_MIN_HZ = 67.0
 CTCSS_MAX_HZ = 254.1
 _CTCSS_NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
+_DCS_CODE = re.compile(r"\s*D\d", re.IGNORECASE)
 
 
 def parse_ctcss(value: Any) -> float | None:
@@ -1513,6 +1514,8 @@ def parse_ctcss(value: Any) -> float | None:
     if isinstance(value, (int, float)):
         tone = float(value)
     else:
+        if _DCS_CODE.match(str(value)):
+            return None  # "D114/141,3": a DCS code, never read its digits as a tone
         match = _CTCSS_NUMBER.search(str(value))
         if match is None:
             return None

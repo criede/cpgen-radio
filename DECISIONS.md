@@ -8174,3 +8174,15 @@ executable is never in the way.
     otherwise the old row would drop a live channel. Across sources, QRT still wins (#412).
     The parsers live in their own modules without importing `repeater_sources.py`; the
     source classes import them lazily, so neither import order can cycle.
+
+414. **DF6AX is two sources on one file.** Its `relais.json` mixes the DL3EL list's FM
+    channels (input frequency, tone - real channels) with dashboard data (BrandMeister,
+    DMR+, FM-Funknetz, EchoLink, D-Star). One source would have to be either primary (then
+    a dashboard's DMR-only relay at an output frequency would vote and make channels) or
+    enrich (then the DL3EL channels would be lost). So `dl3el` (primary) and `df6ax`
+    (enrich) share `cache_name`; only `dl3el` owns the cache, so the cache dialog and the
+    connectivity check show it once. DL3EL ranks after radioid.net for frequencies (15 vs
+    10: radioid reads the running DMR repeater) but first for tones. FM-Funknetz and
+    EchoLink are placed on the FM channel only when DL3EL lists exactly one; with several
+    they stay at the relay's main output frequency instead of guessing. A "D114"-style DCS
+    code is never read as a CTCSS tone (`repeaters.parse_ctcss()`).

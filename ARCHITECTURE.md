@@ -1080,7 +1080,10 @@ source; `build_country_repeaters()` drops inactive and planned repeaters with a 
 The comparison adds `ctcss` (uplink tone) and `status` conflicts.
 
 Registered sources: radioid.net/BrandMeister, RepeaterBook, repeatermap.de, ÖVSV
-(`oevsv.py`, Austria) and USKA (`uska.py`, Switzerland). A keyless list downloaded as one
+(`oevsv.py`, Austria), USKA (`uska.py`, Switzerland) and the two views of the DF6AX relay
+map (`df6ax.py`, Germany): `dl3el` (the DL3EL list's FM channels, primary, owns the cache
+file) and `df6ax` (its network part, enrich, `owns_cache = False`, `converter =
+"to_enrich_repeaters"` on the same `cache_name`). A keyless list downloaded as one
 file derives from `_SingleFileSource`: its module only has `download(SourceConfig)` and
 `to_repeaters(data)`, the class does caching (one JSON file under `cache_dir/<key>/`,
 `CpgenConfig.source_config()`), country filter and connectivity check. Parser modules never

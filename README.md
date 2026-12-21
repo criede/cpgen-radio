@@ -84,6 +84,12 @@ and Switzerland. No authentication. ÖVSV data: repeater.oevsv.at, CC BY 4.0. US
 uska.ch. Their frequencies, tones and status rank before the other sources; repeaters they
 report as QRT or planned get no channel.
 
+#### DF6AX relay map (Germany)
+df6ax.de publishes the DL3EL list (the DARC relay list: FM channels with input frequency and
+CTCSS tone) together with what it collects from BrandMeister, DMR+, FM-Funknetz and
+EchoLink. No authentication. cpgen uses the DL3EL channels as a normal source and the
+network part only to add networks, online state and a missing tone.
+
 
 ## Channel generation
 All available sources are used. API keys might be nessary, see above. Accessible Sources are correlated. Dupes are eliminated, conflicts are determined.

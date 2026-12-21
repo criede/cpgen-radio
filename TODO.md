@@ -442,7 +442,7 @@ Sources, in suggested order:
     (`relais2.dl3el.de/cgi-bin/relais-mapdata.pl`, has an unused token parameter).
     Both are undocumented and need tiling.
   - No terms stated: ask DL3EL for permission and a bulk export before building on it.
-- [ ] **DF6AX (Germany).** JSON `https://www.df6ax.de/data/relais.json`, about 1,100 relays,
+- [x] **DF6AX (Germany).** JSON `https://www.df6ax.de/data/relais.json`, about 1,100 relays,
   rebuilt about every 5 min. Aggregates BrandMeister, radioid, FM-Funknetz, DL3EL, EchoLink,
   ircDDB. Adds what cpgen lacks: FM-Funknetz talkgroups/CTCSS, DMR+ talkgroups, EchoLink/
   D-Star link state, online status. Undocumented, no terms - ask DF6AX. Since it partly

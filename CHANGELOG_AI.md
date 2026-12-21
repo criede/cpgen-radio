@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- New source for Germany: the DF6AX relay map - DL3EL list FM channels with tones, plus
+  BrandMeister/DMR+/FM-Funknetz/EchoLink membership and online state.
 - New repeater sources: ÖVSV (Austria) and USKA (Switzerland) national lists, no key
   needed. They are in the comparison tab, the cache dialog and "Zugänge prüfen".
 - Repeater fusion knows enrich-only sources (output frequency, tones, network) and drops
