@@ -342,11 +342,11 @@ class Repeater:
     # The source's own page for this record when its export names one (przemienniki.net's
     # <link>) - the comparison's "Daten korrigieren" target; "" otherwise.
     entry_url: str = ""
-    # {"rx_frequency"/"tx_frequency": MHz} the source itself listed where the importer had
+    # {"rx_frequency"/"tx_frequency"/"callsign": value} the source itself listed where the importer had
     # to correct it (radioid's out-of-band offset, rx_tx_fixing_offset_sign()). Only the comparison's
     # detail window and correction report read it - the merge uses the corrected values, but
     # the user must still see (and report) what the source really says.
-    listed: dict[str, float] = field(default_factory=dict)
+    listed: dict[str, float | str] = field(default_factory=dict)
     # A personal BrandMeister hotspot (see hotspot_repeaters()), not a shared community
     # repeater - excluded from the automatic country/prefix zones (see codeplug.py), only
     # ever included via an explicit "hotspot_zones:" callsign list.
