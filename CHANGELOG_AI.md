@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Source comparison: new columns "Frequenz (RX / TX)" (every distinct pair the sources
+  report) and "Modi", both searchable with examples in the tooltip.
 - Source comparison: search fields above the Rufzeichen, Land, Quellen, Details and Warnungen columns
   (substring, or wildcards * and ? matching the whole cell); counts follow the search.
 - GUI background work (source comparison, cache management, repeater/BrandMeister/DMR-ID

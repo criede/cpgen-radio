@@ -15857,24 +15857,24 @@ class ChannelComparisonTab(QWidget):
         filter_row.addStretch(1)
 
         self.table_model = _ComparisonTableModel(
-            [tr("Schweregrad"), tr("Rufzeichen"), tr("Land"), tr("Quellen"), tr("Details"), tr("Warnungen")], self
+            [tr(title) for title in self.COLUMN_TITLES], self
         )
         self.table = QTableView(self)
         self.table.setModel(self.table_model)
         self.table.verticalHeader().setVisible(False)
         header = self.table.horizontalHeader()
-        # "Schweregrad"/"Rufzeichen"/"Land"/"Quellen" (columns 0-3) get a width measured
+        # "Schweregrad"/"Rufzeichen"/"Land"/"Frequenz"/"Quellen" (columns 0-4) get a width measured
         # from their own content in _refresh_table() (Qt's ResizeToContents would measure
         # every row through the view - the slow part) - "Details"/"Warnungen" (the
         # free-text ones) share whatever width is left over between them (Stretch).
-        for col in range(4):
+        for col in range(self.COL_DETAILS):
             header.setSectionResizeMode(col, QHeaderView.ResizeMode.Interactive)
-        for col in range(4, 6):
+        for col in (self.COL_DETAILS, self.COL_WARNINGS):
             header.setSectionResizeMode(col, QHeaderView.ResizeMode.Stretch)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
-        # "Details"/"Warnungen" (columns 4-5) hold one description per line, wrapped to the
+        # "Details"/"Warnungen" (columns 5-6) hold one description per line, wrapped to the
         # column width. Row heights are estimated in _update_row_heights() from character
         # counts - letting Qt measure every row's text (resizeRowsToContents) froze the GUI
         # for seconds on large comparisons.
@@ -15900,7 +15900,7 @@ class ChannelComparisonTab(QWidget):
         self._search_timer.setSingleShot(True)
         self._search_timer.setInterval(300)
         self._search_timer.timeout.connect(self._on_source_filter_changed)
-        for col in range(6):
+        for col in range(len(self.COLUMN_TITLES)):
             if col in self._SEARCH_EXAMPLES:
                 edit = QLineEdit()
                 edit.setClearButtonEnabled(True)
@@ -16104,24 +16104,43 @@ class ChannelComparisonTab(QWidget):
             tr(self.SEVERITY_LABELS.get(severity, severity)),
             comparison.callsign,
             comparison.country,
+            "\n".join(sorted({
+                f"{repeater.rx_frequency:.4f} / {repeater.tx_frequency:.4f}"
+                for repeater in comparison.per_source.values() if repeater is not None
+            })),
+            ", ".join(sorted({
+                mode for repeater in comparison.per_source.values() if repeater is not None
+                for mode in repeater.modes
+            })),
             ", ".join(tr(self.SOURCE_DISPLAY_NAMES.get(s, s)) for s in sorted(comparison.per_source)),
             "\n".join(conflict.description for conflict in comparison.conflicts),
             "\n".join(comparison.warnings),
         ]
 
+    # Table columns; a new one only needs its title here, its cell text in
+    # _comparison_texts() and, to be searchable, an entry in _SEARCH_EXAMPLES.
+    COLUMN_TITLES = [
+        "Schweregrad", "Rufzeichen", "Land", "Frequenz (RX / TX)", "Modi", "Quellen", "Details", "Warnungen",
+    ]
+    COL_CALLSIGN, COL_COUNTRY, COL_FREQUENCY, COL_MODES, COL_SOURCES, COL_DETAILS, COL_WARNINGS = range(1, 8)
+
     # Per-column tooltip examples for the search fields (column index -> text).
     _SEARCH_EXAMPLES = {
-        1: "Beispiele:\nDB0 - jedes Rufzeichen, das DB0 enthält\nDB0* - beginnt mit DB0\n"
+        COL_CALLSIGN: "Beispiele:\nDB0 - jedes Rufzeichen, das DB0 enthält\nDB0* - beginnt mit DB0\n"
            "*-2 - endet auf -2\nD?0A* - D, ein beliebiges Zeichen, 0A, dann beliebig",
-        2: "Beispiele:\nGerm - Germany\nAus* - beginnt mit Aus (Austria, Australia)\n"
+        COL_COUNTRY: "Beispiele:\nGerm - Germany\nAus* - beginnt mit Aus (Austria, Australia)\n"
            "*land - endet auf land (Poland, Switzerland, ...)",
-        3: "Beispiele:\nHearHam - von HearHam gelistet\nHearHa? - nur HearHam allein (mit Platzhalter zählt die ganze Zelle)\n"
+        COL_FREQUENCY: "Beispiele:\n438.45 - RX oder TX 438.45 MHz kommt vor\n438.* - eine Frequenz im 438-MHz-Bereich\n"
+           "145.6* / 145.0* - RX 145.6xxx und TX 145.0xxx\n* / 430.85* - TX 430.85 MHz",
+        COL_MODES: "Beispiele:\nDMR - DMR ist dabei\nFM - FM ist dabei (trifft auch C4FM)\nC4FM* - beginnt mit C4FM\n"
+           "F? - nur FM, sonst nichts\nDMR, F? - genau DMR und FM\n*D-Star* - D-Star ist dabei",
+        COL_SOURCES: "Beispiele:\nHearHam - von HearHam gelistet\nHearHa? - nur HearHam allein (mit Platzhalter zählt die ganze Zelle)\n"
            "*RepeaterBook* - RepeaterBook ist unter den Quellen\n"
            "radioid*, repeatermap.de - genau radioid und repeatermap.de",
-        4: "Beispiele:\nFarbcode - Farbcode-Konflikte\nCTCSS - Ton-Konflikte\n"
+        COL_DETAILS: "Beispiele:\nFarbcode - Farbcode-Konflikte\nCTCSS - Ton-Konflikte\n"
            "*keine Mehrheit* - nur Konflikte ohne Mehrheit\nErfurt - Ortsname kommt vor\n"
            "*438.45* - Frequenz 438.45 kommt vor",
-        5: "Beispiele:\nauch bei - dieselbe Quelle listet das Rufzeichen noch auf anderer Frequenz\n"
+        COL_WARNINGS: "Beispiele:\nauch bei - dieselbe Quelle listet das Rufzeichen noch auf anderer Frequenz\n"
            "repeaterbook* - Warnung beginnt mit repeaterbook\n*439.* - eine 439-MHz-Frequenz kommt vor",
     }
 
@@ -16265,14 +16284,14 @@ class ChannelComparisonTab(QWidget):
             metrics = QFontMetrics(self.table.font())
             header = self.table.horizontalHeader()
             header_metrics = QFontMetrics(header.font())
-            for col in range(4):
+            for col in range(self.COL_DETAILS):
                 # Only the longest strings can be the widest: measuring all ~15k distinct
                 # callsigns alone took a noticeable fraction of a second.
                 longest = sorted({row[col] for row in texts}, key=len, reverse=True)[:50]
                 widest = max((metrics.horizontalAdvance(value) for value in longest), default=0)
                 title = str(self.table_model.headerData(col, Qt.Orientation.Horizontal) or "")
                 width = max(widest, header_metrics.horizontalAdvance(title)) + 20
-                if col == 3:
+                if col == self.COL_SOURCES:
                     # A long source list wraps instead of starving "Details" of width.
                     width = min(width, max(header_metrics.horizontalAdvance(title) + 20, 260))
                 header.resizeSection(col, width)
@@ -16292,7 +16311,7 @@ class ChannelComparisonTab(QWidget):
         base_height = vertical.defaultSectionSize()
         header = self.table.horizontalHeader()
         chars_per_line = {
-            col: max(1, int((header.sectionSize(col) - 10) / char_width)) for col in (3, 4, 5)
+            col: max(1, int((header.sectionSize(col) - 10) / char_width)) for col in range(self.COL_FREQUENCY, len(self.COLUMN_TITLES))
         }
         for row, values in enumerate(self._row_texts):
             lines = max(

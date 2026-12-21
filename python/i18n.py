@@ -1057,6 +1057,9 @@ _CATALOG_EN: dict[str, str] = {
     "{label} ({count} von {total} · {pct_total:.1f}% aller Kanäle)":
         "{label} ({count} of {total} · {pct_total:.1f}% of all channels)",
     "{label} (0 von 0)": "{label} (0 of 0)",
+    'Frequenz (RX / TX)': 'Frequency (RX / TX)',
+    'Beispiele:\n438.45 - RX oder TX 438.45 MHz kommt vor\n438.* - eine Frequenz im 438-MHz-Bereich\n145.6* / 145.0* - RX 145.6xxx und TX 145.0xxx\n* / 430.85* - TX 430.85 MHz': 'Examples:\n438.45 - RX or TX 438.45 MHz occurs\n438.* - a frequency in the 438 MHz range\n145.6* / 145.0* - RX 145.6xxx and TX 145.0xxx\n* / 430.85* - TX 430.85 MHz',
+    'Beispiele:\nDMR - DMR ist dabei\nFM - FM ist dabei (trifft auch C4FM)\nC4FM* - beginnt mit C4FM\nF? - nur FM, sonst nichts\nDMR, F? - genau DMR und FM\n*D-Star* - D-Star ist dabei': 'Examples:\nDMR - DMR is included\nFM - FM is included (also matches C4FM)\nC4FM* - starts with C4FM\nF? - only FM, nothing else\nDMR, F? - exactly DMR and FM\n*D-Star* - D-Star is included',
     'Beispiele:\nauch bei - dieselbe Quelle listet das Rufzeichen noch auf anderer Frequenz\nrepeaterbook* - Warnung beginnt mit repeaterbook\n*439.* - eine 439-MHz-Frequenz kommt vor': 'Examples:\nauch bei - the same source also lists the callsign on another frequency\nrepeaterbook* - warning starts with repeaterbook\n*439.* - a 439 MHz frequency occurs',
     'Beispiele:\nDB0 - jedes Rufzeichen, das DB0 enthält\nDB0* - beginnt mit DB0\n*-2 - endet auf -2\nD?0A* - D, ein beliebiges Zeichen, 0A, dann beliebig': 'Examples:\nDB0 - any callsign containing DB0\nDB0* - starts with DB0\n*-2 - ends with -2\nD?0A* - D, any one character, 0A, then anything',
     'Beispiele:\nGerm - Germany\nAus* - beginnt mit Aus (Austria, Australia)\n*land - endet auf land (Poland, Switzerland, ...)': 'Examples:\nGerm - Germany\nAus* - starts with Aus (Austria, Australia)\n*land - ends with land (Poland, Switzerland, ...)',
