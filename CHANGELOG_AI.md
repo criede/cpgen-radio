@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Codeplug viewer actions page: scrolls when it does not fit the screen; the source-conflict
+  table keeps a usable height. More compact: PDF button and text in one row, smaller device
+  log, filter check boxes wrap instead of being cut off, and the long comparison explanation
+  is now a one-line text with the details as tooltip (also in "Kanäle (Quellenvergleich)").
 - FM-only codeplugs (VR-N76) no longer run BrandMeister Last Heard queries and radioid.net
   contact lookups for geo-zones - their results only matter for DMR.
 - GUI much more responsive: tab switches no longer stall for seconds while a background

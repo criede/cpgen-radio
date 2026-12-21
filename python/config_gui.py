@@ -1863,6 +1863,13 @@ KNOWN_TOP_LEVEL_KEYS = {
 # --------------------------------------------------------------------------------------
 
 
+def _wrapped_tooltip(text: str) -> str:
+    """A long tooltip as rich text: Qt wraps rich-text tooltips, a plain one is one endless line."""
+    import html
+
+    return f"<p>{html.escape(text)}</p>"
+
+
 def _wrapped_label(text: str, parent: QWidget | None = None) -> QLabel:
     """A QLabel with word-wrap on - plain QLabel(long_text) reports its own minimumSizeHint
     as wide as the longest unbroken line of `text`, which for a multi-sentence description
@@ -16334,9 +16341,6 @@ class ChannelComparisonTab(QWidget):
         # since that's the one place cache state can change while this tab is open).
         cache_management_btn = QPushButton(tr("🗄️ Cache-Management"))
         cache_management_btn.clicked.connect(self._on_cache_management)
-        top_buttons = QHBoxLayout()
-        top_buttons.addWidget(cache_management_btn)
-        top_buttons.addStretch(1)
 
         # One checkbox per repeaters.ChannelComparison.per_source key - all checked by
         # default (no filtering, same as none checked at all: see
@@ -16344,52 +16348,40 @@ class ChannelComparisonTab(QWidget):
         # source doesn't itself list, regardless of what any other (still-checked) source
         # says about it.
         self.source_checkboxes: dict[str, QCheckBox] = {}
-        source_row = QHBoxLayout()
         source_label = QLabel(tr("Gelistet in:"))
         source_label.setToolTip(tr("Nur Kanäle, die mindestens eine angehakte Quelle listet."))
-        source_row.addWidget(source_label)
         for key in self.SOURCE_DISPLAY_NAMES:
             checkbox = QCheckBox(tr(self.SOURCE_DISPLAY_NAMES[key]))
             checkbox.setChecked(True)
             checkbox.toggled.connect(self._on_source_filter_changed)
             self.source_checkboxes[key] = checkbox
-            source_row.addWidget(checkbox)
-        self._add_all_on_off_buttons(source_row, self.source_checkboxes)
-        source_row.addStretch(1)
+        source_row = self._filter_row(source_label, self.source_checkboxes)
 
         # Like source_checkboxes: all checked (or all unchecked) means no filtering; a
         # channel is kept if it has the selected conflict type at least once, regardless of
         # what other conflicts it may also have - see _type_filtered_comparisons().
         self.type_checkboxes: dict[str, QCheckBox] = {}
-        type_row = QHBoxLayout()
-        type_row.addWidget(QLabel(tr("Konflikttyp:")))
         for key, label in self.CONFLICT_TYPE_OPTIONS:
             checkbox = QCheckBox(tr(label))
             checkbox.setChecked(True)
             checkbox.toggled.connect(self._on_source_filter_changed)
             self.type_checkboxes[key] = checkbox
-            type_row.addWidget(checkbox)
-        self._add_all_on_off_buttons(type_row, self.type_checkboxes)
-        type_row.addStretch(1)
+        type_row = self._filter_row(QLabel(tr("Konflikttyp:")), self.type_checkboxes)
 
         # The source a conflict is blamed on (source_corrections.conflict_fault_sources()):
         # a channel with conflicts stays if one of its (type-checked) conflicts is caused
         # by a checked source. All checked = no filtering.
         self.fault_checkboxes: dict[str, QCheckBox] = {}
         self._fault_sources: dict[int, list[dict[str, set[str]]]] = {}
-        fault_row = QHBoxLayout()
         fault_label = QLabel(tr("Fehlerquelle:"))
         fault_label.setToolTip(tr("Nur Kanäle mit einem Konflikt, den eine angehakte Quelle verursacht "
                                   "(ihr Eintrag weicht vom Ergebnis ab oder fehlt)."))
-        fault_row.addWidget(fault_label)
         for key in self.SOURCE_DISPLAY_NAMES:
             checkbox = QCheckBox(tr(self.SOURCE_DISPLAY_NAMES[key]))
             checkbox.setChecked(True)
             checkbox.toggled.connect(self._on_source_filter_changed)
             self.fault_checkboxes[key] = checkbox
-            fault_row.addWidget(checkbox)
-        self._add_all_on_off_buttons(fault_row, self.fault_checkboxes)
-        fault_row.addStretch(1)
+        fault_row = self._filter_row(fault_label, self.fault_checkboxes)
 
         self.filter_combo = NoWheelComboBox()
         self.filter_combo.currentIndexChanged.connect(self._refresh_table)
@@ -16406,6 +16398,7 @@ class ChannelComparisonTab(QWidget):
         filter_row.addWidget(self.progress_bar)
         filter_row.addWidget(self.status_label)
         filter_row.addStretch(1)
+        filter_row.addWidget(cache_management_btn)
 
         self.table_model = _ComparisonTableModel(
             [tr(title) for title in self.COLUMN_TITLES], self
@@ -16443,7 +16436,15 @@ class ChannelComparisonTab(QWidget):
         # One search field above each of "Rufzeichen"/"Land"/"Quellen"/"Details"/"Warnungen" (wildcards,
         # see _search_pattern()); applied after a short pause in typing, since every
         # refresh rebuilds the row texts of every compared channel.
-        self._search_layout = QHBoxLayout()
+        # The fields sit in `_search_strip`, placed by hand inside `_search_holder`: as a
+        # plain row their column widths summed to the page's minimum width (1.8k px - a
+        # horizontal scroll bar on the codeplug viewer page). The holder asks for no width;
+        # the strip follows the table's horizontal scrolling (see _align_search_row()).
+        self._search_holder = QWidget()
+        self._search_holder.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self._search_strip = QWidget(self._search_holder)
+        self._search_layout = QHBoxLayout(self._search_strip)
+        self._search_layout.setContentsMargins(0, 0, 0, 0)
         self._search_layout.setSpacing(0)
         self.search_edits: dict[int, QLineEdit] = {}
         self._search_widgets: dict[int, QWidget] = {}
@@ -16470,7 +16471,9 @@ class ChannelComparisonTab(QWidget):
                 widget = QWidget()
             self._search_widgets[col] = widget
             self._search_layout.addWidget(widget)
-        self._search_layout.addStretch(1)
+        self._search_holder.setFixedHeight(self._search_strip.sizeHint().height())
+        self._search_holder.installEventFilter(self)
+        self.table.horizontalScrollBar().valueChanged.connect(lambda _value: self._align_search_row())
         self.table.horizontalHeader().sectionResized.connect(lambda *_args: self._align_search_row())
         self.table.horizontalHeader().geometriesChanged.connect(self._align_search_row)
         # Clicking a row opens every source's record of it side by side (non-modal, reused).
@@ -16480,7 +16483,13 @@ class ChannelComparisonTab(QWidget):
         self._detail_dialog: _ChannelComparisonDetailDialog | None = None
 
         layout = QVBoxLayout(self)
-        layout.addWidget(_wrapped_label(tr(
+        # One line; the full explanation as its tooltip - it took five lines above the
+        # filters, also in the codeplug viewer where space is short (owner: "platz sparen").
+        explanation = _wrapped_label(tr(
+            "Vergleicht die Datenquellen, ohne sie zusammenzuführen - Widersprüche bleiben "
+            "sichtbar. Kritisch (rot), Mittel (orange), Harmlos (gelb). ⓘ Details: Maus hierher."
+        ))
+        explanation.setToolTip(_wrapped_tooltip(tr(
             "Vergleicht dieselben Länder über alle aktivierten Datenquellen "
             "hinweg, ohne sie zu einem einzigen Kanal zusammenzuführen wie "
             "es die eigentliche Codeplug-Generierung tut - Widersprüche zwischen den "
@@ -16503,19 +16512,36 @@ class ChannelComparisonTab(QWidget):
             "das im Hintergrund - andere Reiter bleiben währenddessen normal nutzbar, mit "
             "einer laufend aktualisierten Fortschritts- und Restzeitschätzung oben."
         )))
-        layout.addLayout(top_buttons)
+        layout.addWidget(explanation)
         layout.addLayout(source_row)
         layout.addLayout(type_row)
         layout.addLayout(fault_row)
         layout.addLayout(filter_row)
-        layout.addLayout(self._search_layout)
-        layout.addWidget(self.table)
+        layout.addWidget(self._search_holder)
+        # Never squeezed to nothing: the page around it scrolls instead (codeplug viewer).
+        self.table.setMinimumHeight(260)
+        layout.addWidget(self.table, 1)
         self._refresh_filter_labels()
+
+    def _filter_row(self, label: QLabel, checkboxes: dict[str, QCheckBox]) -> QHBoxLayout:
+        """Label, then the check boxes and "Alle an/aus" - wrapping onto further lines when
+        narrow instead of cutting the source names off."""
+        row = QHBoxLayout()
+        row.addWidget(label, 0, Qt.AlignmentFlag.AlignTop)
+        holder = QWidget()
+        flow = _FlowLayout(holder)
+        for checkbox in checkboxes.values():
+            flow.addWidget(checkbox)
+        self._add_all_on_off_buttons(flow, checkboxes)
+        row.addWidget(holder, 1)
+        return row
 
     def eventFilter(self, obj, event) -> bool:
         if obj is self.table and event.type() == QEvent.Type.KeyPress and event.matches(QKeySequence.StandardKey.Copy):
             self._copy_selection()
             return True
+        if obj is self._search_holder and event.type() in (QEvent.Type.Resize, QEvent.Type.Show):
+            self._align_search_row()
         return super().eventFilter(obj, event)
 
     def _show_comparison_details(self, index: QModelIndex) -> None:
@@ -16772,11 +16798,14 @@ class ChannelComparisonTab(QWidget):
     def _align_search_row(self) -> None:
         """Keeps each search field exactly above its table column."""
         header = self.table.horizontalHeader()
-        self._search_layout.setContentsMargins(self.table.frameWidth(), 0, 0, 0)
         for col, widget in self._search_widgets.items():
             widget.setFixedWidth(max(0, header.sectionSize(col)))
+        offset = self.table.frameWidth() - self.table.horizontalScrollBar().value()
+        self._search_strip.setGeometry(
+            offset, 0, self._search_strip.sizeHint().width(), self._search_holder.height()
+        )
 
-    def _add_all_on_off_buttons(self, row: QHBoxLayout, checkboxes: dict[str, QCheckBox]) -> None:
+    def _add_all_on_off_buttons(self, row: QLayout, checkboxes: dict[str, QCheckBox]) -> None:
         """"Alle an"/"Alle aus" for one filter row; the table refreshes once, not per box."""
         for label, checked in ((tr("Alle an"), True), (tr("Alle aus"), False)):
             button = QPushButton(label)
@@ -17486,6 +17515,18 @@ class _HyteraRunWorker(_LowPriorityThread):
         self.finished_run.emit(summary)
 
 
+def _device_log_view() -> QPlainTextEdit:
+    """Read-only log of a device action (Hytera, Bluetooth), sized for a few lines: in the
+    codeplug viewer it shares the page with the source-conflict table, and an empty log
+    took most of the height (owner: "platz sparen"). It still scrolls internally."""
+    view = QPlainTextEdit()
+    view.setReadOnly(True)
+    line = view.fontMetrics().lineSpacing()
+    view.setMinimumHeight(3 * line + 12)
+    view.setMaximumHeight(6 * line + 12)
+    return view
+
+
 class HyteraActionsWidget(QWidget):
     """Vertical-tab "Actions" pane for a Hytera codeplug (see CodeplugViewerWidget) - a single
     button that drives a REAL, separately-running Hytera "Customer Programming Software"
@@ -17542,8 +17583,7 @@ class HyteraActionsWidget(QWidget):
         self.run_btn = QPushButton(tr("📥 Dateien in Hytera CPS importieren"))
         self.run_btn.clicked.connect(self._on_run_clicked)
 
-        self.log_view = QPlainTextEdit()
-        self.log_view.setReadOnly(True)
+        self.log_view = _device_log_view()
         self.log_view.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         self.log_view.setPlaceholderText(tr(
             "Noch nicht ausgeführt. Hytera CPS muss bereits geöffnet und der passende "
@@ -17726,8 +17766,7 @@ class VgcBluetoothWidget(QWidget):
 
         self.progress_bar = QProgressBar()
         self.progress_bar.setVisible(False)
-        self.log_view = QPlainTextEdit()
-        self.log_view.setReadOnly(True)
+        self.log_view = _device_log_view()
 
         box = QGroupBox(tr("Per Bluetooth auf das Funkgerät schreiben"))
         box_layout = QVBoxLayout(box)
@@ -18074,19 +18113,32 @@ class CodeplugActionsWidget(QWidget):
             else tr("Dieser Codeplug hat noch keine PDF-Dokumentation. Bitte (neu) erzeugen.")
         )
 
-        layout = QVBoxLayout(self)
-        layout.addWidget(self.pdf_btn)
-        layout.addWidget(self.pdf_status)
+        # Everything in one scroll area: on a small screen the conflict table used to be
+        # squeezed to its header with no way to reach it (owner: "es fehlt ein scrollbar").
+        body = QWidget()
+        layout = QVBoxLayout(body)
+        pdf_row = QHBoxLayout()
+        pdf_row.addWidget(self.pdf_btn)
+        pdf_row.addWidget(self.pdf_status, 1)
+        layout.addLayout(pdf_row)
         # The source conflicts of this codeplug's channels, right here rather than in a tab
         # of their own (owner) - below the device actions, splitter-resizable against them.
         conflicts_box = QGroupBox(tr("Quellenkonflikte der Kanäle dieses Codeplugs"))
         QVBoxLayout(conflicts_box).addWidget(_codeplug_conflicts_widget(snapshot))
         splitter = QSplitter(Qt.Orientation.Vertical)
+        splitter.setChildrenCollapsible(False)
         if device_widget is not None:
             splitter.addWidget(device_widget)
         splitter.addWidget(conflicts_box)
         splitter.setStretchFactor(splitter.count() - 1, 3)
         layout.addWidget(splitter, 1)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setWidget(body)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(scroll)
 
     def _show_pdf(self) -> None:
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(self._output_path)))
