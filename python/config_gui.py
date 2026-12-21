@@ -3501,7 +3501,7 @@ def _country_source_fingerprint(country: str, repeater_sources) -> dict[str, flo
         source.key: source.cache_mtime(country) for source in repeater_sources if source.covers(country)
     }
     # Bumped whenever the comparison logic changes what a cached result would contain.
-    fingerprint["comparison_version"] = 11  # 11: disjoint modes split, 4: modes, 5: locator, 6: online tie, 7: inputs from band plan, 8: entry_url, 9: listed_modes, 10: FM tone at FM+DMR
+    fingerprint["comparison_version"] = 12  # 12: listed raw values, 11: disjoint modes split, 4: modes, 5: locator, 6: online tie, 7: inputs from band plan, 8: entry_url, 9: listed_modes, 10: FM tone at FM+DMR
     return fingerprint
 
 
@@ -15840,8 +15840,12 @@ class _ChannelComparisonDetailDialog(QDialog):
         )
         for row, (label, getter, _group) in enumerate(fields):
             for col, record in enumerate(records):
-                value = str(getter(record) or "")
+                raw = source_corrections.listed_text(label, record) if merged is not None and col > 0 else None
+                value = raw or str(getter(record) or "")
                 item = QTableWidgetItem(value or "–")
+                if raw is not None:
+                    item.setToolTip(tr("So von der Quelle gelistet; cpgen korrigiert es beim Einlesen auf {value}.")
+                                    .format(value=getter(record)))
                 if merged is not None and label == "CTCSS TX" and column_keys[col] in tone_gaps and label in row_severity:
                     # FM without a tone at an FM+DMR repeater: the gap itself is the conflict.
                     item.setBackground(ChannelComparisonTab.SEVERITY_COLORS[row_severity[label]])

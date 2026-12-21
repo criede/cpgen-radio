@@ -1063,6 +1063,8 @@ _CATALOG_EN: dict[str, str] = {
     "{label} ({count} von {total} · {pct_total:.1f}% aller Kanäle)":
         "{label} ({count} of {total} · {pct_total:.1f}% of all channels)",
     "{label} (0 von 0)": "{label} (0 of 0)",
+    "So von der Quelle gelistet; cpgen korrigiert es beim Einlesen auf {value}.": "As listed by the source; cpgen corrects it to {value} on import.",
+    "Mit dem gelisteten Offset liegt die Eingabe bei {tx} MHz, außerhalb des Amateurfunkbands; mit umgekehrtem Offset liegen beide Frequenzen im Band.": "With the listed offset the input is {tx} MHz, outside the amateur band; with the offset reversed both frequencies are inside the band.",
     "Klicken: Eintrag bei der Quelle öffnen": "Click: open the entry at the source",
     "Nicht Teil der Datei: Datenquellen des Kanals (von cpgen ergänzt)": "Not part of the file: the channel's data sources (added by cpgen)",
     'Das Relais arbeitet in FM und DMR; FM ist dort nur mit CTCSS-Ton sinnvoll.': 'The repeater works in FM and DMR; FM only makes sense there with a CTCSS tone.',

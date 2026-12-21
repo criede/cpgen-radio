@@ -8415,3 +8415,12 @@ executable is never in the way.
     no "Quellen" column. The channel-name column is found by content (names known to the
     snapshot), since every format names it differently (CPSProgrammer: "callsign"). The CSV
     reader now detects ";" - the CPSProgrammer files (Hytera, VGC) were shown as one column.
+
+443. **The comparison shows what a source lists, not what cpgen corrected it to.** Owner
+    (DB0PEG: radioid's reversed offset, TX 446.5375 corrected to 431.3375 on import): "der
+    unten dargestellte Konflikt ist oben nicht sichtbar, weil oben schon die korrigierten
+    daten stehen". `Repeater.listed` keeps the raw value the importer replaced;
+    `source_corrections.listed_text()` puts it in the detail window's cell (conflict
+    color, tooltip with the corrected value) and in the correction report, with the
+    band-plan reason. The merge and the codeplug still use the corrected value.
+

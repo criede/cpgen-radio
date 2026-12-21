@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Source comparison: a frequency cpgen corrects on import (radioid's reversed offset) now
+  shows the source's own wrong value in the detail window, in the conflict color, and the
+  correction report includes it.
 - Codeplug viewer: CSV tables look cleaner (columns of semicolon files like Hytera/VGC
   are now split properly, alternating rows, numbers right-aligned, channel names tinted in
   their mode color) and channel files get a "Quellen" column - click to open the entry at

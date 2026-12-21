@@ -58,7 +58,7 @@ CONFLICT_ROWS: dict[str, tuple[str, ...]] = {
     "rx_frequency": ("RX MHz (Ausgabe)",), "brandmeister_frequency": ("RX MHz (Ausgabe)",),
     "frequency_direction": ("RX MHz (Ausgabe)", "TX MHz (Eingabe)"),
     "tx_frequency": ("TX MHz (Eingabe)",), "tx_out_of_band": ("TX MHz (Eingabe)",),
-    "tx_offset_sign": ("TX MHz (Eingabe)",),
+    "tx_offset_sign": ("RX MHz (Ausgabe)", "TX MHz (Eingabe)"),
     "color_code": ("Farbcode",), "brandmeister_color_code": ("Farbcode",),
     "ctcss": ("CTCSS TX", "CTCSS RX"), "modes": ("Modi",), "locator": ("Locator", "Koordinaten"),
     "status": ("Status",), "callsign": ("Rufzeichen",), "brandmeister_callsign": ("Rufzeichen",),
@@ -105,6 +105,18 @@ def tone_gap_sources(comparison: Any, sources: list[Any]) -> set[str]:
     return set(repeaters.fm_tone_gaps(comparison.per_source, {source.key: source for source in sources}))
 
 
+# FIELDS rows whose source value the importer may have corrected (Repeater.listed).
+_LISTED_FIELDS = {"RX MHz (Ausgabe)": "rx_frequency", "TX MHz (Eingabe)": "tx_frequency"}
+
+
+def listed_text(field_label: str, record: Any) -> str | None:
+    """What the source itself lists in this row where the importer corrected it (radioid's
+    reversed offset) - else None. Shown and reported instead of the corrected value, so a
+    conflict found in the raw data stays visible next to it (DECISIONS #443)."""
+    value = (getattr(record, "listed", None) or {}).get(_LISTED_FIELDS.get(field_label, ""))
+    return None if value is None else f"{value:.4f}"
+
+
 def agrees(
     field_label: str, getter: Callable[[Any], str], record: Any, merged: Any,
     listed_modes: "frozenset[str] | None" = None,
@@ -115,6 +127,8 @@ def agrees(
     complete, it cannot know FM."""
     if field_label == "Modi":
         return bool(record.modes) and _missing_modes(record, merged, listed_modes) == set()
+    if listed_text(field_label, record) is not None:
+        return False
     return _same(field_label, record, merged, getter(record), getter(merged))
 
 
@@ -166,18 +180,23 @@ def differences(
         if group is None:
             continue
         is_input = label == "TX MHz (Eingabe)"
-        listed = getter(record)
+        raw = listed_text(label, record)
+        listed = raw or getter(record)
         correct = f"{merged.tx_frequency:.4f}" if is_input else getter(merged)
         if not correct or correct == "–" or merged.tx_frequency == merged.rx_frequency and is_input:
             continue
         if (not listed or listed == "–") and not is_input:
             continue  # a source without this field is incomplete, not wrong
-        if _same(label, record, merged, listed, correct):
+        if raw is None and _same(label, record, merged, listed, correct):
             continue
         stating = [key for key, other in others.items() if getter(other) not in ("", "–")]
         agreeing = sorted(_name(labels, key) for key in stating
                           if _same(label, others[key], merged, getter(others[key]), correct))
         reasons: list[tuple[str, dict[str, str]]] = []
+        if raw is not None and "tx_frequency" in record.listed:
+            reasons.append(("Mit dem gelisteten Offset liegt die Eingabe bei {tx} MHz, außerhalb des "
+                            "Amateurfunkbands; mit umgekehrtem Offset liegen beide Frequenzen im Band.",
+                            {"tx": f"{record.listed['tx_frequency']:.4f}"}))
         if agreeing:
             reasons.append(("Gemeldet von {sources} ({count} von {total} Quellen mit Angabe zu diesem Feld).", {
                 "sources": ", ".join(agreeing), "count": str(len(agreeing)), "total": str(len(stating) + 1),
