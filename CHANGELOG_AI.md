@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Geo zone table shows every zone setting as a column (active, mode, radius, points,
+  distance sort, country splits, static talkgroups, heard contacts, band/mode/network
+  filters) and lets you edit them in place: double-click text cells, click check boxes,
+  pick the mode. "Bearbeiten" still opens the full dialog with the map.
 - Geo zones: "Kanäle nach Abstand zu diesem Punkt sortieren" works again; the channels
   were re-sorted alphabetically at the end. Repeaters nearest first, then OV channels
   nearest first, then the calling channels; in combined and in split zones.

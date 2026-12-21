@@ -638,6 +638,18 @@ def _oversized_device_models(repeaters: list) -> list[str]:
     return affected
 
 
+def _parse_zone_point(raw: str) -> Any:
+    """One typed point: "lat, lon" becomes [lat, lon], anything else stays a place name -
+    shared by GeoZoneDialog and the editable GeoZonesEditor table."""
+    parts = [part.strip() for part in raw.split(",")]
+    if len(parts) == 2:
+        try:
+            return [float(parts[0]), float(parts[1])]
+        except ValueError:
+            pass
+    return raw.strip()
+
+
 def _render_zone_points_as_strings(raw_points: list[Any]) -> list[str]:
     """Normalize one geo_zones entry's own "points" list (as GeoZonesEditor.values()/
     GeoZoneDialog.to_dict() store it - each entry already a [lat, lon] pair or a
@@ -3979,16 +3991,7 @@ class GeoZoneDialog(QDialog):
         self.accept()
 
     def to_dict(self) -> dict[str, Any]:
-        points: list[Any] = []
-        for raw in self.points_editor.values():
-            parts = [p.strip() for p in raw.split(",")]
-            if len(parts) == 2:
-                try:
-                    points.append([float(parts[0]), float(parts[1])])
-                    continue
-                except ValueError:
-                    pass
-            points.append(raw)
+        points = [_parse_zone_point(raw) for raw in self.points_editor.values()]
         return {
             "name": self.name_edit.text().strip(),
             "mode": self.mode_combo.currentText(),
@@ -4065,6 +4068,29 @@ class GeoZonesEditor(QWidget):
 
     changed = Signal()
 
+    # (entry key, column title, kind, header tooltip) - kind: text/bool/mode/float/points/list.
+    _EDIT_COLUMNS: list[tuple[str, str, str, str]] = [
+        ("name", "Name", "text", ""),
+        ("enabled", "Aktiv", "bool", "Aktiv (wird generiert)"),
+        ("mode", "Modus", "mode", ""),
+        ("radius_km", "Radius (km)", "float", ""),
+        ("points", "Punkte", "points", "Punkte, getrennt durch „;“ - Ortsname oder „Breite, Länge“; "
+                                       "die Reihenfolge zählt bei waypoints"),
+        ("sort_by_distance", "Nach Abstand", "bool",
+         "Kanäle nach Abstand zu diesem Punkt sortieren (nur bei genau einem Punkt)"),
+        ("split_by_country", "Route nach Ländern", "bool",
+         "Bei Routen zuerst nach Ländern aufteilen (nur waypoints)"),
+        ("final_country_split", "Pro Land", "bool",
+         "Zone bei mehreren abgedeckten Ländern in je eine Zone pro Land aufteilen"),
+        ("read_static_talkgroups", "Statische TGs", "bool",
+         "Statische und kürzlich aktive TGs der BrandMeister-Relais anpinnen"),
+        ("collect_heard_contacts", "Kontakte 90 T.", "bool",
+         "Kontakte aus den letzten 90 Tagen der Relais und ihrer statischen TGs sammeln"),
+        ("bands", "Bänder", "list", "Zusätzlicher Filter, durch Komma getrennt (leer = keiner)"),
+        ("modes", "Modi", "list", "Zusätzlicher Filter, durch Komma getrennt (leer = keiner)"),
+        ("networks", "Netzwerke", "list", "Zusätzlicher Filter, durch Komma getrennt (leer = keiner)"),
+    ]
+
     def __init__(self, countries_provider=None, show_map: bool = True, parent=None):
         super().__init__(parent)
         self._countries_provider = countries_provider
@@ -4080,18 +4106,27 @@ class GeoZonesEditor(QWidget):
         self._channel_counts_provider = None
         self._channel_info_worker: "RepeaterFetchWorker | None" = None
 
-        self._columns = [
-            tr("Name"), tr("Aktiv"), tr("Modus"), tr("Radius (km)"), tr("Punkte"), tr("Kanäle"),
-        ]
+        # Owner: every setting of the zone dialog as a column, editable right in the table
+        # (double-click a text cell, click a check box, pick the mode); "Bearbeiten" still
+        # opens the full dialog with its map.
+        self._columns = [tr(title) for _key, title, _kind, _tip in self._EDIT_COLUMNS] + [tr("Kanäle")]
+        self._channels_column = len(self._EDIT_COLUMNS)
         if self._show_map:
             self._columns.append(tr("Warnung"))
+        self._refreshing = False
         self.table = QTableWidget(0, len(self._columns), self)
         self.table.setHorizontalHeaderLabels(self._columns)
+        for column, (_key, _title, _kind, tip) in enumerate(self._EDIT_COLUMNS):
+            header_item = self.table.horizontalHeaderItem(column)
+            if header_item is not None and tip:
+                header_item.setToolTip(tr(tip))
         self.table.verticalHeader().setVisible(False)
         self.table.horizontalHeader().setStretchLastSection(True)
-        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.setEditTriggers(
+            QAbstractItemView.EditTrigger.DoubleClicked | QAbstractItemView.EditTrigger.EditKeyPressed
+        )
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.table.doubleClicked.connect(self._edit)
+        self.table.itemChanged.connect(self._on_item_changed)
         # Taller than QTableWidget's own default, and free to grow further - geo_zones
         # lists routinely run to a dozen or more entries (e.g. a real config's own 15), so
         # the default height left most of them scrolled out of view.
@@ -4203,26 +4238,117 @@ class GeoZonesEditor(QWidget):
         html = _build_map_html(resolved_zones, "OpenStreetMap", None, False, editable_zones=True)
         self.inline_map_view.setHtml(html, baseUrl=QUrl("https://cpgen.local/"))
 
+    @staticmethod
+    def _option_available(entry: dict[str, Any], key: str) -> bool:
+        """Same rules as GeoZoneDialog: distance sort needs exactly one point, the country-first
+        route split needs a waypoints route."""
+        if key == "sort_by_distance":
+            return len(entry.get("points") or []) == 1
+        if key == "split_by_country":
+            return entry.get("mode", "area") == "waypoints"
+        return True
+
     def _refresh_row(self, row: int) -> None:
         entry = self._entries[row]
+        for key in ("sort_by_distance", "split_by_country"):
+            if not self._option_available(entry, key):
+                entry[key] = False
         name = str(entry.get("name", ""))
-        self.table.setItem(row, 0, QTableWidgetItem(name))
-        enabled = bool(entry.get("enabled", True))
-        enabled_item = QTableWidgetItem(tr("Ja") if enabled else tr("Nein"))
-        if not enabled:
-            enabled_item.setForeground(QColor("#c0392b"))
-        self.table.setItem(row, 1, enabled_item)
-        self.table.setItem(row, 2, QTableWidgetItem(str(entry.get("mode", ""))))
-        self.table.setItem(row, 3, QTableWidgetItem(str(entry.get("radius_km", ""))))
-        self.table.setItem(row, 4, QTableWidgetItem(str(len(entry.get("points") or []))))
-        count = self._channel_counts.get(name)
-        self.table.setItem(row, 5, QTableWidgetItem("-" if count is None else str(count)))
-        if self._show_map:
-            affected = self._warnings.get(name) or []
-            item = QTableWidgetItem(", ".join(affected))
-            if affected:
-                item.setForeground(QColor("#c0392b"))
-            self.table.setItem(row, 6, item)
+        self._refreshing = True
+        try:
+            for column, (key, _title, kind, _tip) in enumerate(self._EDIT_COLUMNS):
+                value = entry.get(key)
+                item = QTableWidgetItem()
+                flags = Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled
+                if kind == "bool":
+                    checked = bool(value) if key != "enabled" else bool(entry.get("enabled", True))
+                    item.setCheckState(Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
+                    if self._option_available(entry, key):
+                        flags |= Qt.ItemFlag.ItemIsUserCheckable
+                    else:
+                        flags &= ~Qt.ItemFlag.ItemIsEnabled
+                    if key == "enabled" and not checked:
+                        item.setForeground(QColor("#c0392b"))
+                elif kind == "mode":
+                    combo = NoWheelComboBox()
+                    combo.addItems(["area", "waypoints"])
+                    combo.setCurrentText(str(value or "area"))
+                    # Deferred: _set_field() redraws the row, replacing this very combo.
+                    combo.currentTextChanged.connect(
+                        lambda text, e=entry: QTimer.singleShot(0, lambda: self._set_field(e, "mode", text))
+                    )
+                    self.table.setCellWidget(row, column, combo)
+                elif kind == "points":
+                    item.setText("; ".join(_render_zone_points_as_strings(value or [])))
+                    flags |= Qt.ItemFlag.ItemIsEditable
+                elif kind == "list":
+                    item.setText(", ".join(str(v) for v in value or []))
+                    flags |= Qt.ItemFlag.ItemIsEditable
+                else:
+                    item.setText("" if value is None else str(value))
+                    flags |= Qt.ItemFlag.ItemIsEditable
+                item.setFlags(flags)
+                self.table.setItem(row, column, item)
+            count = self._channel_counts.get(name)
+            count_item = QTableWidgetItem("-" if count is None else str(count))
+            count_item.setFlags(Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled)
+            self.table.setItem(row, self._channels_column, count_item)
+            if self._show_map:
+                affected = self._warnings.get(name) or []
+                warning_item = QTableWidgetItem(", ".join(affected))
+                warning_item.setFlags(Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled)
+                if affected:
+                    warning_item.setForeground(QColor("#c0392b"))
+                self.table.setItem(row, self._channels_column + 1, warning_item)
+        finally:
+            self._refreshing = False
+
+    def _set_field(self, entry: dict[str, Any], key: str, value: Any) -> None:
+        """One edited value: store it, redraw the row (dependent options), tell listeners."""
+        if entry.get(key) == value:
+            return
+        entry[key] = value
+        row = next((i for i, e in enumerate(self._entries) if e is entry), -1)
+        if row >= 0:
+            self._refresh_row(row)
+        if key in ("mode", "radius_km", "points"):
+            self._refresh_inline_map()
+        self.changed.emit()
+
+    def _on_item_changed(self, item: "QTableWidgetItem") -> None:
+        if self._refreshing or not (0 <= item.row() < len(self._entries)):
+            return
+        if item.column() >= len(self._EDIT_COLUMNS):
+            return
+        entry = self._entries[item.row()]
+        key, _title, kind, _tip = self._EDIT_COLUMNS[item.column()]
+        text = item.text().strip()
+        if kind == "bool":
+            value: Any = item.checkState() == Qt.CheckState.Checked
+        elif kind == "float":
+            try:
+                value = float(text.replace(",", "."))
+            except ValueError:
+                value = None
+            if value is None or value < 0:
+                self._refresh_row(item.row())  # invalid: show the stored value again
+                return
+        elif kind == "points":
+            value = [_parse_zone_point(raw) for raw in text.split(";") if raw.strip()]
+            if not value:
+                self._refresh_row(item.row())
+                return
+        elif kind == "list":
+            value = [part.strip() for part in text.split(",") if part.strip()]
+        else:
+            value = text
+            if key == "name" and (not text or any(
+                str(other.get("name", "")) == text for other in self._entries if other is not entry
+            )):
+                self._refresh_row(item.row())  # empty or duplicate name
+                return
+        # Deferred: the item is replaced while Qt still handles its change.
+        QTimer.singleShot(0, lambda e=entry, k=key, v=value: self._set_field(e, k, v))
 
     def configure_channel_counts(self, provider) -> None:
         """External data source for the "Kanäle" column - used only by the per-codeplug
@@ -4407,6 +4533,7 @@ class GeoZonesEditor(QWidget):
         for row in range(len(self._entries)):
             self.table.insertRow(row)
             self._refresh_row(row)
+        self.table.resizeColumnsToContents()
         self._refresh_inline_map()
         self.refresh_channel_counts()
         self.changed.emit()
