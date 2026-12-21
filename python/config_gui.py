@@ -15606,6 +15606,9 @@ class _ChannelComparisonDetailDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle(tr("Kanal - alle Quellen"))
         self.resize(1100, 640)
+        # Resizable with a grip, plus minimize/maximize - a dialog only gets a close button.
+        self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowMaximizeButtonHint | Qt.WindowType.WindowMinimizeButtonHint)
+        self.setSizeGripEnabled(True)
         self.verdict_label = QLabel()
         self.verdict_label.setWordWrap(True)
         self.verdict_label.setTextFormat(Qt.TextFormat.RichText)
