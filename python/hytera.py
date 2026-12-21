@@ -167,6 +167,8 @@ class HyteraModel:
     # stricter than ``bands`` on purpose: source records can carry a wrong band label, and
     # listen-only Marine/Freenet plans deliberately have no amateur band label at all.
     frequency_ranges_mhz: tuple[tuple[float, float], ...] = ((400.0, 470.0),)
+    # "Hytera kann kein analoges APRS" - explicitly stated by the project owner.
+    analog_aprs: bool = False
 
     def __post_init__(self) -> None:
         normalize_device_modes(self)
@@ -292,7 +294,7 @@ class Hytera:
             # "auf Hytera keine APRS-Frequenzen als Kanal anlegen" - explicitly requested;
             # see cpsprogrammer.build_channel_rows()'s own docstring. The CALL 2M/CALL 70CM
             # calling channels are unaffected - only the two synthetic APRS ones are excluded.
-            exclude_aprs_channels=True,
+            exclude_aprs_channels=not model.analog_aprs,
         )
         codeplug.device_type = model.name
         return codeplug

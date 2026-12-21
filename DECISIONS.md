@@ -7892,3 +7892,11 @@ executable is never in the way.
     Channel-name length (16) is the shared default, not verified for this radio. In the same
     change the three identical manufacturer `channel_name()` bodies were merged into
     `codeplug.default_channel_name()` (hard rule: no duplicated operations).
+
+390. **Analog APRS is a per-model capability (`analog_aprs: bool`), not a manufacturer check.**
+    True for every AnyTone/OpenGD77/VGC model, False for every Hytera model. It drives Hytera's
+    `exclude_aprs_channels` and the GUI's analog-APRS fields, which now follow the selected model
+    via `config_gui._device_model()` (one manufacturer->model registry lookup instead of
+    if-chains). VGC still excludes the synthetic APRS channels for a different reason - its
+    fixed APRS slot 32, see #389 - so there `exclude_aprs_channels` stays True even though
+    `analog_aprs` is True.

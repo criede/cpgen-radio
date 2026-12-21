@@ -1663,6 +1663,21 @@ def _models_for_manufacturer(manufacturer: str) -> list[str]:
     return _opengd77_models()
 
 
+def _device_model(manufacturer: str, model_name: str):
+    """The model object for a manufacturer/model-name pair, or None if unknown - so GUI
+    capability checks read the model's own fields instead of branching on manufacturer."""
+    import anytone
+    import hytera
+    import opengd77
+    import vgc
+
+    registry = {
+        "Anytone": anytone.ANYTONE_MODELS, "OpenGD77": opengd77.OPENGD77_MODELS,
+        "Hytera": hytera.HYTERA_MODELS, "VGC": vgc.VGC_MODELS,
+    }.get(manufacturer, {})
+    return registry.get(hytera.resolve_model_name(model_name) if manufacturer == "Hytera" else model_name)
+
+
 # --------------------------------------------------------------------------------------
 # YAML load/save
 # --------------------------------------------------------------------------------------
@@ -10704,9 +10719,6 @@ class CodeplugWidget(QScrollArea):
             lambda zones_editor, supported=manufacturer != "Hytera":
             zones_editor.set_country_zones_supported(supported)
         )
-        # VGC VR-N76: its APRS lives in a fixed radio slot (channel 32 of every zone) that
-        # the CPSProgrammer output never touches - see vgc.py's own module docstring.
-        self.set_analog_aprs_supported(manufacturer not in ("Hytera", "VGC"))
         # OpenGD77 has no roaming concept at all, native or via cpsprogrammer.py's bonus
         # export (grep confirms zero "roaming" mentions anywhere in opengd77.py) - explicitly
         # requested: hide the whole "DMR- und GPS-Roamingzonen" section rather than show a
@@ -10727,10 +10739,11 @@ class CodeplugWidget(QScrollArea):
         self._update_device_defaults_tab_label()
 
     def set_analog_aprs_supported(self, supported: bool) -> None:
-        """Hides the analog-APRS identity_form rows (SSID + symbol table/code/picker)
-        entirely for Hytera - explicitly requested: "Hytera kann kein analoges APRS".
-        Confirmed by this project's own generation pipeline, not just the request itself:
-        hytera.py passes exclude_aprs_channels=True to cpsprogrammer.build_channel_rows(),
+        """Hides the analog-APRS identity_form rows (SSID + symbol table/code/picker) for a
+        model whose own `analog_aprs` field is False (today: every Hytera model) - explicitly
+        requested: "Hytera kann kein analoges APRS". Called from _refresh_scan_list_capacity()
+        on every model change. Matches the generation pipeline:
+        hytera.py passes exclude_aprs_channels to cpsprogrammer.build_channel_rows(),
         deliberately dropping the "APRS 2M"/"APRS 70CM" calling channels every other
         manufacturer's own codeplug keeps (see hytera.py's own module docstring) - these
         fields configure exactly those channels' own SSID/symbol and would silently do
@@ -10743,17 +10756,12 @@ class CodeplugWidget(QScrollArea):
         self._aprs_symbol_row_widget.setVisible(supported)
 
     def _refresh_scan_list_capacity(self, model_name: str) -> None:
-        manufacturer = self.manufacturer_combo.currentText()
-        if manufacturer == "Anytone":
-            import anytone
-
-            model = anytone.ANYTONE_MODELS.get(model_name)
-        elif manufacturer == "Hytera":
-            import hytera
-
-            model = hytera.HYTERA_MODELS.get(model_name)
-        else:
-            model = None
+        device_model = _device_model(self.manufacturer_combo.currentText(), model_name)
+        # Per model, not per manufacturer (see each model class's own analog_aprs field);
+        # an unknown/empty model keeps the fields visible rather than hiding saved values.
+        self.set_analog_aprs_supported(getattr(device_model, "analog_aprs", True))
+        # Scan-list/roaming limits below only exist for models that have scan lists at all.
+        model = device_model if hasattr(device_model, "max_scan_list_channels") else None
         self.zones_override.defer(
             lambda zones_editor,
             capacity=model.max_scan_list_channels if model is not None else None,

@@ -45,6 +45,9 @@ class VgcModel:
     channel_name_allowed_chars: str = DEFAULT_NAME_CHARS
     modes: frozenset[str] = frozenset({"FM"})
     bands: tuple[str, ...] = ("2m", "70cm")
+    # Whether the radio can send/receive analog (AFSK) APRS at all - gates the synthetic
+    # "APRS 2M"/"APRS 70CM" channels and the GUI's analog-APRS SSID/symbol fields.
+    analog_aprs: bool = True
 
     def __post_init__(self) -> None:
         normalize_device_modes(self)

@@ -117,6 +117,9 @@ class OpenGD77Model:
     modes: frozenset[str] = DEFAULT_DEVICE_MODES
     bands: tuple[str, ...] = ("2m", "70cm")
     supports_gps: bool = False
+    # Whether the radio can send/receive analog (AFSK) APRS at all - gates the synthetic
+    # "APRS 2M"/"APRS 70CM" channels and the GUI's analog-APRS SSID/symbol fields.
+    analog_aprs: bool = True
 
     def __post_init__(self) -> None:
         normalize_device_modes(self)

@@ -182,6 +182,9 @@ class AnytoneModel:
     # False only for the AT-D890UV, TEMPORARILY - see build_scan_list_rows()'s own
     # "model.scan_lists_supported" docstring for the confirmed-live crash this works around.
     scan_lists_supported: bool = True
+    # Whether the radio can send/receive analog (AFSK) APRS at all - gates the synthetic
+    # "APRS 2M"/"APRS 70CM" channels and the GUI's analog-APRS SSID/symbol fields.
+    analog_aprs: bool = True
 
     def __post_init__(self) -> None:
         normalize_device_modes(self)
