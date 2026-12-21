@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Channel detail window: a "Daten korrigieren" button per source opens that source's own
+  correction route - entry page, correction form or a prepared email (DL3EL, ÖVSV, USKA,
+  DF6AX, Open Repeater); disabled with a hint for EchoLink and ircDDB, whose data comes
+  from the sysop's own software.
 - Channel detail window: conflicts are colored by severity, like the comparison table's rows.
 - New repeater source ircDDB (status.ircddb.net): the D-Star repeaters of the ircDDB
   network worldwide, keyless, ranked after HearHam. Traffic heard in the last 24 hours

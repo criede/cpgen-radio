@@ -51,6 +51,7 @@ def download(config: SourceConfig) -> list[dict[str, Any]]:
         result.append({
             "qra": node.findtext("qra") or "",
             "id": node.findtext("id") or "",
+            "link": node.findtext("link") or "",
             "status": node.findtext("status") or "",
             "modes": [mode.text or "" for mode in node.findall("mode")],
             # The first rx/tx pair; a few entries list a second pair for another channel.
@@ -98,6 +99,7 @@ def to_repeaters(data: list[dict[str, Any]]) -> list[repeaters.Repeater]:
             ctcss_uplink=repeaters.parse_ctcss(record.get("ctcss_rx")),
             ctcss_downlink=repeaters.parse_ctcss(record.get("ctcss_tx")),
             sources={"przemienniki": record.get("id")},
+            entry_url=str(record.get("link") or ""),
             status=_STATUS.get(str(record.get("status") or "").upper()),
         ))
     return result

@@ -327,6 +327,9 @@ class Repeater:
     talkgroups: list[dict[str, Any]] = field(default_factory=list)
     notes: str = ""
     sources: dict[str, Any] = field(default_factory=dict)  # provenance, e.g. {"radioid": ..., "repeaterbook": ...}
+    # The source's own page for this record when its export names one (przemienniki.net's
+    # <link>) - the comparison's "Daten korrigieren" target; "" otherwise.
+    entry_url: str = ""
     # A personal BrandMeister hotspot (see hotspot_repeaters()), not a shared community
     # repeater - excluded from the automatic country/prefix zones (see codeplug.py), only
     # ever included via an explicit "hotspot_zones:" callsign list.

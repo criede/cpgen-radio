@@ -3490,7 +3490,7 @@ def _country_source_fingerprint(country: str, repeater_sources) -> dict[str, flo
         source.key: source.cache_mtime(country) for source in repeater_sources if source.covers(country)
     }
     # Bumped whenever the comparison logic changes what a cached result would contain.
-    fingerprint["comparison_version"] = 7  # 4: modes, 5: locator, 6: online tie, 7: inputs from band plan
+    fingerprint["comparison_version"] = 8  # 4: modes, 5: locator, 6: online tie, 7: inputs from band plan, 8: entry_url
     return fingerprint
 
 
@@ -15726,6 +15726,7 @@ class _ChannelComparisonDetailDialog(QDialog):
                     # This source supplied (or agrees with) the merged value.
                     item.setBackground(self._MATCH_COLOR)
                 self.fields_table.setItem(row, col, item)
+        self._add_correction_buttons(sources, sources_in_group, records, 1 if merged is not None else 0)
         self.fields_table.resizeColumnsToContents()
         self.fields_table.resizeRowsToContents()
         self.notes_view.clear()
@@ -15742,6 +15743,27 @@ class _ChannelComparisonDetailDialog(QDialog):
         self.show()
         self.raise_()
         self.activateWindow()
+
+    def _add_correction_buttons(self, sources: list, keys: list[str], records: list, first_column: int) -> None:
+        """A last row with one "Daten korrigieren" button per source column, opening the
+        source's own correction route (RepeaterSource.correction()); disabled, with the
+        reason as tooltip, where the source has none."""
+        by_key = {source.key: source for source in sources}
+        row = self.fields_table.rowCount()
+        self.fields_table.setRowCount(row + 1)
+        self.fields_table.setVerticalHeaderItem(row, QTableWidgetItem(tr("Korrektur")))
+        for offset, key in enumerate(keys):
+            column = first_column + offset
+            source = by_key.get(key)
+            correction = source.correction(records[column]) if source is not None else None
+            button = QPushButton(tr("Daten korrigieren"))
+            if correction is None or not correction.url:
+                button.setEnabled(False)
+                button.setToolTip(tr(correction.hint) if correction is not None else tr("Kein Korrekturweg bekannt."))
+            else:
+                button.setToolTip(tr(correction.hint) + "\n" + correction.url.split("?")[0])
+                button.clicked.connect(lambda _checked=False, url=correction.url: QDesktopServices.openUrl(QUrl(url)))
+            self.fields_table.setCellWidget(row, column, button)
 
     @staticmethod
     def _severity_label(severity: str) -> str:

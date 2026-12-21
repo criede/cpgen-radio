@@ -1067,6 +1067,8 @@ Every consumer iterates the registry instead of naming sources:
   `source_cache.SourceFetchError` only drops that source with a warning)
 - `_resolve_group()` (per-field ranks)
 - the comparison tab's source filter and cache fingerprint
+- the channel detail window's "Daten korrigieren" buttons (`RepeaterSource.correction(record)`:
+  a web page or prepared mailto: draft, or a hint whom to ask when the source has no route)
 - `cache_admin.py` and the cache dialog
 - the "Zugänge prüfen" table
 

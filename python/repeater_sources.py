@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any, ClassVar
+from urllib.parse import quote
 
 import repeaters as repeaters_module
 from source_cache import JsonFileCache, SourceFetchError
@@ -40,6 +41,43 @@ class SourceFetch:
 
     repeaters: list[Any]
     conflicts: dict[str, list[Any]] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Correction:
+    """Where to report a wrong entry: `url` is a web page or a prepared mailto: draft;
+    "" when the source has no route (the data comes from the sysop's own device or
+    software) - `hint` then says whom to ask instead."""
+
+    url: str
+    hint: str
+
+
+def _frequency_text(megahertz: float) -> str:
+    return f"{megahertz:.4f}".rstrip("0").rstrip(".")
+
+
+def _entry_text(repeater: Any) -> str:
+    """One line identifying an entry the way the source shows it: callsign, output,
+    input, locator, place."""
+    parts = [repeater.callsign, _frequency_text(repeater.rx_frequency)]
+    if abs(repeater.tx_frequency - repeater.rx_frequency) > 1e-6:
+        parts.append(_frequency_text(repeater.tx_frequency))
+    parts += [part for part in (repeater.grid_square, repeater.city) if part]
+    return " ".join(parts)
+
+
+def mail_correction(address: str, repeater: Any, german: bool) -> Correction:
+    """A mail draft naming the entry as listed ("alt:") with room for the fix ("neu:") -
+    the format DL3EL's own "Fehler melden" link prepares, used for every mailed source."""
+    if german:
+        body = f"alt: {_entry_text(repeater)}\r\nneu: \r\n"
+        hint = "Öffnet einen Mail-Entwurf."
+    else:
+        body = f"listed: {_entry_text(repeater)}\r\ncorrect: \r\n"
+        hint = "Öffnet einen Mail-Entwurf (englisch)."
+    subject = f"{repeater.callsign} {_frequency_text(repeater.rx_frequency)}"
+    return Correction(f"mailto:{address}?subject={quote(subject)}&body={quote(body)}", hint)
 
 
 class RepeaterSource:
@@ -67,6 +105,12 @@ class RepeaterSource:
 
     def __init__(self, config: Any):
         self.config = config
+
+    def correction(self, repeater: Any) -> Correction | None:
+        """How to get this source's record `repeater` corrected (the detail window's
+        "Daten korrigieren" button); None = no route known. Each route is taken from the
+        source's own site (DECISIONS #431) - never a guessed URL or address."""
+        return None
 
     @classmethod
     def make_config(cls, cpgen_config: Any, config_method: str) -> Any:
@@ -162,6 +206,19 @@ class RadioidSource(_PerCountryClientSource):
     # Order of the previous single priority list: radioid.net, repeatermap.de, RepeaterBook.
     priority = {"frequency": 10, "ctcss": 10, "color_code": 10, "location": 10, "status": 10}
 
+    def correction(self, repeater: Any) -> Correction | None:
+        device = repeater.sources.get("brandmeister")
+        if device:
+            return Correction(
+                f"https://brandmeister.network/?page=device&id={quote(str(device))}",
+                "BrandMeister-Geräteseite. Ändern kann nur der Sysop (SelfCare-Dashboard bzw. "
+                "Konfiguration des Relais).",
+            )
+        return Correction(
+            "https://radioid.net/",
+            "radioid.net: Ändern kann nur der Inhaber der Relais-ID nach dem Anmelden (Menü Repeaters).",
+        )
+
     def client(self) -> Any:
         from brandmeister import Brandmeister
 
@@ -221,6 +278,18 @@ class RepeaterBookSource(_PerCountryClientSource):
     needs_token = True
     priority = {"frequency": 30, "ctcss": 30, "color_code": 30, "location": 30, "status": 30}
 
+    def correction(self, repeater: Any) -> Correction | None:
+        record_id = repeater.sources.get("repeaterbook")
+        iso_code = repeaters_module.COUNTRY_INFO.get(repeaters_module.normalize_country(repeater.country), ("", ""))[0]
+        # Only the "rest of world" details page is verified (state_id = ISO code); the
+        # US/Canada one needs a numeric state id the export does not give.
+        if record_id and iso_code and iso_code not in ("US", "CA"):
+            return Correction(
+                f"https://www.repeaterbook.com/row_repeaters/details.php?state_id={iso_code}&ID={quote(str(record_id))}",
+                "RepeaterBook-Eintrag; \"Report Update\" braucht ein kostenloses Konto, ein Admin prüft die Änderung.",
+            )
+        return Correction("https://www.repeaterbook.com/admin-contact", "RepeaterBook-Kontaktformular.")
+
     def client(self) -> Any:
         from repeaterbook import RepeaterBook
 
@@ -251,6 +320,12 @@ class RepeaterMapSource(RepeaterSource):
     url = "repeatermap.de"
     needs_token = True
     priority = {"frequency": 20, "ctcss": 20, "color_code": 20, "location": 20, "status": 20}
+
+    def correction(self, repeater: Any) -> Correction | None:
+        return Correction(
+            "https://repeatermap.de/new_repeater.php",
+            "repeatermap.de-Formular \"Änderung oder Ergänzung melden\"; dort das Rufzeichen eingeben.",
+        )
 
     def client(self) -> Any:
         from repeatermapde import RepeaterMap
@@ -360,6 +435,10 @@ class OevsvSource(_SingleFileSource):
     countries = frozenset({"Austria"})
     priority = _NATIONAL_PRIORITY
 
+    def correction(self, repeater: Any) -> Correction | None:
+        # The site's ticket form needs an ÖVSV login; the UKW-Referat's address does not.
+        return mail_correction("ukw@oevsv.at", repeater, german=True)
+
     def module(self) -> Any:
         import oevsv
 
@@ -376,6 +455,9 @@ class UskaSource(_SingleFileSource):
     url = "uska.ch"
     countries = frozenset({"Switzerland"})
     priority = _NATIONAL_PRIORITY
+
+    def correction(self, repeater: Any) -> Correction | None:
+        return mail_correction("qrg@uska.ch", repeater, german=True)
 
     def module(self) -> Any:
         import uska
@@ -397,6 +479,9 @@ class Dl3elSource(_SingleFileSource):
     # After radioid.net for frequencies (it reads the running DMR repeater), first for tones.
     priority = {"frequency": 15, "ctcss": 5, "color_code": 50, "location": 15, "status": 15}
 
+    def correction(self, repeater: Any) -> Correction | None:
+        return mail_correction("relais@beiderwieden.de", repeater, german=True)
+
     def module(self) -> Any:
         import df6ax
 
@@ -416,6 +501,10 @@ class Df6axSource(Dl3elSource):
     converter = "to_enrich_repeaters"
     priority = _ENRICH_PRIORITY
 
+    def correction(self, repeater: Any) -> Correction | None:
+        # The network data is DF6AX's own merge; its imprint takes error reports here.
+        return mail_correction("frank@df6ax.de", repeater, german=True)
+
 
 class EchoLinkSource(_SingleFileSource):
     """EchoLink node locations (echolink.py), worldwide - enrich only."""
@@ -429,6 +518,10 @@ class EchoLinkSource(_SingleFileSource):
     # Nodes come and go; a few hours keeps "who is on EchoLink" current.
     max_cache_age_hours = 4.0
     priority = _ENRICH_PRIORITY
+
+    def correction(self, repeater: Any) -> Correction | None:
+        return Correction("", "EchoLink-Knotendaten (Frequenz, Ton, Standort) stellt der Sysop in "
+                          "seiner EchoLink-Software ein - bitte den Sysop ansprechen.")
 
     def module(self) -> Any:
         import echolink
@@ -448,6 +541,9 @@ class FmFunknetzSource(_SingleFileSource):
     max_cache_age_hours = 4.0
     priority = _ENRICH_PRIORITY
 
+    def correction(self, repeater: Any) -> Correction | None:
+        return Correction("https://ticket.fm-funknetz.de", "Ticketsystem des FM-Funknetzes.")
+
     def module(self) -> Any:
         import fmfunknetz
 
@@ -465,6 +561,15 @@ class SralSource(_SingleFileSource):
     countries = frozenset({"Finland"})
     priority = _NATIONAL_PRIORITY
 
+    def correction(self, repeater: Any) -> Correction | None:
+        station = repeater.sources.get("sral")
+        if station:
+            return Correction(
+                f"https://automatic.sral.fi/station/{quote(str(station))}",
+                "SRAL-Stationsseite; Korrekturen an die dort genannten Sysops, sonst an automatic@sral.fi.",
+            )
+        return mail_correction("automatic@sral.fi", repeater, german=False)
+
     def module(self) -> Any:
         import sral
 
@@ -481,6 +586,12 @@ class UkRepeaterSource(_SingleFileSource):
     url = "ukrepeater.net"
     countries = frozenset({"United Kingdom"})
     priority = _NATIONAL_PRIORITY
+
+    def correction(self, repeater: Any) -> Correction | None:
+        return Correction(
+            f"https://ukrepeater.net/my_repeater.php?callsign={quote(repeater.callsign)}",
+            "ukrepeater.net-Eintrag; dort den zuständigen ETCC-Agent anschreiben oder \"Report STATUS Change\".",
+        )
 
     def module(self) -> Any:
         import ukrepeater
@@ -500,6 +611,13 @@ class PrzemiennikiSource(_SingleFileSource):
     # countries only a copy of a national list.
     priority = {"frequency": 25, "ctcss": 25, "color_code": 25, "location": 25, "status": 25}
 
+    def correction(self, repeater: Any) -> Correction | None:
+        # Its correction form keys on an internal id the export does not carry, so the
+        # entry page (export <link>) with its "Zgłoś poprawkę" button; else the blank form.
+        if repeater.entry_url:
+            return Correction(repeater.entry_url, "przemienniki.net-Eintrag; dort \"Zgłoś poprawkę\".")
+        return Correction("https://przemienniki.net/zglos-zmiane/", "przemienniki.net-Korrekturformular.")
+
     def module(self) -> Any:
         import przemienniki
 
@@ -516,6 +634,15 @@ class HearHamSource(_SingleFileSource):
     url = "hearham.com"
     # After RepeaterBook: crowd-sourced like it, with less review.
     priority = {"frequency": 35, "ctcss": 35, "color_code": 35, "location": 35, "status": 35}
+
+    def correction(self, repeater: Any) -> Correction | None:
+        record_id = repeater.sources.get("hearham")
+        if not record_id:
+            return None
+        return Correction(
+            f"https://hearham.com/repeaters/{quote(str(record_id))}/",
+            "HearHam-Eintrag; Korrekturen als Kommentar (Anmeldung nötig).",
+        )
 
     def module(self) -> Any:
         import hearham
@@ -535,6 +662,10 @@ class IrcddbSource(_SingleFileSource):
     # frequencies come from the live gateway configuration, so ahead of Open Repeater.
     priority = {"frequency": 38, "ctcss": 38, "color_code": 38, "location": 38, "status": 38}
 
+    def correction(self, repeater: Any) -> Correction | None:
+        return Correction("", "ircDDB übernimmt die Daten aus der Gateway-Konfiguration des Sysops; "
+                          "eine Korrekturstelle gibt es nicht - bitte den Sysop ansprechen.")
+
     def module(self) -> Any:
         import ircddb
 
@@ -552,6 +683,11 @@ class OpenRepeaterSource(RepeaterSource):
     needs_token = True
     per_country_cache = True
     priority = {"frequency": 40, "ctcss": 40, "color_code": 40, "location": 40, "status": 40}
+
+    def correction(self, repeater: Any) -> Correction | None:
+        # The entry page needs an id the API may not give (unverified); the listed
+        # address for corrections works without one.
+        return mail_correction("contributors@openrepeater.org", repeater, german=False)
 
     def _directory(self):
         return self.config.cache_dir / self.key

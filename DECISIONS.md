@@ -8295,3 +8295,17 @@ executable is never in the way.
     the callsign (other lists omit it; it is not reliably the band - DB0BA A is 70 cm) and
     kept in the provenance id. Rank 38: after HearHam (35), sysop-registered without
     review, but taken from the live gateway configuration, so ahead of Open Repeater (40).
+
+431. **"Daten korrigieren": only routes the sources publish.** Owner: a button per source
+    column that opens the source's page or an email draft. Each route was read from the
+    source's own site on 2026-12-21: DL3EL relais@beiderwieden.de (its "Fehler melden"
+    mailto, whose alt:/neu: body every mailed source reuses), DF6AX frank@df6ax.de (imprint),
+    ÖVSV ukw@oevsv.at (the ticket form needs an ÖVSV login), USKA qrg@uska.ch,
+    repeatermap.de new_repeater.php, RepeaterBook ROW details.php?state_id=<ISO>&ID=<id> (the
+    US/Canada page needs a numeric state id the export lacks: contact form), BrandMeister
+    ?page=device&id=, SRAL /station/<id>, ukrepeater.net my_repeater.php?callsign=,
+    przemienniki.net the export's own <link> (its form keys on an id the export lacks),
+    HearHam /repeaters/<id>/, FM-Funknetz ticket.fm-funknetz.de, Open Repeater
+    contributors@openrepeater.org (whether the API id is its entry UUID is unverified).
+    EchoLink and ircDDB have no route - the sysop's own software sets the data - so their
+    button is disabled with that hint instead of pointing at a general webmaster address.
