@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- CTCSS tones are now decided by majority of the sources; a tie goes to the tone EchoLink,
+  FM-Funknetz or DF6AX confirm, only then to the best-ranked source. The RX tone is taken
+  only from a source with the same TX tone, so a channel never mixes two sources' tones.
+  Changes generated codeplugs (e.g. DB0ET now 67.0/67.0 Hz).
 - Detail window: sources without a correction route (EchoLink, ircDDB) show a short note
   ("Nur Sysop: EchoLink-Einstellungen") instead of a greyed-out button.
 - Channel detail window: a source's cell is colored whenever that source causes a conflict

@@ -841,6 +841,7 @@ def _resolve_group(group: dict[str, Repeater], priorities: dict[str, Any]) -> Re
 
     primary = voting[_ordered_sources(voting, priorities, "frequency")[0]]
     frequency_primary = _resolved_frequency_primary(voting, priorities)
+    tones = _tone_decision(group, priorities)
     located = next((r for r in ordered("location") if r.latitude is not None and r.longitude is not None), None)
     latitude = located.latitude if located is not None else None
     longitude = located.longitude if located is not None else None
@@ -850,8 +851,8 @@ def _resolve_group(group: dict[str, Repeater], priorities: dict[str, Any]) -> Re
         tx_frequency=frequency_primary.tx_frequency,
         band=_band_for(frequency_primary.rx_frequency),
         color_code=next((r.color_code for r in ordered("color_code") if r.color_code is not None), None),
-        ctcss_uplink=next((r.ctcss_uplink for r in ordered("ctcss") if r.ctcss_uplink is not None), None),
-        ctcss_downlink=next((r.ctcss_downlink for r in ordered("ctcss") if r.ctcss_downlink is not None), None),
+        ctcss_uplink=tones.uplink,
+        ctcss_downlink=tones.downlink,
         latitude=latitude,
         longitude=longitude,
         grid_square=_maidenhead(latitude, longitude) if latitude is not None and longitude is not None else "",
@@ -1166,24 +1167,101 @@ def _fm_tone_conflicts(group: dict[str, Repeater], priorities: dict[str, Any]) -
     )]
 
 
+_TONE_TOLERANCE_HZ = 0.05
+
+
+@dataclass
+class ToneDecision:
+    """The merged channel's access tones and how the uplink was chosen: "single" (one
+    value among the voting sources), "majority", "confirmed" (tie broken by enrich sources),
+    "rank" (tie, best tone rank), "enrich" (only enrich sources state one), "" (none)."""
+
+    uplink: float | None
+    downlink: float | None
+    how: str
+    tied: list[float] = field(default_factory=list)
+    confirming: list[str] = field(default_factory=list)
+
+
+def _tone_decision(group: dict[str, Repeater], priorities: dict[str, Any]) -> ToneDecision:
+    """Owner (DB0ET: DL3EL 88.5 against RepeaterBook and EchoLink 67.0, and RX 67.0 from
+    EchoLink next to TX 88.5 from DL3EL): the uplink tone by majority of the voting sources;
+    a tie goes to the value an enrich source (EchoLink, FM-Funknetz, DF6AX - the sysop's own
+    node settings or a live dashboard) confirms, only then to the best tone rank. The
+    downlink tone is taken only from a source whose uplink is the chosen one, so a channel
+    never mixes the tones of two different sources (DECISIONS #450)."""
+    voting = _voting(group, priorities)
+    voting_tones = {source: r.ctcss_uplink for source, r in voting.items() if r.ctcss_uplink is not None}
+    buckets: list[tuple[float, list[str]]] = []
+    for source in _ordered_sources(voting_tones, priorities, "ctcss"):
+        tone = voting_tones[source]
+        for value, members in buckets:
+            if abs(value - tone) <= _TONE_TOLERANCE_HZ:
+                members.append(source)
+                break
+        else:
+            buckets.append((tone, [source]))
+    tied: list[float] = []
+    confirming: list[str] = []
+    if not buckets:
+        enrich = [group[source] for source in _ordered_sources(group, priorities, "ctcss")
+                  if source not in voting and group[source].ctcss_uplink is not None]
+        uplink, how = (enrich[0].ctcss_uplink, "enrich") if enrich else (None, "")
+    else:
+        top = max(len(members) for _value, members in buckets)
+        leaders = [(value, members) for value, members in buckets if len(members) == top]
+        if len(buckets) == 1:
+            uplink, how = leaders[0][0], "single"
+        elif len(leaders) == 1:
+            uplink, how = leaders[0][0], "majority"
+        else:
+            tied = [value for value, _members in leaders]
+            support = {
+                value: [source for source, r in group.items() if source not in voting
+                        and r.ctcss_uplink is not None and abs(r.ctcss_uplink - value) <= _TONE_TOLERANCE_HZ]
+                for value in tied
+            }
+            most = max(len(names) for names in support.values())
+            confirmed = [value for value in tied if most and len(support[value]) == most]
+            if len(confirmed) == 1:
+                uplink, how, confirming = confirmed[0], "confirmed", sorted(support[confirmed[0]])
+            else:
+                # Buckets are built in tone-rank order, so the first leader holds the best rank.
+                uplink, how = leaders[0][0], "rank"
+    downlink = None
+    for source in _ordered_sources(group, priorities, "ctcss"):
+        record = group[source]
+        same_uplink = (record.ctcss_uplink is None if uplink is None
+                       else record.ctcss_uplink is not None and abs(record.ctcss_uplink - uplink) <= _TONE_TOLERANCE_HZ)
+        if same_uplink and record.ctcss_downlink is not None:
+            downlink = record.ctcss_downlink
+            break
+    return ToneDecision(uplink, downlink, how, tied, confirming)
+
+
 def _ctcss_conflicts(group: dict[str, Repeater], priorities: dict[str, Any]) -> list[ChannelConflict]:
-    """Different access (uplink) tones. Between voting sources: "medium" with a majority,
-    "critical" without one - like the frequencies. Only an enrich source deviating (its tone
-    is used only when no voting source has one): "medium"."""
+    """Different access (uplink) tones, described by the same decision the merge takes
+    (_tone_decision()): "medium" when a majority or an enrich source's confirmation settles
+    it, "critical" when only the rank does. Only an enrich source deviating (its tone is
+    used only when no voting source has one): "medium"."""
     tones = {source: repeater.ctcss_uplink for source, repeater in group.items() if repeater.ctcss_uplink is not None}
     if len({round(tone, 1) for tone in tones.values()}) < 2:
         return []
     detail = ", ".join(f"{source}: {tone:.1f} Hz" for source, tone in sorted(tones.items()))
-    voting_tones = {source: tone for source, tone in tones.items() if source in _voting(group, priorities)}
-    if len({round(tone, 1) for tone in voting_tones.values()}) < 2:
+    decision = _tone_decision(group, priorities)
+    chosen = f"{decision.uplink:.1f} Hz" if decision.uplink is not None else "-"
+    if decision.how in ("single", "enrich", ""):
         return [ChannelConflict("ctcss", "medium", f"Unterschiedlicher CTCSS-Ton (Anreicher-Quelle weicht ab) - {detail}")]
-    majority = _majority_value(voting_tones, 0.05)
-    if majority is not None:
-        value, sources = majority
+    if decision.how == "majority":
+        return [ChannelConflict("ctcss", "medium", f"Unterschiedlicher CTCSS-Ton (Mehrheit {chosen}) - {detail}")]
+    if decision.how == "confirmed":
         return [ChannelConflict(
-            "ctcss", "medium", f"Unterschiedlicher CTCSS-Ton (Mehrheit {value:.1f} Hz: {', '.join(sorted(sources))}) - {detail}",
+            "ctcss", "medium",
+            f"Unterschiedlicher CTCSS-Ton (Gleichstand, {', '.join(decision.confirming)} bestätigt {chosen}) - {detail}",
         )]
-    return [ChannelConflict("ctcss", "critical", f"Unterschiedlicher CTCSS-Ton (keine Mehrheit) - {detail}")]
+    return [ChannelConflict(
+        "ctcss", "critical", f"Unterschiedlicher CTCSS-Ton (keine Mehrheit, Rang entscheidet: {chosen}) - {detail}",
+    )]
 
 
 def _status_votes(group: dict[str, Repeater]) -> dict[str, str]:

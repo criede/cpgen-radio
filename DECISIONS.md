@@ -8492,3 +8492,15 @@ executable is never in the way.
     is now added with "[bitte prüfen]" and the conflict text as reason. `tx_offset_sign`
     concerns only the TX row now.
 
+450. **The access tone is decided by majority, ties by enrich confirmation, RX tone only
+    with its TX tone.** Owner, on DB0ET (DL3EL 88.5 Hz against RepeaterBook and EchoLink
+    67.0, result TX 88.5 / RX 67.0 under a "Mehrheitsentscheid" label): asked whether that
+    is sensible, then agreed to change it. Before, `_resolve_group()` took the best
+    tone-ranked source with a tone (no majority at all), and the RX tone separately - so
+    one channel could mix two sources' tones. `_tone_decision()` (shared by the merge and
+    `_ctcss_conflicts()`): majority of the voting sources; a tie goes to the value an
+    enrich source confirms (EchoLink/FM-Funknetz/DF6AX: the sysop's node settings or a live
+    dashboard - like the status tie rule for "online seen"), only then to the best rank
+    ("critical"); only enrich sources: the best of them. The RX tone comes only from a
+    source whose TX tone is the chosen one.
+

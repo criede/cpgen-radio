@@ -1060,10 +1060,12 @@ Each declares:
 - whether its cache is per country
 - whether it needs a token
 - whether it owns its cache
-- per-field-group `priority` (frequency, ctcss, color_code, location, status - lower wins)
+- per-field-group `priority` (frequency, ctcss, color_code, location, status - lower wins;
+  the CTCSS tone is decided by majority first, see `repeaters._tone_decision()`)
 
 Each implements `fetch(country)`, returning a `SourceFetch` (the repeaters plus conflicts the
-source reports itself, like radioid.net's offset fix), and the cache operations.
+source reports itself), and the cache operations. `_fetch_sources()` then fixes a reversed
+offset sign for every source alike (`fix_offset_sign()`).
 
 Every consumer iterates the registry instead of naming sources:
 
