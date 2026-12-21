@@ -94,7 +94,7 @@ def to_repeaters(data: list[dict[str, Any]]) -> list[repeaters.Repeater]:
             country=country or repeaters.country_from_station_callsign(callsign) or "",
             latitude=lat,
             longitude=lon,
-            grid_square=str(record.get("locator") or "").upper(),
+            grid_square=repeaters.normalize_locator(record.get("locator")),
             ctcss_uplink=repeaters.parse_ctcss(record.get("ctcss_rx")),
             ctcss_downlink=repeaters.parse_ctcss(record.get("ctcss_tx")),
             sources={"przemienniki": record.get("id")},

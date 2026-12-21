@@ -68,7 +68,7 @@ def to_repeaters(data: list[dict[str, Any]]) -> list[repeaters.Repeater]:
             country=COUNTRY,
             latitude=lat,
             longitude=lon,
-            grid_square=str(row.get("QTHR") or "").upper(),
+            grid_square=repeaters.normalize_locator(row.get("QTHR")),
             color_code=color_code,
             ctcss_uplink=uplink,
             sources={"ukrepeater": callsign},

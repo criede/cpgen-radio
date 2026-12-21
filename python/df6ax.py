@@ -48,7 +48,7 @@ def _repeater(relay: dict[str, Any], rx: float, tx: float, source_key: str) -> r
         country=COUNTRY,
         latitude=lat,
         longitude=lon,
-        grid_square=str(relay.get("loc") or "").upper(),
+        grid_square=repeaters.normalize_locator(relay.get("loc")),
         sources={source_key: relay.get("call")},
     )
 

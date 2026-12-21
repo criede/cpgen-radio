@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Locators are normalized ("JO50nw") and compared case-insensitively; the source
+  comparison reports a "Locator" conflict when a source's locator does not fit its own
+  coordinates (or, without coordinates, the ones the merge keeps).
 - Source comparison: progress bar next to the "Aktualisiere N von M Ländern" text.
 - Faster codeplug tab preparation: all tabs share one BrandMeister cluster fetch instead of
   one background fetch (and config snapshot) per tab.

@@ -3490,7 +3490,7 @@ def _country_source_fingerprint(country: str, repeater_sources) -> dict[str, flo
         source.key: source.cache_mtime(country) for source in repeater_sources if source.covers(country)
     }
     # Bumped whenever the comparison logic changes what a cached result would contain.
-    fingerprint["comparison_version"] = 4  # 4: mode conflicts
+    fingerprint["comparison_version"] = 5  # 4: mode conflicts, 5: locator conflicts
     return fingerprint
 
 
@@ -15709,7 +15709,7 @@ class _ChannelComparisonDetailDialog(QDialog):
                 item = QTableWidgetItem(value or "–")
                 if merged is not None and col == 0:
                     item.setFont(bold)
-                elif merged is not None and value and value == values[0]:
+                elif merged is not None and value and value.casefold() == values[0].casefold():
                     # This source supplied (or agrees with) the merged value.
                     item.setBackground(self._MATCH_COLOR)
                 self.fields_table.setItem(row, col, item)
@@ -15805,6 +15805,7 @@ class ChannelComparisonTab(QWidget):
         ("color_code", "Color Code"),
         ("ctcss", "CTCSS"),
         ("modes", "Modi"),
+        ("locator", "Locator"),
         ("status", "Status"),
         ("other", "Sonstige"),
     ]
@@ -15815,6 +15816,7 @@ class ChannelComparisonTab(QWidget):
         "color_code": {"color_code", "brandmeister_color_code"},
         "ctcss": {"ctcss"},
         "modes": {"modes"},
+        "locator": {"locator"},
         "status": {"status"},
         "other": {"callsign", "brandmeister_callsign", "brandmeister_city"},
     }

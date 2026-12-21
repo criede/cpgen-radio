@@ -74,7 +74,7 @@ def to_repeaters(data: dict[str, Any]) -> list[repeaters.Repeater]:
             country=COUNTRY,
             latitude=lat,
             longitude=lon,
-            grid_square=str(station.get("mh_locator") or "").strip().upper(),
+            grid_square=repeaters.normalize_locator(station.get("mh_locator")),
             color_code=color_code,
             ctcss_uplink=uplink,
             notes=str(station.get("remarks") or ""),

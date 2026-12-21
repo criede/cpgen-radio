@@ -8261,3 +8261,10 @@ executable is never in the way.
     the same cached cluster list once per tab, in threads competing with the GUI thread for
     the GIL, and (since #424) collected the whole GUI config once per tab. `_SharedClusterFetch`
     runs one fetch and hands its result to every editor; "Neu laden" still refetches.
+427. **Locator conflicts: own coordinates only.** Sources reporting their own locator (USKA,
+    SRAL, ukrepeater.net, przemienniki.net, DF6AX) wrote it upper case, so "JO50NW" differed
+    from computed "JO50nw"; `normalize_locator()` fixes the spelling. A `locator` conflict
+    (low) compares a locator with the same source's coordinates; only a source without
+    coordinates is compared with the coordinates the merge keeps. Comparing with another
+    source's coordinates would flag plain position differences of a few hundred metres that
+    cross a subsquare border. `comparison_version` 5.

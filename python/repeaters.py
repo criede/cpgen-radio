@@ -1011,6 +1011,7 @@ def _compare_group(
             ))
 
     conflicts.extend(_mode_conflicts(group))
+    conflicts.extend(_locator_conflicts(full_group, priorities))
     conflicts.extend(_ctcss_conflicts(full_group, priorities))
     conflicts.extend(_status_conflicts(full_group, priorities))
 
@@ -1486,6 +1487,61 @@ def propagation_frequency_mhz(frequency_mhz: float) -> float:
         if low <= frequency_mhz <= high:
             return (low + high) / 2.0
     return round(float(frequency_mhz), 5)
+
+
+_LOCATOR_PATTERN = re.compile(r"[A-R]{2}[0-9]{2}(?:[A-X]{2})?", re.IGNORECASE)
+
+
+def normalize_locator(value: Any) -> str:
+    """A source's Maidenhead locator in the usual spelling (field upper, subsquare lower:
+    "JO50nw", same as _maidenhead()); "" if it is not a 4- or 6-character locator. Sources
+    write it all upper case ("JO50NW"), which compared unequal to computed ones."""
+    text = str(value or "").strip()
+    if not _LOCATOR_PATTERN.fullmatch(text):
+        return ""
+    return text[:4].upper() + text[4:6].lower()
+
+
+def _locator_mismatch(locator: str, latitude: float | None, longitude: float | None) -> str | None:
+    """The locator `latitude`/`longitude` give, at `locator`'s own precision, if it differs
+    from `locator` (case-insensitive); None if they agree or either side is missing."""
+    locator = normalize_locator(locator)
+    if not locator or latitude is None or longitude is None:
+        return None
+    computed = _maidenhead(latitude, longitude, len(locator))[: len(locator)]
+    return None if computed.casefold() == locator.casefold() else computed
+
+
+def _locator_conflicts(group: dict[str, Repeater], priorities: dict[str, Any]) -> list[ChannelConflict]:
+    """Locators that do not fit coordinates: a source's locator against its own coordinates,
+    or - for a source with a locator but no coordinates - against the coordinates the merge
+    keeps (best "location"-ranked source with any). A source WITH coordinates is not checked
+    against another source's: a few hundred metres between two sources' positions often
+    cross a subsquare border, which is a coordinate difference, not a locator conflict.
+    Most sources compute the locator from their coordinates; the ones that report their own
+    (USKA, SRAL, ukrepeater.net, przemienniki.net, DF6AX) can disagree. "low": channels
+    use the coordinates, the locator is informational."""
+    located = next(
+        (source for source in _ordered_sources(group, priorities, "location")
+         if group[source].latitude is not None and group[source].longitude is not None),
+        None,
+    )
+    problems = []
+    for source, repeater in sorted(group.items()):
+        own = _locator_mismatch(repeater.grid_square, repeater.latitude, repeater.longitude)
+        if own is not None:
+            problems.append(f"{source}: Locator {repeater.grid_square}, eigene Koordinaten ergeben {own}")
+            continue
+        if located is not None and (repeater.latitude is None or repeater.longitude is None):
+            kept = group[located]
+            other = _locator_mismatch(repeater.grid_square, kept.latitude, kept.longitude)
+            if other is not None:
+                problems.append(
+                    f"{source}: Locator {repeater.grid_square}, übernommene Koordinaten ({located}) ergeben {other}"
+                )
+    if not problems:
+        return []
+    return [ChannelConflict("locator", "low", "Locator passt nicht zu den Koordinaten - " + "; ".join(problems))]
 
 
 def _maidenhead(lat: float, lon: float, precision: int = 6) -> str:
