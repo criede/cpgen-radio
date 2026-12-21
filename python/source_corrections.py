@@ -99,6 +99,37 @@ class Difference:
         return [translate(template).format(**params) for template, params in self.reasons]
 
 
+def conflict_fault_sources(comparison: Any, merged: Any, sources: list[Any]) -> list[set[str]]:
+    """Per conflict of `comparison` (same order): the source keys at fault - the comparison
+    tab's "Fehlerquelle" filter. A rule that knows it names them (ChannelConflict.sources);
+    otherwise the sources whose correction report (differences()) changes a row the
+    conflict concerns (CONFLICT_ROWS), falling back to any record that disagrees with the
+    merged channel there (callsign spelling: differences() skips that row)."""
+    if merged is None:
+        return [set(conflict.sources) for conflict in comparison.conflicts]
+    by_key = {source.key: source for source in sources}
+    changed = {
+        key: {difference.label for difference in differences(key, comparison, merged, sources, {})}
+        for key in comparison.per_source
+    }
+    getters = {label: getter for label, getter, _group in FIELDS}
+    result = []
+    for conflict in comparison.conflicts:
+        if conflict.sources:
+            result.append(set(conflict.sources))
+            continue
+        rows = set(CONFLICT_ROWS.get(conflict.field, ()))
+        faulty = {key for key, labels in changed.items() if labels & rows}
+        if not faulty:
+            faulty = {
+                key for key, record in comparison.per_source.items()
+                for label in rows if label in getters and getters[label](record) not in ("", "–")
+                and not agrees(label, getters[label], record, merged, getattr(by_key.get(key), "listed_modes", None))
+            }
+        result.append(faulty)
+    return result
+
+
 def tone_gap_sources(comparison: Any, sources: list[Any]) -> set[str]:
     """Keys of the sources lacking the FM tone at an FM+DMR repeater - their empty CTCSS
     cell is a conflict, not just a missing value."""

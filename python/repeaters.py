@@ -474,6 +474,9 @@ class ChannelConflict:
     field: str
     severity: str
     description: str
+    # The source(s) at fault where the rule itself knows it (missing listing, out-of-band
+    # TX); otherwise source_corrections.conflict_fault_sources() derives it.
+    sources: tuple[str, ...] = ()
 
 
 @dataclass
@@ -975,7 +978,7 @@ def compare_country_channels(
             # to "low" rather than possibly alarming as "critical" over an ambiguous match.
             conflicts = [
                 conflict if conflict.field == "frequency_direction"
-                else ChannelConflict(conflict.field, "low", conflict.description)
+                else ChannelConflict(conflict.field, "low", conflict.description, conflict.sources)
                 for conflict in conflicts
             ]
         representative = next(iter(group.values())).callsign
@@ -1012,6 +1015,7 @@ def _compare_group(
             "tx_out_of_band", "critical",
             f"{source_name}: TX {repeater.tx_frequency:.4f} MHz liegt außerhalb jedes bekannten "
             "Amateurfunkbands (auch mit umgekehrtem Offset-Vorzeichen nicht behebbar).",
+            (source_name,),
         ))
     # A source whose records must all be registered elsewhere too (expected_in): a group
     # without that source means one of the two lists is wrong (BrandMeister vs radioid.net).
@@ -1023,6 +1027,7 @@ def _compare_group(
                 f"{source_name} kennt das Relais, {expected} nicht - jedes Relais bei {source_name} "
                 f"sollte bei {expected} registriert sein (falsches Rufzeichen, falsche Frequenz oder "
                 "fehlende Registrierung).",
+                (expected,),
             ))
     callsigns = {source: repeater.callsign for source, repeater in group.items()}
     normalized_callsigns = {source: _strip_harmless_callsign_suffix(value) for source, value in callsigns.items()}
@@ -1353,6 +1358,7 @@ def fix_offset_sign(repeater: Repeater, source_name: str) -> ChannelConflict | N
         f"{source_name}: TX {listed_tx:.4f} MHz liegt außerhalb des Amateurfunkbands - mit "
         f"umgekehrtem Offset liegen beide Frequenzen im Band; die höhere ({rx:.4f} MHz) wird "
         f"als Relais-Ausgabe (RX), die niedrigere ({tx:.4f} MHz) als TX verwendet.",
+        (source_name,),
     )
 
 

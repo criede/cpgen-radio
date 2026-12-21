@@ -8468,3 +8468,15 @@ executable is never in the way.
     offset-sign fix and the comparison's `tx_out_of_band`. E.g. TX 440.0000 or 430.0000 in
     Germany (430-440) now counts as out of band; 439.9875 narrow still fits.
 
+448. **Comparison filter by error source, apart from the listing filter.** Owner: "Hier auch
+    die quelle des fehlers selektierbar machen" - "die vorhandene zeile ist die datenquelle,
+    in der das relais drinstehen muss". The existing row is renamed "Gelistet in:"; a new
+    "Fehlerquelle:" row keeps a channel when one of its conflicts (of a checked type) is
+    caused by a checked source. Attribution (`source_corrections.conflict_fault_sources()`):
+    a rule that knows the culprit names it (`ChannelConflict.sources`: missing_listing ->
+    the source lacking the entry, tx_out_of_band/tx_offset_sign -> the listing source);
+    otherwise the sources whose correction report changes a row the conflict concerns
+    (`CONFLICT_ROWS`), else any record disagreeing there - the same logic that drives the
+    "Daten korrigieren" mail, so the filter and the report never disagree. Cached per
+    comparison in the tab; computed only while the row filters something.
+

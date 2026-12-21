@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Source comparison: new filter row "Fehlerquelle" - show only conflicts caused by the checked
+  sources. The existing source row is now labelled "Gelistet in".
 - Channel detail window: more compact header, no empty space under the table, and the
   conflict list is sized for its wrapped lines - fits on screen without scroll bars where
   possible.

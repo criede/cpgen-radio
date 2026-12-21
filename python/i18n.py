@@ -1063,6 +1063,10 @@ _CATALOG_EN: dict[str, str] = {
     "{label} ({count} von {total} · {pct_total:.1f}% aller Kanäle)":
         "{label} ({count} of {total} · {pct_total:.1f}% of all channels)",
     "{label} (0 von 0)": "{label} (0 of 0)",
+    "Gelistet in:": "Listed in:",
+    "Fehlerquelle:": "Error source:",
+    "Nur Kanäle, die mindestens eine angehakte Quelle listet.": "Only channels listed by at least one checked source.",
+    "Nur Kanäle mit einem Konflikt, den eine angehakte Quelle verursacht (ihr Eintrag weicht vom Ergebnis ab oder fehlt).": "Only channels with a conflict caused by a checked source (its entry differs from the result or is missing).",
     "Weltweite DMR-Relaisliste von radioid.net (Farbcode, Talkgroups).": "Worldwide DMR repeater list from radioid.net (color code, talkgroups).",
     "DMR-Relais am BrandMeister-Netz mit Frequenz, Farbcode und Standort aus dem laufenden Relais; nur in den letzten 30 Tagen gesehene.": "DMR repeaters on the BrandMeister network with frequency, color code and position from the running repeater; only those seen in the last 30 days.",
     "So von der Quelle gelistet; cpgen korrigiert es beim Einlesen auf {value}.": "As listed by the source; cpgen corrects it to {value} on import.",

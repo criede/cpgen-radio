@@ -3501,7 +3501,7 @@ def _country_source_fingerprint(country: str, repeater_sources) -> dict[str, flo
         source.key: source.cache_mtime(country) for source in repeater_sources if source.covers(country)
     }
     # Bumped whenever the comparison logic changes what a cached result would contain.
-    fingerprint["comparison_version"] = 16  # 16: band edge with bandwidth, 15: sign fix on import for all sources, 14: fixable TX sign medium, 13: BrandMeister own source, 12: listed raw values, 11: disjoint modes split, 4: modes, 5: locator, 6: online tie, 7: inputs from band plan, 8: entry_url, 9: listed_modes, 10: FM tone at FM+DMR
+    fingerprint["comparison_version"] = 17  # 17: conflict sources, 16: band edge with bandwidth, 15: sign fix on import for all sources, 14: fixable TX sign medium, 13: BrandMeister own source, 12: listed raw values, 11: disjoint modes split, 4: modes, 5: locator, 6: online tie, 7: inputs from band plan, 8: entry_url, 9: listed_modes, 10: FM tone at FM+DMR
     return fingerprint
 
 
@@ -3528,7 +3528,8 @@ def _serialize_comparisons(comparisons: list) -> list[dict[str, Any]]:
             "country": comparison.country,
             "per_source": {key: _serialize_repeater(repeater) for key, repeater in comparison.per_source.items()},
             "conflicts": [
-                {"field": conflict.field, "severity": conflict.severity, "description": conflict.description}
+                {"field": conflict.field, "severity": conflict.severity, "description": conflict.description,
+                 "sources": list(conflict.sources)}
                 for conflict in comparison.conflicts
             ],
             "warnings": list(comparison.warnings),
@@ -3547,7 +3548,8 @@ def _deserialize_comparisons(raw: list[dict[str, Any]]) -> list:
         }
         conflicts = [
             repeaters_module.ChannelConflict(
-                field=conflict["field"], severity=conflict["severity"], description=conflict["description"]
+                field=conflict["field"], severity=conflict["severity"], description=conflict["description"],
+                sources=tuple(conflict.get("sources") or ()),
             )
             for conflict in entry["conflicts"]
         ]
@@ -16185,7 +16187,9 @@ class ChannelComparisonTab(QWidget):
         # says about it.
         self.source_checkboxes: dict[str, QCheckBox] = {}
         source_row = QHBoxLayout()
-        source_row.addWidget(QLabel(tr("Quellen:")))
+        source_label = QLabel(tr("Gelistet in:"))
+        source_label.setToolTip(tr("Nur Kanäle, die mindestens eine angehakte Quelle listet."))
+        source_row.addWidget(source_label)
         for key in self.SOURCE_DISPLAY_NAMES:
             checkbox = QCheckBox(tr(self.SOURCE_DISPLAY_NAMES[key]))
             checkbox.setChecked(True)
@@ -16209,6 +16213,25 @@ class ChannelComparisonTab(QWidget):
             type_row.addWidget(checkbox)
         self._add_all_on_off_buttons(type_row, self.type_checkboxes)
         type_row.addStretch(1)
+
+        # The source a conflict is blamed on (source_corrections.conflict_fault_sources()):
+        # a channel with conflicts stays if one of its (type-checked) conflicts is caused
+        # by a checked source. All checked = no filtering.
+        self.fault_checkboxes: dict[str, QCheckBox] = {}
+        self._fault_sources: dict[int, list[set[str]]] = {}
+        fault_row = QHBoxLayout()
+        fault_label = QLabel(tr("Fehlerquelle:"))
+        fault_label.setToolTip(tr("Nur Kanäle mit einem Konflikt, den eine angehakte Quelle verursacht "
+                                  "(ihr Eintrag weicht vom Ergebnis ab oder fehlt)."))
+        fault_row.addWidget(fault_label)
+        for key in self.SOURCE_DISPLAY_NAMES:
+            checkbox = QCheckBox(tr(self.SOURCE_DISPLAY_NAMES[key]))
+            checkbox.setChecked(True)
+            checkbox.toggled.connect(self._on_source_filter_changed)
+            self.fault_checkboxes[key] = checkbox
+            fault_row.addWidget(checkbox)
+        self._add_all_on_off_buttons(fault_row, self.fault_checkboxes)
+        fault_row.addStretch(1)
 
         self.filter_combo = NoWheelComboBox()
         self.filter_combo.currentIndexChanged.connect(self._refresh_table)
@@ -16325,6 +16348,7 @@ class ChannelComparisonTab(QWidget):
         layout.addLayout(top_buttons)
         layout.addLayout(source_row)
         layout.addLayout(type_row)
+        layout.addLayout(fault_row)
         layout.addLayout(filter_row)
         layout.addLayout(self._search_layout)
         layout.addWidget(self.table)
@@ -16441,6 +16465,7 @@ class ChannelComparisonTab(QWidget):
         # ChannelComparison.severity recomputes from its conflicts on every access; the
         # filters and table read it several times per row on each checkbox toggle.
         self._severities = {id(comparison): comparison.severity for comparison in self._comparisons}
+        self._fault_sources = {}
         self._refresh_filter_labels()
         self._refresh_table()
 
@@ -16462,19 +16487,41 @@ class ChannelComparisonTab(QWidget):
         self, comparisons: list[repeaters.ChannelComparison],
     ) -> list[repeaters.ChannelComparison]:
         """`comparisons` restricted to the checked type_checkboxes (see
-        CONFLICT_TYPE_FIELDS) - a channel with conflicts is kept if it has a checked
-        conflict type at least once, regardless of what other conflicts (of an unchecked
-        type) it may also have. A channel without any conflict has no type to filter by and
-        always stays (it only shows under "Alle Kanäle"); with none checked, no channel with
-        a conflict is shown."""
+        CONFLICT_TYPE_FIELDS) and fault_checkboxes - a channel with conflicts is kept if
+        one conflict has a checked type AND is caused by a checked source, regardless of
+        its other conflicts. A channel without any conflict has no type to filter by and
+        always stays (it only shows under "Alle Kanäle"); with none checked in a row, no
+        channel with a conflict is shown."""
         checked = {key for key, checkbox in self.type_checkboxes.items() if checkbox.isChecked()}
-        if checked == set(self.type_checkboxes):
+        faulty_checked = {key for key, checkbox in self.fault_checkboxes.items() if checkbox.isChecked()}
+        all_types = checked == set(self.type_checkboxes)
+        all_faults = faulty_checked == set(self.fault_checkboxes)
+        if all_types and all_faults:
             return comparisons
         wanted_fields = {field for key in checked for field in self.CONFLICT_TYPE_FIELDS[key]}
-        return [
-            c for c in comparisons
-            if not c.conflicts or any(conflict.field in wanted_fields for conflict in c.conflicts)
-        ]
+
+        def kept(comparison: repeaters.ChannelComparison) -> bool:
+            if not comparison.conflicts:
+                return True
+            faults = None if all_faults else self._conflict_faults(comparison)
+            return any(
+                (all_types or conflict.field in wanted_fields)
+                and (faults is None or bool(faults[index] & faulty_checked))
+                for index, conflict in enumerate(comparison.conflicts)
+            )
+
+        return [comparison for comparison in comparisons if kept(comparison)]
+
+    def _conflict_faults(self, comparison: repeaters.ChannelComparison) -> list[set[str]]:
+        """Cached per comparison: resolving the merged channel is the costly part."""
+        faults = self._fault_sources.get(id(comparison))
+        if faults is None:
+            merged = None
+            if self._repeater_sources:
+                merged, _verdict = repeaters.resolve_comparison(comparison, self._repeater_sources)
+            faults = source_corrections.conflict_fault_sources(comparison, merged, self._repeater_sources)
+            self._fault_sources[id(comparison)] = faults
+        return faults
 
     def _filtered_comparisons(self) -> list[repeaters.ChannelComparison]:
         return self._search_filtered_comparisons(self._type_filtered_comparisons(self._source_filtered_comparisons()))
