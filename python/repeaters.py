@@ -65,6 +65,7 @@ NETWORK_KEYWORDS = {
     # `networks` set instead, excluding them from roaming zones/static-talkgroup reading/
     # anything else keyed on "BrandMeister" being present.
     "bm": "BrandMeister",
+    "ircddb": "ircDDB",
     "dmr+": "DMR+",
     "dmrplus": "DMR+",
     "dmr-plus": "DMR+",  # same real-world frequency as "dmrplus" above - hyphenated, common too
@@ -95,6 +96,8 @@ NETWORK_MODES = {
     "IRLP": "FM",
     "AllStar": "FM",
     "WIRES-X": "FM",
+    # D-Star's callsign-routing network - what EchoLink is for FM (DECISIONS #452).
+    "ircDDB": "D-Star",
 }
 
 # A network tagged onto a NETWORK_MODES mode it doesn't actually require real hardware

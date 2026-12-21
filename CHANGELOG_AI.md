@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- ircDDB is now a network (for D-Star), shown under "Netze" like EchoLink for FM.
 - Source comparison: a repeater listed with D-Star that ircDDB has not seen for over 30 days
   (or never) gets a harmless "Modi" hint. cpgen keeps its own ircDDB history for this, so
   a briefly offline repeater is not flagged; the hint starts after 30 days of history.

@@ -82,6 +82,8 @@ def to_repeaters(data: dict[str, Any]) -> list[repeaters.Repeater]:
             tx_frequency=round(output + shift, 6),
             band=repeaters._band_for(rx),
             modes={"D-Star"},
+            # Every module in this list is registered with ircDDB, i.e. on that network.
+            networks={"ircDDB"},
             city=city,
             country=repeaters.country_from_station_callsign(callsign) or "",
             latitude=lat,

@@ -8517,3 +8517,9 @@ executable is never in the way.
     "Harmlos", not more: many D-Star repeaters run without ircDDB (DCS/XLX, QuadNet, no
     gateway). The merge and the codeplug are unaffected - the mode stays.
 
+452. **ircDDB is a network (D-Star), like EchoLink for FM.** Owner: "ircDDB als Netz
+    führen". `NETWORK_MODES["ircDDB"] = "D-Star"`; every ircDDB record carries it (the list
+    holds only registered modules), and "ircDDB" in a source's free-text network field is
+    recognized (`NETWORK_KEYWORDS`). Today display only - no shipped radio does D-Star - but
+    a future D-Star model gets an ircDDB-labeled channel the same way FM gets EchoLink.
+
