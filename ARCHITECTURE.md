@@ -210,7 +210,9 @@ repeater-data fetch or channel build.
   codeplug's band plan (`bandplan.py`: callsign -> country -> ITU region, country values
   over region values, config `bandplans:` over both; a value unknown there is left out with
   a warning); the calling channels are also appended to
-  every geo-zone regardless of what matched geographically.
+  every geo-zone regardless of what matched geographically. Exception: a model with
+  `call_aprs_zone = False` (VR-N76, only 6 zones) leaves this zone out while geo/DOK/
+  Distrikt zones exist; they carry the calling channels, and APRS is slot 32 of every zone.
 - **OV/Distrikt zones** (`-`) - two independent, per-item-selectable kinds, both from
   `DARC-DOK.yaml` (all 982 German DARC "Ortsverbände" across 24 "Distrikte", not just the
   ~96 Ortsverbände with a documented round-table frequency - see `ov_frequenzen.py`'s

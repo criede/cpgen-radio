@@ -8044,3 +8044,12 @@ executable is never in the way.
     sphere to the lower endpoint when one is negative. Both heights grow and the horizon gets
     longer, so a rejection beyond it stays conservative. Values with both heights >= 0 are
     unchanged, so there is no algorithm-version bump.
+
+403. **VR-N76 drops the CALL/APRS zone while geo/DOK/Distrikt zones exist.** One real config
+    needed 8 zones (5 geo zones, CALL/APRS, PMR446, Freenet), but the radio holds 6, and
+    `_check_device_limits()` refused, correctly. Owner chose to drop the CALL/APRS zone and
+    not to merge the license-free zones: geo/DOK/Distrikt zones already carry the calling
+    channels, and APRS is the radio's fixed slot 32 in every zone. This is a model capability
+    (`VgcModel.call_aprs_zone = False`, read with getattr), not a manufacturer branch. Without
+    any geo/DOK/Distrikt zone the CALL/APRS zone stays, so the calling channels never vanish.
+    This is not truncation: anything still over the limit is still refused.

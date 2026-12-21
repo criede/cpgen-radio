@@ -1277,6 +1277,13 @@ class Codeplug:
             scan_distrikte=frozenset(effective_scan_distrikt_zones or ()),
         )
         dok_distrikt_zone_list.sort(key=lambda z: z.name)
+        if not getattr(model, "call_aprs_zone", True) and (
+            geo_zone_list or dok_voronoi_zone_list or dok_distrikt_zone_list
+        ):
+            # Owner: a model without zones to spare (VR-N76: 6) drops the CALL/APRS zone
+            # while geo/DOK/Distrikt zones exist - they already carry the calling channels,
+            # and APRS has its own fixed slot in every zone there.
+            call_aprs_zone_list = []
         other_zone_list = (
             geo_zone_list + dok_voronoi_zone_list + dok_distrikt_zone_list
             + hotspot_zone_list + license_free_zone_list + call_aprs_zone_list

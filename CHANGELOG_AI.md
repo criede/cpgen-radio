@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- VGC VR-N76: no separate CALL/APRS zone while geo/DOK/Distrikt zones exist. The calling
+  channels are already in every geo zone and APRS is slot 32 of every zone, so one of the
+  radio's 6 zones is freed.
 - Radio horizon: zones with terrain below sea level (e.g. open-pit mines near Leipzig) no
   longer skip every candidate with "Antenna heights must not be negative".
 - Band plan per codeplug: the codeplug's callsign determines the country and ITU region,
