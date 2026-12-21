@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Source comparison: toggling a source or conflict-type filter no longer freezes the GUI
+  for seconds; the table only paints visible rows. Overlong detail lines are elided, full
+  text in the tooltip.
 - Source comparison: "Alle an"/"Alle aus" buttons for the source and conflict-type
   filter rows.
 - The PDF handbook now lists zones in the codeplug's own zone order instead of all map

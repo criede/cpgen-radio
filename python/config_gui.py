@@ -50,7 +50,7 @@ from typing import TYPE_CHECKING, AbstractSet, Any, Callable, Sequence, cast
 from generation_progress_widget import ZoneProgressWidget
 
 import yaml
-from PySide6.QtCore import QEvent, QEventLoop, QObject, QPoint, QPointF, QRect, QSettings, QSize, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtCore import QAbstractTableModel, QEvent, QModelIndex, QPersistentModelIndex, QEventLoop, QObject, QPoint, QPointF, QRect, QSettings, QSize, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import (
     QActionGroup, QBrush, QColor, QCursor, QDesktopServices, QFont, QFontMetrics, QGuiApplication, QIcon,
     QKeySequence, QPainter, QPalette, QPen, QPixmap, QPolygonF, QTextCharFormat, QTextCursor,
@@ -98,6 +98,7 @@ from PySide6.QtWidgets import (
     QSplitter,
     QStackedWidget,
     QStyle,
+    QTableView,
     QTableWidget,
     QTableWidgetItem,
     QTabWidget,
@@ -15510,6 +15511,48 @@ class AprsTalkgroupsTab(QWidget):
 # --------------------------------------------------------------------------------------
 
 
+class _ComparisonTableModel(QAbstractTableModel):
+    """Rows of ChannelComparisonTab as plain strings. A QTableWidget needed one
+    QTableWidgetItem per cell plus resizeRows/ColumnsToContents over every row - several
+    seconds of frozen GUI on each source-checkbox toggle with tens of thousands of channels;
+    a model lets the view paint only the visible rows."""
+
+    def __init__(self, headers: list[str], parent=None) -> None:
+        super().__init__(parent)
+        self._headers = headers
+        self._rows: list[list[str]] = []
+        self._colors: list[QColor | None] = []
+
+    def set_rows(self, rows: list[list[str]], colors: list[QColor | None]) -> None:
+        self.beginResetModel()
+        self._rows = rows
+        self._colors = colors
+        self.endResetModel()
+
+    def text(self, row: int, column: int) -> str:
+        return self._rows[row][column]
+
+    def rowCount(self, parent: QModelIndex | QPersistentModelIndex = QModelIndex()) -> int:  # noqa: B008
+        return 0 if parent.isValid() else len(self._rows)
+
+    def columnCount(self, parent: QModelIndex | QPersistentModelIndex = QModelIndex()) -> int:  # noqa: B008
+        return 0 if parent.isValid() else len(self._headers)
+
+    def data(self, index: QModelIndex | QPersistentModelIndex, role: int = Qt.ItemDataRole.DisplayRole):
+        if not index.isValid():
+            return None
+        if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole):
+            return self._rows[index.row()][index.column()]
+        if role == Qt.ItemDataRole.BackgroundRole:
+            return self._colors[index.row()]
+        return None
+
+    def headerData(self, section: int, orientation: Qt.Orientation, role: int = Qt.ItemDataRole.DisplayRole):
+        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
+            return self._headers[section]
+        return None
+
+
 class ChannelComparisonTab(QWidget):
     """Lists every channel radioid.net/BrandMeister, RepeaterBook and repeatermap.de report
     for every country the current Zonen-/Codeplug-config actually references (no country
@@ -15583,6 +15626,7 @@ class ChannelComparisonTab(QWidget):
         # turns out to be needed at all - see the persistent comparison cache) finishes.
         self._comparisons_by_country: dict[str, list[repeaters.ChannelComparison]] = {}
         self._comparisons: list[repeaters.ChannelComparison] = []
+        self._severities: dict[int, str] = {}
         self._worker: ChannelComparisonWorker | None = None
 
         # No manual "Vergleich berechnen" button - see showEvent() (re-checks every time
@@ -15638,28 +15682,29 @@ class ChannelComparisonTab(QWidget):
         filter_row.addWidget(self.status_label)
         filter_row.addStretch(1)
 
-        self.table = QTableWidget(0, 6, self)
-        self.table.setHorizontalHeaderLabels(
-            [tr("Schweregrad"), tr("Rufzeichen"), tr("Land"), tr("Quellen"), tr("Details"), tr("Warnungen")]
+        self.table_model = _ComparisonTableModel(
+            [tr("Schweregrad"), tr("Rufzeichen"), tr("Land"), tr("Quellen"), tr("Details"), tr("Warnungen")], self
         )
+        self.table = QTableView(self)
+        self.table.setModel(self.table_model)
         self.table.verticalHeader().setVisible(False)
         header = self.table.horizontalHeader()
-        # "Schweregrad"/"Rufzeichen"/"Land"/"Quellen" (columns 0-3) always fit their own
-        # content in full (ResizeToContents recalculates as rows change, e.g. after every
-        # _refresh_table()) - "Details"/"Warnungen" (the free-text ones) share whatever
-        # width is left over between them (Stretch, equal by default with no stretch
-        # factor set).
+        # "Schweregrad"/"Rufzeichen"/"Land"/"Quellen" (columns 0-3) get a width measured
+        # from their own content in _refresh_table() (Qt's ResizeToContents would measure
+        # every row through the view - the slow part) - "Details"/"Warnungen" (the
+        # free-text ones) share whatever width is left over between them (Stretch).
         for col in range(4):
-            header.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
+            header.setSectionResizeMode(col, QHeaderView.ResizeMode.Interactive)
         for col in range(4, 6):
             header.setSectionResizeMode(col, QHeaderView.ResizeMode.Stretch)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
-        # "Details"/"Warnungen" (columns 4-5) can hold several conflict/warning descriptions
-        # at once - wrapped across multiple lines (word wrap + a per-row height that grows
-        # to fit, both applied in _refresh_table()) rather than one long single-line cell.
-        self.table.setWordWrap(True)
+        # "Details"/"Warnungen" (columns 4-5) hold one description per line; each row is as
+        # tall as its line count (set in _refresh_table()). A line too long for the column
+        # is elided, its full text in the tooltip - wrapping it would need Qt to measure
+        # every row's text, which froze the GUI for seconds on large comparisons.
+        self.table.setWordWrap(False)
         # Qt gives a QTableWidget no built-in Ctrl+C - this catches it at the table's own
         # key-press level (see eventFilter()) so the whole conflict list can be pasted into
         # a spreadsheet/text editor for further triage without retyping anything by hand.
@@ -15703,15 +15748,12 @@ class ChannelComparisonTab(QWidget):
         return super().eventFilter(obj, event)
 
     def _copy_selection(self) -> None:
-        ranges = self.table.selectedRanges()
-        if not ranges:
+        indexes = self.table.selectionModel().selectedIndexes()
+        if not indexes:
             return
-        rows = sorted({r for rng in ranges for r in range(rng.topRow(), rng.bottomRow() + 1)})
-        cols = sorted({c for rng in ranges for c in range(rng.leftColumn(), rng.rightColumn() + 1)})
-        lines = []
-        for row in rows:
-            item_texts = [self.table.item(row, col).text() if self.table.item(row, col) else "" for col in cols]
-            lines.append("\t".join(item_texts))
+        rows = sorted({index.row() for index in indexes})
+        cols = sorted({index.column() for index in indexes})
+        lines = ["\t".join(self.table_model.text(row, col) for col in cols) for row in rows]
         QApplication.clipboard().setText("\n".join(lines))
 
     def showEvent(self, event) -> None:
@@ -15784,8 +15826,15 @@ class ChannelComparisonTab(QWidget):
             for country in sorted(self._comparisons_by_country)
             for comparison in self._comparisons_by_country[country]
         ]
+        # ChannelComparison.severity recomputes from its conflicts on every access; the
+        # filters and table read it several times per row on each checkbox toggle.
+        self._severities = {id(comparison): comparison.severity for comparison in self._comparisons}
         self._refresh_filter_labels()
         self._refresh_table()
+
+    def _severity_of(self, comparison: repeaters.ChannelComparison) -> str:
+        severity = self._severities.get(id(comparison))
+        return comparison.severity if severity is None else severity
 
     def _source_filtered_comparisons(self) -> list[repeaters.ChannelComparison]:
         """self._comparisons restricted to the checked source_checkboxes - a channel is
@@ -15850,13 +15899,13 @@ class ChannelComparisonTab(QWidget):
         fully_filtered = self._type_filtered_comparisons(source_filtered)
 
         total = len(source_filtered)
-        conflict_total = sum(1 for c in source_filtered if c.severity != "none")
+        conflict_total = sum(1 for c in source_filtered if self._severity_of(c) != "none")
 
         counts = {"critical": 0, "medium": 0, "low": 0}
         for comparison in fully_filtered:
-            if comparison.severity in counts:
-                counts[comparison.severity] += 1
-        counts["conflicts"] = sum(1 for c in fully_filtered if c.severity != "none")
+            if self._severity_of(comparison) in counts:
+                counts[self._severity_of(comparison)] += 1
+        counts["conflicts"] = sum(1 for c in fully_filtered if self._severity_of(c) != "none")
         counts["all"] = len(fully_filtered)
 
         current_key = self.filter_combo.currentData()
@@ -15894,41 +15943,49 @@ class ChannelComparisonTab(QWidget):
         if filter_key == "all":
             rows = list(comparisons)
         elif filter_key == "conflicts":
-            rows = [c for c in comparisons if c.severity != "none"]
+            rows = [c for c in comparisons if self._severity_of(c) != "none"]
         else:
-            rows = [c for c in comparisons if c.severity == filter_key]
-        rows.sort(key=lambda c: (self.SEVERITY_ORDER[c.severity], c.callsign))
+            rows = [c for c in comparisons if self._severity_of(c) == filter_key]
+        rows.sort(key=lambda c: (self.SEVERITY_ORDER[self._severity_of(c)], c.callsign))
 
-        self.table.setRowCount(len(rows))
-        for row, comparison in enumerate(rows):
-            severity = comparison.severity
-            color = self.SEVERITY_COLORS.get(severity)
-            details = "\n".join(conflict.description for conflict in comparison.conflicts)
-            values = [
+        texts: list[list[str]] = []
+        colors: list[QColor | None] = []
+        for comparison in rows:
+            severity = self._severity_of(comparison)
+            colors.append(self.SEVERITY_COLORS.get(severity))
+            texts.append([
                 tr(self.SEVERITY_LABELS.get(severity, severity)),
                 comparison.callsign,
                 comparison.country,
                 ", ".join(tr(self.SOURCE_DISPLAY_NAMES.get(s, s)) for s in sorted(comparison.per_source)),
-                details,
+                "\n".join(conflict.description for conflict in comparison.conflicts),
                 "\n".join(comparison.warnings),
-            ]
-            for col, value in enumerate(values):
-                item = QTableWidgetItem(value)
-                if color is not None:
-                    item.setBackground(color)
-                self.table.setItem(row, col, item)
-        # QHeaderView's own ResizeToContents (columns 0-3, see __init__) only actually
-        # measures the first resizeContentsPrecision() rows (default 1000) for performance -
-        # with several thousand rows here, a wide value further down (e.g. "Bosnia and
-        # Herzegovina") would otherwise get silently truncated. Raising it to the real row
-        # count (not some large fixed constant, so a small filtered view stays cheap) before
-        # resizing makes every row actually count.
-        self.table.horizontalHeader().setResizeContentsPrecision(max(len(rows), 1))
-        self.table.resizeColumnsToContents()
-        # Row heights follow the now-final column widths (columns 4/5's own Stretch width
-        # decides how many lines a multi-line "Details"/"Warnungen" cell wraps to) - must
-        # run after resizeColumnsToContents(), not before.
-        self.table.resizeRowsToContents()
+            ])
+        self.table.setUpdatesEnabled(False)
+        try:
+            self.table_model.set_rows(texts, colors)
+            # Columns 0-3 fit their widest value. Measured once per distinct string -
+            # few severities/countries/source sets, so this stays cheap at any row count.
+            metrics = QFontMetrics(self.table.font())
+            header = self.table.horizontalHeader()
+            header_metrics = QFontMetrics(header.font())
+            for col in range(4):
+                # Only the longest strings can be the widest: measuring all ~15k distinct
+                # callsigns alone took a noticeable fraction of a second.
+                longest = sorted({row[col] for row in texts}, key=len, reverse=True)[:50]
+                widest = max((metrics.horizontalAdvance(value) for value in longest), default=0)
+                title = str(self.table_model.headerData(col, Qt.Orientation.Horizontal) or "")
+                header.resizeSection(col, max(widest, header_metrics.horizontalAdvance(title)) + 20)
+            # Row height from the line count of "Details"/"Warnungen" (one entry per line).
+            vertical = self.table.verticalHeader()
+            line_height = metrics.lineSpacing()
+            base_height = vertical.defaultSectionSize()
+            for row, values in enumerate(texts):
+                lines = max(values[4].count("\n"), values[5].count("\n")) + 1
+                if lines > 1:
+                    vertical.resizeSection(row, max(base_height, lines * line_height + 8))
+        finally:
+            self.table.setUpdatesEnabled(True)
 
         # No separate "N von M Kanälen angezeigt" text here - the filter combo's own
         # per-entry counts (see _refresh_filter_labels()) already say that, and duplicating

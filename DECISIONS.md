@@ -8225,3 +8225,9 @@ executable is never in the way.
     its order differed from the radio. It now walks `all_groups` (codeplug.zones order):
     map zones keep their own map+table pages, consecutive zones without a map share
     chained table pages at their place, and "Kanäle ohne Kartendarstellung" stays last.
+420. **Source comparison table is model/view, no auto-sizing.** Toggling a filter with tens
+    of thousands of channels froze the GUI (one QTableWidgetItem per cell plus
+    resizeRows/ColumnsToContents over every row). It now uses a QAbstractTableModel; columns
+    0-3 are sized from the longest strings, rows from the line count of Details/Warnungen,
+    and word wrap is off (overlong lines elided, tooltip has the full text). Do not switch
+    back to ResizeToContents or word wrap - both measure every row through the view.
