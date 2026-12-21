@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- "Daten korrigieren" sends no report without your own callsign, name and email: if one is
+  missing it asks for them, stores them in the "Allgemein" tab and then continues.
 - Generated codeplug view: new vertical tab "Konflikte" - the source comparison restricted
   to this codeplug's countries and channels, with the same filters, search, detail window
   and "Daten korrigieren" buttons. Needs a codeplug generated with this version (the run's

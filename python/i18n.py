@@ -1063,6 +1063,11 @@ _CATALOG_EN: dict[str, str] = {
     "{label} ({count} von {total} · {pct_total:.1f}% aller Kanäle)":
         "{label} ({count} of {total} · {pct_total:.1f}% of all channels)",
     "{label} (0 von 0)": "{label} (0 of 0)",
+    'Eigene Angaben für Update-Mails': 'Own details for update mails',
+    'Für die Meldung an den Datenbankbetreiber fehlen eigene Angaben. Sie werden im Tab "Allgemein" hinterlegt (mit der Konfiguration speichern) und künftig für alle Meldungen verwendet.': 'Your own details are missing for the report to the database operator. They are stored in the "Allgemein" tab (save them with the configuration) and used for all future reports.',
+    'Eigenes Rufzeichen:': 'Own callsign:',
+    'Eigener Name:': 'Own name:',
+    'Eigene E-Mail-Adresse:': 'Own email address:',
     'z.B. name@example.org': 'e.g. name@example.org',
     'Eigene Angaben, unabhängig von den Codeplugs. Für Update-Mails an Datenbankbetreiber: werden in die vorformulierten Korrektur-Mails und Webseiten-Kommentare ("Daten korrigieren" im Quellenvergleich) eingesetzt. Name und E-Mail gehen an keine API.': 'Your own details, independent of the codeplugs. For update mails to database operators: inserted into the prepared correction mails and website comments ("Daten korrigieren" in the source comparison). Name and email are sent to no API.',
     'Eigenes Rufzeichen (API-Zugriffe, Update-Mails):': 'Own callsign (API access, update mails):',

@@ -528,6 +528,16 @@ def _set_active_config_path(path: Path | None) -> None:
     _active_config_path = path
 
 
+_operator_store: "Callable[[str, str, str], None] | None" = None
+
+
+def _set_operator_store(store: "Callable[[str, str, str], None] | None") -> None:
+    """MainWindow registers how to put the operator's callsign, name and email into its
+    "Allgemein" tab - used when a correction report asks for them (_ask_sender())."""
+    global _operator_store
+    _operator_store = store
+
+
 def _set_active_config_provider(provider: Callable[[], dict[str, Any]] | None) -> None:
     """MainWindow registers its collect(): the config as currently edited in the GUI."""
     global _active_config_provider
@@ -15390,6 +15400,13 @@ class GeneralTab(QWidget):
             result["geoapi_world"] = {"api_key": geoapi_world_key}
         return result
 
+    def set_operator(self, callsign: str, name: str, email: str) -> None:
+        """Fill in the operator's own details (asked for by a correction report); like any
+        edit they count as unsaved changes until the config is saved."""
+        self.callsign_edit.setText(callsign)
+        self.operator_name_edit.setText(name)
+        self.operator_email_edit.setText(email)
+
     def set_values(self, data: dict[str, Any]) -> None:
         self.callsign_edit.setText(str(data.get("callsign", "")))
         self.operator_name_edit.setText(str(data.get("operator_name") or ""))
@@ -15918,10 +15935,12 @@ class _ChannelComparisonDetailDialog(QDialog):
         comparison = self._comparison
         if comparison is None:
             return
+        sender = self._ask_sender()
+        if sender is None:
+            return  # no report without the sender's own details
         record = comparison.per_source[key]
         diffs = source_corrections.differences(key, comparison, self._merged, self._sources, self._labels)
         compared = [self._labels.get(other, other) for other in sorted(comparison.per_source)]
-        sender = self._sender()
         if correction.url.startswith("mailto:"):
             QDesktopServices.openUrl(QUrl(source_corrections.mail_url(
                 correction.url, record, diffs, compared, correction.german, sender,
@@ -15933,6 +15952,55 @@ class _ChannelComparisonDetailDialog(QDialog):
         QGuiApplication.clipboard().setText(comment)
         QDesktopServices.openUrl(QUrl(correction.url))
         _CorrectionHelpDialog(self, self._labels.get(key, key), correction, diffs, comment).show()
+
+    def _ask_sender(self) -> "source_corrections.Sender | None":
+        """The operator's details; if callsign, name or email is missing, ask for them and
+        store them in the "Allgemein" tab first. None if the user cancels - a database
+        operator needs to know who reports, so there is no anonymous report."""
+        sender = self._sender()
+        if sender.callsign and sender.name and sender.email:
+            return sender
+        dialog = QDialog(self)
+        dialog.setWindowTitle(tr("Eigene Angaben für Update-Mails"))
+        layout = QVBoxLayout(dialog)
+        intro = QLabel(tr(
+            "Für die Meldung an den Datenbankbetreiber fehlen eigene Angaben. Sie werden im "
+            "Tab \"Allgemein\" hinterlegt (mit der Konfiguration speichern) und künftig für alle "
+            "Meldungen verwendet."
+        ))
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+        form = QFormLayout()
+        edits = {}
+        for field_name, label, value in (
+            ("callsign", tr("Eigenes Rufzeichen:"), sender.callsign),
+            ("name", tr("Eigener Name:"), sender.name),
+            ("email", tr("Eigene E-Mail-Adresse:"), sender.email),
+        ):
+            edits[field_name] = QLineEdit(value)
+            form.addRow(label, edits[field_name])
+        layout.addLayout(form)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        ok_button = buttons.button(QDialogButtonBox.StandardButton.Ok)
+
+        def update_ok() -> None:
+            values = {key: edit.text().strip() for key, edit in edits.items()}
+            ok_button.setEnabled(all(values.values()) and "@" in values["email"])
+
+        for edit in edits.values():
+            edit.textChanged.connect(update_ok)
+        update_ok()
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        dialog.resize(480, dialog.sizeHint().height())
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return None
+        callsign, name, email = (edits[key].text().strip() for key in ("callsign", "name", "email"))
+        callsign = callsign.upper()
+        if _operator_store is not None:
+            _operator_store(callsign, name, email)
+        return source_corrections.Sender(callsign, name, email)
 
     @staticmethod
     def _sender() -> "source_corrections.Sender":
@@ -20024,6 +20092,7 @@ class MainWindow(QMainWindow):
         self.current_path: Path | None = None
         # Background work reads the config as edited here, not a file (see _load_active_config()).
         _set_active_config_provider(self.collect)
+        _set_operator_store(lambda callsign, name, email: self.general_tab.set_operator(callsign, name, email))
         # The dict collect() produced right after the last successful load or save - used by
         # is_dirty() to detect unsaved changes (closeEvent()/_generate_codeplugs()/
         # _confirm_discard_before_opening() all warn on those) rather than trying to wire a

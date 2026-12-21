@@ -8359,3 +8359,11 @@ executable is never in the way.
     callsign, RX, country of every channel's repeater), not a rebuild, so the list matches
     the files on disk; a record matches by `comparison_channel_key()` (callsign, RX to the
     kHz). Older snapshots lack the key: the tab asks for a regeneration instead of guessing.
+
+437. **No anonymous correction report (amends #435).** Owner: no report while callsign,
+    name or email is unset; ask, store on the general page, then continue. `_ask_sender()`
+    asks only for what is missing, requires all three (email with "@"), writes them through
+    `_set_operator_store()` (registered by MainWindow, so the detail dialog needs no
+    reference to it) into the "Allgemein" fields - unsaved like any edit - and cancel
+    aborts the report. The bracketed placeholders of #435 remain only for text built
+    outside this path.
