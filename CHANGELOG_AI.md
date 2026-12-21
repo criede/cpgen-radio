@@ -10,6 +10,12 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- New zone property for geo, OV and Distrikt zones, set per zone in the new
+  "Zoneninhalt" section: repeaters and calling/OV channels in one zone, in two separate
+  zones (the second named with "." in front, counted as its own zone against the device
+  limit), repeaters only, or calling/OV only. Global zones taken into a codeplug keep their
+  setting unless the codeplug changes it, or the device has another default: the VR-N76
+  splits by default, every other device keeps everything in one zone.
 - VGC VR-N76: no separate CALL/APRS zone while geo/DOK/Distrikt zones exist. The calling
   channels are already in every geo zone and APRS is slot 32 of every zone, so one of the
   radio's 6 zones is freed.

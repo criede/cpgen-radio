@@ -209,6 +209,13 @@ opengd77: {}
 #     that balancing formula would otherwise still split into several small zones (it
 #     doesn't shrink to 1 zone until the total channel count is very small). Default: 0
 #     (no floor - balancing always applies, even to a small country).
+#   geo_zone_contents / dok_zone_contents / dok_distrikt_zone_contents: per zone (geo zone
+#     name / DOK / Distrikt name) what it holds: combined (repeaters and calling/OV
+#     channels in one zone - default), separate (two zones; the calling/OV one is named
+#     with "." in front, and each counts against the device's zone limit), repeaters, or
+#     calls (calling/OV channels only). A codeplug's own value wins; otherwise the global
+#     one applies, unless the device has another default (VR-N76: separate).
+#     Example: geo_zone_contents: {"Home QTH": separate}
 #   geo_zones: additional named zones by geography rather than country/prefix - a list of:
 #     name:      the zone's name
 #     mode:      "area" - one zone covering the convex hull of the radius_km circle around

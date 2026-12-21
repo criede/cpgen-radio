@@ -80,6 +80,9 @@ class VgcModel:
     # Owner: no own CALL/APRS zone while geo/DOK/Distrikt zones exist - those already hold
     # the calling channels, APRS is slot 32 of every zone; saves one of only 6 zones.
     call_aprs_zone: bool = False
+    # Owner: small zones - repeaters and calling/OV channels of a geo/OV/Distrikt zone go to
+    # two separate zones by default (codeplug.resolve_zone_content()).
+    zone_content_default: str = "separate"
     # Whether cpgen can write the codeplug straight to the radio over Bluetooth (see
     # vgc_bluetooth.py) - gates the GUI's transfer block in the codeplug view.
     bluetooth_programming: bool = True

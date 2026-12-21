@@ -319,6 +319,8 @@ new ones under the appropriate category, or create a new category when necessary
 - [x] Add the same always-on IARU Region 1 FM calling channels a geo-zone already gets
   (regardless of what matched geographically) to DOK-Zones and Distrikt-Zones too.
 - [x] Allow zones to be disabled so they are not generated without having to delete them.
+- [x] Per-zone content for geo/OV/Distrikt zones (combined, separate, repeaters only,
+  calling/OV only), device default (VR-N76: separate).
 - [x] Band plan per codeplug from its callsign (country -> ITU region), country band edges,
   calling and APRS frequencies; plans in use copied into the config, edits warned.
 - [ ] Find sourced 2 m APRS frequencies for Mexico, South Korea and India (and calling

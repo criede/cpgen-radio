@@ -555,7 +555,7 @@ class CpgenConfig:
             codeplug_fields.setdefault("callsign", "")
             codeplug_fields.setdefault("device_id", "")
             codeplug_fields.setdefault("manufacturer", "Anytone")
-            codeplug_fields["zone_filters"] = _deep_merge(self.zone_settings, zone_overrides)
+            codeplug_fields["zone_filters"] = _deep_merge(_global_zone_view(self.zone_settings), zone_overrides)
             codeplug_fields["zone_filters"] = _add_included_global_zones(
                 codeplug_fields["zone_filters"], self.zone_settings
             )
@@ -803,6 +803,20 @@ _INCLUDED_GLOBAL_ZONE_KEYS = (
     "include_global_dok_zones",
     "include_global_dok_distrikt_zones",
 )
+
+
+# Per-zone content mappings (codeplug.ZONE_CONTENTS). The global block's values are passed on
+# under "global_*" so generate_zones() can tell them from the codeplug's own: owner - a
+# device with its own default (VR-N76) ignores the global value, the codeplug's own wins.
+_ZONE_CONTENT_KEYS = ("geo_zone_contents", "dok_zone_contents", "dok_distrikt_zone_contents")
+
+
+def _global_zone_view(global_zone_settings: dict[str, Any]) -> dict[str, Any]:
+    view = dict(global_zone_settings)
+    for key in _ZONE_CONTENT_KEYS:
+        if key in view:
+            view["global_" + key] = view.pop(key)
+    return view
 
 
 def _add_included_global_zones(

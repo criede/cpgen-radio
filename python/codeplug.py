@@ -192,6 +192,21 @@ LICENSE_FREE_ZONE_NAME_MARKER = "_"
 # reason "_" was chosen for LICENSE_FREE_ZONE_NAME_MARKER: unconfirmed against a real
 # export, but already in DEFAULT_NAME_CHARS and not yet used as a marker.
 CALL_APRS_ZONE_NAME_MARKER = "."
+
+# Zone content (owner): what a geo/OV(DOK)/Distrikt zone holds - its repeaters and its
+# calling/OV round-table channels together, in two separate zones, or only one of them. A
+# property of each zone, set per zone (config "geo_zone_contents"/"dok_zone_contents"/
+# "dok_distrikt_zone_contents", zone name/DOK/Distrikt -> value). The second zone of
+# "separate" holds the calling/OV channels; its name gets CALL_APRS_ZONE_NAME_MARKER in
+# front (e.g. ".+Bayreuth"), so it stays distinct after truncation to short device names.
+ZONE_CONTENT_COMBINED = "combined"
+ZONE_CONTENT_SEPARATE = "separate"
+ZONE_CONTENT_REPEATERS = "repeaters"
+ZONE_CONTENT_CALLS = "calls"
+ZONE_CONTENTS = (ZONE_CONTENT_COMBINED, ZONE_CONTENT_SEPARATE, ZONE_CONTENT_REPEATERS, ZONE_CONTENT_CALLS)
+# Owner: "combined" is the default for global zones and for devices with large zones; a
+# model with small zones declares its own (VgcModel.zone_content_default = "separate").
+DEFAULT_ZONE_CONTENT = ZONE_CONTENT_COMBINED
 # Prepended (before GEO_ZONE_NAME_MARKER/OV_ZONE_NAME_MARKER - see below) to a zone's own
 # name whenever it was individually selected via "scan_zone_names"/"scan_dok_zones"/
 # "scan_distrikt_zones" (Hytera/AnyTone opt-in "Scanlist aktivieren" - see
@@ -910,6 +925,12 @@ class Codeplug:
         scan_dok_zones: list[str] | None = None,
         scan_distrikt_zones: list[str] | None = None,
         manual_channels_zone: bool = False,
+        geo_zone_contents: dict[str, str] | None = None,
+        dok_zone_contents: dict[str, str] | None = None,
+        dok_distrikt_zone_contents: dict[str, str] | None = None,
+        global_geo_zone_contents: dict[str, str] | None = None,
+        global_dok_zone_contents: dict[str, str] | None = None,
+        global_dok_distrikt_zone_contents: dict[str, str] | None = None,
     ) -> "Codeplug":
         """Filter `repeaters`, build one channel per (repeater, mode) pair named per this
         codeplug's manufacturer, group them into zones, and store the result on
@@ -1205,8 +1226,12 @@ class Codeplug:
         effective_scan_distrikt_zones = scan_distrikt_zones if manual_scan_zones else None
 
         geo_zone_list, geo_zone_adjustments, geo_zone_scan_lists, geo_zone_channels, geo_zone_dropped_repeater_ids = (
-            _build_geo_zones(
-                channels, geo_zones or [], model, call_channels, roaming_zone_names=roaming_zone_names,
+            _build_geo_zones_by_content(
+                channels, geo_zones or [], model, call_channels, ov_channel_ids,
+                lambda name: resolve_zone_content(
+                    model, (geo_zone_contents or {}).get(name), (global_geo_zone_contents or {}).get(name)
+                ),
+                roaming_zone_names=roaming_zone_names,
                 gps_roaming_zone_names=gps_roaming_zone_names, extra_repeaters=geo_zone_extra_repeaters,
                 scan_zone_names=effective_scan_zone_names, cept_frequencies_data=cept_frequencies_data,
             )
@@ -1261,6 +1286,10 @@ class Codeplug:
         dok_voronoi_zone_list, dok_voronoi_zone_cells_by_id, dok_voronoi_zone_label_anchors_by_id = _build_dok_voronoi_zones(
             dok_groups, cell_by_dok, ortsverband_by_dok, site_by_dok, set(dok_zones or []), model,
             call_channels=call_channels,
+            content_for_key=lambda dok: resolve_zone_content(
+                model, (dok_zone_contents or {}).get(dok), (global_dok_zone_contents or {}).get(dok)
+            ),
+            ov_channel_ids=frozenset(ov_channel_ids),
             roaming_doks=frozenset(roaming_dok_zones or ()),
             gps_roaming_doks=frozenset(gps_roaming_dok_zones or ()),
             scan_doks=frozenset(effective_scan_dok_zones or ()),
@@ -1270,6 +1299,11 @@ class Codeplug:
             dok_groups, cell_by_dok, dok_to_distrikt, site_by_dok,
             set(dok_distrikt_zones or []), model,
             call_channels=call_channels,
+            content_for_key=lambda distrikt: resolve_zone_content(
+                model, (dok_distrikt_zone_contents or {}).get(distrikt),
+                (global_dok_distrikt_zone_contents or {}).get(distrikt),
+            ),
+            ov_channel_ids=frozenset(ov_channel_ids),
             extra_repeaters=dok_distrikt_zone_extra_repeaters,
             candidate_channels=country_channels,
             roaming_distrikte=frozenset(roaming_distrikt_zones or ()),
@@ -3878,6 +3912,141 @@ def _build_license_free_zones(
     return zones, combined_scan_zones
 
 
+def device_zone_content_default(model) -> str:
+    return getattr(model, "zone_content_default", DEFAULT_ZONE_CONTENT)
+
+
+def resolve_zone_content(model, own: str | None = None, global_value: str | None = None) -> str:
+    """The content of one zone. Owner: a codeplug's own setting wins; otherwise the global
+    zone's - unless the device has another default than global zones have, then the
+    device's default counts (VR-N76: its small zones are split by default even when the
+    global zone says "combined")."""
+    for value in (own, global_value):
+        if value is not None and value not in ZONE_CONTENTS:
+            raise CodeplugError(f"Unknown zone content {value!r}, allowed: {', '.join(ZONE_CONTENTS)}")
+    device_default = device_zone_content_default(model)
+    if own:
+        return own
+    if global_value and device_default == DEFAULT_ZONE_CONTENT:
+        return global_value
+    return device_default
+
+
+def _zone_content_parts(content: str) -> list[tuple[bool, bool, bool]]:
+    """(with_repeaters, with_calls, calls_zone_marker) per device zone one configured zone
+    becomes - the one place geo zones and OV/Distrikt zones read `content` from."""
+    return {
+        ZONE_CONTENT_COMBINED: [(True, True, False)],
+        ZONE_CONTENT_REPEATERS: [(True, False, False)],
+        ZONE_CONTENT_CALLS: [(False, True, False)],
+        ZONE_CONTENT_SEPARATE: [(True, False, False), (False, True, True)],
+    }[content]
+
+
+def _mark_calls_zone(zone: GeneratedZone, model) -> None:
+    """The calling/OV half of a "separate" zone: marked name, and no roaming/talkgroup
+    features - those only concern the repeaters, which live in the other half."""
+    zone.name = sanitize_channel_name(
+        CALL_APRS_ZONE_NAME_MARKER + zone.name, model.channel_name_allowed_chars, model.channel_name_max_length
+    )
+    zone.roaming_zone = False
+    zone.gps_roaming_zone = False
+    zone.gps_roaming_circle = None
+    zone.roaming_channels = None
+    zone.roaming_list_name = None
+    zone.read_static_talkgroups = False
+    zone.collect_heard_contacts = False
+
+
+# Group-key suffix of the calling/OV half of a "separate" OV/Distrikt zone.
+_CALLS_KEY_SUFFIX = "\x01calls"
+
+
+@dataclass
+class _ContentGroups:
+    """OV/Distrikt groups after applying each key's zone content (_split_groups_by_content())."""
+
+    groups: dict[str, list[GeneratedChannel]]
+    # part key -> its configured key (DOK/Distrikt)
+    origin: dict[str, str]
+    # part keys that get the calling channels appended
+    call_keys: set[str]
+    # part keys without repeaters: no roaming, kept even with no OV channel of their own
+    calls_only_keys: set[str]
+    # part keys that are the second ("separate") zone
+    calls_zone_keys: set[str]
+
+
+def _split_groups_by_content(
+    groups: dict[str, list[GeneratedChannel]], keys, content_for_key, ov_channel_ids: frozenset[int],
+) -> _ContentGroups:
+    result = _ContentGroups({}, {}, set(), set(), set())
+    for key in keys:
+        members = groups.get(key, [])
+        content = content_for_key(key) if content_for_key else ZONE_CONTENT_COMBINED
+        for with_repeaters, with_calls, calls_zone in _zone_content_parts(content):
+            part_key = key + _CALLS_KEY_SUFFIX if calls_zone else key
+            result.groups[part_key] = [
+                c for c in members if (with_calls if id(c) in ov_channel_ids else with_repeaters)
+            ]
+            result.origin[part_key] = key
+            if with_calls:
+                result.call_keys.add(part_key)
+            if not with_repeaters:
+                result.calls_only_keys.add(part_key)
+            if calls_zone:
+                result.calls_zone_keys.add(part_key)
+    return result
+
+
+def _build_geo_zones_by_content(
+    channels: list[GeneratedChannel], geo_zone_entries: list[dict[str, Any]], model,
+    call_channels: list[GeneratedChannel], ov_channel_ids: set[int], content_for_name, *,
+    extra_repeaters: dict[str, list[Repeater]] | None = None, **kwargs,
+) -> tuple[list[GeneratedZone], list[GeoZoneAdjustment], dict[str, bool], dict[str, list[str]], set[int]]:
+    """_build_geo_zones() once per kind of zone part (see _zone_content_parts()): the
+    repeater part matches only repeaters (OV channels left out) and gets no calling
+    channels - so it keeps the zone's full capacity -, the calling part matches only OV
+    channels and gets the calling channels. Splitting and capacity handling stay those of
+    _build_geo_zones()."""
+    repeater_pool = [c for c in channels if id(c) not in ov_channel_ids]
+    ov_pool = [c for c in channels if id(c) in ov_channel_ids]
+    runs: dict[tuple[bool, bool, bool], list[dict[str, Any]]] = {}
+    for entry in geo_zone_entries:
+        name = str(entry.get("name", "")) if isinstance(entry, dict) else ""
+        for part in _zone_content_parts(content_for_name(name)):
+            runs.setdefault(part, []).append(entry)
+    zones: list[GeneratedZone] = []
+    adjustments: list[GeoZoneAdjustment] = []
+    scan_lists: dict[str, bool] = {}
+    channels_by_piece: dict[str, list[str]] = {}
+    dropped: set[int] = set()
+    for (with_repeaters, with_calls, calls_zone), entries in runs.items():
+        pool = channels if with_repeaters and with_calls else repeater_pool if with_repeaters else ov_pool
+        run_zones, run_adjustments, run_scans, run_channels, run_dropped = _build_geo_zones(
+            pool, entries, model, call_channels if with_calls else [],
+            extra_repeaters=extra_repeaters if with_repeaters else None, **kwargs,
+        )
+        if not with_repeaters:
+            for zone in run_zones:
+                if calls_zone:
+                    _mark_calls_zone(zone, model)
+                else:
+                    zone.roaming_zone = zone.gps_roaming_zone = False
+                    zone.roaming_channels = None
+            if calls_zone:
+                prefix = CALL_APRS_ZONE_NAME_MARKER
+                run_scans = {prefix + name: value for name, value in run_scans.items()}
+                run_channels = {prefix + name: value for name, value in run_channels.items()}
+                run_adjustments = []  # the repeater part already reports this zone's adjustments
+        zones.extend(zone for zone in run_zones if zone.channels)
+        adjustments.extend(run_adjustments)
+        scan_lists.update(run_scans)
+        channels_by_piece.update(run_channels)
+        dropped |= run_dropped
+    return zones, adjustments, scan_lists, channels_by_piece, dropped
+
+
 def is_synthetic_aprs_channel(channel: GeneratedChannel) -> bool:
     """Whether `channel` is one of the always-generated APRS channels of the band plan
     (bandplan.APRS_LABELS) - the one test cpsprogrammer.py (Hytera/VGC exclusion) and vgc.py
@@ -4047,6 +4216,7 @@ def _zones_from_groups(
     gps_roaming_keys: frozenset[str] = frozenset(),
     scan_keys: frozenset[str] = frozenset(),
     allow_split: bool = True,
+    content: _ContentGroups | None = None,
 ) -> tuple[list[GeneratedZone], dict[int, list[list[tuple[float, float]]]], dict[int, tuple[float, float]]]:
     """Turns `groups` (site key -> member channels, from _assign_nearest_site(), already
     widened with each key's own OV round-table channel(s) by the caller) into one
@@ -4161,7 +4331,7 @@ def _zones_from_groups(
     `_split_oversized_distrikt_group()`'s own internal per-mode/network thresholds, not
     adjusted for this) ever left less headroom than expected."""
     max_scan_list_channels = getattr(model, "max_scan_list_channels", None)
-    call_channels = call_channels or []
+    all_call_channels = call_channels or []
     # Same "prefer AnyTone's own attribute name, fall back to Hytera's" lookup
     # _build_geo_zones() already uses for its own single-point roaming truncation - see
     # GeneratedZone.roaming_channels' own docstring.
@@ -4201,13 +4371,18 @@ def _zones_from_groups(
         return sorted(candidates, key=lambda c: axis_projection[id(c.repeater)])[:max_roaming_per_zone]
 
     zones: list[GeneratedZone] = []
+    zone_keys: list[str] = []
     cells: dict[int, list[list[tuple[float, float]]]] = {}
     label_anchors: dict[int, tuple[float, float]] = {}
     for key, member_channels in groups.items():
-        if key not in selected_keys or not member_channels:
+        # `content` (see _split_groups_by_content()): which keys get the calling channels,
+        # and which are a calling/OV-only part.
+        calls_only = content is not None and key in content.calls_only_keys
+        call_channels = all_call_channels if content is None or key in content.call_keys else []
+        if key not in selected_keys or not (member_channels or (calls_only and call_channels)):
             continue
-        key_roams = key in roaming_keys
-        key_gps_roams = key in gps_roaming_keys
+        key_roams = key in roaming_keys and not calls_only
+        key_gps_roams = key in gps_roaming_keys and not calls_only
         key_scans = key in scan_keys
         plain_base_name = name_for_key(key)
         # Same SCAN_LIST_NAME_MARKER ("$") prefix _build_geo_zones() already applies to a
@@ -4253,6 +4428,7 @@ def _zones_from_groups(
                 roaming_list_name=roaming_list_name,
             )
             zones.append(zone)
+            zone_keys.append(key)
             if cell:
                 cells[id(zone)] = cell
             if anchor:
@@ -4285,10 +4461,15 @@ def _zones_from_groups(
                 roaming_list_name=roaming_list_name,
             )
             zones.append(zone)
+            zone_keys.append(key)
             if cell:
                 cells[id(zone)] = cell
             if anchor:
                 label_anchors[id(zone)] = anchor
+    if content is not None:
+        for zone, key in zip(zones, zone_keys):
+            if key in content.calls_zone_keys:
+                _mark_calls_zone(zone, model)
     return zones, cells, label_anchors
 
 
@@ -4368,6 +4549,7 @@ def _build_dok_voronoi_zones(
     *, call_channels: list[GeneratedChannel] | None = None,
     roaming_doks: frozenset[str] = frozenset(), gps_roaming_doks: frozenset[str] = frozenset(),
     scan_doks: frozenset[str] = frozenset(),
+    content_for_key=None, ov_channel_ids: frozenset[int] = frozenset(),
 ) -> tuple[list[GeneratedZone], dict[int, list[list[tuple[float, float]]]], dict[int, tuple[float, float]]]:
     """One zone per Ortsverband in `selected_doks`, from the shared `groups`/`cell_by_dok`
     (see _dok_group_data()) - this is what makes a selected OV's own round-table channel
@@ -4401,14 +4583,21 @@ def _build_dok_voronoi_zones(
     No-op (returns ([], {}, {})) if `selected_doks` is empty."""
     if not selected_doks:
         return [], {}, {}
-    cells_wrapped = {dok: [cell] for dok, cell in cell_by_dok.items() if cell}
+    content = _split_groups_by_content(groups, sorted(selected_doks), content_for_key, ov_channel_ids)
+    cells_wrapped = {
+        part: [cell] for part, dok in content.origin.items() if (cell := cell_by_dok.get(dok))
+    }
+    anchors = {part: site_by_dok[dok] for part, dok in content.origin.items() if dok in site_by_dok}
     return _zones_from_groups(
-        groups, cells_wrapped, site_by_dok, selected_doks,
-        lambda dok: OV_ZONE_NAME_MARKER + ov_frequenzen.zone_label(dok, ortsverband_by_dok[dok]),
+        content.groups, cells_wrapped, anchors, set(content.groups),
+        lambda part: OV_ZONE_NAME_MARKER + ov_frequenzen.zone_label(
+            content.origin[part], ortsverband_by_dok[content.origin[part]]
+        ),
         model,
         call_channels=call_channels,
         roaming_keys=roaming_doks, gps_roaming_keys=gps_roaming_doks,
         scan_keys=scan_doks,
+        content=content,
     )
 
 
@@ -4554,6 +4743,7 @@ def _build_dok_distrikt_zones(
     roaming_distrikte: frozenset[str] = frozenset(),
     gps_roaming_distrikte: frozenset[str] = frozenset(),
     scan_distrikte: frozenset[str] = frozenset(),
+    content_for_key=None, ov_channel_ids: frozenset[int] = frozenset(),
 ) -> tuple[list[GeneratedZone], dict[int, list[list[tuple[float, float]]]], dict[int, tuple[float, float]]]:
     """One zone per DARC-Distrikt in `selected_distrikte` (e.g. "Baden") - the UNION of
     every one of that Distrikt's own Ortsverbände's `groups`/`cell_by_dok` entries (see
@@ -4680,13 +4870,27 @@ def _build_dok_distrikt_zones(
     expanded_label_anchors: dict[str, tuple[float, float]] = {}
     expanded_keys: set[str] = set()
     key_to_name: dict[str, str] = {}
-    for distrikt in selected_distrikte:
-        member_channels = distrikt_groups.get(distrikt, [])
+    # Zone content first (see _split_groups_by_content()), so only the part that really
+    # holds repeaters is ever split by mode/network; the expanded keys below inherit their
+    # part's content flags.
+    content = _split_groups_by_content(distrikt_groups, sorted(selected_distrikte), content_for_key, ov_channel_ids)
+    expanded_content = _ContentGroups({}, {}, set(), set(), set())
+    for part_key, member_channels in content.groups.items():
+        distrikt = content.origin[part_key]
+        part_calls = call_channels if part_key in content.call_keys else []
         pieces = [("", member_channels)]
-        if len(member_channels) + len(call_channels) > model.max_channels_per_zone:
+        if len(member_channels) + len(part_calls) > model.max_channels_per_zone:
             pieces = _split_oversized_distrikt_group(distrikt, member_channels, model)
         for suffix, chans in pieces:
-            key = f"{distrikt}\x00{suffix}" if suffix else distrikt
+            key = f"{part_key}\x00{suffix}" if suffix else part_key
+            expanded_content.origin[key] = distrikt
+            for flags, expanded in (
+                (content.call_keys, expanded_content.call_keys),
+                (content.calls_only_keys, expanded_content.calls_only_keys),
+                (content.calls_zone_keys, expanded_content.calls_zone_keys),
+            ):
+                if part_key in flags:
+                    expanded.add(key)
             expanded_groups[key] = chans
             expanded_cells[key] = distrikt_cells.get(distrikt, [])
             anchor = distrikt_label_anchors.get(distrikt)
@@ -4714,6 +4918,7 @@ def _build_dok_distrikt_zones(
         gps_roaming_keys=frozenset(expanded_gps_roaming_keys),
         scan_keys=frozenset(expanded_scan_keys),
         allow_split=False,
+        content=expanded_content,
     )
 
 

@@ -128,7 +128,9 @@ import repeaters
 import license_free
 import ov_frequenzen
 from codeplug import (
+    DEFAULT_ZONE_CONTENT,
     GEO_ZONE_NAME_MARKER,
+    ZONE_CONTENTS,
     SCAN_LIST_NAME_MARKER,
     GeoZoneSpec,
     _build_channels,
@@ -6543,7 +6545,10 @@ class DokZonesEditor(QWidget):
 _COUNTRY_NAME_BY_ISO = {iso: name for name, (iso, _prefix) in repeaters.COUNTRY_INFO.items()}
 
 
-def _refresh_roaming_dok_distrikt_names(dok_zones_editor: "DokZonesEditor", roaming_zones_editor: "RoamingZonesEditor") -> None:
+def _refresh_roaming_dok_distrikt_names(
+    dok_zones_editor: "DokZonesEditor", roaming_zones_editor: "RoamingZonesEditor | ZoneContentEditor",
+    included: "_IncludedGlobalZonesEditor | None" = None,
+) -> None:
     """Feeds `roaming_zones_editor`'s own DOK-/Distrikt-Zonen checklists from
     `dok_zones_editor`'s CURRENT selection (selected_doks()/selected_distrikte(), raw DOK
     codes/Distrikt names - see RoamingZonesEditor.set_dok_zone_names()'s own docstring on why
@@ -6554,11 +6559,18 @@ def _refresh_roaming_dok_distrikt_names(dok_zones_editor: "DokZonesEditor", roam
     effective; see CodeplugWidget's own wiring comment for why that one isn't nested inside
     zones_override at all)."""
     ortsverband_by_dok = _cached_ortsverband_by_dok()
-    selected_doks = dok_zones_editor.selected_doks()
+    # `included`: a codeplug's picked global zones count too (ZoneContentEditor).
+    included_values = included.values() if included is not None else {}
+    selected_doks = list(dict.fromkeys(
+        dok_zones_editor.selected_doks() + list(included_values.get("include_global_dok_zones") or [])
+    ))
     roaming_zones_editor.set_dok_zone_names(
         [(dok, f"{dok} {ortsverband_by_dok.get(dok, '')}".strip()) for dok in selected_doks]
     )
-    roaming_zones_editor.set_distrikt_zone_names(dok_zones_editor.selected_distrikte())
+    roaming_zones_editor.set_distrikt_zone_names(list(dict.fromkeys(
+        dok_zones_editor.selected_distrikte()
+        + list(included_values.get("include_global_dok_distrikt_zones") or [])
+    )))
 
 
 def _bulk_roaming_selection(
@@ -7357,6 +7369,146 @@ class RoamingZonesEditor(QWidget):
         self.set_roaming_clusters(list(data.get("roaming_clusters") or []))
 
 
+_ZONE_CONTENT_LABELS = {
+    "combined": "Relais + Anruf/OV in einer Zone",
+    "separate": "Relais und Anruf/OV getrennt (2 Zonen)",
+    "repeaters": "Nur Relais",
+    "calls": "Nur Anruf/OV",
+}
+
+
+class _ZoneContentList(QGroupBox):
+    """One row per zone (geo name, DOK or Distrikt) with its content combo - see
+    ZoneContentEditor. Only explicit choices are stored; "Standard" means none. Choices for
+    zones not listed right now are kept until a list arrives (lazy building), then only
+    listed zones count - a deleted zone's setting is dropped on the next save."""
+
+    def __init__(self, title: str, parent=None):
+        super().__init__(title, parent)
+        self._layout = QGridLayout(self)
+        self._values: dict[str, str] = {}
+        self._combos: dict[str, NoWheelComboBox] = {}
+        self._listed: list[str] | None = None
+        self._default_text = tr("Standard")
+        self._empty_label = QLabel(tr("(keine Zonen)"))
+        self._empty_label.setStyleSheet("color: gray;")
+        self._layout.addWidget(self._empty_label, 0, 0)
+
+    def set_items(self, items: list[tuple[str, str]]) -> None:
+        for combo in self._combos.values():
+            combo.deleteLater()
+        while self._layout.count():
+            widget = self._layout.takeAt(0).widget()
+            if widget is not None and widget is not self._empty_label:
+                widget.deleteLater()
+        self._combos = {}
+        self._listed = [key for key, _label in items]
+        self._layout.addWidget(self._empty_label, 0, 0)
+        self._empty_label.setVisible(not items)
+        for row, (key, label) in enumerate(items):
+            combo = NoWheelComboBox()
+            combo.addItem(self._default_text, None)
+            for content in ZONE_CONTENTS:
+                combo.addItem(tr(_ZONE_CONTENT_LABELS[content]), content)
+            index = combo.findData(self._values.get(key))
+            combo.setCurrentIndex(max(0, index))
+            combo.currentIndexChanged.connect(lambda _index, k=key, c=combo: self._store(k, c.currentData()))
+            self._layout.addWidget(QLabel(label), row + 1, 0)
+            self._layout.addWidget(combo, row + 1, 1)
+            self._combos[key] = combo
+
+    def _store(self, key: str, content: str | None) -> None:
+        if content:
+            self._values[key] = content
+        else:
+            self._values.pop(key, None)
+
+    def set_default_text(self, text: str) -> None:
+        self._default_text = text
+        for combo in self._combos.values():
+            combo.setItemText(0, text)
+
+    def values(self) -> dict[str, str]:
+        if self._listed is None:
+            return dict(self._values)
+        return {key: self._values[key] for key in self._listed if key in self._values}
+
+    def set_values(self, values: dict[str, Any] | None) -> None:
+        self._values = {
+            str(key): str(value) for key, value in (values or {}).items() if value in ZONE_CONTENTS
+        }
+        for key, combo in self._combos.items():
+            combo.setCurrentIndex(max(0, combo.findData(self._values.get(key))))
+
+
+class ZoneContentEditor(QWidget):
+    """Owner: per geo/OV/Distrikt zone, whether its repeaters and calling/OV channels share
+    one zone, get two separate zones, or only one of them is used (codeplug.ZONE_CONTENTS,
+    config "geo_zone_contents"/"dok_zone_contents"/"dok_distrikt_zone_contents"). Fed the
+    same zone names as RoamingZonesEditor. A codeplug owns its own instance next to the
+    zones override, like its roaming selection: a global zone taken into a codeplug keeps
+    the global setting, unless the codeplug sets its own - or the device has another default
+    (codeplug.resolve_zone_content())."""
+
+    _KEYS = ("geo_zone_contents", "dok_zone_contents", "dok_distrikt_zone_contents")
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._geo = _ZoneContentList(tr("Geo-Zonen"))
+        self._dok = _ZoneContentList(tr("DOK-Zonen"))
+        self._distrikt = _ZoneContentList(tr("Distrikt-Zonen"))
+        hint = QLabel(tr(
+            "Getrennt: die Anruf- und OV-Frequenzen einer Zone kommen in eine zweite Zone "
+            "(Name mit „.“ davor) - jede Zone zählt dann doppelt gegen die Zonenzahl des Geräts."
+        ))
+        hint.setWordWrap(True)
+        hint.setStyleSheet("color: gray;")
+        row = QHBoxLayout()
+        for box in (self._geo, self._dok, self._distrikt):
+            row.addWidget(box, 1)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(hint)
+        layout.addLayout(row)
+        self.set_device_default(None)
+
+    def _lists(self) -> tuple[_ZoneContentList, _ZoneContentList, _ZoneContentList]:
+        return self._geo, self._dok, self._distrikt
+
+    def set_device_default(self, content: str | None) -> None:
+        """None: the global tab (no device) - Standard is "combined". For a codeplug, the
+        device's default: the global zone's setting applies unless the device has its own."""
+        if content is None:
+            text = tr("Standard ({label})").format(label=tr(_ZONE_CONTENT_LABELS[DEFAULT_ZONE_CONTENT]))
+        elif content == DEFAULT_ZONE_CONTENT:
+            text = tr("Standard (wie globale Zone)")
+        else:
+            text = tr("Standard (Gerät: {label})").format(label=tr(_ZONE_CONTENT_LABELS[content]))
+        for zone_list in self._lists():
+            zone_list.set_default_text(text)
+
+    def set_geo_zone_names(self, names: list[str]) -> None:
+        self._geo.set_items([(name, name) for name in names])
+
+    def set_dok_zone_names(self, doks: list[tuple[str, str]]) -> None:
+        self._dok.set_items(doks)
+
+    def set_distrikt_zone_names(self, distrikte: list[str]) -> None:
+        self._distrikt.set_items([(name, name) for name in distrikte])
+
+    def values(self) -> dict[str, dict[str, str]]:
+        """Only non-empty mappings - an untouched codeplug keeps inheriting."""
+        result = {}
+        for key, zone_list in zip(self._KEYS, self._lists()):
+            if zone_list.values():
+                result[key] = zone_list.values()
+        return result
+
+    def set_values(self, data: dict[str, Any]) -> None:
+        for key, zone_list in zip(self._KEYS, self._lists()):
+            zone_list.set_values(data.get(key))
+
+
 # --------------------------------------------------------------------------------------
 # Zones block (used both for the global "zones:" and each codeplug's own override)
 # --------------------------------------------------------------------------------------
@@ -7397,6 +7549,9 @@ class _IncludedGlobalZonesEditor(QWidget):
     _GEO_KEY = "include_global_geo_zones"
     _DOK_KEY = "include_global_dok_zones"
     _DISTRIKT_KEY = "include_global_dok_distrikt_zones"
+
+    #: A check box was toggled (ZoneContentEditor lists included global zones too).
+    changed = Signal()
 
     def __init__(self, global_provider: Callable[[], dict[str, Any]], parent=None):
         super().__init__(parent)
@@ -7520,6 +7675,8 @@ class _IncludedGlobalZonesEditor(QWidget):
         # _GRID_SLOT_NAME placeholder always stays at index 0 and nothing accumulates.
         checks.clear()
         checks.update(_fill_check_grid(box, entries, selected, empty_note))
+        for check in checks.values():
+            check.toggled.connect(lambda _checked: self.changed.emit())
         empty_note.setVisible(not entries)
 
     def values(self) -> dict[str, Any]:
@@ -7993,6 +8150,19 @@ class ZonesEditor(QWidget):
             # a context-menu toggle straight back into this same live RoamingZonesEditor
             # instance - see DokZonesEditor.set_roaming_zones_editor()'s own docstring.
             self.dok_zones_editor.set_roaming_zones_editor(roaming_zones_editor)
+        # Zone content per zone: owned by whoever owns the roaming selection (the global tab
+        # here; CodeplugWidget has its own) - see ZoneContentEditor.
+        self.zone_content_editor = ZoneContentEditor() if include_roaming_zones_editor else None
+        zone_content_editor = self.zone_content_editor
+        if zone_content_editor is not None:
+            self.geo_zones_editor.changed.connect(
+                lambda: zone_content_editor.set_geo_zone_names(
+                    [str(entry.get("name", "")) for entry in self.geo_zones_editor.values()]
+                )
+            )
+            self.dok_zones_editor.changed.connect(
+                lambda: _refresh_roaming_dok_distrikt_names(self.dok_zones_editor, zone_content_editor)
+            )
 
         countries_box = _CollapsibleGroupBox(tr(
             "Länder (Positivliste - nur diese werden überhaupt berücksichtigt; darf nicht leer sein, "
@@ -8112,6 +8282,10 @@ class ZonesEditor(QWidget):
         layout.addWidget(hotspot_zones_box)
         if include_global_box is not None:
             layout.addWidget(include_global_box)
+        if self.zone_content_editor is not None:
+            zone_content_box = _CollapsibleGroupBox(tr("Zoneninhalt: Relais- und Anruf/OV-Frequenzen"))
+            QVBoxLayout(zone_content_box).addWidget(self.zone_content_editor)
+            layout.addWidget(zone_content_box)
         if self.roaming_zones_editor is not None:
             roaming_zones_box = _CollapsibleGroupBox(tr("DMR- und GPS-Roamingzonen"))
             roaming_zones_layout = QVBoxLayout(roaming_zones_box)
@@ -8344,6 +8518,8 @@ class ZonesEditor(QWidget):
             roaming_clusters = self.roaming_zones_editor.roaming_clusters()
             if roaming_clusters or include_empty_lists:
                 result["roaming_clusters"] = roaming_clusters
+        if self.zone_content_editor is not None:
+            result.update(self.zone_content_editor.values())
         # Only the per-codeplug zones override (include_global_zones_editor=True) has this
         # picker - it carries the names of global zones to additionally import (see
         # _IncludedGlobalZonesEditor + config._add_included_global_zones()). Always written
@@ -8434,6 +8610,8 @@ class ZonesEditor(QWidget):
                     "roaming_clusters": data.get("roaming_clusters") or [],
                 }
             )
+        if self.zone_content_editor is not None:
+            self.zone_content_editor.set_values(data)
         if self.include_global_zones_editor is not None:
             self.include_global_zones_editor.set_values(data)
             # showEvent-based refresh_from_global() (see _IncludedGlobalZonesEditor)
@@ -10475,7 +10653,27 @@ class CodeplugWidget(QScrollArea):
         # (inherited-global or locally-overridden, whichever applies) via its `changed`
         # signal - same wiring ZonesEditor itself uses for its own nested instance.
         self.roaming_zones_editor = RoamingZonesEditor()
+        # Same separate, always-enabled ownership for the per-zone content (ZoneContentEditor).
+        self.zone_content_editor = ZoneContentEditor()
         def _wire_zones_editor(zones_editor: "ZonesEditor") -> None:
+            def geo_names() -> list[str]:
+                names = [str(entry.get("name", "")) for entry in zones_editor.geo_zones_editor.values()]
+                included = zones_editor.include_global_zones_editor
+                for name in (included.values().get("include_global_geo_zones") or []) if included else []:
+                    if name not in names:
+                        names.append(name)
+                return names
+
+            def refresh_zone_content_names() -> None:
+                self.zone_content_editor.set_geo_zone_names(geo_names())
+                _refresh_roaming_dok_distrikt_names(
+                    zones_editor.dok_zones_editor, self.zone_content_editor, zones_editor.include_global_zones_editor
+                )
+
+            zones_editor.geo_zones_editor.changed.connect(refresh_zone_content_names)
+            zones_editor.dok_zones_editor.changed.connect(refresh_zone_content_names)
+            if zones_editor.include_global_zones_editor is not None:
+                zones_editor.include_global_zones_editor.changed.connect(refresh_zone_content_names)
             zones_editor.geo_zones_editor.changed.connect(
                 lambda: self.roaming_zones_editor.set_geo_zone_names(
                     [str(entry.get("name", "")) for entry in zones_editor.geo_zones_editor.values()]
@@ -10522,6 +10720,9 @@ class CodeplugWidget(QScrollArea):
         self.roaming_zones_box = _CollapsibleGroupBox(tr("DMR- und GPS-Roamingzonen"))
         roaming_zones_box_layout = QVBoxLayout(self.roaming_zones_box)
         roaming_zones_box_layout.addWidget(self.roaming_zones_editor)
+        self.zone_content_box = _CollapsibleGroupBox(tr("Zoneninhalt: Relais- und Anruf/OV-Frequenzen"))
+        QVBoxLayout(self.zone_content_box).addWidget(self.zone_content_editor)
+        zones_container_layout.addWidget(self.zone_content_box)
         zones_container_layout.addWidget(self.roaming_zones_box)
         zones_container_layout.addStretch(1)  # collapsed sections stay packed at the top
         self.contacts_override = OverridableSection(
@@ -10782,6 +10983,9 @@ class CodeplugWidget(QScrollArea):
             lambda zones_editor, supported=getattr(device_model, "country_zones", True):
             zones_editor.set_country_zones_supported(supported)
         )
+        self.zone_content_editor.set_device_default(
+            getattr(device_model, "zone_content_default", DEFAULT_ZONE_CONTENT)
+        )
         has_dmr = "DMR" in getattr(device_model, "modes", {"DMR"})
         self.zones_override.defer(
             lambda zones_editor, supported=has_dmr: zones_editor.set_hotspot_zones_supported(supported)
@@ -10999,6 +11203,9 @@ class CodeplugWidget(QScrollArea):
         roaming_values = self.roaming_zones_editor.values()
         if any(roaming_values.values()):
             zones_result.update(roaming_values)
+        # Only explicit choices (see ZoneContentEditor.values()), so an untouched codeplug
+        # keeps the global zones' settings.
+        zones_result.update(self.zone_content_editor.values())
         if zones_result:
             result["zones"] = zones_result
         if self.contacts_override.enabled():
@@ -11182,6 +11389,7 @@ class CodeplugWidget(QScrollArea):
                 "roaming_clusters": zones_entry.get("roaming_clusters") or [],
             }
         )
+        self.zone_content_editor.set_values(zones_entry)
         top_level_countries = entry.get("countries") or []
         if top_level_countries and not self.zones_override.inner.countries_editor.values():
             # Older-format entry: "countries" used to live directly on the codeplug, now

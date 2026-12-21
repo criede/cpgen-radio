@@ -213,6 +213,18 @@ repeater-data fetch or channel build.
   every geo-zone regardless of what matched geographically. Exception: a model with
   `call_aprs_zone = False` (VR-N76, only 6 zones) leaves this zone out while geo/DOK/
   Distrikt zones exist; they carry the calling channels, and APRS is slot 32 of every zone.
+- **Zone content** - every geo/OV/Distrikt zone has a content setting
+  (`codeplug.ZONE_CONTENTS`): repeaters plus calling/OV channels in one zone, in two zones
+  (the second is prefixed `.`), repeaters only, or calling/OV only. Config
+  `geo_zone_contents`/`dok_zone_contents`/`dok_distrikt_zone_contents` (name -> value)
+  globally and per codeplug; `config.py` passes the global ones on as `global_*`, and
+  `resolve_zone_content()` picks the codeplug's value, else the global one, unless the
+  model declares another `zone_content_default` (VR-N76: `separate`). Geo zones run
+  `_build_geo_zones()` once per part (repeater pool without OV channels / OV pool with the
+  calling channels); OV/Distrikt groups are split before packing
+  (`_split_groups_by_content()`). The GUI's `ZoneContentEditor` follows the roaming
+  selection's ownership: the global tab has its own, each codeplug has its own next to the
+  zones override.
 - **OV/Distrikt zones** (`-`) - two independent, per-item-selectable kinds, both from
   `DARC-DOK.yaml` (all 982 German DARC "Ortsverbände" across 24 "Distrikte", not just the
   ~96 Ortsverbände with a documented round-table frequency - see `ov_frequenzen.py`'s

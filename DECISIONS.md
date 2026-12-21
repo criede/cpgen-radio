@@ -8053,3 +8053,27 @@ executable is never in the way.
     (`VgcModel.call_aprs_zone = False`, read with getattr), not a manufacturer branch. Without
     any geo/DOK/Distrikt zone the CALL/APRS zone stays, so the calling channels never vanish.
     This is not truncation: anything still over the limit is still refused.
+
+404. **Zone content as a per-zone property of geo/OV/Distrikt zones.** Owner: repeaters and
+    calling/OV channels in one zone (default for large-zone devices and global zones), in
+    two separate zones (VR-N76 default), repeaters only, or calling/OV only. The setting is
+    stored as name -> value mappings (`geo_zone_contents`, `dok_zone_contents`,
+    `dok_distrikt_zone_contents`), not inside a geo entry. Reasons: OV/Distrikt zones are
+    plain string lists, and a codeplug must be able to set a value for global zones it
+    inherits or includes, the same way roaming/scan selections already work. This also
+    means `ZoneContentEditor` sits beside the zones override, like the roaming selection.
+    Copying global zones into a codeplug therefore does not freeze the global value as the
+    codeplug's own. Owner rule for adopting a global zone: take the global value, but if
+    the device's default differs from the global default, the device's default wins
+    (`resolve_zone_content()`). The global values reach `generate_zones()` as `global_*`
+    keys, so the rule needs the resolved model and nothing in config.py.
+    - **Geo zones:** "separate" builds through `_build_geo_zones()` twice, once with the
+      repeater pool (OV channels removed) and no calling channels, so that part keeps full
+      capacity, and once with the OV pool plus the calling channels. Splitting and
+      truncation behave as before.
+    - **OV/Distrikt zones:** groups are split before packing, so for Distrikte only the
+      repeater part is ever split by mode/network.
+    - **The calling half:** its name gets "." in front, so it survives truncation to short
+      device names, and it carries no roaming or talkgroup flags.
+    - **Device limits:** the hard zone-limit check counts the generated zones, so a
+      separate zone counts twice.
