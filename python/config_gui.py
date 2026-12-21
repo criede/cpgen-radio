@@ -515,6 +515,46 @@ TILE_PROVIDERS: dict[str, dict[str, Any]] = {
     },
 }
 
+_active_config_path: Path | None = None
+_active_config_provider: Callable[[], dict[str, Any]] | None = None
+_last_active_config: Any = None
+
+
+def _set_active_config_path(path: Path | None) -> None:
+    """MainWindow reports the file it has open (see _update_window_title()) - only the
+    fallback when no live form state is registered."""
+    global _active_config_path
+    _active_config_path = path
+
+
+def _set_active_config_provider(provider: Callable[[], dict[str, Any]] | None) -> None:
+    """MainWindow registers its collect(): the config as currently edited in the GUI."""
+    global _active_config_provider
+    _active_config_provider = provider
+
+
+def _load_active_config():
+    """The config the GUI is editing right now (MainWindow.collect(), unsaved edits
+    included) - not a file. Background work (source comparison, cache dialog, ...) used to
+    read CpgenConfig.load()'s default ~/.config/cpgen/cpgen-config.yaml and so showed
+    another file's countries whenever the user worked on a config saved elsewhere.
+    collect() reads widgets, so only the GUI thread calls it; a worker thread gets the last
+    snapshot - workers therefore take theirs in __init__, which runs on the GUI thread."""
+    global _last_active_config
+    import config as config_module
+
+    app = QApplication.instance()
+    on_gui_thread = app is not None and QThread.currentThread() is app.thread()
+    if on_gui_thread and _active_config_provider is not None:
+        try:
+            _last_active_config = config_module.CpgenConfig.from_dict(_active_config_provider())
+            return _last_active_config
+        except Exception:  # noqa: BLE001 - a half-built window falls back to the saved file
+            pass
+    if not on_gui_thread and _last_active_config is not None:
+        return _last_active_config
+    return config_module.CpgenConfig.load(_active_config_path or config_module.USER_CONFIG_PATH)
+
 _geoapi_world_client_instance = None
 
 
@@ -528,7 +568,7 @@ def _geoapi_world_client():
         import config as config_module
         import geoapi_world
 
-        _geoapi_world_client_instance = geoapi_world.GeoApiWorld(config_module.CpgenConfig.load().geoapi_world_config())
+        _geoapi_world_client_instance = geoapi_world.GeoApiWorld(_load_active_config().geoapi_world_config())
     return _geoapi_world_client_instance
 
 
@@ -2839,13 +2879,14 @@ class RepeaterFetchWorker(_LowPriorityThread):
     def __init__(self, countries: list[str], parent=None):
         super().__init__(parent)
         self.countries = countries
+        self._cpgen_config = _load_active_config()  # GUI thread: see _load_active_config()
 
     def run(self) -> None:
         try:
             import config as config_module
             import repeaters as repeaters_module
 
-            cpgen_config = config_module.CpgenConfig.load()
+            cpgen_config = self._cpgen_config
             repeater_sources = cpgen_config.repeater_sources()
             manual_channels_config = cpgen_config.manual_channels_config()
             all_repeaters = []
@@ -2869,12 +2910,16 @@ class BrandmeisterClusterFetchWorker(_LowPriorityThread):
     fetched = Signal(list)  # list[brandmeister.RoamingCluster]
     failed = Signal(str)
 
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self._cpgen_config = _load_active_config()  # GUI thread: see _load_active_config()
+
     def run(self) -> None:
         try:
             import brandmeister
             import config as config_module
 
-            cpgen_config = config_module.CpgenConfig.load()
+            cpgen_config = self._cpgen_config
             client = brandmeister.Brandmeister(cpgen_config.brandmeister_config())
             self.fetched.emit(client.get_roaming_clusters())
         except Exception as exc:  # noqa: BLE001 - surfaced to the user, not swallowed
@@ -2894,6 +2939,7 @@ class DmrIdLookupWorker(_LowPriorityThread):
 
     def __init__(self, callsign: str, parent=None):
         super().__init__(parent)
+        self._cpgen_config = _load_active_config()  # GUI thread: see _load_active_config()
         self.callsign = callsign
 
     def run(self) -> None:
@@ -2901,7 +2947,7 @@ class DmrIdLookupWorker(_LowPriorityThread):
             import config as config_module
             import radioid as radioid_module
 
-            cpgen_config = config_module.CpgenConfig.load()
+            cpgen_config = self._cpgen_config
             client = radioid_module.Radioid(cpgen_config.radioid_config())
             ids = client.get_dmr_ids(self.callsign)
             self.fetched.emit(self.callsign, ids)
@@ -3541,12 +3587,16 @@ class ChannelComparisonWorker(_LowPriorityThread):
     finished_compare = Signal()
     failed = Signal(str)
 
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self._cpgen_config = _load_active_config()  # GUI thread: see _load_active_config()
+
     def run(self) -> None:
         try:
             import config as config_module
             import repeaters as repeaters_module
 
-            cpgen_config = config_module.CpgenConfig.load()
+            cpgen_config = self._cpgen_config
             repeater_sources = cpgen_config.repeater_sources()
             countries = set(cpgen_config.zone_settings.get("countries") or [])
             for _backend_config, codeplug in cpgen_config.codeplugs():
@@ -3621,13 +3671,14 @@ class CacheRefreshWorker(_LowPriorityThread):
         super().__init__(parent)
         self.source = source
         self.countries = countries
+        self._cpgen_config = _load_active_config()  # GUI thread: see _load_active_config()
 
     def run(self) -> None:
         try:
             import cache_admin
             import config as config_module
 
-            cpgen_config = config_module.CpgenConfig.load()
+            cpgen_config = self._cpgen_config
             result = cache_admin.refresh(cache_admin.source_by_key(cpgen_config, self.source), self.countries)
             self.finished_refresh.emit(result)
         except Exception as exc:  # noqa: BLE001 - surfaced to the user, not swallowed
@@ -16319,7 +16370,7 @@ def default_output_dir() -> Path:
     import config as config_module
 
     try:
-        return config_module.CpgenConfig.load().output_dir
+        return _load_active_config().output_dir
     except Exception:  # noqa: BLE001 - viewer/folder actions still need a safe default for a broken config
         return DEFAULT_OUTPUT_DIR
 
@@ -17773,7 +17824,7 @@ class CacheManagerDialog(QDialog):
         import cache_admin
         import config as config_module
 
-        for cache_source in cache_admin.cache_sources(config_module.CpgenConfig.load()):
+        for cache_source in cache_admin.cache_sources(_load_active_config()):
             layout.addWidget(self._build_source_box(cache_source))
         layout.addWidget(self._build_last_heard_box())
         layout.addWidget(self._build_radiohorizon_cache_box())
@@ -18013,7 +18064,7 @@ class CacheManagerDialog(QDialog):
 
     def _last_heard_config(self):
         import config as config_module
-        return config_module.CpgenConfig.load().brandmeister_config()
+        return _load_active_config().brandmeister_config()
 
     def _show_last_heard_deleted(self, deleted: int) -> None:
         self._refresh_status()
@@ -18062,7 +18113,7 @@ class CacheManagerDialog(QDialog):
         import cache_admin
         import config as config_module
 
-        deleted = cache_admin.invalidate_radiohorizon_path_loss(config_module.CpgenConfig.load().cache_dir)
+        deleted = cache_admin.invalidate_radiohorizon_path_loss(_load_active_config().cache_dir)
         self._resume_radiohorizon_background()
         self._refresh_status()
         QMessageBox.information(
@@ -18074,7 +18125,7 @@ class CacheManagerDialog(QDialog):
         import cache_admin
         import config as config_module
 
-        deleted = cache_admin.invalidate_radiohorizon_plans(config_module.CpgenConfig.load().cache_dir)
+        deleted = cache_admin.invalidate_radiohorizon_plans(_load_active_config().cache_dir)
         self._resume_radiohorizon_background()
         self._refresh_status()
         QMessageBox.information(
@@ -18086,7 +18137,7 @@ class CacheManagerDialog(QDialog):
         import cache_admin
         import config as config_module
 
-        deleted = cache_admin.invalidate_radiohorizon_membership(config_module.CpgenConfig.load().cache_dir)
+        deleted = cache_admin.invalidate_radiohorizon_membership(_load_active_config().cache_dir)
         self._resume_radiohorizon_background()
         self._refresh_status()
         QMessageBox.information(
@@ -18098,7 +18149,7 @@ class CacheManagerDialog(QDialog):
         import cache_admin
         import config as config_module
 
-        cpgen_config = config_module.CpgenConfig.load()
+        cpgen_config = _load_active_config()
         brandmeister_config = cpgen_config.brandmeister_config()
         expected = cache_admin.expected_countries(cpgen_config)
         for source, widgets in self._rows.items():
@@ -18201,7 +18252,7 @@ class CacheManagerDialog(QDialog):
                 self, tr("Keine Auswahl"), tr("Bitte zuerst mindestens ein Land in der Liste auswählen.")
             )
             return
-        cpgen_config = config_module.CpgenConfig.load()
+        cpgen_config = _load_active_config()
         try:
             deleted = cache_admin.invalidate(cache_admin.source_by_key(cpgen_config, source), countries)
         except cache_admin.CacheAdminError as exc:
@@ -18223,7 +18274,7 @@ class CacheManagerDialog(QDialog):
             )
             return
         if countries:
-            cpgen_config = config_module.CpgenConfig.load()
+            cpgen_config = _load_active_config()
             unused = sorted(set(countries) - cache_admin.expected_countries(cpgen_config))
             if unused:
                 answer = QMessageBox.question(
@@ -19550,6 +19601,8 @@ class MainWindow(QMainWindow):
         self.resize(1000, 800)
         self._restore_window_geometry()
         self.current_path: Path | None = None
+        # Background work reads the config as edited here, not a file (see _load_active_config()).
+        _set_active_config_provider(self.collect)
         # The dict collect() produced right after the last successful load or save - used by
         # is_dirty() to detect unsaved changes (closeEvent()/_generate_codeplugs()/
         # _confirm_discard_before_opening() all warn on those) rather than trying to wire a
@@ -20561,6 +20614,7 @@ class MainWindow(QMainWindow):
         there's no separate place that could fall out of sync with it. Disabled while
         current_path is None: a brand-new, never-saved config has nothing on disk yet to
         discard the in-memory form and reload from."""
+        _set_active_config_path(self.current_path)
         suffix = str(self.current_path) if self.current_path is not None else tr("Neue Konfiguration")
         self.setWindowTitle(f"{suffix} - cpgen-config.yaml Editor")
         if self.current_path is not None:

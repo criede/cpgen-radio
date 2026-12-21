@@ -8244,3 +8244,10 @@ executable is never in the way.
     merge rules: `repeaters.resolve_comparison()` runs `_resolve_group()` on the clicked
     group, which is valid because comparison and merge share `_cluster_by_source()`. Manual
     channels and the codeplug's band/mode/zone filters apply later; the window says so.
+424. **GUI background work uses the edited config, not a file.** Workers called
+    `CpgenConfig.load()` without a path, i.e. the default file, while the user edited a
+    config saved elsewhere - the source comparison showed only that old file's countries.
+    `MainWindow` registers `collect()`; `_load_active_config()` builds `from_dict()` from it
+    on the GUI thread. collect() reads widgets, so workers snapshot it in `__init__` (GUI
+    thread), and a call from another thread gets the last snapshot. Generation itself still
+    runs from the saved file, as before.

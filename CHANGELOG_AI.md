@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- GUI background work (source comparison, cache management, repeater/BrandMeister/DMR-ID
+  fetches) now uses the configuration as edited in the GUI. Before, it read the default
+  `~/.config/cpgen/cpgen-config.yaml`, so a config opened from elsewhere showed the wrong
+  countries in the source comparison.
 - General tab: "Repeater-Datenquellen" is now a table - source name as a link to its
   website, active checkbox, API key field where one is needed, and a description.
 - Source comparison: clicking a row opens a window with every source's record side by
