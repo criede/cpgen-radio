@@ -7719,6 +7719,8 @@ class ZonesEditor(QWidget):
         # See set_expert_mode()/values() - True (the default) keeps every field below at full
         # effect until MainWindow explicitly wires this to GeneralTab.expert_mode_check.
         self._expert_mode = True
+        # See set_country_zones_supported() - only a per-codeplug editor ever sets it False.
+        self._country_zones_supported = True
         # Only the per-codeplug zones override (CodeplugWidget) builds this extra section:
         # while a codeplug has its OWN local zone set ("Eigene Zonen-Einstellung" on), this
         # lets it ADDITIONALLY pull in specific global zones by name (see
@@ -8143,10 +8145,12 @@ class ZonesEditor(QWidget):
         self._refresh_license_free_scan_list_enabled()
 
     def set_country_zones_supported(self, supported: bool) -> None:
-        """Hides generate_country_zones_check/restrict_country_zones_check (and, when
-        disabling, force-unchecks the first one) when `supported` is False - a model with
-        country_zones=False (Hytera, VGC VR-N76) never gets the automatic alphabetical
-        country/prefix zones (explicitly requested).
+        """Hides the whole "Aufteilung der Zonen" box (and, when disabling, force-unchecks
+        generate_country_zones_check) when `supported` is False - a model with
+        country_zones=False (Hytera, VGC VR-N76, GD77) never gets the automatic alphabetical
+        country/prefix zones (explicitly requested), and the user asked for the entire block
+        to go, not just its country-zone checkboxes. Combined with expert mode in
+        _update_split_box_visibility().
         Authoritatively enforced in cpgen.build_codeplug_channels() regardless of this
         widget's own state (see its own comment) - this only keeps the local zones-override
         editor from showing an option that's always overridden to False anyway.
@@ -8156,8 +8160,11 @@ class ZonesEditor(QWidget):
         manufacturer-agnostic, same reasoning as set_scan_lists_supported())."""
         if not supported:
             self.generate_country_zones_check.setChecked(False)
-        self.generate_country_zones_check.setVisible(supported)
-        self.restrict_country_zones_check.setVisible(supported)
+        self._country_zones_supported = supported
+        self._update_split_box_visibility()
+
+    def _update_split_box_visibility(self) -> None:
+        self._split_box.setVisible(self._expert_mode and self._country_zones_supported)
 
     def set_manual_channels_available(self, available: bool) -> None:
         """Enables manual_channels_zone_check (disabled by default - see __init__) once
@@ -8204,7 +8211,7 @@ class ZonesEditor(QWidget):
         was configured before."""
         self._expert_mode = enabled
         self._filter_box.setVisible(enabled)
-        self._split_box.setVisible(enabled)
+        self._update_split_box_visibility()
         self._license_free_box.setVisible(enabled)
 
     def values(self, *, include_false_booleans: bool = False, include_empty_lists: bool = False) -> dict[str, Any]:
