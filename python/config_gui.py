@@ -15642,8 +15642,9 @@ class _CorrectionHelpDialog(QDialog):
         self.setSizeGripEnabled(True)
         layout = QVBoxLayout(self)
         intro = QLabel(tr(
-            "Die Webseite der Quelle ist im Browser geöffnet. Dort diese Felder ändern; den "
-            "Text unten in das Kommentar- oder Hinweisfeld kopieren und die eckigen Klammern ergänzen."
+            "Die Webseite der Quelle ist im Browser geöffnet. Dort diese Felder ändern. Der Text "
+            "unten liegt schon in der Zwischenablage: ins Kommentar- oder Hinweisfeld einfügen "
+            "(Strg+V) und die eckigen Klammern ergänzen."
         ))
         intro.setWordWrap(True)
         layout.addWidget(intro)
@@ -15894,8 +15895,11 @@ class _ChannelComparisonDetailDialog(QDialog):
                 correction.url, record, diffs, compared, correction.german,
             )))
             return
-        QDesktopServices.openUrl(QUrl(correction.url))
         comment = source_corrections.explanation(record, diffs, compared, correction.german)
+        # A foreign web form cannot be pre-filled from here: the comment goes to the
+        # clipboard, ready to paste into the form's comment field.
+        QGuiApplication.clipboard().setText(comment)
+        QDesktopServices.openUrl(QUrl(correction.url))
         _CorrectionHelpDialog(self, self._labels.get(key, key), correction, diffs, comment).show()
 
     @staticmethod

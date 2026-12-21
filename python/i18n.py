@@ -1063,10 +1063,12 @@ _CATALOG_EN: dict[str, str] = {
     "{label} ({count} von {total} · {pct_total:.1f}% aller Kanäle)":
         "{label} ({count} of {total} · {pct_total:.1f}% of all channels)",
     "{label} (0 von 0)": "{label} (0 of 0)",
+    'Die Webseite der Quelle ist im Browser geöffnet. Dort diese Felder ändern. Der Text unten liegt schon in der Zwischenablage: ins Kommentar- oder Hinweisfeld einfügen (Strg+V) und die eckigen Klammern ergänzen.': "The source's website is open in the browser. Change these fields there. The text below is already on the clipboard: paste it into the comment or notes field (Ctrl+V) and fill in the square brackets.",
+    'HearHam-Kommentar zum Eintrag (Anmeldung nötig): Text aus der Zwischenablage einfügen.': 'HearHam comment on the entry (login required): paste the text from the clipboard.',
     'Von der Datenfusion übernommen - Mehrheitsentscheid bzw. verlässlichste Quelle; muss nicht korrekt sein, auch die Mehrheit kann irren.': 'Taken over by the data fusion - majority vote or most reliable source; not necessarily correct, the majority can be wrong too.',
     'Blau': 'Blue',
     '= von der Datenfusion übernommen (Mehrheitsentscheid - muss nicht korrekt sein, auch die Mehrheit kann irren). Abweichungen mit Konflikt in dessen Farbe, ohne Konflikt weiß.': '= taken over by the data fusion (majority vote - not necessarily correct, the majority can be wrong too). Deviations with a conflict in its color, without a conflict white.',
-    'beim Abgleich mehrerer Relaislisten mit cpgen ist mir eine Abweichung in Ihrem Eintrag aufgefallen. Verglichen wurden die Einträge aus diesen Quellen: {sources}.': 'while cross-checking several repeater lists with cpgen I noticed a discrepancy in your entry. The entries of these sources were compared: {sources}.',
+    'Beim Abgleich mehrerer Relaislisten mit cpgen ist mir eine Abweichung in Ihrem Eintrag aufgefallen. Verglichen wurden die Einträge aus diesen Quellen: {sources}.': 'While cross-checking several repeater lists with cpgen I noticed a discrepancy in your entry. The entries of these sources were compared: {sources}.',
     'Ihr Eintrag: {entry}': 'Your entry: {entry}',
     'Vermutlich korrekte Daten:': 'Presumably correct data:',
     '- {field}: bei Ihnen {listed}, vermutlich richtig {correct}': '- {field}: listed as {listed}, presumably correct {correct}',

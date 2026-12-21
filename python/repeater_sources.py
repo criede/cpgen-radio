@@ -643,9 +643,16 @@ class HearHamSource(_SingleFileSource):
     priority = {"frequency": 35, "ctcss": 35, "color_code": 35, "location": 35, "status": 35}
 
     def correction(self, repeater: Any) -> Correction | None:
-        # Owner: by mail - HearHam has no edit form, only comments behind a login; the
-        # address is the one its terms give for support.
-        return mail_correction("contact@hearham.live", german=False)
+        # HearHam's correction route is a comment on the entry (login); the page cannot be
+        # pre-filled from outside, so the GUI puts the comment on the clipboard.
+        record_id = repeater.sources.get("hearham")
+        if not record_id:
+            return None
+        return Correction(
+            f"https://hearham.com/repeaters/{quote(str(record_id))}/comment",
+            "HearHam-Kommentar zum Eintrag (Anmeldung nötig): Text aus der Zwischenablage einfügen.",
+            german=False,
+        )
 
     def module(self) -> Any:
         import hearham

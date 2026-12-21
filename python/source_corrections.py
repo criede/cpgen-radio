@@ -192,7 +192,7 @@ def explanation(
     the sender's own confirmation and signature."""
     t = lambda text: _text(german, text)  # noqa: E731
     lines = [
-        t("beim Abgleich mehrerer Relaislisten mit cpgen ist mir eine Abweichung in Ihrem Eintrag "
+        t("Beim Abgleich mehrerer Relaislisten mit cpgen ist mir eine Abweichung in Ihrem Eintrag "
           "aufgefallen. Verglichen wurden die Einträge aus diesen Quellen: {sources}.").format(
               sources=", ".join(compared)),
         "",
@@ -220,10 +220,13 @@ def mail_url(address_url: str, record: Any, diffs: list[Difference], compared: l
     """The prepared mail: `address_url` ("mailto:<address>") with subject and body."""
     t = lambda text: _text(german, text)  # noqa: E731
     subject = t("Korrektur Relaisliste: {entry}").format(entry=f"{record.callsign} {_frequency_text(record.rx_frequency)} MHz")
+    text = explanation(record, diffs, compared, german)
+    if german:
+        text = text[:1].lower() + text[1:]  # a German letter continues after "Hallo," in lower case
     body = "\n".join([
         t("Hallo,"),
         "",
-        explanation(record, diffs, compared, german),
+        text,
         "",
         t("Vielen Dank und 73"),
         t("[Name, Rufzeichen]"),

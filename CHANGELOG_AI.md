@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- HearHam "Daten korrigieren" opens the entry's comment page again (login); for every web
+  form the prepared comment is put on the clipboard, ready to paste with Ctrl+V.
 - Conflict colors are now a warm ramp: Kritisch red, Mittel orange, Harmlos pale yellow -
   no green, which read as "fine", and clearly apart from the fusion blue.
 - Channel detail window: opens large enough to show the whole table without scrolling (as far
@@ -21,7 +23,7 @@ before the tag is pushed, not after.
   shift, online sighting) and placeholders for how the sender confirmed them. Web forms open
   next to a fill-in help naming the form's own fields, with the comment text to paste.
   RepeaterBook opens "Report Update" directly, repeatermap.de the callsign's entries with
-  "Korrigieren"; HearHam corrections go by mail.
+  "Korrigieren".
 - Codeplug tabs build about three times faster at startup: a loaded override no longer
   first fills in the global values, unchanged zone lists no longer rebuild their combo boxes,
   and the tab content is created in place instead of being reparented.

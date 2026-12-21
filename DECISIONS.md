@@ -8334,3 +8334,9 @@ executable is never in the way.
     contact@hearham.live at the owner's request - its own correction route is a comment
     behind a login. Detail-window colors: fused values blue (green is the "Harmlos" color),
     a deviation in its conflict's color via `CONFLICT_ROWS`, a deviation without conflict white.
+
+434. **HearHam back to its comment form; form comments via the clipboard (amends #433).**
+    Owner reversed the mail route: open `hearham.com/repeaters/<id>/comment` and have the
+    comment ready. A foreign web form cannot be pre-filled from the desktop app and HearHam
+    offers no URL parameter for it, so every web-form correction copies the prepared
+    comment to the clipboard before opening the page; the fill-in help says so.
