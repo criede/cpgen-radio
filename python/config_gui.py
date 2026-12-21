@@ -7865,12 +7865,18 @@ class _ZoneContentList(QGroupBox):
         self._values: dict[str, str] = {}
         self._combos: dict[str, NoWheelComboBox] = {}
         self._listed: list[str] | None = None
+        self._items: list[tuple[str, str]] | None = None
         self._default_text = tr("Standard")
         self._empty_label = QLabel(tr("(keine Zonen)"))
         self._empty_label.setStyleSheet("color: gray;")
         self._layout.addWidget(self._empty_label, 0, 0)
 
     def set_items(self, items: list[tuple[str, str]]) -> None:
+        # The zone-name refreshes fire many times while a codeplug tab loads, mostly with an
+        # unchanged list; rebuilding every combo each time was the slowest part of a tab.
+        if items == self._items:
+            return
+        self._items = list(items)
         for combo in self._combos.values():
             combo.deleteLater()
         while self._layout.count():
@@ -9329,6 +9335,16 @@ class OverridableSection(QWidget):
         self.checkbox.setChecked(value)
         self._set_inner_state(enabled=value, visible=value or self._show_inherited_values)
         self.copy_btn.setVisible(value and self._global_values_provider is not None)
+
+    def load_local(self, values: Any) -> None:
+        """Enable the override with saved `values` (loading a config). set_enabled(True)
+        alone would first fill the editor with the global values and the caller then
+        overwrite them - a second full set_values(), most of a codeplug tab's build time."""
+        if self.checkbox.isChecked():
+            self.inner.set_values(values)
+        else:
+            self._local_values = values  # _on_toggled() applies it instead of the globals
+        self.set_enabled(True)
 
 
 class GenericSettingsEditor(QWidget):
@@ -11774,8 +11790,7 @@ class CodeplugWidget(QScrollArea):
         self.aprs_symbol_code_edit.setText(str(entry.get("aprs_symbol_code", "")))
         self._update_aprs_symbol_preview()
         if entry.get("aprs_talkgroups"):
-            self.aprs_talkgroups_override.set_enabled(True)
-            self.aprs_talkgroups_override.inner.set_values(_normalize_aprs_talkgroups(entry.get("aprs_talkgroups")))
+            self.aprs_talkgroups_override.load_local(_normalize_aprs_talkgroups(entry.get("aprs_talkgroups")))
 
         # Migration: an old per-codeplug override had these 3 fields flat on the entry
         # itself (bucketed by config.py's own codeplugs() into backend_overrides regardless -
@@ -11786,16 +11801,13 @@ class CodeplugWidget(QScrollArea):
         if generic_entry is None and any(key in entry for key in _GENERIC_FIELD_NAMES):
             generic_entry = {key: entry[key] for key in _GENERIC_FIELD_NAMES if key in entry}
         if generic_entry:
-            self.generic_override.set_enabled(True)
-            self.generic_override.inner.set_values(generic_entry)
+            self.generic_override.load_local(generic_entry)
         radiohorizon_device_entry = entry.get("radiohorizon_device")
         if radiohorizon_device_entry:
-            self.radiohorizon_device_override.set_enabled(True)
-            self.radiohorizon_device_override.inner.set_values(radiohorizon_device_entry)
+            self.radiohorizon_device_override.load_local(radiohorizon_device_entry)
         radiohorizon_repeater_entry = entry.get("radiohorizon_repeater")
         if radiohorizon_repeater_entry:
-            self.radiohorizon_repeater_override.set_enabled(True)
-            self.radiohorizon_repeater_override.inner.set_values(radiohorizon_repeater_entry)
+            self.radiohorizon_repeater_override.load_local(radiohorizon_repeater_entry)
         # latitude/longitude have no GUI field at all (AnyTone-only, YAML-only) - preserved
         # as-is so a save doesn't silently drop them if this specific codeplug entry
         # happens to still set one.
@@ -11821,8 +11833,7 @@ class CodeplugWidget(QScrollArea):
         # order silently reverted a saved "manual_channels_zone: true" back to unchecked on
         # every reload.
         if "manual_channels" in entry:
-            self.manual_channels_override.set_enabled(True)
-            self.manual_channels_override.inner.set_values(entry.get("manual_channels") or [])
+            self.manual_channels_override.load_local(entry.get("manual_channels") or [])
 
         # "zones:" may contain a real override (geo_zones/countries/... - re-check the
         # override box) and/or just a local roaming-only selection on top of an otherwise
@@ -11844,8 +11855,7 @@ class CodeplugWidget(QScrollArea):
         # them as a real override; nothing extra is needed here beyond that exclusion.
         has_real_zones_override = bool(set(zones_entry) - _roaming_only_zone_keys)
         if has_real_zones_override:
-            self.zones_override.set_enabled(True)
-            self.zones_override.inner.set_values(zones_entry)
+            self.zones_override.load_local(zones_entry)
         else:
             self.zones_override.set_enabled(False)
         # self.roaming_zones_editor is CodeplugWidget's own separate instance (not the inner
@@ -11886,13 +11896,11 @@ class CodeplugWidget(QScrollArea):
             self.zones_override.set_enabled(True)
             self.zones_override.inner.countries_editor.set_values(top_level_countries)
         if "contacts" in entry:
-            self.contacts_override.set_enabled(True)
-            self.contacts_override.inner.set_values(entry.get("contacts") or [])
+            self.contacts_override.load_local(entry.get("contacts") or [])
         receive_group_list_index = self.receive_group_list_combo.findData(entry.get("receive_group_list_enabled"))
         self.receive_group_list_combo.setCurrentIndex(max(0, receive_group_list_index))
         if "talkgroups" in entry:
-            self.talkgroups_override.set_enabled(True)
-            self.talkgroups_override.inner.set_values(entry.get("talkgroups") or [])
+            self.talkgroups_override.load_local(entry.get("talkgroups") or [])
 
 
 class _PrebuildProgressDialog(QDialog):
@@ -12082,7 +12090,9 @@ class CodeplugsEditor(QWidget):
         if page.widget is not None:
             return
         entry = page.entry or {}
-        widget = CodeplugWidget()
+        # Created inside the page: adding a finished CodeplugWidget to it afterwards
+        # reparented thousands of child widgets, about a third of a tab's build time.
+        widget = CodeplugWidget(page)
         widget.radiohorizon_device_override.inner.set_height_presets(
             self._radio_height_presets
         )

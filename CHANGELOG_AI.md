@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Codeplug tabs build about three times faster at startup: a loaded override no longer
+  first fills in the global values, unchanged zone lists no longer rebuild their combo boxes,
+  and the tab content is created in place instead of being reparented.
 - Channel detail window: a "Daten korrigieren" button per source opens that source's own
   correction route - entry page, correction form or a prepared email (DL3EL, ÖVSV, USKA,
   DF6AX, Open Repeater); disabled with a hint for EchoLink and ircDDB, whose data comes

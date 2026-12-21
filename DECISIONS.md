@@ -8309,3 +8309,12 @@ executable is never in the way.
     contributors@openrepeater.org (whether the API id is its entry UUID is unverified).
     EchoLink and ircDDB have no route - the sysop's own software sets the data - so their
     button is disabled with that hint instead of pointing at a general webmaster address.
+
+432. **Codeplug tab build: three load shortcuts that look redundant.** Profiled with the
+    owner's 11-codeplug config (17 s of GUI-thread time under the profiler, now 6 s; the
+    values of every tab unchanged): (1) `OverridableSection.load_local()` - set_enabled(True)
+    pre-filled the editor with the global values, which set_values() then replaced, a
+    second full load per override; (2) `_ZoneContentList.set_items()` returns early on an
+    unchanged list - the zone-name refreshes fire about ten times per tab while loading,
+    each rebuilding every combo box (3.6 s of QComboBox.addItem); (3) `CodeplugWidget(page)`
+    is created inside its page - adding the finished tree reparented thousands of widgets.
