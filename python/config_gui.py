@@ -15779,9 +15779,10 @@ class _ChannelComparisonDetailDialog(QDialog):
         close_button.clicked.connect(self.close)
         layout = QVBoxLayout(self)
         layout.addWidget(self.verdict_label)
-        layout.addWidget(self.fields_table, 1)
+        layout.addWidget(self.fields_table)
         layout.addWidget(QLabel(tr("Konflikte und Warnungen:")))
-        layout.addWidget(self.notes_view)
+        # Spare height goes to the list, never as empty space under the table.
+        layout.addWidget(self.notes_view, 1)
         buttons = QHBoxLayout()
         buttons.addStretch(1)
         buttons.addWidget(close_button)
@@ -15802,8 +15803,8 @@ class _ChannelComparisonDetailDialog(QDialog):
         color = "#15803d" if verdict == "channel" else "#b91c1c"
         self.setWindowTitle(tr("Kanal {callsign} - alle Quellen").format(callsign=comparison.callsign))
         self.verdict_label.setText(
-            f"<b>{html.escape(comparison.callsign)}</b> · {html.escape(comparison.country)}<br>"
-            f"<span style='color:{color}'><b>{html.escape(verdict_text)}</b></span><br>"
+            f"<b>{html.escape(comparison.callsign)}</b> · {html.escape(comparison.country)} · "
+            f"<span style='color:{color}'><b>{html.escape(verdict_text)}</b></span> "
             + html.escape(tr(
                 "Danach entscheiden noch die Codeplug-Einstellungen (Bänder, Modi, Netze, Zonen) "
                 "und das Funkgerät, ob er im Codeplug landet."
@@ -15894,31 +15895,43 @@ class _ChannelComparisonDetailDialog(QDialog):
 
     def _fit_to_contents(self) -> None:
         """Size the window so the whole table and every conflict line show without
-        scrolling, as far as the screen allows; a maximized window stays maximized."""
+        scrolling, as far as the screen allows; a maximized window stays maximized. The
+        table gets exactly its content height; the list's wrapped lines are measured at the
+        width the window will really have (a row's own size hint assumes one line)."""
         if self.isMaximized():
             return
         table = self.fields_table
         table_width = (table.verticalHeader().sizeHint().width() + table.horizontalHeader().length()
-                       + 2 * table.frameWidth() + 12)
+                       + 2 * table.frameWidth() + 2)
         table_height = (table.horizontalHeader().sizeHint().height() + table.verticalHeader().length()
-                        + 2 * table.frameWidth() + 4)
-        notes = self.notes_view
-        notes_height = sum(notes.sizeHintForRow(row) for row in range(notes.count())) + 2 * notes.frameWidth() + 6
+                        + 2 * table.frameWidth() + 2)
         screen = (self.screen() or QGuiApplication.primaryScreen()).availableGeometry()
-        notes.setFixedHeight(min(notes_height, screen.height() // 4))
-        table.setMinimumSize(0, 0)
+        frame = self.frameGeometry().size() - self.geometry().size()
         layout = self.layout()
         margins = layout.contentsMargins()
-        width = max(table_width, 600) + margins.left() + margins.right()
-        height = (self.verdict_label.sizeHint().height() + table_height + notes.height() + 70
-                  + margins.top() + margins.bottom() + 3 * layout.spacing())
-        frame = self.frameGeometry().size() - self.geometry().size()
-        width = min(width, screen.width() - frame.width())
-        height = min(height, screen.height() - frame.height())
-        self.resize(width, height)
+        width = min(max(table_width, 600) + margins.left() + margins.right(), screen.width() - frame.width())
+        inner_width = width - margins.left() - margins.right()
+        if table_width > inner_width:  # too wide for the screen: room for its scroll bar
+            table_height += table.horizontalScrollBar().sizeHint().height()
+        notes = self.notes_view
+        metrics = QFontMetrics(notes.font())
+        text_width = max(100, inner_width - 2 * notes.frameWidth() - notes.verticalScrollBar().sizeHint().width() - 12)
+        notes_height = 2 * notes.frameWidth() + 4 + sum(
+            metrics.boundingRect(QRect(0, 0, text_width, 100000), Qt.TextFlag.TextWordWrap,
+                                 notes.item(row).text()).height() + 8
+            for row in range(notes.count())
+        )
+        fixed = (self.verdict_label.heightForWidth(inner_width) + layout.itemAt(2).sizeHint().height()
+                 + layout.itemAt(4).sizeHint().height() + margins.top() + margins.bottom() + 4 * layout.spacing())
+        available = screen.height() - frame.height() - fixed
+        # The table first; the list keeps at least a few lines and scrolls beyond that.
+        table.setFixedHeight(max(80, min(table_height, available - min(notes_height, 3 * metrics.height() + 30))))
+        notes.setMinimumHeight(0)
+        height = fixed + table.height() + min(notes_height, max(40, available - table.height()))
+        self.resize(width, min(height, screen.height() - frame.height()))
         position = self.frameGeometry()
         position.moveLeft(min(max(position.left(), screen.left()), screen.right() - width - frame.width()))
-        position.moveTop(min(max(position.top(), screen.top()), screen.bottom() - height - frame.height()))
+        position.moveTop(min(max(position.top(), screen.top()), screen.bottom() - self.height() - frame.height()))
         self.move(position.topLeft())
 
     def _add_correction_buttons(self, keys: list[str], records: list, first_column: int) -> None:

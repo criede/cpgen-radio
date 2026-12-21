@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Channel detail window: more compact header, no empty space under the table, and the
+  conflict list is sized for its wrapped lines - fits on screen without scroll bars where
+  possible.
 - Band-edge check now needs the whole channel (center +- half the bandwidth, 12.5 or 25 kHz)
   inside the band; a TX centered on the band edge counts as out of band.
 - A reversed offset sign is now fixed on import for every source, not only radioid.net. A
