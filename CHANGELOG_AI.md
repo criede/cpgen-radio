@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Source comparison: a TX outside the band that a reversed offset sign would fix is now
+  reported as a likely sign error ("Mittel") for every source, not as "Kritisch - not
+  fixable".
 - radioid.net and BrandMeister are now two separate data sources, each with its own column
   in the source comparison and its own "Daten korrigieren" target. BrandMeister counts only
   repeaters seen in the last 30 days and ranks ahead of radioid.net. A repeater BrandMeister

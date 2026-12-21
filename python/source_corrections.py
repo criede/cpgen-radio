@@ -193,10 +193,11 @@ def differences(
         agreeing = sorted(_name(labels, key) for key in stating
                           if _same(label, others[key], merged, getter(others[key]), correct))
         reasons: list[tuple[str, dict[str, str]]] = []
-        if raw is not None and "tx_frequency" in record.listed:
+        sign_error_tx = repeaters.offset_sign_error_tx(record) if is_input else None
+        if sign_error_tx is not None:
             reasons.append(("Mit dem gelisteten Offset liegt die Eingabe bei {tx} MHz, außerhalb des "
                             "Amateurfunkbands; mit umgekehrtem Offset liegen beide Frequenzen im Band.",
-                            {"tx": f"{record.listed['tx_frequency']:.4f}"}))
+                            {"tx": f"{sign_error_tx:.4f}"}))
         if agreeing:
             reasons.append(("Gemeldet von {sources} ({count} von {total} Quellen mit Angabe zu diesem Feld).", {
                 "sources": ", ".join(agreeing), "count": str(len(agreeing)), "total": str(len(stating) + 1),

@@ -225,7 +225,7 @@ class RadioidSource(_PerCountryClientSource):
             listed_rx = repeaters_module._to_float(record.get("frequency"))
             offset = repeaters_module._to_float(record.get("offset"))
             if listed_rx is not None and offset is not None:
-                fixed_rx, fixed_tx, raw_tx = repeaters_module._radioid_rx_tx(listed_rx, offset, country)
+                fixed_rx, fixed_tx, raw_tx = repeaters_module.rx_tx_fixing_offset_sign(listed_rx, offset, country)
                 if raw_tx is not None:
                     result.conflicts.setdefault(repeater.callsign, []).append(repeaters_module.ChannelConflict(
                         "tx_offset_sign", "medium",

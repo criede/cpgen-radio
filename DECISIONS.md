@@ -8439,3 +8439,12 @@ executable is never in the way.
     within 24 h of the registry fetch (`device_actively_connected()`). radioid.net records
     carry no coordinates any more; BrandMeister's or the city estimate supply them.
 
+445. **An out-of-band TX that the offset sign fixes is "medium", from any source.** Owner
+    (DB0AWI, HearHam TX 446.0000 at RX 438.4000 reported as "auch mit umgekehrtem
+    Offset-Vorzeichen nicht behebbar"): "ist das mit umgekehrtem vorzeichen wirklich nicht
+    behebbar?" - it was: 438.4 - 7.6 = 430.8. The check assumed every source had been
+    sign-fixed on import, which only radioid is. `_compare_group()` now tests the reversal
+    (`rx_tx_fixing_offset_sign()`, formerly `_radioid_rx_tx()`) and reports a medium
+    `tx_offset_sign`; only a TX out of band both ways stays critical `tx_out_of_band`.
+    `offset_sign_error_tx()` gives the correction report the same reason for every source.
+
