@@ -1063,6 +1063,10 @@ _CATALOG_EN: dict[str, str] = {
     "{label} ({count} von {total} · {pct_total:.1f}% aller Kanäle)":
         "{label} ({count} of {total} · {pct_total:.1f}% of all channels)",
     "{label} (0 von 0)": "{label} (0 of 0)",
+    "n. v.": "n/a",
+    "Diese Quelle liefert dieses Feld nicht an cpgen (nicht in ihrer Schnittstelle/Liste, auch wenn ihre Webseite es zeigt).": "This source does not deliver this field to cpgen (not in its API/list, even if its website shows it).",
+    "Bei dieser Quelle für dieses Relais nicht angegeben.": "Not stated by this source for this repeater.",
+    "\u201e–\u201c = fehlt in der Quelle, \u201en. v.\u201c = liefert die Quelle nicht.": "\u201c–\u201d = missing in the source, \u201cn/a\u201d = the source does not deliver it.",
     "[leer - 1750 Hz als Tonruf angeben]": "[empty - list 1750 Hz as tone burst]",
     "1750 Hz (Tonruf)": "1750 Hz (tone burst)",
     "Nur Sysop:\nEchoLink-Einstellungen": "Sysop only:\nEchoLink settings",

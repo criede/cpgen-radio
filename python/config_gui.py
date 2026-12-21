@@ -3501,7 +3501,7 @@ def _country_source_fingerprint(country: str, repeater_sources) -> dict[str, flo
         source.key: source.cache_mtime(country) for source in repeater_sources if source.covers(country)
     }
     # Bumped whenever the comparison logic changes what a cached result would contain.
-    fingerprint["comparison_version"] = 22  # 22: CTCSS subtone wording, 21: tone burst, 20: ircDDB network, 19: ircDDB D-Star check, 18: tone by majority, 17: conflict sources, 16: band edge with bandwidth, 15: sign fix on import for all sources, 14: fixable TX sign medium, 13: BrandMeister own source, 12: listed raw values, 11: disjoint modes split, 4: modes, 5: locator, 6: online tie, 7: inputs from band plan, 8: entry_url, 9: listed_modes, 10: FM tone at FM+DMR
+    fingerprint["comparison_version"] = 23  # 23: provided fields, 22: CTCSS subtone wording, 21: tone burst, 20: ircDDB network, 19: ircDDB D-Star check, 18: tone by majority, 17: conflict sources, 16: band edge with bandwidth, 15: sign fix on import for all sources, 14: fixable TX sign medium, 13: BrandMeister own source, 12: listed raw values, 11: disjoint modes split, 4: modes, 5: locator, 6: online tie, 7: inputs from band plan, 8: entry_url, 9: listed_modes, 10: FM tone at FM+DMR
     return fingerprint
 
 
@@ -3533,6 +3533,7 @@ def _serialize_comparisons(comparisons: list) -> list[dict[str, Any]]:
                 for conflict in comparison.conflicts
             ],
             "warnings": list(comparison.warnings),
+            "provided": {key: sorted(fields) for key, fields in comparison.provided.items()},
         }
         for comparison in comparisons
     ]
@@ -3556,6 +3557,7 @@ def _deserialize_comparisons(raw: list[dict[str, Any]]) -> list:
         result.append(repeaters_module.ChannelComparison(
             callsign=entry["callsign"], country=entry["country"], per_source=per_source,
             conflicts=conflicts, warnings=list(entry.get("warnings", [])),
+            provided={key: frozenset(fields) for key, fields in (entry.get("provided") or {}).items()},
         ))
     return result
 
@@ -15754,6 +15756,8 @@ class _ChannelComparisonDetailDialog(QDialog):
 
     # Taken over by the fusion. Blue, not green: green is the "Harmlos" conflict color.
     _FUSED_COLOR = QColor(207, 226, 255)
+    # A field the source never delivers (ChannelComparison.provided) - neither a gap nor fused.
+    _NOT_DELIVERED_COLOR = QColor(238, 238, 238)
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -15815,6 +15819,7 @@ class _ChannelComparisonDetailDialog(QDialog):
                 "= von der Datenfusion übernommen (Mehrheitsentscheid - muss nicht korrekt sein, auch die "
                 "Mehrheit kann irren). Abweichungen mit Konflikt in dessen Farbe, ohne Konflikt weiß."
             ))
+            + " " + html.escape(tr("\u201e–\u201c = fehlt in der Quelle, \u201en. v.\u201c = liefert die Quelle nicht."))
         )
         sources_in_group = sorted(comparison.per_source)
         columns = ([tr("Ergebnis")] if merged is not None else []) + [
@@ -15844,6 +15849,14 @@ class _ChannelComparisonDetailDialog(QDialog):
                 raw = source_corrections.listed_text(label, record) if merged is not None and col > 0 else None
                 value = raw or str(getter(record) or "")
                 item = QTableWidgetItem(value or "–")
+                if not value and column_keys[col] and not source_corrections.delivers(comparison, column_keys[col], label):
+                    # The source never delivers this field - not a gap in this record.
+                    item.setText(tr("n. v."))
+                    item.setForeground(QColor("#888888"))
+                    item.setBackground(self._NOT_DELIVERED_COLOR)
+                    item.setToolTip(tr("Diese Quelle liefert dieses Feld nicht an cpgen (nicht in ihrer Schnittstelle/Liste, auch wenn ihre Webseite es zeigt)."))
+                elif not value and column_keys[col]:
+                    item.setToolTip(tr("Bei dieser Quelle für dieses Relais nicht angegeben."))
                 if raw is not None:
                     item.setToolTip(tr("So von der Quelle gelistet; cpgen korrigiert es beim Einlesen auf {value}.")
                                     .format(value=getter(record)))

@@ -54,6 +54,24 @@ FIELDS: list[tuple[str, Callable[[Any], str], str | None]] = [
     ("Locator", lambda r: r.grid_square, "location"),
     ("Notizen", lambda r: r.notes, None),
 ]
+# FIELDS row -> the Repeater attribute (repeaters.PROVIDABLE_FIELDS) a source must deliver
+# for the row to mean anything; the detail window marks rows a source never fills.
+FIELD_ATTRIBUTES = {
+    "Rufzeichen": "callsign", "RX MHz (Ausgabe)": "rx_frequency", "TX MHz (Eingabe)": "tx_frequency",
+    "Modi": "modes", "Netze": "networks", "Farbcode": "color_code", "CTCSS TX": "ctcss_uplink",
+    "CTCSS RX": "ctcss_downlink", "1750 Hz (Tonruf)": "tone_burst", "Status": "status", "Online": "online",
+    "Ort": "city", "Koordinaten": "latitude", "Locator": "grid_square", "Notizen": "notes",
+}
+
+
+def delivers(comparison: Any, source_key: str, field_label: str) -> bool:
+    """Whether `source_key` delivers this row's value at all (ChannelComparison.provided);
+    True when unknown (an older cached comparison) or the row needs no field."""
+    provided = (getattr(comparison, "provided", None) or {}).get(source_key)
+    attribute = FIELD_ATTRIBUTES.get(field_label)
+    return provided is None or attribute is None or attribute in provided
+
+
 # repeaters.ChannelConflict.field -> the FIELDS rows it concerns (detail window coloring).
 CONFLICT_ROWS: dict[str, tuple[str, ...]] = {
     "rx_frequency": ("RX MHz (Ausgabe)",),
@@ -156,7 +174,8 @@ def fault_cells(comparison: Any, merged: Any, sources: list[Any]) -> dict[tuple[
 def tone_gap_sources(comparison: Any, sources: list[Any]) -> set[str]:
     """Keys of the sources lacking the FM tone at an FM+DMR repeater - their empty CTCSS
     cell is a conflict, not just a missing value."""
-    return set(repeaters.fm_tone_gaps(comparison.per_source, {source.key: source for source in sources}))
+    return set(repeaters.fm_tone_gaps(comparison.per_source, {source.key: source for source in sources},
+                                      getattr(comparison, "provided", None)))
 
 
 # FIELDS rows whose source value the importer may have corrected (Repeater.listed).
@@ -229,7 +248,7 @@ def differences(
     others = {key: value for key, value in comparison.per_source.items() if key != source_key}
     result = []
     mode_difference = _mode_difference(record, merged, by_key.get(source_key), others, labels)
-    tone_gap = source_key in repeaters.fm_tone_gaps(comparison.per_source, by_key)
+    tone_gap = source_key in repeaters.fm_tone_gaps(comparison.per_source, by_key, getattr(comparison, "provided", None))
     for label, getter, group in FIELDS:
         if label == "Modi" and mode_difference is not None:
             result.append(mode_difference)

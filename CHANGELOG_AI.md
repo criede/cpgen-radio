@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Channel detail window: "n. v." (grey) marks a field the source does not deliver at all,
+  "–" a value missing for this repeater. Sources without tone data (repeatermap.de's API)
+  are no longer blamed for a missing CTCSS subtone.
 - Wording: the FM-at-FM/DMR-repeater conflict and its correction text now say "CTCSS-Subton"
   instead of just "Ton".
 - 1750 Hz in a source's CTCSS field is now read as a tone burst (new field "1750 Hz

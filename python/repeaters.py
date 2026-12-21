@@ -501,6 +501,9 @@ class ChannelComparison:
     per_source: dict[str, Repeater]
     conflicts: list[ChannelConflict]
     warnings: list[str] = field(default_factory=list)
+    # {source: Repeater attributes it fills for at least one repeater of this country}
+    # (provided_fields()) - the detail window tells "missing here" from "never delivered".
+    provided: dict[str, frozenset[str]] = field(default_factory=dict)
 
     _SEVERITY_ORDER = {"critical": 3, "medium": 2, "low": 1}
 
@@ -956,12 +959,13 @@ def compare_country_channels(
                 duplicate_frequencies[(source_name, callsign)] = frequencies
 
     groups = _cluster_by_source(per_source, _enrich_sources(priorities))
+    provided = {source: provided_fields(records) for source, records in per_source.items()}
 
     comparisons = []
     for group in groups:
         if not _voting(group, priorities):
             continue  # only enrich sources: hotspots/links, nothing a codeplug would hold
-        conflicts = _compare_group(group, priorities, source_conflicts)
+        conflicts = _compare_group(group, priorities, source_conflicts, provided)
         group_warnings = []
         for source_name, repeater in group.items():
             other_frequencies = duplicate_frequencies.get((source_name, repeater.callsign))
@@ -993,7 +997,7 @@ def compare_country_channels(
         representative = next(iter(group.values())).callsign
         comparisons.append(ChannelComparison(
             callsign=representative, country=country, per_source=dict(group), conflicts=conflicts,
-            warnings=group_warnings,
+            warnings=group_warnings, provided={source: provided[source] for source in group if source in provided},
         ))
     return comparisons
 
@@ -1001,6 +1005,7 @@ def compare_country_channels(
 def _compare_group(
     group: dict[str, Repeater], priorities: "dict[str, Any]",
     source_conflicts: dict[str, dict[str, list[ChannelConflict]]] | None = None,
+    provided: dict[str, frozenset[str]] | None = None,
 ) -> list[ChannelConflict]:
     conflicts: list[ChannelConflict] = []
     full_group = group
@@ -1117,7 +1122,7 @@ def _compare_group(
     conflicts.extend(_mode_conflicts(group, priorities))
     conflicts.extend(_locator_conflicts(full_group, priorities))
     conflicts.extend(_ctcss_conflicts(full_group, priorities))
-    conflicts.extend(_fm_tone_conflicts(full_group, priorities))
+    conflicts.extend(_fm_tone_conflicts(full_group, priorities, provided))
     conflicts.extend(_status_conflicts(full_group, priorities))
 
     # Conflicts a source reports itself for its own record (see repeater_sources.SourceFetch).
@@ -1150,27 +1155,58 @@ def _mode_conflicts(group: dict[str, Repeater], priorities: dict[str, Any]) -> l
     )]
 
 
-def fm_tone_gaps(group: dict[str, Repeater], priorities: dict[str, Any]) -> list[str]:
+# Repeater attributes a source may or may not deliver at all (provided_fields()).
+PROVIDABLE_FIELDS = (
+    "callsign", "rx_frequency", "tx_frequency", "modes", "networks", "color_code", "ctcss_uplink",
+    "ctcss_downlink", "tone_burst", "status", "online", "city", "latitude", "grid_square", "notes",
+)
+
+
+def provided_fields(records: Sequence[Repeater]) -> frozenset[str]:
+    """The PROVIDABLE_FIELDS a source fills for at least one of `records` (one country) -
+    taken from the data rather than a hand-kept list per source, so it can never drift from
+    what a parser really reads. A field no record has is one the source cannot deliver
+    (repeatermap.de: no CTCSS tones, radioid.net: no coordinates) - its gap is no error."""
+    found = set()
+    for name in PROVIDABLE_FIELDS:
+        for record in records:
+            value = getattr(record, name, None)
+            if value is not None and value != "" and value != set() and value != []:
+                found.add(name)
+                break
+    if any(record.tx_from_bandplan for record in records) and all(record.tx_from_bandplan for record in records):
+        found.discard("tx_frequency")  # only outputs, inputs all filled from the band plan
+    return frozenset(found)
+
+
+def fm_tone_gaps(
+    group: dict[str, Repeater], priorities: dict[str, Any], provided: dict[str, frozenset[str]] | None = None,
+) -> list[str]:
     """Sources listing FM without an access tone for a repeater that does FM and DMR - there
     FM only makes sense with CTCSS (owner): without it every DMR burst would open the FM
-    side. A source that cannot list FM (RepeaterSource.listed_modes) is never asked for one.
-    Shared by the conflict below and the detail window / correction reports."""
+    side. A source that cannot list FM (RepeaterSource.listed_modes) or delivers no tones at
+    all (`provided`, provided_fields(): repeatermap.de) is never asked for one. Shared by
+    the conflict below and the detail window / correction reports."""
     all_modes = set().union(*(repeater.modes for repeater in group.values())) if group else set()
     if not {"FM", "DMR"} <= all_modes:
         return []
     gaps = []
     for source, repeater in sorted(group.items()):
         limit = getattr(priorities.get(source), "listed_modes", None)
+        if provided and source in provided and "ctcss_uplink" not in provided[source]:
+            continue
         if "FM" in repeater.modes and repeater.ctcss_uplink is None and (limit is None or "FM" in limit):
             gaps.append(source)
     return gaps
 
 
-def _fm_tone_conflicts(group: dict[str, Repeater], priorities: dict[str, Any]) -> list[ChannelConflict]:
+def _fm_tone_conflicts(
+    group: dict[str, Repeater], priorities: dict[str, Any], provided: dict[str, frozenset[str]] | None = None,
+) -> list[ChannelConflict]:
     """FM+DMR repeater with sources lacking the FM tone: "low" when another source has one
     (the merge fills it in), "medium" when no source does - the generated FM channel then
     has no tone and very likely cannot open the repeater."""
-    gaps = fm_tone_gaps(group, priorities)
+    gaps = fm_tone_gaps(group, priorities, provided)
     if not gaps:
         return []
     tones = sorted({round(repeater.ctcss_uplink, 1) for repeater in group.values() if repeater.ctcss_uplink is not None})

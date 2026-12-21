@@ -8535,3 +8535,15 @@ executable is never in the way.
     cache) became a 1750 Hz CTCSS tone in generated channels. The merge ORs `tone_burst`;
     the detail window shows it as row "1750 Hz (Tonruf)". Codeplug output does not use it yet.
 
+454. **"Missing in the source" vs "never delivered by the source", taken from the data.**
+    Owner: "in der tabelle unterscheiden zwischen in der quelle fehlenden werten und werten,
+    die die quelle gar nicht liefern kann". `repeaters.provided_fields()` takes, per source
+    and country, the Repeater attributes it fills for at least one record - from the data,
+    not a hand-kept list per source that could drift from the parsers. Stored as
+    `ChannelComparison.provided` (cached). The detail window shows "n. v." (grey) for a
+    field the source never delivers, "–" for a gap in this record. The FM-without-subtone
+    rule (`fm_tone_gaps()`) no longer blames a source delivering no tones at all: the
+    repeatermap.de API cpgen uses has no tone fields (its website shows ctcss_rx/tx, 1750 Hz,
+    DTMF, but `api/v1/repeaters.php` returns only call, mode, rx, tx, locator, lat/lon, qth,
+    remarks, url), so it was flagged for something it cannot report (DM0BT).
+
