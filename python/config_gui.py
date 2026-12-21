@@ -10639,7 +10639,7 @@ class CodeplugWidget(QScrollArea):
         self.zones_override.defer(lambda _zones_editor: self._sync_section_boxes())
         self._sync_section_boxes()
 
-        self.model_combo.currentTextChanged.connect(self._refresh_scan_list_capacity)
+        self.model_combo.currentTextChanged.connect(self._refresh_model_capabilities)
         self._refresh_models(self.manufacturer_combo.currentText())
 
     def _update_section_tab_label(self, section: QWidget, base_label: str) -> None:
@@ -10697,15 +10697,6 @@ class CodeplugWidget(QScrollArea):
         self.model_combo.addItems(models)
         if current in models:
             self.model_combo.setCurrentText(current)
-        # OpenGD77's own APRS is FM-only (AFSK on a plain analog TX frequency, configured via
-        # APRS.csv) - there's no "digital APRS via a DMR destination talkgroup" concept at all,
-        # unlike AnyTone's per-network "Digital APRS" channel (see anytone._aprs_channels()).
-        # Hytera has no APRS output at all (see hytera.py's own module docstring - this
-        # format has no APRS.csv equivalent either). Hidden rather than cleared: switching
-        # back to Anytone brings a previously-entered override straight back.
-        self._set_section_tab_visible(
-            self.aprs_talkgroups_override, self._expert_mode and manufacturer not in ("OpenGD77", "Hytera", "VGC")
-        )
         # OpenGD77 has no scan-list concept at all - see ZonesEditor.set_scan_lists_supported().
         # Hytera does (cpsprogrammer.py's own ScanList.csv, from the same zone.scan_list flags
         # AnyTone uses), so it stays supported here.
@@ -10735,13 +10726,19 @@ class CodeplugWidget(QScrollArea):
         # distinct from ZonesEditor's own set_scan_lists_supported() (the marine/pmr/freenet/
         # lpd license-free checkboxes) called just above.
         self.roaming_zones_editor.set_manual_scan_zones_supported(manufacturer in ("Hytera", "Anytone"))
-        self._refresh_scan_list_capacity(self.model_combo.currentText())
+        self._refresh_model_capabilities(self.model_combo.currentText())
         self._update_device_defaults_tab_label()
+
+    def _current_model_has(self, capability: str) -> bool:
+        """A boolean capability field of the currently selected device model; an unknown
+        model (empty combo) counts as having it, so saved values are never hidden/dropped."""
+        model = _device_model(self.manufacturer_combo.currentText(), self.model_combo.currentText())
+        return bool(getattr(model, capability, True))
 
     def set_analog_aprs_supported(self, supported: bool) -> None:
         """Hides the analog-APRS identity_form rows (SSID + symbol table/code/picker) for a
         model whose own `analog_aprs` field is False (today: every Hytera model) - explicitly
-        requested: "Hytera kann kein analoges APRS". Called from _refresh_scan_list_capacity()
+        requested: "Hytera kann kein analoges APRS". Called from _refresh_model_capabilities()
         on every model change. Matches the generation pipeline:
         hytera.py passes exclude_aprs_channels to cpsprogrammer.build_channel_rows(),
         deliberately dropping the "APRS 2M"/"APRS 70CM" calling channels every other
@@ -10755,11 +10752,17 @@ class CodeplugWidget(QScrollArea):
         self.aprs_ssid_edit.setVisible(supported)
         self._aprs_symbol_row_widget.setVisible(supported)
 
-    def _refresh_scan_list_capacity(self, model_name: str) -> None:
+    def _refresh_model_capabilities(self, model_name: str) -> None:
         device_model = _device_model(self.manufacturer_combo.currentText(), model_name)
         # Per model, not per manufacturer (see each model class's own analog_aprs field);
         # an unknown/empty model keeps the fields visible rather than hiding saved values.
         self.set_analog_aprs_supported(getattr(device_model, "analog_aprs", True))
+        # "APRS-Talkgroups" only for a model with APRS over DMR (model.dmr_aprs). Hidden
+        # rather than cleared: switching back to such a model brings a previously-entered
+        # override straight back.
+        self._set_section_tab_visible(
+            self.aprs_talkgroups_override, self._expert_mode and getattr(device_model, "dmr_aprs", True)
+        )
         # Scan-list/roaming limits below only exist for models that have scan lists at all.
         model = device_model if hasattr(device_model, "max_scan_list_channels") else None
         self.zones_override.defer(
@@ -10920,7 +10923,7 @@ class CodeplugWidget(QScrollArea):
         # OpenGD77/Hytera have no digital-APRS-via-talkgroup concept at all (see
         # _refresh_models()) - never written for one, even if a stray override was set before
         # switching manufacturer.
-        if self.manufacturer_combo.currentText() not in ("OpenGD77", "Hytera", "VGC") and self.aprs_talkgroups_override.enabled():
+        if self._current_model_has("dmr_aprs") and self.aprs_talkgroups_override.enabled():
             result["aprs_talkgroups"] = self.aprs_talkgroups_override.inner.values()
         # No "countries" key here at all - it lives entirely under "zones:" now (this
         # widget's own zones override, or the global Zonen tab if that's not set), edited in

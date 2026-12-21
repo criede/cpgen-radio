@@ -169,6 +169,9 @@ class HyteraModel:
     frequency_ranges_mhz: tuple[tuple[float, float], ...] = ((400.0, 470.0),)
     # "Hytera kann kein analoges APRS" - explicitly stated by the project owner.
     analog_aprs: bool = False
+    # Whether the radio can send APRS position reports over DMR (to an APRS talkgroup/
+    # destination ID) - gates the GUI's per-codeplug "APRS-Talkgroups" section.
+    dmr_aprs: bool = True
 
     def __post_init__(self) -> None:
         normalize_device_modes(self)

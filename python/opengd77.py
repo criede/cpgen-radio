@@ -120,6 +120,9 @@ class OpenGD77Model:
     # Whether the radio can send/receive analog (AFSK) APRS at all - gates the synthetic
     # "APRS 2M"/"APRS 70CM" channels and the GUI's analog-APRS SSID/symbol fields.
     analog_aprs: bool = True
+    # Whether the radio can send APRS position reports over DMR (to an APRS talkgroup/
+    # destination ID) - gates the GUI's per-codeplug "APRS-Talkgroups" section.
+    dmr_aprs: bool = False
 
     def __post_init__(self) -> None:
         normalize_device_modes(self)

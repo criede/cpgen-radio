@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- New device property: APRS over DMR (yes/no) per device model - AnyTone and Hytera yes, OpenGD77
+  and VGC no. The per-codeplug "APRS-Talkgroups" section follows it, so it now also shows for
+  Hytera codeplugs (Hytera output does not use these talkgroups yet).
 - New device property: analog APRS (yes/no) per device model. All models have it except the
   Hytera models. The GUI's analog-APRS fields (SSID, symbol) now follow the selected model.
 - New device type: VGC VR-N76 (manufacturer "VGC"). FM only, 2m/70cm, 6 zones with 31 channels

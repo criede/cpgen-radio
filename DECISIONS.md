@@ -7900,3 +7900,11 @@ executable is never in the way.
     if-chains). VGC still excludes the synthetic APRS channels for a different reason - its
     fixed APRS slot 32, see #389 - so there `exclude_aprs_channels` stays True even though
     `analog_aprs` is True.
+
+391. **APRS over DMR is a per-model capability (`dmr_aprs: bool`): AnyTone and Hytera True,
+    OpenGD77 and VGC False.** The GUI's per-codeplug "APRS-Talkgroups" section (visibility and
+    whether `values()` writes `aprs_talkgroups`) now reads it from the selected model in
+    `CodeplugWidget._refresh_model_capabilities()` (renamed from `_refresh_scan_list_capacity`,
+    which by now refreshed more than scan lists) instead of a manufacturer-name list. Consequence,
+    accepted deliberately: the section now shows for Hytera, because the hardware supports it,
+    even though Hytera's output does not consume it yet (tracked in TODO.md).

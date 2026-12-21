@@ -420,6 +420,8 @@ new ones under the appropriate category, or create a new category when necessary
   - IC-7610
   - [x] VR-N76 (VGC, FM-only, CPSProgrammer CSV output)
   - [ ] VR-N76: verify real channel-name length (16 assumed)
+- [ ] Hytera: use the "APRS-Talkgroups" settings in the generated output (HyteraModel.dmr_aprs is
+  True, the GUI shows the section, but cpsprogrammer.py/hytera_automation.py ignore it so far).
   - DG G7
   - IC-E92D (D-Star)
 
