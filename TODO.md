@@ -391,6 +391,87 @@ new ones under the appropriate category, or create a new category when necessary
   - A table of channels not shown on any map.
 - [ ] Where supported, make button assignments, auto-offset, etc. programmable and include them in the documentation, with sensible defaults in the example config.
 
+## Additional repeater data sources
+
+Goal (owner): good results without the RepeaterBook API. RepeaterBook now requires prior
+approval and an app token, and allows personal use only. Sources were researched live on
+2026-12-21. Ratings below come from that research and are not yet confirmed by code. Every new
+source runs through the existing fusion (`_cluster_by_source()`/`_resolve_group()`) and appears
+as its own column in the conflict tab.
+
+Ground work:
+
+- [ ] Source registry instead of hard-wired sources. Today each source is listed separately in
+  `repeaters.build_country_repeaters()`, `repeaters.compare_country_channels()`,
+  `_SOURCE_PRIORITY`, the conflict tab's source columns/labels, `cache_admin.py` and the
+  API-token fields of `config.py`/GUI. One `RepeaterSource` description holds: key, label,
+  countries covered, `get_country()`, record -> `Repeater` conversion, priority, needs token,
+  cache dir, and terms/attribution text. Every consumer then iterates the registry. This must
+  come first, otherwise each new source copies the same wiring again (hard rule: no
+  duplicate code).
+- [ ] Per-field priority instead of one source order. National lists (ÖVSV, USKA,
+  ukrepeater.net, 12db) are best for CTCSS/input frequency/status; BrandMeister/radioid for
+  DMR fields; dashboards (FM-Funknetz, EchoLink) only for network membership and online
+  state.
+- [ ] Enrich-only sources: a source that knows only the output frequency (EchoLink,
+  FM-Funknetz) may add networks/talkgroups/online state to a matched repeater, but must
+  never create a channel alone. A missing input frequency must not be guessed from the
+  band plan into a transmit channel without a visible "derived" marker.
+- [ ] Status field on `Repeater` (active / inactive / planned / online now). This lets QRT
+  entries from ÖVSV/USKA/DL3EL be filtered out, and lets the conflict tab show "one source
+  says QRT" as a conflict.
+- [ ] Attribution/terms per source in the About dialog and in the generated docs (12db
+  requires "Relaisdaten bereitgestellt von 12db.de"; ÖVSV data is CC BY 4.0).
+
+Sources, in suggested order:
+
+- [ ] **ÖVSV (Austria).** Clean, CC BY 4.0, no key. PostgREST JSON
+  `https://repeater.oevsv.at/api/trx` + `/api/site`, joined on `site_name`; filter
+  `type_of_station=repeater_voice`. Has output (`frequency_tx`)/input (`frequency_rx`),
+  `ctcss_rx`/`ctcss_tx`, `cc`, mode flags, BrandMeister/IPSC2/EchoLink, status, coordinates
+  via site. Good first source to build the registry against.
+- [ ] **USKA (Switzerland).** JSON `https://uska.ch/wp-json/uska/v1/repeaters`, no key, about 305
+  entries. Output/input, tones, DMR CC/ID, D-Star/C4FM flags, status qrv/qrx/planned/qrt,
+  locator only (no lat/lon). Terms not stated - ask USKA.
+- [ ] **ukrepeater.net (UK).** CSV `https://ukrepeater.net/csvcreate1.php`. Output/input,
+  modes, CTCSS/CC, locator, lat/lon. Terms not checked yet.
+- [ ] **DL3EL list = "DARC-Relaisliste" (relaislisten.darc.de).** Over 8,000 entries from over
+  60 countries; strongest RepeaterBook replacement for DL and its neighbours. Output, input
+  (absolute), CTCSS or "CCn", locator/coordinates, network (`BM#…`, Wires-X, FM-Funknetz).
+  - Only query-based: a nearest-N CSV (HTML-wrapped, Latin-1) or the map's bbox JSON
+    (`relais2.dl3el.de/cgi-bin/relais-mapdata.pl`, has an unused token parameter).
+    Both are undocumented and need tiling.
+  - No terms stated: ask DL3EL for permission and a bulk export before building on it.
+- [ ] **DF6AX (Germany).** JSON `https://www.df6ax.de/data/relais.json`, about 1,100 relays,
+  rebuilt about every 5 min. Aggregates BrandMeister, radioid, FM-Funknetz, DL3EL, EchoLink,
+  ircDDB. Adds what cpgen lacks: FM-Funknetz talkgroups/CTCSS, DMR+ talkgroups, EchoLink/
+  D-Star link state, online status. Undocumented, no terms - ask DF6AX. Since it partly
+  repeats sources cpgen already has, the conflict tab must not count it as an independent
+  vote for those fields.
+- [ ] **12db.de (Germany).** Documented JSON API without key, best record quality (output,
+  input, shift, CTCSS with direction, DCS, CC, 1750 Hz, per-record source list). Terms forbid
+  mirroring the whole database (only per-query use, max 120 req/min, cache 1 h) - ask the
+  operator before a full pull. Usable now as a per-zone lookup (`/nearby?lat=&lon=`) for geo
+  zones.
+- [ ] **FM-Funknetz.** No API; the dashboard `fmdash.dg7aa.de/create_htmlnc3.php` is HTML
+  with `data-*` attributes (connected nodes only, free-text CTCSS, no input frequency, mostly
+  hotspots). Enrich-only, or take it through DF6AX instead.
+- [ ] **EchoLink.** JSON `https://www.echolink.org/location_json?mode=details` (-R/-L nodes
+  online now, output frequency + tone, lat/lon, no offset). Enrich-only ("EchoLink" network +
+  node). `links.jsp` is disallowed by robots.txt - do not use it.
+- [ ] **Netherlands RDI licence register (ODS, dated URL)** - partly usable (in/out frequency,
+  WGS84 position, no tones/modes). Later.
+
+Researched and not worth adding:
+
+- DO2DC list: stale since 2022, HTML/PDF only.
+- DARC beacon and transponder lists.
+- AFU-Base: copies DL3EL/ukrepeater/RepeaterBook.
+- hearham.com: stale copies.
+- Wires-X Active.xml: mostly hotspots.
+- ircDDB, XLX, YSF, M17 reflector lists: no RF channel data.
+- ATV and TETRA lists: offline.
+
 ## Bugs & Open Questions
 
 - [x] Replace diagonal country repeater hulls on the PDF overview with real cached Natural Earth borders.
