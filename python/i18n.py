@@ -1057,6 +1057,8 @@ _CATALOG_EN: dict[str, str] = {
     "{label} ({count} von {total} · {pct_total:.1f}% aller Kanäle)":
         "{label} ({count} of {total} · {pct_total:.1f}% of all channels)",
     "{label} (0 von 0)": "{label} (0 of 0)",
+    'Suchen…': 'Search…',
+    'Ohne * oder ? genügt ein Teiltext (Groß-/Kleinschreibung egal). Mit Platzhaltern muss das Muster den ganzen Zelltext treffen: * = beliebig viele Zeichen, ? = genau ein Zeichen, z.B. DB0* oder *Erfurt*.': 'Without * or ? any part of the text matches (case-insensitive). With wildcards the pattern must match the whole cell: * = any number of characters, ? = exactly one character, e.g. DB0* or *Erfurt*.',
     'Weltweite DMR-Relaisliste von radioid.net, ergänzt um BrandMeister-Daten (Farbcode, Talkgroups, Online-Status).': 'Worldwide DMR repeater list from radioid.net, enriched with BrandMeister data (color code, talkgroups, online state).',
     'Große weltweite Relaisdatenbank (FM, DMR, D-Star, C4FM u.a.), Schwerpunkt Nordamerika; braucht ein App-Token.': 'Large worldwide repeater database (FM, DMR, D-Star, C4FM and more), focus on North America; needs an app token.',
     'Relaiskarte für Deutschland und Nachbarländer mit FM- und Digitalrelais; Token nur auf Anfrage.': 'Repeater map for Germany and neighbouring countries with FM and digital repeaters; token on request only.',

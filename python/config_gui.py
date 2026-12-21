@@ -15889,6 +15889,37 @@ class ChannelComparisonTab(QWidget):
         # key-press level (see eventFilter()) so the whole conflict list can be pasted into
         # a spreadsheet/text editor for further triage without retyping anything by hand.
         self.table.installEventFilter(self)
+        # One search field above each of "Rufzeichen"/"Land"/"Quellen"/"Details" (wildcards,
+        # see _search_pattern()); applied after a short pause in typing, since every
+        # refresh rebuilds the row texts of every compared channel.
+        self._search_layout = QHBoxLayout()
+        self._search_layout.setSpacing(0)
+        self.search_edits: dict[int, QLineEdit] = {}
+        self._search_widgets: dict[int, QWidget] = {}
+        self._search_timer = QTimer(self)
+        self._search_timer.setSingleShot(True)
+        self._search_timer.setInterval(300)
+        self._search_timer.timeout.connect(self._on_source_filter_changed)
+        for col in range(6):
+            if col in (1, 2, 3, 4):
+                edit = QLineEdit()
+                edit.setClearButtonEnabled(True)
+                edit.setPlaceholderText(tr("Suchen…"))
+                edit.setToolTip(tr(
+                    "Ohne * oder ? genügt ein Teiltext (Groß-/Kleinschreibung egal). Mit "
+                    "Platzhaltern muss das Muster den ganzen Zelltext treffen: * = beliebig "
+                    "viele Zeichen, ? = genau ein Zeichen, z.B. DB0* oder *Erfurt*."
+                ))
+                edit.textChanged.connect(lambda _text: self._search_timer.start())
+                self.search_edits[col] = edit
+                widget: QWidget = edit
+            else:
+                widget = QWidget()
+            self._search_widgets[col] = widget
+            self._search_layout.addWidget(widget)
+        self._search_layout.addStretch(1)
+        self.table.horizontalHeader().sectionResized.connect(lambda *_args: self._align_search_row())
+        self.table.horizontalHeader().geometriesChanged.connect(self._align_search_row)
         # Clicking a row opens every source's record of it side by side (non-modal, reused).
         self.table.clicked.connect(self._show_comparison_details)
         self._shown_rows: list[repeaters.ChannelComparison] = []
@@ -15923,6 +15954,7 @@ class ChannelComparisonTab(QWidget):
         layout.addLayout(source_row)
         layout.addLayout(type_row)
         layout.addLayout(filter_row)
+        layout.addLayout(self._search_layout)
         layout.addWidget(self.table)
         self._refresh_filter_labels()
 
@@ -16061,7 +16093,55 @@ class ChannelComparisonTab(QWidget):
         ]
 
     def _filtered_comparisons(self) -> list[repeaters.ChannelComparison]:
-        return self._type_filtered_comparisons(self._source_filtered_comparisons())
+        return self._search_filtered_comparisons(self._type_filtered_comparisons(self._source_filtered_comparisons()))
+
+    def _comparison_texts(self, comparison: repeaters.ChannelComparison) -> list[str]:
+        """One table row's cell texts - also what the column search fields match against."""
+        severity = self._severity_of(comparison)
+        return [
+            tr(self.SEVERITY_LABELS.get(severity, severity)),
+            comparison.callsign,
+            comparison.country,
+            ", ".join(tr(self.SOURCE_DISPLAY_NAMES.get(s, s)) for s in sorted(comparison.per_source)),
+            "\n".join(conflict.description for conflict in comparison.conflicts),
+            "\n".join(comparison.warnings),
+        ]
+
+    @staticmethod
+    def _search_pattern(text: str) -> "re.Pattern[str] | None":
+        """A search field's text as a case-insensitive regex: with * or ? it is a wildcard
+        pattern that must match the whole cell (fnmatch style, "DB0*"), without them a
+        plain substring ("erfurt")."""
+        text = text.strip()
+        if not text:
+            return None
+        if "*" in text or "?" in text:
+            body = "".join(".*" if c == "*" else "." if c == "?" else re.escape(c) for c in text)
+            return re.compile(rf"\A(?:{body})\Z", re.IGNORECASE | re.DOTALL)
+        return re.compile(re.escape(text), re.IGNORECASE)
+
+    def _search_filtered_comparisons(
+        self, comparisons: list[repeaters.ChannelComparison],
+    ) -> list[repeaters.ChannelComparison]:
+        patterns = [
+            (col, pattern) for col, edit in self.search_edits.items()
+            if (pattern := self._search_pattern(edit.text())) is not None
+        ]
+        if not patterns:
+            return comparisons
+        kept = []
+        for comparison in comparisons:
+            texts = self._comparison_texts(comparison)
+            if all(pattern.search(texts[col]) for col, pattern in patterns):
+                kept.append(comparison)
+        return kept
+
+    def _align_search_row(self) -> None:
+        """Keeps each search field exactly above its table column."""
+        header = self.table.horizontalHeader()
+        self._search_layout.setContentsMargins(self.table.frameWidth(), 0, 0, 0)
+        for col, widget in self._search_widgets.items():
+            widget.setFixedWidth(max(0, header.sectionSize(col)))
 
     def _add_all_on_off_buttons(self, row: QHBoxLayout, checkboxes: dict[str, QCheckBox]) -> None:
         """"Alle an"/"Alle aus" for one filter row; the table refreshes once, not per box."""
@@ -16095,7 +16175,7 @@ class ChannelComparisonTab(QWidget):
         build()/source- or type-checkbox toggle as well as once at __init__ (with every
         count at 0, since there's nothing to compare yet)."""
         source_filtered = self._source_filtered_comparisons()
-        fully_filtered = self._type_filtered_comparisons(source_filtered)
+        fully_filtered = self._search_filtered_comparisons(self._type_filtered_comparisons(source_filtered))
 
         total = len(source_filtered)
         conflict_total = sum(1 for c in source_filtered if self._severity_of(c) != "none")
@@ -16157,16 +16237,8 @@ class ChannelComparisonTab(QWidget):
         texts: list[list[str]] = []
         colors: list[QColor | None] = []
         for comparison in rows:
-            severity = self._severity_of(comparison)
-            colors.append(self.SEVERITY_COLORS.get(severity))
-            texts.append([
-                tr(self.SEVERITY_LABELS.get(severity, severity)),
-                comparison.callsign,
-                comparison.country,
-                ", ".join(tr(self.SOURCE_DISPLAY_NAMES.get(s, s)) for s in sorted(comparison.per_source)),
-                "\n".join(conflict.description for conflict in comparison.conflicts),
-                "\n".join(comparison.warnings),
-            ])
+            colors.append(self.SEVERITY_COLORS.get(self._severity_of(comparison)))
+            texts.append(self._comparison_texts(comparison))
         self.table.setUpdatesEnabled(False)
         try:
             self.table_model.set_rows(texts, colors)
