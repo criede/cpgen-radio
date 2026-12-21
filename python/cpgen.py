@@ -140,6 +140,29 @@ def _oversized_zone_advice(zone_name: str) -> str:
     return "reduce this zone's own channel count, or pick a device with a higher max_channels_per_zone."
 
 
+def _zone_overview(codeplug) -> str:
+    """Owner: a limit message names where it is too much - every zone with its channel
+    count, in codeplug order."""
+    zones = ", ".join(f"{zone.name!r} ({len(zone.channels)})" for zone in codeplug.zones)
+    return f"    Zones (channels): {zones}"
+
+
+def _channel_overview(codeplug) -> str:
+    """Where the channels come from: per zone the channels first used by it (a channel in
+    several zones counts once, for its first zone), plus channels in no zone at all."""
+    counted: set[int] = set()
+    parts = []
+    for zone in codeplug.zones:
+        new = {id(channel) for channel in zone.channels} - counted
+        counted |= new
+        if new:
+            parts.append(f"{zone.name!r} +{len(new)}")
+    unzoned = sum(1 for channel in codeplug.channels if id(channel) not in counted)
+    if unzoned:
+        parts.append(f"in no zone +{unzoned}")
+    return f"    New channels per zone: {', '.join(parts)}"
+
+
 def _check_device_limits(codeplug, model, label: str) -> None:
     """Raises CodeplugLimitError, with one specific, scenario-tailored message per violation
     found, if `codeplug` (fully built - channels/zones/roaming_channels/roaming_zones/
@@ -201,6 +224,7 @@ def _check_device_limits(codeplug, model, label: str) -> None:
             f"{model.name} supports at most {model.max_channels} channels, but {len(codeplug.channels)} "
             f"were generated. Affects: the whole codeplug. Fix: configure fewer 'countries:', filter "
             f"bands/modes/networks more tightly, or pick a device with a higher channel limit."
+            f"\n{_channel_overview(codeplug)}"
         )
 
     if len(codeplug.zones) > model.max_zones:
@@ -208,6 +232,7 @@ def _check_device_limits(codeplug, model, label: str) -> None:
             f"{model.name} supports at most {model.max_zones} zones, but {len(codeplug.zones)} were "
             f"generated. Affects: the whole codeplug. Fix: configure fewer geo_zones/hotspot_zones, or "
             f"raise 'max_channels_per_zone' (fewer, larger zones)."
+            f"\n{_zone_overview(codeplug)}"
         )
 
     for zone in codeplug.zones if codeplug.manufacturer in CPSPROGRAMMER_ONLY_MANUFACTURERS | {"Anytone"} else []:

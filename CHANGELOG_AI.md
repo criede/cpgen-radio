@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Device-limit errors now say where it is too much: too many zones lists every zone with
+  its channel count; too many channels lists how many new channels each zone adds (and how
+  many are in no zone).
 - VR-N76: names on the radio have no type character in front; OV and calling channels on
   2m end in the last three frequency digits ("B05BAYR287", "CALL 2M500"); the two zones of
   a split zone end in R (repeaters) and S (simplex: calling/OV), e.g. "BAYR~-200R"/
