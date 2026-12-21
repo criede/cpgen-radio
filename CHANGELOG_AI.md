@@ -13,6 +13,8 @@ before the tag is pushed, not after.
 - GUI much more responsive: tab switches no longer stall for seconds while a background
   task runs (the mouse-wheel guard is attached per widget instead of filtering every event),
   and reopening "Kanäle (Quellenvergleich)" no longer reloads unchanged countries.
+- The Radio Horizon background planner now runs in its own low-priority process, so its work
+  no longer slows down the GUI at all.
 
 ## v0.0.26 (2026-12-21)
 

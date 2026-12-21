@@ -8561,3 +8561,15 @@ executable is never in the way.
     deserialized every country's JSON (the busy thread itself) and rebuilt the table per
     country; the worker now gets the fingerprints already shown and skips those countries.
     Do not reintroduce an app-wide filter or a reload-on-show.
+
+456. **The background planner runs in its own process.** Owner: "Hintergrundplaner in einen
+    eigenen Prozess auslagern", after #455 showed that any busy Python thread in the GUI
+    process makes every Qt callback wait for the GIL (0.5-0.8 s per tab switch remained).
+    `radiohorizon_background` keeps all control state (enabled/paused/foreground, status, log)
+    in the GUI process; only `_run_plan()` moved into a `multiprocessing` spawn child, which
+    reports through `report(**status)`/`log()` callbacks over a pipe and forwards its
+    stdout/stderr. Status from a superseded or cancelled plan is dropped, so a paused plan
+    cannot overwrite "paused". One process per plan (not a persistent server): imports cost
+    a few seconds, but a plan starts at most after 15 s of unchanged form, and a fresh
+    process cannot leak state between configurations. The packaged app needs
+    `multiprocessing.freeze_support()` in `config_gui.py`'s `__main__` block - do not remove it.

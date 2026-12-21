@@ -1,21 +1,32 @@
-"""Idle background planning for every codeplug in the saved configuration."""
+"""Idle background planning for every codeplug in the saved configuration.
+
+The plan itself runs in a separate process (`_child_main()`); this process keeps only the
+control state (enabled/paused/foreground, status, log) and one light supervisor thread per
+plan. In a thread of the GUI process the planner's Python work held the GIL, and every Qt
+callback of the GUI thread had to wait for it - tab switches took seconds (DECISIONS #455,
+#456)."""
 
 from __future__ import annotations
 
 import hashlib
 import json
+import multiprocessing
 import os
+import sys
 import threading
 import time
 from collections import deque
+from multiprocessing import connection as mp_connection
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from generation_progress import PHASE_LABELS
 
 _lock = threading.Lock()
 _cancel: threading.Event | None = None
 _thread: threading.Thread | None = None
+# Planner processes still running, for the exit handler (cooperative stop before exit).
+_processes: list[Any] = []
 _enabled = True
 _paused = False
 _workers: int | None = None
@@ -49,7 +60,11 @@ def default_workers() -> int:
 
 def workers() -> int:
     with _lock:
-        return _workers if _workers is not None else default_workers()
+        return _workers_locked()
+
+
+def _workers_locked() -> int:
+    return _workers if _workers is not None else default_workers()
 
 
 def set_workers(count: int | None) -> None:
@@ -167,7 +182,7 @@ def request_replan(source: "Path | dict[str, Any]") -> None:
         cancel = threading.Event()
         _cancel = cancel
         thread = threading.Thread(
-            target=_run_plan, args=(_last_source, cancel),
+            target=_supervise_plan, args=(_last_source, cancel, _workers_locked()),
             name="radiohorizon-background-planner", daemon=True,
         )
         _thread = thread
@@ -219,8 +234,13 @@ def _save_state(cache_dir: Path, data: dict[str, Any]) -> None:
 LAST_HEARD_MIN_INTERVAL_S = 5.0
 
 
+Report = Callable[..., None]
+Log = Callable[..., None]
+
+
 def _warm_last_heard(
-    cpgen_config: Any, codeplug: Any, label: str, codeplug_label: str, cancel: threading.Event
+    cpgen_config: Any, codeplug: Any, label: str, codeplug_label: str, cancel: threading.Event,
+    report: Report, log: Log,
 ) -> None:
     """Last Heard TG determination and heard-contact collection for this codeplug's geo-zone
     repeaters, in the background: fills the same per-day snapshots/caches a real generation
@@ -231,9 +251,7 @@ def _warm_last_heard(
 
     try:
         client = brandmeister.Brandmeister(cpgen_config.brandmeister_config())
-        with _lock:
-            if _cancel is cancel:
-                _status.update(message=f"{codeplug_label}: Last Heard", zone="")
+        report(message=f"{codeplug_label}: Last Heard", zone="")
         cpgen._collect_geo_zone_static_talkgroups(
             codeplug.zones, client, label, cancel_event=cancel, min_live_interval_s=LAST_HEARD_MIN_INTERVAL_S,
         )
@@ -251,10 +269,14 @@ def _warm_last_heard(
         )
     except Exception as exc:  # noqa: BLE001 - optional warm-up
         if not cancel.is_set():
-            _append_log(f"{codeplug_label}: Last Heard TG-Ermittlung fehlgeschlagen ({type(exc).__name__}: {exc})", "WARNING")
+            log(f"{codeplug_label}: Last Heard TG-Ermittlung fehlgeschlagen ({type(exc).__name__}: {exc})", "WARNING")
 
 
-def _run_plan(source: "Path | dict[str, Any]", cancel: threading.Event) -> None:
+def _run_plan(
+    source: "Path | dict[str, Any]", cancel: threading.Event, worker_count: int, report: Report, log: Log,
+) -> None:
+    """The plan, run inside the planner process: `report(**status)` and `log(message, level)`
+    reach this module's status and log in the GUI process (see _supervise_plan())."""
     import config
     import cpgen
     import geoapi_world
@@ -278,17 +300,14 @@ def _run_plan(source: "Path | dict[str, Any]", cancel: threading.Event) -> None:
                 raise
             # A form being typed into is often incomplete/invalid for a while - not an error to
             # report, the planner just waits for the next valid version.
-            with _lock:
-                if _cancel is cancel:
-                    _status.update(state="idle", message="", zone="", error="")
-            _append_log(f"Formular noch nicht planbar ({type(exc).__name__}: {exc}).", "WARNING")
+            report(state="idle", message="", zone="", error="")
+            log(f"Formular noch nicht planbar ({type(exc).__name__}: {exc}).", "WARNING")
             return
-        with _lock:
-            _status.update(
-                state="running", done=0, total=len(definitions), message="", error="",
-                zone="", zones_done=0, zones_total=0,
-            )
-        _append_log(f"Plan enthält {len(definitions)} Codeplug(s).")
+        report(
+            state="running", done=0, total=len(definitions), message="", error="",
+            zone="", zones_done=0, zones_total=0,
+        )
+        log(f"Plan enthält {len(definitions)} Codeplug(s).")
         ov_sites, ov_channels = cpgen._load_ov_data()
         cept_data = cpgen._load_cept_frequencies()
         codeplug_units: dict[int, set[tuple[str, str]]] = {}
@@ -298,27 +317,24 @@ def _run_plan(source: "Path | dict[str, Any]", cancel: threading.Event) -> None:
                 if backend is not None:
                     codeplug_units[index] = _plan_units(cpgen_config, codeplug, dok_data)
         except Exception as exc:  # noqa: BLE001 - progress estimate only, planning still runs
-            _append_log(f"Fortschrittsumfang nicht bestimmbar: {exc}", "WARNING")
+            log(f"Fortschrittsumfang nicht bestimmbar: {exc}", "WARNING")
             codeplug_units = {}
         all_units = set().union(*codeplug_units.values()) if codeplug_units else set()
         completed_units: set[tuple[str, str]] = set()
-        with _lock:
-            _status.update(units_done=0, units_total=len(all_units))
-        _append_log(f"{len(all_units)} eindeutige Zone/Geräteparameter-Kombination(en).")
+        report(units_done=0, units_total=len(all_units))
+        log(f"{len(all_units)} eindeutige Zone/Geräteparameter-Kombination(en).")
         current_units: set[tuple[str, str]] = set()
 
         def mark_units(units: set[tuple[str, str]]) -> None:
             completed_units.update(units & all_units)
-            with _lock:
-                if _cancel is cancel:
-                    _status.update(units_done=len(completed_units))
+            report(units_done=len(completed_units))
         geo_client = geoapi_world.GeoApiWorld(cpgen_config.geoapi_world_config())
         import radiohorizon_zones
 
-        with radiohorizon_precompute.worker_priority("background"),                 radiohorizon_zones.worker_limit(workers()):
+        with radiohorizon_precompute.worker_priority("background"),                 radiohorizon_zones.worker_limit(worker_count):
             for index, (backend, codeplug) in enumerate(definitions, start=1):
                 if cancel.is_set():
-                    _append_log("Hintergrundplanung abgebrochen.")
+                    log("Hintergrundplanung abgebrochen.")
                     return
                 if backend is None:
                     continue
@@ -330,7 +346,7 @@ def _run_plan(source: "Path | dict[str, Any]", cancel: threading.Event) -> None:
                 label = f"HINTERGRUND | {codeplug_label}"
                 current_units = codeplug_units.get(index, set())
                 signature = next(iter(current_units))[1] if current_units else ""
-                _append_log(f"{codeplug_label}: Vorbereitung gestartet.")
+                log(f"{codeplug_label}: Vorbereitung gestartet.")
 
                 logged = {"text": "", "key": ("", ""), "at": 0.0}
 
@@ -339,12 +355,10 @@ def _run_plan(source: "Path | dict[str, Any]", cancel: threading.Event) -> None:
                         return
                     if event.phase == "zone" and event.status == "done" and event.zone:
                         mark_units({(event.zone, signature)})
-                    with _lock:
-                        if _cancel is cancel:
-                            _status.update(
-                                message=codeplug_label, zone=event.zone,
-                                zones_done=event.zones_done, zones_total=event.zones_total,
-                            )
+                    report(
+                        message=codeplug_label, zone=event.zone,
+                        zones_done=event.zones_done, zones_total=event.zones_total,
+                    )
                     phase = PHASE_LABELS.get(event.phase, event.phase)
                     amount = f" {event.done}/{event.total}" if event.total else ""
                     zone = f" – {event.zone}" if event.zone else ""
@@ -357,7 +371,7 @@ def _run_plan(source: "Path | dict[str, Any]", cancel: threading.Event) -> None:
                     now = time.monotonic()
                     if text != logged["text"] and (key != logged["key"] or now - logged["at"] >= 1.0):
                         logged.update(text=text, key=key, at=now)
-                        _append_log(text)
+                        log(text)
 
                 failure_messages: list[str] = []
                 result = cpgen.build_codeplug_channels(
@@ -368,7 +382,7 @@ def _run_plan(source: "Path | dict[str, Any]", cancel: threading.Event) -> None:
                     zone_progress=progress, failure_messages=failure_messages,
                 )
                 if cancel.is_set():
-                    _append_log(f"{codeplug_label}: Hintergrundplanung abgebrochen.")
+                    log(f"{codeplug_label}: Hintergrundplanung abgebrochen.")
                     return
                 if result is None:
                     # The Radio Horizon results this planner exists for were already computed
@@ -377,40 +391,220 @@ def _run_plan(source: "Path | dict[str, Any]", cancel: threading.Event) -> None:
                     # device's channel limit) that real generation would report too. That must
                     # not stop the plan for the remaining codeplugs, so log it and go on.
                     reason = failure_messages[-1] if failure_messages else "keine Kanäle erzeugt"
-                    _append_log(
+                    log(
                         f"{codeplug_label}: Radiohorizont-Vorberechnung fertig, aber die "
                         f"Codeplug-Erzeugung würde scheitern: {reason}", "WARNING",
                     )
                 mark_units(current_units)
                 if result is not None:
-                    _warm_last_heard(cpgen_config, codeplug, label, codeplug_label, cancel)
+                    _warm_last_heard(cpgen_config, codeplug, label, codeplug_label, cancel, report, log)
                     if cancel.is_set():
-                        _append_log(f"{codeplug_label}: Hintergrundplanung abgebrochen.")
+                        log(f"{codeplug_label}: Hintergrundplanung abgebrochen.")
                         return
-                with _lock:
-                    _status.update(
-                        done=index, message=codeplug_label, zone="", zones_done=0, zones_total=0,
-                    )
-                _append_log(f"{codeplug_label}: Vorbereitung abgeschlossen ({index}/{len(definitions)}).")
+                report(done=index, message=codeplug_label, zone="", zones_done=0, zones_total=0)
+                log(f"{codeplug_label}: Vorbereitung abgeschlossen ({index}/{len(definitions)}).")
                 _save_state(cpgen_config.cache_dir, {
                     "config_path": str(config_path), "fingerprint": fingerprint,
                     "done": index, "total": len(definitions), "updated_at": time.time(),
                 })
-        with _lock:
-            if _cancel is cancel:
-                _status.update(
-                    state="done", done=len(definitions), message="", zone="",
-                    units_done=_status["units_total"],
-                )
-        _append_log("Hintergrundplanung abgeschlossen.")
+        report(state="done", done=len(definitions), message="", zone="", units_done=len(all_units))
+        log("Hintergrundplanung abgeschlossen.")
     except Exception as exc:  # noqa: BLE001 - visible through Cache Management status
         if cancel.is_set():
-            _append_log("Hintergrundplanung abgebrochen.")
+            log("Hintergrundplanung abgebrochen.")
             return
+        report(state="error", error=f"{type(exc).__name__}: {exc}", message="", zone="")
+        log(f"{type(exc).__name__}: {exc}", "ERROR")
+
+
+# Seconds a cancelled planner process gets to stop cooperatively (it also stops its Rust
+# processes) before it is killed.
+CANCEL_GRACE_S = 30.0
+# Seconds the exit handler waits for running planner processes to stop.
+EXIT_GRACE_S = 5.0
+
+
+def _supervise_plan(source: "Path | dict[str, Any]", cancel: threading.Event, worker_count: int) -> None:
+    """Runs one plan in its own process and relays its status, log and console output here.
+    Blocks in connection.wait() (no GIL held) between messages, so it costs the GUI nothing."""
+    context = multiprocessing.get_context("spawn")
+    events_in, events_out = context.Pipe(duplex=False)
+    control_in, control_out = context.Pipe(duplex=False)
+    process = context.Process(
+        target=_child_main, args=(source, events_out, control_in, worker_count),
+        name="radiohorizon-background-planner", daemon=True,
+    )
+    try:
+        process.start()
+    except Exception as exc:  # noqa: BLE001 - visible in status and log
+        _apply_report(cancel, {"state": "error", "error": f"{type(exc).__name__}: {exc}", "message": "", "zone": ""})
+        _append_log(f"Planerprozess nicht startbar: {type(exc).__name__}: {exc}", "ERROR")
+        return
+    events_out.close()
+    control_in.close()
+    with _lock:
+        _processes.append(process)
+    finished = False
+    cancel_deadline: float | None = None
+    try:
+        while True:
+            ready = mp_connection.wait([events_in, process.sentinel], timeout=0.25)
+            if events_in in ready:
+                try:
+                    message = events_in.recv()
+                except (EOFError, OSError):
+                    ready = [process.sentinel]
+                else:
+                    finished |= _handle_child_message(cancel, message)
+                    continue
+            if process.sentinel in ready:
+                break
+            if cancel.is_set():
+                if cancel_deadline is None:
+                    cancel_deadline = time.monotonic() + CANCEL_GRACE_S
+                    try:
+                        control_out.send("cancel")
+                    except (OSError, EOFError):
+                        pass
+                elif time.monotonic() > cancel_deadline:
+                    process.kill()
+                    _append_log("Planerprozess reagierte nicht auf Abbruch und wurde beendet.", "WARNING")
+                    break
+        process.join(timeout=5)
+        if not finished and not cancel.is_set():
+            error = f"Planerprozess unerwartet beendet (Exit-Code {process.exitcode})"
+            _apply_report(cancel, {"state": "error", "error": error, "message": "", "zone": ""})
+            _append_log(error, "ERROR")
+    finally:
         with _lock:
-            if _cancel is cancel and not cancel.is_set():
-                _status.update(
-                    state="error", error=f"{type(exc).__name__}: {exc}",
-                    message="", zone="",
-                )
-        _append_log(f"{type(exc).__name__}: {exc}", "ERROR")
+            if process in _processes:
+                _processes.remove(process)
+        for conn in (events_in, control_out):
+            conn.close()
+
+
+def _handle_child_message(cancel: threading.Event, message: tuple) -> bool:
+    """Applies one message of the planner process; True for its final "finished"."""
+    kind = message[0]
+    if kind == "status":
+        _apply_report(cancel, message[1])
+    elif kind == "log":
+        _append_log(message[1], message[2])
+    elif kind == "output":
+        # Same path as when the plan ran in this process: the GUI's stdout/stderr sink.
+        stream = sys.stderr if message[1] == "stderr" else sys.stdout
+        if stream is not None:
+            stream.write(message[2])
+    elif kind == "finished":
+        return True
+    return False
+
+
+def _apply_report(cancel: threading.Event, updates: dict[str, Any]) -> None:
+    """Only the current, not cancelled plan may change the status - a superseded or paused
+    one would otherwise overwrite the newer state."""
+    with _lock:
+        if _cancel is cancel and not cancel.is_set():
+            _status.update(updates)
+
+
+class _PipeWriter:
+    """stdout/stderr of the planner process: complete lines go to the GUI process."""
+
+    encoding = "utf-8"
+
+    def __init__(self, send: Callable[[tuple], None], name: str):
+        self._send = send
+        self._name = name
+        self._buffer = ""
+
+    def write(self, text: str) -> int:
+        self._buffer += text
+        if "\n" in self._buffer:
+            complete, self._buffer = self._buffer.rsplit("\n", 1)
+            self._send(("output", self._name, complete + "\n"))
+        return len(text)
+
+    def flush(self) -> None:
+        if self._buffer:
+            self._send(("output", self._name, self._buffer))
+            self._buffer = ""
+
+    def isatty(self) -> bool:
+        return False
+
+
+def _lower_process_priority() -> None:
+    """Below-normal priority, like the Rust prewarm processes - the GUI stays first."""
+    try:
+        if os.name == "nt":
+            import ctypes
+
+            below_normal = 0x00004000  # BELOW_NORMAL_PRIORITY_CLASS
+            ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), below_normal)
+        else:
+            os.nice(10)
+    except Exception:  # noqa: BLE001 - priority is an optimization only
+        pass
+
+
+def _child_main(
+    source: "Path | dict[str, Any]", events: Any, control: Any, worker_count: int,
+) -> None:
+    """Entry point of the planner process. A "cancel" from the GUI process - or the control
+    pipe closing because the GUI process is gone - cancels cooperatively, so the plan stops
+    its Rust processes itself."""
+    _lower_process_priority()
+    cancel = threading.Event()
+    send_lock = threading.Lock()
+
+    def send(message: tuple) -> None:
+        with send_lock:
+            try:
+                events.send(message)
+            except (OSError, EOFError):
+                cancel.set()  # GUI process gone
+
+    def listen() -> None:
+        try:
+            while control.recv() != "cancel":
+                pass
+        except (EOFError, OSError):
+            pass
+        cancel.set()
+
+    sys.stdout = _PipeWriter(send, "stdout")
+    sys.stderr = _PipeWriter(send, "stderr")
+    threading.Thread(target=listen, name="planner-control", daemon=True).start()
+    try:
+        _run_plan(
+            source, cancel, worker_count,
+            report=lambda **updates: send(("status", updates)),
+            log=lambda message, level="INFO": send(("log", message, level)),
+        )
+    finally:
+        for stream in (sys.stdout, sys.stderr):
+            stream.flush()
+        send(("finished",))
+
+
+def _stop_processes_at_exit() -> None:
+    """Cooperative stop of running planner processes before this process exits; registered
+    after multiprocessing's own handler, so it runs first (atexit is LIFO) - that one would
+    only terminate them hard."""
+    with _lock:
+        cancel = _cancel
+        processes = list(_processes)
+    if not processes:
+        return
+    if cancel is not None:
+        cancel.set()
+    deadline = time.monotonic() + EXIT_GRACE_S
+    for process in processes:
+        process.join(timeout=max(0.0, deadline - time.monotonic()))
+
+
+import atexit  # noqa: E402 - registered last on purpose, see _stop_processes_at_exit()
+import multiprocessing.util  # noqa: E402,F401 - makes sure its exit handler is registered first
+
+atexit.register(_stop_processes_at_exit)

@@ -1308,10 +1308,17 @@ subscriber to that deduplicated work has cancelled. Scheduler shutdown forces ca
 and drains the worker before process-manager shutdown.
 
 `radiohorizon_background` is the idle planner. A saved configuration load or save
-cancels the preceding plan and starts a daemon pass over `CpgenConfig.codeplugs()`, using the
-same `cpgen.build_codeplug_channels()` pipeline as real generation. A thread-local worker
-priority marks only its Rust submissions as background; the phase-4 scheduler therefore
-yields between repeater/height jobs whenever foreground work arrives. The planner writes an
+cancels the preceding plan and starts a pass over `CpgenConfig.codeplugs()`, using the
+same `cpgen.build_codeplug_channels()` pipeline as real generation. The pass runs in its own
+below-normal-priority process (`multiprocessing` spawn, `_child_main()`), never in a GUI
+thread: its Python work would hold the GIL and stall every Qt callback (DECISIONS #456). A
+daemon supervisor thread in the GUI process blocks on the process's event pipe and relays
+status updates, log lines and console output; cancelling sends "cancel" over a control pipe
+(cooperative stop, Rust processes included; killed after 30 s), and the process cancels
+itself when the GUI process disappears. An exit handler stops running plans cooperatively
+before `multiprocessing` would terminate them. Since the scheduler is per process, foreground
+work no longer shares it with the planner: `foreground_started()` cancels the plan instead.
+A thread-local worker priority still marks the planner's Rust submissions as background. The planner writes an
 atomic `radiohorizon-background-state.json` under the configured cache root with the config
 SHA-256, completed/total codeplugs, and timestamp. Cache Management polls live status once a
 second and shows codeplug and zone progress. Its persistent local enable switch and separate

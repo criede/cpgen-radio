@@ -21851,4 +21851,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # The packaged app starts the background planner process from this same executable.
+    import multiprocessing
+
+    multiprocessing.freeze_support()
     sys.exit(main())
