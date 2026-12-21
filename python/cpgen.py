@@ -607,6 +607,12 @@ def _build_view_snapshot(codeplug, model, source_config_sha256: str | None = Non
             "scan_list_channel_max": max(scan_list_sizes) if scan_list_sizes else 0,
             "max_scan_list_channels": getattr(model, "max_scan_list_channels", None),
         },
+        # Every repeater behind a channel (callsign, RX MHz, country) - the viewer's
+        # "Konflikte" tab restricts the source comparison to exactly these.
+        "repeaters": sorted({
+            (channel.repeater.callsign, round(channel.repeater.rx_frequency, 6), channel.repeater.country or "")
+            for channel in codeplug.channels if channel.repeater.callsign
+        }),
         "map": {
             "channels": [
                 [

@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Generated codeplug view: new vertical tab "Konflikte" - the source comparison restricted
+  to this codeplug's countries and channels, with the same filters, search, detail window
+  and "Daten korrigieren" buttons. Needs a codeplug generated with this version (the run's
+  snapshot now lists its repeaters).
 - "Allgemein" tab: own callsign, name and email address, independent of the codeplugs
   (`callsign`, `operator_name`, `operator_email`) - for update mails to database operators:
   the prepared correction mails and website comments are signed with them.

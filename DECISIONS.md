@@ -8350,3 +8350,12 @@ executable is never in the way.
     (`source_corrections.Sender`); the User-Agent stays fixed - an installation's own
     identity is never sent to an API. A missing part stays a bracketed placeholder. Read
     live from the editor (`_load_active_config()`), so an unsaved edit already applies.
+
+436. **Per-codeplug conflict list reuses ChannelComparisonTab.** Owner: the comparison of
+    all channels of one generated codeplug, clickable with the same detail window. Instead
+    of a second table, `ChannelComparisonTab(countries=, channel_keys=)` and
+    `ChannelComparisonWorker(countries=)` restrict the existing tab and its cached
+    comparison. The channel set comes from the run's view snapshot (`"repeaters"`:
+    callsign, RX, country of every channel's repeater), not a rebuild, so the list matches
+    the files on disk; a record matches by `comparison_channel_key()` (callsign, RX to the
+    kHz). Older snapshots lack the key: the tab asks for a regeneration instead of guessing.

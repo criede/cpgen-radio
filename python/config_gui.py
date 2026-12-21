@@ -3633,9 +3633,12 @@ class ChannelComparisonWorker(_LowPriorityThread):
     finished_compare = Signal()
     failed = Signal(str)
 
-    def __init__(self, *args, **kwargs) -> None:
+    def __init__(self, *args, countries: list[str] | None = None, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         self._cpgen_config = _load_active_config()  # GUI thread: see _load_active_config()
+        # Given: exactly these countries (one generated codeplug's, see CodeplugViewerWidget's
+        # "Konflikte" tab) instead of every country the config references.
+        self._countries = countries
 
     def run(self) -> None:
         try:
@@ -3644,10 +3647,13 @@ class ChannelComparisonWorker(_LowPriorityThread):
 
             cpgen_config = self._cpgen_config
             repeater_sources = cpgen_config.repeater_sources()
-            countries = set(cpgen_config.zone_settings.get("countries") or [])
-            for _backend_config, codeplug in cpgen_config.codeplugs():
-                countries.update(codeplug.zone_filters.get("countries") or [])
-            countries = sorted(countries)
+            if self._countries is not None:
+                countries = sorted(set(self._countries))
+            else:
+                countries = set(cpgen_config.zone_settings.get("countries") or [])
+                for _backend_config, codeplug in cpgen_config.codeplugs():
+                    countries.update(codeplug.zone_filters.get("countries") or [])
+                countries = sorted(countries)
             if not countries:
                 raise RuntimeError(
                     "Keine Länder in \"Zonen (global)\" oder den Codeplugs konfiguriert - "
@@ -15648,6 +15654,12 @@ class AprsTalkgroupsTab(QWidget):
 # --------------------------------------------------------------------------------------
 
 
+def comparison_channel_key(callsign: str, rx_frequency: float) -> tuple[str, float]:
+    """Matches a codeplug channel's repeater to the comparison records it came from: base
+    callsign and RX to the kHz (sources write 439.5875 and 439.587)."""
+    return callsign.strip().upper(), round(float(rx_frequency), 3)
+
+
 class _CorrectionHelpDialog(QDialog):
     """Fill-in help next to a source's web form ("Daten korrigieren"): which form field gets
     which value, the reasons, and the prepared comment text to paste - the form itself
@@ -16046,8 +16058,13 @@ class ChannelComparisonTab(QWidget):
     }
     SEVERITY_ORDER = {"critical": 0, "medium": 1, "low": 2, "none": 3}
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, countries: list[str] | None = None,
+                 channel_keys: set[tuple[str, float]] | None = None):
         super().__init__(parent)
+        # Both set: the tab shows only one generated codeplug's channels (its countries, and
+        # comparisons containing one of its (callsign, RX MHz) - see comparison_channel_key()).
+        self._only_countries = countries
+        self._channel_keys = channel_keys
         # Accumulated per-country, not just one flat list, so a still-running background
         # worker's incremental country_ready results can update just that one country's own
         # rows without touching (or blanking) every other country's already-shown data -
@@ -16267,7 +16284,7 @@ class ChannelComparisonTab(QWidget):
     def _build(self) -> None:
         if self._worker is not None and self._worker.isRunning():
             return  # already computing (e.g. a rapid tab-switch back and forth) - let it finish
-        self._worker = ChannelComparisonWorker(self)
+        self._worker = ChannelComparisonWorker(self, countries=self._only_countries)
         self._worker.started.connect(self._on_started)
         self._worker.country_ready.connect(self._on_country_ready)
         self._worker.progress.connect(self._on_progress)
@@ -16321,10 +16338,15 @@ class ChannelComparisonTab(QWidget):
         QMessageBox.warning(self, tr("Fehler beim Kanalvergleich"), message)
 
     def _rebuild_comparisons(self) -> None:
+        keys = self._channel_keys
         self._comparisons = [
             comparison
             for country in sorted(self._comparisons_by_country)
             for comparison in self._comparisons_by_country[country]
+            if keys is None or any(
+                comparison_channel_key(record.callsign, record.rx_frequency) in keys
+                for record in comparison.per_source.values()
+            )
         ]
         # ChannelComparison.severity recomputes from its conflicts on every access; the
         # filters and table read it several times per row on each checkbox toggle.
@@ -17672,6 +17694,22 @@ class CodeplugViewerWidget(QWidget):
 
     _FAILED_TAB_COLOR = QColor("#c0392b")
 
+    @staticmethod
+    def _conflicts_tab(snapshot: Any) -> QWidget:
+        """The source comparison restricted to this codeplug's channels - same table, filters
+        and detail window ("Daten korrigieren") as the "Kanäle (Quellenvergleich)" tab. The
+        channels come from the snapshot of this run ("repeaters"), so the list matches the
+        files on disk; it computes only when first shown (ChannelComparisonTab.showEvent)."""
+        entries = snapshot.get("repeaters") if isinstance(snapshot, dict) else None
+        if not isinstance(entries, list):
+            return _wrapped_label(tr(
+                "Dieser Codeplug wurde mit einer älteren Version erzeugt - für die Konfliktliste "
+                "bitte neu erzeugen."
+            ))
+        keys = {comparison_channel_key(str(entry[0]), float(entry[1])) for entry in entries if entry[0]}
+        countries = sorted({str(entry[2]) for entry in entries if len(entry) > 2 and entry[2]})
+        return ChannelComparisonTab(countries=countries, channel_keys=keys)
+
     def __init__(self, codeplug_dirs: list[Path], config_path: Path | None = None, parent=None):
         super().__init__(parent)
         import cpgen as cpgen_module
@@ -17780,6 +17818,7 @@ class CodeplugViewerWidget(QWidget):
                         geo_zone_channel_map=dict(map_data.get("geo_zone_channel_map") or {}),
                     )
                 file_tabs.addTab(map_panel, tr("Vorschau-Karte"))
+                file_tabs.addTab(self._conflicts_tab(snapshot), tr("Konflikte"))
                 for csv_path in _sorted_csv_files(codeplug_dir):
                     file_tabs.addTab(_load_csv_into_table(csv_path), csv_path.name)
             # Statistics are a separate concern from the file tabs above - a FAILED codeplug
