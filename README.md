@@ -56,6 +56,9 @@ for scope and build instructions.
   CEPT country list): band edges, APRS frequencies 2m and 70cm (Analog, not LORA) and FM
   calling frequencies 2m and 70cm (25kHz). The codeplug's callsign selects the country; the
   plans in use are copied into `cpgen-config.yaml` under `bandplans:` and can be edited there
+- Repeater input shifts from the band plans (IARU Region 1 2 m, DARC 70 cm for Germany): a
+  source that lists a repeater without its input gets it filled in where the output lies in
+  exactly one repeater range; otherwise the input stays empty - never guessed
 
 ### Queries to public databases via API
 

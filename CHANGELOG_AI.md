@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Missing repeater inputs (a source lists only the output) are filled in from the band plan
+  where exactly one shift applies - IARU Region 1 2 m (-0.6 MHz), DARC 70 cm for Germany
+  (-7.6 / -9.4 MHz by range); otherwise they stay empty. The source comparison shows such
+  inputs with "(Bandplan)" and unknown ones as "–".
 - QRT tie: when as many sources say QRT as active, a dashboard that saw the repeater
   online (EchoLink, FM-Funknetz, DF6AX) now keeps the channel, instead of the best-ranked
   list deciding (a stale HearHam "inactive" dropped DM0BT).

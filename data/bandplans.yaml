@@ -10,6 +10,9 @@
 #   band_edges: band label -> [low MHz, high MHz]   (labels as repeaters.BANDS)
 #   call:       band label -> FM simplex calling frequency MHz
 #   aprs:       band label -> analog 1200 Bd APRS frequency MHz
+#   repeater_shifts: band label -> [[output low MHz, output high MHz, input shift MHz], ...]
+#               repeater output ranges and their input offset; cpgen fills a source's missing
+#               input from it only where exactly one shift applies, never by guessing.
 #
 # Sources:
 #   [r1]   IARU Region 1 VHF/UHF band plans, https://www.iaru-r1.org/wp-content/uploads/2021/03/UHF-Bandplan.pdf
@@ -19,6 +22,13 @@
 #   [70cm] https://en.wikipedia.org/wiki/70-centimeter_band - 70 cm edges, regional and US/CA/AU.
 #   [aprs] https://en.wikipedia.org/wiki/Automatic_Packet_Reporting_System - APRS frequencies.
 #   [arrl] https://www.arrl.org/band-plan - US 2 m/70 cm edges and national simplex calling.
+#   [r1v]  IARU Region 1 VHF band plan, https://www.irts.ie/dnloads/IARU-R1-Bandplan-VHF-2020.pdf -
+#          repeater channels RV48-RV63: output 145.6000-145.7875 MHz, input 600 kHz below.
+#   [dl70] DARC 70 cm band plan 05/2025,
+#          https://www.darc.de/fileadmin/filemounts/referate/vus/bandplaene/UHF_Bandplan_70_cm_Mai_2025.pdf
+#          - duplex outputs 438.200-438.5375 / 438.550-439.4375 / 439.450-439.5875 (-7.6 MHz,
+#          inputs 430.600-430.9375 / 430.950-431.8375 / 431.850-431.9875) and
+#          439.8125-439.9875 (-9.4 MHz, inputs 430.4125-430.5875).
 #   [de70] 70 cm APRS 432.500 MHz as used by German digipeaters (DB0INS, DB0ASE, DB0SBN,
 #          DM0HRO, DL4ALI); [aprs] lists 432.5 MHz for Europe.
 
@@ -41,6 +51,7 @@ regions:
       23cm: [1240.000, 1300.000]
     call: {2m: 145.500, 70cm: 433.500}   # [r1]
     aprs: {2m: 144.800, 70cm: 432.500}   # [aprs] Europe/Russia/South Africa, [de70]
+    repeater_shifts: {2m: [[145.600, 145.7875, -0.6]]}   # [r1v]
   2:
     band_edges: {2m: [144.000, 148.000], 70cm: [430.000, 440.000]}   # [2m], [70cm]
   3:
@@ -48,7 +59,10 @@ regions:
 
 # region: ITU region of the country. Countries of repeaters.COUNTRY_INFO only.
 countries:
-  Germany: {region: 1}
+  Germany:
+    region: 1
+    repeater_shifts:   # [dl70]
+      70cm: [[438.200, 438.5375, -7.6], [438.550, 439.4375, -7.6], [439.450, 439.5875, -7.6], [439.8125, 439.9875, -9.4]]
   Austria: {region: 1}
   Switzerland: {region: 1}
   Liechtenstein: {region: 1}

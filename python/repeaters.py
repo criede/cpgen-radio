@@ -349,6 +349,9 @@ class Repeater:
     # Whether a dashboard source (EchoLink, FM-Funknetz, DF6AX) saw it connected at its last
     # fetch; None = no such source knows it.
     online: bool | None = None
+    # True when the source gave no input (tx == rx) and tx_frequency was filled from the
+    # band plan's repeater ranges (complete_missing_inputs()).
+    tx_from_bandplan: bool = False
 
 
 @dataclass
@@ -655,6 +658,30 @@ def _ordered_sources(group: dict[str, Any], priorities: dict[str, Any], field_gr
     return sorted(group, key=rank)
 
 
+def complete_missing_inputs(repeaters: list[Repeater], country: str) -> int:
+    """Fill in the input of every repeater a source lists without one (tx == rx: dashboards
+    know only the output, some lists leave the input blank) from `country`'s band plan, where
+    the output lies in exactly one repeater range (bandplan.Bandplan.repeater_input()).
+    Owner: if it is not unambiguous, leave it empty - no guessing; a country missing from the
+    band plan data gets nothing (no ITU-region fallback for an unknown country). Returns how
+    many were filled."""
+    import bandplan  # deferred: bandplan.py builds on this module
+
+    plan = bandplan.shipped_for_country(normalize_country(country) if country else None)
+    if plan.country is None:
+        return 0
+    filled = 0
+    for repeater in repeaters:
+        if abs(repeater.tx_frequency - repeater.rx_frequency) > 1e-6:
+            continue
+        computed = plan.repeater_input(repeater.rx_frequency)
+        if computed is not None:
+            repeater.tx_frequency = computed
+            repeater.tx_from_bandplan = True
+            filled += 1
+    return filled
+
+
 def _fetch_sources(
     country: str, sources: Sequence[Any], force_refresh: bool,
 ) -> tuple[dict[str, list[Repeater]], dict[str, dict[str, list[ChannelConflict]]]]:
@@ -675,6 +702,7 @@ def _fetch_sources(
         except SourceFetchError as exc:
             warnings.warn(str(exc))
             continue
+        complete_missing_inputs(fetched.repeaters, country)
         per_source[source.key] = _dedupe_source_repeaters(fetched.repeaters)
         if fetched.conflicts:
             source_conflicts[source.key] = fetched.conflicts
@@ -785,6 +813,7 @@ def _resolve_group(group: dict[str, Repeater], priorities: dict[str, Any]) -> Re
         longitude=longitude,
         grid_square=_maidenhead(latitude, longitude) if latitude is not None and longitude is not None else "",
     )
+    result.tx_from_bandplan = frequency_primary.tx_from_bandplan
     result.status = _status_decision(group, priorities)[0]
     onlines = [repeater.online for repeater in group.values() if repeater.online is not None]
     result.online = any(onlines) if onlines else None

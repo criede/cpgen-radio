@@ -44,7 +44,7 @@ DEFAULT_PATH = (
     / "bandplans.yaml"
 )
 DEFAULT_REGION = 1
-_FIELDS = ("band_edges", "call", "aprs")
+_FIELDS = ("band_edges", "call", "aprs", "repeater_shifts")
 
 # Fixed channel labels (the generated simplex "repeater" callsign) - stable across band
 # plans, so codeplug.is_synthetic_aprs_channel() and opengd77.py can recognize them.
@@ -64,6 +64,8 @@ class Bandplan:
     band_edges: dict[str, tuple[tuple[float, float], ...]] = field(default_factory=dict)
     call: dict[str, float] = field(default_factory=dict)
     aprs: dict[str, float] = field(default_factory=dict)
+    # band label -> ((output low, output high, input shift MHz), ...)
+    repeater_shifts: dict[str, tuple[tuple[float, float, float], ...]] = field(default_factory=dict)
 
     @property
     def description(self) -> str:
@@ -75,6 +77,16 @@ class Bandplan:
         without known edges never flags - no false positive for missing data."""
         ranges = self.band_edges.get(band if band is not None else _band_for(frequency_mhz))
         return ranges is None or any(lo <= frequency_mhz <= hi for lo, hi in ranges)
+
+    def repeater_input(self, output_mhz: float) -> float | None:
+        """The input of a repeater sending on `output_mhz`, from the plan's repeater ranges -
+        None unless exactly one shift applies (outside every range, or ranges with different
+        shifts overlapping): a missing input is left empty, never guessed."""
+        shifts = {
+            round(shift, 6) for lo, hi, shift in self.repeater_shifts.get(_band_for(output_mhz), ())
+            if lo - 1e-6 <= output_mhz <= hi + 1e-6
+        }
+        return round(output_mhz + shifts.pop(), 6) if len(shifts) == 1 else None
 
     def call_plan(self) -> list[tuple[str, str, float, bool]]:
         """(label, band, MHz, wide_band) per known calling frequency - run 25 kHz wide."""
@@ -177,6 +189,10 @@ def for_country(country: str | None, data: dict[str, Any]) -> Bandplan:
         band_edges=band_edges,
         call={band: float(mhz) for band, mhz in values["call"].items()},
         aprs={band: float(mhz) for band, mhz in values["aprs"].items()},
+        repeater_shifts={
+            band: tuple((float(lo), float(hi), float(shift)) for lo, hi, shift in ranges)
+            for band, ranges in values["repeater_shifts"].items()
+        },
     )
 
 
@@ -237,6 +253,10 @@ def config_defaults(
             if target is None:
                 entries[key] = target = {}
             for name, value in source.items():
+                if name == "repeater_shifts":
+                    # Only cleans repeater source data, which always uses the shipped plan
+                    # (shipped_for_country()) - a copy in the config would have no effect.
+                    continue
                 if isinstance(value, dict):
                     existing = target.get(name)
                     if existing is None:

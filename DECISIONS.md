@@ -8273,3 +8273,13 @@ executable is never in the way.
     to HearHam (rank 35) over the enrich-only dashboard (rank 90), dropping a working
     repeater. A dashboard sighting is at most hours old, a list's QRT entry can be years
     stale, so on a tie an online sighting now decides "active". Majorities are unchanged.
+429. **Missing inputs from the band plan, only when unambiguous.** Owner: fill a source's
+    missing input (tx == rx) from the band plan, and "wenn nicht eindeutig bestimmbar, dann
+    leer lassen, nicht raten". `repeater_shifts` in `data/bandplans.yaml` lists output ranges
+    with their shift, each cited: IARU R1 2 m RV48-RV63, DARC 70 cm 05/2025 for Germany
+    (three -7.6 MHz blocks, 439.8125-439.9875 at -9.4 MHz). `Bandplan.repeater_input()` returns
+    a value only if exactly one shift applies; `complete_missing_inputs()` runs in
+    `_fetch_sources()` for every source and skips a country missing from the data (no
+    region fallback). 70 cm stays Germany-only: other Region 1 countries use other shifts
+    (e.g. 1.6 MHz). The shifts are not copied into the config's `bandplans:` - source
+    cleaning always uses the shipped plan, so a copy there would do nothing.

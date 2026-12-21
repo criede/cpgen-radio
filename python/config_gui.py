@@ -3490,7 +3490,7 @@ def _country_source_fingerprint(country: str, repeater_sources) -> dict[str, flo
         source.key: source.cache_mtime(country) for source in repeater_sources if source.covers(country)
     }
     # Bumped whenever the comparison logic changes what a cached result would contain.
-    fingerprint["comparison_version"] = 6  # 4: modes, 5: locator, 6: online wins a status tie
+    fingerprint["comparison_version"] = 7  # 4: modes, 5: locator, 6: online tie, 7: inputs from band plan
     return fingerprint
 
 
@@ -15618,6 +15618,17 @@ class AprsTalkgroupsTab(QWidget):
 # --------------------------------------------------------------------------------------
 
 
+def _repeater_input_text(repeater) -> str:
+    """A repeater's input for display: "–" when the source gave none (tx == rx) and the band
+    plan could not fill it unambiguously, "(Bandplan)" when it was filled from the band plan
+    (repeaters.complete_missing_inputs())."""
+    if getattr(repeater, "tx_from_bandplan", False):
+        return f"{repeater.tx_frequency:.4f} " + tr("(Bandplan)")
+    if abs(repeater.tx_frequency - repeater.rx_frequency) < 1e-6:
+        return "–"
+    return f"{repeater.tx_frequency:.4f}"
+
+
 class _ChannelComparisonDetailDialog(QDialog):
     """Every source's record of one compared channel side by side, the merged channel that
     build_country_repeaters() really makes of them (repeaters.resolve_comparison()), and the
@@ -15627,7 +15638,7 @@ class _ChannelComparisonDetailDialog(QDialog):
     _FIELDS: list[tuple[str, Any]] = [
         ("Rufzeichen", lambda r: r.callsign),
         ("RX MHz (Ausgabe)", lambda r: f"{r.rx_frequency:.4f}"),
-        ("TX MHz (Eingabe)", lambda r: f"{r.tx_frequency:.4f}"),
+        ("TX MHz (Eingabe)", lambda r: _repeater_input_text(r)),
         ("Band", lambda r: r.band),
         ("Modi", lambda r: ", ".join(sorted(r.modes))),
         ("Netze", lambda r: ", ".join(sorted(r.networks))),
@@ -16164,7 +16175,7 @@ class ChannelComparisonTab(QWidget):
             comparison.callsign,
             comparison.country,
             "\n".join(sorted({
-                f"{repeater.rx_frequency:.4f} / {repeater.tx_frequency:.4f}"
+                f"{repeater.rx_frequency:.4f} / {_repeater_input_text(repeater)}"
                 for repeater in comparison.per_source.values() if repeater is not None
             })),
             ", ".join(sorted({
