@@ -15905,11 +15905,13 @@ class ChannelComparisonTab(QWidget):
                 edit = QLineEdit()
                 edit.setClearButtonEnabled(True)
                 edit.setPlaceholderText(tr("Suchen…"))
-                edit.setToolTip(tr(
-                    "Ohne * oder ? genügt ein Teiltext (Groß-/Kleinschreibung egal). Mit "
-                    "Platzhaltern muss das Muster den ganzen Zelltext treffen: * = beliebig "
-                    "viele Zeichen, ? = genau ein Zeichen, z.B. DB0* oder *Erfurt*."
-                ))
+                edit.setToolTip(
+                    tr(
+                        "Ohne * oder ? genügt ein Teiltext (Groß-/Kleinschreibung egal). Mit "
+                        "Platzhaltern muss das Muster den ganzen Zelltext treffen: * = beliebig "
+                        "viele Zeichen, ? = genau ein Zeichen."
+                    ) + "\n\n" + tr(self._SEARCH_EXAMPLES[col])
+                )
                 edit.textChanged.connect(lambda _text: self._search_timer.start())
                 self.search_edits[col] = edit
                 widget: QWidget = edit
@@ -16106,6 +16108,20 @@ class ChannelComparisonTab(QWidget):
             "\n".join(conflict.description for conflict in comparison.conflicts),
             "\n".join(comparison.warnings),
         ]
+
+    # Per-column tooltip examples for the search fields (column index -> text).
+    _SEARCH_EXAMPLES = {
+        1: "Beispiele:\nDB0 - jedes Rufzeichen, das DB0 enthält\nDB0* - beginnt mit DB0\n"
+           "*-2 - endet auf -2\nD?0A* - D, ein beliebiges Zeichen, 0A, dann beliebig",
+        2: "Beispiele:\nGerm - Germany\nAus* - beginnt mit Aus (Austria, Australia)\n"
+           "*land - endet auf land (Poland, Switzerland, ...)",
+        3: "Beispiele:\nHearHam - von HearHam gelistet\nHearHa? - nur HearHam allein (mit Platzhalter zählt die ganze Zelle)\n"
+           "*RepeaterBook* - RepeaterBook ist unter den Quellen\n"
+           "radioid*, repeatermap.de - genau radioid und repeatermap.de",
+        4: "Beispiele:\nFarbcode - Farbcode-Konflikte\nCTCSS - Ton-Konflikte\n"
+           "*keine Mehrheit* - nur Konflikte ohne Mehrheit\nErfurt - Ortsname kommt vor\n"
+           "*438.45* - Frequenz 438.45 kommt vor",
+    }
 
     @staticmethod
     def _search_pattern(text: str) -> "re.Pattern[str] | None":
