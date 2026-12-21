@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- New device property: supported modulations (`modes`) - any combination of FM, DMR, C4FM and
+  D-Star per device model, validated when the model table loads. All existing models keep FM + DMR,
+  so generated codeplugs are unchanged.
 - Fix: the per-codeplug "Globale Zonen zusätzlich übernehmen" picker no longer alternates between the
   zone checklists and an empty (smaller) view on every fold/unfold, and is no longer empty right after
   startup. Its checkbox grid is now reused instead of replaced - Qt refused the replacement while the

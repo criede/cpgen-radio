@@ -76,7 +76,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import cpsprogrammer
-from codeplug import DEFAULT_NAME_CHARS, Codeplug, band_digits, sanitize_channel_name
+from codeplug import (
+    DEFAULT_DEVICE_MODES,
+    DEFAULT_NAME_CHARS,
+    Codeplug,
+    band_digits,
+    normalize_device_modes,
+    sanitize_channel_name,
+)
 from repeaters import Repeater
 
 
@@ -153,12 +160,15 @@ class HyteraModel:
     radio_alias_max_length: int = 16
     channel_name_max_length: int = 16
     channel_name_allowed_chars: str = DEFAULT_NAME_CHARS
-    modes: tuple[str, ...] = ("FM", "DMR")
+    modes: frozenset[str] = DEFAULT_DEVICE_MODES
     bands: tuple[str, ...] = ("70cm",)
     # The real PD755 UHF export identifies its hardware range as 400--470 MHz. This is
     # stricter than ``bands`` on purpose: source records can carry a wrong band label, and
     # listen-only Marine/Freenet plans deliberately have no amateur band label at all.
     frequency_ranges_mhz: tuple[tuple[float, float], ...] = ((400.0, 470.0),)
+
+    def __post_init__(self) -> None:
+        normalize_device_modes(self)
 
 
 # One VHF (2m, bands=("2m",)) and one UHF (70cm, bands=("70cm",) - the default) variant per

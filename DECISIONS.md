@@ -7870,4 +7870,13 @@ executable is never in the way.
     destroying the note, so the same object stays referenced by the picker and simply moves
     back into the layout each time.
 
-
+388. **Device models declare supported modulations as a validated `frozenset` (`modes`),
+    restricted to `codeplug.DEVICE_MODULATIONS` = {FM, DMR, C4FM, D-Star}.** The field already
+    existed as an unchecked tuple and gated `_build_channels()`. It is now a set (any
+    combination, order irrelevant, default `DEFAULT_DEVICE_MODES` = {FM, DMR} for every model
+    shipped so far) and every model's `__post_init__` runs the one shared
+    `codeplug.normalize_device_modes()`. Reasons: (a) the names are intersected directly with
+    `Repeater.modes`, so they must use that exact spelling ("D-Star", not "DSTAR") - a typo
+    would otherwise silently drop every channel of that mode instead of failing; (b) an empty
+    set is rejected for the same reason; (c) the check runs at import time, when the model
+    tables are built, so a bad entry can never reach a generation run.

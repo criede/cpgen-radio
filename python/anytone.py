@@ -54,6 +54,7 @@ from codeplug import (
     DEFAULT_CONTACT_CALL_TYPE,
     DEFAULT_CONTACT_TALKGROUP_ID,
     DEFAULT_CONTACT_TALKGROUP_NAME,
+    DEFAULT_DEVICE_MODES,
     DEFAULT_NAME_CHARS,
     GeneratedChannel,
     GeneratedZone,
@@ -61,6 +62,7 @@ from codeplug import (
     band_digits,
     build_receive_group_lists,
     is_swl_callsign,
+    normalize_device_modes,
     sanitize_channel_name,
 )
 from repeaters import Repeater, country_prefix
@@ -150,7 +152,7 @@ class AnytoneModel:
     max_channels_per_zone: int = 250
     channel_name_max_length: int = 16
     channel_name_allowed_chars: str = DEFAULT_NAME_CHARS
-    modes: tuple[str, ...] = ("FM", "DMR")
+    modes: frozenset[str] = DEFAULT_DEVICE_MODES
     bands: tuple[str, ...] = ("2m", "70cm")
     zone_frequency_columns: bool = True
     max_roaming_channels: int = 250
@@ -179,6 +181,9 @@ class AnytoneModel:
     # False only for the AT-D890UV, TEMPORARILY - see build_scan_list_rows()'s own
     # "model.scan_lists_supported" docstring for the confirmed-live crash this works around.
     scan_lists_supported: bool = True
+
+    def __post_init__(self) -> None:
+        normalize_device_modes(self)
 
     @property
     def zone_csv_name(self) -> str:

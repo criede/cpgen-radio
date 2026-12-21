@@ -149,6 +149,28 @@ from repeaters import (
 # zones (see _zone_name).
 DEFAULT_NAME_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -/_.+#*$~!"
 
+# Every modulation a device model can declare in its own `modes` set. Spelled exactly like
+# repeaters.Repeater.modes ("D-Star", not "DSTAR") because _build_channels() intersects the
+# two directly - a differently spelled name would silently never match any repeater.
+DEVICE_MODULATIONS = frozenset({"FM", "DMR", "C4FM", "D-Star"})
+# Every model shipped so far (AnyTone, OpenGD77, Hytera) is an analog-FM/DMR radio.
+DEFAULT_DEVICE_MODES = frozenset({"FM", "DMR"})
+
+
+def normalize_device_modes(model) -> None:
+    """Validate a frozen device-model dataclass's `modes` and store it as a frozenset.
+
+    Shared by every manufacturer's model __post_init__ so a typo ("DSTAR", "YSF") fails at
+    import time instead of quietly dropping all channels of that mode during generation."""
+    modes = frozenset(model.modes)
+    unknown = modes - DEVICE_MODULATIONS
+    if unknown or not modes:
+        raise ValueError(
+            f"{model.name}: invalid modes {sorted(unknown) or '(empty)'}; "
+            f"allowed: {sorted(DEVICE_MODULATIONS)}"
+        )
+    object.__setattr__(model, "modes", modes)
+
 GEO_ZONE_NAME_MARKER = "+"  # prefix marking a geo-zone (see _build_geo_zones)
 HOTSPOT_ZONE_NAME_MARKER = "*"  # prefix marking a hotspot zone (see _build_hotspot_zones)
 COUNTRY_ZONE_NAME_MARKER = "#"  # prefix marking an auto-generated country/prefix zone (see _zone_name)

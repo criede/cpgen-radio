@@ -62,6 +62,7 @@ from codeplug import (
     Codeplug,
     DEFAULT_CONTACT_TALKGROUP_ID,
     DEFAULT_CONTACT_TALKGROUP_NAME,
+    DEFAULT_DEVICE_MODES,
     DEFAULT_NAME_CHARS,
     GeneratedChannel,
     GeneratedZone,
@@ -69,6 +70,7 @@ from codeplug import (
     band_digits,
     build_receive_group_lists,
     is_swl_callsign,
+    normalize_device_modes,
     sanitize_channel_name,
 )
 from repeaters import Repeater
@@ -111,9 +113,12 @@ class OpenGD77Model:
     max_dtmf_contacts: int = 32
     channel_name_max_length: int = 16
     channel_name_allowed_chars: str = DEFAULT_NAME_CHARS
-    modes: tuple[str, ...] = ("FM", "DMR")
+    modes: frozenset[str] = DEFAULT_DEVICE_MODES
     bands: tuple[str, ...] = ("2m", "70cm")
     supports_gps: bool = False
+
+    def __post_init__(self) -> None:
+        normalize_device_modes(self)
 
 
 OPENGD77_MODELS = {
