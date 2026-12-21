@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Repeater fusion knows enrich-only sources (output frequency, tones, network) and drops
+  repeaters any source reports as QRT or planned. The comparison tab shows CTCSS and status
+  conflicts.
 - Device-limit errors now say where it is too much: too many zones lists every zone with
   its channel count; too many channels lists how many new channels each zone adds (and how
   many are in no zone).

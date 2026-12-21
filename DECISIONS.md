@@ -8153,3 +8153,14 @@ executable is never in the way.
     both fusion and comparison produced identical output. radioid.net's own conflicts (offset
     fix, BrandMeister differences) moved into `RadioidSource.fetch()` as generic
     `SourceFetch.conflicts`.
+
+412. **Primary and enrich sources; QRT is dropped.** The new sources split in two kinds.
+    National lists (ÖVSV, USKA, DL3EL) give full channels. EchoLink, FM-Funknetz and
+    DF6AX's network data only know the output frequency (or a node), tones and online
+    state. Letting them vote would make a node without input frequency look like a
+    frequency conflict. Clustering them at the wide comparison tolerance would put
+    EchoLink's FM tone on the site's DMR channel 0.2 MHz away. So enrich sources join only
+    at exact output frequency, never decide frequency/color code/modes, and their tone is
+    the last fallback. A group known only to enrich sources is no channel. Owner decision:
+    a repeater any source reports as QRT or planned gets no channel ("qrt weglassen"), even
+    when another source still lists it; the comparison shows it as a `status` conflict.

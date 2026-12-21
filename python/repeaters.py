@@ -342,6 +342,13 @@ class Repeater:
     # estimate_missing_locations()) - city-level accuracy only; maps draw such a repeater as
     # a square instead of a circle.
     location_estimated: bool = False
+    # Operating status a source states explicitly: "active", "inactive" (QRT, also
+    # temporarily) or "planned"; None = no source says. Owner: a repeater any source lists as
+    # inactive or planned gets no channel (build_country_repeaters()).
+    status: str | None = None
+    # Whether a dashboard source (EchoLink, FM-Funknetz, DF6AX) saw it connected at its last
+    # fetch; None = no such source knows it.
+    online: bool | None = None
 
 
 @dataclass
@@ -392,7 +399,17 @@ def build_country_repeaters(
     per_source, _source_conflicts = _fetch_sources(country, sources, force_refresh)
     manual_repeaters = ManualChannels(manual_channels_config).get_country(country)
     priorities = _source_priorities(sources)
-    repeaters = [_resolve_group(group, priorities) for group in _cluster_by_source(per_source)]
+    resolved = [
+        _resolve_group(group, priorities)
+        for group in _cluster_by_source(per_source, _enrich_sources(priorities))
+    ]
+    repeaters = [repeater for repeater in resolved if repeater is not None and repeater.status in (None, "active")]
+    dropped = [repeater.callsign for repeater in resolved if repeater is not None and repeater.status not in (None, "active")]
+    if dropped:
+        warnings.warn(
+            f"{country}: {len(dropped)} Relais als QRT oder geplant gemeldet, ohne Kanal: "
+            + ", ".join(sorted(set(dropped)))
+        )
 
     for candidate in manual_repeaters:
         # Already a full Repeater (ManualChannelSpec.to_repeater()), not a raw record
@@ -502,7 +519,9 @@ def _dedupe_source_repeaters(source_repeaters: list[Repeater]) -> list[Repeater]
     return deduped
 
 
-def _cluster_by_source(per_source: dict[str, list[Repeater]]) -> list[dict[str, Repeater]]:
+def _cluster_by_source(
+    per_source: dict[str, list[Repeater]], enrich_sources: frozenset[str] = frozenset(),
+) -> list[dict[str, Repeater]]:
     """Groups each source's own repeaters into "same real channel" clusters - by base
     callsign (_base_callsign() - tolerates a differing/missing "-suffix" across sources)
     plus rx_frequency proximity (CHANNEL_COMPARISON_FREQUENCY_TOLERANCE_MHZ). A cluster
@@ -515,6 +534,10 @@ def _cluster_by_source(per_source: dict[str, list[Repeater]]) -> list[dict[str, 
     build_country_repeaters() performs on top and the (read-only) comparison
     compare_country_channels() reports are two different uses of the exact same grouping."""
     by_base: dict[str, list[tuple[str, Repeater]]] = {}
+    # enrich_sources (repeater_sources.ROLE_ENRICH) only know an output frequency, often a
+    # whole repeater site's other channel 0.2 MHz away - they join a cluster only at the
+    # tight FREQUENCY_MATCH_TOLERANCE_MHZ, never at the comparison's wide tolerance, so
+    # EchoLink's FM tone can't land on the site's DMR channel.
     for source_name, source_repeaters in per_source.items():
         for repeater in source_repeaters:
             if not repeater.callsign:
@@ -523,11 +546,13 @@ def _cluster_by_source(per_source: dict[str, list[Repeater]]) -> list[dict[str, 
 
     groups: list[dict[str, Repeater]] = []
     for entries in by_base.values():
-        groups.extend(_cluster_bucket(entries))
+        groups.extend(_cluster_bucket(entries, enrich_sources))
     return groups
 
 
-def _cluster_bucket(entries: list[tuple[str, Repeater]]) -> list[dict[str, Repeater]]:
+def _cluster_bucket(
+    entries: list[tuple[str, Repeater]], enrich_sources: frozenset[str] = frozenset(),
+) -> list[dict[str, Repeater]]:
     """Clusters one base-callsign bucket's (source, repeater) entries by repeatedly merging
     whichever still-unmerged pair is CLOSEST in rx_frequency first (single-linkage
     agglomerative, distance-capped at CHANNEL_COMPARISON_FREQUENCY_TOLERANCE_MHZ, refusing
@@ -549,8 +574,8 @@ def _cluster_bucket(entries: list[tuple[str, Repeater]]) -> list[dict[str, Repea
                 if set(clusters[i]) & set(clusters[j]):
                     continue  # would give the merged cluster two entries from one source
                 matches = [
-                    _cluster_pair_score(a, b)
-                    for a in clusters[i].values() for b in clusters[j].values()
+                    _cluster_pair_score(a, b, tight=source_a in enrich_sources or source_b in enrich_sources)
+                    for source_a, a in clusters[i].items() for source_b, b in clusters[j].items()
                 ]
                 matches = [match for match in matches if match is not None]
                 if matches:
@@ -576,10 +601,13 @@ def _frequencies_are_swapped(first: Repeater, second: Repeater) -> bool:
     )
 
 
-def _cluster_pair_score(first: Repeater, second: Repeater) -> tuple[int, float] | None:
+def _cluster_pair_score(first: Repeater, second: Repeater, tight: bool = False) -> tuple[int, float] | None:
     """Sort key for one cross-source clustering candidate. Ordinary RX matches win over
-    reversed-pair matches when both would be possible for a callsign with multiple sites."""
+    reversed-pair matches when both would be possible for a callsign with multiple sites.
+    `tight`: an enrich-only source is involved - exact output frequency only, no reversal."""
     rx_distance = abs(first.rx_frequency - second.rx_frequency)
+    if tight:
+        return (0, rx_distance) if rx_distance <= FREQUENCY_MATCH_TOLERANCE_MHZ else None
     if rx_distance <= CHANNEL_COMPARISON_FREQUENCY_TOLERANCE_MHZ:
         return (0, rx_distance)
     if _frequencies_are_swapped(first, second):
@@ -594,6 +622,18 @@ def _source_priorities(sources: Sequence[Any]) -> dict[str, Any]:
     """{source key -> its repeater_sources.RepeaterSource} - what _resolve_group() and the
     comparison read each source's per-field rank from."""
     return {source.key: source for source in sources}
+
+
+def _enrich_sources(priorities: dict[str, Any]) -> frozenset[str]:
+    """Keys of the sources that only enrich (repeater_sources.ROLE_ENRICH)."""
+    return frozenset(key for key, source in priorities.items() if getattr(source, "role", "") == "enrich")
+
+
+def _voting(group: dict[str, Repeater], priorities: dict[str, Any]) -> dict[str, Repeater]:
+    """The group without its enrich-only sources - the ones that vote on frequencies and
+    color code (an enrich source has no input frequency at all)."""
+    enrich = _enrich_sources(priorities)
+    return {source: repeater for source, repeater in group.items() if source not in enrich}
 
 
 def _ordered_sources(group: dict[str, Any], priorities: dict[str, Any], field_group: str) -> list[str]:
@@ -699,7 +739,7 @@ def _resolved_frequency_primary(group: dict[str, Repeater], priorities: dict[str
     return max(group.values(), key=lambda repeater: repeater.rx_frequency)
 
 
-def _resolve_group(group: dict[str, Repeater], priorities: dict[str, Any]) -> Repeater:
+def _resolve_group(group: dict[str, Repeater], priorities: dict[str, Any]) -> Repeater | None:
     """Collapse one _cluster_by_source() group (one or more sources' own record of the same
     real channel) into a single Repeater for build_country_repeaters(). Each disputed field
     (rx_frequency, tx_frequency, color_code, ctcss_uplink, ctcss_downlink, latitude/
@@ -712,11 +752,15 @@ def _resolve_group(group: dict[str, Repeater], priorities: dict[str, Any]) -> Re
     meaningful (modes, networks, city, state, notes, sources) still union/gap-fill across
     every contributing source regardless of priority, same as the older _merge_into() already
     did."""
+    voting = _voting(group, priorities)
+    if not voting:
+        return None  # only enrich sources know it (a hotspot, a link) - never a channel
+
     def ordered(field_group: str) -> list[Repeater]:
         return [group[source] for source in _ordered_sources(group, priorities, field_group)]
 
-    primary = ordered("frequency")[0]
-    frequency_primary = _resolved_frequency_primary(group, priorities)
+    primary = voting[_ordered_sources(voting, priorities, "frequency")[0]]
+    frequency_primary = _resolved_frequency_primary(voting, priorities)
     located = next((r for r in ordered("location") if r.latitude is not None and r.longitude is not None), None)
     latitude = located.latitude if located is not None else None
     longitude = located.longitude if located is not None else None
@@ -732,8 +776,15 @@ def _resolve_group(group: dict[str, Repeater], priorities: dict[str, Any]) -> Re
         longitude=longitude,
         grid_square=_maidenhead(latitude, longitude) if latitude is not None and longitude is not None else "",
     )
-    for repeater in group.values():
-        result.modes |= repeater.modes
+    statuses = {repeater.status for repeater in group.values() if repeater.status}
+    # Owner: drop QRT - any source stating inactive/planned wins over "active".
+    result.status = next((status for status in ("inactive", "planned", "active") if status in statuses), None)
+    onlines = [repeater.online for repeater in group.values() if repeater.online is not None]
+    result.online = any(onlines) if onlines else None
+    for source, repeater in group.items():
+        if source in voting:
+            # An enrich source's FM-only view of the site must not add modes to its channel.
+            result.modes |= repeater.modes
         result.networks |= repeater.networks
         result.city = result.city or repeater.city
         result.state = result.state or repeater.state
@@ -803,10 +854,12 @@ def compare_country_channels(
             if len(frequencies) > 1:
                 duplicate_frequencies[(source_name, callsign)] = frequencies
 
-    groups = _cluster_by_source(per_source)
+    groups = _cluster_by_source(per_source, _enrich_sources(priorities))
 
     comparisons = []
     for group in groups:
+        if not _voting(group, priorities):
+            continue  # only enrich sources: hotspots/links, nothing a codeplug would hold
         conflicts = _compare_group(group, priorities, source_conflicts)
         group_warnings = []
         for source_name, repeater in group.items():
@@ -849,6 +902,10 @@ def _compare_group(
     source_conflicts: dict[str, dict[str, list[ChannelConflict]]] | None = None,
 ) -> list[ChannelConflict]:
     conflicts: list[ChannelConflict] = []
+    full_group = group
+    # Frequencies, color code and callsign spelling are compared among voting sources only -
+    # an enrich source has no input frequency to compare (see _voting()).
+    group = _voting(full_group, priorities)
 
     # Per-source, not cross-source like every check below: each source's own TX frequency is
     # checked against the amateur bands on its own merits, regardless of what any other source
@@ -933,11 +990,48 @@ def _compare_group(
                 "color_code", "critical", f"Unterschiedlicher Farbcode (keine Mehrheit) - {detail}"
             ))
 
+    conflicts.extend(_ctcss_conflicts(full_group, priorities))
+    conflicts.extend(_status_conflicts(full_group))
+
     # Conflicts a source reports itself for its own record (see repeater_sources.SourceFetch).
-    for source_name, repeater in group.items():
+    for source_name, repeater in full_group.items():
         conflicts.extend((source_conflicts or {}).get(source_name, {}).get(repeater.callsign, []))
 
     return conflicts
+
+
+def _ctcss_conflicts(group: dict[str, Repeater], priorities: dict[str, Any]) -> list[ChannelConflict]:
+    """Different access (uplink) tones. Between voting sources: "medium" with a majority,
+    "critical" without one - like the frequencies. Only an enrich source deviating (its tone
+    is used only when no voting source has one): "medium"."""
+    tones = {source: repeater.ctcss_uplink for source, repeater in group.items() if repeater.ctcss_uplink is not None}
+    if len({round(tone, 1) for tone in tones.values()}) < 2:
+        return []
+    detail = ", ".join(f"{source}: {tone:.1f} Hz" for source, tone in sorted(tones.items()))
+    voting_tones = {source: tone for source, tone in tones.items() if source in _voting(group, priorities)}
+    if len({round(tone, 1) for tone in voting_tones.values()}) < 2:
+        return [ChannelConflict("ctcss", "medium", f"Unterschiedlicher CTCSS-Ton (Anreicher-Quelle weicht ab) - {detail}")]
+    majority = _majority_value(voting_tones, 0.05)
+    if majority is not None:
+        value, sources = majority
+        return [ChannelConflict(
+            "ctcss", "medium", f"Unterschiedlicher CTCSS-Ton (Mehrheit {value:.1f} Hz: {', '.join(sorted(sources))}) - {detail}",
+        )]
+    return [ChannelConflict("ctcss", "critical", f"Unterschiedlicher CTCSS-Ton (keine Mehrheit) - {detail}")]
+
+
+def _status_conflicts(group: dict[str, Repeater]) -> list[ChannelConflict]:
+    """A source states QRT or planned while another lists the repeater as usable - the
+    channel is dropped (owner), so this shows who said what."""
+    stated = {source: repeater.status for source, repeater in group.items() if repeater.status}
+    off = {source: status for source, status in stated.items() if status != "active"}
+    if not off or len(group) < 2:
+        return []
+    labels = {"inactive": "QRT", "planned": "geplant", "active": "aktiv"}
+    detail = ", ".join(
+        f"{source}: {labels.get(stated.get(source) or '', 'gelistet')}" for source in sorted(group)
+    )
+    return [ChannelConflict("status", "medium", f"Betriebsstatus weicht ab, Kanal entfällt - {detail}")]
 
 
 def hotspot_repeaters(callsigns: list[str], brandmeister_config: BrandmeisterConfig | None = None) -> list[Repeater]:

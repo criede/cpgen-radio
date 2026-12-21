@@ -1064,6 +1064,21 @@ Every consumer iterates the registry instead of naming sources:
 - `cache_admin.py` and the cache dialog
 - the "Zugänge prüfen" table
 
+Roles: a `primary` source (`ROLE_PRIMARY`) lists real channels with input and output
+frequency and votes on them. An `enrich` source (`ROLE_ENRICH` - EchoLink, FM-Funknetz,
+DF6AX's network data) only knows an output frequency plus tones, networks and online
+state:
+
+- It joins a cluster only at the tight `FREQUENCY_MATCH_TOLERANCE_MHZ`, never at the
+  comparison's wide tolerance (a site's other channel is often 0.2 MHz away).
+- A group with only enrich sources is dropped (hotspots, links), in fusion and comparison.
+- It never decides frequencies, color code or modes; its tone is used only when no primary
+  source has one (rank last).
+
+`Repeater.status` (active/inactive/planned) resolves to the most restrictive value of any
+source; `build_country_repeaters()` drops inactive and planned repeaters with a warning.
+The comparison adds `ctcss` (uplink tone) and `status` conflicts.
+
 `source_cache.py` holds the shared cache-status helper, `http_get()` and `JsonFileCache`
 (locked atomic write, falls back to a stale file when a download fails) for single-file
 sources.
