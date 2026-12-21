@@ -422,8 +422,9 @@ new ones under the appropriate category, or create a new category when necessary
   - [x] VR-N76: verify real channel-name length (10, the radio's channel record field)
   - [x] VR-N76: write the codeplug over Bluetooth from the codeplug view (DECISIONS.md
     #396-#398).
-  - [ ] VR-N76 Bluetooth: speed up the transfer (about 0.7 s per channel read today).
-  - [ ] VR-N76: classic-Bluetooth (SPP) fallback, only if a Benshi radio without BLE turns up.
+  - [x] VR-N76 Bluetooth: speed up the transfer (SPP preferred, diff-only writes, fast BLE
+    connection parameters - DECISIONS.md #399).
+  - [x] VR-N76: classic-Bluetooth (SPP) transport (Windows), preferred when paired; BLE fallback.
 - [ ] Hytera: use the "APRS-Talkgroups" settings in the generated output (HyteraModel.dmr_aprs is
   True, the GUI shows the section, but cpsprogrammer.py/hytera_automation.py ignore it so far).
   - DG G7

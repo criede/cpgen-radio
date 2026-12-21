@@ -7984,3 +7984,19 @@ executable is never in the way.
     new connection for a few seconds after the previous one. (f) Backups go to
     `<output_dir>/funkgeraet-sicherungen/`: a sibling of the codeplug folders, never deleted
     by generation, never listed as a codeplug (it holds no CSV).
+
+399. **VR-N76: classic-Bluetooth SPP is back, and preferred over BLE when both are paired;
+    only differing slots are written.** Supersedes the "BLE only" part of #396. Measured on a
+    real VR-N76: full read of all zones 15 s over SPP vs 38 s over BLE; transfer of a test
+    codeplug 15 s vs 68 s. BLE round trips are bound by the connection interval Windows
+    picks (25-136 s for the same read before; now Windows is asked for throughput-optimized
+    parameters, accepted by the radio). The radio's write characteristic offers no
+    write-without-response, so that cannot help. SPP is Windows only (WinRT StreamSocket via
+    SDP; asyncio RFCOMM cannot connect on Windows) and needs a classic pairing from the
+    Windows settings; BLE stays the path on Linux/macOS and the fallback on Windows
+    (`benshi_transport.open_link()` tries the radio's transports in order). The VR-N76 uses
+    one address for both. Independently, every transfer/restore now writes only slots and
+    zone names that differ from what it has just read for the backup
+    (`vgc_bluetooth._changes()`, same comparison as the read-back check): 42 instead of 198
+    writes for the test codeplug, none for a repeated transfer. Consequence: a real channel
+    differing only in the `sign` bit is not rewritten on restore.

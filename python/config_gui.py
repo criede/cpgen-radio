@@ -15997,9 +15997,13 @@ class VgcBluetoothWidget(QWidget):
 
     # -- devices ------------------------------------------------------------------------
 
+    def _selected_radio(self):
+        """The benshi_transport.RadioDevice behind the device combo, or None."""
+        return self.device_combo.currentData()
+
     def _selected_address(self) -> str | None:
-        address = self.device_combo.currentData()
-        return address if isinstance(address, str) else None
+        radio = self._selected_radio()
+        return radio.address if radio is not None else None
 
     def refresh_devices(self) -> None:
         import benshi_transport
@@ -16015,8 +16019,10 @@ class VgcBluetoothWidget(QWidget):
         last = settings.value(self._SETTINGS_KEY, "", type=str)
         self.device_combo.clear()
         for radio in radios:
-            self.device_combo.addItem(f"{radio.name} ({radio.address})", radio.address)
-        index = self.device_combo.findData(last) if last else -1
+            # A radio known only as a classic-Bluetooth device is reached over SPP.
+            via = "" if "ble" in radio.transports else " - " + tr("klassisches Bluetooth")
+            self.device_combo.addItem(f"{radio.name} ({radio.address}){via}", radio)
+        index = next((i for i, radio in enumerate(radios) if radio.address == last), -1) if last else -1
         self.device_combo.setCurrentIndex(index if index >= 0 else (0 if self.device_combo.count() else -1))
         if not radios:
             self._append_log(tr("Kein gekoppeltes Funkgerät gefunden - „Neues Gerät koppeln…“ verwenden."))
@@ -16038,7 +16044,9 @@ class VgcBluetoothWidget(QWidget):
                 "erlaubt nur eine Verbindung.\n"
                 "3. Funkgerät in der Nähe des PCs lassen.\n\n"
                 "Danach sucht cpgen ca. 8 Sekunden nach Funkgeräten. Fragt das Funkgerät "
-                "während des Koppelns nach, dort bestätigen."
+                "während des Koppelns nach, dort bestätigen.\n\n"
+                "Ein Funkgerät ohne Bluetooth LE wird hier nicht gefunden: es in den "
+                "Bluetooth-Einstellungen des Betriebssystems koppeln, dann „Aktualisieren“."
             ),
             QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel,
         )
@@ -16078,43 +16086,44 @@ class VgcBluetoothWidget(QWidget):
     # -- radio actions --------------------------------------------------------------------
 
     def _check(self) -> None:
-        address = self._selected_address()
-        if address is None:
+        radio = self._selected_radio()
+        if radio is None:
             return
         import vgc_bluetooth
 
         async def job(_progress, _cancelled):
-            return await vgc_bluetooth.radio_info(address)
+            return await vgc_bluetooth.radio_info(radio)
 
-        def done(info) -> None:
+        def done(result) -> None:
+            info, transport = result
             self._remember_device()
-            self._append_log(tr("Verbunden: Firmware {fw}, {zones} Zonen x {slots} Plätze.").format(
-                fw=info.firmware_version, zones=info.region_count, slots=info.channel_count))
+            self._append_log(tr("Verbunden über {via}: Firmware {fw}, {zones} Zonen x {slots} Plätze.").format(
+                via=transport.upper(), fw=info.firmware_version, zones=info.region_count, slots=info.channel_count))
 
         self._run(job, done, busy_text=tr("Verbinde…"))
 
     def _backup(self) -> None:
-        address = self._selected_address()
-        if address is None:
-            return
-        self._backup_dir.mkdir(parents=True, exist_ok=True)
-        default = self._backup_dir / f"vr-n76-{address.replace(':', '')}-{time.strftime('%Y%m%d-%H%M%S')}.json"
-        path, _ = QFileDialog.getSaveFileName(self, tr("Funkgerät sichern"), str(default), "JSON (*.json)")
-        if not path:
+        radio = self._selected_radio()
+        if radio is None:
             return
         import vgc_bluetooth
 
+        self._backup_dir.mkdir(parents=True, exist_ok=True)
+        default = self._backup_dir / vgc_bluetooth.backup_filename(radio.address)
+        path, _ = QFileDialog.getSaveFileName(self, tr("Funkgerät sichern"), str(default), "JSON (*.json)")
+        if not path:
+            return
         model = self._model
 
         async def job(progress, cancelled):
-            await vgc_bluetooth.backup_radio(address, model.max_zones, model.slots_per_zone, Path(path), progress, cancelled)
+            await vgc_bluetooth.backup_radio(radio, model.max_zones, model.slots_per_zone, Path(path), progress, cancelled)
             return path
 
         self._run(job, lambda saved: self._append_log(tr("Gesichert: {path}").format(path=saved)), busy_text=tr("Sichere…"))
 
     def _transfer(self) -> None:
-        address = self._selected_address()
-        if address is None:
+        radio = self._selected_radio()
+        if radio is None:
             return
         import vgc
         import vgc_bluetooth
@@ -16140,16 +16149,18 @@ class VgcBluetoothWidget(QWidget):
         backup_dir = self._backup_dir
 
         async def job(progress, cancelled):
-            return await vgc_bluetooth.transfer_image(address, zones, backup_dir, progress, cancelled)
+            return await vgc_bluetooth.transfer_image(radio, zones, backup_dir, progress, cancelled)
 
-        self._run(job, lambda backup: self._append_log(tr(
-            "Übertragen und geprüft. Sicherung des vorherigen Stands: {path}").format(path=backup)),
+        self._run(job, lambda result: self._append_log(tr(
+            "Übertragen und geprüft ({written} geänderte Plätze geschrieben). Sicherung des vorherigen "
+            "Stands: {path}").format(written=result[1], path=result[0])),
             busy_text=tr("Übertrage…"))
 
     def _restore(self) -> None:
-        address = self._selected_address()
-        if address is None:
+        radio = self._selected_radio()
+        if radio is None:
             return
+        address = radio.address
         import vgc_bluetooth
 
         self._backup_dir.mkdir(parents=True, exist_ok=True)
@@ -16172,9 +16183,11 @@ class VgcBluetoothWidget(QWidget):
             return
 
         async def job(progress, cancelled):
-            await vgc_bluetooth.restore_radio(address, backup, progress, cancelled)
+            return await vgc_bluetooth.restore_radio(radio, backup, progress, cancelled)
 
-        self._run(job, lambda _r: self._append_log(tr("Sicherung zurückgespielt und geprüft.")), busy_text=tr("Spiele zurück…"))
+        self._run(job, lambda written: self._append_log(tr(
+            "Sicherung zurückgespielt und geprüft ({written} geänderte Plätze geschrieben).").format(written=written)),
+            busy_text=tr("Spiele zurück…"))
 
     # -- worker plumbing ------------------------------------------------------------------
 

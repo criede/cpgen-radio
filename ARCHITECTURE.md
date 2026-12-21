@@ -1318,17 +1318,20 @@ Three layers, so the byte format can be tested without a radio:
 
 - `benshi_protocol.py` - pure functions: message encode/decode, the 25-byte channel record,
   device info, current zone (region) from the HT status, zone names. No I/O.
-- `benshi_transport.py` - `BenshiBleLink` (bleak): writes a message to the GAIA write
-  characteristic, waits for the reply to that command on the indicate characteristic, skips
-  unrelated events. Also lists LE-paired radios (Windows: told apart by the GAIA service in the
-  cached GATT database), discovers advertising radios and pairs one (WinRT custom pairing).
+- `benshi_transport.py` - two links with one request/reply interface (`BenshiLink`):
+  `BenshiBleLink` (bleak; GAIA write/indicate characteristics, raw messages) and
+  `BenshiSppLink` (Windows WinRT RFCOMM socket, GAIA-framed). `open_link()` tries a radio's
+  transports in order - SPP first when paired both ways (much faster, DECISIONS.md #399),
+  BLE as fallback. Also lists paired radios (Windows: GAIA service in the cached GATT
+  database / SPP service in the cached SDP record), discovers advertising radios and pairs
+  one over LE (WinRT custom pairing).
 - `vgc.py` writes `vgc-radio-image.json` during generation: all 6 zones x 32 slots as exact
   radio records, slot 32 always APRS (DECISIONS.md #397). The transfer workflow reads only
   this image, never the CSVs.
 
-- `vgc_bluetooth.py` - the workflow: check the radio, back up every zone (raw records, file
-  written before the first write), write the image zone by zone (SET_REGION, zone name, 32
-  records, each read back), switch back to the previously active zone. Cancel is
+- `vgc_bluetooth.py` - the workflow: check the radio, read every zone (raw records, saved
+  as the backup before the first write), write only the slots/zone names that differ
+  (SET_REGION, zone name, records, each read back), switch back to the previously active zone. Cancel is
   cooperative between two channels. Details from live tests: DECISIONS.md #398.
 - GUI: `VgcBluetoothWidget` in the codeplug's "Actions" tab (`CodeplugActionsWidget`'s device
   block, gated by the model's `bluetooth_programming`); jobs run in `_BluetoothWorker`, a

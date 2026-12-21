@@ -16,6 +16,10 @@ before the tag is pushed, not after.
   Every transfer first backs up the whole radio to `funkgeraet-sicherungen/` in the output
   folder. All 6 zones are written; unused slots and zones are cleared; slot 32 of every zone is
   the APRS channel (144.800 MHz FM narrow).
+- VR-N76 Bluetooth is much faster: only slots that differ are written, and a radio also paired
+  over classic Bluetooth (Windows settings) is reached over SPP - a full transfer of a test
+  codeplug took 15 s instead of about 3 minutes. Radios without BLE work over classic Bluetooth
+  (Windows); if one way fails, the other is tried.
 - VGC VR-N76: channel names are now cut to 10 characters, the radio's real limit. Each VR-N76
   codeplug also contains `vgc-radio-image.json`, the complete radio memory used for the transfer.
 - GUI: the codeplug's "Kontakte" and "Talkgroups" tabs are only shown for devices with DMR (hidden

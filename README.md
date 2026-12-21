@@ -26,7 +26,9 @@ VGC VR-N76 codeplugs can be written straight to the radio over Bluetooth LE: ope
 codeplug's "Actions" tab after generation, pair the radio once ("Neues Gerät koppeln…" -
 on the radio enable General Settings → Connection → Pairing and switch the phone's
 Bluetooth off), then "Codeplug übertragen". cpgen first saves a backup of the whole radio
-to `funkgeraet-sicherungen/` in the output folder. Uses [bleak](https://github.com/hbldh/bleak);
+to `funkgeraet-sicherungen/` in the output folder. On Windows, pairing the radio also in the
+Windows Bluetooth settings (classic Bluetooth) makes the transfer several times faster: cpgen
+then uses the serial (SPP) connection and keeps BLE as fallback. Uses [bleak](https://github.com/hbldh/bleak);
 the protocol follows [benlink](https://github.com/khusmann/benlink) (Apache-2.0), reimplemented.
 
 In VS Code, select the Python interpreter containing the project's dependencies, then
