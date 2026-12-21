@@ -90,10 +90,6 @@ fn plan_candidate(request: &PlanRequest, candidate: &PlanCandidate, ground_m: f6
     let repeater_absolute_height_m = ground_m + mm_to_meters(request.repeater_height_mm);
     let radio_reference_height_m = mm_to_meters(meters_to_mm(support_reference_elevation_m))
         + mm_to_meters(request.radio_height_mm);
-    anyhow::ensure!(
-        repeater_absolute_height_m >= 0.0 && radio_reference_height_m >= 0.0,
-        "Antenna heights must not be negative"
-    );
     let geometric_horizon_m =
         geometric_radio_horizon_distance_m(repeater_absolute_height_m, radio_reference_height_m);
     if nearest_distance_m > geometric_horizon_m {

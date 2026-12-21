@@ -8034,3 +8034,13 @@ executable is never in the way.
     codeplug's home plan, not the repeater's country: a cross-border repeater outside the home
     allocation stays RX-only. Repeater source cleaning (`repeaters.frequency_in_amateur_band`)
     uses the repeater's own country, from the shipped data only.
+
+402. **Geometric radio horizon accepts absolute heights below sea level.** Gate 1 of the
+    candidate planning and the path-loss short cut pass absolute heights (ground + antenna).
+    The zone "Leipzig-200" has support cells below 0 m (open-pit mines), so every candidate
+    failed to plan with "Antenna heights must not be negative" and was skipped by the Rust
+    prewarm. Rust's path loss even returned NaN, so it never rejected. Now
+    `geometric_radio_horizon_distance_m()` (Python and Rust alike) lowers the reference
+    sphere to the lower endpoint when one is negative. Both heights grow and the horizon gets
+    longer, so a rejection beyond it stays conservative. Values with both heights >= 0 are
+    unchanged, so there is no algorithm-version bump.

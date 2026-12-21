@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Radio horizon: zones with terrain below sea level (e.g. open-pit mines near Leipzig) no
+  longer skip every candidate with "Antenna heights must not be negative".
 - Band plan per codeplug: the codeplug's callsign determines the country and ITU region,
   and that country's band plan decides the band edges (out-of-band channels become
   RX-only; e.g. 70 cm is 432-438 MHz in Denmark), the FM calling channels and the APRS

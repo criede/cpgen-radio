@@ -264,9 +264,18 @@ def distance_m_batch(
 
 
 def geometric_radio_horizon_distance_m(height_a_m: float, height_b_m: float) -> float:
-    """Maximum unobstructed path from antenna heights over 4/3-effective Earth."""
-    if height_a_m < 0 or height_b_m < 0:
-        raise ValueError("Antenna heights must not be negative")
+    """Maximum unobstructed path from antenna heights over 4/3-effective Earth.
+
+    Callers pass absolute heights (ground + antenna, above sea level), which are negative
+    below sea level - confirmed live: open-pit mines around Leipzig made a zone's lowest
+    support cell negative, and every candidate of that zone failed to plan ("Antenna
+    heights must not be negative"). The reference sphere is then lowered to the lower
+    endpoint: both heights grow, the horizon gets longer, so callers that reject beyond it
+    stay conservative. No change while both heights are >= 0. Same in Rust
+    (radiohorizon.rs)."""
+    reference_m = min(0.0, height_a_m, height_b_m)
+    height_a_m -= reference_m
+    height_b_m -= reference_m
     effective_radius = EARTH_RADIUS_M * EFFECTIVE_EARTH_RADIUS_FACTOR
     return math.sqrt(2.0 * effective_radius * height_a_m) + math.sqrt(
         2.0 * effective_radius * height_b_m
@@ -309,7 +318,7 @@ def _best_diffraction_edge(
         if v > best_v:
             best_v = v
             best_pos = pos
-    return best_v, best_pos
+    return float(best_v), best_pos
 
 
 @_nogil_jit

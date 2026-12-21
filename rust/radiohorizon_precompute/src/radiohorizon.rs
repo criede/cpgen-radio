@@ -36,7 +36,11 @@ pub fn distance_m(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
 }
 
 /// Entspricht Python's `geometric_radio_horizon_distance_m()`.
+/// Absolute heights below sea level lower the reference sphere to the lower endpoint
+/// (longer horizon, still conservative) - see the Python docstring.
 pub fn geometric_radio_horizon_distance_m(height_a_m: f64, height_b_m: f64) -> f64 {
+    let reference_m = 0.0_f64.min(height_a_m).min(height_b_m);
+    let (height_a_m, height_b_m) = (height_a_m - reference_m, height_b_m - reference_m);
     let effective_radius = EARTH_RADIUS_M * EFFECTIVE_EARTH_RADIUS_FACTOR;
     (2.0 * effective_radius * height_a_m).sqrt() + (2.0 * effective_radius * height_b_m).sqrt()
 }
