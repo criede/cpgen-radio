@@ -15610,6 +15610,7 @@ class ChannelComparisonTab(QWidget):
             checkbox.toggled.connect(self._on_source_filter_changed)
             self.source_checkboxes[key] = checkbox
             source_row.addWidget(checkbox)
+        self._add_all_on_off_buttons(source_row, self.source_checkboxes)
         source_row.addStretch(1)
 
         # Like source_checkboxes: all checked (or all unchecked) means no filtering; a
@@ -15624,6 +15625,7 @@ class ChannelComparisonTab(QWidget):
             checkbox.toggled.connect(self._on_source_filter_changed)
             self.type_checkboxes[key] = checkbox
             type_row.addWidget(checkbox)
+        self._add_all_on_off_buttons(type_row, self.type_checkboxes)
         type_row.addStretch(1)
 
         self.filter_combo = NoWheelComboBox()
@@ -15812,6 +15814,22 @@ class ChannelComparisonTab(QWidget):
 
     def _filtered_comparisons(self) -> list[repeaters.ChannelComparison]:
         return self._type_filtered_comparisons(self._source_filtered_comparisons())
+
+    def _add_all_on_off_buttons(self, row: QHBoxLayout, checkboxes: dict[str, QCheckBox]) -> None:
+        """"Alle an"/"Alle aus" for one filter row; the table refreshes once, not per box."""
+        for label, checked in ((tr("Alle an"), True), (tr("Alle aus"), False)):
+            button = QPushButton(label)
+            button.clicked.connect(
+                lambda _checked=False, state=checked: self._set_filter_checkboxes(checkboxes, state)
+            )
+            row.addWidget(button)
+
+    def _set_filter_checkboxes(self, checkboxes: dict[str, QCheckBox], checked: bool) -> None:
+        for checkbox in checkboxes.values():
+            checkbox.blockSignals(True)
+            checkbox.setChecked(checked)
+            checkbox.blockSignals(False)
+        self._on_source_filter_changed()
 
     def _on_source_filter_changed(self) -> None:
         self._refresh_filter_labels()

@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Source comparison: "Alle an"/"Alle aus" buttons for the source and conflict-type
+  filter rows.
 - The PDF handbook now lists zones in the codeplug's own zone order instead of all map
   zones first and every other zone in a table section at the end.
 - New repeater sources: SRAL (Finland), ukrepeater.net (UK), przemienniki.net (Poland and
