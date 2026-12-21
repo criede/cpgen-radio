@@ -53,6 +53,7 @@ import radiohorizon_zones
 import repeaterbook
 import repeatermapde
 import repeaters
+import vgc
 from brandmeister import ascii_safe_name
 from codeplug import (
     COUNTRY_ZONE_NAME_MARKER,
@@ -80,10 +81,17 @@ from codeplug import (
 )
 
 # Maps Codeplug.manufacturer to the builder class that generates it.
-BUILDERS = {"Anytone": anytone.Anytone, "OpenGD77": opengd77.OpenGD77, "Hytera": hytera.Hytera}
+BUILDERS = {
+    "Anytone": anytone.Anytone, "OpenGD77": opengd77.OpenGD77, "Hytera": hytera.Hytera, "VGC": vgc.Vgc,
+}
+
+# Manufacturers whose ONLY output is cpsprogrammer.py's CSV set, rendered unprefixed by their own
+# build_codeplug(): no bonus "cpsprogrammer/" copy, and no truncation safety net for an
+# oversized zone (so _check_device_limits() checks each zone for them, like AnyTone).
+CPSPROGRAMMER_ONLY_MANUFACTURERS = frozenset({"Hytera", "VGC"})
 
 # Errors any builder can raise while resolving its config (unknown model/callsign/device_id).
-BUILDER_ERRORS = (anytone.AnytoneError, opengd77.OpenGD77Error, hytera.HyteraError)
+BUILDER_ERRORS = (anytone.AnytoneError, opengd77.OpenGD77Error, hytera.HyteraError, vgc.VgcError)
 
 
 class CodeplugLimitError(RuntimeError):
@@ -155,7 +163,7 @@ def _check_device_limits(codeplug, model, label: str) -> None:
       if even zero countries doesn't fit, e.g. hotspot/geo_zones/OV channels alone already
       exceed the device).
     - total zones > model.max_zones.
-    - (AnyTone/Hytera only) any single zone's own channel count > model.max_channels_per_zone
+    - (AnyTone/Hytera/VGC only) any single zone's own channel count > model.max_channels_per_zone
       (geo-zones/hotspot zones are never auto-split, unlike country/prefix zones and an OV/
       Distrikt zone - see codeplug._pack_channels_into_chunks()/_zones_from_groups() - so
       this is where an oversized geo-zone/hotspot-zone actually surfaces; see
@@ -200,7 +208,7 @@ def _check_device_limits(codeplug, model, label: str) -> None:
             f"raise 'max_channels_per_zone' (fewer, larger zones)."
         )
 
-    for zone in codeplug.zones if codeplug.manufacturer in ("Anytone", "Hytera") else []:
+    for zone in codeplug.zones if codeplug.manufacturer in CPSPROGRAMMER_ONLY_MANUFACTURERS | {"Anytone"} else []:
         if len(zone.channels) > model.max_channels_per_zone:
             violations.append(
                 f"{model.name} allows at most {model.max_channels_per_zone} channels per zone, but zone "
@@ -2106,10 +2114,10 @@ def main(
             # cpsprogrammer.py's own module docstring. Runs before _check_device_limits()
             # below on purpose - that check only ever refuses/discards an already-built
             # codeplug, never mutates it, so it doesn't matter which order these two run in.
-            # Skipped for Hytera - hytera.Hytera.build_codeplug() already did this itself,
+            # Skipped for Hytera/VGC - their own build_codeplug() already did this itself,
             # unprefixed, as its own PRIMARY (only) output; running it again here would just
             # duplicate the same files a second time under a redundant "cpsprogrammer/" prefix.
-            if codeplug.manufacturer != "Hytera":
+            if codeplug.manufacturer not in CPSPROGRAMMER_ONLY_MANUFACTURERS:
                 # OpenGD77 has no native scan-list/roaming concept, so model.max_scan_list_
                 # channels/max_roaming_channels_per_zone don't exist on OpenGD77Model at all -
                 # falls back to AnyTone's own real numbers in that case (see

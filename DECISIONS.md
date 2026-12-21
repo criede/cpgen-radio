@@ -7880,3 +7880,15 @@ executable is never in the way.
     would otherwise silently drop every channel of that mode instead of failing; (b) an empty
     set is rejected for the same reason; (c) the check runs at import time, when the model
     tables are built, so a bad entry can never reach a generation run.
+
+389. **VGC VR-N76 is a CPSProgrammer-only manufacturer (`vgc.py`), sized 6 zones x 31
+    channels.** No native VGC format is known, so it reuses Hytera's approach: its own
+    `build_codeplug()` calls `cpsprogrammer.build_files(prefix="")`; cpgen.py's
+    `CPSPROGRAMMER_ONLY_MANUFACTURERS` (Hytera, VGC) skips the bonus `cpsprogrammer/` copy and
+    enables the per-zone capacity check for both. 31, not 32, channels per zone: the owner
+    confirmed slot 32 of every zone is always the radio's own APRS channel and unusable; for
+    the same reason the synthetic APRS calling channels are excluded (the radio already has
+    one). `max_channels` is derived (zones x channels), not a separate unverified figure.
+    Channel-name length (16) is the shared default, not verified for this radio. In the same
+    change the three identical manufacturer `channel_name()` bodies were merged into
+    `codeplug.default_channel_name()` (hard rule: no duplicated operations).

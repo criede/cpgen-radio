@@ -624,10 +624,11 @@ def _oversized_device_models(repeaters: list) -> list[str]:
     import anytone
     import hytera
     import opengd77
+    import vgc
 
     affected = []
     models = list(anytone.ANYTONE_MODELS.values()) + list(opengd77.OPENGD77_MODELS.values())
-    models += list(hytera.HYTERA_MODELS.values())
+    models += list(hytera.HYTERA_MODELS.values()) + list(vgc.VGC_MODELS.values())
     for model in models:
         count = len(_build_channels(repeaters, None, lambda *_args: "", model))
         if count > model.max_channels_per_zone:
@@ -1393,7 +1394,7 @@ NETWORK_SUGGESTIONS = sorted(repeaters.NETWORK_MODES)
 # EchoLink/IRLP/AllStar/WIRES-X - a DMR APRS talkgroup (see AprsTalkgroupsEditor) is
 # meaningless for those, since they carry no DMR traffic at all to beacon over.
 DMR_NETWORK_SUGGESTIONS = sorted(name for name, mode in repeaters.NETWORK_MODES.items() if mode == "DMR")
-MANUFACTURERS = ["Anytone", "OpenGD77", "Hytera"]
+MANUFACTURERS = ["Anytone", "OpenGD77", "Hytera", "VGC"]
 MANUAL_CHANNEL_MODES = ["FM", "DMR"]
 
 # Conventional APRS SSID meanings (0-15) - shown as an editable combo box's suggestions
@@ -1644,6 +1645,12 @@ def _hytera_models() -> list[str]:
     return sorted(hytera.HYTERA_MODELS)
 
 
+def _vgc_models() -> list[str]:
+    import vgc
+
+    return sorted(vgc.VGC_MODELS)
+
+
 def _models_for_manufacturer(manufacturer: str) -> list[str]:
     """Shared by CodeplugWidget._refresh_models() and NewCodeplugWizard's own identity
     page, so the two never drift apart on which model list a manufacturer maps to."""
@@ -1651,6 +1658,8 @@ def _models_for_manufacturer(manufacturer: str) -> list[str]:
         return _anytone_models()
     if manufacturer == "Hytera":
         return _hytera_models()
+    if manufacturer == "VGC":
+        return _vgc_models()
     return _opengd77_models()
 
 
@@ -10680,13 +10689,13 @@ class CodeplugWidget(QScrollArea):
         # format has no APRS.csv equivalent either). Hidden rather than cleared: switching
         # back to Anytone brings a previously-entered override straight back.
         self._set_section_tab_visible(
-            self.aprs_talkgroups_override, self._expert_mode and manufacturer not in ("OpenGD77", "Hytera")
+            self.aprs_talkgroups_override, self._expert_mode and manufacturer not in ("OpenGD77", "Hytera", "VGC")
         )
         # OpenGD77 has no scan-list concept at all - see ZonesEditor.set_scan_lists_supported().
         # Hytera does (cpsprogrammer.py's own ScanList.csv, from the same zone.scan_list flags
         # AnyTone uses), so it stays supported here.
         self.zones_override.defer(
-            lambda zones_editor, supported=manufacturer != "OpenGD77":
+            lambda zones_editor, supported=manufacturer not in ("OpenGD77", "VGC"):
             zones_editor.set_scan_lists_supported(supported)
         )
         # Hytera never gets alphabetical country/prefix zones - see
@@ -10695,12 +10704,15 @@ class CodeplugWidget(QScrollArea):
             lambda zones_editor, supported=manufacturer != "Hytera":
             zones_editor.set_country_zones_supported(supported)
         )
-        self.set_analog_aprs_supported(manufacturer != "Hytera")
+        # VGC VR-N76: its APRS lives in a fixed radio slot (channel 32 of every zone) that
+        # the CPSProgrammer output never touches - see vgc.py's own module docstring.
+        self.set_analog_aprs_supported(manufacturer not in ("Hytera", "VGC"))
         # OpenGD77 has no roaming concept at all, native or via cpsprogrammer.py's bonus
         # export (grep confirms zero "roaming" mentions anywhere in opengd77.py) - explicitly
         # requested: hide the whole "DMR- und GPS-Roamingzonen" section rather than show a
         # picker that would silently do nothing for this manufacturer.
-        self.roaming_zones_box.setVisible(manufacturer != "OpenGD77")
+        # VGC (FM-only) has no roaming either.
+        self.roaming_zones_box.setVisible(manufacturer not in ("OpenGD77", "VGC"))
         # Hytera has DMR-Roaming (RoamList.csv) but no GPS-Roaming concept at all (AnyTone's
         # own "GPS Ranging" feature) - see RoamingZonesEditor.set_gps_roaming_supported()'s
         # own docstring.
@@ -10900,7 +10912,7 @@ class CodeplugWidget(QScrollArea):
         # OpenGD77/Hytera have no digital-APRS-via-talkgroup concept at all (see
         # _refresh_models()) - never written for one, even if a stray override was set before
         # switching manufacturer.
-        if self.manufacturer_combo.currentText() not in ("OpenGD77", "Hytera") and self.aprs_talkgroups_override.enabled():
+        if self.manufacturer_combo.currentText() not in ("OpenGD77", "Hytera", "VGC") and self.aprs_talkgroups_override.enabled():
             result["aprs_talkgroups"] = self.aprs_talkgroups_override.inner.values()
         # No "countries" key here at all - it lives entirely under "zones:" now (this
         # widget's own zones override, or the global Zonen tab if that's not set), edited in

@@ -418,7 +418,8 @@ new ones under the appropriate category, or create a new category when necessary
   - IC-705
   - IC-9700
   - IC-7610
-  - VR-N76
+  - [x] VR-N76 (VGC, FM-only, CPSProgrammer CSV output)
+  - [ ] VR-N76: verify real channel-name length (16 assumed)
   - DG G7
   - IC-E92D (D-Star)
 

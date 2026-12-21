@@ -13,7 +13,7 @@ listed in the accompanying notes. Export is automatic; no extra configuration is
 
 - AnyTone AT-D868UV, all cpgen AT-D878UV/Plus/II variants and AT-D578UV/Plus/III variants.
 - All cpgen OpenGD77 models, running OpenGD77 firmware (not vendor firmware).
-- No qdmr output for AT-D890UV or Hytera.
+- No qdmr output for AT-D890UV, Hytera or VGC.
 
 This exports channels, contacts, radio IDs, receive groups, zones and available
 scan/DMR roaming lists. APRS channels are retained, but automatic APRS reporting,

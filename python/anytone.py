@@ -56,6 +56,7 @@ from codeplug import (
     DEFAULT_CONTACT_TALKGROUP_NAME,
     DEFAULT_DEVICE_MODES,
     DEFAULT_NAME_CHARS,
+    default_channel_name,
     GeneratedChannel,
     GeneratedZone,
     RoamingChannel,
@@ -950,9 +951,7 @@ def channel_name(repeater: Repeater, mode: str, network: str | None, model: Anyt
     (repeater, mode[, network]) by Codeplug.generate_zones() to build codeplug.channels; the
     synthetic APRS/fallback channels added below use their own simpler `_channel_name`.
     """
-    label = network if network else mode
-    name = f"{repeater.callsign or 'REPEATER'}-{band_digits(repeater.band)}{label}"
-    return sanitize_channel_name(name, model.channel_name_allowed_chars, model.channel_name_max_length)
+    return default_channel_name(repeater, mode, network, model)
 
 
 def build_channels(config: AnytoneConfig, codeplug: Codeplug, radio_id_name: str) -> list[dict[str, str]]:

@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- New device type: VGC VR-N76 (manufacturer "VGC"). FM only, 2m/70cm, 6 zones with 31 channels
+  each (channel 32 of every zone is the radio's fixed APRS channel and stays free). Output is
+  CPSProgrammer's CSV set, like Hytera. Selectable in the GUI and in `codeplugs:` entries.
 - New device property: supported modulations (`modes`) - any combination of FM, DMR, C4FM and
   D-Star per device model, validated when the model table loads. All existing models keep FM + DMR,
   so generated codeplugs are unchanged.

@@ -81,6 +81,7 @@ from codeplug import (
     DEFAULT_NAME_CHARS,
     Codeplug,
     band_digits,
+    default_channel_name,
     normalize_device_modes,
     sanitize_channel_name,
 )
@@ -248,9 +249,7 @@ def channel_name(repeater: Repeater, mode: str, network: str | None, model: Hyte
     - identical convention to anytone.channel_name() (see the module docstring on why: a
     reasonable default, not sourced from anything PD755-specific). Called once per
     (repeater, mode[, network]) by Codeplug.generate_zones() to build codeplug.channels."""
-    label = network if network else mode
-    name = f"{repeater.callsign or 'REPEATER'}-{band_digits(repeater.band)}{label}"
-    return sanitize_channel_name(name, model.channel_name_allowed_chars, model.channel_name_max_length)
+    return default_channel_name(repeater, mode, network, model)
 
 
 class Hytera:

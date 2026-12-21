@@ -153,6 +153,7 @@ class CpgenConfig:
     anytone_settings: dict[str, Any] = field(default_factory=dict)
     opengd77_settings: dict[str, Any] = field(default_factory=dict)
     hytera_settings: dict[str, Any] = field(default_factory=dict)
+    vgc_settings: dict[str, Any] = field(default_factory=dict)
     # Manufacturer-independent defaults - AnytoneConfig/OpenGD77Config's own
     # aprs_digipeater_path/aprs_comment fields (both dataclasses declare them; see
     # codeplugs() below for how this layers under a manufacturer's own "anytone:"/
@@ -236,6 +237,7 @@ class CpgenConfig:
             anytone_settings=dict(data.get("anytone") or {}),
             opengd77_settings=dict(data.get("opengd77") or {}),
             hytera_settings=dict(data.get("hytera") or {}),
+            vgc_settings=dict(data.get("vgc") or {}),
             generic_settings=dict(data.get("generic") or {}),
             zone_settings=_migrate_dok_zone_keys(dict(data.get("zones") or {})),
             aprs_talkgroups_settings=_normalize_aprs_talkgroups(data.get("aprs_talkgroups")),
@@ -339,6 +341,10 @@ class CpgenConfig:
             from hytera import HyteraConfig
 
             return HyteraConfig, self.hytera_settings
+        if manufacturer == "VGC":
+            from vgc import VgcConfig
+
+            return VgcConfig, self.vgc_settings
         return None, None
 
     def codeplugs(self, ignore_overrides: bool = False):

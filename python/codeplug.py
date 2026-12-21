@@ -157,6 +157,15 @@ DEVICE_MODULATIONS = frozenset({"FM", "DMR", "C4FM", "D-Star"})
 DEFAULT_DEVICE_MODES = frozenset({"FM", "DMR"})
 
 
+def default_channel_name(repeater: Repeater, mode: str, network: str | None, model) -> str:
+    """"<callsign>-<band digits><network-or-mode>", e.g. "DB0ABC-70DMR", sanitized to
+    `model`'s naming limits. The one naming convention every manufacturer module's own
+    channel_name() hook (see _channel_name_builder()) delegates to."""
+    label = network or mode
+    name = f"{repeater.callsign or 'REPEATER'}-{band_digits(repeater.band)}{label}"
+    return sanitize_channel_name(name, model.channel_name_allowed_chars, model.channel_name_max_length)
+
+
 def normalize_device_modes(model) -> None:
     """Validate a frozen device-model dataclass's `modes` and store it as a frozenset.
 
@@ -1745,7 +1754,7 @@ def build_receive_group_lists(
 # Maps Codeplug.manufacturer to the module providing its channel_name(repeater, mode, model)
 # function. Imported lazily (inside _channel_name_builder) since anytone.py/opengd77.py both
 # import from this module - importing them here at module load time would be circular.
-_MANUFACTURER_MODULES = {"Anytone": "anytone", "OpenGD77": "opengd77", "Hytera": "hytera"}
+_MANUFACTURER_MODULES = {"Anytone": "anytone", "OpenGD77": "opengd77", "Hytera": "hytera", "VGC": "vgc"}
 
 
 def _channel_name_builder(manufacturer: str):

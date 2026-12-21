@@ -64,6 +64,7 @@ from codeplug import (
     DEFAULT_CONTACT_TALKGROUP_NAME,
     DEFAULT_DEVICE_MODES,
     DEFAULT_NAME_CHARS,
+    default_channel_name,
     GeneratedChannel,
     GeneratedZone,
     _assign_timeslot,
@@ -238,9 +239,7 @@ def channel_name(repeater: Repeater, mode: str, network: str | None, model: Open
     Codeplug.generate_zones() to build codeplug.channels, which this module's own
     build_channels() then reads.
     """
-    label = network or mode
-    name = f"{repeater.callsign or 'REPEATER'}-{band_digits(repeater.band)}{label}"
-    return sanitize_channel_name(name, model.channel_name_allowed_chars, model.channel_name_max_length)
+    return default_channel_name(repeater, mode, network, model)
 
 
 def build_contact_rows(codeplug: Codeplug) -> list[dict[str, str]]:

@@ -26,11 +26,12 @@ YAML/JSON data files (`DARC-DOK.yaml`, `cpgen-config.yaml.example`) live under `
 - `codeplug.py` - manufacturer-agnostic zone/channel generation (`Codeplug.generate_zones()`)
   shared by every backend; geo-zone matching, auto-split/shrink, automatic scan-list
   selection all live here.
-- `anytone.py` / `opengd77.py` / `hytera.py` - manufacturer-specific builders that turn a
+- `anytone.py` / `opengd77.py` / `hytera.py` / `vgc.py` - manufacturer-specific builders that turn a
   generic `Codeplug` into that device's actual CSV/LST files. `hytera.py` has no native
   format of its own - it just calls `cpsprogrammer.build_files()` directly, unprefixed, as
   its only output (no verified real Hytera CPS export ever covered Zone/RadioID/ScanList
-  data - see `hytera.py`'s own module docstring).
+  data - see `hytera.py`'s own module docstring). `vgc.py` (VGC VR-N76, FM-only) works the
+  same way.
 - `cpsprogrammer.py` - not a manufacturer of its own; renders an already-built `Codeplug`
   into CPSProgrammer's (DL5MCC) generic CSV format - a bonus `"cpsprogrammer/"`-prefixed
   subdirectory alongside Anytone/OpenGD77's own native files, or Hytera's entire output.
