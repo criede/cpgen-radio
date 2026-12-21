@@ -10,9 +10,14 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- VGC VR-N76: write the codeplug straight to the radio over Bluetooth LE from the codeplug's
+  "Actions" tab: list of paired radios (last used preselected), pairing from cpgen with
+  instructions for the radio, check, backup, transfer with read-back verification, restore.
+  Every transfer first backs up the whole radio to `funkgeraet-sicherungen/` in the output
+  folder. All 6 zones are written; unused slots and zones are cleared; slot 32 of every zone is
+  the APRS channel (144.800 MHz FM narrow).
 - VGC VR-N76: channel names are now cut to 10 characters, the radio's real limit. Each VR-N76
-  codeplug also contains `vgc-radio-image.json`, the complete radio memory (6 zones x 32 slots,
-  slot 32 always APRS 144.800 MHz) - the base for writing the radio over Bluetooth (coming).
+  codeplug also contains `vgc-radio-image.json`, the complete radio memory used for the transfer.
 - GUI: the codeplug's "Kontakte" and "Talkgroups" tabs are only shown for devices with DMR (hidden
   for the VGC VR-N76). Saved overrides are kept.
 - Hotspot zones are only shown and generated for devices that support DMR. A device without DMR

@@ -16,7 +16,10 @@ in a GAIA frame (gaia_frame()/GaiaStreamDecoder).
 
 The pre-write safety rule lives here too: channel_roundtrip_ok() - a channel read from the
 radio must re-encode to exactly the same bytes before anything is written, so an error in
-this layout can never silently corrupt a channel.
+this layout can never silently corrupt a channel. The one tolerated difference: bytes after
+the name's NUL terminator. A real VR-N76 had such leftovers (2 bytes, e.g. "S-") in five
+otherwise empty slots of an unused zone, stable over repeated reads - they carry no meaning,
+so they don't block a transfer; a backup keeps them byte-exact anyway (raw records).
 """
 
 from __future__ import annotations
@@ -285,24 +288,66 @@ def encode_channel(channel: BenshiChannel) -> bytes:
     return _pack_bits(fields, _CHANNEL_LAYOUT, CHANNEL_RECORD_BYTES)
 
 
+_NAME_OFFSET = CHANNEL_RECORD_BYTES - NAME_BYTES
+
+
+def _without_name_tail(record: bytes) -> bytes:
+    """`record` with every byte after the name's NUL terminator zeroed."""
+    name = record[_NAME_OFFSET:]
+    end = name.find(0)
+    if end < 0:
+        return record
+    return record[:_NAME_OFFSET] + name[:end] + bytes(len(name) - end)
+
+
 def channel_roundtrip_ok(record: bytes) -> bool:
     """The pre-write safety rule (see the module docstring)."""
     try:
-        return encode_channel(decode_channel(record)) == record
+        return encode_channel(decode_channel(record)) == _without_name_tail(record)
     except (BenshiProtocolError, ValueError):
         return False
 
 
+def same_stored_channel(written: bytes, read_back: bytes) -> bool:
+    """Whether `read_back` is what the radio keeps after `written` was written: equal
+    except a name tail and what the radio changes on its own (_stored_comparable()); any
+    two empty slots are equal (is_empty_slot())."""
+    try:
+        before, after = decode_channel(_without_name_tail(written)), decode_channel(_without_name_tail(read_back))
+    except (BenshiProtocolError, ValueError):
+        return False
+    if is_empty_slot(before) and is_empty_slot(after):
+        return True
+    return _stored_comparable(before) == _stored_comparable(after)
+
+
+def is_empty_slot(channel: BenshiChannel) -> bool:
+    """No frequency and no name: an unused slot. A real VR-N76 keeps such a slot's other
+    bits in no predictable way (the same written empty slot read back later as wide+sign in
+    some zones and all zero in others), so every empty slot counts as the same."""
+    return channel.rx_freq_hz == 0 and channel.tx_freq_hz == 0 and not channel.name
+
+
 def empty_channel(channel_id: int) -> BenshiChannel:
-    """A cleared slot. Not yet verified what the radio itself stores for an unused slot -
-    vgc_bluetooth.py writes this and reads it back like any other channel."""
+    """A cleared slot, exactly as the radio stores an unused slot from the factory (read
+    from a real VR-N76: wide + `sign`)."""
     return BenshiChannel(
         channel_id=channel_id, tx_mod=MOD_FM, tx_freq_hz=0, rx_mod=MOD_FM, rx_freq_hz=0,
         tx_sub_audio=0, rx_sub_audio=0, scan=False, tx_at_max_power=False, talk_around=False,
-        bandwidth_wide=False, pre_de_emph_bypass=False, sign=False, tx_at_med_power=False,
+        bandwidth_wide=True, pre_de_emph_bypass=False, sign=True, tx_at_med_power=False,
         tx_disable=False, fixed_freq=False, fixed_bandwidth=False, fixed_tx_power=False,
         mute=False, pad=0, name="",
     )
+
+
+def _stored_comparable(channel: BenshiChannel) -> BenshiChannel:
+    """`channel` without what a real VR-N76 changes on its own when storing it: the `sign`
+    bit (forced on for some records, kept off for others - an all-zero record stays all
+    zero) and the transmit frequency of a transmit-disabled channel (stored as 0)."""
+    comparable = replace(channel, sign=True)
+    if channel.tx_disable:
+        comparable = replace(comparable, tx_freq_hz=0)
+    return comparable
 
 
 def read_channel_request(channel_id: int) -> bytes:
@@ -314,8 +359,10 @@ def parse_read_channel_reply(data: bytes) -> bytes:
     return reply_body(data, READ_RF_CH)
 
 
-def write_channel_request(channel: BenshiChannel) -> bytes:
-    return encode_message(WRITE_RF_CH, encode_channel(channel))
+def write_channel_request(channel: BenshiChannel | bytes) -> bytes:
+    """A channel, or a raw record (a backup is restored byte-exact, name tail included)."""
+    record = channel if isinstance(channel, bytes) else encode_channel(channel)
+    return encode_message(WRITE_RF_CH, record)
 
 
 def parse_write_channel_reply(data: bytes) -> int:
@@ -401,11 +448,12 @@ def parse_region_name_reply(data: bytes) -> tuple[int, str]:
 
 
 def write_region_name_request(region: int, name: str) -> bytes:
-    """Assumed mirror of the READ_REGION_NAME reply (region byte + 10-byte name) - verified
-    live before vgc_bluetooth.py relies on it."""
+    """Region byte + 10-byte name, the mirror of the READ_REGION_NAME reply (verified on a
+    real VR-N76; afterwards an emptied name reads back as 10 zero bytes, not as no bytes)."""
     return encode_message(WRITE_REGION_NAME, bytes([region]) + _encode_name(name, REGION_NAME_BYTES))
 
 
 def set_region_request(region: int) -> bytes:
-    """Assumed body: the region index as one byte - verified live before use."""
+    """Switch the active region (zone); READ_RF_CH/WRITE_RF_CH act on the active region only.
+    Body: the region index as one byte (verified on a real VR-N76 via the HT status)."""
     return encode_message(SET_REGION, bytes([region]))

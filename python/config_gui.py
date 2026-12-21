@@ -15896,12 +15896,354 @@ class HyteraActionsWidget(QWidget):
         self._clear_worker()
 
 
+class _BluetoothWorker(_LowPriorityThread):
+    """Runs one asyncio coroutine (VR-N76 Bluetooth: list/pair/back up/transfer/restore) on
+    its own event loop in a background thread. `job(progress, cancelled)` returns a
+    result object or raises; cancellation is cooperative (vgc_bluetooth.py checks between
+    two channels), so this worker is never terminated - see AGENTS.md on terminate()."""
+
+    progress = Signal(int, int, str)
+    succeeded = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, job, parent=None):
+        super().__init__(parent)
+        self._job = job
+        self._cancel = threading.Event()
+
+    def cancel(self) -> None:
+        self._cancel.set()
+
+    def run(self) -> None:
+        import asyncio
+
+        try:
+            result = asyncio.run(self._job(self.progress.emit, self._cancel.is_set))
+        except Exception as exc:  # shown to the user, never a traceback
+            self.failed.emit(str(exc) or type(exc).__name__)
+            return
+        self.succeeded.emit(result)
+
+
+class VgcBluetoothWidget(QWidget):
+    """Actions-tab block that writes a generated VR-N76 codeplug straight to the radio over
+    Bluetooth LE (vgc_bluetooth.py). Shown only for a model with `bluetooth_programming` and
+    an existing vgc.RADIO_IMAGE_FILENAME. The last used radio is remembered; with none
+    remembered, the only listed radio is preselected. Every transfer first saves a backup of
+    the whole radio into BACKUP_DIRNAME next to the codeplug folders (that folder holds no
+    CSV, so the codeplug viewer never lists it, and generation never deletes it)."""
+
+    BACKUP_DIRNAME = "funkgeraet-sicherungen"
+    _SETTINGS_KEY = "vgc_bluetooth/last_address"
+
+    def __init__(self, codeplug_dir: Path, model, parent=None):
+        super().__init__(parent)
+        import vgc
+
+        self._model = model
+        self._image_path = codeplug_dir / vgc.RADIO_IMAGE_FILENAME
+        self._backup_dir = codeplug_dir.parent / self.BACKUP_DIRNAME
+        self._worker: _BluetoothWorker | None = None
+
+        self.device_combo = QComboBox()
+        self.device_combo.setMinimumWidth(260)
+        self.refresh_btn = QPushButton(tr("Aktualisieren"))
+        self.refresh_btn.clicked.connect(self.refresh_devices)
+        self.pair_btn = QPushButton(tr("Neues Gerät koppeln…"))
+        self.pair_btn.clicked.connect(self._pair_new)
+        device_row = QHBoxLayout()
+        device_row.addWidget(QLabel(tr("Funkgerät:")))
+        device_row.addWidget(self.device_combo, 1)
+        device_row.addWidget(self.refresh_btn)
+        device_row.addWidget(self.pair_btn)
+
+        self.check_btn = QPushButton(tr("Gerät prüfen"))
+        self.check_btn.clicked.connect(self._check)
+        self.backup_btn = QPushButton(tr("Sichern…"))
+        self.backup_btn.clicked.connect(self._backup)
+        self.transfer_btn = QPushButton(tr("📡 Codeplug übertragen"))
+        self.transfer_btn.clicked.connect(self._transfer)
+        self.restore_btn = QPushButton(tr("Sicherung zurückspielen…"))
+        self.restore_btn.clicked.connect(self._restore)
+        self.cancel_btn = QPushButton(tr("Abbrechen"))
+        self.cancel_btn.setEnabled(False)
+        self.cancel_btn.clicked.connect(self._request_cancel)
+        action_row = QHBoxLayout()
+        for button in (self.check_btn, self.backup_btn, self.transfer_btn, self.restore_btn, self.cancel_btn):
+            action_row.addWidget(button)
+        action_row.addStretch(1)
+
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setVisible(False)
+        self.log_view = QPlainTextEdit()
+        self.log_view.setReadOnly(True)
+
+        box = QGroupBox(tr("Per Bluetooth auf das Funkgerät schreiben"))
+        box_layout = QVBoxLayout(box)
+        box_layout.addWidget(_wrapped_label(tr(
+            "Schreibt alle {zones} Zonen mit je {channels} Kanälen; Platz {aprs} ist in jeder Zone "
+            "der APRS-Kanal (144,800 MHz). Vorher wird das ganze Funkgerät gesichert. Am Funkgerät: "
+            "Bluetooth an, Handy-Bluetooth aus (das Funkgerät erlaubt nur eine Verbindung)."
+        ).format(zones=model.max_zones, channels=model.max_channels_per_zone, aprs=model.slots_per_zone)))
+        box_layout.addLayout(device_row)
+        box_layout.addLayout(action_row)
+        box_layout.addWidget(self.progress_bar)
+        box_layout.addWidget(self.log_view, 1)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(box)
+        self._update_buttons()
+        self.refresh_devices()
+
+    # -- devices ------------------------------------------------------------------------
+
+    def _selected_address(self) -> str | None:
+        address = self.device_combo.currentData()
+        return address if isinstance(address, str) else None
+
+    def refresh_devices(self) -> None:
+        import benshi_transport
+
+        async def job(_progress, _cancelled):
+            paired = await benshi_transport.list_paired_radios()
+            return paired if paired or sys.platform == "win32" else await benshi_transport.discover_radios()
+
+        self._run(job, self._fill_devices, busy_text=None)
+
+    def _fill_devices(self, radios) -> None:
+        settings = QSettings(str(WINDOW_STATE_PATH), QSettings.Format.IniFormat)
+        last = settings.value(self._SETTINGS_KEY, "", type=str)
+        self.device_combo.clear()
+        for radio in radios:
+            self.device_combo.addItem(f"{radio.name} ({radio.address})", radio.address)
+        index = self.device_combo.findData(last) if last else -1
+        self.device_combo.setCurrentIndex(index if index >= 0 else (0 if self.device_combo.count() else -1))
+        if not radios:
+            self._append_log(tr("Kein gekoppeltes Funkgerät gefunden - „Neues Gerät koppeln…“ verwenden."))
+        self._update_buttons()
+
+    def _remember_device(self) -> None:
+        address = self._selected_address()
+        if address:
+            settings = QSettings(str(WINDOW_STATE_PATH), QSettings.Format.IniFormat)
+            settings.setValue(self._SETTINGS_KEY, address)
+
+    def _pair_new(self) -> None:
+        answer = QMessageBox.information(
+            self, tr("Funkgerät koppeln"),
+            tr(
+                "Am Funkgerät vorbereiten:\n\n"
+                "1. Menü General Settings → Connection → „Pairing“ einschalten.\n"
+                "2. Am Handy Bluetooth ausschalten (oder die App schließen) - das Funkgerät "
+                "erlaubt nur eine Verbindung.\n"
+                "3. Funkgerät in der Nähe des PCs lassen.\n\n"
+                "Danach sucht cpgen ca. 8 Sekunden nach Funkgeräten. Fragt das Funkgerät "
+                "während des Koppelns nach, dort bestätigen."
+            ),
+            QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel,
+        )
+        if answer != QMessageBox.StandardButton.Ok:
+            return
+        import benshi_transport
+
+        async def job(_progress, _cancelled):
+            return await benshi_transport.discover_radios()
+
+        self._run(job, self._choose_and_pair, busy_text=tr("Suche Funkgeräte…"))
+
+    def _choose_and_pair(self, radios) -> None:
+        if not radios:
+            self._append_log(tr("Kein Funkgerät gefunden. Pairing am Funkgerät an und Handy-Bluetooth aus?"))
+            return
+        labels = [f"{radio.name} ({radio.address}){' - ' + tr('gekoppelt') if radio.paired else ''}" for radio in radios]
+        label, ok = QInputDialog.getItem(self, tr("Funkgerät koppeln"), tr("Gefundene Funkgeräte:"), labels, 0, False)
+        if not ok:
+            return
+        radio = radios[labels.index(label)]
+        import benshi_transport
+
+        async def job(progress, _cancelled):
+            await benshi_transport.pair_radio(radio.address, lambda text: progress(0, 0, text))
+            return radio
+
+        self._run(job, self._paired, busy_text=tr("Kopple {name}…").format(name=radio.name))
+
+    def _paired(self, radio) -> None:
+        self._append_log(tr("Gekoppelt: {name} ({address}). Pairing am Funkgerät kann wieder aus.").format(
+            name=radio.name, address=radio.address))
+        settings = QSettings(str(WINDOW_STATE_PATH), QSettings.Format.IniFormat)
+        settings.setValue(self._SETTINGS_KEY, radio.address)
+        self.refresh_devices()
+
+    # -- radio actions --------------------------------------------------------------------
+
+    def _check(self) -> None:
+        address = self._selected_address()
+        if address is None:
+            return
+        import vgc_bluetooth
+
+        async def job(_progress, _cancelled):
+            return await vgc_bluetooth.radio_info(address)
+
+        def done(info) -> None:
+            self._remember_device()
+            self._append_log(tr("Verbunden: Firmware {fw}, {zones} Zonen x {slots} Plätze.").format(
+                fw=info.firmware_version, zones=info.region_count, slots=info.channel_count))
+
+        self._run(job, done, busy_text=tr("Verbinde…"))
+
+    def _backup(self) -> None:
+        address = self._selected_address()
+        if address is None:
+            return
+        self._backup_dir.mkdir(parents=True, exist_ok=True)
+        default = self._backup_dir / f"vr-n76-{address.replace(':', '')}-{time.strftime('%Y%m%d-%H%M%S')}.json"
+        path, _ = QFileDialog.getSaveFileName(self, tr("Funkgerät sichern"), str(default), "JSON (*.json)")
+        if not path:
+            return
+        import vgc_bluetooth
+
+        model = self._model
+
+        async def job(progress, cancelled):
+            await vgc_bluetooth.backup_radio(address, model.max_zones, model.slots_per_zone, Path(path), progress, cancelled)
+            return path
+
+        self._run(job, lambda saved: self._append_log(tr("Gesichert: {path}").format(path=saved)), busy_text=tr("Sichere…"))
+
+    def _transfer(self) -> None:
+        address = self._selected_address()
+        if address is None:
+            return
+        import vgc
+        import vgc_bluetooth
+
+        try:
+            _model_name, zones = vgc.load_radio_image(self._image_path.read_bytes())
+        except (OSError, ValueError, KeyError, TypeError, vgc.VgcError) as exc:
+            self._append_log(tr("Codeplug-Abbild nicht lesbar: {error}").format(error=exc))
+            return
+        names = ", ".join(name or "-" for name, _ in zones)
+        answer = QMessageBox.question(
+            self, tr("Codeplug übertragen"),
+            tr(
+                "Alle {zones} Zonen des Funkgeräts werden überschrieben ({channels} Kanäle + APRS auf "
+                "Platz {aprs}):\n{names}\n\nVorher wird das Funkgerät nach\n{backup_dir}\ngesichert. "
+                "Funkgerät während der Übertragung nicht bedienen. Fortfahren?"
+            ).format(zones=len(zones), channels=self._model.max_channels_per_zone, aprs=self._model.slots_per_zone,
+                     names=names, backup_dir=self._backup_dir),
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self._remember_device()
+        backup_dir = self._backup_dir
+
+        async def job(progress, cancelled):
+            return await vgc_bluetooth.transfer_image(address, zones, backup_dir, progress, cancelled)
+
+        self._run(job, lambda backup: self._append_log(tr(
+            "Übertragen und geprüft. Sicherung des vorherigen Stands: {path}").format(path=backup)),
+            busy_text=tr("Übertrage…"))
+
+    def _restore(self) -> None:
+        address = self._selected_address()
+        if address is None:
+            return
+        import vgc_bluetooth
+
+        self._backup_dir.mkdir(parents=True, exist_ok=True)
+        path, _ = QFileDialog.getOpenFileName(self, tr("Sicherung zurückspielen"), str(self._backup_dir), "JSON (*.json)")
+        if not path:
+            return
+        try:
+            backup = vgc_bluetooth.RadioBackup.from_json(Path(path).read_bytes())
+        except (OSError, ValueError, KeyError, TypeError, vgc_bluetooth.VgcBluetoothError) as exc:
+            self._append_log(tr("Sicherung nicht lesbar: {error}").format(error=exc))
+            return
+        warning = "" if backup.address == address else tr(
+            "\n\nAchtung: Die Sicherung stammt von einem anderen Gerät ({address}).").format(address=backup.address)
+        answer = QMessageBox.question(
+            self, tr("Sicherung zurückspielen"),
+            tr("Alle Zonen des Funkgeräts mit der Sicherung vom {created} überschreiben?").format(created=backup.created)
+            + warning,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+
+        async def job(progress, cancelled):
+            await vgc_bluetooth.restore_radio(address, backup, progress, cancelled)
+
+        self._run(job, lambda _r: self._append_log(tr("Sicherung zurückgespielt und geprüft.")), busy_text=tr("Spiele zurück…"))
+
+    # -- worker plumbing ------------------------------------------------------------------
+
+    def _run(self, job, on_success, busy_text: str | None) -> None:
+        if self._worker is not None:
+            return
+        if busy_text:
+            self._append_log(busy_text)
+            self.progress_bar.setRange(0, 0)
+            self.progress_bar.setVisible(True)
+        worker = _BluetoothWorker(job, self)
+        worker.progress.connect(self._on_progress)
+        worker.succeeded.connect(on_success)
+        worker.failed.connect(lambda message: self._append_log(tr("Fehler: {message}").format(message=message)))
+        worker.finished.connect(self._on_worker_finished)
+        self._worker = worker
+        self._update_buttons()
+        worker.start()
+
+    def _on_progress(self, done: int, total: int, text: str) -> None:
+        if total > 0:
+            self.progress_bar.setRange(0, total)
+            self.progress_bar.setValue(done)
+            self.progress_bar.setFormat(f"%p% - {text}")
+        else:
+            self._append_log(text)
+
+    def _on_worker_finished(self) -> None:
+        self._worker = None
+        self.progress_bar.setVisible(False)
+        self._update_buttons()
+
+    def _update_buttons(self) -> None:
+        busy = self._worker is not None
+        has_device = self._selected_address() is not None
+        for button in (self.check_btn, self.backup_btn, self.restore_btn):
+            button.setEnabled(not busy and has_device)
+        self.transfer_btn.setEnabled(not busy and has_device and self._image_path.is_file())
+        self.refresh_btn.setEnabled(not busy)
+        self.pair_btn.setEnabled(not busy)
+        self.device_combo.setEnabled(not busy)
+        self.cancel_btn.setEnabled(busy)
+
+    def _append_log(self, text: str) -> None:
+        self.log_view.appendPlainText(text)
+
+    def _request_cancel(self) -> None:
+        if self._worker is not None:
+            self._append_log(tr("Breche nach dem aktuellen Kanal ab…"))
+            self._worker.cancel()
+
+    def cancel_running_action(self) -> None:
+        """Ask a running job to stop after the current channel and wait for it (window
+        closing) - the radio
+        is left consistent per channel; a backup restores the rest."""
+        worker = self._worker
+        if worker is None:
+            return
+        worker.cancel()
+        worker.wait()
+
+
 class CodeplugActionsWidget(QWidget):
     """Shared actions for every completed codeplug, plus optional manufacturer actions."""
 
-    def __init__(self, codeplug_dir: Path, snapshot: dict[str, Any] | None, hytera_widget=None, parent=None):
+    def __init__(self, codeplug_dir: Path, snapshot: dict[str, Any] | None, device_widget: QWidget | None = None, parent=None):
         super().__init__(parent)
-        self.hytera_widget: HyteraActionsWidget | None = hytera_widget
+        # Manufacturer block below the shared actions: HyteraActionsWidget or VgcBluetoothWidget.
+        self.device_widget = device_widget
 
         # cpgen.main() now always renders the PDF documentation as part of normal
         # generation and includes it in the zip (see cpgen.pdf_documentation_filename()) -
@@ -15923,11 +16265,11 @@ class CodeplugActionsWidget(QWidget):
         layout = QVBoxLayout(self)
         layout.addWidget(self.pdf_btn)
         layout.addWidget(self.pdf_status)
-        if hytera_widget is not None:
+        if device_widget is not None:
             separator = QFrame()
             separator.setFrameShape(QFrame.Shape.HLine)
             layout.addWidget(separator)
-            layout.addWidget(hytera_widget, 1)
+            layout.addWidget(device_widget, 1)
         else:
             layout.addStretch(1)
 
@@ -15993,6 +16335,8 @@ class CodeplugViewerWidget(QWidget):
         # GenerationDialog.reject()); otherwise these are only ever referenced anonymously via
         # addTab().
         self._hytera_actions_widgets: list[HyteraActionsWidget] = []
+        # Same for a running VR-N76 Bluetooth job (cooperative cancel, see VgcBluetoothWidget).
+        self._bluetooth_widgets: list[VgcBluetoothWidget] = []
 
         self.codeplug_status_bar = CodeplugStatusBar()
         self.codeplug_status_bar.clicked.connect(self._on_status_clicked)
@@ -16030,15 +16374,19 @@ class CodeplugViewerWidget(QWidget):
                 # given output directory actually belongs to. A ValueError (entry removed/
                 # renamed since generation, unknown manufacturer, ...) just means no
                 # "Actions" tab - the CSV/Log tabs below are unaffected either way.
-                hytera_actions_widget = None
-                if platform.system() == "Windows":
-                    try:
-                        _, hytera_model, resolved_codeplug, _label = _resolve_codeplug_for_map(
-                            load_yaml(self._config_path or USER_CONFIG_PATH), codeplug_dir.name
-                        )
-                    except ValueError:
-                        hytera_model = None
-                        resolved_codeplug = None
+                device_widget: QWidget | None = None
+                try:
+                    _, hytera_model, resolved_codeplug, _label = _resolve_codeplug_for_map(
+                        load_yaml(self._config_path or USER_CONFIG_PATH), codeplug_dir.name
+                    )
+                except ValueError:
+                    hytera_model = None
+                    resolved_codeplug = None
+                if getattr(hytera_model, "bluetooth_programming", False):
+                    bluetooth_widget = VgcBluetoothWidget(codeplug_dir, hytera_model)
+                    self._bluetooth_widgets.append(bluetooth_widget)
+                    device_widget = bluetooth_widget
+                elif platform.system() == "Windows":
                     if resolved_codeplug is not None and resolved_codeplug.manufacturer == "Hytera":
                         assert hytera_model is not None
                         identity = snapshot.get("identity") if isinstance(snapshot, dict) else None
@@ -16050,7 +16398,8 @@ class CodeplugViewerWidget(QWidget):
                             str(snapshot_radio_alias or resolved_codeplug.name),
                         )
                         self._hytera_actions_widgets.append(hytera_actions_widget)
-                actions_widget = CodeplugActionsWidget(codeplug_dir, snapshot, hytera_actions_widget)
+                        device_widget = hytera_actions_widget
+                actions_widget = CodeplugActionsWidget(codeplug_dir, snapshot, device_widget)
                 file_tabs.addTab(actions_widget, tr("Actions"))
                 map_panel = CodeplugChannelsMapPanel(show_open_window_button=False, show_build_button=False)
                 map_panel.configure(
@@ -16138,6 +16487,8 @@ class CodeplugViewerWidget(QWidget):
         this viewer owns - see HyteraActionsWidget.cancel_running_action(). Called by
         CodeplugViewerDialog.reject()/GenerationDialog.reject() when the window closes."""
         for widget in self._hytera_actions_widgets:
+            widget.cancel_running_action()
+        for widget in self._bluetooth_widgets:
             widget.cancel_running_action()
 
 

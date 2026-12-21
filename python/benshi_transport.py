@@ -36,6 +36,9 @@ GAIA_SERVICE = "00001100-d102-11e1-9b23-00025b00a5a5"
 
 DEFAULT_REPLY_TIMEOUT = 5.0
 CONNECT_TIMEOUT = 30.0
+SCAN_TIMEOUT = 20.0
+CONNECT_ATTEMPTS = 3
+CONNECT_RETRY_PAUSE = 3.0
 
 
 class BenshiTransportError(RuntimeError):
@@ -70,24 +73,44 @@ class BenshiBleLink:
         self._replies: asyncio.Queue[bytes] = asyncio.Queue()
 
     async def __aenter__(self) -> "BenshiBleLink":
-        from bleak import BleakClient
+        from bleak import BleakClient, BleakScanner
         from bleak.exc import BleakError
 
-        client = BleakClient(self.address, timeout=CONNECT_TIMEOUT)
-        try:
-            await client.connect()
-            await client.start_notify(INDICATE_CHARACTERISTIC, lambda _c, data: self._replies.put_nowait(bytes(data)))
-        except (BleakError, OSError, asyncio.TimeoutError) as exc:
+        # The VR-N76 advertises only now and then; bleak's own lookup inside connect() gives
+        # up too early ("was not found" with the radio on), so search longer first. Right
+        # after a previous session the radio also needs a few seconds before it accepts the
+        # next connection (seen as connect timeouts), hence the retries.
+        last_error: Exception | None = None
+        for attempt in range(CONNECT_ATTEMPTS):
+            if attempt:
+                await asyncio.sleep(CONNECT_RETRY_PAUSE)
+            device = await BleakScanner.find_device_by_address(self.address, timeout=SCAN_TIMEOUT)
+            if device is None:
+                last_error = None
+                continue
+            client = BleakClient(device, timeout=CONNECT_TIMEOUT)
             try:
-                await client.disconnect()
-            except (BleakError, OSError):
-                pass
+                await client.connect()
+                await client.start_notify(INDICATE_CHARACTERISTIC, lambda _c, data: self._replies.put_nowait(bytes(data)))
+            except (BleakError, OSError, asyncio.TimeoutError) as exc:
+                last_error = exc
+                try:
+                    await client.disconnect()
+                except (BleakError, OSError):
+                    pass
+                continue
+            self._client = client
+            return self
+        if last_error is None:
             raise BenshiTransportError(
-                f"Keine Bluetooth-Verbindung zu {self.address}: {exc}. Funkgerät an, gekoppelt "
-                "und kein Handy mit ihm verbunden?"
-            ) from exc
-        self._client = client
-        return self
+                f"Funkgerät {self.address} nicht gefunden. Eingeschaltet, in Reichweite und kein "
+                "Handy mit ihm verbunden?"
+            )
+        detail = str(last_error).rstrip(".") or type(last_error).__name__
+        raise BenshiTransportError(
+            f"Keine Bluetooth-Verbindung zu {self.address}: {detail}. Funkgerät an, gekoppelt "
+            "und kein Handy mit ihm verbunden?"
+        ) from last_error
 
     async def __aexit__(self, *_exc) -> None:
         from bleak.exc import BleakError

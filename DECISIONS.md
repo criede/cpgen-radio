@@ -7966,3 +7966,21 @@ executable is never in the way.
     radio's factory APRS slot), so the radio's APRS function always finds its channel. The
     synthetic "APRS 2M"/"APRS 70CM" channels are left out (`is_synthetic_aprs_channel()`, shared
     with cpsprogrammer.py). Zone names are cut to the radio's 10 bytes.
+
+398. **VR-N76 transfer details, from live tests on a real radio.** (a) Bytes after a channel
+    name's NUL terminator are tolerated by the pre-write rule (`channel_roundtrip_ok()`) - five
+    empty slots of an unused zone carried 2 such bytes, stable over reads, likely a side
+    effect of an early zone-name write test; rejecting them would make the radio unwritable.
+    (b) Backups store and restore raw records, so a restore is byte-exact including those
+    bytes. (c) The read-back check (`same_stored_channel()`) ignores what the radio changes on its
+    own: the `sign` bit (forced on for some records, kept off for an all-zero record) and the
+    transmit frequency of a transmit-disabled channel (stored as 0) - both seen live - and
+    counts every empty slot (no frequency, no name) as equal, because the radio keeps an
+    empty slot's other bits unpredictably (the same written empty slot later read back as
+    wide+sign in some zones, all zero in others). Consequence: a restore is byte-exact for
+    every real channel, not for the flag bits of empty slots. (d) An empty slot is written as the
+    radio's own factory empty slot (wide + sign). (e) The link scans up to 20 s before
+    connecting and retries 3 times: the radio advertises only intermittently and refuses a
+    new connection for a few seconds after the previous one. (f) Backups go to
+    `<output_dir>/funkgeraet-sicherungen/`: a sibling of the codeplug folders, never deleted
+    by generation, never listed as a codeplug (it holds no CSV).

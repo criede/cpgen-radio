@@ -22,6 +22,13 @@ separately in qdmr. Omission does not guarantee that existing radio settings sur
 programming. Run qdmr's device validation before writing; this output has not yet
 been tested on physical radios.
 
+VGC VR-N76 codeplugs can be written straight to the radio over Bluetooth LE: open the
+codeplug's "Actions" tab after generation, pair the radio once ("Neues Gerät koppeln…" -
+on the radio enable General Settings → Connection → Pairing and switch the phone's
+Bluetooth off), then "Codeplug übertragen". cpgen first saves a backup of the whole radio
+to `funkgeraet-sicherungen/` in the output folder. Uses [bleak](https://github.com/hbldh/bleak);
+the protocol follows [benlink](https://github.com/khusmann/benlink) (Apache-2.0), reimplemented.
+
 In VS Code, select the Python interpreter containing the project's dependencies, then
 choose `cpgen: GUI` or `cpgen: CLI` under Run and Debug and press F5. These launch
 configurations require the Python Debugger extension and build the Rust release with

@@ -1326,7 +1326,13 @@ Three layers, so the byte format can be tested without a radio:
   radio records, slot 32 always APRS (DECISIONS.md #397). The transfer workflow reads only
   this image, never the CSVs.
 
-Still open (TODO.md): the transfer/backup workflow and the GUI block in the codeplug view.
+- `vgc_bluetooth.py` - the workflow: check the radio, back up every zone (raw records, file
+  written before the first write), write the image zone by zone (SET_REGION, zone name, 32
+  records, each read back), switch back to the previously active zone. Cancel is
+  cooperative between two channels. Details from live tests: DECISIONS.md #398.
+- GUI: `VgcBluetoothWidget` in the codeplug's "Actions" tab (`CodeplugActionsWidget`'s device
+  block, gated by the model's `bluetooth_programming`); jobs run in `_BluetoothWorker`, a
+  `_LowPriorityThread` with its own asyncio loop. Closing the viewer cancels and waits.
 
 ## Packaging and releases
 
