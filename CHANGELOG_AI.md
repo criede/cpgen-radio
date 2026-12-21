@@ -10,7 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
-- Source comparison: search fields above the Rufzeichen, Land, Quellen and Details columns
+- Source comparison: search fields above the Rufzeichen, Land, Quellen, Details and Warnungen columns
   (substring, or wildcards * and ? matching the whole cell); counts follow the search.
 - GUI background work (source comparison, cache management, repeater/BrandMeister/DMR-ID
   fetches) now uses the configuration as edited in the GUI. Before, it read the default

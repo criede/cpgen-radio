@@ -15889,7 +15889,7 @@ class ChannelComparisonTab(QWidget):
         # key-press level (see eventFilter()) so the whole conflict list can be pasted into
         # a spreadsheet/text editor for further triage without retyping anything by hand.
         self.table.installEventFilter(self)
-        # One search field above each of "Rufzeichen"/"Land"/"Quellen"/"Details" (wildcards,
+        # One search field above each of "Rufzeichen"/"Land"/"Quellen"/"Details"/"Warnungen" (wildcards,
         # see _search_pattern()); applied after a short pause in typing, since every
         # refresh rebuilds the row texts of every compared channel.
         self._search_layout = QHBoxLayout()
@@ -15901,7 +15901,7 @@ class ChannelComparisonTab(QWidget):
         self._search_timer.setInterval(300)
         self._search_timer.timeout.connect(self._on_source_filter_changed)
         for col in range(6):
-            if col in (1, 2, 3, 4):
+            if col in self._SEARCH_EXAMPLES:
                 edit = QLineEdit()
                 edit.setClearButtonEnabled(True)
                 edit.setPlaceholderText(tr("Suchen…"))
@@ -16121,6 +16121,8 @@ class ChannelComparisonTab(QWidget):
         4: "Beispiele:\nFarbcode - Farbcode-Konflikte\nCTCSS - Ton-Konflikte\n"
            "*keine Mehrheit* - nur Konflikte ohne Mehrheit\nErfurt - Ortsname kommt vor\n"
            "*438.45* - Frequenz 438.45 kommt vor",
+        5: "Beispiele:\nauch bei - dieselbe Quelle listet das Rufzeichen noch auf anderer Frequenz\n"
+           "repeaterbook* - Warnung beginnt mit repeaterbook\n*439.* - eine 439-MHz-Frequenz kommt vor",
     }
 
     @staticmethod
