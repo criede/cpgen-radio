@@ -442,6 +442,7 @@ Sources, in suggested order:
     (`relais2.dl3el.de/cgi-bin/relais-mapdata.pl`, has an unused token parameter).
     Both are undocumented and need tiling.
   - No terms stated: ask DL3EL for permission and a bulk export before building on it.
+  - Germany is covered now through DF6AX's copy (`dl3el` source); the other countries are not.
 - [x] **DF6AX (Germany).** JSON `https://www.df6ax.de/data/relais.json`, about 1,100 relays,
   rebuilt about every 5 min. Aggregates BrandMeister, radioid, FM-Funknetz, DL3EL, EchoLink,
   ircDDB. Adds what cpgen lacks: FM-Funknetz talkgroups/CTCSS, DMR+ talkgroups, EchoLink/
@@ -453,10 +454,10 @@ Sources, in suggested order:
   mirroring the whole database (only per-query use, max 120 req/min, cache 1 h) - ask the
   operator before a full pull. Usable now as a per-zone lookup (`/nearby?lat=&lon=`) for geo
   zones.
-- [ ] **FM-Funknetz.** No API; the dashboard `fmdash.dg7aa.de/create_htmlnc3.php` is HTML
+- [x] **FM-Funknetz.** No API; the dashboard `fmdash.dg7aa.de/create_htmlnc3.php` is HTML
   with `data-*` attributes (connected nodes only, free-text CTCSS, no input frequency, mostly
   hotspots). Enrich-only, or take it through DF6AX instead.
-- [ ] **EchoLink.** JSON `https://www.echolink.org/location_json?mode=details` (-R/-L nodes
+- [x] **EchoLink.** JSON `https://www.echolink.org/location_json?mode=details` (-R/-L nodes
   online now, output frequency + tone, lat/lon, no offset). Enrich-only ("EchoLink" network +
   node). `links.jsp` is disallowed by robots.txt - do not use it.
 - [ ] **Netherlands RDI licence register (ODS, dated URL)** - partly usable (in/out frequency,

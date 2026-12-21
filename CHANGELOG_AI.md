@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- EchoLink and FM-Funknetz node lists add the network, online state and a missing CTCSS
+  tone to matching repeaters.
 - New source for Germany: the DF6AX relay map - DL3EL list FM channels with tones, plus
   BrandMeister/DMR+/FM-Funknetz/EchoLink membership and online state.
 - New repeater sources: ÖVSV (Austria) and USKA (Switzerland) national lists, no key

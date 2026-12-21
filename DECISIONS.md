@@ -8186,3 +8186,12 @@ executable is never in the way.
     EchoLink are placed on the FM channel only when DL3EL lists exactly one; with several
     they stay at the relay's main output frequency instead of guessing. A "D114"-style DCS
     code is never read as a CTCSS tone (`repeaters.parse_ctcss()`).
+
+415. **EchoLink and FM-Funknetz: enrich only, tone for both directions, 4-hour cache.** Both
+    list nodes logged in now with only an output frequency, often hotspots. As enrich
+    sources (#412) they can't create channels or a wrong input frequency. Owner decision:
+    their tone is applied to uplink and downlink. The cache lasts 4 hours (not 24) because
+    "online now" goes stale fast; a failed download still falls back to the stale file.
+    EchoLink's `nearby` ends in a US state for US nodes ("CA" would read as Canada), so the
+    country comes from the callsign prefix first. FM-Funknetz has no API; the HTML page is
+    parsed with the stdlib `HTMLParser` and only the station buttons' attributes are cached.

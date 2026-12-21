@@ -90,6 +90,12 @@ CTCSS tone) together with what it collects from BrandMeister, DMR+, FM-Funknetz 
 EchoLink. No authentication. cpgen uses the DL3EL channels as a normal source and the
 network part only to add networks, online state and a missing tone.
 
+#### EchoLink and FM-Funknetz
+The EchoLink node list (echolink.org) and the FM-Funknetz dashboard (fmdash.dg7aa.de). No
+authentication, refreshed every 4 hours. They only know a node's output frequency, so they
+never create a channel; they add the network, the online state and a missing CTCSS tone
+(used for uplink and downlink) to a repeater another source lists.
+
 
 ## Channel generation
 All available sources are used. API keys might be nessary, see above. Accessible Sources are correlated. Dupes are eliminated, conflicts are determined.

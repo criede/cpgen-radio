@@ -396,6 +396,39 @@ class Df6axSource(Dl3elSource):
     priority = _ENRICH_PRIORITY
 
 
+class EchoLinkSource(_SingleFileSource):
+    """EchoLink node locations (echolink.py), worldwide - enrich only."""
+
+    key = "echolink"
+    label = "EchoLink"
+    attribution = "EchoLink-Knotenliste (echolink.org)"
+    role = ROLE_ENRICH
+    # Nodes come and go; a few hours keeps "who is on EchoLink" current.
+    max_cache_age_hours = 4.0
+    priority = _ENRICH_PRIORITY
+
+    def module(self) -> Any:
+        import echolink
+
+        return echolink
+
+
+class FmFunknetzSource(_SingleFileSource):
+    """FM-Funknetz dashboard (fmfunknetz.py) - enrich only."""
+
+    key = "fmfunknetz"
+    label = "FM-Funknetz"
+    attribution = "FM-Funknetz-Dashboard (fmdash.dg7aa.de)"
+    role = ROLE_ENRICH
+    max_cache_age_hours = 4.0
+    priority = _ENRICH_PRIORITY
+
+    def module(self) -> Any:
+        import fmfunknetz
+
+        return fmfunknetz
+
+
 def _converted(records, convert, country: str) -> list[Any]:
     repeaters = []
     for record in records:
@@ -416,6 +449,8 @@ SOURCE_CLASSES: list[tuple[type[RepeaterSource], str]] = [
     (UskaSource, "source_config"),
     (Dl3elSource, "source_config"),
     (Df6axSource, "source_config"),
+    (EchoLinkSource, "source_config"),
+    (FmFunknetzSource, "source_config"),
 ]
 
 

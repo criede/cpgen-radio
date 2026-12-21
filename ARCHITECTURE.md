@@ -1083,7 +1083,10 @@ Registered sources: radioid.net/BrandMeister, RepeaterBook, repeatermap.de, ÖVS
 (`oevsv.py`, Austria), USKA (`uska.py`, Switzerland) and the two views of the DF6AX relay
 map (`df6ax.py`, Germany): `dl3el` (the DL3EL list's FM channels, primary, owns the cache
 file) and `df6ax` (its network part, enrich, `owns_cache = False`, `converter =
-"to_enrich_repeaters"` on the same `cache_name`). A keyless list downloaded as one
+"to_enrich_repeaters"` on the same `cache_name`), plus the worldwide enrich sources EchoLink
+(`echolink.py`) and FM-Funknetz (`fmfunknetz.py`, HTML dashboard; only the station buttons'
+attributes are cached), both with a 4-hour cache. Their node callsign is reduced to the base
+callsign and their country comes from the callsign prefix. A keyless list downloaded as one
 file derives from `_SingleFileSource`: its module only has `download(SourceConfig)` and
 `to_repeaters(data)`, the class does caching (one JSON file under `cache_dir/<key>/`,
 `CpgenConfig.source_config()`), country filter and connectivity check. Parser modules never
