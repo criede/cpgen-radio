@@ -1063,6 +1063,9 @@ _CATALOG_EN: dict[str, str] = {
     "{label} ({count} von {total} · {pct_total:.1f}% aller Kanäle)":
         "{label} ({count} of {total} · {pct_total:.1f}% of all channels)",
     "{label} (0 von 0)": "{label} (0 of 0)",
+    'Das Relais arbeitet in FM und DMR; FM ist dort nur mit CTCSS-Ton sinnvoll.': 'The repeater works in FM and DMR; FM only makes sense there with a CTCSS tone.',
+    'Ton {tone} Hz gemeldet von {sources}.': 'Tone {tone} Hz listed by {sources}.',
+    '[Ton bitte ergänzen]': '[please add the tone]',
     '{mode} gemeldet von {sources}.': 'Listed as {mode} by {sources}.',
     'Keine Sorge: cpgen hat diese Widersprüche zwischen den Quellen beim Erzeugen bereits aufgelöst (Mehrheit bzw. verlässlichste Quelle) und tut damit sehr wahrscheinlich das Richtige. Bitte hilf trotzdem, die Konflikte in den einzelnen Quelldatenbanken zu beheben: auf einen Konflikt klicken, dann "Daten korrigieren" bei der Quelle mit dem falschen Eintrag.': 'Don\'t worry: cpgen already resolved these disagreements between the sources when generating (majority or most reliable source) and very likely does the right thing. Please still help fix the conflicts in the individual source databases: click a conflict, then "Daten korrigieren" at the source with the wrong entry.',
     'Eigene Angaben für Update-Mails': 'Own details for update mails',

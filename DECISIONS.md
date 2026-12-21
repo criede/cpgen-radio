@@ -8384,3 +8384,12 @@ executable is never in the way.
     missed HearHam (DMR is a subset of DMR+FM) and flagged radioid against DL3EL. The detail
     window and correction reports use the same scope (`source_corrections.agrees()`,
     `_mode_difference()`). Still "low": the merge unions all modes.
+
+440. **FM at an FM+DMR repeater needs a tone.** Owner: "FM und DMR am gleichen Relais macht
+    bei FM nur mit CTCSS Sinn" - without one every DMR burst opens the FM side. The rule
+    lives once in `repeaters.fm_tone_gaps()` (sources listing FM without an uplink tone,
+    scoped by `listed_modes`), used by the conflict (`_fm_tone_conflicts()`: "low" when
+    another source has the tone the merge fills in, "medium" when none does - the FM
+    channel then most likely cannot open the repeater), the detail window (the empty cell
+    gets the conflict color) and the correction report (`_tone_difference()`). Limited to
+    DMR as the owner stated it; other digital modes sharing an FM repeater are not covered.

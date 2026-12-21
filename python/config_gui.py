@@ -3501,7 +3501,7 @@ def _country_source_fingerprint(country: str, repeater_sources) -> dict[str, flo
         source.key: source.cache_mtime(country) for source in repeater_sources if source.covers(country)
     }
     # Bumped whenever the comparison logic changes what a cached result would contain.
-    fingerprint["comparison_version"] = 9  # 4: modes, 5: locator, 6: online tie, 7: inputs from band plan, 8: entry_url, 9: listed_modes
+    fingerprint["comparison_version"] = 10  # 4: modes, 5: locator, 6: online tie, 7: inputs from band plan, 8: entry_url, 9: listed_modes, 10: FM tone at FM+DMR
     return fingerprint
 
 
@@ -15823,6 +15823,8 @@ class _ChannelComparisonDetailDialog(QDialog):
         column_modes = ([None] if merged is not None else []) + [
             getattr(source_by_key.get(key), "listed_modes", None) for key in sources_in_group
         ]
+        column_keys = ([""] if merged is not None else []) + list(sources_in_group)
+        tone_gaps = source_corrections.tone_gap_sources(comparison, sources)
         fields = source_corrections.FIELDS
         self.fields_table.clear()
         self.fields_table.setColumnCount(len(columns))
@@ -15840,7 +15842,10 @@ class _ChannelComparisonDetailDialog(QDialog):
             for col, record in enumerate(records):
                 value = str(getter(record) or "")
                 item = QTableWidgetItem(value or "–")
-                if merged is not None and value and value != "–":
+                if merged is not None and label == "CTCSS TX" and column_keys[col] in tone_gaps and label in row_severity:
+                    # FM without a tone at an FM+DMR repeater: the gap itself is the conflict.
+                    item.setBackground(ChannelComparisonTab.SEVERITY_COLORS[row_severity[label]])
+                elif merged is not None and value and value != "–":
                     if col == 0 or source_corrections.agrees(label, getter, record, merged, column_modes[col]):
                         item.setBackground(self._FUSED_COLOR)
                         item.setToolTip(fused_tip)

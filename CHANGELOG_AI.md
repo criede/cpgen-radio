@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- New conflict rule: at a repeater doing FM and DMR, FM only makes sense with a CTCSS tone.
+  A source listing FM without one is flagged - "Harmlos" when another source has the tone
+  (it is used), "Mittel" when none does; the detail window colors that empty cell and the
+  correction report proposes the tone.
 - Mode conflicts respect what a source can list at all: radioid.net/BrandMeister only DMR,
   ircDDB only D-Star, the DL3EL list only FM. A missing mode is a (harmless) conflict only for
   a source that could list it - e.g. HearHam "DMR" for a DMR+FM repeater - and the detail

@@ -17,6 +17,7 @@ from urllib.parse import quote
 
 import bandplan
 import i18n
+import repeaters
 from i18n import tr
 
 
@@ -98,6 +99,12 @@ class Difference:
         return [translate(template).format(**params) for template, params in self.reasons]
 
 
+def tone_gap_sources(comparison: Any, sources: list[Any]) -> set[str]:
+    """Keys of the sources lacking the FM tone at an FM+DMR repeater - their empty CTCSS
+    cell is a conflict, not just a missing value."""
+    return set(repeaters.fm_tone_gaps(comparison.per_source, {source.key: source for source in sources}))
+
+
 def agrees(
     field_label: str, getter: Callable[[Any], str], record: Any, merged: Any,
     listed_modes: "frozenset[str] | None" = None,
@@ -149,9 +156,13 @@ def differences(
     others = {key: value for key, value in comparison.per_source.items() if key != source_key}
     result = []
     mode_difference = _mode_difference(record, merged, by_key.get(source_key), others, labels)
+    tone_gap = source_key in repeaters.fm_tone_gaps(comparison.per_source, by_key)
     for label, getter, group in FIELDS:
         if label == "Modi" and mode_difference is not None:
             result.append(mode_difference)
+        if label == "CTCSS TX" and tone_gap:
+            result.append(_tone_difference(merged, others, labels))
+            continue
         if group is None:
             continue
         is_input = label == "TX MHz (Eingabe)"
@@ -187,6 +198,22 @@ def differences(
                 reasons.append(("Von {sources} kürzlich online gesehen.", {"sources": ", ".join(online)}))
         result.append(Difference(label, "" if listed == "–" else listed, correct, reasons))
     return result
+
+
+def _tone_difference(merged: Any, others: dict[str, Any], labels: dict[str, str]) -> Difference:
+    """The FM access tone a source lists FM without, at an FM+DMR repeater
+    (repeaters.fm_tone_gaps())."""
+    reasons: list[tuple[str, dict[str, str]]] = [
+        ("Das Relais arbeitet in FM und DMR; FM ist dort nur mit CTCSS-Ton sinnvoll.", {}),
+    ]
+    if merged.ctcss_uplink is None:
+        return Difference("CTCSS TX", "", "[Ton bitte ergänzen]", reasons)
+    tone = f"{merged.ctcss_uplink:.1f}"
+    stating = sorted(_name(labels, key) for key, other in others.items()
+                     if other.ctcss_uplink is not None and f"{other.ctcss_uplink:.1f}" == tone)
+    if stating:
+        reasons.append(("Ton {tone} Hz gemeldet von {sources}.", {"tone": tone, "sources": ", ".join(stating)}))
+    return Difference("CTCSS TX", "", tone, reasons)
 
 
 def _mode_difference(

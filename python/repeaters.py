@@ -1045,6 +1045,7 @@ def _compare_group(
     conflicts.extend(_mode_conflicts(group, priorities))
     conflicts.extend(_locator_conflicts(full_group, priorities))
     conflicts.extend(_ctcss_conflicts(full_group, priorities))
+    conflicts.extend(_fm_tone_conflicts(full_group, priorities))
     conflicts.extend(_status_conflicts(full_group, priorities))
 
     # Conflicts a source reports itself for its own record (see repeater_sources.SourceFetch).
@@ -1074,6 +1075,42 @@ def _mode_conflicts(group: dict[str, Repeater], priorities: dict[str, Any]) -> l
     listed_detail = ", ".join(f"{source}: {'/'.join(sorted(modes[source]))}" for source in sorted(modes))
     return [ChannelConflict(
         "modes", "low", f"Modi unvollständig (alle werden übernommen) - {detail} ({listed_detail})",
+    )]
+
+
+def fm_tone_gaps(group: dict[str, Repeater], priorities: dict[str, Any]) -> list[str]:
+    """Sources listing FM without an access tone for a repeater that does FM and DMR - there
+    FM only makes sense with CTCSS (owner): without it every DMR burst would open the FM
+    side. A source that cannot list FM (RepeaterSource.listed_modes) is never asked for one.
+    Shared by the conflict below and the detail window / correction reports."""
+    all_modes = set().union(*(repeater.modes for repeater in group.values())) if group else set()
+    if not {"FM", "DMR"} <= all_modes:
+        return []
+    gaps = []
+    for source, repeater in sorted(group.items()):
+        limit = getattr(priorities.get(source), "listed_modes", None)
+        if "FM" in repeater.modes and repeater.ctcss_uplink is None and (limit is None or "FM" in limit):
+            gaps.append(source)
+    return gaps
+
+
+def _fm_tone_conflicts(group: dict[str, Repeater], priorities: dict[str, Any]) -> list[ChannelConflict]:
+    """FM+DMR repeater with sources lacking the FM tone: "low" when another source has one
+    (the merge fills it in), "medium" when no source does - the generated FM channel then
+    has no tone and very likely cannot open the repeater."""
+    gaps = fm_tone_gaps(group, priorities)
+    if not gaps:
+        return []
+    tones = sorted({round(repeater.ctcss_uplink, 1) for repeater in group.values() if repeater.ctcss_uplink is not None})
+    if tones:
+        known = "/".join(f"{tone:.1f}" for tone in tones)
+        return [ChannelConflict(
+            "ctcss", "low",
+            f"FM ohne CTCSS-Ton an einem FM/DMR-Relais (Ton {known} Hz von anderer Quelle übernommen) - {', '.join(gaps)}",
+        )]
+    return [ChannelConflict(
+        "ctcss", "medium",
+        f"FM/DMR-Relais ohne bekannten CTCSS-Ton - FM ist dort nur mit Ton sinnvoll - {', '.join(gaps)}",
     )]
 
 
