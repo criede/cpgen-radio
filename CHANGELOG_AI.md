@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Channel detail window: conflicts are colored by severity, like the comparison table's rows.
 - New repeater source ircDDB (status.ircddb.net): the D-Star repeaters of the ircDDB
   network worldwide, keyless, ranked after HearHam. Traffic heard in the last 24 hours
   marks a repeater online; the list itself casts no QRT/active vote.

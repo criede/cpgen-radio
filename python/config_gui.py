@@ -15668,8 +15668,10 @@ class _ChannelComparisonDetailDialog(QDialog):
         self.fields_table = QTableWidget(self)
         self.fields_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.fields_table.setWordWrap(True)
-        self.notes_view = QPlainTextEdit(self)
-        self.notes_view.setReadOnly(True)
+        # One line per conflict, colored by severity like the comparison table's rows.
+        self.notes_view = QListWidget(self)
+        self.notes_view.setWordWrap(True)
+        self.notes_view.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         close_button = QPushButton(tr("Schließen"))
         close_button.clicked.connect(self.close)
         layout = QVBoxLayout(self)
@@ -15726,9 +15728,17 @@ class _ChannelComparisonDetailDialog(QDialog):
                 self.fields_table.setItem(row, col, item)
         self.fields_table.resizeColumnsToContents()
         self.fields_table.resizeRowsToContents()
-        lines = [f"[{tr(self._severity_label(c.severity))}] {c.description}" for c in comparison.conflicts]
-        lines += [f"[{tr('Warnung')}] {warning}" for warning in comparison.warnings]
-        self.notes_view.setPlainText("\n".join(lines) or tr("Keine Konflikte."))
+        self.notes_view.clear()
+        for conflict in comparison.conflicts:
+            item = QListWidgetItem(f"[{tr(self._severity_label(conflict.severity))}] {conflict.description}")
+            color = ChannelComparisonTab.SEVERITY_COLORS.get(conflict.severity)
+            if color is not None:
+                item.setBackground(color)
+            self.notes_view.addItem(item)
+        for warning in comparison.warnings:
+            self.notes_view.addItem(f"[{tr('Warnung')}] {warning}")
+        if not self.notes_view.count():
+            self.notes_view.addItem(tr("Keine Konflikte."))
         self.show()
         self.raise_()
         self.activateWindow()
