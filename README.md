@@ -48,18 +48,22 @@ are not individually smoke-tested. See [Linux packaging](packaging/linux/README.
 for scope and build instructions.
 
 ## Information Sources
+
 ### Hardcoded
-* List of all DARC DOKs and districts with OV Frequencies and locators
-* Band plans per ITU region and country (`data/bandplans.yaml`, band edges also from the
+
+- List of all DARC DOKs and districts with OV Frequencies and locators
+- Band plans per ITU region and country (`data/bandplans.yaml`, band edges also from the
   CEPT country list): band edges, APRS frequencies 2m and 70cm (Analog, not LORA) and FM
   calling frequencies 2m and 70cm (25kHz). The codeplug's callsign selects the country; the
   plans in use are copied into `cpgen-config.yaml` under `bandplans:` and can be edited there
 
 ### Queries to public databases via API
+
 To download data from repeaterbook and repeatermap, you need API tokens. All other APIs being used by cpgen work without API keys.
 
 #### Repeatermap
-Apply for API here: https://repeatermap.de/Imprint.php . Mention that you are using my cpgen application to generate a codeplug.
+
+Apply for API here: <https://repeatermap.de/Imprint.php> . Mention that you are using my cpgen application to generate a codeplug.
 
 The response can contain multiple countries. cpgen assigns fixed repeater callsigns to
 their country before merging the selected countries' sources and creating alphabetical
@@ -67,41 +71,50 @@ zones (`#DL`, `#OE`, `#HB9`, etc.). Existing caches are handled automatically. C
 with unknown or ambiguous allocations are reported instead of being assigned to Germany.
 
 #### Repeaterbook
+
 The exact procedure is still unclear. Information on repeaterbook API keys will be updated here when available.
 
 #### Radioid.net
+
 The API can be used without authentication.
 
 #### Brandmeister
+
 The API can be used without authentication.
 
 #### geoapi.world
+
 The API can be used without authentication.
 
 #### ÖVSV (Austria) and USKA (Switzerland)
+
 The national repeater lists of the Austrian and Swiss clubs, used for repeaters in Austria
 and Switzerland. No authentication. ÖVSV data: repeater.oevsv.at, CC BY 4.0. USKA data:
 uska.ch. Their frequencies, tones and status rank before the other sources; repeaters they
 report as QRT or planned get no channel (by majority, see "Channel generation").
 
 #### DF6AX relay map (Germany)
+
 df6ax.de publishes the DL3EL list (the DARC relay list: FM channels with input frequency and
 CTCSS tone) together with what it collects from BrandMeister, DMR+, FM-Funknetz and
 EchoLink. No authentication. cpgen uses the DL3EL channels as a normal source and the
 network part only to add networks, online state and a missing tone.
 
 #### EchoLink and FM-Funknetz
+
 The EchoLink node list (echolink.org) and the FM-Funknetz dashboard (fmdash.dg7aa.de). No
 authentication, refreshed every 4 hours. They only know a node's output frequency, so they
 never create a channel; they add the network, the online state and a missing CTCSS tone
 (used for uplink and downlink) to a repeater another source lists.
 
 #### SRAL, ukrepeater.net, przemienniki.net, HearHam
+
 No authentication. SRAL (automatic.sral.fi, Finland; non-commercial use only) and
 ukrepeater.net (United Kingdom) are national lists. przemienniki.net covers Poland and its
 neighbours (partly copies of other national lists), HearHam (hearham.com) the whole world.
 
 #### Open Repeater
+
 Needs a free API key: register on openrepeater.org and enter it in the "Allgemein" tab.
 Each key allows 30 requests per day; cpgen asks once per country and cache age.
 
@@ -111,14 +124,15 @@ Every repeater source can be switched off in the "Allgemein" tab ("Repeater-Date
 saved as `repeater_sources: {key: true/false}` in `cpgen-config.yaml`. The "Über" menu and
 the About dialog name the sources.
 
-
 ## Channel generation
+
 All available sources are used. API keys might be nessary, see above. Accessible Sources are correlated. Dupes are eliminated, conflicts are determined.
-- Conflict in Frequency: When a single source lists more than one frequency per callsign, for each frequency a channel is generated. Otherwise, if a majority of sources lists one frequency, one channel withthis frequency is generated. Otherwise, cpgen Radio decides by source trust for which frequency an channel is generated. 
+
+- Conflict in Frequency: When a single source lists more than one frequency per callsign, for each frequency a channel is generated. Otherwise, if a majority of sources lists one frequency, one channel withthis frequency is generated. Otherwise, cpgen Radio decides by source trust for which frequency an channel is generated.
 - Status: sources vote. A repeater gets no channel when more sources report it as QRT
   (inactive) or planned than as active; a dashboard seeing it online counts as active. On a
   tie the most trusted source decides. The comparison tab shows every disagreement.
-- Conflict in Color Code: If a majority of sources lists one color code, one channel with this color code is generated. Otherwise, cpgen Radio decides by source trust for which color code an channel is generated. 
+- Conflict in Color Code: If a majority of sources lists one color code, one channel with this color code is generated. Otherwise, cpgen Radio decides by source trust for which color code an channel is generated.
 - Only channels for bands and modes are generated that are supported bu the radio. No d-star channels on DMR radios, no 23cm channels on 2m/70cm dualbanders, no 2m channels on UHF Hytera devices.
 
 ## Zone generation
@@ -155,7 +169,8 @@ can remove snapshots for one day, one repeater, or the complete Last Heard histo
 ## APRS
 
 ## Map
-When first viewing the map and after every change, for a full display in the map, click on "calculate channels". 
+
+When first viewing the map and after every change, for a full display in the map, click on "calculate channels".
 
 ### Radio Horizon
 
