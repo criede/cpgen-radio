@@ -32,7 +32,16 @@ BANDS = [
     (1240.0, 1300.0, "23cm"),
 ]
 
-def frequency_in_amateur_band(frequency_mhz: float, band: str | None = None, country: str | None = None) -> bool:
+def channel_bandwidth_khz(repeater: Any) -> float:
+    """Occupied bandwidth of a repeater's channel for the band-edge check: 25 kHz for a
+    wide analog channel, else 12.5 kHz (narrow FM, DMR, C4FM; the narrower digital modes
+    fit inside it)."""
+    return 25.0 if getattr(repeater, "wide_band", False) else 12.5
+
+
+def frequency_in_amateur_band(
+    frequency_mhz: float, band: str | None = None, country: str | None = None, bandwidth_khz: float = 12.5,
+) -> bool:
     """Whether `frequency_mhz` lies inside its own (or `band`'s) amateur allocation in
     `country`'s band plan (bandplan.py, shipped data; unknown country -> ITU Region 1) - not
     BANDS' broad labeling range. Only for catching a TX frequency outside the legal
@@ -41,7 +50,7 @@ def frequency_in_amateur_band(frequency_mhz: float, band: str | None = None, cou
     import bandplan  # deferred: bandplan.py builds on this module
 
     return bandplan.shipped_for_country(normalize_country(country) if country else None).in_amateur_band(
-        frequency_mhz, band
+        frequency_mhz, band, bandwidth_khz
     )
 
 
@@ -996,7 +1005,8 @@ def _compare_group(
     # offset sign fixes was already fixed in _fetch_sources() (fix_offset_sign(), its own
     # "medium" conflict), so this only fires for one out of band either way.
     for source_name, repeater in sorted(group.items()):
-        if frequency_in_amateur_band(repeater.tx_frequency, country=repeater.country):
+        if frequency_in_amateur_band(repeater.tx_frequency, country=repeater.country,
+                                     bandwidth_khz=channel_bandwidth_khz(repeater)):
             continue
         conflicts.append(ChannelConflict(
             "tx_out_of_band", "critical",
@@ -1294,7 +1304,9 @@ def zones_by_network(repeaters: list[Repeater]) -> list[Zone]:
     return [Zone(name, members) for name, members in sorted(buckets.items())]
 
 
-def rx_tx_fixing_offset_sign(rx: float, offset: float | None, country: str | None = None) -> tuple[float, float, float | None]:
+def rx_tx_fixing_offset_sign(
+    rx: float, offset: float | None, country: str | None = None, bandwidth_khz: float = 12.5,
+) -> tuple[float, float, float | None]:
     """The radio-side (rx, tx) frequencies of a radioid.net repeater record from its listed
     frequency and offset, plus the raw out-of-band tx if a correction was applied (else None).
 
@@ -1307,10 +1319,10 @@ def rx_tx_fixing_offset_sign(rx: float, offset: float | None, country: str | Non
         return rx, rx, None
     band = _band_for(rx)
     tx = rx + offset
-    if frequency_in_amateur_band(tx, band=band, country=country):
+    if frequency_in_amateur_band(tx, band=band, country=country, bandwidth_khz=bandwidth_khz):
         return rx, tx, None
     reversed_tx = rx - offset
-    if frequency_in_amateur_band(reversed_tx, band=band, country=country):
+    if frequency_in_amateur_band(reversed_tx, band=band, country=country, bandwidth_khz=bandwidth_khz):
         return round(max(rx, reversed_tx), 6), round(min(rx, reversed_tx), 6), tx
     return rx, tx, None
 
@@ -1321,10 +1333,11 @@ def fix_offset_sign(repeater: Repeater, source_name: str) -> ChannelConflict | N
     it used to be radioid-only, so HearHam's DB0AWI (TX 446.0 at RX 438.4) reached the merge
     unfixed (DECISIONS #446). The source's own values stay in Repeater.listed for the
     comparison; the returned "medium" conflict reports it."""
-    if frequency_in_amateur_band(repeater.tx_frequency, country=repeater.country or None):
+    bandwidth = channel_bandwidth_khz(repeater)
+    if frequency_in_amateur_band(repeater.tx_frequency, country=repeater.country or None, bandwidth_khz=bandwidth):
         return None
     listed_rx, listed_tx = repeater.rx_frequency, repeater.tx_frequency
-    rx, tx, raw_tx = rx_tx_fixing_offset_sign(listed_rx, listed_tx - listed_rx, repeater.country or None)
+    rx, tx, raw_tx = rx_tx_fixing_offset_sign(listed_rx, listed_tx - listed_rx, repeater.country or None, bandwidth)
     if raw_tx is None:
         return None
     repeater.listed["tx_frequency"] = listed_tx

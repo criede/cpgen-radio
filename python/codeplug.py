@@ -133,6 +133,7 @@ from repeaters import (
     NETWORK_REQUIRES_MODE,
     Repeater,
     _fm_network_sort_key,
+    channel_bandwidth_khz,
     country_prefix,
     normalize_country,
 )
@@ -2001,7 +2002,9 @@ def _build_channels(
         # in_amateur_band() auto-detect the TX frequency's own band instead, so
         # only a TX frequency outside EVERY known amateur band actually flags.
         plan = plan or bandplan_module.default()
-        out_of_band = not plan.in_amateur_band(repeater.tx_frequency)
+        out_of_band = not plan.in_amateur_band(
+            repeater.tx_frequency, bandwidth_khz=channel_bandwidth_khz(repeater),
+        )
         if out_of_band:
             warnings.warn(
                 f"{repeater.callsign!r}: TX frequency {repeater.tx_frequency:.4f} MHz is "

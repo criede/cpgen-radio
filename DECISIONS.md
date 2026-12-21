@@ -8459,3 +8459,12 @@ executable is never in the way.
     comparison branch are gone; `tx_out_of_band` (critical) is left for a TX out of band
     either way.
 
+447. **The band-edge check covers the whole channel, not just its center.** Owner: "eine fm
+    frequenz mit mittenfrequenz auf der bandgrenze ist zur hälfte ausserhalb des bandes.
+    mittenfrequenz plus minus halbe bandbreite muss im band sein". `BandPlan.in_amateur_band()`
+    takes `bandwidth_khz`; center +- half of it must lie inside the allocation.
+    `repeaters.channel_bandwidth_khz()` gives 25 kHz for a wide analog channel, else 12.5 kHz
+    (narrower digital modes fit inside). Used by the codeplug's RX-only safety net, the
+    offset-sign fix and the comparison's `tx_out_of_band`. E.g. TX 440.0000 or 430.0000 in
+    Germany (430-440) now counts as out of band; 439.9875 narrow still fits.
+

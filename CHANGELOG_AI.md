@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Band-edge check now needs the whole channel (center +- half the bandwidth, 12.5 or 25 kHz)
+  inside the band; a TX centered on the band edge counts as out of band.
 - A reversed offset sign is now fixed on import for every source, not only radioid.net. A
   repeater known only to e.g. HearHam with such an error no longer ends up as a
   receive-only channel.

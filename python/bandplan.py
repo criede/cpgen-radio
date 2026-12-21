@@ -72,11 +72,16 @@ class Bandplan:
         where = self.country or "Land unbekannt"
         return f"{where}, ITU-Region {self.region}"
 
-    def in_amateur_band(self, frequency_mhz: float, band: str | None = None) -> bool:
-        """Whether `frequency_mhz` lies inside its band's (or `band`'s) allocation. A band
-        without known edges never flags - no false positive for missing data."""
+    def in_amateur_band(self, frequency_mhz: float, band: str | None = None, bandwidth_khz: float = 0.0) -> bool:
+        """Whether the whole channel - `frequency_mhz` as its center plus/minus half of
+        `bandwidth_khz` - lies inside its band's (or `band`'s) allocation: an FM channel
+        centered on a band edge is half outside it (DECISIONS #447). A band without known
+        edges never flags - no false positive for missing data."""
         ranges = self.band_edges.get(band if band is not None else _band_for(frequency_mhz))
-        return ranges is None or any(lo <= frequency_mhz <= hi for lo, hi in ranges)
+        half = bandwidth_khz / 2000.0
+        return ranges is None or any(
+            lo - 1e-9 <= frequency_mhz - half and frequency_mhz + half <= hi + 1e-9 for lo, hi in ranges
+        )
 
     def repeater_input(self, output_mhz: float) -> float | None:
         """The input of a repeater sending on `output_mhz`, from the plan's repeater ranges -
