@@ -14,8 +14,8 @@ before the tag is pushed, not after.
   shows no conflict (before: both meant "no filter"); "Alle Kanäle" no longer shows a
   share of all conflicts above 100%.
 - Source comparison: toggling a source or conflict-type filter no longer freezes the GUI
-  for seconds; the table only paints visible rows. Overlong detail lines are elided, full
-  text in the tooltip.
+  for seconds; the table only paints visible rows. Long details wrap again (row heights
+  estimated, not measured).
 - Source comparison: "Alle an"/"Alle aus" buttons for the source and conflict-type
   filter rows.
 - The PDF handbook now lists zones in the codeplug's own zone order instead of all map

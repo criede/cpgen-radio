@@ -15700,11 +15700,17 @@ class ChannelComparisonTab(QWidget):
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
-        # "Details"/"Warnungen" (columns 4-5) hold one description per line; each row is as
-        # tall as its line count (set in _refresh_table()). A line too long for the column
-        # is elided, its full text in the tooltip - wrapping it would need Qt to measure
-        # every row's text, which froze the GUI for seconds on large comparisons.
-        self.table.setWordWrap(False)
+        # "Details"/"Warnungen" (columns 4-5) hold one description per line, wrapped to the
+        # column width. Row heights are estimated in _update_row_heights() from character
+        # counts - letting Qt measure every row's text (resizeRowsToContents) froze the GUI
+        # for seconds on large comparisons.
+        self.table.setWordWrap(True)
+        self._row_texts: list[list[str]] = []
+        self._row_height_timer = QTimer(self)
+        self._row_height_timer.setSingleShot(True)
+        self._row_height_timer.setInterval(60)
+        self._row_height_timer.timeout.connect(self._update_row_heights)
+        header.sectionResized.connect(lambda *_args: self._row_height_timer.start())
         # Qt gives a QTableWidget no built-in Ctrl+C - this catches it at the table's own
         # key-press level (see eventFilter()) so the whole conflict list can be pasted into
         # a spreadsheet/text editor for further triage without retyping anything by hand.
@@ -15984,17 +15990,37 @@ class ChannelComparisonTab(QWidget):
                 longest = sorted({row[col] for row in texts}, key=len, reverse=True)[:50]
                 widest = max((metrics.horizontalAdvance(value) for value in longest), default=0)
                 title = str(self.table_model.headerData(col, Qt.Orientation.Horizontal) or "")
-                header.resizeSection(col, max(widest, header_metrics.horizontalAdvance(title)) + 20)
-            # Row height from the line count of "Details"/"Warnungen" (one entry per line).
-            vertical = self.table.verticalHeader()
-            line_height = metrics.lineSpacing()
-            base_height = vertical.defaultSectionSize()
-            for row, values in enumerate(texts):
-                lines = max(values[4].count("\n"), values[5].count("\n")) + 1
-                if lines > 1:
-                    vertical.resizeSection(row, max(base_height, lines * line_height + 8))
+                width = max(widest, header_metrics.horizontalAdvance(title)) + 20
+                if col == 3:
+                    # A long source list wraps instead of starving "Details" of width.
+                    width = min(width, max(header_metrics.horizontalAdvance(title) + 20, 260))
+                header.resizeSection(col, width)
+            self._row_texts = texts
+            self._update_row_heights()
         finally:
             self.table.setUpdatesEnabled(True)
+
+    def _update_row_heights(self) -> None:
+        """Row height = most wrapped lines among "Quellen"/"Details"/"Warnungen", estimated
+        from character counts and the column width (slightly generous, so a line is never
+        cut). Pure arithmetic, so it reruns cheaply on every column resize."""
+        metrics = QFontMetrics(self.table.font())
+        char_width = max(1.0, metrics.averageCharWidth() * 1.1)
+        line_height = metrics.lineSpacing()
+        vertical = self.table.verticalHeader()
+        base_height = vertical.defaultSectionSize()
+        header = self.table.horizontalHeader()
+        chars_per_line = {
+            col: max(1, int((header.sectionSize(col) - 10) / char_width)) for col in (3, 4, 5)
+        }
+        for row, values in enumerate(self._row_texts):
+            lines = max(
+                sum(-(-max(len(part), 1) // per_line) for part in values[col].split("\n"))
+                for col, per_line in chars_per_line.items()
+            )
+            height = base_height if lines <= 1 else max(base_height, lines * line_height + 8)
+            if vertical.sectionSize(row) != height:
+                vertical.resizeSection(row, height)
 
         # No separate "N von M Kanälen angezeigt" text here - the filter combo's own
         # per-entry counts (see _refresh_filter_labels()) already say that, and duplicating

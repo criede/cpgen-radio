@@ -8236,3 +8236,7 @@ executable is never in the way.
     shows nothing and no conflict type checked shows no conflicted channel; channels without
     a conflict have no type and pass the type filter. The "Alle Kanäle" entry drops its
     "of all conflicts" share, which exceeded 100% there.
+422. **Source comparison rows wrap again (amends #420).** Elided details hid the text the
+    tab exists to show. Word wrap is back on; row heights come from a character-count
+    estimate per column width (`_update_row_heights()`, rerun on column resize), still
+    without Qt measuring every row. "Quellen" is capped at 260 px and wraps too.
