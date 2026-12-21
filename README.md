@@ -82,7 +82,7 @@ The API can be used without authentication.
 The national repeater lists of the Austrian and Swiss clubs, used for repeaters in Austria
 and Switzerland. No authentication. ÖVSV data: repeater.oevsv.at, CC BY 4.0. USKA data:
 uska.ch. Their frequencies, tones and status rank before the other sources; repeaters they
-report as QRT or planned get no channel.
+report as QRT or planned get no channel (by majority, see "Channel generation").
 
 #### DF6AX relay map (Germany)
 df6ax.de publishes the DL3EL list (the DARC relay list: FM channels with input frequency and
@@ -96,6 +96,17 @@ authentication, refreshed every 4 hours. They only know a node's output frequenc
 never create a channel; they add the network, the online state and a missing CTCSS tone
 (used for uplink and downlink) to a repeater another source lists.
 
+#### SRAL, ukrepeater.net, przemienniki.net, HearHam
+No authentication. SRAL (automatic.sral.fi, Finland; non-commercial use only) and
+ukrepeater.net (United Kingdom) are national lists. przemienniki.net covers Poland and its
+neighbours (partly copies of other national lists), HearHam (hearham.com) the whole world.
+
+#### Open Repeater
+Needs a free API key: register on openrepeater.org and enter it in the "Allgemein" tab.
+Each key allows 30 requests per day; cpgen asks once per country and cache age.
+
+Every generated codeplug contains a `SOURCES.txt` naming the sources of its repeater data.
+
 Every repeater source can be switched off in the "Allgemein" tab ("Repeater-Datenquellen"),
 saved as `repeater_sources: {key: true/false}` in `cpgen-config.yaml`. The "Über" menu and
 the About dialog name the sources.
@@ -104,7 +115,9 @@ the About dialog name the sources.
 ## Channel generation
 All available sources are used. API keys might be nessary, see above. Accessible Sources are correlated. Dupes are eliminated, conflicts are determined.
 - Conflict in Frequency: When a single source lists more than one frequency per callsign, for each frequency a channel is generated. Otherwise, if a majority of sources lists one frequency, one channel withthis frequency is generated. Otherwise, cpgen Radio decides by source trust for which frequency an channel is generated. 
-- Status: a repeater that any source reports as QRT (inactive) or planned gets no channel.
+- Status: sources vote. A repeater gets no channel when more sources report it as QRT
+  (inactive) or planned than as active; a dashboard seeing it online counts as active. On a
+  tie the most trusted source decides. The comparison tab shows every disagreement.
 - Conflict in Color Code: If a majority of sources lists one color code, one channel with this color code is generated. Otherwise, cpgen Radio decides by source trust for which color code an channel is generated. 
 - Only channels for bands and modes are generated that are supported bu the radio. No d-star channels on DMR radios, no 23cm channels on 2m/70cm dualbanders, no 2m channels on UHF Hytera devices.
 

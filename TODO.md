@@ -420,10 +420,15 @@ Ground work:
 - [x] Status field on `Repeater` (active / inactive / planned / online now). This lets QRT
   entries from ÖVSV/USKA/DL3EL be filtered out, and lets the conflict tab show "one source
   says QRT" as a conflict.
-- [ ] Attribution/terms per source in the About dialog and in the generated docs (12db
-  requires "Relaisdaten bereitgestellt von 12db.de"; ÖVSV data is CC BY 4.0).
-  About dialog and "Datenquellen" menu: done. Still open: attribution in the generated
-  codeplug output/usage notes.
+- [x] Attribution/terms per source in the About dialog and in the generated docs (12db
+  requires "Relaisdaten bereitgestellt von 12db.de"; ÖVSV data is CC BY 4.0). About dialog,
+  "Datenquellen" menu and a `SOURCES.txt` in every generated codeplug.
+- [ ] Source attribution also in the codeplug PDF documentation (codeplug_pdf.py).
+- [ ] Partner copies: przemienniki.net repeats ukrepeater.net/SRAL data for the UK, Sweden
+  and Finland, so one original can count twice in frequency and status majorities. Mark
+  such sources per country as non-voting copies.
+- [ ] Open Repeater: verify the record format against a live response once a key exists
+  (field names, whether `frequency` is the output, tone direction).
 
 Sources, in suggested order:
 
@@ -435,7 +440,7 @@ Sources, in suggested order:
 - [x] **USKA (Switzerland).** JSON `https://uska.ch/wp-json/uska/v1/repeaters`, no key, about 305
   entries. Output/input, tones, DMR CC/ID, D-Star/C4FM flags, status qrv/qrx/planned/qrt,
   locator only (no lat/lon). Terms not stated - ask USKA.
-- [ ] **ukrepeater.net (UK).** CSV `https://ukrepeater.net/csvcreate1.php`. Output/input,
+- [x] **ukrepeater.net (UK).** CSV `https://ukrepeater.net/csvcreate1.php`. Output/input,
   modes, CTCSS/CC, locator, lat/lon. Terms not checked yet.
 - [ ] **DL3EL list = "DARC-Relaisliste" (relaislisten.darc.de).** Over 8,000 entries from over
   60 countries; strongest RepeaterBook replacement for DL and its neighbours. Output, input

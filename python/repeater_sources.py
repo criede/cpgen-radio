@@ -57,8 +57,8 @@ class RepeaterSource:
     # False for a second view on another source's cache (DF6AX's network part): the cache
     # dialog and the connectivity check list the cache only once, under its owner.
     owns_cache: ClassVar[bool] = True
-    # Shown in the "Über" menu and the About dialog when set (the older sources are listed
-    # there through config_gui.DATA_SOURCE_URLS already). `url` without "https://".
+    # Shown in the "Über" menu, the About dialog and each codeplug's SOURCES.txt.
+    # `url` without "https://".
     attribution: ClassVar[str] = ""
     url: ClassVar[str] = ""
     priority: ClassVar[dict[str, int]] = {}
@@ -154,6 +154,8 @@ class RadioidSource(_PerCountryClientSource):
 
     key = "radioid"
     label = "radioid.net/BrandMeister"
+    attribution = "radioid.net Repeaterliste"
+    url = "radioid.net"
     # Order of the previous single priority list: radioid.net, repeatermap.de, RepeaterBook.
     priority = {"frequency": 10, "ctcss": 10, "color_code": 10, "location": 10, "status": 10}
 
@@ -210,6 +212,8 @@ class RepeaterBookSource(_PerCountryClientSource):
 
     key = "repeaterbook"
     label = "RepeaterBook"
+    attribution = "RepeaterBook (repeaterbook.com)"
+    url = "repeaterbook.com"
     needs_token = True
     priority = {"frequency": 30, "ctcss": 30, "color_code": 30, "location": 30, "status": 30}
 
@@ -238,6 +242,8 @@ class RepeaterMapSource(RepeaterSource):
 
     key = "repeatermap"
     label = "repeatermap.de"
+    attribution = "repeatermap.de"
+    url = "repeatermap.de"
     needs_token = True
     priority = {"frequency": 20, "ctcss": 20, "color_code": 20, "location": 20, "status": 20}
 
@@ -437,6 +443,131 @@ class FmFunknetzSource(_SingleFileSource):
         return fmfunknetz
 
 
+class SralSource(_SingleFileSource):
+    """SRAL station list (Finland), sral.py."""
+
+    key = "sral"
+    label = "SRAL"
+    attribution = "SRAL Toistinlista (automatic.sral.fi), nur nichtkommerzielle Nutzung"
+    url = "automatic.sral.fi"
+    countries = frozenset({"Finland"})
+    priority = _NATIONAL_PRIORITY
+
+    def module(self) -> Any:
+        import sral
+
+        return sral
+
+
+class UkRepeaterSource(_SingleFileSource):
+    """ukrepeater.net (United Kingdom, ETCC-licensed repeaters), ukrepeater.py."""
+
+    key = "ukrepeater"
+    label = "ukrepeater.net"
+    attribution = "ukrepeater.net (ETCC)"
+    url = "ukrepeater.net"
+    countries = frozenset({"United Kingdom"})
+    priority = _NATIONAL_PRIORITY
+
+    def module(self) -> Any:
+        import ukrepeater
+
+        return ukrepeater
+
+
+class PrzemiennikiSource(_SingleFileSource):
+    """przemienniki.net (Poland and neighbours, partly partner data), przemienniki.py."""
+
+    key = "przemienniki"
+    label = "przemienniki.net"
+    attribution = "przemienniki.net"
+    url = "przemienniki.net"
+    # Between repeatermap.de (20) and RepeaterBook (30): curated, but for several
+    # countries only a copy of a national list.
+    priority = {"frequency": 25, "ctcss": 25, "color_code": 25, "location": 25, "status": 25}
+
+    def module(self) -> Any:
+        import przemienniki
+
+        return przemienniki
+
+
+class HearHamSource(_SingleFileSource):
+    """HearHam (worldwide, crowd-sourced), hearham.py."""
+
+    key = "hearham"
+    label = "HearHam"
+    attribution = "HearHam (hearham.com)"
+    url = "hearham.com"
+    # After RepeaterBook: crowd-sourced like it, with less review.
+    priority = {"frequency": 35, "ctcss": 35, "color_code": 35, "location": 35, "status": 35}
+
+    def module(self) -> Any:
+        import hearham
+
+        return hearham
+
+
+class OpenRepeaterSource(RepeaterSource):
+    """Open Repeater (openrepeater.py) - free API key, fetched and cached per country."""
+
+    key = "openrepeater"
+    label = "Open Repeater"
+    attribution = "Open Repeater (openrepeater.org), CC0"
+    url = "openrepeater.org"
+    needs_token = True
+    per_country_cache = True
+    priority = {"frequency": 40, "ctcss": 40, "color_code": 40, "location": 40, "status": 40}
+
+    def _directory(self):
+        return self.config.cache_dir / self.key
+
+    def cache(self, country: str) -> JsonFileCache:
+        import openrepeater
+
+        code = openrepeater.country_code(country)
+        return JsonFileCache(self._directory() / f"{code}.json", self.config.max_cache_age_hours)
+
+    def fetch(self, country: str, force_refresh: bool = False) -> SourceFetch:
+        import openrepeater
+
+        if not self.has_token():
+            return SourceFetch([])  # optional source, like repeatermap.de without a token
+        country = repeaters_module.normalize_country(country)
+        data = self.cache(country).get(lambda: openrepeater.download(self.config, country), force_refresh)
+        return SourceFetch(openrepeater.to_repeaters(data, country))
+
+    def cached_countries(self) -> list[str]:
+        return sorted(repeaters_module.normalize_country(path.stem) for path in self._directory().glob("*.json"))
+
+    def cache_status(self, country: str | None = None) -> dict[str, Any]:
+        if country is None:
+            raise ValueError(f"{self.label}: country is required for a per-country cache")
+        return self.cache(country).status()
+
+    def cache_mtime(self, country: str) -> float | None:
+        return self.cache(country).mtime()
+
+    def invalidate(self, countries: list[str] | None = None) -> int:
+        targets = countries if countries is not None else self.cached_countries()
+        return sum(1 for country in targets if self.cache(country).invalidate())
+
+    def refresh(self, countries: list[str] | None = None) -> list[str]:
+        targets = countries if countries is not None else self.cached_countries()
+        for country in targets:
+            self.fetch(country, force_refresh=True)
+        return targets
+
+    def check_connectivity(self) -> tuple[str, str]:
+        if not self.has_token():
+            return "skipped", "kein API-Key konfiguriert (Open Repeater wird übersprungen)"
+        try:
+            found = self.fetch("Germany", force_refresh=True).repeaters
+        except SourceFetchError as exc:
+            return "error", str(exc)
+        return "ok", f"{len(found)} Relais geladen"
+
+
 def _converted(records, convert, country: str) -> list[Any]:
     repeaters = []
     for record in records:
@@ -459,6 +590,11 @@ SOURCE_CLASSES: list[tuple[type[RepeaterSource], str]] = [
     (Df6axSource, "source_config"),
     (EchoLinkSource, "source_config"),
     (FmFunknetzSource, "source_config"),
+    (SralSource, "source_config"),
+    (UkRepeaterSource, "source_config"),
+    (PrzemiennikiSource, "source_config"),
+    (HearHamSource, "source_config"),
+    (OpenRepeaterSource, "openrepeater_config"),
 ]
 
 
@@ -470,6 +606,33 @@ def build_sources(cpgen_config: Any, include_disabled: bool = False) -> list[Rep
         for source_class, config_method in SOURCE_CLASSES
         if include_disabled or cpgen_config.repeater_source_is_enabled(source_class.key)
     ]
+
+
+# Provenance keys (Repeater.sources) that belong to a registry source of another key.
+_PROVENANCE_OWNERS = {"brandmeister": "radioid"}
+SOURCES_FILENAME = "SOURCES.txt"
+
+
+def sources_text(channels: Any) -> str:
+    """SOURCES.txt for a generated codeplug: the attribution of every source that
+    contributed at least one of `channels` (codeplug.GeneratedChannel). ÖVSV's CC BY 4.0
+    requires naming the source wherever its data is passed on - a codeplug file is."""
+    used = {
+        _PROVENANCE_OWNERS.get(key, key)
+        for channel in channels
+        for key in (getattr(getattr(channel, "repeater", None), "sources", None) or {})
+    }
+    lines = [
+        f"- {source_class.attribution} - https://{source_class.url}"
+        for source_class, _method in SOURCE_CLASSES
+        if source_class.key in used and source_class.attribution
+    ]
+    if not lines:
+        return ""
+    return (
+        "Relaisdaten in diesem Codeplug stammen von / Repeater data in this codeplug comes from:\n"
+        + "\n".join(lines) + "\n"
+    )
 
 
 def attributions() -> list[tuple[str, str]]:

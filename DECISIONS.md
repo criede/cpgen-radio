@@ -8201,3 +8201,22 @@ executable is never in the way.
     without a migration - the goal is good results without a RepeaterBook token. Turning a
     source off removes it from generation, preview and comparison, but not from cache
     management: its cache files stay visible and deletable.
+
+417. **QRT by majority (supersedes the "any source says QRT" part of #412).** Owner
+    request: with HearHam's 3,400 "not operational" entries, one stale vote dropped many
+    live repeaters. Every source that states a status votes; a dashboard seeing the node
+    online votes "active"; a plain listing does not vote, because radioid.net and
+    RepeaterBook keep dead repeaters listed. "Off" needs strictly more votes than "active",
+    and vice versa; a tie goes to the best status-ranked voter, so a national list beats
+    HearHam. ukrepeater.net lists only licensed repeaters and has no status column, so each
+    row is an "active" vote. Status conflicts are "medium" with a majority and "critical"
+    on a tie.
+
+418. **Five more sources; ranks and limits.** SRAL and ukrepeater.net are national lists
+    (rank 5 like ÖVSV/USKA). przemienniki.net ranks 25 (curated, but for the UK, Sweden and
+    Finland largely a partner copy), HearHam 35 (crowd-sourced like RepeaterBook, less
+    reviewed), Open Repeater 40 (young, format only known from its documentation). Open
+    Repeater allows 30 requests per key and day, so it is fetched per country and cached
+    for the general cache age, never per zone or search. Every codeplug gets a
+    `SOURCES.txt` with the attribution of the sources whose data it holds - ÖVSV's CC BY 4.0
+    and SRAL's non-commercial terms ask for that when data is passed on.

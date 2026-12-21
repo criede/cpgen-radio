@@ -10,6 +10,11 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- New repeater sources: SRAL (Finland), ukrepeater.net (UK), przemienniki.net (Poland and
+  neighbours), HearHam (worldwide) and Open Repeater (free API key).
+- QRT/planned is now decided by majority vote of the sources instead of "any source says
+  QRT"; a tie goes to the most trusted source.
+- Every generated codeplug contains a SOURCES.txt naming the sources of its repeater data.
 - Each repeater source can be switched off in the General tab ("Repeater-Datenquellen",
   `repeater_sources:` in the config). The About dialog and the "Datenquellen" menu name the
   new sources (ÖVSV data is CC BY 4.0).

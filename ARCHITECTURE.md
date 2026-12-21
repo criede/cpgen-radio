@@ -1075,8 +1075,12 @@ state:
 - It never decides frequencies, color code or modes; its tone is used only when no primary
   source has one (rank last).
 
-`Repeater.status` (active/inactive/planned) resolves to the most restrictive value of any
-source; `build_country_repeaters()` drops inactive and planned repeaters with a warning.
+`Repeater.status` (active/inactive/planned) is a majority vote (`_status_decision()`):
+every source stating a status votes, a dashboard seeing the node online votes "active",
+a mere listing does not vote. "Off" (inactive/planned) needs more votes than "active" and
+vice versa; a tie goes to the best `status`-ranked voter. `build_country_repeaters()` drops
+inactive and planned repeaters with a warning; every generated codeplug gets a
+`SOURCES.txt` naming the sources of its channels (`repeater_sources.sources_text()`).
 The comparison adds `ctcss` (uplink tone) and `status` conflicts.
 
 Registered sources: radioid.net/BrandMeister, RepeaterBook, repeatermap.de, ÖVSV
@@ -1085,7 +1089,11 @@ map (`df6ax.py`, Germany): `dl3el` (the DL3EL list's FM channels, primary, owns 
 file) and `df6ax` (its network part, enrich, `owns_cache = False`, `converter =
 "to_enrich_repeaters"` on the same `cache_name`), plus the worldwide enrich sources EchoLink
 (`echolink.py`) and FM-Funknetz (`fmfunknetz.py`, HTML dashboard; only the station buttons'
-attributes are cached), both with a 4-hour cache. Their node callsign is reduced to the base
+attributes are cached), both with a 4-hour cache. Further sources: SRAL (`sral.py`,
+Finland, JSON API) and ukrepeater.net (`ukrepeater.py`, UK, CSV) rank like national lists;
+przemienniki.net (`przemienniki.py`, RXF XML, Poland and neighbours) and HearHam
+(`hearham.py`, worldwide JSON) are keyless single files; Open Repeater (`openrepeater.py`)
+needs a free API key and is fetched and cached per country (`OpenRepeaterSource`). Their node callsign is reduced to the base
 callsign and their country comes from the callsign prefix. A keyless list downloaded as one
 file derives from `_SingleFileSource`: its module only has `download(SourceConfig)` and
 `to_repeaters(data)`, the class does caching (one JSON file under `cache_dir/<key>/`,

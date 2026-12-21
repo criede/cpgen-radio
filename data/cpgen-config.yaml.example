@@ -91,6 +91,11 @@ repeaterbook:
 repeatermap:
   api_token: ""
 
+# Open Repeater (openrepeater.org): free API key after registration, 30 requests per day.
+# Without a key the source is skipped.
+openrepeater:
+  api_token: ""
+
 # radioid.net does not currently require a token, but supports one.
 radioid:
   api_token: ""
@@ -116,6 +121,11 @@ repeater_sources:
   df6ax: true
   echolink: true
   fmfunknetz: true
+  sral: true
+  ukrepeater: true
+  przemienniki: true
+  hearham: true
+  openrepeater: true
 
 # Manufacturer-independent generation settings, shared by both AnyTone and OpenGD77 (see
 # config.CpgenConfig.generic_settings/codeplugs()'s own "generic:" handling - both

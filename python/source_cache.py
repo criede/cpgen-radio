@@ -13,7 +13,7 @@ import os
 import time
 import urllib.error
 import urllib.request
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -44,10 +44,12 @@ def cache_file_status(path: Path, max_age_days: float) -> dict[str, Any]:
     }
 
 
-def http_get(url: str, user_agent: str, timeout: float, label: str) -> bytes:
+def http_get(
+    url: str, user_agent: str, timeout: float, label: str, extra_headers: dict[str, str] | None = None,
+) -> bytes:
     """GET `url`; every failure becomes SourceFetchError naming the source and the headers
     sent (credentials masked)."""
-    headers = {"User-Agent": user_agent}
+    headers = {"User-Agent": user_agent, **(extra_headers or {})}
     request = urllib.request.Request(url, headers=headers)
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
@@ -69,7 +71,8 @@ class SourceConfig:
     max_cache_age_hours: float = 24.0
     request_timeout: float = 30.0
     user_agent_override: str = ""
-    extra: dict[str, Any] = field(default_factory=dict)
+    # Only for a keyed source (OpenRepeater); RepeaterSource.has_token() reads it.
+    api_token: str = ""
 
     def user_agent(self) -> str:
         if self.user_agent_override:

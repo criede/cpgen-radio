@@ -1389,10 +1389,15 @@ _CATALOG_EN: dict[str, str] = {
     "Zugänge zu den Datenquellen": "Access to the data sources",
     "Repeater-Datenquellen": "Repeater data sources",
     "Abgeschaltete Quellen werden weder für Codeplugs noch für den Quellenvergleich "
-    "abgerufen. Ohne Token übersprungene Quellen (RepeaterBook, repeatermap.de) "
-    "bleiben ohnehin ungenutzt.":
+    "abgerufen. Ohne Token übersprungene Quellen (RepeaterBook, repeatermap.de, "
+    "Open Repeater) bleiben ohnehin ungenutzt.":
         "Disabled sources are fetched neither for codeplugs nor for the source comparison. "
-        "Sources skipped for lack of a token (RepeaterBook, repeatermap.de) stay unused anyway.",
+        "Sources skipped for lack of a token (RepeaterBook, repeatermap.de, Open Repeater) "
+        "stay unused anyway.",
+    "Kostenloser API-Key nach Registrierung auf openrepeater.org (30 Anfragen pro Tag, "
+    "cpgen fragt einmal pro Land und Cache-Alter). Ohne Key wird diese Quelle übersprungen.":
+        "Free API key after registering on openrepeater.org (30 requests per day; cpgen asks "
+        "once per country and cache age). Without a key this source is skipped.",
     "Repeater-Daten u.a. von:": "Repeater data from, among others:",
     "prüfe…": "checking…",
     "✓ erreichbar": "✓ reachable",

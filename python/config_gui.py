@@ -1760,7 +1760,7 @@ def config_snapshot_diff(saved: dict[str, Any] | None, current: dict[str, Any]) 
     """Render the same snapshots used by dirty tracking without exposing API credentials."""
     def display_copy(data: dict[str, Any] | None) -> dict[str, Any]:
         result = copy.deepcopy(data or {})
-        for section in ("repeaterbook", "repeatermap", "radioid", "geoapi_world"):
+        for section in ("repeaterbook", "repeatermap", "radioid", "geoapi_world", "openrepeater"):
             values = result.get(section)
             if not isinstance(values, dict):
                 continue
@@ -1790,7 +1790,7 @@ def config_snapshot_diff(saved: dict[str, Any] | None, current: dict[str, Any]) 
 KNOWN_TOP_LEVEL_KEYS = {
     "callsign", "cache_dir", "output_dir", "max_cache_age_days", "request_timeout",
     "user_agent_override",
-    "repeaterbook", "repeatermap", "radioid", "geoapi_world", "anytone", "opengd77", "generic", "zones",
+    "repeaterbook", "repeatermap", "radioid", "geoapi_world", "openrepeater", "anytone", "opengd77", "generic", "zones",
     "contacts", "talkgroups", "aprs_talkgroups", "default_talkgroup", "receive_group_list_enabled",
     "manual_channels", "codeplugs", "log_level",
     # verbose_generation_log: kept recognized (not just migrated away) so an old config file
@@ -2925,12 +2925,10 @@ def connectivity_source_names() -> list[str]:
         source_class.label for source_class, _method in repeater_sources.SOURCE_CLASSES if source_class.owns_cache
     ] + list(OTHER_CONNECTIVITY_SOURCES)
 
-# The same 5 sources' own main project domain (not their API endpoint) - "Über" menu's
-# "Datenquellen" attribution entries (see MainWindow._build_menu()).
+# Main project domain (not the API endpoint) of the data sources that are no repeater
+# source - "Über" menu's "Datenquellen" entries (see MainWindow._build_menu()); the
+# repeater sources come from repeater_sources.attributions().
 DATA_SOURCE_URLS = {
-    "repeaterbook.com": "repeaterbook.com",
-    "repeatermap.de": "repeatermap.de",
-    "radioid.net": "radioid.net",
     "geoapi.world": "geoapi.world",
     "BrandMeister": "brandmeister.network",
 }
@@ -14806,6 +14804,11 @@ class GeneralTab(QWidget):
         self.repeatermap_token_hint.setVisible(False)
         self.repeatermap_token_delete_btn = QPushButton(tr("🗑 Löschen"))
         self.repeatermap_token_delete_btn.setVisible(False)
+        self.openrepeater_token_edit = QLineEdit()
+        self.openrepeater_token_hint = QLabel(tr("🔒 Token hinterlegt (zum Ändern neues eingeben)"))
+        self.openrepeater_token_hint.setVisible(False)
+        self.openrepeater_token_delete_btn = QPushButton(tr("🗑 Löschen"))
+        self.openrepeater_token_delete_btn.setVisible(False)
         self.radioid_token_edit = QLineEdit()
         self.radioid_token_hint = QLabel(tr("🔒 Token hinterlegt (zum Ändern neues eingeben)"))
         self.radioid_token_hint.setVisible(False)
@@ -14819,6 +14822,7 @@ class GeneralTab(QWidget):
         for storage_key, edit, hint, delete_btn in (
             ("repeaterbook", self.repeaterbook_token_edit, self.repeaterbook_token_hint, self.repeaterbook_token_delete_btn),
             ("repeatermap", self.repeatermap_token_edit, self.repeatermap_token_hint, self.repeatermap_token_delete_btn),
+            ("openrepeater", self.openrepeater_token_edit, self.openrepeater_token_hint, self.openrepeater_token_delete_btn),
             ("radioid", self.radioid_token_edit, self.radioid_token_hint, self.radioid_token_delete_btn),
             ("geoapi_world", self.geoapi_world_key_edit, self.geoapi_world_key_hint, self.geoapi_world_key_delete_btn),
         ):
@@ -14932,6 +14936,20 @@ class GeneralTab(QWidget):
         repeatermap_token_row.addWidget(repeatermap_api_link)
         repeatermap_token_row.addWidget(self.repeatermap_token_edit)
         self._form.addRow(tr("API-Token (optional):"), repeatermap_token_row)
+        self._form.addRow(QLabel("<b>Open Repeater</b>"))
+        self.openrepeater_token_edit.setToolTip(tr(
+            "Kostenloser API-Key nach Registrierung auf openrepeater.org (30 Anfragen pro Tag, "
+            "cpgen fragt einmal pro Land und Cache-Alter). Ohne Key wird diese Quelle übersprungen."
+        ))
+        openrepeater_api_link = QLabel(f'<a href="https://www.openrepeater.org/api-docs">{tr("Token anfordern")}</a>')
+        openrepeater_api_link.setOpenExternalLinks(True)
+        openrepeater_api_link.setToolTip("https://www.openrepeater.org/api-docs")
+        openrepeater_token_row = QHBoxLayout()
+        openrepeater_token_row.addWidget(self.openrepeater_token_hint)
+        openrepeater_token_row.addWidget(self.openrepeater_token_delete_btn)
+        openrepeater_token_row.addWidget(openrepeater_api_link)
+        openrepeater_token_row.addWidget(self.openrepeater_token_edit)
+        self._form.addRow(tr("API-Key (optional):"), openrepeater_token_row)
         self._form.addRow(self._radioid_header)
         # Unlike repeaterbook.com/repeatermap.de above, a missing token here is NOT treated
         # as "skip this source" anywhere (radioid.check_connectivity()/radioid.Radioid's own
@@ -15028,8 +15046,8 @@ class GeneralTab(QWidget):
         sources_layout = QVBoxLayout(sources_box)
         sources_layout.addWidget(_wrapped_label(tr(
             "Abgeschaltete Quellen werden weder für Codeplugs noch für den Quellenvergleich "
-            "abgerufen. Ohne Token übersprungene Quellen (RepeaterBook, repeatermap.de) "
-            "bleiben ohnehin ungenutzt."
+            "abgerufen. Ohne Token übersprungene Quellen (RepeaterBook, repeatermap.de, "
+            "Open Repeater) bleiben ohnehin ungenutzt."
         )))
         self.repeater_source_checks: dict[str, QCheckBox] = {}
         for source_class, _method in repeater_sources_registry.SOURCE_CLASSES:
@@ -15219,6 +15237,9 @@ class GeneralTab(QWidget):
         repeatermap_token = self._resolve_secret(self.repeatermap_token_edit, "repeatermap")
         if repeatermap_token:
             result["repeatermap"] = {"api_token": repeatermap_token}
+        openrepeater_token = self._resolve_secret(self.openrepeater_token_edit, "openrepeater")
+        if openrepeater_token:
+            result["openrepeater"] = {"api_token": openrepeater_token}
         radioid_token = self._resolve_secret(self.radioid_token_edit, "radioid")
         if radioid_token:
             result["radioid"] = {"api_token": radioid_token}
@@ -15290,6 +15311,10 @@ class GeneralTab(QWidget):
             (
                 "repeatermap", "repeatermap", "api_token",
                 self.repeatermap_token_edit, self.repeatermap_token_hint, self.repeatermap_token_delete_btn,
+            ),
+            (
+                "openrepeater", "openrepeater", "api_token",
+                self.openrepeater_token_edit, self.openrepeater_token_hint, self.openrepeater_token_delete_btn,
             ),
             (
                 "radioid", "radioid", "api_token",

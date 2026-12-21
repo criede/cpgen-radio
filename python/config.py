@@ -164,6 +164,7 @@ class CpgenConfig:
     # isn't really a per-source setting, it's "who is this app pretending to be" as a whole.
     user_agent_override: str = ""
     repeatermap_api_token: str = ""
+    openrepeater_api_token: str = ""
     radioid_api_token: str = ""
     geoapi_world_api_key: str = ""
     radiohorizon_settings: dict[str, Any] = field(default_factory=dict)
@@ -257,6 +258,7 @@ class CpgenConfig:
             # top-level key yet, never written back to that old location again.
             user_agent_override=data.get("user_agent_override") or repeaterbook.get("user_agent", ""),
             repeatermap_api_token=repeatermap.get("api_token", ""),
+            openrepeater_api_token=(data.get("openrepeater") or {}).get("api_token", ""),
             radioid_api_token=radioid.get("api_token", ""),
             geoapi_world_api_key=geoapi_world.get("api_key", ""),
             radiohorizon_settings=dict(data.get("radiohorizon") or {}),
@@ -313,6 +315,13 @@ class CpgenConfig:
             request_timeout=self.request_timeout,
             user_agent_override=self.user_agent_override,
         )
+
+    def openrepeater_config(self):
+        """Open Repeater: keyed, fetched per country, cached as long as the other per-country
+        sources (its 30 requests a day must not run out)."""
+        config = self.source_config(self.max_cache_age_days * 24)
+        config.api_token = self.openrepeater_api_token
+        return config
 
     def repeater_sources(self, include_disabled: bool = False) -> list:
         """Every enabled repeater data source with its config - see repeater_sources.py, the
@@ -681,6 +690,7 @@ SECRET_FIELD_PATHS = (
     ("repeatermap", "api_token"),
     ("radioid", "api_token"),
     ("geoapi_world", "api_key"),
+    ("openrepeater", "api_token"),
 )
 
 

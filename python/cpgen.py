@@ -54,6 +54,7 @@ import radioid
 import radiohorizon_zones
 import repeaterbook
 import repeatermapde
+import repeater_sources as repeater_source_registry
 import repeaters
 import vgc
 from brandmeister import ascii_safe_name
@@ -2195,6 +2196,9 @@ def main(
             codeplug.files[VIEW_SNAPSHOT_FILENAME] = json.dumps(
                 snapshot, ensure_ascii=False, indent=2
             ).encode("utf-8")
+            sources_text = repeater_source_registry.sources_text(codeplug.channels)
+            if sources_text:
+                codeplug.files[repeater_source_registry.SOURCES_FILENAME] = sources_text.encode("utf-8")
             # PDF documentation is now always generated alongside the CSV/LST output and
             # included in the zip - explicitly requested, replacing the old on-demand-only
             # GUI action (config_gui.py's own Actions-tab/viewer button now just opens this

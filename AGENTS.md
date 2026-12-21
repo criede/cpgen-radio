@@ -55,7 +55,8 @@ YAML/JSON data files (`DARC-DOK.yaml`, `cpgen-config.yaml.example`) live under `
   point-to-point propagation, cached zone-wide repeater selection, and its elevation source.
 - `repeater_sources.py` - the registry of repeater data sources; add a new source there
   (one `RepeaterSource` subclass), never by wiring it into the consumers by hand.
-  `source_cache.py` - shared cache/HTTP helpers for the sources. `oevsv.py`/`uska.py`/`df6ax.py`/`echolink.py`/`fmfunknetz.py` -
+  `source_cache.py` - shared cache/HTTP helpers for the sources. `oevsv.py`/`uska.py`/`df6ax.py`/`echolink.py`/`fmfunknetz.py`/`sral.py`/
+  `ukrepeater.py`/`przemienniki.py`/`hearham.py`/`openrepeater.py` -
   parsers of the keyless single-file lists (download + `to_repeaters()`, no registry import).
 - `cache_admin.py` - the GUI's cache-management dialog (invalidate/refresh per country).
 - `cache_lock.py` / `rust/cache_lock` - matching filesystem-lock primitives for cache files

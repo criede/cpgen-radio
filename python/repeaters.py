@@ -785,9 +785,7 @@ def _resolve_group(group: dict[str, Repeater], priorities: dict[str, Any]) -> Re
         longitude=longitude,
         grid_square=_maidenhead(latitude, longitude) if latitude is not None and longitude is not None else "",
     )
-    statuses = {repeater.status for repeater in group.values() if repeater.status}
-    # Owner: drop QRT - any source stating inactive/planned wins over "active".
-    result.status = next((status for status in ("inactive", "planned", "active") if status in statuses), None)
+    result.status = _status_decision(group, priorities)[0]
     onlines = [repeater.online for repeater in group.values() if repeater.online is not None]
     result.online = any(onlines) if onlines else None
     for source, repeater in group.items():
@@ -1000,7 +998,7 @@ def _compare_group(
             ))
 
     conflicts.extend(_ctcss_conflicts(full_group, priorities))
-    conflicts.extend(_status_conflicts(full_group))
+    conflicts.extend(_status_conflicts(full_group, priorities))
 
     # Conflicts a source reports itself for its own record (see repeater_sources.SourceFetch).
     for source_name, repeater in full_group.items():
@@ -1029,18 +1027,62 @@ def _ctcss_conflicts(group: dict[str, Repeater], priorities: dict[str, Any]) -> 
     return [ChannelConflict("ctcss", "critical", f"Unterschiedlicher CTCSS-Ton (keine Mehrheit) - {detail}")]
 
 
-def _status_conflicts(group: dict[str, Repeater]) -> list[ChannelConflict]:
-    """A source states QRT or planned while another lists the repeater as usable - the
-    channel is dropped (owner), so this shows who said what."""
-    stated = {source: repeater.status for source, repeater in group.items() if repeater.status}
-    off = {source: status for source, status in stated.items() if status != "active"}
-    if not off or len(group) < 2:
+def _status_votes(group: dict[str, Repeater]) -> dict[str, str]:
+    """{source: "active"/"inactive"/"planned"} of every source that states a status. A
+    dashboard seeing the node online (`online` True) counts as an "active" vote; a source
+    that merely lists the repeater states nothing (radioid.net keeps dead repeaters too)."""
+    votes = {}
+    for source, repeater in group.items():
+        if repeater.status:
+            votes[source] = repeater.status
+        elif repeater.online:
+            votes[source] = "active"
+    return votes
+
+
+def _status_decision(group: dict[str, Repeater], priorities: dict[str, Any]) -> tuple[str | None, bool]:
+    """(status, by_majority). Owner: QRT by majority - "off" (inactive or planned) wins only
+    with more votes than "active", and vice versa. A tie goes to the best status-ranked
+    source that voted (a national list before a dashboard). Off-votes split between
+    inactive and planned resolve the same way among themselves."""
+    votes = _status_votes(group)
+    if not votes:
+        return None, False
+    off = {source: status for source, status in votes.items() if status != "active"}
+    on_count = len(votes) - len(off)
+    if len(off) != on_count:
+        winner_off = len(off) > on_count
+        by_majority = True
+    else:
+        best = _ordered_sources(votes, priorities, "status")[0]
+        winner_off = votes[best] != "active"
+        by_majority = False
+    if not winner_off:
+        return "active", by_majority
+    inactive = sum(1 for status in off.values() if status == "inactive")
+    planned = len(off) - inactive
+    if inactive != planned:
+        return ("inactive" if inactive > planned else "planned"), by_majority
+    return off[_ordered_sources(off, priorities, "status")[0]], by_majority
+
+
+def _status_conflicts(group: dict[str, Repeater], priorities: dict[str, Any]) -> list[ChannelConflict]:
+    """Sources disagree whether the repeater is on air. "medium" when a majority decided,
+    "critical" on a tie (decided by source rank)."""
+    votes = _status_votes(group)
+    if len({status for status in votes.values()}) < 2:
         return []
     labels = {"inactive": "QRT", "planned": "geplant", "active": "aktiv"}
+    decision, by_majority = _status_decision(group, priorities)
     detail = ", ".join(
-        f"{source}: {labels.get(stated.get(source) or '', 'gelistet')}" for source in sorted(group)
+        f"{source}: {labels.get(votes.get(source) or '', 'gelistet')}" for source in sorted(group)
     )
-    return [ChannelConflict("status", "medium", f"Betriebsstatus weicht ab, Kanal entfällt - {detail}")]
+    outcome = "Kanal bleibt" if decision == "active" else "Kanal entfällt"
+    how = "Mehrheit" if by_majority else "Gleichstand, beste Quelle entscheidet"
+    return [ChannelConflict(
+        "status", "medium" if by_majority else "critical",
+        f"Betriebsstatus weicht ab ({how}: {labels.get(decision or '', '?')}, {outcome}) - {detail}",
+    )]
 
 
 def hotspot_repeaters(callsigns: list[str], brandmeister_config: BrandmeisterConfig | None = None) -> list[Repeater]:
