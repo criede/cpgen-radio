@@ -39,6 +39,12 @@ PHASE_LABELS: dict[str, str] = {
 }
 
 
+# The PDF handbook step after the zones - deliberately not in PHASE_LABELS, which lists
+# the per-zone radio-horizon stages (radiohorizon_zones.py emits each of those per zone).
+PDF_PHASE = "pdf"
+PDF_PHASE_LABEL = "PDF-Dokumentation"
+
+
 def format_eta_duration(total_seconds: int) -> str:
     hours, remainder = divmod(max(0, total_seconds), 3600)
     minutes, seconds = divmod(remainder, 60)

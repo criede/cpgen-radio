@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Generation window: a "PDF-Dokumentation" progress row (zones done/total, ETA) while
+  the handbook renders; the log notes progress every few seconds.
 - Source comparison: no source checked now shows no channel, no conflict type checked
   shows no conflict (before: both meant "no filter"); "Alle Kanäle" no longer shows a
   share of all conflicts above 100%.

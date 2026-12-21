@@ -8,7 +8,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QGridLayout, QLabel, QProgressBar, QSizePolicy, QVBoxLayout, QWidget
 
-from generation_progress import PHASE_LABELS, ZoneProgress, format_eta_duration
+from generation_progress import PDF_PHASE, PDF_PHASE_LABEL, PHASE_LABELS, ZoneProgress, format_eta_duration
 
 # Monospace so the numeric columns (count/percent/ETA/elapsed/cache-hit-rate) actually line
 # up vertically between the 5 phase rows - a proportional font left them ragged even once
@@ -44,7 +44,9 @@ class ZoneProgressWidget(QWidget):
         self._eta_labels: dict[str, QLabel] = {}
         self._elapsed_labels: dict[str, QLabel] = {}
         self._cache_labels: dict[str, QLabel] = {}
-        for row, (key, label_text) in enumerate((("zones", "Zonen abgeschlossen"), *PHASE_LABELS.items())):
+        self._row_widgets: dict[str, list[QWidget]] = {}
+        rows = (("zones", "Zonen abgeschlossen"), *PHASE_LABELS.items(), (PDF_PHASE, PDF_PHASE_LABEL))
+        for row, (key, label_text) in enumerate(rows):
             label = QLabel(label_text)
             grid.addWidget(label, row, 0)
 
@@ -76,6 +78,7 @@ class ZoneProgressWidget(QWidget):
             cache_label = self._numeric_label(align_right=False)
             grid.addWidget(cache_label, row, 6)
             self._cache_labels[key] = cache_label
+            self._row_widgets[key] = [label, bar, count_label, percent_label, eta_label, elapsed_label, cache_label]
 
         self.states: dict[str, str] = {}
         self.started: dict[str, float] = {}
@@ -84,6 +87,11 @@ class ZoneProgressWidget(QWidget):
         self._reset_row("zones")
         for phase in PHASE_LABELS:
             self._reset_row(phase)
+        self._reset_row(PDF_PHASE)
+        # Only a real generation renders the PDF; the channel preview shares this widget.
+        for widget in self._row_widgets[PDF_PHASE]:
+            widget.setVisible(False)
+        self._cache_labels[PDF_PHASE].setText("")
 
     @staticmethod
     def _numeric_label(align_right: bool = True) -> QLabel:
@@ -131,6 +139,14 @@ class ZoneProgressWidget(QWidget):
 
     def on_event(self, text: str) -> None:
         event = ZoneProgress(**json.loads(text))
+        if event.phase == PDF_PHASE:
+            # Not a zone event: leaves the "Zonen abgeschlossen" row alone.
+            for widget in self._row_widgets[PDF_PHASE]:
+                widget.setVisible(True)
+            self.title.setText(f"{event.codeplug} · {PDF_PHASE_LABEL}")
+            self._set_phase(PDF_PHASE, event.done, event.total, event.status)
+            self._cache_labels[PDF_PHASE].setText("")
+            return
         if event.phase == "zones":
             self.started["zones"] = time.monotonic()
         if event.phase == "reachability" and event.status == "done":

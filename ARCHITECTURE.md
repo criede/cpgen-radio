@@ -181,6 +181,8 @@ so the table of contents lists zones in device order.
 `codeplug_pdf.generate_codeplug_pdf()` reports `(completed_zones, total_zones)` after each
 map/table pair via its own `progress_callback`, used by `cpgen.py`'s `main()` to relay
 generation-time PDF progress the same way it already relays every other generation phase.
+It arrives as `ZoneProgress` phase `PDF_PHASE` (`generation_progress.py`), shown as its own
+row in `ZoneProgressWidget`, hidden until the first PDF event (the preview has none).
 The Codeplug viewer's first "Karte" tab displays that exact output without a second
 repeater-data fetch or channel build.
 

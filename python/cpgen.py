@@ -34,7 +34,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from generation_progress import ProgressSink, ZoneProgress
+from generation_progress import PDF_PHASE, ProgressSink, ZoneProgress
 
 import anytone
 import bandplan
@@ -2214,10 +2214,28 @@ def main(
             pdf_filename = pdf_documentation_filename(codeplug.name)
             try:
                 print(f"[{label}] PDF-Dokumentation erzeugen …")
+                pdf_progress_due = radiohorizon_zones._time_gated(LAST_HEARD_PROGRESS_INTERVAL_S)
+
+                def pdf_progress(done: int, total: int) -> None:
+                    # One map page per zone, map tiles possibly downloaded - minutes for a
+                    # large codeplug, so the GUI bar and the log both show where it is.
+                    if zone_progress is not None:
+                        zone_progress(ZoneProgress(
+                            PDF_PHASE, done=done, total=total, codeplug=label,
+                            status="done" if total and done >= total else "running",
+                        ))
+                    if done and done < total and pdf_progress_due():
+                        print(f"[{label}] PDF-Dokumentation: Zone {done} von {total} …")
+
+                if zone_progress is not None:
+                    zone_progress(ZoneProgress(PDF_PHASE, codeplug=label))
                 codeplug_pdf.generate_codeplug_pdf(
                     snapshot, files_dir / pdf_filename, _APP_ICON_PATH,
                     cpgen_config.cache_dir / "map_tiles" / "osm",
+                    progress_callback=pdf_progress,
                 )
+                if zone_progress is not None:
+                    zone_progress(ZoneProgress(PDF_PHASE, codeplug=label, status="done"))
                 codeplug.files[pdf_filename] = (files_dir / pdf_filename).read_bytes()
             except Exception as exc:  # noqa: BLE001 - documentation is best-effort, never fatal
                 print(f"[{label}] PDF-Dokumentation konnte nicht erzeugt werden: {exc}", file=sys.stderr)
