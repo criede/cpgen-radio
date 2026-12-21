@@ -78,10 +78,17 @@ The API can be used without authentication.
 #### geoapi.world
 The API can be used without authentication.
 
+#### ÖVSV (Austria) and USKA (Switzerland)
+The national repeater lists of the Austrian and Swiss clubs, used for repeaters in Austria
+and Switzerland. No authentication. ÖVSV data: repeater.oevsv.at, CC BY 4.0. USKA data:
+uska.ch. Their frequencies, tones and status rank before the other sources; repeaters they
+report as QRT or planned get no channel.
+
 
 ## Channel generation
 All available sources are used. API keys might be nessary, see above. Accessible Sources are correlated. Dupes are eliminated, conflicts are determined.
 - Conflict in Frequency: When a single source lists more than one frequency per callsign, for each frequency a channel is generated. Otherwise, if a majority of sources lists one frequency, one channel withthis frequency is generated. Otherwise, cpgen Radio decides by source trust for which frequency an channel is generated. 
+- Status: a repeater that any source reports as QRT (inactive) or planned gets no channel.
 - Conflict in Color Code: If a majority of sources lists one color code, one channel with this color code is generated. Otherwise, cpgen Radio decides by source trust for which color code an channel is generated. 
 - Only channels for bands and modes are generated that are supported bu the radio. No d-star channels on DMR radios, no 23cm channels on 2m/70cm dualbanders, no 2m channels on UHF Hytera devices.
 

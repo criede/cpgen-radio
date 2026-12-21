@@ -8164,3 +8164,13 @@ executable is never in the way.
     the last fallback. A group known only to enrich sources is no channel. Owner decision:
     a repeater any source reports as QRT or planned gets no channel ("qrt weglassen"), even
     when another source still lists it; the comparison shows it as a `status` conflict.
+
+413. **National lists rank first, except for the color code; same-source status is
+    lenient.** ÖVSV and USKA are maintained by the clubs that coordinate the repeaters, so
+    they win frequency, tone, location and status (rank 5, before radioid.net's 10). The
+    DMR color code stays with radioid.net/BrandMeister (national 15), which reads it from the
+    running repeater. ÖVSV keeps a "historic" row next to the active row of the same
+    channel; within one source the most active status wins (`_dedupe_source_repeaters()`),
+    otherwise the old row would drop a live channel. Across sources, QRT still wins (#412).
+    The parsers live in their own modules without importing `repeater_sources.py`; the
+    source classes import them lazily, so neither import order can cycle.

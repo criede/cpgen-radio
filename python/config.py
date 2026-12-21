@@ -293,6 +293,18 @@ class CpgenConfig:
             request_timeout=self.request_timeout,
         )
 
+    def source_config(self, max_cache_age_hours: float):
+        """Config of a keyless single-file source (repeater_sources._SingleFileSource) -
+        the source adds its own cache subdirectory below cache_dir."""
+        from source_cache import SourceConfig
+
+        return SourceConfig(
+            cache_dir=self.cache_dir,
+            max_cache_age_hours=max_cache_age_hours,
+            request_timeout=self.request_timeout,
+            user_agent_override=self.user_agent_override,
+        )
+
     def repeater_sources(self) -> list:
         """Every repeater data source with its config - see repeater_sources.py, the one
         place the sources are registered."""

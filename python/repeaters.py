@@ -404,10 +404,13 @@ def build_country_repeaters(
         for group in _cluster_by_source(per_source, _enrich_sources(priorities))
     ]
     repeaters = [repeater for repeater in resolved if repeater is not None and repeater.status in (None, "active")]
-    dropped = [repeater.callsign for repeater in resolved if repeater is not None and repeater.status not in (None, "active")]
+    dropped = [
+        f"{repeater.callsign} {repeater.rx_frequency:.4f}"
+        for repeater in resolved if repeater is not None and repeater.status not in (None, "active")
+    ]
     if dropped:
         warnings.warn(
-            f"{country}: {len(dropped)} Relais als QRT oder geplant gemeldet, ohne Kanal: "
+            f"{country}: {len(dropped)} Relaiskanäle als QRT oder geplant gemeldet, ohne Kanal: "
             + ", ".join(sorted(set(dropped)))
         )
 
@@ -508,12 +511,18 @@ def _dedupe_source_repeaters(source_repeaters: list[Repeater]) -> list[Repeater]
     tolerance _cluster_by_source() itself uses) - two of one source's own records at
     genuinely different frequencies are always kept apart; _cluster_by_source()'s own "at
     most one entry per source per cluster" rule relies on this having already run, so a
-    real second channel at that site doesn't get silently merged away."""
+    real second channel at that site doesn't get silently merged away.
+
+    Status within ONE source: an old "historic" row next to an active one at the same
+    frequency (ÖVSV keeps both) means the channel lives on - the most active status wins
+    here, unlike across sources (_resolve_group())."""
     deduped: list[Repeater] = []
     for repeater in source_repeaters:
         existing = _find_match(deduped, repeater)
         if existing is not None:
             _merge_into(existing, repeater)
+            statuses = {existing.status, repeater.status}
+            existing.status = next((s for s in (None, "active", "planned", "inactive") if s in statuses), None)
         else:
             deduped.append(repeater)
     return deduped
@@ -1487,6 +1496,28 @@ def _to_float(value: Any) -> float | None:
         return float(value)
     except (TypeError, ValueError):
         return None
+
+
+# Standard CTCSS range (EIA tone set, 67.0-254.1 Hz). A 1750 Hz tone burst or a
+# placeholder like "000.0" is no CTCSS tone.
+CTCSS_MIN_HZ = 67.0
+CTCSS_MAX_HZ = 254.1
+_CTCSS_NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
+
+
+def parse_ctcss(value: Any) -> float | None:
+    """A CTCSS tone from a number or free text ("88.5", "74,4Hz", "TX Tone 67Hz") - None for
+    "keiner", a tone burst or anything outside the CTCSS range. Shared by every source."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        tone = float(value)
+    else:
+        match = _CTCSS_NUMBER.search(str(value))
+        if match is None:
+            return None
+        tone = float(match.group().replace(",", "."))
+    return round(tone, 1) if CTCSS_MIN_HZ <= tone <= CTCSS_MAX_HZ else None
 
 
 def _to_int(value: Any) -> int | None:

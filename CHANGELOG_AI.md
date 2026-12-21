@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- New repeater sources: ÖVSV (Austria) and USKA (Switzerland) national lists, no key
+  needed. They are in the comparison tab, the cache dialog and "Zugänge prüfen".
 - Repeater fusion knows enrich-only sources (output frequency, tones, network) and drops
   repeaters any source reports as QRT or planned. The comparison tab shows CTCSS and status
   conflicts.

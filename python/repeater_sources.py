@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from typing import Any, ClassVar
 
 import repeaters as repeaters_module
-from source_cache import SourceFetchError
+from source_cache import JsonFileCache, SourceFetchError
 
 ROLE_PRIMARY = "primary"
 ROLE_ENRICH = "enrich"
@@ -62,6 +62,11 @@ class RepeaterSource:
 
     def __init__(self, config: Any):
         self.config = config
+
+    @classmethod
+    def make_config(cls, cpgen_config: Any, config_method: str) -> Any:
+        """The source's config from CpgenConfig (see SOURCE_CLASSES)."""
+        return getattr(cpgen_config, config_method)()
 
     def has_token(self) -> bool:
         return not self.needs_token or bool(getattr(self.config, "api_token", ""))
@@ -266,6 +271,94 @@ class RepeaterMapSource(RepeaterSource):
         return repeatermapde.check_connectivity(self.config)
 
 
+class _SingleFileSource(RepeaterSource):
+    """A keyless source downloaded as one whole file (all its countries at once) and cached
+    as JSON (source_cache.JsonFileCache). Subclasses give `module`: a module with
+    `download(SourceConfig)` (JSON-able raw data) and `to_repeaters(data)`."""
+
+    max_cache_age_hours: ClassVar[float] = 24.0
+    cache_name: ClassVar[str] = ""
+
+    @classmethod
+    def make_config(cls, cpgen_config: Any, config_method: str) -> Any:
+        return getattr(cpgen_config, config_method)(cls.max_cache_age_hours)
+
+    def module(self) -> Any:
+        raise NotImplementedError
+
+    def cache(self) -> JsonFileCache:
+        name = self.cache_name or self.key
+        return JsonFileCache(self.config.cache_dir / name / f"{name}.json", self.config.max_cache_age_hours)
+
+    def raw(self, force_refresh: bool = False) -> Any:
+        return self.cache().get(lambda: self.module().download(self.config), force_refresh)
+
+    def all_repeaters(self, force_refresh: bool = False) -> list[Any]:
+        return self.module().to_repeaters(self.raw(force_refresh))
+
+    def fetch(self, country: str, force_refresh: bool = False) -> SourceFetch:
+        country = repeaters_module.normalize_country(country)
+        return SourceFetch([
+            repeater for repeater in self.all_repeaters(force_refresh)
+            if repeater.country and repeaters_module.normalize_country(repeater.country) == country
+        ])
+
+    def cache_status(self, country: str | None = None) -> dict[str, Any]:
+        return self.cache().status()
+
+    def cache_mtime(self, country: str) -> float | None:
+        return self.cache().mtime()
+
+    def invalidate(self, countries: list[str] | None = None) -> int:
+        return 1 if self.cache().invalidate() else 0
+
+    def refresh(self, countries: list[str] | None = None) -> list[str]:
+        self.raw(force_refresh=True)
+        return [self.label]
+
+    def check_connectivity(self) -> tuple[str, str]:
+        try:
+            found = self.all_repeaters(force_refresh=True)
+        except SourceFetchError as exc:
+            return "error", str(exc)
+        return "ok", f"{len(found)} Einträge geladen"
+
+
+# National lists: the club's own data - best for frequencies, tones and status; radioid.net
+# stays first for the DMR color code.
+_NATIONAL_PRIORITY = {"frequency": 5, "ctcss": 5, "color_code": 15, "location": 5, "status": 5}
+
+
+class OevsvSource(_SingleFileSource):
+    """ÖVSV repeater list (Austria), oevsv.py."""
+
+    key = "oevsv"
+    label = "ÖVSV"
+    attribution = "ÖVSV Repeaterliste (repeater.oevsv.at), CC BY 4.0"
+    countries = frozenset({"Austria"})
+    priority = _NATIONAL_PRIORITY
+
+    def module(self) -> Any:
+        import oevsv
+
+        return oevsv
+
+
+class UskaSource(_SingleFileSource):
+    """USKA repeater list (Switzerland), uska.py."""
+
+    key = "uska"
+    label = "USKA"
+    attribution = "USKA Relaisliste (uska.ch)"
+    countries = frozenset({"Switzerland"})
+    priority = _NATIONAL_PRIORITY
+
+    def module(self) -> Any:
+        import uska
+
+        return uska
+
+
 def _converted(records, convert, country: str) -> list[Any]:
     repeaters = []
     for record in records:
@@ -282,12 +375,17 @@ SOURCE_CLASSES: list[tuple[type[RepeaterSource], str]] = [
     (RadioidSource, "brandmeister_config"),
     (RepeaterBookSource, "repeaterbook_config"),
     (RepeaterMapSource, "repeatermap_config"),
+    (OevsvSource, "source_config"),
+    (UskaSource, "source_config"),
 ]
 
 
 def build_sources(cpgen_config: Any) -> list[RepeaterSource]:
     """Every registered source with its config from `cpgen_config`."""
-    return [source_class(getattr(cpgen_config, config_method)()) for source_class, config_method in SOURCE_CLASSES]
+    return [
+        source_class(source_class.make_config(cpgen_config, config_method))
+        for source_class, config_method in SOURCE_CLASSES
+    ]
 
 
 def source_labels() -> dict[str, str]:

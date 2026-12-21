@@ -401,7 +401,7 @@ as its own column in the conflict tab.
 
 Ground work:
 
-- [ ] Source registry instead of hard-wired sources. Today each source is listed separately in
+- [x] Source registry instead of hard-wired sources. Today each source is listed separately in
   `repeaters.build_country_repeaters()`, `repeaters.compare_country_channels()`,
   `_SOURCE_PRIORITY`, the conflict tab's source columns/labels, `cache_admin.py` and the
   API-token fields of `config.py`/GUI. One `RepeaterSource` description holds: key, label,
@@ -409,15 +409,15 @@ Ground work:
   cache dir, and terms/attribution text. Every consumer then iterates the registry. This must
   come first, otherwise each new source copies the same wiring again (hard rule: no
   duplicate code).
-- [ ] Per-field priority instead of one source order. National lists (ÖVSV, USKA,
+- [x] Per-field priority instead of one source order. National lists (ÖVSV, USKA,
   ukrepeater.net, 12db) are best for CTCSS/input frequency/status; BrandMeister/radioid for
   DMR fields; dashboards (FM-Funknetz, EchoLink) only for network membership and online
   state.
-- [ ] Enrich-only sources: a source that knows only the output frequency (EchoLink,
+- [x] Enrich-only sources: a source that knows only the output frequency (EchoLink,
   FM-Funknetz) may add networks/talkgroups/online state to a matched repeater, but must
   never create a channel alone. A missing input frequency must not be guessed from the
   band plan into a transmit channel without a visible "derived" marker.
-- [ ] Status field on `Repeater` (active / inactive / planned / online now). This lets QRT
+- [x] Status field on `Repeater` (active / inactive / planned / online now). This lets QRT
   entries from ÖVSV/USKA/DL3EL be filtered out, and lets the conflict tab show "one source
   says QRT" as a conflict.
 - [ ] Attribution/terms per source in the About dialog and in the generated docs (12db
@@ -425,12 +425,12 @@ Ground work:
 
 Sources, in suggested order:
 
-- [ ] **ÖVSV (Austria).** Clean, CC BY 4.0, no key. PostgREST JSON
+- [x] **ÖVSV (Austria).** Clean, CC BY 4.0, no key. PostgREST JSON
   `https://repeater.oevsv.at/api/trx` + `/api/site`, joined on `site_name`; filter
   `type_of_station=repeater_voice`. Has output (`frequency_tx`)/input (`frequency_rx`),
   `ctcss_rx`/`ctcss_tx`, `cc`, mode flags, BrandMeister/IPSC2/EchoLink, status, coordinates
   via site. Good first source to build the registry against.
-- [ ] **USKA (Switzerland).** JSON `https://uska.ch/wp-json/uska/v1/repeaters`, no key, about 305
+- [x] **USKA (Switzerland).** JSON `https://uska.ch/wp-json/uska/v1/repeaters`, no key, about 305
   entries. Output/input, tones, DMR CC/ID, D-Star/C4FM flags, status qrv/qrx/planned/qrt,
   locator only (no lat/lon). Terms not stated - ask USKA.
 - [ ] **ukrepeater.net (UK).** CSV `https://ukrepeater.net/csvcreate1.php`. Output/input,

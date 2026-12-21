@@ -1079,6 +1079,14 @@ state:
 source; `build_country_repeaters()` drops inactive and planned repeaters with a warning.
 The comparison adds `ctcss` (uplink tone) and `status` conflicts.
 
+Registered sources: radioid.net/BrandMeister, RepeaterBook, repeatermap.de, ÖVSV
+(`oevsv.py`, Austria) and USKA (`uska.py`, Switzerland). A keyless list downloaded as one
+file derives from `_SingleFileSource`: its module only has `download(SourceConfig)` and
+`to_repeaters(data)`, the class does caching (one JSON file under `cache_dir/<key>/`,
+`CpgenConfig.source_config()`), country filter and connectivity check. Parser modules never
+import the registry, so there is no import cycle. Free-text tones go through the shared
+`repeaters.parse_ctcss()` (67.0-254.1 Hz; a 1750 Hz burst is no tone).
+
 `source_cache.py` holds the shared cache-status helper, `http_get()` and `JsonFileCache`
 (locked atomic write, falls back to a stale file when a download fails) for single-file
 sources.
