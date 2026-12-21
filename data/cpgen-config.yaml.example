@@ -102,6 +102,21 @@ radioid:
 geoapi_world:
   api_key: ""
 
+# Repeater data sources (python/repeater_sources.py), each on (true) or off (false). A source
+# missing here is on. radioid = radioid.net/BrandMeister; oevsv/uska = Austrian/Swiss
+# national lists; dl3el/df6ax = DF6AX relay map (Germany: DL3EL channels / network data);
+# echolink and fmfunknetz only add networks, online state and missing tones.
+repeater_sources:
+  radioid: true
+  repeaterbook: true
+  repeatermap: true
+  oevsv: true
+  uska: true
+  dl3el: true
+  df6ax: true
+  echolink: true
+  fmfunknetz: true
+
 # Manufacturer-independent generation settings, shared by both AnyTone and OpenGD77 (see
 # config.CpgenConfig.generic_settings/codeplugs()'s own "generic:" handling - both
 # AnytoneConfig and OpenGD77Config declare these same 2 field names). Any field here can be

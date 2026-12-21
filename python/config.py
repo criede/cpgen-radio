@@ -219,6 +219,12 @@ class CpgenConfig:
     # see radiohorizon_background.default_workers()).
     radiohorizon_background_enabled: bool = True
     radiohorizon_background_workers: int | None = None
+    # "repeater_sources:" - {source key: enabled} (repeater_sources.SOURCE_CLASSES); a key
+    # missing here is enabled, so a new source is used without editing old configs.
+    repeater_source_enabled: dict[str, bool] = field(default_factory=dict)
+
+    def repeater_source_is_enabled(self, key: str) -> bool:
+        return bool(self.repeater_source_enabled.get(key, True))
 
     @classmethod
     def load(cls, path: Path = USER_CONFIG_PATH) -> "CpgenConfig":
@@ -271,6 +277,9 @@ class CpgenConfig:
             codeplug_definitions=list(data.get("codeplugs") or []),
             expert_mode=bool(data.get("expert_mode", True)),
             radiohorizon_background_enabled=bool(data.get("radiohorizon_background_enabled", True)),
+            repeater_source_enabled={
+                str(key): bool(value) for key, value in (data.get("repeater_sources") or {}).items()
+            },
             radiohorizon_background_workers=(
                 int(data["radiohorizon_background_workers"])
                 if data.get("radiohorizon_background_workers") else None
@@ -305,12 +314,13 @@ class CpgenConfig:
             user_agent_override=self.user_agent_override,
         )
 
-    def repeater_sources(self) -> list:
-        """Every repeater data source with its config - see repeater_sources.py, the one
-        place the sources are registered."""
+    def repeater_sources(self, include_disabled: bool = False) -> list:
+        """Every enabled repeater data source with its config - see repeater_sources.py, the
+        one place the sources are registered. `include_disabled`: also the ones switched off
+        under "repeater_sources:" (cache management still lists their caches)."""
         import repeater_sources
 
-        return repeater_sources.build_sources(self)
+        return repeater_sources.build_sources(self, include_disabled)
 
     def manual_channels_config(self):
         from manual_channels import ManualChannelsConfig

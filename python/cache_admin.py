@@ -35,7 +35,7 @@ def cache_sources(cpgen_config) -> list[Any]:
     """The sources with a cache of their own, in display order - a source that only reads
     another source's cache (owns_cache False, e.g. DF6AX's network part) is left out so the
     cache is not listed twice."""
-    return [source for source in cpgen_config.repeater_sources() if source.owns_cache]
+    return [source for source in cpgen_config.repeater_sources(include_disabled=True) if source.owns_cache]
 
 
 def source_by_key(cpgen_config, key: str) -> Any:

@@ -1093,6 +1093,13 @@ file derives from `_SingleFileSource`: its module only has `download(SourceConfi
 import the registry, so there is no import cycle. Free-text tones go through the shared
 `repeaters.parse_ctcss()` (67.0-254.1 Hz; a 1750 Hz burst is no tone).
 
+Enable flags: `repeater_sources: {key: bool}` in the config (`CpgenConfig.
+repeater_source_enabled`, missing key = on), edited by the General tab's "Repeater-Datenquellen"
+box. `CpgenConfig.repeater_sources()` returns only enabled sources, so generation, preview
+and comparison skip the others; the cache dialog uses `include_disabled=True`, and the
+connectivity check reports a disabled source as skipped. `attribution`/`url` of each source
+feed the "Über" menu and the About dialog (`repeater_sources.attributions()`).
+
 `source_cache.py` holds the shared cache-status helper, `http_get()` and `JsonFileCache`
 (locked atomic write, falls back to a stale file when a download fails) for single-file
 sources.

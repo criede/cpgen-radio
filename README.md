@@ -96,6 +96,10 @@ authentication, refreshed every 4 hours. They only know a node's output frequenc
 never create a channel; they add the network, the online state and a missing CTCSS tone
 (used for uplink and downlink) to a repeater another source lists.
 
+Every repeater source can be switched off in the "Allgemein" tab ("Repeater-Datenquellen"),
+saved as `repeater_sources: {key: true/false}` in `cpgen-config.yaml`. The "Über" menu and
+the About dialog name the sources.
+
 
 ## Channel generation
 All available sources are used. API keys might be nessary, see above. Accessible Sources are correlated. Dupes are eliminated, conflicts are determined.

@@ -1798,7 +1798,7 @@ KNOWN_TOP_LEVEL_KEYS = {
     # Konfigurationsbereiche" prompt - _populate()/set_values() already migrate it into
     # log_level_combo the moment the file loads, and the next Save writes only "log_level:".
     "verbose_generation_log", "expert_mode", "radiohorizon", "radiohorizon_device",
-    "radiohorizon_background_enabled", "radiohorizon_background_workers",
+    "radiohorizon_background_enabled", "radiohorizon_background_workers", "repeater_sources",
     # Hand-edited only (no editor tab): carried through unchanged by MainWindow, see
     # _populate()/collect() and _warn_bandplan_overrides().
     "bandplans",
@@ -3339,11 +3339,16 @@ class ConnectivityCheckWorker(_LowPriorityThread):
 
         results: dict[str, tuple[str, str]] = {}
         try:
-            repeater_sources = [source for source in self._cpgen_config.repeater_sources() if source.owns_cache]
+            repeater_sources = [
+                source for source in self._cpgen_config.repeater_sources(include_disabled=True) if source.owns_cache
+            ]
         except Exception as exc:  # noqa: BLE001 - surfaced per source below
             repeater_sources = []
             results["?"] = ("error", str(exc))
         for source in repeater_sources:
+            if not self._cpgen_config.repeater_source_is_enabled(source.key):
+                results[source.label] = ("skipped", "in \"Repeater-Datenquellen\" abgeschaltet")
+                continue
             try:
                 results[source.label] = source.check_connectivity()
             except Exception as exc:  # noqa: BLE001 - one source's own bug must never sink the rest
@@ -15016,6 +15021,26 @@ class GeneralTab(QWidget):
         )))
         self._form.addRow(background_box)
 
+        # One checkbox per registered repeater source ("repeater_sources:" in the config).
+        import repeater_sources as repeater_sources_registry
+
+        sources_box = QGroupBox(tr("Repeater-Datenquellen"))
+        sources_layout = QVBoxLayout(sources_box)
+        sources_layout.addWidget(_wrapped_label(tr(
+            "Abgeschaltete Quellen werden weder für Codeplugs noch für den Quellenvergleich "
+            "abgerufen. Ohne Token übersprungene Quellen (RepeaterBook, repeatermap.de) "
+            "bleiben ohnehin ungenutzt."
+        )))
+        self.repeater_source_checks: dict[str, QCheckBox] = {}
+        for source_class, _method in repeater_sources_registry.SOURCE_CLASSES:
+            check = QCheckBox(source_class.label)
+            check.setChecked(True)
+            if source_class.attribution:
+                check.setToolTip(source_class.attribution)
+            self.repeater_source_checks[source_class.key] = check
+            sources_layout.addWidget(check)
+        self._form.addRow(sources_box)
+
         connectivity_box = QGroupBox(tr("Zugänge zu den Datenquellen"))
         connectivity_layout = QVBoxLayout(connectivity_box)
         connectivity_layout.addWidget(self.connectivity_check_btn)
@@ -15184,6 +15209,7 @@ class GeneralTab(QWidget):
             "radiohorizon_background_workers": self.background_workers_spin.value(),
             "log_level": self.log_level_combo.currentText(),
             "radiohorizon": self._radiohorizon_values(),
+            "repeater_sources": {key: check.isChecked() for key, check in self.repeater_source_checks.items()},
         }
         if self.user_agent_override_edit.text().strip():
             result["user_agent_override"] = self.user_agent_override_edit.text().strip()
@@ -15211,6 +15237,9 @@ class GeneralTab(QWidget):
         # config.CpgenConfig.expert_mode's own default - keeps every existing config's
         # generation behavior exactly as it was before this field existed.
         self.expert_mode_check.setChecked(bool(data.get("expert_mode", True)))
+        enabled_sources = data.get("repeater_sources") or {}
+        for key, check in self.repeater_source_checks.items():
+            check.setChecked(bool(enabled_sources.get(key, True)))
         import radiohorizon_background
         # Signals blocked: loading a file must not itself count as a user toggle (MainWindow
         # applies the loaded values to the planner explicitly, see _populate()).
@@ -19675,6 +19704,11 @@ class MainWindow(QMainWindow):
                 tr("Daten bereitgestellt von {url}").format(url=url)
             )
             attribution_action.triggered.connect(lambda checked=False, u=url: QDesktopServices.openUrl(QUrl(f"https://{u}")))
+        import repeater_sources as repeater_sources_registry
+
+        for attribution, url in repeater_sources_registry.attributions():
+            attribution_action = data_sources_menu.addAction(attribution)
+            attribution_action.triggered.connect(lambda checked=False, u=url: QDesktopServices.openUrl(QUrl(f"https://{u}")))
 
     # (preference, display label) pairs, in menu order - "Systemsprache" first since it's the
     # default/recommended choice (auto-follows the OS), matching i18n.SUPPORTED_LANGUAGES'
@@ -19718,6 +19752,13 @@ class MainWindow(QMainWindow):
         presence of an HTML tag) with a real clickable <a href> is enough here, and
         QMessageBox already opens such links in the system browser on its own (no
         linkActivated wiring needed, unlike a bare QLabel elsewhere in this file)."""
+        import repeater_sources as repeater_sources_registry
+
+        # ÖVSV's CC BY 4.0 requires naming the source; the others are named as a courtesy.
+        attribution_items = "".join(
+            f'<li><a href="https://{url}">{html.escape(attribution)}</a></li>'
+            for attribution, url in repeater_sources_registry.attributions()
+        )
         box = QMessageBox(self)
         box.setWindowTitle(tr("Über cpgen Radio"))
         box.setTextFormat(Qt.TextFormat.RichText)
@@ -19727,6 +19768,7 @@ class MainWindow(QMainWindow):
             f'<p><a href="https://{REPOSITORY_URL}">{REPOSITORY_URL}</a></p>'
             f"<p>{tr('Lizenziert unter der GNU General Public License v3 (GPLv3) - siehe die LICENSE-Datei im Repository.')}</p>"
             f"<p>{tr('Fehler oder Feature-Wünsche bitte als Issue im GitHub-Repository melden.')}</p>"
+            f"<p>{tr('Repeater-Daten u.a. von:')}</p><ul>{attribution_items}</ul>"
             "<p>© 2026 Christian Riede, DB9CR</p>"
         )
         box.setStandardButtons(QMessageBox.StandardButton.Ok)

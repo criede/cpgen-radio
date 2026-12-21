@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Each repeater source can be switched off in the General tab ("Repeater-Datenquellen",
+  `repeater_sources:` in the config). The About dialog and the "Datenquellen" menu name the
+  new sources (ÖVSV data is CC BY 4.0).
 - EchoLink and FM-Funknetz node lists add the network, online state and a missing CTCSS
   tone to matching repeaters.
 - New source for Germany: the DF6AX relay map - DL3EL list FM channels with tones, plus

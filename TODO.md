@@ -420,7 +420,7 @@ Ground work:
 - [x] Status field on `Repeater` (active / inactive / planned / online now). This lets QRT
   entries from ÖVSV/USKA/DL3EL be filtered out, and lets the conflict tab show "one source
   says QRT" as a conflict.
-- [ ] Attribution/terms per source in the About dialog and in the generated docs (12db
+- [x] Attribution/terms per source in the About dialog and in the generated docs (12db
   requires "Relaisdaten bereitgestellt von 12db.de"; ÖVSV data is CC BY 4.0).
 
 Sources, in suggested order:

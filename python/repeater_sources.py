@@ -57,7 +57,10 @@ class RepeaterSource:
     # False for a second view on another source's cache (DF6AX's network part): the cache
     # dialog and the connectivity check list the cache only once, under its owner.
     owns_cache: ClassVar[bool] = True
+    # Shown in the "Über" menu and the About dialog when set (the older sources are listed
+    # there through config_gui.DATA_SOURCE_URLS already). `url` without "https://".
     attribution: ClassVar[str] = ""
+    url: ClassVar[str] = ""
     priority: ClassVar[dict[str, int]] = {}
 
     def __init__(self, config: Any):
@@ -341,6 +344,7 @@ class OevsvSource(_SingleFileSource):
     key = "oevsv"
     label = "ÖVSV"
     attribution = "ÖVSV Repeaterliste (repeater.oevsv.at), CC BY 4.0"
+    url = "repeater.oevsv.at"
     countries = frozenset({"Austria"})
     priority = _NATIONAL_PRIORITY
 
@@ -356,6 +360,7 @@ class UskaSource(_SingleFileSource):
     key = "uska"
     label = "USKA"
     attribution = "USKA Relaisliste (uska.ch)"
+    url = "uska.ch"
     countries = frozenset({"Switzerland"})
     priority = _NATIONAL_PRIORITY
 
@@ -372,6 +377,7 @@ class Dl3elSource(_SingleFileSource):
     key = "dl3el"
     label = "DL3EL (via DF6AX)"
     attribution = "DL3EL-Relaisliste über die DF6AX-Relaiskarte (df6ax.de)"
+    url = "df6ax.de"
     countries = frozenset({"Germany"})
     cache_name = "df6ax"
     # After radioid.net for frequencies (it reads the running DMR repeater), first for tones.
@@ -402,6 +408,7 @@ class EchoLinkSource(_SingleFileSource):
     key = "echolink"
     label = "EchoLink"
     attribution = "EchoLink-Knotenliste (echolink.org)"
+    url = "echolink.org"
     role = ROLE_ENRICH
     # Nodes come and go; a few hours keeps "who is on EchoLink" current.
     max_cache_age_hours = 4.0
@@ -419,6 +426,7 @@ class FmFunknetzSource(_SingleFileSource):
     key = "fmfunknetz"
     label = "FM-Funknetz"
     attribution = "FM-Funknetz-Dashboard (fmdash.dg7aa.de)"
+    url = "fmdash.dg7aa.de"
     role = ROLE_ENRICH
     max_cache_age_hours = 4.0
     priority = _ENRICH_PRIORITY
@@ -454,11 +462,21 @@ SOURCE_CLASSES: list[tuple[type[RepeaterSource], str]] = [
 ]
 
 
-def build_sources(cpgen_config: Any) -> list[RepeaterSource]:
-    """Every registered source with its config from `cpgen_config`."""
+def build_sources(cpgen_config: Any, include_disabled: bool = False) -> list[RepeaterSource]:
+    """Every registered source with its config from `cpgen_config` - only the enabled ones
+    ("repeater_sources:" in the config) unless `include_disabled`."""
     return [
         source_class(source_class.make_config(cpgen_config, config_method))
         for source_class, config_method in SOURCE_CLASSES
+        if include_disabled or cpgen_config.repeater_source_is_enabled(source_class.key)
+    ]
+
+
+def attributions() -> list[tuple[str, str]]:
+    """(attribution text, url) of every source that declares one."""
+    return [
+        (source_class.attribution, source_class.url)
+        for source_class, _method in SOURCE_CLASSES if source_class.attribution
     ]
 
 

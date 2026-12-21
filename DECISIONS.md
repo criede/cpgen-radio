@@ -8195,3 +8195,9 @@ executable is never in the way.
     EchoLink's `nearby` ends in a US state for US nodes ("CA" would read as Canada), so the
     country comes from the callsign prefix first. FM-Funknetz has no API; the HTML page is
     parsed with the stdlib `HTMLParser` and only the station buttons' attributes are cached.
+
+416. **Repeater sources are on unless switched off.** `repeater_sources:` stores a flag per
+    key, and a missing key means on, so a source added later is used by existing configs
+    without a migration - the goal is good results without a RepeaterBook token. Turning a
+    source off removes it from generation, preview and comparison, but not from cache
+    management: its cache files stay visible and deletable.

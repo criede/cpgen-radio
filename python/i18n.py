@@ -1387,6 +1387,13 @@ _CATALOG_EN: dict[str, str] = {
         "Optional - geoapi.world also returns results without a key (anonymous "
         "request). A key only raises the request limit.",
     "Zugänge zu den Datenquellen": "Access to the data sources",
+    "Repeater-Datenquellen": "Repeater data sources",
+    "Abgeschaltete Quellen werden weder für Codeplugs noch für den Quellenvergleich "
+    "abgerufen. Ohne Token übersprungene Quellen (RepeaterBook, repeatermap.de) "
+    "bleiben ohnehin ungenutzt.":
+        "Disabled sources are fetched neither for codeplugs nor for the source comparison. "
+        "Sources skipped for lack of a token (RepeaterBook, repeatermap.de) stay unused anyway.",
+    "Repeater-Daten u.a. von:": "Repeater data from, among others:",
     "prüfe…": "checking…",
     "✓ erreichbar": "✓ reachable",
     "○ übersprungen": "○ skipped",
