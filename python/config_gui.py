@@ -16362,9 +16362,10 @@ class VgcBluetoothWidget(QWidget):
         async def job(progress, cancelled):
             return await vgc_bluetooth.transfer_image(radio, zones, backup_dir, progress, cancelled)
 
-        self._run(job, lambda result: self._append_log(tr(
-            "Übertragen und geprüft ({written} geänderte Plätze geschrieben). Sicherung des vorherigen "
-            "Stands: {path}").format(written=result[1], path=result[0])),
+        self._run(job, lambda result: self._report_done(
+            tr("FERTIG - Codeplug ist im Funkgerät und geprüft. Das Funkgerät kann wieder benutzt werden."),
+            [self._written_text(result[1]),
+             tr("Sicherung des vorherigen Stands: {path}").format(path=result[0])]),
             busy_text=tr("Übertrage…"))
 
     def _restore(self) -> None:
@@ -16396,8 +16397,9 @@ class VgcBluetoothWidget(QWidget):
         async def job(progress, cancelled):
             return await vgc_bluetooth.restore_radio(radio, backup, progress, cancelled)
 
-        self._run(job, lambda written: self._append_log(tr(
-            "Sicherung zurückgespielt und geprüft ({written} geänderte Plätze geschrieben).").format(written=written)),
+        self._run(job, lambda written: self._report_done(
+            tr("FERTIG - Sicherung ist im Funkgerät und geprüft. Das Funkgerät kann wieder benutzt werden."),
+            [self._written_text(written)]),
             busy_text=tr("Spiele zurück…"))
 
     # -- worker plumbing ------------------------------------------------------------------
@@ -16444,6 +16446,22 @@ class VgcBluetoothWidget(QWidget):
 
     def _append_log(self, text: str) -> None:
         self.log_view.appendPlainText(text)
+
+    @staticmethod
+    def _written_text(written: int) -> str:
+        if not written:
+            return tr("Funkgerät war schon auf diesem Stand - nichts geschrieben.")
+        return tr("{written} geänderte Kanalplätze geschrieben.").format(written=written)
+
+    def _report_done(self, headline: str, details: list[str]) -> None:
+        """Owner: an unmistakable finish line - bold green headline, details below it."""
+        import html
+
+        self.log_view.appendHtml(
+            f'<p style="color:#1b7f2a; font-weight:bold;">✔ {html.escape(headline)}</p>'
+        )
+        for line in details:
+            self._append_log("   " + line)
 
     def _request_cancel(self) -> None:
         if self._worker is not None:

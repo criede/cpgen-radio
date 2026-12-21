@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- VGC VR-N76 Bluetooth: transfer and restore end with a clear, bold green "FERTIG" line
+  (radio ready to use), with the number of written slots and the backup path below it.
 - New zone property for geo, OV and Distrikt zones, set per zone in the new
   "Zoneninhalt" section: repeaters and calling/OV channels in one zone, in two separate
   zones (the second named with "." in front, counted as its own zone against the device
