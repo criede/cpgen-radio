@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- A reversed offset sign is now fixed on import for every source, not only radioid.net. A
+  repeater known only to e.g. HearHam with such an error no longer ends up as a
+  receive-only channel.
 - Source comparison: a TX outside the band that a reversed offset sign would fix is now
   reported as a likely sign error ("Mittel") for every source, not as "Kritisch - not
   fixable".

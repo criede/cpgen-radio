@@ -1987,7 +1987,7 @@ def _build_channels(
         # Safety net: a transmit-capable channel must never keep a TX frequency outside the
         # real amateur band of the codeplug's own band plan (`plan`, see bandplan.py - the
         # operator's country, not repeaters.BANDS' own broad labeling range). This should already be
-        # unreachable in practice (repeaters._from_radioid() auto-corrects the one known cause,
+        # unreachable in practice (repeaters.fix_offset_sign() corrects the one known cause,
         # a reversed offset sign) - a bug that gets a repeater here anyway is an internal data
         # error, not something to hard-refuse generation over, so it's fixed forward instead:
         # warn visibly and force the channel to RX-only (GeneratedChannel.listen_only, the

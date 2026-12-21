@@ -729,9 +729,14 @@ def _fetch_sources(
             warnings.warn(str(exc))
             continue
         complete_missing_inputs(fetched.repeaters, country)
+        conflicts = {callsign: list(found) for callsign, found in (fetched.conflicts or {}).items()}
+        for repeater in fetched.repeaters:
+            sign_conflict = fix_offset_sign(repeater, source.key)
+            if sign_conflict is not None:
+                conflicts.setdefault(repeater.callsign, []).append(sign_conflict)
         per_source[source.key] = _dedupe_source_repeaters(fetched.repeaters)
-        if fetched.conflicts:
-            source_conflicts[source.key] = fetched.conflicts
+        if conflicts:
+            source_conflicts[source.key] = conflicts
     return per_source, source_conflicts
 
 
@@ -987,23 +992,11 @@ def _compare_group(
     # says about this same channel. Not passing `band=` - see codeplug._build_channels()'s own
     # identical fix (auto-detects TX's own band instead of forcing it to match RX's band label),
     # needed for the same reason: a legitimate cross-band repeater (RX/TX on different bands)
-    # must not be flagged just because TX isn't in RX's own band. radioid's tx_frequency is
-    # already fixed on import (its tx_offset_sign conflict comes from RadioidSource); other
-    # sources keep a reversed offset as listed, so it is told apart here: fixable by the sign
-    # (medium - the majority decides the merge) or out of band either way (critical).
+    # must not be flagged just because TX isn't in RX's own band. A TX that a reversed
+    # offset sign fixes was already fixed in _fetch_sources() (fix_offset_sign(), its own
+    # "medium" conflict), so this only fires for one out of band either way.
     for source_name, repeater in sorted(group.items()):
         if frequency_in_amateur_band(repeater.tx_frequency, country=repeater.country):
-            continue
-        fixed_rx, fixed_tx, raw_tx = rx_tx_fixing_offset_sign(
-            repeater.rx_frequency, repeater.tx_frequency - repeater.rx_frequency, repeater.country or None,
-        )
-        if raw_tx is not None:
-            conflicts.append(ChannelConflict(
-                "tx_offset_sign", "medium",
-                f"{source_name}: TX {raw_tx:.4f} MHz liegt außerhalb des Amateurfunkbands - mit "
-                f"umgekehrtem Offset liegen beide Frequenzen im Band (RX {fixed_rx:.4f}, TX "
-                f"{fixed_tx:.4f} MHz); vermutlich ein Vorzeichenfehler der Quelle.",
-            ))
             continue
         conflicts.append(ChannelConflict(
             "tx_out_of_band", "critical",
@@ -1322,48 +1315,49 @@ def rx_tx_fixing_offset_sign(rx: float, offset: float | None, country: str | Non
     return rx, tx, None
 
 
-def offset_sign_error_tx(repeater: Repeater) -> float | None:
-    """The out-of-band TX a source lists for `repeater` when reversing its offset puts TX
-    into the band (a sign error) - from Repeater.listed when the importer already fixed it
-    (radioid), else from the record itself (HearHam & co. are not fixed on import). None
-    when TX is in band, or out of band even reversed."""
-    listed_tx = repeater.listed.get("tx_frequency")
-    if listed_tx is not None:
-        return listed_tx
-    _rx, _tx, raw_tx = rx_tx_fixing_offset_sign(
-        repeater.rx_frequency, repeater.tx_frequency - repeater.rx_frequency, repeater.country or None,
+def fix_offset_sign(repeater: Repeater, source_name: str) -> ChannelConflict | None:
+    """Fixes a reversed offset sign in place - TX out of every band, but inside it with the
+    offset reversed (rx_tx_fixing_offset_sign()) - for every source alike (_fetch_sources());
+    it used to be radioid-only, so HearHam's DB0AWI (TX 446.0 at RX 438.4) reached the merge
+    unfixed (DECISIONS #446). The source's own values stay in Repeater.listed for the
+    comparison; the returned "medium" conflict reports it."""
+    if frequency_in_amateur_band(repeater.tx_frequency, country=repeater.country or None):
+        return None
+    listed_rx, listed_tx = repeater.rx_frequency, repeater.tx_frequency
+    rx, tx, raw_tx = rx_tx_fixing_offset_sign(listed_rx, listed_tx - listed_rx, repeater.country or None)
+    if raw_tx is None:
+        return None
+    repeater.listed["tx_frequency"] = listed_tx
+    if abs(rx - listed_rx) > 1e-6:
+        repeater.listed["rx_frequency"] = listed_rx
+    repeater.rx_frequency, repeater.tx_frequency, repeater.band = rx, tx, _band_for(rx)
+    warnings.warn(
+        f"{source_name}: {repeater.callsign!r}: TX {listed_tx:.4f} MHz is outside the amateur band; "
+        f"reversing the offset puts both inside it - using RX {rx:.4f} / TX {tx:.4f} MHz."
     )
-    return raw_tx
+    return ChannelConflict(
+        "tx_offset_sign", "medium",
+        f"{source_name}: TX {listed_tx:.4f} MHz liegt außerhalb des Amateurfunkbands - mit "
+        f"umgekehrtem Offset liegen beide Frequenzen im Band; die höhere ({rx:.4f} MHz) wird "
+        f"als Relais-Ausgabe (RX), die niedrigere ({tx:.4f} MHz) als TX verwendet.",
+    )
 
 
 def _from_radioid(record: dict[str, Any]) -> Repeater | None:
     rx = _to_float(record.get("frequency"))
     if rx is None:
         return None
-    listed_rx = rx
-    rx, tx, raw_tx = rx_tx_fixing_offset_sign(rx, _to_float(record.get("offset")), record.get("country") or None)
-    if raw_tx is not None:
-        warnings.warn(
-            f"{record.get('callsign')!r}: TX {raw_tx:.4f} MHz is outside the amateur band; "
-            f"reversing the offset puts both frequencies inside it - using the higher one "
-            f"({rx:.4f} MHz) as the repeater output (RX) and the lower ({tx:.4f} MHz) as TX "
-            f"(listed frequency {listed_rx:.4f} MHz)."
-        )
+    offset = _to_float(record.get("offset"))
+    tx = rx if offset is None else rx + offset  # a reversed sign is fixed in fix_offset_sign()
 
     # radioid.net's own data only - BrandMeister's device registry is a source of its own
     # now (repeater_sources.BrandmeisterSource, DECISIONS #444); the merge joins the two.
     # radioid.net has no coordinates; a repeater only it knows gets them from the city.
     networks = _networks_from_text(record.get("ipsc_network") or "")
     lat = lon = None
-    listed: dict[str, float] = {}
-    if raw_tx is not None:
-        listed["tx_frequency"] = raw_tx
-        if abs(rx - listed_rx) > 1e-6:
-            listed["rx_frequency"] = listed_rx
 
     return Repeater(
         callsign=_clean_callsign(record.get("callsign")),
-        listed=listed,
         rx_frequency=rx,
         tx_frequency=tx,
         band=_band_for(rx),

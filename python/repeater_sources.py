@@ -213,28 +213,7 @@ class RadioidSource(_PerCountryClientSource):
 
     def fetch(self, country: str, force_refresh: bool = False) -> SourceFetch:
         records = self.client().get_country(country, force_refresh=force_refresh)
-        result = SourceFetch([])
-        for record in records:
-            repeater = repeaters_module._from_radioid(record)
-            if repeater is None:
-                continue
-            repeater.country = country
-            result.repeaters.append(repeater)
-            # _from_radioid() silently reverses an out-of-band offset; recomputed here from
-            # the raw fields so the comparison tab can still show it as a "medium" conflict.
-            listed_rx = repeaters_module._to_float(record.get("frequency"))
-            offset = repeaters_module._to_float(record.get("offset"))
-            if listed_rx is not None and offset is not None:
-                fixed_rx, fixed_tx, raw_tx = repeaters_module.rx_tx_fixing_offset_sign(listed_rx, offset, country)
-                if raw_tx is not None:
-                    result.conflicts.setdefault(repeater.callsign, []).append(repeaters_module.ChannelConflict(
-                        "tx_offset_sign", "medium",
-                        f"radioid: TX {raw_tx:.4f} MHz liegt außerhalb des Amateurfunkbands - mit "
-                        f"umgekehrtem Offset liegen beide Frequenzen im Band; die höhere "
-                        f"({fixed_rx:.4f} MHz) wird als Relais-Ausgabe (RX), die niedrigere "
-                        f"({fixed_tx:.4f} MHz) als TX verwendet.",
-                    ))
-        return result
+        return SourceFetch(_converted(records, repeaters_module._from_radioid, country))
 
     def check_connectivity(self) -> tuple[str, str]:
         import brandmeister

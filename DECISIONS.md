@@ -8448,3 +8448,14 @@ executable is never in the way.
     `tx_offset_sign`; only a TX out of band both ways stays critical `tx_out_of_band`.
     `offset_sign_error_tx()` gives the correction report the same reason for every source.
 
+446. **The offset-sign fix runs on import for every source.** Owner, after #445: "haben wir
+    das problem noch an anderer stelle?" - yes: only radioid was fixed on import, so a
+    HearHam/RepeaterBook/... record with a reversed offset reached the merge as listed; as
+    the only or deciding source it gave an out-of-band TX, which the codeplug's safety net
+    then turned into an RX-only channel. `repeaters.fix_offset_sign()` now runs in
+    `_fetch_sources()` for every source (shared by merge and comparison), keeps the raw
+    values in `Repeater.listed` and adds the "medium" `tx_offset_sign` conflict. The
+    radioid-only fix in `_from_radioid()`/`RadioidSource.fetch()` and #445's separate
+    comparison branch are gone; `tx_out_of_band` (critical) is left for a TX out of band
+    either way.
+
