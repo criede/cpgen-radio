@@ -90,6 +90,9 @@ class RepeaterSource:
     # None: any mode. Otherwise the only modes the source lists at all (a DMR-only registry
     # cannot report FM) - a missing mode outside them is no mode conflict.
     listed_modes: ClassVar[frozenset[str] | None] = None
+    # Key of a source that must list every record of this one too; a group without it is
+    # a "critical" conflict (BrandMeister's repeaters are all registered at radioid.net).
+    expected_in: ClassVar[str | None] = None
 
     def __init__(self, config: Any):
         self.config = config
@@ -183,27 +186,20 @@ class _PerCountryClientSource(RepeaterSource):
 
 
 class RadioidSource(_PerCountryClientSource):
-    """radioid.net's repeater list enriched with BrandMeister's device registry
-    (brandmeister.Brandmeister) - DMR repeaters with color code and talkgroups."""
+    """radioid.net's repeater list - registered DMR repeaters with color code and
+    talkgroups. Its cache is built by brandmeister.Brandmeister, which still downloads the
+    BrandMeister device registry next to it; that registry is BrandmeisterSource's data."""
 
     key = "radioid"
     listed_modes = frozenset({"DMR"})
-    description = "Weltweite DMR-Relaisliste von radioid.net, ergänzt um BrandMeister-Daten (Farbcode, Talkgroups, Online-Status)."
-    label = "radioid.net/BrandMeister"
+    description = "Weltweite DMR-Relaisliste von radioid.net (Farbcode, Talkgroups)."
+    label = "radioid.net"
     attribution = "radioid.net Repeaterliste"
     url = "radioid.net"
-    # Order of the previous single priority list: radioid.net, repeatermap.de, RepeaterBook.
+    # Behind BrandMeister (8), whose data comes from the running repeater (DECISIONS #444).
     priority = {"frequency": 10, "ctcss": 10, "color_code": 10, "location": 10, "status": 10}
 
     def correction(self, repeater: Any) -> Correction | None:
-        device = repeater.sources.get("brandmeister")
-        if device:
-            return Correction(
-                f"https://brandmeister.network/?page=device&id={quote(str(device))}",
-                "BrandMeister-Geräteseite. Ändern kann nur der Sysop (SelfCare-Dashboard bzw. "
-                "Konfiguration des Relais).",
-                german=False,
-            )
         return Correction(
             "https://radioid.net/",
             "radioid.net: Ändern kann nur der Inhaber der Relais-ID nach dem Anmelden (Menü Repeaters).",
@@ -216,8 +212,6 @@ class RadioidSource(_PerCountryClientSource):
         return Brandmeister(self.config)
 
     def fetch(self, country: str, force_refresh: bool = False) -> SourceFetch:
-        from brandmeister import COMPARABLE_FIELD_SEVERITY
-
         records = self.client().get_country(country, force_refresh=force_refresh)
         result = SourceFetch([])
         for record in records:
@@ -226,7 +220,6 @@ class RadioidSource(_PerCountryClientSource):
                 continue
             repeater.country = country
             result.repeaters.append(repeater)
-            conflicts: list[Any] = []
             # _from_radioid() silently reverses an out-of-band offset; recomputed here from
             # the raw fields so the comparison tab can still show it as a "medium" conflict.
             listed_rx = repeaters_module._to_float(record.get("frequency"))
@@ -234,23 +227,64 @@ class RadioidSource(_PerCountryClientSource):
             if listed_rx is not None and offset is not None:
                 fixed_rx, fixed_tx, raw_tx = repeaters_module._radioid_rx_tx(listed_rx, offset, country)
                 if raw_tx is not None:
-                    conflicts.append(repeaters_module.ChannelConflict(
+                    result.conflicts.setdefault(repeater.callsign, []).append(repeaters_module.ChannelConflict(
                         "tx_offset_sign", "medium",
                         f"radioid: TX {raw_tx:.4f} MHz liegt außerhalb des Amateurfunkbands - mit "
                         f"umgekehrtem Offset liegen beide Frequenzen im Band; die höhere "
                         f"({fixed_rx:.4f} MHz) wird als Relais-Ausgabe (RX), die niedrigere "
                         f"({fixed_tx:.4f} MHz) als TX verwendet.",
                     ))
-            for field_name, values in (record.get("brandmeister_differences") or {}).items():
-                conflicts.append(repeaters_module.ChannelConflict(
-                    f"brandmeister_{field_name}",
-                    COMPARABLE_FIELD_SEVERITY.get(field_name, "medium"),
-                    f"radioid.net vs. BrandMeister unterschiedlich bei {field_name}: "
-                    f"{values.get('radioid')!r} vs. {values.get('brandmeister')!r}",
-                ))
-            if conflicts:
-                result.conflicts.setdefault(repeater.callsign, []).extend(conflicts)
         return result
+
+    def check_connectivity(self) -> tuple[str, str]:
+        import brandmeister
+
+        return brandmeister.check_connectivity(self.config)
+
+
+class BrandmeisterSource(RepeaterSource):
+    """BrandMeister's device registry: the repeaters (6-digit ids) connected to it, with the
+    frequency, color code and position the running repeater reports. A second view on the
+    registry radioid.net's cache download keeps next to it (owns_cache False)."""
+
+    key = "brandmeister"
+    listed_modes = frozenset({"DMR"})
+    expected_in = "radioid"
+    description = ("DMR-Relais am BrandMeister-Netz mit Frequenz, Farbcode und Standort aus dem laufenden "
+                   "Relais; nur in den letzten 30 Tagen gesehene.")
+    label = "BrandMeister"
+    attribution = "BrandMeister Geräteliste (brandmeister.network)"
+    url = "brandmeister.network"
+    owns_cache = False
+    priority = {"frequency": 8, "ctcss": 8, "color_code": 8, "location": 8, "status": 8}
+
+    def correction(self, repeater: Any) -> Correction | None:
+        device = repeater.sources.get("brandmeister")
+        if not device:
+            return None
+        return Correction(
+            f"https://brandmeister.network/?page=device&id={quote(str(device))}",
+            "BrandMeister-Geräteseite. Ändern kann nur der Sysop (SelfCare-Dashboard bzw. "
+            "Konfiguration des Relais).",
+            german=False,
+        )
+
+    def client(self) -> Any:
+        from brandmeister import Brandmeister
+
+        return Brandmeister(self.config)
+
+    def fetch(self, country: str, force_refresh: bool = False) -> SourceFetch:
+        devices, as_of = self.client().repeater_devices(country, force_refresh=force_refresh)
+        converted = (repeaters_module.from_brandmeister_repeater(device, country, as_of) for device in devices)
+        return SourceFetch([repeater for repeater in converted if repeater is not None])
+
+    def cache_status(self, country: str | None = None) -> dict[str, Any]:
+        path = self.client()._devices_cache_path()
+        return {"exists": path.exists(), "path": str(path)}
+
+    def cache_mtime(self, country: str) -> float | None:
+        return _mtime(self.client()._devices_cache_path())
 
     def check_connectivity(self) -> tuple[str, str]:
         import brandmeister
@@ -771,6 +805,7 @@ def _converted(records, convert, country: str) -> list[Any]:
 # the CpgenConfig method building its config.
 SOURCE_CLASSES: list[tuple[type[RepeaterSource], str]] = [
     (RadioidSource, "brandmeister_config"),
+    (BrandmeisterSource, "brandmeister_config"),
     (RepeaterBookSource, "repeaterbook_config"),
     (RepeaterMapSource, "repeatermap_config"),
     (OevsvSource, "source_config"),
@@ -798,8 +833,6 @@ def build_sources(cpgen_config: Any, include_disabled: bool = False) -> list[Rep
     ]
 
 
-# Provenance keys (Repeater.sources) that belong to a registry source of another key.
-_PROVENANCE_OWNERS = {"brandmeister": "radioid"}
 SOURCES_FILENAME = "SOURCES.txt"
 
 
@@ -808,7 +841,7 @@ def sources_text(channels: Any) -> str:
     contributed at least one of `channels` (codeplug.GeneratedChannel). ÖVSV's CC BY 4.0
     requires naming the source wherever its data is passed on - a codeplug file is."""
     used = {
-        _PROVENANCE_OWNERS.get(key, key)
+        key
         for channel in channels
         for key in (getattr(getattr(channel, "repeater", None), "sources", None) or {})
     }
@@ -834,7 +867,7 @@ def record_links(repeater: Any) -> list[tuple[str, str]]:
     links: list[tuple[str, str]] = []
     seen: set[str] = set()
     for key in getattr(repeater, "sources", None) or {}:
-        owner = _PROVENANCE_OWNERS.get(str(key)) or str(key)
+        owner = str(key)
         source_class = classes.get(owner)
         if source_class is None or owner in seen:
             continue

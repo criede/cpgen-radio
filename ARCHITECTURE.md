@@ -1098,7 +1098,11 @@ inactive and planned repeaters with a warning; every generated codeplug gets a
 `SOURCES.txt` naming the sources of its channels (`repeater_sources.sources_text()`).
 The comparison adds `ctcss` (uplink tone) and `status` conflicts.
 
-Registered sources: radioid.net/BrandMeister, RepeaterBook, repeatermap.de, ÖVSV
+Registered sources: radioid.net (`radioid`) and BrandMeister (`brandmeister`, the device
+registry's repeaters - 6-digit ids, seen in the last 30 days, rank 8 ahead of radioid's 10,
+`owns_cache = False` on the registry radioid's cache download keeps next to it,
+`expected_in = "radioid"`: a group without radioid is a critical `missing_listing`
+conflict), RepeaterBook, repeatermap.de, ÖVSV
 (`oevsv.py`, Austria), USKA (`uska.py`, Switzerland) and the two views of the DF6AX relay
 map (`df6ax.py`, Germany): `dl3el` (the DL3EL list's FM channels, primary, owns the cache
 file) and `df6ax` (its network part, enrich, `owns_cache = False`, `converter =

@@ -8424,3 +8424,18 @@ executable is never in the way.
     color, tooltip with the corrected value) and in the correction report, with the
     band-plan reason. The merge and the codeplug still use the corrected value.
 
+444. **radioid.net and BrandMeister are two sources.** Before, BrandMeister's device registry
+    only enriched radioid.net's records (coordinates, network tag, a private radioid-vs-BM
+    diff). Now `BrandmeisterSource` lists the registry's repeaters as records of their own,
+    and the normal merge and comparison join them. Owner decisions: only devices seen in
+    the last 30 days (`brandmeister.REPEATER_LISTED_WINDOW`); ranks BrandMeister 8 (data
+    from the running repeater), radioid.net 10; a repeater BrandMeister knows but radioid.net
+    does not is a critical conflict ("Relais, die brandmeister kennt, aber radioid nicht, ist
+    ein kritischer konflikt") - `RepeaterSource.expected_in`. Such a repeater still becomes a
+    channel like any other single-source record. Repeaters are told from hotspots by the
+    6-digit id, not by the "MMDVM Host" link name many real repeaters use too: in the German
+    registry all 307 six-digit devices were radioid.net repeaters and none of the 1901
+    seven/nine-digit ones. The BrandMeister network tag and `online` still need a link
+    within 24 h of the registry fetch (`device_actively_connected()`). radioid.net records
+    carry no coordinates any more; BrandMeister's or the city estimate supply them.
+

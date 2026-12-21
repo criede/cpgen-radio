@@ -54,27 +54,6 @@ def ascii_safe_name(text: str, fallback: str) -> str:
 # be a personal device rather than a shared community repeater.
 HOTSPOT_LINKNAME = "MMDVM Host"
 
-# (radioid.net field, BrandMeister field) pairs that describe the same thing
-# but may hold different values between the two sources.
-COMPARABLE_FIELDS = [
-    ("callsign", "callsign"),
-    ("city", "city"),
-    ("color_code", "colorcode"),
-    ("frequency", "tx"),
-]
-
-# How much a mismatch in each COMPARABLE_FIELDS entry actually matters - surfaced by
-# repeaters.compare_country_channels() alongside its own cross-source conflicts.
-# "critical" (color_code/frequency): would put a channel on the wrong DMR color code or
-# frequency - a real functional problem. "low" (callsign/city): cosmetic - spelling or an
-# appended locator, not something that breaks anything.
-COMPARABLE_FIELD_SEVERITY = {
-    "callsign": "low",
-    "city": "low",
-    "color_code": "critical",
-    "frequency": "critical",
-}
-
 # How recently a device (one entry from _download_devices()'s own live global registry) must
 # have reported its own "last_seen" heartbeat, AS OF THE MOMENT THAT REGISTRY WAS ACTUALLY
 # FETCHED (see device_actively_connected()'s own `as_of` parameter - never real wall-clock
@@ -105,18 +84,32 @@ def device_actively_connected(device: dict[str, Any] | None, as_of: datetime) ->
     mistake). A missing or unparseable "last_seen" counts as not connected (a genuinely live
     device reports one on every real heartbeat, so its absence already means something is
     wrong with treating this as live). Used by get_hotspots() (a stale-but-listed hotspot
-    shouldn't count as "currently online") and _build() (a repeater's own BrandMeister network
+    shouldn't count as "currently online") and repeaters.from_brandmeister_repeater() (a repeater's BrandMeister network
     tag should reflect an active link, not a historical one)."""
-    if not device:
-        return False
-    last_seen = device.get("last_seen")
-    if not last_seen:
-        return False
+    return bool(device) and last_seen_within(device or {}, as_of, DEVICE_ACTIVE_WINDOW)
+
+
+# A BrandMeister repeater counts only when its device reported within this window of the
+# registry fetch (owner decision, DECISIONS #444). The device endpoint itself already seems
+# to cut at ~24h (see DEVICE_ACTIVE_WINDOW), so this mainly bounds an aging cached copy.
+REPEATER_LISTED_WINDOW = timedelta(days=30)
+
+
+def is_repeater_device_id(device_id: Any) -> bool:
+    """Repeaters have 6-digit DMR ids (MCC + 3); personal ids are 7 digits and hotspots
+    9. Checked against the German registry: all 307 six-digit devices are radioid.net
+    repeaters, none of the 1901 longer ones - so the id, not the "MMDVM Host" link name
+    (also used by many real repeaters), tells a repeater from a hotspot."""
+    text = str(device_id or "")
+    return text.isdigit() and len(text) == 6
+
+
+def last_seen_within(device: dict[str, Any], as_of: datetime, window: timedelta) -> bool:
     try:
-        seen_at = datetime.strptime(str(last_seen), "%Y-%m-%d %H:%M:%S")
+        seen_at = datetime.strptime(str(device.get("last_seen") or ""), "%Y-%m-%d %H:%M:%S")
     except ValueError:
         return False
-    return as_of - seen_at < DEVICE_ACTIVE_WINDOW
+    return as_of - seen_at < window
 
 
 class BrandmeisterError(RuntimeError):
@@ -677,24 +670,30 @@ class Brandmeister:
             ) from exc
 
     def _build(self, country: str, force_refresh: bool) -> list[dict[str, Any]]:
+        """radioid.net's list as is. The device registry is downloaded alongside, so a
+        refresh of this cache also refreshes BrandmeisterSource's data; joining the two is
+        the merge's job since the split (DECISIONS #444)."""
         repeaters = self._radioid.get_country(country, force_refresh=force_refresh)
+        self._download_devices(force_refresh=force_refresh)
+        return repeaters
+
+    def repeater_devices(self, country: str, force_refresh: bool = False) -> tuple[list[dict[str, Any]], datetime]:
+        """The registry's repeaters (is_repeater_device_id()) of `country` - by callsign
+        prefix, the device carries no country - seen within REPEATER_LISTED_WINDOW, plus
+        the registry's fetch time (device_actively_connected()'s `as_of`)."""
+        from bandplan import country_for_callsign
+        from repeaters import normalize_country
+
+        wanted = normalize_country(country)
         devices = self._download_devices(force_refresh=force_refresh)
-        # Computed ONCE here, at the one point this class actually knows the devices.json
-        # snapshot's own real fetch time, and baked into the merged/cached repeater record as
-        # "brandmeister_active" - not recomputed later against wall-clock "now" from a
-        # possibly much-older cached copy of this very record (get_country()'s own per-country
-        # cache can itself be read back up to max_cache_age_days later) - see
-        # device_actively_connected()'s own docstring on why that distinction matters.
         as_of = self._devices_as_of()
-        enriched = []
-        for repeater in repeaters:
-            device = devices.get(repeater.get("locator"))
-            merged = dict(repeater)
-            merged["brandmeister"] = device
-            merged["brandmeister_active"] = device_actively_connected(device, as_of)
-            merged["brandmeister_differences"] = self._diff(repeater, device) if device else None
-            enriched.append(merged)
-        return enriched
+        result = [
+            device for device_id, device in devices.items()
+            if is_repeater_device_id(device_id)
+            and last_seen_within(device, as_of, REPEATER_LISTED_WINDOW)
+            and normalize_country(country_for_callsign(str(device.get("callsign") or "")) or "") == wanted
+        ]
+        return result, as_of
 
     def _devices_as_of(self) -> datetime:
         """The real-world moment _download_devices()'s own current result reflects - its
@@ -711,24 +710,11 @@ class Brandmeister:
     def _devices_cache_path(self) -> Path:
         return self.config.cache_dir / "devices.json"
 
-    def _diff(self, repeater: dict[str, Any], device: dict[str, Any]) -> dict[str, dict[str, Any]]:
-        differences: dict[str, dict[str, Any]] = {}
-        for radioid_field, brandmeister_field in COMPARABLE_FIELDS:
-            radioid_value = repeater.get(radioid_field)
-            brandmeister_value = device.get(brandmeister_field)
-            differs = (
-                _city_values_differ(radioid_value, brandmeister_value) if radioid_field == "city"
-                else _values_differ(radioid_value, brandmeister_value)
-            )
-            if differs:
-                differences[radioid_field] = {"radioid": radioid_value, "brandmeister": brandmeister_value}
-        return differences
-
     def _download_devices(self, force_refresh: bool = False) -> dict[Any, dict[str, Any]]:
         """BrandMeister's entire global device registry, keyed by device id - cached as one
         shared file (same age convention as every other cache here), not a live fetch on
-        every call anymore. Feeds both get_hotspots() and _build()'s own repeater-enrichment
-        path, so caching it here benefits both at once. This endpoint's own devices all had a
+        every call anymore. Feeds both get_hotspots() and repeater_devices() (BrandmeisterSource),
+        so caching it here benefits both at once. This endpoint's own devices all had a
         "last_seen" under 24h old relative to their own fetch time in a real 33124-device
         snapshot - genuinely reflecting active connections as of that fetch - but the LOCAL
         copy of that snapshot is itself cached for up to max_cache_age_days: being present
@@ -800,41 +786,6 @@ def _default_config() -> BrandmeisterConfig:
 
     return CpgenConfig.load().brandmeister_config()
 
-
-
-def _values_differ(radioid_value: Any, brandmeister_value: Any) -> bool:
-    try:
-        return float(radioid_value) != float(brandmeister_value)
-    except (TypeError, ValueError):
-        # Case differences alone don't count - "db0xx" and "DB0XX" aren't a real conflict.
-        return str(radioid_value).strip().lower() != str(brandmeister_value).strip().lower()
-
-
-_MIN_HARMLESS_SHARED_WORD_LENGTH = 6
-
-
-def _city_words(value: str) -> set[str]:
-    return set(re.findall(r"[a-z0-9]+", value.lower()))
-
-
-def _city_values_differ(radioid_value: Any, brandmeister_value: Any) -> bool:
-    """Same as _values_differ(), but additionally treats two city values as agreement (not
-    a conflict) whenever they share at least one word longer than
-    _MIN_HARMLESS_SHARED_WORD_LENGTH characters - e.g. "Brocken/Harz" vs. "Brocken-Harz
-    JO51HT" share "brocken" (7 chars), "Musterstadt" vs. "12345 Musterstadt / Ortsteil"
-    share "musterstadt" (11 chars). One matching significant word is enough on its own:
-    whatever else differs between the two values (a locator, a postal code, a district
-    name, punctuation, case, ...) isn't a real disagreement about which city this is, just
-    a different way of writing the same one. A short (<=6 character) word isn't trusted for
-    this alone - too easy to coincidentally match a genuinely different city's own words -
-    but doesn't block a real match found via a different, longer, word."""
-    a_words = _city_words(str(radioid_value or ""))
-    b_words = _city_words(str(brandmeister_value or ""))
-    if a_words == b_words:
-        return False
-    if any(len(word) > _MIN_HARMLESS_SHARED_WORD_LENGTH for word in a_words & b_words):
-        return False
-    return True
 
 
 def _slugify(value: str) -> str:

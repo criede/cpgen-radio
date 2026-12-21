@@ -1009,8 +1009,8 @@ _CATALOG_EN: dict[str, str] = {
     "Quellen": "Sources",
     "Details": "Details",
     "Warnungen": "Warnings",
-    "Vergleicht dieselben Länder über radioid.net/BrandMeister, RepeaterBook und "
-    "repeatermap.de hinweg, ohne sie zu einem einzigen Kanal zusammenzuführen wie "
+    "Vergleicht dieselben Länder über alle aktivierten Datenquellen "
+    "hinweg, ohne sie zu einem einzigen Kanal zusammenzuführen wie "
     "es die eigentliche Codeplug-Generierung tut - Widersprüche zwischen den "
     "Quellen bleiben so sichtbar. \"Kritisch\" (rot) = unterschiedliche RX-Frequenz, "
     "TX-Frequenz oder Farbcode zwischen den Quellen - würde den Kanal auf die "
@@ -1030,8 +1030,8 @@ _CATALOG_EN: dict[str, str] = {
     "erscheint sofort aus dem Zwischenspeicher. Läuft eine Neuberechnung, geschieht "
     "das im Hintergrund - andere Reiter bleiben währenddessen normal nutzbar, mit "
     "einer laufend aktualisierten Fortschritts- und Restzeitschätzung oben.":
-        "Compares the same countries across radioid.net/BrandMeister, RepeaterBook "
-        "and repeatermap.de without merging them into a single channel the way "
+        "Compares the same countries across all enabled data sources "
+        "without merging them into a single channel the way "
         "actual codeplug generation does - disagreements between sources stay "
         "visible this way. \"Critical\" (red) = differing RX frequency, TX "
         "frequency or color code between sources - would put the channel on the "
@@ -1063,6 +1063,8 @@ _CATALOG_EN: dict[str, str] = {
     "{label} ({count} von {total} · {pct_total:.1f}% aller Kanäle)":
         "{label} ({count} of {total} · {pct_total:.1f}% of all channels)",
     "{label} (0 von 0)": "{label} (0 of 0)",
+    "Weltweite DMR-Relaisliste von radioid.net (Farbcode, Talkgroups).": "Worldwide DMR repeater list from radioid.net (color code, talkgroups).",
+    "DMR-Relais am BrandMeister-Netz mit Frequenz, Farbcode und Standort aus dem laufenden Relais; nur in den letzten 30 Tagen gesehene.": "DMR repeaters on the BrandMeister network with frequency, color code and position from the running repeater; only those seen in the last 30 days.",
     "So von der Quelle gelistet; cpgen korrigiert es beim Einlesen auf {value}.": "As listed by the source; cpgen corrects it to {value} on import.",
     "Mit dem gelisteten Offset liegt die Eingabe bei {tx} MHz, außerhalb des Amateurfunkbands; mit umgekehrtem Offset liegen beide Frequenzen im Band.": "With the listed offset the input is {tx} MHz, outside the amateur band; with the offset reversed both frequencies are inside the band.",
     "Klicken: Eintrag bei der Quelle öffnen": "Click: open the entry at the source",

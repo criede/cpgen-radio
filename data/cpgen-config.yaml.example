@@ -120,6 +120,7 @@ geoapi_world:
 # echolink and fmfunknetz only add networks, online state and missing tones.
 repeater_sources:
   radioid: true
+  brandmeister: true
   repeaterbook: true
   repeatermap: true
   oevsv: true

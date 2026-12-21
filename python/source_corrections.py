@@ -55,14 +55,14 @@ FIELDS: list[tuple[str, Callable[[Any], str], str | None]] = [
 ]
 # repeaters.ChannelConflict.field -> the FIELDS rows it concerns (detail window coloring).
 CONFLICT_ROWS: dict[str, tuple[str, ...]] = {
-    "rx_frequency": ("RX MHz (Ausgabe)",), "brandmeister_frequency": ("RX MHz (Ausgabe)",),
+    "rx_frequency": ("RX MHz (Ausgabe)",),
     "frequency_direction": ("RX MHz (Ausgabe)", "TX MHz (Eingabe)"),
     "tx_frequency": ("TX MHz (Eingabe)",), "tx_out_of_band": ("TX MHz (Eingabe)",),
     "tx_offset_sign": ("RX MHz (Ausgabe)", "TX MHz (Eingabe)"),
-    "color_code": ("Farbcode",), "brandmeister_color_code": ("Farbcode",),
+    "color_code": ("Farbcode",),
     "ctcss": ("CTCSS TX", "CTCSS RX"), "modes": ("Modi",), "locator": ("Locator", "Koordinaten"),
-    "status": ("Status",), "callsign": ("Rufzeichen",), "brandmeister_callsign": ("Rufzeichen",),
-    "brandmeister_city": ("Ort",),
+    "status": ("Status",), "callsign": ("Rufzeichen",),
+    "missing_listing": ("Rufzeichen",),
 }
 # Positions closer than this are the same site written differently, not an error.
 _SAME_SITE_KM = 1.0

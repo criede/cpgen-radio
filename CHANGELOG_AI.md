@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- radioid.net and BrandMeister are now two separate data sources, each with its own column
+  in the source comparison and its own "Daten korrigieren" target. BrandMeister counts only
+  repeaters seen in the last 30 days and ranks ahead of radioid.net. A repeater BrandMeister
+  knows but radioid.net does not is a critical conflict.
 - Source comparison: a frequency cpgen corrects on import (radioid's reversed offset) now
   shows the source's own wrong value in the detail window, in the conflict color, and the
   correction report includes it.

@@ -3501,7 +3501,7 @@ def _country_source_fingerprint(country: str, repeater_sources) -> dict[str, flo
         source.key: source.cache_mtime(country) for source in repeater_sources if source.covers(country)
     }
     # Bumped whenever the comparison logic changes what a cached result would contain.
-    fingerprint["comparison_version"] = 12  # 12: listed raw values, 11: disjoint modes split, 4: modes, 5: locator, 6: online tie, 7: inputs from band plan, 8: entry_url, 9: listed_modes, 10: FM tone at FM+DMR
+    fingerprint["comparison_version"] = 13  # 13: BrandMeister own source, 12: listed raw values, 11: disjoint modes split, 4: modes, 5: locator, 6: online tie, 7: inputs from band plan, 8: entry_url, 9: listed_modes, 10: FM tone at FM+DMR
     return fingerprint
 
 
@@ -16094,12 +16094,8 @@ class ChannelComparisonTab(QWidget):
     # (repeater_sources.py) - not meant to be user-facing; the registry's labels are.
     SOURCE_DISPLAY_NAMES = repeater_sources_module.source_labels()
 
-    # (key, label) - the "Konflikttyp" checkbox row. Groups repeaters.ChannelConflict.field
-    # values into 4 buckets: radioid.net's own "frequency" is what becomes
-    # Repeater.rx_frequency (see repeaters._from_radioid()), so its own diff against
-    # BrandMeister's "tx" field (brandmeister.COMPARABLE_FIELDS) - surfaced as
-    # "brandmeister_frequency" - is an RX-frequency-type disagreement, not TX, despite the
-    # field names on either side of that particular comparison.
+    # (key, label) - the "Konflikttyp" checkbox row, grouping repeaters.ChannelConflict.field
+    # values.
     CONFLICT_TYPE_OPTIONS = [
         ("rx_frequency", "RX-Frequenz"),
         ("tx_frequency", "TX-Frequenz"),
@@ -16112,15 +16108,15 @@ class ChannelComparisonTab(QWidget):
         ("other", "Sonstige"),
     ]
     CONFLICT_TYPE_FIELDS = {
-        "rx_frequency": {"rx_frequency", "brandmeister_frequency"},
+        "rx_frequency": {"rx_frequency"},
         "tx_frequency": {"tx_frequency", "tx_out_of_band", "tx_offset_sign"},
         "frequency_direction": {"frequency_direction"},
-        "color_code": {"color_code", "brandmeister_color_code"},
+        "color_code": {"color_code"},
         "ctcss": {"ctcss"},
         "modes": {"modes"},
         "locator": {"locator"},
         "status": {"status"},
-        "other": {"callsign", "brandmeister_callsign", "brandmeister_city"},
+        "other": {"callsign", "missing_listing"},
     }
 
     SEVERITY_LABELS = {
@@ -16291,8 +16287,8 @@ class ChannelComparisonTab(QWidget):
 
         layout = QVBoxLayout(self)
         layout.addWidget(_wrapped_label(tr(
-            "Vergleicht dieselben Länder über radioid.net/BrandMeister, RepeaterBook und "
-            "repeatermap.de hinweg, ohne sie zu einem einzigen Kanal zusammenzuführen wie "
+            "Vergleicht dieselben Länder über alle aktivierten Datenquellen "
+            "hinweg, ohne sie zu einem einzigen Kanal zusammenzuführen wie "
             "es die eigentliche Codeplug-Generierung tut - Widersprüche zwischen den "
             "Quellen bleiben so sichtbar. \"Kritisch\" (rot) = unterschiedliche RX-Frequenz, "
             "TX-Frequenz oder Farbcode zwischen den Quellen - würde den Kanal auf die "

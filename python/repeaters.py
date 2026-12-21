@@ -1000,6 +1000,17 @@ def _compare_group(
             f"{source_name}: TX {repeater.tx_frequency:.4f} MHz liegt außerhalb jedes bekannten "
             "Amateurfunkbands (auch mit umgekehrtem Offset-Vorzeichen nicht behebbar).",
         ))
+    # A source whose records must all be registered elsewhere too (expected_in): a group
+    # without that source means one of the two lists is wrong (BrandMeister vs radioid.net).
+    for source_name in sorted(full_group):
+        expected = getattr(priorities.get(source_name), "expected_in", None)
+        if expected and expected in priorities and expected not in full_group:
+            conflicts.append(ChannelConflict(
+                "missing_listing", "critical",
+                f"{source_name} kennt das Relais, {expected} nicht - jedes Relais bei {source_name} "
+                f"sollte bei {expected} registriert sein (falsches Rufzeichen, falsche Frequenz oder "
+                "fehlende Registrierung).",
+            ))
     callsigns = {source: repeater.callsign for source, repeater in group.items()}
     normalized_callsigns = {source: _strip_harmless_callsign_suffix(value) for source, value in callsigns.items()}
     if len(set(normalized_callsigns.values())) > 1:
@@ -1315,22 +1326,11 @@ def _from_radioid(record: dict[str, Any]) -> Repeater | None:
             f"(listed frequency {listed_rx:.4f} MHz)."
         )
 
-    device = record.get("brandmeister") or {}
+    # radioid.net's own data only - BrandMeister's device registry is a source of its own
+    # now (repeater_sources.BrandmeisterSource, DECISIONS #444); the merge joins the two.
+    # radioid.net has no coordinates; a repeater only it knows gets them from the city.
     networks = _networks_from_text(record.get("ipsc_network") or "")
-    # "brandmeister_active" is Brandmeister._build()'s own precomputed
-    # device_actively_connected() result (see its own docstring on why this can't just be
-    # recomputed here against wall-clock "now" instead: get_country()'s own per-country cache
-    # holding this very record can be read back up to max_cache_age_days after _build()
-    # actually ran, long after the devices.json snapshot it was computed against was "now").
-    # Only an actively connected device gets to add the "BrandMeister" network tag, which in
-    # turn (see _build_channels()) is what decides whether this repeater gets a real
-    # BrandMeister-labeled DMR channel instead of falling back to a plain, network-less one.
-    # .get(..., bool(device)) falls back to plain presence for a record built before this
-    # field existed (an already-cached country file from an older cpgen version).
-    if record.get("brandmeister_active", bool(device)):
-        networks.add("BrandMeister")
-
-    lat, lon = _plausible_coordinates(_to_float(device.get("lat")), _to_float(device.get("lng")))
+    lat = lon = None
     listed: dict[str, float] = {}
     if raw_tx is not None:
         listed["tx_frequency"] = raw_tx
@@ -1353,7 +1353,7 @@ def _from_radioid(record: dict[str, Any]) -> Repeater | None:
         grid_square=_maidenhead(lat, lon) if lat is not None and lon is not None else "",
         color_code=_to_int(record.get("color_code")),
         talkgroups=record.get("talkgroups") or [],
-        sources={"radioid": record.get("locator"), "brandmeister": device.get("id")},
+        sources={"radioid": record.get("locator")},
     )
 
 
@@ -1426,6 +1426,22 @@ def _from_cluster_member_device(device: dict[str, Any], country: str) -> Repeate
         color_code=_to_int(device.get("colorcode")),
         sources={"brandmeister": device.get("id")},
     )
+
+
+def from_brandmeister_repeater(device: dict[str, Any], country: str, as_of: Any) -> Repeater | None:
+    """A BrandMeister registry repeater (Brandmeister.repeater_devices()) as its own
+    source's record: the network tag and "online" only for a device connected at the
+    registry's fetch time, like the radioid.net enrichment did before the split."""
+    import brandmeister
+
+    repeater = _from_cluster_member_device(device, country)
+    if repeater is None:
+        return None
+    if brandmeister.device_actively_connected(device, as_of):
+        repeater.online = True
+    else:
+        repeater.networks = set()
+    return repeater
 
 
 def _from_repeaterbook(record: dict[str, Any]) -> Repeater | None:
