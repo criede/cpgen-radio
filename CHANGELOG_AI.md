@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Radio horizon: the coarse coverage check no longer fails for the cell around a repeater
+  ("The two points must be at least one meter apart") when that cell's centre coincides with
+  the repeater's own snapped position; it counts as the repeater's own cell.
 - VGC VR-N76: write the codeplug straight to the radio over Bluetooth LE from the codeplug's
   "Actions" tab: list of paired radios (last used preselected), pairing from cpgen with
   instructions for the radio, check, backup, transfer with read-back verification, restore.

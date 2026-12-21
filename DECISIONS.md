@@ -8000,3 +8000,14 @@ executable is never in the way.
     (`vgc_bluetooth._changes()`, same comparison as the read-back check): 42 instead of 198
     writes for the test codeplug, none for a repeated transfer. Consequence: a real channel
     differing only in the `sign` bit is not rewritten on restore.
+
+400. **A coverage cell whose centre coincides with the snapped repeater point has 0 dB path
+    loss, like the repeater's own cell.** The repeater endpoint is snapped to its resolution-8
+    H3 cell centre; a resolution-7 (coarse) cell has exactly the same centre as its centre
+    child, so for a repeater in that child the coarse cell's link has length 0. The Rust
+    prewarmer only special-cased `cell_id == repeater_h3_cell` (same resolution), passed the
+    zero-length path to `path_loss_db()`, got "The two points must be at least one meter
+    apart" and recorded the cell as failed (retried only after a day) - the coarse check then
+    treated the cell around the repeater as unreachable. Now any cell centre closer than 1 m
+    to the repeater point counts as the own cell (`main.rs`). No algorithm-version bump: only
+    previously failed cells change, and their failure records expire by themselves.

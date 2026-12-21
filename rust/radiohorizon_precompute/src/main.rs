@@ -138,7 +138,14 @@ fn process_job(
     let outcomes: Vec<(&Cell, Result<f64>)> = to_compute
         .into_par_iter()
         .map(|cell| {
-            let outcome = if cell.cell_id == job.repeater_h3_cell {
+            // The repeater's own cell, and any cell whose centre coincides with the snapped
+            // repeater point: a coarse (resolution 7) cell shares its centre with its centre
+            // child at the fine resolution 8, so for a repeater in that child the coarse
+            // cell's centre IS the repeater endpoint - path_loss_db() would reject the
+            // zero-length path ("at least one meter apart") and record a failure.
+            let outcome = if cell.cell_id == job.repeater_h3_cell
+                || radiohorizon::distance_m(point_a.0, point_a.1, cell.lat, cell.lon) < 1.0
+            {
                 Ok(0.0)
             } else {
                 let point_b = (cell.lat, cell.lon, radiohorizon::mm_to_meters(radio_height_mm));
