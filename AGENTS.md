@@ -124,8 +124,15 @@ There is no `tests/` directory and no pytest suite - see "Testing" below.
   sliders/dials (and anything else a wheel tick would edit) must let the tick scroll the
   enclosing scroll area instead - or ignore it when there is none - so scrolling a page can
   never change a value by accident. This is enforced app-wide by `_NestedScrollFilter`
-  (`_WHEEL_INPUT_FIELD_TYPES`, `config_gui.py`); a new input widget type that reacts to the
+  (`_WHEEL_INPUT_FIELD_TYPES`, `config_gui.py`), attached per widget at polish time by
+  `_WheelGuardStyle` (`_wheel_guard_targets()`); a new input widget type that reacts to the
   wheel must be added there, and no widget may opt out. Scroll bars are not input fields.
+- **No app-wide Python event filter, and no `QApplication.notify()` override.** Every Python
+  callback Qt makes on the GUI thread must take the GIL; while any Python worker thread is
+  busy that is a 5-15 ms wait per callback on Windows. An app-wide filter is called ~500
+  times per tab switch (measured 3.3 s instead of 58 ms). Attach filters to the few widgets
+  that need them, and keep GIL-heavy work out of tab-switch paths (no reload on `showEvent`
+  when nothing changed).
 - **A long-running loop must report progress on a wall-clock cadence, not a fixed step
   count.** Every 5-10 seconds, not every N items - a step count silently drifts back into a
   multi-minute silent stretch the moment a workload turns out bigger or slower than whoever

@@ -3647,12 +3647,21 @@ class ChannelComparisonWorker(_LowPriorityThread):
     finished_compare = Signal()
     failed = Signal(str)
 
-    def __init__(self, *args, countries: list[str] | None = None, **kwargs) -> None:
+    def __init__(
+        self, *args, countries: list[str] | None = None, shown_fingerprints: dict[str, dict] | None = None,
+        **kwargs,
+    ) -> None:
         super().__init__(*args, **kwargs)
         self._cpgen_config = _load_active_config()  # GUI thread: see _load_active_config()
         # Given: exactly these countries (one generated codeplug's, see CodeplugViewerWidget's
         # "Konflikte" tab) instead of every country the config references.
         self._countries = countries
+        # {country: fingerprint} the caller already shows: skipped entirely - no JSON load,
+        # no country_ready. Re-showing the tab used to deserialize every country again on
+        # this thread, and that GIL-heavy work made every Qt callback of the GUI wait.
+        self._shown_fingerprints = shown_fingerprints or {}
+        # {country: fingerprint} of each emitted result; set before country_ready is emitted.
+        self.fingerprints: dict[str, dict] = {}
 
     def run(self) -> None:
         try:
@@ -3683,8 +3692,10 @@ class ChannelComparisonWorker(_LowPriorityThread):
             total = len(countries)
             for done, country in enumerate(countries, start=1):
                 fingerprint_before = _country_source_fingerprint(country, repeater_sources)
-                cached = _load_cached_comparison(cache_dir, country, fingerprint_before)
-                if cached is not None:
+                if self._shown_fingerprints.get(country) == fingerprint_before:
+                    pass  # the caller already shows exactly this result
+                elif (cached := _load_cached_comparison(cache_dir, country, fingerprint_before)) is not None:
+                    self.fingerprints[country] = fingerprint_before
                     self.country_ready.emit(country, cached, True)
                 else:
                     start_time = time.monotonic()
@@ -3701,6 +3712,7 @@ class ChannelComparisonWorker(_LowPriorityThread):
                     # time - defeating the whole point of this cache.
                     fingerprint_after = _country_source_fingerprint(country, repeater_sources)
                     _save_cached_comparison(cache_dir, country, fingerprint_after, result)
+                    self.fingerprints[country] = fingerprint_after
                     self.country_ready.emit(country, result, False)
 
                 remaining = total - done
@@ -6050,7 +6062,7 @@ def _make_limits_label(provider: "Callable[[], list[tuple[str, int, int | None]]
         label.setText(_selection_limits_html(entries))
         label.setVisible(bool(entries))
 
-    label.refresh = refresh  # type: ignore[attr-defined]
+    label.refresh = refresh
     refresh()
     return label
 
@@ -16171,6 +16183,9 @@ class ChannelComparisonTab(QWidget):
         # whatever was already known immediately, even before a background recheck (if one
         # turns out to be needed at all - see the persistent comparison cache) finishes.
         self._comparisons_by_country: dict[str, list[repeaters.ChannelComparison]] = {}
+        # {country: source fingerprint} of what _comparisons_by_country holds - lets the
+        # worker skip unchanged countries on a re-show (see ChannelComparisonWorker).
+        self._shown_fingerprints: dict[str, dict] = {}
         self._comparisons: list[repeaters.ChannelComparison] = []
         self._severities: dict[int, str] = {}
         self._worker: ChannelComparisonWorker | None = None
@@ -16404,7 +16419,9 @@ class ChannelComparisonTab(QWidget):
     def _build(self) -> None:
         if self._worker is not None and self._worker.isRunning():
             return  # already computing (e.g. a rapid tab-switch back and forth) - let it finish
-        self._worker = ChannelComparisonWorker(self, countries=self._only_countries)
+        self._worker = ChannelComparisonWorker(
+            self, countries=self._only_countries, shown_fingerprints=dict(self._shown_fingerprints)
+        )
         self._worker.started.connect(self._on_started)
         self._worker.country_ready.connect(self._on_country_ready)
         self._worker.progress.connect(self._on_progress)
@@ -16419,12 +16436,16 @@ class ChannelComparisonTab(QWidget):
         # (global)"/a codeplug since the last run) right away, rather than leaving its old
         # rows lingering until its own (never-coming) country_ready would have replaced
         # them - table/filter-label refresh included, so this take effect immediately.
-        self._comparisons_by_country = {
-            country: comparisons
-            for country, comparisons in self._comparisons_by_country.items()
-            if country in countries
-        }
-        self._rebuild_comparisons()
+        dropped = set(self._comparisons_by_country) - set(countries)
+        if dropped:
+            self._comparisons_by_country = {
+                country: comparisons
+                for country, comparisons in self._comparisons_by_country.items()
+                if country in countries
+            }
+            for country in dropped:
+                self._shown_fingerprints.pop(country, None)
+            self._rebuild_comparisons()
         self.status_label.setText(tr("Prüfe {count} Land/Länder…").format(count=len(countries)))
         self.progress_bar.setRange(0, max(1, len(countries)))
         self.progress_bar.setValue(0)
@@ -16432,6 +16453,9 @@ class ChannelComparisonTab(QWidget):
 
     def _on_country_ready(self, country: str, comparisons: list, was_cache_hit: bool) -> None:
         self._comparisons_by_country[country] = comparisons
+        fingerprint = self._worker.fingerprints.get(country) if self._worker is not None else None
+        if fingerprint is not None:
+            self._shown_fingerprints[country] = fingerprint
         self._rebuild_comparisons()
 
     def _on_progress(self, done: int, total: int, eta_seconds: float | None) -> None:
@@ -19050,7 +19074,7 @@ def _widget_alive(widget: QWidget) -> bool:
 
 
 class _NestedScrollFilter(QObject):
-    """App-wide QEvent.Type.Wheel filter fixing two related, explicitly reported nested-scroll
+    """QEvent.Type.Wheel filter (attached per widget by _WheelGuardStyle, not app-wide) fixing two related, explicitly reported nested-scroll
     annoyances wherever one scrollable widget (QListWidget/QTreeWidget/a nested QScrollArea)
     sits inside another one (e.g. RoamingZonesEditor's checklists/cluster trees, themselves
     inside a per-codeplug zones override's own scroll area, itself inside CodeplugWidget's
@@ -19163,6 +19187,58 @@ class _NestedScrollFilter(QObject):
         finally:
             self._delivering_root = None
         return True
+
+
+def _wheel_guard_targets(widget: QWidget) -> list[QWidget]:
+    """Where _NestedScrollFilter must sit to see every wheel tick it acts on: input fields
+    (swallow or redirect), scroll-area viewports (an inert child's ignored tick bubbles to
+    the nearest one) and a web view's own render widget (it accepts ticks itself, so they
+    never bubble). A viewport is reached through its scroll area: polish() can hand over a
+    stale Python wrapper for a C++-created viewport ("already deleted"), the scroll area's
+    own viewport() call returns a valid one."""
+    if isinstance(widget, _WHEEL_INPUT_FIELD_TYPES):
+        return [widget]
+    if isinstance(widget, QAbstractScrollArea):
+        return [widget.viewport()]
+    if QWebEngineView is not None:
+        w = widget.parentWidget()
+        while w is not None:
+            if isinstance(w, QWebEngineView):
+                return [widget]
+            w = w.parentWidget()
+    return []
+
+
+class _WheelGuardStyle(QProxyStyle):
+    """Attaches _NestedScrollFilter once per widget, when Qt polishes it - instead of an
+    app-wide event filter. An app-wide Python filter runs for every event of every object
+    (~500 per tab switch), and each call must take the GIL: with any busy Python worker
+    thread that is a 5-15 ms wait per call on Windows, measured 3.3 s per tab switch
+    instead of 58 ms. polish() reaches every widget, stylesheet-styled and later-added ones
+    included (verified), so the wheel rule still covers all of them."""
+
+    def __init__(self, wheel_filter: "_NestedScrollFilter", base_style_name: str):
+        super().__init__(base_style_name)
+        self._wheel_filter = wheel_filter
+
+    def polish(self, arg):
+        # Every QStyle.polish overload (widget, application, palette) lands here.
+        result = super().polish(arg)
+        if isinstance(arg, QWidget):
+            try:
+                for target in _wheel_guard_targets(arg):
+                    target.installEventFilter(self._wheel_filter)  # a repeat install only reorders
+            except RuntimeError:
+                pass  # stale wrapper of a widget being torn down - nothing left to guard
+        return result
+
+
+def install_wheel_guard(app: QApplication) -> None:
+    """Enforce the wheel rule (AGENTS.md) for every widget of `app`. Kept as attributes so
+    the Python wrappers outlive `app` - see _NestedScrollFilter's own docstring."""
+    app._nested_scroll_filter = _NestedScrollFilter(app)
+    app._wheel_guard_style = _WheelGuardStyle(app._nested_scroll_filter, app.style().name())
+    app.setStyle(app._wheel_guard_style)
 
 
 class _TabBarWheelBlocker(QObject):
@@ -21393,7 +21469,7 @@ class MainWindow(QMainWindow):
         self._pending_update_path = None
         try:
             if os.name == "nt":
-                os.startfile(str(path))  # type: ignore[attr-defined]
+                os.startfile(str(path))
             else:
                 QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
         except Exception:  # noqa: BLE001 - nothing to do after the window is closing
@@ -21768,11 +21844,7 @@ def main() -> int:
     # Must run before ANY widget that might call tr() is constructed - see
     # i18n.load_language_preference()'s own docstring.
     i18n.load_language_preference()
-    # Kept as an explicit attribute (not just installEventFilter()'s own internal
-    # registration) so the Python wrapper is guaranteed to outlive `app` for its own
-    # lifetime - see _NestedScrollFilter's own docstring for what this fixes.
-    app._nested_scroll_filter = _NestedScrollFilter(app)
-    app.installEventFilter(app._nested_scroll_filter)
+    install_wheel_guard(app)
     window = MainWindow()
     window.show()
     return app.exec()

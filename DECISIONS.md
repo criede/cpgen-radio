@@ -8547,3 +8547,17 @@ executable is never in the way.
     DTMF, but `api/v1/repeaters.php` returns only call, mode, rx, tx, locator, lat/lon, qth,
     remarks, url), so it was flagged for something it cannot report (DM0BT).
 
+455. **Wheel guard per widget, not app-wide; the source comparison skips unchanged countries.**
+    Owner: "die ui ist unendlich zäh ... wechseln zwischen codeplugs und quellenvergleich
+    dauert sekunden ... eigentlich alle umschaltungen zwischen tabs". Measured offscreen
+    (`QTest.wheelEvent`, real config copy): a tab switch took 41 ms bare, 58 ms with the
+    app-wide `_NestedScrollFilter`, but 3.3 s with that filter plus one busy Python thread -
+    each of ~500 filter calls per switch waits for the GIL. `sys.setswitchinterval()` did not
+    help reliably (Windows wait granularity). Now `_WheelGuardStyle` (a `QProxyStyle`)
+    installs the same filter in `polish()` only on input fields, scroll-area viewports (via
+    the scroll area: polish() can pass a stale wrapper for a C++-created viewport) and web
+    views' render widgets: 0.5-0.7 s with a busy thread, identical wheel behavior in all
+    tested cases. `ChannelComparisonTab` re-ran its worker on every show, which reloaded and
+    deserialized every country's JSON (the busy thread itself) and rebuilt the table per
+    country; the worker now gets the fingerprints already shown and skips those countries.
+    Do not reintroduce an app-wide filter or a reload-on-show.

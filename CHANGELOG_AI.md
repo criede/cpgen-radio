@@ -10,6 +10,10 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- GUI much more responsive: tab switches no longer stall for seconds while a background
+  task runs (the mouse-wheel guard is attached per widget instead of filtering every event),
+  and reopening "Kanäle (Quellenvergleich)" no longer reloads unchanged countries.
+
 ## v0.0.26 (2026-12-21)
 
 - Channel detail window: "n. v." (grey) marks a field the source does not deliver at all,
