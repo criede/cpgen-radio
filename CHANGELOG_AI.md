@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- "Allgemein" tab: own callsign, name and email address, independent of the codeplugs
+  (`callsign`, `operator_name`, `operator_email`) - for update mails to database operators:
+  the prepared correction mails and website comments are signed with them.
 - HearHam "Daten korrigieren" opens the entry's comment page again (login); for every web
   form the prepared comment is put on the clipboard, ready to paste with Ctrl+V.
 - Conflict colors are now a warm ramp: Kritisch red, Mittel orange, Harmlos pale yellow -

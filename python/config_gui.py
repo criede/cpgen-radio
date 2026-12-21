@@ -1830,7 +1830,7 @@ def config_snapshot_diff(saved: dict[str, Any] | None, current: dict[str, Any]) 
 # offers to strip anything else out of a loaded file rather than silently dropping it the
 # first time the file gets saved back out (collect() only ever reconstructs these keys).
 KNOWN_TOP_LEVEL_KEYS = {
-    "callsign", "cache_dir", "output_dir", "max_cache_age_days", "request_timeout",
+    "callsign", "operator_name", "operator_email", "cache_dir", "output_dir", "max_cache_age_days", "request_timeout",
     "user_agent_override",
     "repeaterbook", "repeatermap", "radioid", "geoapi_world", "openrepeater", "anytone", "opengd77", "generic", "zones",
     "contacts", "talkgroups", "aprs_talkgroups", "default_talkgroup", "receive_group_list_enabled",
@@ -14984,7 +14984,20 @@ class GeneralTab(QWidget):
             f"<b>geoapi.world</b> ({tr('Ortsnamen in geo_zones/OV-Frequenzen')})"
         )
 
-        self._form.addRow(tr("Rufzeichen (für API-Zugriffe):"), self.callsign_edit)
+        self.operator_name_edit = QLineEdit()
+        self.operator_email_edit = QLineEdit()
+        self.operator_email_edit.setPlaceholderText(tr("z.B. name@example.org"))
+        operator_tip = tr(
+            "Eigene Angaben, unabhängig von den Codeplugs. Für Update-Mails an Datenbankbetreiber: "
+            "werden in die vorformulierten Korrektur-Mails und Webseiten-Kommentare "
+            "(\"Daten korrigieren\" im Quellenvergleich) eingesetzt. Name und E-Mail gehen an "
+            "keine API."
+        )
+        for edit in (self.callsign_edit, self.operator_name_edit, self.operator_email_edit):
+            edit.setToolTip(operator_tip)
+        self._form.addRow(tr("Eigenes Rufzeichen (API-Zugriffe, Update-Mails):"), self.callsign_edit)
+        self._form.addRow(tr("Eigener Name (Update-Mails):"), self.operator_name_edit)
+        self._form.addRow(tr("Eigene E-Mail-Adresse (Update-Mails):"), self.operator_email_edit)
         self._form.addRow(tr("Codeplug-Ausgabeverzeichnis:"), output_dir_row)
         self._form.addRow(tr("Cache-Verzeichnis:"), cache_dir_row)
         self._form.addRow(tr("Max. Cache-Alter:"), self.max_cache_age_spin)
@@ -15348,6 +15361,10 @@ class GeneralTab(QWidget):
             "radiohorizon": self._radiohorizon_values(),
             "repeater_sources": {key: check.isChecked() for key, check in self.repeater_source_checks.items()},
         }
+        # Only when set: an untouched config gets no empty keys.
+        for key, edit in (("operator_name", self.operator_name_edit), ("operator_email", self.operator_email_edit)):
+            if edit.text().strip():
+                result[key] = edit.text().strip()
         if self.user_agent_override_edit.text().strip():
             result["user_agent_override"] = self.user_agent_override_edit.text().strip()
         repeaterbook_token = self._resolve_secret(self.repeaterbook_token_edit, "repeaterbook")
@@ -15369,6 +15386,8 @@ class GeneralTab(QWidget):
 
     def set_values(self, data: dict[str, Any]) -> None:
         self.callsign_edit.setText(str(data.get("callsign", "")))
+        self.operator_name_edit.setText(str(data.get("operator_name") or ""))
+        self.operator_email_edit.setText(str(data.get("operator_email") or ""))
         self.output_dir_edit.setText(str(data.get("output_dir", DEFAULT_OUTPUT_DIR)))
         self.cache_dir_edit.setText(str(data.get("cache_dir", DEFAULT_CACHE_DIR)))
         self.max_cache_age_spin.setValue(int(data.get("max_cache_age_days", 90) or 0))
@@ -15890,17 +15909,27 @@ class _ChannelComparisonDetailDialog(QDialog):
         record = comparison.per_source[key]
         diffs = source_corrections.differences(key, comparison, self._merged, self._sources, self._labels)
         compared = [self._labels.get(other, other) for other in sorted(comparison.per_source)]
+        sender = self._sender()
         if correction.url.startswith("mailto:"):
             QDesktopServices.openUrl(QUrl(source_corrections.mail_url(
-                correction.url, record, diffs, compared, correction.german,
+                correction.url, record, diffs, compared, correction.german, sender,
             )))
             return
-        comment = source_corrections.explanation(record, diffs, compared, correction.german)
+        comment = source_corrections.comment(record, diffs, compared, correction.german, sender)
         # A foreign web form cannot be pre-filled from here: the comment goes to the
         # clipboard, ready to paste into the form's comment field.
         QGuiApplication.clipboard().setText(comment)
         QDesktopServices.openUrl(QUrl(correction.url))
         _CorrectionHelpDialog(self, self._labels.get(key, key), correction, diffs, comment).show()
+
+    @staticmethod
+    def _sender() -> "source_corrections.Sender":
+        """The operator's own callsign, name and address from the "Allgemein" tab - read live,
+        so an unsaved edit there already applies."""
+        cpgen_config = _load_active_config()
+        return source_corrections.Sender(
+            cpgen_config.callsign.strip(), cpgen_config.operator_name.strip(), cpgen_config.operator_email.strip(),
+        )
 
     @staticmethod
     def _severity_label(severity: str) -> str:

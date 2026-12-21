@@ -8340,3 +8340,13 @@ executable is never in the way.
     comment ready. A foreign web form cannot be pre-filled from the desktop app and HearHam
     offers no URL parameter for it, so every web-form correction copies the prepared
     comment to the clipboard before opening the page; the fill-in help says so.
+
+435. **Operator identity for correction reports: the existing `callsign` plus two keys.**
+    Owner: own callsign, name and email in the general settings, independent of codeplugs,
+    for update mails to database operators. The top-level `callsign` already was that
+    (API checks, "My Hotspots"), so it is reused, relabeled, instead of adding a second
+    callsign; `operator_name`/`operator_email` are new and only written when set. They go
+    only into the mail drafts and form comments the user sends themselves
+    (`source_corrections.Sender`); the User-Agent stays fixed - an installation's own
+    identity is never sent to an API. A missing part stays a bracketed placeholder. Read
+    live from the editor (`_load_active_config()`), so an unsaved edit already applies.

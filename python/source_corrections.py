@@ -67,6 +67,24 @@ CONFLICT_ROWS: dict[str, tuple[str, ...]] = {
 _SAME_SITE_KM = 1.0
 
 
+@dataclass(frozen=True)
+class Sender:
+    """The operator ("Allgemein" tab: callsign, operator_name, operator_email); an empty
+    part stays a placeholder in the text."""
+
+    callsign: str = ""
+    name: str = ""
+    email: str = ""
+
+    def signature(self, translate: Callable[[str], str]) -> list[str]:
+        name = self.name or translate("[Name]")
+        callsign = self.callsign or translate("[Rufzeichen]")
+        lines = [f"{name}, {callsign}"]
+        if self.email:
+            lines.append(self.email)
+        return lines
+
+
 @dataclass
 class Difference:
     label: str
@@ -216,7 +234,17 @@ def explanation(
     return "\n".join(lines)
 
 
-def mail_url(address_url: str, record: Any, diffs: list[Difference], compared: list[str], german: bool) -> str:
+def comment(record: Any, diffs: list[Difference], compared: list[str], german: bool, sender: Sender) -> str:
+    """The text for a web form's comment field: the report plus who sends it - the form
+    may not ask for a name, and the operator needs a way to reply."""
+    t = lambda text: _text(german, text)  # noqa: E731
+    lines = [explanation(record, diffs, compared, german), "", t("Gemeldet von:")]
+    return "\n".join(lines + sender.signature(t))
+
+
+def mail_url(
+    address_url: str, record: Any, diffs: list[Difference], compared: list[str], german: bool, sender: Sender,
+) -> str:
     """The prepared mail: `address_url` ("mailto:<address>") with subject and body."""
     t = lambda text: _text(german, text)  # noqa: E731
     subject = t("Korrektur Relaisliste: {entry}").format(entry=f"{record.callsign} {_frequency_text(record.rx_frequency)} MHz")
@@ -229,6 +257,6 @@ def mail_url(address_url: str, record: Any, diffs: list[Difference], compared: l
         text,
         "",
         t("Vielen Dank und 73"),
-        t("[Name, Rufzeichen]"),
+        *sender.signature(t),
     ]).replace("\n", "\r\n")
     return f"{address_url}?subject={quote(subject)}&body={quote(body)}"

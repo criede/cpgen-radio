@@ -4,10 +4,17 @@
 #   ~/.config/cpgen/cpgen-config.yaml
 
 # Your callsign - used by radioid.net's own connectivity check (looks up this
-# callsign's registered DMR ID) and to name "My Hotspots" zones. This has
+# callsign's registered DMR ID), to name "My Hotspots" zones and to sign update mails
+# to repeater database operators (see operator_name below). This has
 # nothing to do with any codeplug's own callsign below - cpgen can build
 # codeplugs for OMs other than whoever's API credentials are configured here.
 callsign: DL1TEST
+
+# Your own name and email address - only for update mails to repeater database operators:
+# the source comparison's "Daten korrigieren" puts them (with the callsign above) into the
+# prepared correction mails and website comments. Never sent to any API. Optional.
+# operator_name: Max Mustermann
+# operator_email: dl1test@example.org
 
 # Base directory for cached repeater data. Each source gets its own
 # subdirectory underneath (repeaterbook/, radioid/, brandmeister/).

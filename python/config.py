@@ -150,6 +150,11 @@ class CpgenConfig:
     """Access data and cache settings shared across cpgen's data-source modules."""
 
     callsign: str = ""
+    # "operator_name:"/"operator_email:" - the operator's own name and address, only for the
+    # correction mails and web-form comments to repeater database operators
+    # (source_corrections.py). Never sent to any API: DEFAULT_USER_AGENT stays fixed.
+    operator_name: str = ""
+    operator_email: str = ""
     cache_dir: Path = DEFAULT_CACHE_DIR
     # Base for each generated <callsign>-<device_id>/ directory and zip, unless a caller
     # passes cpgen.main(output_dir=...) explicitly.
@@ -247,6 +252,8 @@ class CpgenConfig:
         output_dir = Path(output_dir_value).expanduser() if output_dir_value else DEFAULT_OUTPUT_DIR
         return cls(
             callsign=data.get("callsign", ""),
+            operator_name=str(data.get("operator_name") or ""),
+            operator_email=str(data.get("operator_email") or ""),
             cache_dir=cache_dir,
             output_dir=output_dir,
             max_cache_age_days=data.get("max_cache_age_days", DEFAULT_MAX_CACHE_AGE_DAYS),
