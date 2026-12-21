@@ -15754,7 +15754,6 @@ class _ChannelComparisonDetailDialog(QDialog):
 
     # Taken over by the fusion. Blue, not green: green is the "Harmlos" conflict color.
     _FUSED_COLOR = QColor(207, 226, 255)
-    _SEVERITY_RANK = {"critical": 0, "medium": 1, "low": 2}
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -15827,7 +15826,7 @@ class _ChannelComparisonDetailDialog(QDialog):
             getattr(source_by_key.get(key), "listed_modes", None) for key in sources_in_group
         ]
         column_keys = ([""] if merged is not None else []) + list(sources_in_group)
-        tone_gaps = source_corrections.tone_gap_sources(comparison, sources)
+        fault_cells = source_corrections.fault_cells(comparison, merged, sources) if merged is not None else {}
         fields = source_corrections.FIELDS
         self.fields_table.clear()
         self.fields_table.setColumnCount(len(columns))
@@ -15836,7 +15835,6 @@ class _ChannelComparisonDetailDialog(QDialog):
         self.fields_table.setVerticalHeaderLabels([tr(label) for label, _getter, _group in fields])
         bold = QFont(self.fields_table.font())
         bold.setBold(True)
-        row_severity = self._row_severities(comparison)
         fused_tip = tr(
             "Von der Datenfusion übernommen - Mehrheitsentscheid bzw. verlässlichste Quelle; "
             "muss nicht korrekt sein, auch die Mehrheit kann irren."
@@ -15849,17 +15847,18 @@ class _ChannelComparisonDetailDialog(QDialog):
                 if raw is not None:
                     item.setToolTip(tr("So von der Quelle gelistet; cpgen korrigiert es beim Einlesen auf {value}.")
                                     .format(value=getter(record)))
-                if merged is not None and label == "CTCSS TX" and column_keys[col] in tone_gaps and label in row_severity:
-                    # FM without a tone at an FM+DMR repeater: the gap itself is the conflict.
-                    item.setBackground(ChannelComparisonTab.SEVERITY_COLORS[row_severity[label]])
-                elif merged is not None and value and value != "–":
-                    if col == 0 or source_corrections.agrees(label, getter, record, merged, column_modes[col]):
-                        item.setBackground(self._FUSED_COLOR)
-                        item.setToolTip(fused_tip)
-                    elif label in row_severity:
-                        # Deviates and the comparison reports a conflict here; a deviation
-                        # without one (a warning at most) stays white.
-                        item.setBackground(ChannelComparisonTab.SEVERITY_COLORS[row_severity[label]])
+                fault = fault_cells.get((column_keys[col], label))
+                fault_color = ChannelComparisonTab.SEVERITY_COLORS.get(fault) if fault else None
+                if fault_color is not None:
+                    # This source causes a conflict in this row (the same attribution as the
+                    # "Fehlerquelle" filter and the correction report), even where its value
+                    # equals the merged one; an empty cell can be the fault (missing tone).
+                    item.setBackground(fault_color)
+                elif merged is not None and value and value != "–" and (
+                    col == 0 or source_corrections.agrees(label, getter, record, merged, column_modes[col])
+                ):
+                    item.setBackground(self._FUSED_COLOR)
+                    item.setToolTip(fused_tip)
                 if merged is not None and col == 0:
                     item.setFont(bold)
                 self.fields_table.setItem(row, col, item)
@@ -15883,17 +15882,6 @@ class _ChannelComparisonDetailDialog(QDialog):
         self.activateWindow()
         # Wrapped rows and the style's real metrics are only final once shown.
         QTimer.singleShot(0, self._fit_to_contents)
-
-    def _row_severities(self, comparison) -> dict[str, str]:
-        """FIELDS row label -> the worst severity of the conflicts concerning it."""
-        result: dict[str, str] = {}
-        for conflict in comparison.conflicts:
-            for label in source_corrections.CONFLICT_ROWS.get(conflict.field, ()):
-                known = result.get(label)
-                if known is None or self._SEVERITY_RANK.get(conflict.severity, 9) < self._SEVERITY_RANK.get(known, 9):
-                    result[label] = conflict.severity
-        return {label: severity for label, severity in result.items()
-                if ChannelComparisonTab.SEVERITY_COLORS.get(severity) is not None}
 
     def _fit_to_contents(self) -> None:
         """Size the window so the whole table and every conflict line show without
@@ -16218,7 +16206,7 @@ class ChannelComparisonTab(QWidget):
         # a channel with conflicts stays if one of its (type-checked) conflicts is caused
         # by a checked source. All checked = no filtering.
         self.fault_checkboxes: dict[str, QCheckBox] = {}
-        self._fault_sources: dict[int, list[set[str]]] = {}
+        self._fault_sources: dict[int, list[dict[str, set[str]]]] = {}
         fault_row = QHBoxLayout()
         fault_label = QLabel(tr("Fehlerquelle:"))
         fault_label.setToolTip(tr("Nur Kanäle mit einem Konflikt, den eine angehakte Quelle verursacht "
@@ -16506,13 +16494,13 @@ class ChannelComparisonTab(QWidget):
             faults = None if all_faults else self._conflict_faults(comparison)
             return any(
                 (all_types or conflict.field in wanted_fields)
-                and (faults is None or bool(faults[index] & faulty_checked))
+                and (faults is None or bool(set(faults[index]) & faulty_checked))
                 for index, conflict in enumerate(comparison.conflicts)
             )
 
         return [comparison for comparison in comparisons if kept(comparison)]
 
-    def _conflict_faults(self, comparison: repeaters.ChannelComparison) -> list[set[str]]:
+    def _conflict_faults(self, comparison: repeaters.ChannelComparison) -> list[dict[str, set[str]]]:
         """Cached per comparison: resolving the merged channel is the costly part."""
         faults = self._fault_sources.get(id(comparison))
         if faults is None:

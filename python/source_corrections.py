@@ -58,7 +58,7 @@ CONFLICT_ROWS: dict[str, tuple[str, ...]] = {
     "rx_frequency": ("RX MHz (Ausgabe)",),
     "frequency_direction": ("RX MHz (Ausgabe)", "TX MHz (Eingabe)"),
     "tx_frequency": ("TX MHz (Eingabe)",), "tx_out_of_band": ("TX MHz (Eingabe)",),
-    "tx_offset_sign": ("RX MHz (Ausgabe)", "TX MHz (Eingabe)"),
+    "tx_offset_sign": ("TX MHz (Eingabe)",),
     "color_code": ("Farbcode",),
     "ctcss": ("CTCSS TX", "CTCSS RX"), "modes": ("Modi",), "locator": ("Locator", "Koordinaten"),
     "status": ("Status",), "callsign": ("Rufzeichen",),
@@ -99,35 +99,57 @@ class Difference:
         return [translate(template).format(**params) for template, params in self.reasons]
 
 
-def conflict_fault_sources(comparison: Any, merged: Any, sources: list[Any]) -> list[set[str]]:
-    """Per conflict of `comparison` (same order): the source keys at fault - the comparison
-    tab's "Fehlerquelle" filter. A rule that knows it names them (ChannelConflict.sources);
-    otherwise the sources whose correction report (differences()) changes a row the
-    conflict concerns (CONFLICT_ROWS), falling back to any record that disagrees with the
-    merged channel there (callsign spelling: differences() skips that row)."""
+def conflict_fault_sources(comparison: Any, merged: Any, sources: list[Any]) -> list[dict[str, set[str]]]:
+    """Per conflict of `comparison` (same order): {source key at fault: the FIELDS rows it
+    is at fault in} - one attribution for the "Fehlerquelle" filter, the detail window's
+    cell colors and the correction report. A rule that knows the culprit names it
+    (ChannelConflict.sources; all the conflict's rows); otherwise the sources whose
+    correction report (differences()) changes a row the conflict concerns (CONFLICT_ROWS),
+    falling back to any record that disagrees with the merged channel there (callsign
+    spelling: differences() skips that row)."""
     if merged is None:
-        return [set(conflict.sources) for conflict in comparison.conflicts]
+        return [{key: set(CONFLICT_ROWS.get(conflict.field, ())) for key in conflict.sources}
+                for conflict in comparison.conflicts]
     by_key = {source.key: source for source in sources}
     changed = {
         key: {difference.label for difference in differences(key, comparison, merged, sources, {})}
         for key in comparison.per_source
     }
     getters = {label: getter for label, getter, _group in FIELDS}
-    result = []
+    result: list[dict[str, set[str]]] = []
     for conflict in comparison.conflicts:
-        if conflict.sources:
-            result.append(set(conflict.sources))
-            continue
         rows = set(CONFLICT_ROWS.get(conflict.field, ()))
-        faulty = {key for key, labels in changed.items() if labels & rows}
+        if conflict.sources:
+            result.append({key: set(rows) for key in conflict.sources})
+            continue
+        faulty = {key: labels & rows for key, labels in changed.items() if labels & rows}
         if not faulty:
-            faulty = {
-                key for key, record in comparison.per_source.items()
-                for label in rows if label in getters and getters[label](record) not in ("", "–")
-                and not agrees(label, getters[label], record, merged, getattr(by_key.get(key), "listed_modes", None))
-            }
+            for key, record in comparison.per_source.items():
+                wrong = {
+                    label for label in rows if label in getters and getters[label](record) not in ("", "–")
+                    and not agrees(label, getters[label], record, merged, getattr(by_key.get(key), "listed_modes", None))
+                }
+                if wrong:
+                    faulty[key] = wrong
         result.append(faulty)
     return result
+
+
+_SEVERITY_ORDER = {"critical": 0, "medium": 1, "low": 2}
+
+
+def fault_cells(comparison: Any, merged: Any, sources: list[Any]) -> dict[tuple[str, str], str]:
+    """{(source key, FIELDS row): worst severity} of the conflicts that source causes there -
+    the detail window colors exactly these cells, even where the value equals the merged
+    one (ES3DMR: every source and the result out of Estonia's band)."""
+    cells: dict[tuple[str, str], str] = {}
+    for conflict, faults in zip(comparison.conflicts, conflict_fault_sources(comparison, merged, sources)):
+        for key, rows in faults.items():
+            for row in rows:
+                known = cells.get((key, row))
+                if known is None or _SEVERITY_ORDER.get(conflict.severity, 9) < _SEVERITY_ORDER.get(known, 9):
+                    cells[(key, row)] = conflict.severity
+    return cells
 
 
 def tone_gap_sources(comparison: Any, sources: list[Any]) -> set[str]:
@@ -248,6 +270,20 @@ def differences(
             if online:
                 reasons.append(("Von {sources} kürzlich online gesehen.", {"sources": ", ".join(online)}))
         result.append(Difference(label, "" if listed == "–" else listed, correct, reasons))
+    # A conflict a rule blames on this source although its value equals the merged one
+    # (all sources out of the band plan): still reported, with no "correct" value to offer.
+    covered = {difference.label for difference in result}
+    getters = {label: getter for label, getter, _group in FIELDS}
+    for conflict in comparison.conflicts:
+        if source_key not in conflict.sources:
+            continue
+        for label in CONFLICT_ROWS.get(conflict.field, ()):
+            if label in covered or label not in getters:
+                continue
+            covered.add(label)
+            listed = listed_text(label, record) or getters[label](record)
+            result.append(Difference(label, "" if listed == "–" else listed, "[bitte prüfen]",
+                                     [("{text}", {"text": conflict.description})]))
     return result
 
 

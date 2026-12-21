@@ -8480,3 +8480,15 @@ executable is never in the way.
     "Daten korrigieren" mail, so the filter and the report never disagree. Cached per
     comparison in the tab; computed only while the row filters something.
 
+449. **Detail-window cells are colored by fault attribution, not by deviation.** Owner
+    (ES3DMR: BrandMeister and radioid list TX 431.2, outside Estonia's 432-438, but their
+    cells stayed blue because the merged value is the same): "brandmeister sollte hier auch
+    rot sein. radioid auch. haben wir das noch an anderer stelle?" - a cell now gets a
+    conflict color exactly when `source_corrections.fault_cells()` blames that source for
+    a conflict in that row, the same `conflict_fault_sources()` the "Fehlerquelle" filter
+    uses (now per source with the rows at fault). The second place was the correction
+    report: `differences()` only listed deviations from the merged channel, so a conflict
+    blamed on a source with the merged value (ChannelConflict.sources) went unreported; it
+    is now added with "[bitte prüfen]" and the conflict text as reason. `tx_offset_sign`
+    concerns only the TX row now.
+

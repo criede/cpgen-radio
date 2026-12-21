@@ -1063,6 +1063,7 @@ _CATALOG_EN: dict[str, str] = {
     "{label} ({count} von {total} · {pct_total:.1f}% aller Kanäle)":
         "{label} ({count} of {total} · {pct_total:.1f}% of all channels)",
     "{label} (0 von 0)": "{label} (0 of 0)",
+    "[bitte prüfen]": "[please check]",
     "Gelistet in:": "Listed in:",
     "Fehlerquelle:": "Error source:",
     "Nur Kanäle, die mindestens eine angehakte Quelle listet.": "Only channels listed by at least one checked source.",

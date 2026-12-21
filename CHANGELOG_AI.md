@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Channel detail window: a source's cell is colored whenever that source causes a conflict
+  there, even if its value equals the result (e.g. all sources out of the band plan); the
+  correction report includes such conflicts too.
 - Source comparison: new filter row "Fehlerquelle" - show only conflicts caused by the checked
   sources. The existing source row is now labelled "Gelistet in".
 - Channel detail window: more compact header, no empty space under the table, and the
