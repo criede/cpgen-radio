@@ -128,6 +128,7 @@ else:
 
 import repeaters
 import repeater_sources as repeater_sources_module
+import source_corrections
 import license_free
 import ov_frequenzen
 from codeplug import (
@@ -15628,15 +15629,70 @@ class AprsTalkgroupsTab(QWidget):
 # --------------------------------------------------------------------------------------
 
 
-def _repeater_input_text(repeater) -> str:
-    """A repeater's input for display: "–" when the source gave none (tx == rx) and the band
-    plan could not fill it unambiguously, "(Bandplan)" when it was filled from the band plan
-    (repeaters.complete_missing_inputs())."""
-    if getattr(repeater, "tx_from_bandplan", False):
-        return f"{repeater.tx_frequency:.4f} " + tr("(Bandplan)")
-    if abs(repeater.tx_frequency - repeater.rx_frequency) < 1e-6:
-        return "–"
-    return f"{repeater.tx_frequency:.4f}"
+class _CorrectionHelpDialog(QDialog):
+    """Fill-in help next to a source's web form ("Daten korrigieren"): which form field gets
+    which value, the reasons, and the prepared comment text to paste - the form itself
+    cannot be pre-filled from outside."""
+
+    def __init__(self, parent, title: str, correction, diffs: list, comment: str) -> None:
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.setWindowTitle(tr("Ausfüllhilfe - {source}").format(source=title))
+        self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowMaximizeButtonHint)
+        self.setSizeGripEnabled(True)
+        layout = QVBoxLayout(self)
+        intro = QLabel(tr(
+            "Die Webseite der Quelle ist im Browser geöffnet. Dort diese Felder ändern; den "
+            "Text unten in das Kommentar- oder Hinweisfeld kopieren und die eckigen Klammern ergänzen."
+        ))
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+        if correction.hint:
+            hint = QLabel(tr(correction.hint))
+            hint.setWordWrap(True)
+            hint.setStyleSheet("color: #666666;")
+            layout.addWidget(hint)
+        table = QTableWidget(len(diffs), 4, self)
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        table.setWordWrap(True)
+        table.setHorizontalHeaderLabels([
+            tr("Feld im Formular"), tr("Steht bei der Quelle"), tr("Eintragen"), tr("Begründung"),
+        ])
+        table.verticalHeader().setVisible(False)
+        bold = QFont(table.font())
+        bold.setBold(True)
+        for row, diff in enumerate(diffs):
+            form_label = correction.form_fields.get(diff.label)
+            field_text = f"{form_label} ({tr(diff.label)})" if form_label else tr(diff.label)
+            cells = [field_text, diff.listed or tr("(keine Angabe)"), diff.correct, "\n".join(diff.reason_texts())]
+            for column, text in enumerate(cells):
+                item = QTableWidgetItem(text)
+                if column == 2:
+                    item.setFont(bold)
+                table.setItem(row, column, item)
+        if not diffs:
+            table.setRowCount(1)
+            table.setSpan(0, 0, 1, 4)
+            table.setItem(0, 0, QTableWidgetItem(tr(
+                "Keine Abweichung zum Ergebnis gefunden - bitte im Kommentar beschreiben, was falsch ist."
+            )))
+        table.horizontalHeader().setStretchLastSection(True)
+        table.resizeColumnsToContents()
+        table.resizeRowsToContents()
+        layout.addWidget(table, 1)
+        layout.addWidget(QLabel(tr("Text für das Kommentarfeld:")))
+        self.comment_edit = QPlainTextEdit(comment)
+        layout.addWidget(self.comment_edit, 1)
+        buttons = QHBoxLayout()
+        copy_button = QPushButton(tr("Text kopieren"))
+        copy_button.clicked.connect(lambda: QGuiApplication.clipboard().setText(self.comment_edit.toPlainText()))
+        close_button = QPushButton(tr("Schließen"))
+        close_button.clicked.connect(self.close)
+        buttons.addWidget(copy_button)
+        buttons.addStretch(1)
+        buttons.addWidget(close_button)
+        layout.addLayout(buttons)
+        self.resize(900, 560)
 
 
 class _ChannelComparisonDetailDialog(QDialog):
@@ -15645,25 +15701,9 @@ class _ChannelComparisonDetailDialog(QDialog):
     group's conflicts/warnings. One instance is reused, non-modal, so clicking through
     the table updates it in place."""
 
-    _FIELDS: list[tuple[str, Any]] = [
-        ("Rufzeichen", lambda r: r.callsign),
-        ("RX MHz (Ausgabe)", lambda r: f"{r.rx_frequency:.4f}"),
-        ("TX MHz (Eingabe)", lambda r: _repeater_input_text(r)),
-        ("Band", lambda r: r.band),
-        ("Modi", lambda r: ", ".join(sorted(r.modes))),
-        ("Netze", lambda r: ", ".join(sorted(r.networks))),
-        ("Farbcode", lambda r: "" if r.color_code is None else str(r.color_code)),
-        ("CTCSS TX", lambda r: "" if r.ctcss_uplink is None else f"{r.ctcss_uplink:.1f}"),
-        ("CTCSS RX", lambda r: "" if r.ctcss_downlink is None else f"{r.ctcss_downlink:.1f}"),
-        ("Status", lambda r: r.status or ""),
-        ("Online", lambda r: "" if r.online is None else (tr("ja") if r.online else tr("nein"))),
-        ("Ort", lambda r: ", ".join(part for part in (r.city, r.state) if part)),
-        ("Koordinaten", lambda r: "" if r.latitude is None or r.longitude is None
-            else f"{r.latitude:.5f}, {r.longitude:.5f}"),
-        ("Locator", lambda r: r.grid_square),
-        ("Notizen", lambda r: r.notes),
-    ]
-    _MATCH_COLOR = QColor(216, 240, 208)
+    # Taken over by the fusion. Blue, not green: green is the "Harmlos" conflict color.
+    _FUSED_COLOR = QColor(207, 226, 255)
+    _SEVERITY_RANK = {"critical": 0, "medium": 1, "low": 2}
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -15672,6 +15712,10 @@ class _ChannelComparisonDetailDialog(QDialog):
         # Resizable with a grip, plus minimize/maximize - a dialog only gets a close button.
         self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowMaximizeButtonHint | Qt.WindowType.WindowMinimizeButtonHint)
         self.setSizeGripEnabled(True)
+        self._comparison = None
+        self._merged = None
+        self._sources: list = []
+        self._labels: dict[str, str] = {}
         self.verdict_label = QLabel()
         self.verdict_label.setWordWrap(True)
         self.verdict_label.setTextFormat(Qt.TextFormat.RichText)
@@ -15686,9 +15730,9 @@ class _ChannelComparisonDetailDialog(QDialog):
         close_button.clicked.connect(self.close)
         layout = QVBoxLayout(self)
         layout.addWidget(self.verdict_label)
-        layout.addWidget(self.fields_table, 3)
+        layout.addWidget(self.fields_table, 1)
         layout.addWidget(QLabel(tr("Konflikte und Warnungen:")))
-        layout.addWidget(self.notes_view, 1)
+        layout.addWidget(self.notes_view)
         buttons = QHBoxLayout()
         buttons.addStretch(1)
         buttons.addWidget(close_button)
@@ -15698,6 +15742,8 @@ class _ChannelComparisonDetailDialog(QDialog):
         self, comparison: repeaters.ChannelComparison, sources: list, source_labels: dict[str, str],
     ) -> None:
         merged, verdict = repeaters.resolve_comparison(comparison, sources) if sources else (None, "")
+        self._comparison, self._merged, self._sources = comparison, merged, sources
+        self._labels = {key: tr(label) for key, label in source_labels.items()}
         verdict_text = {
             "channel": tr("Wird ein Kanal in der Kanalliste (die Spalte \"Ergebnis\" zeigt ihn)."),
             "dropped": tr("Kein Kanal: die Quellen melden ihn mehrheitlich als QRT oder geplant."),
@@ -15713,30 +15759,46 @@ class _ChannelComparisonDetailDialog(QDialog):
                 "Danach entscheiden noch die Codeplug-Einstellungen (Bänder, Modi, Netze, Zonen) "
                 "und das Funkgerät, ob er im Codeplug landet."
             ))
+            + "<br><span style='background:#cfe2ff'>&nbsp;" + html.escape(tr("Blau")) + "&nbsp;</span> "
+            + html.escape(tr(
+                "= von der Datenfusion übernommen (Mehrheitsentscheid - muss nicht korrekt sein, auch die "
+                "Mehrheit kann irren). Abweichungen mit Konflikt in dessen Farbe, ohne Konflikt weiß."
+            ))
         )
         sources_in_group = sorted(comparison.per_source)
         columns = ([tr("Ergebnis")] if merged is not None else []) + [
-            tr(source_labels.get(key, key)) for key in sources_in_group
+            self._labels.get(key, key) for key in sources_in_group
         ]
         records = ([merged] if merged is not None else []) + [comparison.per_source[key] for key in sources_in_group]
+        fields = source_corrections.FIELDS
         self.fields_table.clear()
         self.fields_table.setColumnCount(len(columns))
-        self.fields_table.setRowCount(len(self._FIELDS))
+        self.fields_table.setRowCount(len(fields))
         self.fields_table.setHorizontalHeaderLabels(columns)
-        self.fields_table.setVerticalHeaderLabels([tr(label) for label, _getter in self._FIELDS])
+        self.fields_table.setVerticalHeaderLabels([tr(label) for label, _getter, _group in fields])
         bold = QFont(self.fields_table.font())
         bold.setBold(True)
-        for row, (_label, getter) in enumerate(self._FIELDS):
-            values = [str(getter(record) or "") for record in records]
-            for col, value in enumerate(values):
+        row_severity = self._row_severities(comparison)
+        fused_tip = tr(
+            "Von der Datenfusion übernommen - Mehrheitsentscheid bzw. verlässlichste Quelle; "
+            "muss nicht korrekt sein, auch die Mehrheit kann irren."
+        )
+        for row, (label, getter, _group) in enumerate(fields):
+            for col, record in enumerate(records):
+                value = str(getter(record) or "")
                 item = QTableWidgetItem(value or "–")
+                if merged is not None and value and value != "–":
+                    if col == 0 or source_corrections.agrees(label, getter, record, merged):
+                        item.setBackground(self._FUSED_COLOR)
+                        item.setToolTip(fused_tip)
+                    elif label in row_severity:
+                        # Deviates and the comparison reports a conflict here; a deviation
+                        # without one (a warning at most) stays white.
+                        item.setBackground(ChannelComparisonTab.SEVERITY_COLORS[row_severity[label]])
                 if merged is not None and col == 0:
                     item.setFont(bold)
-                elif merged is not None and value and value.casefold() == values[0].casefold():
-                    # This source supplied (or agrees with) the merged value.
-                    item.setBackground(self._MATCH_COLOR)
                 self.fields_table.setItem(row, col, item)
-        self._add_correction_buttons(sources, sources_in_group, records, 1 if merged is not None else 0)
+        self._add_correction_buttons(sources_in_group, records, 1 if merged is not None else 0)
         self.fields_table.resizeColumnsToContents()
         self.fields_table.resizeRowsToContents()
         self.notes_view.clear()
@@ -15750,15 +15812,58 @@ class _ChannelComparisonDetailDialog(QDialog):
             self.notes_view.addItem(f"[{tr('Warnung')}] {warning}")
         if not self.notes_view.count():
             self.notes_view.addItem(tr("Keine Konflikte."))
+        self._fit_to_contents()
         self.show()
         self.raise_()
         self.activateWindow()
+        # Wrapped rows and the style's real metrics are only final once shown.
+        QTimer.singleShot(0, self._fit_to_contents)
 
-    def _add_correction_buttons(self, sources: list, keys: list[str], records: list, first_column: int) -> None:
+    def _row_severities(self, comparison) -> dict[str, str]:
+        """FIELDS row label -> the worst severity of the conflicts concerning it."""
+        result: dict[str, str] = {}
+        for conflict in comparison.conflicts:
+            for label in source_corrections.CONFLICT_ROWS.get(conflict.field, ()):
+                known = result.get(label)
+                if known is None or self._SEVERITY_RANK.get(conflict.severity, 9) < self._SEVERITY_RANK.get(known, 9):
+                    result[label] = conflict.severity
+        return {label: severity for label, severity in result.items()
+                if ChannelComparisonTab.SEVERITY_COLORS.get(severity) is not None}
+
+    def _fit_to_contents(self) -> None:
+        """Size the window so the whole table and every conflict line show without
+        scrolling, as far as the screen allows; a maximized window stays maximized."""
+        if self.isMaximized():
+            return
+        table = self.fields_table
+        table_width = (table.verticalHeader().sizeHint().width() + table.horizontalHeader().length()
+                       + 2 * table.frameWidth() + 12)
+        table_height = (table.horizontalHeader().sizeHint().height() + table.verticalHeader().length()
+                        + 2 * table.frameWidth() + 4)
+        notes = self.notes_view
+        notes_height = sum(notes.sizeHintForRow(row) for row in range(notes.count())) + 2 * notes.frameWidth() + 6
+        screen = (self.screen() or QGuiApplication.primaryScreen()).availableGeometry()
+        notes.setFixedHeight(min(notes_height, screen.height() // 4))
+        table.setMinimumSize(0, 0)
+        layout = self.layout()
+        margins = layout.contentsMargins()
+        width = max(table_width, 600) + margins.left() + margins.right()
+        height = (self.verdict_label.sizeHint().height() + table_height + notes.height() + 70
+                  + margins.top() + margins.bottom() + 3 * layout.spacing())
+        frame = self.frameGeometry().size() - self.geometry().size()
+        width = min(width, screen.width() - frame.width())
+        height = min(height, screen.height() - frame.height())
+        self.resize(width, height)
+        position = self.frameGeometry()
+        position.moveLeft(min(max(position.left(), screen.left()), screen.right() - width - frame.width()))
+        position.moveTop(min(max(position.top(), screen.top()), screen.bottom() - height - frame.height()))
+        self.move(position.topLeft())
+
+    def _add_correction_buttons(self, keys: list[str], records: list, first_column: int) -> None:
         """A last row with one "Daten korrigieren" button per source column, opening the
         source's own correction route (RepeaterSource.correction()); disabled, with the
         reason as tooltip, where the source has none."""
-        by_key = {source.key: source for source in sources}
+        by_key = {source.key: source for source in self._sources}
         row = self.fields_table.rowCount()
         self.fields_table.setRowCount(row + 1)
         self.fields_table.setVerticalHeaderItem(row, QTableWidgetItem(tr("Korrektur")))
@@ -15772,8 +15877,26 @@ class _ChannelComparisonDetailDialog(QDialog):
                 button.setToolTip(tr(correction.hint) if correction is not None else tr("Kein Korrekturweg bekannt."))
             else:
                 button.setToolTip(tr(correction.hint) + "\n" + correction.url.split("?")[0])
-                button.clicked.connect(lambda _checked=False, url=correction.url: QDesktopServices.openUrl(QUrl(url)))
+                button.clicked.connect(lambda _checked=False, k=key, c=correction: self._open_correction(k, c))
             self.fields_table.setCellWidget(row, column, button)
+
+    def _open_correction(self, key: str, correction) -> None:
+        """Mail sources get a prepared draft; web forms open in the browser next to a
+        fill-in help (_CorrectionHelpDialog) with the same values and reasons."""
+        comparison = self._comparison
+        if comparison is None:
+            return
+        record = comparison.per_source[key]
+        diffs = source_corrections.differences(key, comparison, self._merged, self._sources, self._labels)
+        compared = [self._labels.get(other, other) for other in sorted(comparison.per_source)]
+        if correction.url.startswith("mailto:"):
+            QDesktopServices.openUrl(QUrl(source_corrections.mail_url(
+                correction.url, record, diffs, compared, correction.german,
+            )))
+            return
+        QDesktopServices.openUrl(QUrl(correction.url))
+        comment = source_corrections.explanation(record, diffs, compared, correction.german)
+        _CorrectionHelpDialog(self, self._labels.get(key, key), correction, diffs, comment).show()
 
     @staticmethod
     def _severity_label(severity: str) -> str:
@@ -16217,7 +16340,7 @@ class ChannelComparisonTab(QWidget):
             comparison.callsign,
             comparison.country,
             "\n".join(sorted({
-                f"{repeater.rx_frequency:.4f} / {_repeater_input_text(repeater)}"
+                f"{repeater.rx_frequency:.4f} / {source_corrections.repeater_input_text(repeater)}"
                 for repeater in comparison.per_source.values() if repeater is not None
             })),
             ", ".join(sorted({

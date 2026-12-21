@@ -8318,3 +8318,19 @@ executable is never in the way.
     unchanged list - the zone-name refreshes fire about ten times per tab while loading,
     each rebuilding every combo box (3.6 s of QComboBox.addItem); (3) `CodeplugWidget(page)`
     is created inside its page - adding the finished tree reparented thousands of widgets.
+
+433. **Correction reports state the fusion's reasons, never the sender's confirmation
+    (amends #431).** Owner: mails with context, the presumably correct data and a gap for how
+    the sender confirmed it, reasons pre-formulated from the fusion. `source_corrections.py`
+    derives them only from what the comparison knows - agreeing sources, a better-ranked
+    source, the band plan's unique repeater shift, a dashboard's online sighting; the
+    confirmation stays a bracketed placeholder, since a report must not claim a check
+    nobody made. Field rows, differences and text are one module, so the table, the mail
+    and the fill-in help cannot disagree. Routes re-read on 2026-12-21: repeatermap.de
+    `new_repeater.php?callsign=` (its per-entry `change_repeater.php?id=` id is not in the API
+    data cpgen reads), RepeaterBook `repeaters/update2.php?state_id=&ID=` (login), form labels
+    of repeatermap.de and przemienniki.net as the forms show them (tones named from the
+    repeater's side, so our uplink is their "Receive"/"RX"). HearHam by mail to
+    contact@hearham.live at the owner's request - its own correction route is a comment
+    behind a login. Detail-window colors: fused values blue (green is the "Harmlos" color),
+    a deviation in its conflict's color via `CONFLICT_ROWS`, a deviation without conflict white.

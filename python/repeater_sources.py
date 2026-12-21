@@ -51,33 +51,18 @@ class Correction:
 
     url: str
     hint: str
+    # Language of a prepared mail or form comment: German for German-speaking sources.
+    german: bool = True
+    # Our field label (source_corrections.FIELDS) -> the label of the matching field in the
+    # source's own form, as read from the form; the fill-in help shows it.
+    form_fields: dict[str, str] = field(default_factory=dict)
 
 
-def _frequency_text(megahertz: float) -> str:
-    return f"{megahertz:.4f}".rstrip("0").rstrip(".")
-
-
-def _entry_text(repeater: Any) -> str:
-    """One line identifying an entry the way the source shows it: callsign, output,
-    input, locator, place."""
-    parts = [repeater.callsign, _frequency_text(repeater.rx_frequency)]
-    if abs(repeater.tx_frequency - repeater.rx_frequency) > 1e-6:
-        parts.append(_frequency_text(repeater.tx_frequency))
-    parts += [part for part in (repeater.grid_square, repeater.city) if part]
-    return " ".join(parts)
-
-
-def mail_correction(address: str, repeater: Any, german: bool) -> Correction:
-    """A mail draft naming the entry as listed ("alt:") with room for the fix ("neu:") -
-    the format DL3EL's own "Fehler melden" link prepares, used for every mailed source."""
-    if german:
-        body = f"alt: {_entry_text(repeater)}\r\nneu: \r\n"
-        hint = "Öffnet einen Mail-Entwurf."
-    else:
-        body = f"listed: {_entry_text(repeater)}\r\ncorrect: \r\n"
-        hint = "Öffnet einen Mail-Entwurf (englisch)."
-    subject = f"{repeater.callsign} {_frequency_text(repeater.rx_frequency)}"
-    return Correction(f"mailto:{address}?subject={quote(subject)}&body={quote(body)}", hint)
+def mail_correction(address: str, german: bool) -> Correction:
+    """A correction by mail; the GUI fills subject and body from the comparison
+    (source_corrections.mail_url()). `german`: the language the recipient reads."""
+    return Correction(f"mailto:{address}", "Öffnet einen Mail-Entwurf." if german
+                      else "Öffnet einen Mail-Entwurf (englisch).", german)
 
 
 class RepeaterSource:
@@ -213,10 +198,12 @@ class RadioidSource(_PerCountryClientSource):
                 f"https://brandmeister.network/?page=device&id={quote(str(device))}",
                 "BrandMeister-Geräteseite. Ändern kann nur der Sysop (SelfCare-Dashboard bzw. "
                 "Konfiguration des Relais).",
+                german=False,
             )
         return Correction(
             "https://radioid.net/",
             "radioid.net: Ändern kann nur der Inhaber der Relais-ID nach dem Anmelden (Menü Repeaters).",
+            german=False,
         )
 
     def client(self) -> Any:
@@ -285,10 +272,11 @@ class RepeaterBookSource(_PerCountryClientSource):
         # US/Canada one needs a numeric state id the export does not give.
         if record_id and iso_code and iso_code not in ("US", "CA"):
             return Correction(
-                f"https://www.repeaterbook.com/row_repeaters/details.php?state_id={iso_code}&ID={quote(str(record_id))}",
-                "RepeaterBook-Eintrag; \"Report Update\" braucht ein kostenloses Konto, ein Admin prüft die Änderung.",
+                f"https://www.repeaterbook.com/repeaters/update2.php?state_id={iso_code}&ID={quote(str(record_id))}",
+                "RepeaterBook \"Report Update\": braucht ein kostenloses Konto, ein Admin prüft die Änderung.",
+                german=False,
             )
-        return Correction("https://www.repeaterbook.com/admin-contact", "RepeaterBook-Kontaktformular.")
+        return Correction("https://www.repeaterbook.com/admin-contact", "RepeaterBook-Kontaktformular.", german=False)
 
     def client(self) -> Any:
         from repeaterbook import RepeaterBook
@@ -322,9 +310,18 @@ class RepeaterMapSource(RepeaterSource):
     priority = {"frequency": 20, "ctcss": 20, "color_code": 20, "location": 20, "status": 20}
 
     def correction(self, repeater: Any) -> Correction | None:
+        # The callsign step lists the callsign's entries, each with "Korrigieren"; the
+        # per-entry form id is not in the API data cpgen reads.
         return Correction(
-            "https://repeatermap.de/new_repeater.php",
-            "repeatermap.de-Formular \"Änderung oder Ergänzung melden\"; dort das Rufzeichen eingeben.",
+            f"https://repeatermap.de/new_repeater.php?callsign={quote(repeater.callsign)}",
+            "repeatermap.de: beim passenden Eintrag \"Korrigieren\" wählen; nur zu ändernde Felder ausfüllen.",
+            form_fields={
+                "RX MHz (Ausgabe)": "Ausgabe", "TX MHz (Eingabe)": "Eingabe", "Farbcode": "Color Code",
+                # The form names tones from the repeater's side: it receives our uplink.
+                "CTCSS TX": "CTCSS Receive", "CTCSS RX": "CTCSS Transmit",
+                "Koordinaten": "geogr. Breite / geogr. Länge", "Locator": "Locator",
+                "Status": "Bemerkungen (kein eigenes Feld)",
+            },
         )
 
     def client(self) -> Any:
@@ -437,7 +434,7 @@ class OevsvSource(_SingleFileSource):
 
     def correction(self, repeater: Any) -> Correction | None:
         # The site's ticket form needs an ÖVSV login; the UKW-Referat's address does not.
-        return mail_correction("ukw@oevsv.at", repeater, german=True)
+        return mail_correction("ukw@oevsv.at", german=True)
 
     def module(self) -> Any:
         import oevsv
@@ -457,7 +454,7 @@ class UskaSource(_SingleFileSource):
     priority = _NATIONAL_PRIORITY
 
     def correction(self, repeater: Any) -> Correction | None:
-        return mail_correction("qrg@uska.ch", repeater, german=True)
+        return mail_correction("qrg@uska.ch", german=True)
 
     def module(self) -> Any:
         import uska
@@ -480,7 +477,7 @@ class Dl3elSource(_SingleFileSource):
     priority = {"frequency": 15, "ctcss": 5, "color_code": 50, "location": 15, "status": 15}
 
     def correction(self, repeater: Any) -> Correction | None:
-        return mail_correction("relais@beiderwieden.de", repeater, german=True)
+        return mail_correction("relais@beiderwieden.de", german=True)
 
     def module(self) -> Any:
         import df6ax
@@ -503,7 +500,7 @@ class Df6axSource(Dl3elSource):
 
     def correction(self, repeater: Any) -> Correction | None:
         # The network data is DF6AX's own merge; its imprint takes error reports here.
-        return mail_correction("frank@df6ax.de", repeater, german=True)
+        return mail_correction("frank@df6ax.de", german=True)
 
 
 class EchoLinkSource(_SingleFileSource):
@@ -567,8 +564,9 @@ class SralSource(_SingleFileSource):
             return Correction(
                 f"https://automatic.sral.fi/station/{quote(str(station))}",
                 "SRAL-Stationsseite; Korrekturen an die dort genannten Sysops, sonst an automatic@sral.fi.",
+                german=False,
             )
-        return mail_correction("automatic@sral.fi", repeater, german=False)
+        return mail_correction("automatic@sral.fi", german=False)
 
     def module(self) -> Any:
         import sral
@@ -591,6 +589,7 @@ class UkRepeaterSource(_SingleFileSource):
         return Correction(
             f"https://ukrepeater.net/my_repeater.php?callsign={quote(repeater.callsign)}",
             "ukrepeater.net-Eintrag; dort den zuständigen ETCC-Agent anschreiben oder \"Report STATUS Change\".",
+            german=False,
         )
 
     def module(self) -> Any:
@@ -614,9 +613,17 @@ class PrzemiennikiSource(_SingleFileSource):
     def correction(self, repeater: Any) -> Correction | None:
         # Its correction form keys on an internal id the export does not carry, so the
         # entry page (export <link>) with its "Zgłoś poprawkę" button; else the blank form.
+        fields = {
+            # Named from the repeater's side: it sends (TX) our RX and receives our TX.
+            "RX MHz (Ausgabe)": "Częstotliwość Nadawania (TX)", "TX MHz (Eingabe)": "Częstotliwość Odbioru (RX)",
+            "CTCSS TX": "CTCSS RX (Odbiorczy)", "CTCSS RX": "CTCSS TX (Nadawczy)", "Farbcode": "Color Code (CC)",
+            "Status": "Status", "Koordinaten": "Szerokość (Lat) / Długość (Lng)", "Locator": "Lokator Maidenhead",
+        }
         if repeater.entry_url:
-            return Correction(repeater.entry_url, "przemienniki.net-Eintrag; dort \"Zgłoś poprawkę\".")
-        return Correction("https://przemienniki.net/zglos-zmiane/", "przemienniki.net-Korrekturformular.")
+            return Correction(repeater.entry_url, "przemienniki.net-Eintrag; dort \"Zgłoś poprawkę\", Text ins Feld "
+                              "\"Twoje uwagi do zgłoszenia\".", german=False, form_fields=fields)
+        return Correction("https://przemienniki.net/zglos-zmiane/", "przemienniki.net-Korrekturformular.",
+                          german=False, form_fields=fields)
 
     def module(self) -> Any:
         import przemienniki
@@ -636,13 +643,9 @@ class HearHamSource(_SingleFileSource):
     priority = {"frequency": 35, "ctcss": 35, "color_code": 35, "location": 35, "status": 35}
 
     def correction(self, repeater: Any) -> Correction | None:
-        record_id = repeater.sources.get("hearham")
-        if not record_id:
-            return None
-        return Correction(
-            f"https://hearham.com/repeaters/{quote(str(record_id))}/",
-            "HearHam-Eintrag; Korrekturen als Kommentar (Anmeldung nötig).",
-        )
+        # Owner: by mail - HearHam has no edit form, only comments behind a login; the
+        # address is the one its terms give for support.
+        return mail_correction("contact@hearham.live", german=False)
 
     def module(self) -> Any:
         import hearham
@@ -687,7 +690,7 @@ class OpenRepeaterSource(RepeaterSource):
     def correction(self, repeater: Any) -> Correction | None:
         # The entry page needs an id the API may not give (unverified); the listed
         # address for corrections works without one.
-        return mail_correction("contributors@openrepeater.org", repeater, german=False)
+        return mail_correction("contributors@openrepeater.org", german=False)
 
     def _directory(self):
         return self.config.cache_dir / self.key

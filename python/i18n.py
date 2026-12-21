@@ -149,6 +149,12 @@ def tr(text: str) -> str:
     return text
 
 
+def english(text: str) -> str:
+    """`text` in English regardless of the GUI language - for text sent to someone else,
+    e.g. a correction mail to a source abroad (source_corrections.py)."""
+    return _CATALOG_EN.get(text, text)
+
+
 # English catalog, keyed by the exact German source string it replaces - grouped by the UI
 # area each entry belongs to (a comment header per area), extended incrementally as more of
 # config_gui.py is migrated (see this module's own docstring).
@@ -1057,6 +1063,39 @@ _CATALOG_EN: dict[str, str] = {
     "{label} ({count} von {total} · {pct_total:.1f}% aller Kanäle)":
         "{label} ({count} of {total} · {pct_total:.1f}% of all channels)",
     "{label} (0 von 0)": "{label} (0 of 0)",
+    'Von der Datenfusion übernommen - Mehrheitsentscheid bzw. verlässlichste Quelle; muss nicht korrekt sein, auch die Mehrheit kann irren.': 'Taken over by the data fusion - majority vote or most reliable source; not necessarily correct, the majority can be wrong too.',
+    'Blau': 'Blue',
+    '= von der Datenfusion übernommen (Mehrheitsentscheid - muss nicht korrekt sein, auch die Mehrheit kann irren). Abweichungen mit Konflikt in dessen Farbe, ohne Konflikt weiß.': '= taken over by the data fusion (majority vote - not necessarily correct, the majority can be wrong too). Deviations with a conflict in its color, without a conflict white.',
+    'beim Abgleich mehrerer Relaislisten mit cpgen ist mir eine Abweichung in Ihrem Eintrag aufgefallen. Verglichen wurden die Einträge aus diesen Quellen: {sources}.': 'while cross-checking several repeater lists with cpgen I noticed a discrepancy in your entry. The entries of these sources were compared: {sources}.',
+    'Ihr Eintrag: {entry}': 'Your entry: {entry}',
+    'Vermutlich korrekte Daten:': 'Presumably correct data:',
+    '- {field}: bei Ihnen {listed}, vermutlich richtig {correct}': '- {field}: listed as {listed}, presumably correct {correct}',
+    '(keine Angabe)': '(not given)',
+    'Grund: {reason}': 'Reason: {reason}',
+    'Falsch ist: [bitte ergänzen - welches Feld, und was ist richtig]': 'What is wrong: [please fill in - which field, and what is correct]',
+    'Bestätigt habe ich die korrekten Daten durch: [bitte ergänzen - z. B. eigene Verbindung über das Relais, Auskunft des Sysops, Webseite des Relaisbetreibers]': "I confirmed the correct data by: [please fill in - e.g. own contact via the repeater, information from the sysop, the repeater operator's website]",
+    'Korrektur Relaisliste: {entry}': 'Repeater list correction: {entry}',
+    'Hallo,': 'Hello,',
+    'Vielen Dank und 73': 'Many thanks and 73',
+    '[Name, Rufzeichen]': '[Name, callsign]',
+    'Gemeldet von {sources} ({count} von {total} Quellen mit Angabe zu diesem Feld).': 'Listed by {sources} ({count} of {total} sources giving this field).',
+    '{sources} gilt für dieses Feld als verlässlichere Quelle.': '{sources} is the more reliable source for this field.',
+    'Keine Quelle nennt die Eingabe; sie folgt eindeutig aus der Relaisablage des Bandplans.': "No source gives the input; it follows unambiguously from the band plan's repeater shift.",
+    'Entspricht der Standard-Relaisablage des Bandplans ({shift} MHz).': "Matches the band plan's standard repeater shift ({shift} MHz).",
+    'Von {sources} kürzlich online gesehen.': 'Seen online recently by {sources}.',
+    'Ausfüllhilfe - {source}': 'Fill-in help - {source}',
+    'Die Webseite der Quelle ist im Browser geöffnet. Dort diese Felder ändern; den Text unten in das Kommentar- oder Hinweisfeld kopieren und die eckigen Klammern ergänzen.': "The source's website is open in the browser. Change these fields there; copy the text below into the comment or notes field and fill in the square brackets.",
+    'Feld im Formular': 'Form field',
+    'Steht bei der Quelle': 'Listed at the source',
+    'Eintragen': 'Enter',
+    'Begründung': 'Reason',
+    'Keine Abweichung zum Ergebnis gefunden - bitte im Kommentar beschreiben, was falsch ist.': 'No difference from the result found - please describe in the comment what is wrong.',
+    'Text für das Kommentarfeld:': 'Text for the comment field:',
+    'Text kopieren': 'Copy text',
+    'RepeaterBook "Report Update": braucht ein kostenloses Konto, ein Admin prüft die Änderung.': 'RepeaterBook "Report Update": needs a free account, an admin reviews the change.',
+    'repeatermap.de: beim passenden Eintrag "Korrigieren" wählen; nur zu ändernde Felder ausfüllen.': 'repeatermap.de: choose "Korrigieren" at the matching entry; fill in only the fields to change.',
+    'przemienniki.net-Eintrag; dort "Zgłoś poprawkę", Text ins Feld "Twoje uwagi do zgłoszenia".': 'przemienniki.net entry; use "Zgłoś poprawkę" there, text into the field "Twoje uwagi do zgłoszenia".',
+    'Bemerkungen (kein eigenes Feld)': 'Bemerkungen (no field of its own)',
     'Daten korrigieren': 'Correct data',
     'Korrektur': 'Correction',
     'Kein Korrekturweg bekannt.': 'No correction route known.',

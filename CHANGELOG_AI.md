@@ -10,6 +10,16 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Channel detail window: opens large enough to show the whole table without scrolling (as far
+  as the screen allows). Values taken over by the data fusion - and the result column - are
+  blue (a majority vote, not necessarily correct); deviating values are in their conflict's
+  color, or white without a conflict.
+- "Daten korrigieren": mails are prepared with how the deviation was found, the presumably
+  correct values with the fusion's reasons (agreeing sources, more reliable source, band-plan
+  shift, online sighting) and placeholders for how the sender confirmed them. Web forms open
+  next to a fill-in help naming the form's own fields, with the comment text to paste.
+  RepeaterBook opens "Report Update" directly, repeatermap.de the callsign's entries with
+  "Korrigieren"; HearHam corrections go by mail.
 - Codeplug tabs build about three times faster at startup: a loaded override no longer
   first fills in the global values, unchanged zone lists no longer rebuild their combo boxes,
   and the tab content is created in place instead of being reparented.

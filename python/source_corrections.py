@@ -1,0 +1,231 @@
+"""Correction reports: what one source's record of a compared channel gets wrong, judged
+against the merged channel (repeaters.resolve_comparison()), with the reasons the fusion
+gives for the merged value - shared by the comparison detail window's field table, its
+prepared correction mails and its form fill-in help, so all three show the same values.
+
+The reasons only restate what the comparison knows (which sources agree, source rank,
+the band plan's repeater shift, a dashboard's online sighting); how the sender confirmed
+the data is left as a placeholder - cpgen cannot know it, and a report must not claim it.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+from typing import Any, Callable
+from urllib.parse import quote
+
+import bandplan
+import i18n
+from i18n import tr
+
+
+def repeater_input_text(repeater: Any) -> str:
+    """A repeater's input for display: "–" when the source gave none (tx == rx) and the band
+    plan could not fill it unambiguously, "(Bandplan)" when it was filled from the band plan
+    (repeaters.complete_missing_inputs())."""
+    if getattr(repeater, "tx_from_bandplan", False):
+        return f"{repeater.tx_frequency:.4f} " + tr("(Bandplan)")
+    if abs(repeater.tx_frequency - repeater.rx_frequency) < 1e-6:
+        return "–"
+    return f"{repeater.tx_frequency:.4f}"
+
+
+# (label, getter, field group for RepeaterSource.rank() or None = not checked for errors).
+# Modes and networks are a union across sources, place and notes free text: a difference
+# there is no evidence of a wrong entry.
+FIELDS: list[tuple[str, Callable[[Any], str], str | None]] = [
+    ("Rufzeichen", lambda r: r.callsign, None),
+    ("RX MHz (Ausgabe)", lambda r: f"{r.rx_frequency:.4f}", "frequency"),
+    ("TX MHz (Eingabe)", repeater_input_text, "frequency"),
+    ("Band", lambda r: r.band, None),
+    ("Modi", lambda r: ", ".join(sorted(r.modes)), None),
+    ("Netze", lambda r: ", ".join(sorted(r.networks)), None),
+    ("Farbcode", lambda r: "" if r.color_code is None else str(r.color_code), "color_code"),
+    ("CTCSS TX", lambda r: "" if r.ctcss_uplink is None else f"{r.ctcss_uplink:.1f}", "ctcss"),
+    ("CTCSS RX", lambda r: "" if r.ctcss_downlink is None else f"{r.ctcss_downlink:.1f}", "ctcss"),
+    ("Status", lambda r: r.status or "", "status"),
+    ("Online", lambda r: "" if r.online is None else (tr("ja") if r.online else tr("nein")), None),
+    ("Ort", lambda r: ", ".join(part for part in (r.city, r.state) if part), None),
+    ("Koordinaten", lambda r: "" if r.latitude is None or r.longitude is None
+        else f"{r.latitude:.5f}, {r.longitude:.5f}", "location"),
+    ("Locator", lambda r: r.grid_square, "location"),
+    ("Notizen", lambda r: r.notes, None),
+]
+# repeaters.ChannelConflict.field -> the FIELDS rows it concerns (detail window coloring).
+CONFLICT_ROWS: dict[str, tuple[str, ...]] = {
+    "rx_frequency": ("RX MHz (Ausgabe)",), "brandmeister_frequency": ("RX MHz (Ausgabe)",),
+    "frequency_direction": ("RX MHz (Ausgabe)", "TX MHz (Eingabe)"),
+    "tx_frequency": ("TX MHz (Eingabe)",), "tx_out_of_band": ("TX MHz (Eingabe)",),
+    "tx_offset_sign": ("TX MHz (Eingabe)",),
+    "color_code": ("Farbcode",), "brandmeister_color_code": ("Farbcode",),
+    "ctcss": ("CTCSS TX", "CTCSS RX"), "modes": ("Modi",), "locator": ("Locator", "Koordinaten"),
+    "status": ("Status",), "callsign": ("Rufzeichen",), "brandmeister_callsign": ("Rufzeichen",),
+    "brandmeister_city": ("Ort",),
+}
+# Positions closer than this are the same site written differently, not an error.
+_SAME_SITE_KM = 1.0
+
+
+@dataclass
+class Difference:
+    label: str
+    listed: str  # "" = the source gives no value
+    correct: str
+    # (German template, its parameters) - translated per reader: tr() in the GUI, the
+    # source's own language in a mail.
+    reasons: list[tuple[str, dict[str, str]]] = field(default_factory=list)
+
+    def reason_texts(self, translate: Callable[[str], str] = tr) -> list[str]:
+        return [translate(template).format(**params) for template, params in self.reasons]
+
+
+def agrees(field_label: str, getter: Callable[[Any], str], record: Any, merged: Any) -> bool:
+    """Whether `record` has the merged channel's value in this field - what the detail
+    window marks as taken over by the fusion."""
+    return _same(field_label, record, merged, getter(record), getter(merged))
+
+
+def _same(field_label: str, mine: Any, other: Any, mine_text: str, other_text: str) -> bool:
+    if field_label == "Koordinaten":
+        if mine.latitude is None or other.latitude is None:
+            return mine.latitude is None and other.latitude is None
+        return _distance_km(mine.latitude, mine.longitude, other.latitude, other.longitude) < _SAME_SITE_KM
+    if field_label == "TX MHz (Eingabe)":
+        return abs(mine.tx_frequency - other.tx_frequency) < 1e-6
+    return mine_text.casefold() == other_text.casefold()
+
+
+def _name(labels: dict[str, str], key: str) -> str:
+    return labels.get(key) or str(key)
+
+
+def _distance_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    a = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lon2 - lon1) / 2) ** 2
+    return 2 * 6371.0 * math.asin(math.sqrt(min(1.0, a)))
+
+
+def differences(
+    source_key: str, comparison: Any, merged: Any, sources: list[Any], labels: dict[str, str],
+) -> list[Difference]:
+    """Fields where `source_key`'s record has a value other than the merged channel's - or
+    no input where the merged channel has one - each with the fusion's reasons (German;
+    translate via i18n). Empty when the record agrees, or there is no merged channel."""
+    record = comparison.per_source.get(source_key)
+    if record is None or merged is None:
+        return []
+    by_key = {source.key: source for source in sources}
+    others = {key: value for key, value in comparison.per_source.items() if key != source_key}
+    result = []
+    for label, getter, group in FIELDS:
+        if group is None:
+            continue
+        is_input = label == "TX MHz (Eingabe)"
+        listed = getter(record)
+        correct = f"{merged.tx_frequency:.4f}" if is_input else getter(merged)
+        if not correct or correct == "–" or merged.tx_frequency == merged.rx_frequency and is_input:
+            continue
+        if (not listed or listed == "–") and not is_input:
+            continue  # a source without this field is incomplete, not wrong
+        if _same(label, record, merged, listed, correct):
+            continue
+        stating = [key for key, other in others.items() if getter(other) not in ("", "–")]
+        agreeing = sorted(_name(labels, key) for key in stating
+                          if _same(label, others[key], merged, getter(others[key]), correct))
+        reasons: list[tuple[str, dict[str, str]]] = []
+        if agreeing:
+            reasons.append(("Gemeldet von {sources} ({count} von {total} Quellen mit Angabe zu diesem Feld).", {
+                "sources": ", ".join(agreeing), "count": str(len(agreeing)), "total": str(len(stating) + 1),
+            }))
+        mine = by_key.get(source_key)
+        better = sorted(
+            _name(labels, key) for key in stating
+            if key in by_key and mine is not None and by_key[key].rank(group) < mine.rank(group)
+            and _name(labels, key) in agreeing
+        )
+        if better:
+            reasons.append(("{sources} gilt für dieses Feld als verlässlichere Quelle.", {"sources": ", ".join(better)}))
+        if is_input:
+            reasons.extend(_input_reasons(merged, comparison.country))
+        if label == "Status" and merged.status == "active":
+            online = sorted(_name(labels, key) for key, other in others.items() if other.online)
+            if online:
+                reasons.append(("Von {sources} kürzlich online gesehen.", {"sources": ", ".join(online)}))
+        result.append(Difference(label, "" if listed == "–" else listed, correct, reasons))
+    return result
+
+
+def _input_reasons(merged: Any, country: str) -> list[tuple[str, dict[str, str]]]:
+    if getattr(merged, "tx_from_bandplan", False):
+        return [("Keine Quelle nennt die Eingabe; sie folgt eindeutig aus der Relaisablage des Bandplans.", {})]
+    plan_input = bandplan.shipped_for_country(country).repeater_input(merged.rx_frequency)
+    if plan_input is not None and abs(plan_input - merged.tx_frequency) < 1e-6:
+        shift = merged.tx_frequency - merged.rx_frequency
+        return [("Entspricht der Standard-Relaisablage des Bandplans ({shift} MHz).", {"shift": f"{shift:+.1f}"})]
+    return []
+
+
+def _frequency_text(megahertz: float) -> str:
+    return f"{megahertz:.4f}".rstrip("0").rstrip(".")
+
+
+def entry_text(repeater: Any) -> str:
+    """One line identifying an entry the way the source shows it: callsign, output,
+    input, locator, place."""
+    parts = [repeater.callsign, _frequency_text(repeater.rx_frequency)]
+    if abs(repeater.tx_frequency - repeater.rx_frequency) > 1e-6:
+        parts.append(_frequency_text(repeater.tx_frequency))
+    parts += [part for part in (repeater.grid_square, repeater.city) if part]
+    return " ".join(parts)
+
+
+def _text(german: bool, text: str) -> str:
+    return text if german else i18n.english(text)
+
+
+def explanation(
+    record: Any, diffs: list[Difference], compared: list[str], german: bool,
+) -> str:
+    """The report text shared by the mail body and the fill-in help's comment field: how the
+    deviation was found, the presumably correct data with reasons, and placeholders for
+    the sender's own confirmation and signature."""
+    t = lambda text: _text(german, text)  # noqa: E731
+    lines = [
+        t("beim Abgleich mehrerer Relaislisten mit cpgen ist mir eine Abweichung in Ihrem Eintrag "
+          "aufgefallen. Verglichen wurden die Einträge aus diesen Quellen: {sources}.").format(
+              sources=", ".join(compared)),
+        "",
+        t("Ihr Eintrag: {entry}").format(entry=entry_text(record)),
+        "",
+    ]
+    if diffs:
+        lines.append(t("Vermutlich korrekte Daten:"))
+        for diff in diffs:
+            lines.append(t("- {field}: bei Ihnen {listed}, vermutlich richtig {correct}").format(
+                field=t(diff.label), listed=diff.listed or t("(keine Angabe)"), correct=diff.correct))
+            for reason in diff.reason_texts(t):
+                lines.append("  " + t("Grund: {reason}").format(reason=reason))
+    else:
+        lines.append(t("Falsch ist: [bitte ergänzen - welches Feld, und was ist richtig]"))
+    lines += [
+        "",
+        t("Bestätigt habe ich die korrekten Daten durch: [bitte ergänzen - z. B. eigene Verbindung "
+          "über das Relais, Auskunft des Sysops, Webseite des Relaisbetreibers]"),
+    ]
+    return "\n".join(lines)
+
+
+def mail_url(address_url: str, record: Any, diffs: list[Difference], compared: list[str], german: bool) -> str:
+    """The prepared mail: `address_url` ("mailto:<address>") with subject and body."""
+    t = lambda text: _text(german, text)  # noqa: E731
+    subject = t("Korrektur Relaisliste: {entry}").format(entry=f"{record.callsign} {_frequency_text(record.rx_frequency)} MHz")
+    body = "\n".join([
+        t("Hallo,"),
+        "",
+        explanation(record, diffs, compared, german),
+        "",
+        t("Vielen Dank und 73"),
+        t("[Name, Rufzeichen]"),
+    ]).replace("\n", "\r\n")
+    return f"{address_url}?subject={quote(subject)}&body={quote(body)}"

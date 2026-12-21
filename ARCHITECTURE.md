@@ -1068,7 +1068,10 @@ Every consumer iterates the registry instead of naming sources:
 - `_resolve_group()` (per-field ranks)
 - the comparison tab's source filter and cache fingerprint
 - the channel detail window's "Daten korrigieren" buttons (`RepeaterSource.correction(record)`:
-  a web page or prepared mailto: draft, or a hint whom to ask when the source has no route)
+  a web page with its form's field labels, a mailto: address, or a hint whom to ask when the
+  source has no route). `source_corrections.py` holds the detail window's field rows, the
+  differences of one record from the merged channel with the fusion's reasons, and the
+  report text used both for the prepared mail and the web form's fill-in help
 - `cache_admin.py` and the cache dialog
 - the "Zugänge prüfen" table
 
