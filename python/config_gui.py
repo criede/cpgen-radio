@@ -15839,11 +15839,10 @@ class ChannelComparisonTab(QWidget):
     def _source_filtered_comparisons(self) -> list[repeaters.ChannelComparison]:
         """self._comparisons restricted to the checked source_checkboxes - a channel is
         kept if it's listed by at least one checked source, regardless of what any
-        unchecked source also says about it. All checked (the default) and none checked
-        are equivalent - both mean "no source filter" - so unchecking every box doesn't
-        leave the table looking mysteriously empty."""
+        unchecked source also says about it. None checked shows nothing: with "Alle aus"
+        an unchanged full table contradicted the empty checkboxes."""
         checked = {key for key, checkbox in self.source_checkboxes.items() if checkbox.isChecked()}
-        if not checked or checked == set(self.source_checkboxes):
+        if checked == set(self.source_checkboxes):
             return list(self._comparisons)
         return [c for c in self._comparisons if set(c.per_source) & checked]
 
@@ -15851,15 +15850,19 @@ class ChannelComparisonTab(QWidget):
         self, comparisons: list[repeaters.ChannelComparison],
     ) -> list[repeaters.ChannelComparison]:
         """`comparisons` restricted to the checked type_checkboxes (see
-        CONFLICT_TYPE_FIELDS) - a channel is kept if it has the selected conflict type at
-        least once, regardless of what other conflicts (of an unchecked type) it may also
-        have. All checked (the default) and none checked are equivalent - both mean "no
-        type filter"."""
+        CONFLICT_TYPE_FIELDS) - a channel with conflicts is kept if it has a checked
+        conflict type at least once, regardless of what other conflicts (of an unchecked
+        type) it may also have. A channel without any conflict has no type to filter by and
+        always stays (it only shows under "Alle Kanäle"); with none checked, no channel with
+        a conflict is shown."""
         checked = {key for key, checkbox in self.type_checkboxes.items() if checkbox.isChecked()}
-        if not checked or checked == set(self.type_checkboxes):
+        if checked == set(self.type_checkboxes):
             return comparisons
         wanted_fields = {field for key in checked for field in self.CONFLICT_TYPE_FIELDS[key]}
-        return [c for c in comparisons if any(conflict.field in wanted_fields for conflict in c.conflicts)]
+        return [
+            c for c in comparisons
+            if not c.conflicts or any(conflict.field in wanted_fields for conflict in c.conflicts)
+        ]
 
     def _filtered_comparisons(self) -> list[repeaters.ChannelComparison]:
         return self._type_filtered_comparisons(self._source_filtered_comparisons())
@@ -15914,7 +15917,13 @@ class ChannelComparisonTab(QWidget):
         texts = []
         for key, label in self.FILTER_OPTIONS:
             count = counts[key]
-            if total:
+            if total and key == "all":
+                # "Alle Kanäle" also counts conflict-free channels - a share "of all
+                # conflicts" would exceed 100% (it showed 700.7%).
+                text = tr("{label} ({count} von {total} · {pct_total:.1f}% aller Kanäle)").format(
+                    label=tr(label), count=count, total=total, pct_total=count / total * 100,
+                )
+            elif total:
                 pct_total = count / total * 100
                 pct_conflicts = (count / conflict_total * 100) if conflict_total else 0.0
                 text = tr("{label} ({count} von {total} · {pct_total:.1f}% aller Kanäle · "

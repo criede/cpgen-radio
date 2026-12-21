@@ -8231,3 +8231,8 @@ executable is never in the way.
     0-3 are sized from the longest strings, rows from the line count of Details/Warnungen,
     and word wrap is off (overlong lines elided, tooltip has the full text). Do not switch
     back to ResizeToContents or word wrap - both measure every row through the view.
+421. **Source comparison: unchecked means hidden.** With the "Alle aus" buttons, "none
+    checked = no filter" showed a full table under empty checkboxes. Now no source checked
+    shows nothing and no conflict type checked shows no conflicted channel; channels without
+    a conflict have no type and pass the type filter. The "Alle Kanäle" entry drops its
+    "of all conflicts" share, which exceeded 100% there.

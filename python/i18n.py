@@ -1054,6 +1054,8 @@ _CATALOG_EN: dict[str, str] = {
     "{pct_conflicts:.1f}% aller Konflikte)":
         "{label} ({count} of {total} · {pct_total:.1f}% of all channels · "
         "{pct_conflicts:.1f}% of all conflicts)",
+    "{label} ({count} von {total} · {pct_total:.1f}% aller Kanäle)":
+        "{label} ({count} of {total} · {pct_total:.1f}% of all channels)",
     "{label} (0 von 0)": "{label} (0 of 0)",
     "Verwaiste Codeplug-Ordner gefunden": "Orphaned codeplug folders found",
     "Diese bereits erzeugten Codeplug-Ordner gehören zu keinem Codeplug mehr in der "
