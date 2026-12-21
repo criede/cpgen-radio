@@ -1082,6 +1082,7 @@ _CATALOG_EN: dict[str, str] = {
     'Liste der lizenzierten Relais in Großbritannien (ETCC/RSGB).': 'List of licensed repeaters in the United Kingdom (ETCC/RSGB).',
     'Relaisliste für Polen und Nachbarländer, teils Kopien anderer Landeslisten.': 'Repeater list for Poland and neighbouring countries, partly copies of other national lists.',
     'Weltweite, offene Relaisliste von HearHam; nach den anderen Quellen gewertet.': 'Open worldwide repeater list from HearHam; ranked after the other sources.',
+    'D-Star-Relais des ircDDB-Netzes weltweit (status.ircddb.net); kurz zuvor gehörter Verkehr zählt als online.': 'D-Star repeaters of the ircDDB network worldwide (status.ircddb.net); traffic heard shortly before counts as online.',
     'Weltweite Relaisdatenbank Open Repeater; braucht einen kostenlosen API-Key (30 Abfragen pro Tag).': 'Worldwide repeater database Open Repeater; needs a free API key (30 requests per day).',
     'API-Key': 'API key',
     'Beschreibung': 'Description',

@@ -1,0 +1,93 @@
+"""ircDDB D-Star repeater list - https://status.ircddb.net/rptr-xml.php, keyless, worldwide.
+
+One XML file (about 600 repeaters, 220 KB) of the repeater modules registered with the
+ircDDB network: `<country code="DEU">` (ISO alpha-3, sometimes blank) holding
+`<repeater call="DB0BS  C " active="yes">` with `qrg` (repeater output, MHz), `shift` (MHz,
+input = output + shift), `latitude`/`longitude`, `qth1`/`qth2` (free text, sometimes a
+locator) and `lastact` (last D-Star traffic). Verified: DB0AFZ B 439.475 / -7.6 -> input
+431.875, GB3BZ B 430.850 / +7.6 -> input 438.450 (UK reverse 70 cm pair).
+
+The call's last character is the D-Star module (usually A 23 cm, B 70 cm, C 2 m - not
+always: DB0BA A is on 70 cm). The other lists write the callsign without it, so it is
+dropped there and kept in the provenance id; modules differ in frequency anyway.
+
+The list only holds active="yes" entries, and `lastact` is traffic, not reachability: a
+quiet repeater can be up for weeks. So the list casts no status vote; only traffic within
+ONLINE_WINDOW of the download counts as "online".
+"""
+
+from __future__ import annotations
+
+import datetime
+import xml.etree.ElementTree as ET
+from typing import Any
+
+import repeaters
+from source_cache import SourceConfig, SourceFetchError, http_get
+
+URL = "https://status.ircddb.net/rptr-xml.php"
+ONLINE_WINDOW = datetime.timedelta(hours=24)
+_TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
+
+
+def download(config: SourceConfig) -> dict[str, Any]:
+    raw = http_get(URL, config.user_agent(), config.request_timeout, "ircDDB")
+    try:
+        root = ET.fromstring(raw)
+    except ET.ParseError as exc:
+        raise SourceFetchError(f"ircDDB: {URL} liefert kein XML: {exc}") from exc
+    if root.tag != "DSTAR-Repeater":
+        raise SourceFetchError(f"ircDDB: {URL} liefert kein <DSTAR-Repeater> - Format geändert?")
+    records = []
+    for country in root.findall("country"):
+        for repeater in country.findall("repeater"):
+            record = {child.tag: (child.text or "").strip() for child in repeater}
+            record["call"] = repeater.get("call") or ""
+            record["active"] = repeater.get("active") or ""
+            record["country_code"] = (country.get("code") or "").strip()
+            records.append(record)
+    fetched = datetime.datetime.now(datetime.timezone.utc).strftime(_TIME_FORMAT)
+    return {"fetched": fetched, "repeaters": records}
+
+
+def _parse_time(text: Any) -> datetime.datetime | None:
+    try:
+        return datetime.datetime.strptime(str(text or ""), _TIME_FORMAT)
+    except ValueError:
+        return None
+
+
+def to_repeaters(data: dict[str, Any]) -> list[repeaters.Repeater]:
+    fetched = _parse_time(data.get("fetched"))
+    result = []
+    for record in data.get("repeaters") or []:
+        call = str(record.get("call") or "").rstrip()
+        callsign = repeaters._clean_callsign(call[:-1] if len(call) > 1 else call)
+        output = repeaters._to_float(record.get("qrg"))
+        if not output or not callsign or record.get("active") != "yes":
+            continue
+        shift = repeaters._to_float(record.get("shift")) or 0.0
+        rx = round(output, 6)
+        lat, lon = repeaters._plausible_coordinates(
+            repeaters._to_float(record.get("latitude")), repeaters._to_float(record.get("longitude")),
+        )
+        qth = [part.strip() for part in str(record.get("qth1") or "").split(",")]
+        locator = next((value for value in map(repeaters.normalize_locator, qth) if value), "")
+        city = ", ".join(part for part in qth if part and not repeaters.normalize_locator(part))
+        last_traffic = _parse_time(record.get("lastact"))
+        recent = fetched is not None and last_traffic is not None and fetched - last_traffic <= ONLINE_WINDOW
+        result.append(repeaters.Repeater(
+            callsign=callsign,
+            rx_frequency=rx,
+            tx_frequency=round(output + shift, 6),
+            band=repeaters._band_for(rx),
+            modes={"D-Star"},
+            city=city,
+            country=repeaters.country_from_station_callsign(callsign) or "",
+            latitude=lat,
+            longitude=lon,
+            grid_square=locator or (repeaters._maidenhead(lat, lon) if lat is not None and lon is not None else ""),
+            sources={"ircddb": call.strip()},
+            online=True if recent else None,
+        ))
+    return result

@@ -523,6 +523,24 @@ class HearHamSource(_SingleFileSource):
         return hearham
 
 
+class IrcddbSource(_SingleFileSource):
+    """ircDDB D-Star network repeater list (worldwide), ircddb.py."""
+
+    key = "ircddb"
+    description = "D-Star-Relais des ircDDB-Netzes weltweit (status.ircddb.net); kurz zuvor gehörter Verkehr zählt als online."
+    label = "ircDDB"
+    attribution = "ircDDB (status.ircddb.net, DL5DI)"
+    url = "status.ircddb.net"
+    # After HearHam: only what the gateway sysop registered, no review - but its
+    # frequencies come from the live gateway configuration, so ahead of Open Repeater.
+    priority = {"frequency": 38, "ctcss": 38, "color_code": 38, "location": 38, "status": 38}
+
+    def module(self) -> Any:
+        import ircddb
+
+        return ircddb
+
+
 class OpenRepeaterSource(RepeaterSource):
     """Open Repeater (openrepeater.py) - free API key, fetched and cached per country."""
 
@@ -610,6 +628,7 @@ SOURCE_CLASSES: list[tuple[type[RepeaterSource], str]] = [
     (UkRepeaterSource, "source_config"),
     (PrzemiennikiSource, "source_config"),
     (HearHamSource, "source_config"),
+    (IrcddbSource, "source_config"),
     (OpenRepeaterSource, "openrepeater_config"),
 ]
 

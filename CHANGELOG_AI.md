@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- New repeater source ircDDB (status.ircddb.net): the D-Star repeaters of the ircDDB
+  network worldwide, keyless, ranked after HearHam. Traffic heard in the last 24 hours
+  marks a repeater online; the list itself casts no QRT/active vote.
 - Missing repeater inputs (a source lists only the output) are filled in from the band plan
   where exactly one shift applies - IARU Region 1 2 m (-0.6 MHz), DARC 70 cm for Germany
   (-7.6 / -9.4 MHz by range); otherwise they stay empty. The source comparison shows such

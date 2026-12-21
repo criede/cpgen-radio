@@ -125,6 +125,7 @@ repeater_sources:
   ukrepeater: true
   przemienniki: true
   hearham: true
+  ircddb: true
   openrepeater: true
 
 # Manufacturer-independent generation settings, shared by both AnyTone and OpenGD77 (see

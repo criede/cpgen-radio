@@ -110,11 +110,12 @@ authentication, refreshed every 4 hours. They only know a node's output frequenc
 never create a channel; they add the network, the online state and a missing CTCSS tone
 (used for uplink and downlink) to a repeater another source lists.
 
-#### SRAL, ukrepeater.net, przemienniki.net, HearHam
+#### SRAL, ukrepeater.net, przemienniki.net, HearHam, ircDDB
 
 No authentication. SRAL (automatic.sral.fi, Finland; non-commercial use only) and
 ukrepeater.net (United Kingdom) are national lists. przemienniki.net covers Poland and its
-neighbours (partly copies of other national lists), HearHam (hearham.com) the whole world.
+neighbours (partly copies of other national lists), HearHam (hearham.com) the whole world. ircDDB (status.ircddb.net) lists the D-Star repeaters
+registered with the ircDDB network worldwide.
 
 #### Open Repeater
 

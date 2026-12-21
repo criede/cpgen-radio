@@ -8283,3 +8283,15 @@ executable is never in the way.
     region fallback). 70 cm stays Germany-only: other Region 1 countries use other shifts
     (e.g. 1.6 MHz). The shifts are not copied into the config's `bandplans:` - source
     cleaning always uses the shipped plan, so a copy there would do nothing.
+
+430. **ircDDB as a source: no status vote, traffic means online.** Owner asked for ircDDB.
+    `status.ircddb.net/rptr-xml.php` is the only machine-readable list with frequencies
+    (the gateway JSON has none); keyless, no stated terms, so cpgen uses its generic user
+    agent and the 24-hour single-file cache. It holds only active="yes" modules, so
+    "active" would be a vote from every entry, not information - none is cast. `lastact`
+    is the last D-Star traffic, not reachability (130 of 608 entries over 30 days quiet),
+    so only traffic within 24 hours of the download sets `online`. Input = `qrg` + `shift`
+    (verified DB0AFZ 439.475 -7.6, GB3BZ 430.85 +7.6). The module letter is dropped from
+    the callsign (other lists omit it; it is not reliably the band - DB0BA A is 70 cm) and
+    kept in the provenance id. Rank 38: after HearHam (35), sysop-registered without
+    review, but taken from the live gateway configuration, so ahead of Open Repeater (40).
