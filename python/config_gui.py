@@ -17683,6 +17683,22 @@ class VgcBluetoothWidget(QWidget):
         worker.wait()
 
 
+def _codeplug_conflicts_widget(snapshot: Any) -> QWidget:
+    """The source comparison restricted to one generated codeplug's channels - same table,
+    filters and detail window ("Daten korrigieren") as the "Kanäle (Quellenvergleich)" tab.
+    The channels come from that run's snapshot ("repeaters"), so the list matches the files
+    on disk; it computes only when first shown (ChannelComparisonTab.showEvent)."""
+    entries = snapshot.get("repeaters") if isinstance(snapshot, dict) else None
+    if not isinstance(entries, list):
+        return _wrapped_label(tr(
+            "Dieser Codeplug wurde mit einer älteren Version erzeugt - für die Konfliktliste "
+            "bitte neu erzeugen."
+        ))
+    keys = {comparison_channel_key(str(entry[0]), float(entry[1])) for entry in entries if entry[0]}
+    countries = sorted({str(entry[2]) for entry in entries if len(entry) > 2 and entry[2]})
+    return ChannelComparisonTab(countries=countries, channel_keys=keys)
+
+
 class CodeplugActionsWidget(QWidget):
     """Shared actions for every completed codeplug, plus optional manufacturer actions."""
 
@@ -17694,8 +17710,7 @@ class CodeplugActionsWidget(QWidget):
         # cpgen.main() now always renders the PDF documentation as part of normal
         # generation and includes it in the zip (see cpgen.pdf_documentation_filename()) -
         # this button only shows the already-generated file, it never generates one itself
-        # any more. `snapshot` is still accepted (unused otherwise) so every existing caller
-        # keeps working unchanged.
+        # any more. `snapshot` lists the run's repeaters for the conflict list below.
         import cpgen as cpgen_module
 
         self._output_path = codeplug_dir / cpgen_module.pdf_documentation_filename(codeplug_dir.name)
@@ -17711,13 +17726,16 @@ class CodeplugActionsWidget(QWidget):
         layout = QVBoxLayout(self)
         layout.addWidget(self.pdf_btn)
         layout.addWidget(self.pdf_status)
+        # The source conflicts of this codeplug's channels, right here rather than in a tab
+        # of their own (owner) - below the device actions, splitter-resizable against them.
+        conflicts_box = QGroupBox(tr("Quellenkonflikte der Kanäle dieses Codeplugs"))
+        QVBoxLayout(conflicts_box).addWidget(_codeplug_conflicts_widget(snapshot))
+        splitter = QSplitter(Qt.Orientation.Vertical)
         if device_widget is not None:
-            separator = QFrame()
-            separator.setFrameShape(QFrame.Shape.HLine)
-            layout.addWidget(separator)
-            layout.addWidget(device_widget, 1)
-        else:
-            layout.addStretch(1)
+            splitter.addWidget(device_widget)
+        splitter.addWidget(conflicts_box)
+        splitter.setStretchFactor(splitter.count() - 1, 3)
+        layout.addWidget(splitter, 1)
 
     def _show_pdf(self) -> None:
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(self._output_path)))
@@ -17761,22 +17779,6 @@ class CodeplugViewerWidget(QWidget):
     widget itself deliberately doesn't have."""
 
     _FAILED_TAB_COLOR = QColor("#c0392b")
-
-    @staticmethod
-    def _conflicts_tab(snapshot: Any) -> QWidget:
-        """The source comparison restricted to this codeplug's channels - same table, filters
-        and detail window ("Daten korrigieren") as the "Kanäle (Quellenvergleich)" tab. The
-        channels come from the snapshot of this run ("repeaters"), so the list matches the
-        files on disk; it computes only when first shown (ChannelComparisonTab.showEvent)."""
-        entries = snapshot.get("repeaters") if isinstance(snapshot, dict) else None
-        if not isinstance(entries, list):
-            return _wrapped_label(tr(
-                "Dieser Codeplug wurde mit einer älteren Version erzeugt - für die Konfliktliste "
-                "bitte neu erzeugen."
-            ))
-        keys = {comparison_channel_key(str(entry[0]), float(entry[1])) for entry in entries if entry[0]}
-        countries = sorted({str(entry[2]) for entry in entries if len(entry) > 2 and entry[2]})
-        return ChannelComparisonTab(countries=countries, channel_keys=keys)
 
     def __init__(self, codeplug_dirs: list[Path], config_path: Path | None = None, parent=None):
         super().__init__(parent)
@@ -17886,7 +17888,6 @@ class CodeplugViewerWidget(QWidget):
                         geo_zone_channel_map=dict(map_data.get("geo_zone_channel_map") or {}),
                     )
                 file_tabs.addTab(map_panel, tr("Vorschau-Karte"))
-                file_tabs.addTab(self._conflicts_tab(snapshot), tr("Konflikte"))
                 for csv_path in _sorted_csv_files(codeplug_dir):
                     file_tabs.addTab(_load_csv_into_table(csv_path), csv_path.name)
             # Statistics are a separate concern from the file tabs above - a FAILED codeplug

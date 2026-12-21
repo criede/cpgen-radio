@@ -8367,3 +8367,8 @@ executable is never in the way.
     reference to it) into the "Allgemein" fields - unsaved like any edit - and cancel
     aborts the report. The bracketed placeholders of #435 remain only for text built
     outside this path.
+
+438. **Codeplug conflicts in "Actions", not a tab (amends #436).** Owner: no separate tab -
+    the conflicts belong on the "Actions" page. `_codeplug_conflicts_widget()` sits there in
+    a vertical splitter below the device actions (VR-N76 Bluetooth, Hytera CPS), so both
+    stay usable and resizable; without device actions it fills the page alone.
