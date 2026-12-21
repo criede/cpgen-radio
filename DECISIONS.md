@@ -8240,3 +8240,7 @@ executable is never in the way.
     tab exists to show. Word wrap is back on; row heights come from a character-count
     estimate per column width (`_update_row_heights()`, rerun on column resize), still
     without Qt measuring every row. "Quellen" is capped at 260 px and wraps too.
+423. **Comparison detail shows the real merge.** The detail window does not imitate the
+    merge rules: `repeaters.resolve_comparison()` runs `_resolve_group()` on the clicked
+    group, which is valid because comparison and merge share `_cluster_by_source()`. Manual
+    channels and the codeplug's band/mode/zone filters apply later; the window says so.

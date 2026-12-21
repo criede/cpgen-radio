@@ -3557,6 +3557,8 @@ class ChannelComparisonWorker(_LowPriorityThread):
                     "Keine Länder in \"Zonen (global)\" oder den Codeplugs konfiguriert - "
                     "es gibt nichts zum Vergleichen."
                 )
+            # Read by ChannelComparisonTab's detail window (field ranks for the merge result).
+            self.repeater_sources = repeater_sources
             self.started.emit(countries)
 
             cache_dir = _comparison_cache_dir(cpgen_config)
@@ -15511,6 +15513,112 @@ class AprsTalkgroupsTab(QWidget):
 # --------------------------------------------------------------------------------------
 
 
+class _ChannelComparisonDetailDialog(QDialog):
+    """Every source's record of one compared channel side by side, the merged channel that
+    build_country_repeaters() really makes of them (repeaters.resolve_comparison()), and the
+    group's conflicts/warnings. One instance is reused, non-modal, so clicking through
+    the table updates it in place."""
+
+    _FIELDS: list[tuple[str, Any]] = [
+        ("Rufzeichen", lambda r: r.callsign),
+        ("RX MHz (Ausgabe)", lambda r: f"{r.rx_frequency:.4f}"),
+        ("TX MHz (Eingabe)", lambda r: f"{r.tx_frequency:.4f}"),
+        ("Band", lambda r: r.band),
+        ("Modi", lambda r: ", ".join(sorted(r.modes))),
+        ("Netze", lambda r: ", ".join(sorted(r.networks))),
+        ("Farbcode", lambda r: "" if r.color_code is None else str(r.color_code)),
+        ("CTCSS TX", lambda r: "" if r.ctcss_uplink is None else f"{r.ctcss_uplink:.1f}"),
+        ("CTCSS RX", lambda r: "" if r.ctcss_downlink is None else f"{r.ctcss_downlink:.1f}"),
+        ("Status", lambda r: r.status or ""),
+        ("Online", lambda r: "" if r.online is None else (tr("ja") if r.online else tr("nein"))),
+        ("Ort", lambda r: ", ".join(part for part in (r.city, r.state) if part)),
+        ("Koordinaten", lambda r: "" if r.latitude is None or r.longitude is None
+            else f"{r.latitude:.5f}, {r.longitude:.5f}"),
+        ("Locator", lambda r: r.grid_square),
+        ("Notizen", lambda r: r.notes),
+    ]
+    _MATCH_COLOR = QColor(216, 240, 208)
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle(tr("Kanal - alle Quellen"))
+        self.resize(1100, 640)
+        self.verdict_label = QLabel()
+        self.verdict_label.setWordWrap(True)
+        self.verdict_label.setTextFormat(Qt.TextFormat.RichText)
+        self.fields_table = QTableWidget(self)
+        self.fields_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.fields_table.setWordWrap(True)
+        self.notes_view = QPlainTextEdit(self)
+        self.notes_view.setReadOnly(True)
+        close_button = QPushButton(tr("Schließen"))
+        close_button.clicked.connect(self.close)
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.verdict_label)
+        layout.addWidget(self.fields_table, 3)
+        layout.addWidget(QLabel(tr("Konflikte und Warnungen:")))
+        layout.addWidget(self.notes_view, 1)
+        buttons = QHBoxLayout()
+        buttons.addStretch(1)
+        buttons.addWidget(close_button)
+        layout.addLayout(buttons)
+
+    def show_comparison(
+        self, comparison: repeaters.ChannelComparison, sources: list, source_labels: dict[str, str],
+    ) -> None:
+        merged, verdict = repeaters.resolve_comparison(comparison, sources) if sources else (None, "")
+        verdict_text = {
+            "channel": tr("Wird ein Kanal in der Kanalliste (die Spalte \"Ergebnis\" zeigt ihn)."),
+            "dropped": tr("Kein Kanal: die Quellen melden ihn mehrheitlich als QRT oder geplant."),
+            "enrich_only": tr("Kein Kanal: nur Quellen kennen ihn, die bestehende Kanäle nur ergänzen."),
+            "": tr("Ergebnis noch unbekannt - der Vergleich läuft noch."),
+        }[verdict]
+        color = "#15803d" if verdict == "channel" else "#b91c1c"
+        self.setWindowTitle(tr("Kanal {callsign} - alle Quellen").format(callsign=comparison.callsign))
+        self.verdict_label.setText(
+            f"<b>{html.escape(comparison.callsign)}</b> · {html.escape(comparison.country)}<br>"
+            f"<span style='color:{color}'><b>{html.escape(verdict_text)}</b></span><br>"
+            + html.escape(tr(
+                "Danach entscheiden noch die Codeplug-Einstellungen (Bänder, Modi, Netze, Zonen) "
+                "und das Funkgerät, ob er im Codeplug landet."
+            ))
+        )
+        sources_in_group = sorted(comparison.per_source)
+        columns = ([tr("Ergebnis")] if merged is not None else []) + [
+            tr(source_labels.get(key, key)) for key in sources_in_group
+        ]
+        records = ([merged] if merged is not None else []) + [comparison.per_source[key] for key in sources_in_group]
+        self.fields_table.clear()
+        self.fields_table.setColumnCount(len(columns))
+        self.fields_table.setRowCount(len(self._FIELDS))
+        self.fields_table.setHorizontalHeaderLabels(columns)
+        self.fields_table.setVerticalHeaderLabels([tr(label) for label, _getter in self._FIELDS])
+        bold = QFont(self.fields_table.font())
+        bold.setBold(True)
+        for row, (_label, getter) in enumerate(self._FIELDS):
+            values = [str(getter(record) or "") for record in records]
+            for col, value in enumerate(values):
+                item = QTableWidgetItem(value or "–")
+                if merged is not None and col == 0:
+                    item.setFont(bold)
+                elif merged is not None and value and value == values[0]:
+                    # This source supplied (or agrees with) the merged value.
+                    item.setBackground(self._MATCH_COLOR)
+                self.fields_table.setItem(row, col, item)
+        self.fields_table.resizeColumnsToContents()
+        self.fields_table.resizeRowsToContents()
+        lines = [f"[{tr(self._severity_label(c.severity))}] {c.description}" for c in comparison.conflicts]
+        lines += [f"[{tr('Warnung')}] {warning}" for warning in comparison.warnings]
+        self.notes_view.setPlainText("\n".join(lines) or tr("Keine Konflikte."))
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+    @staticmethod
+    def _severity_label(severity: str) -> str:
+        return ChannelComparisonTab.SEVERITY_LABELS.get(severity, severity)
+
+
 class _ComparisonTableModel(QAbstractTableModel):
     """Rows of ChannelComparisonTab as plain strings. A QTableWidget needed one
     QTableWidgetItem per cell plus resizeRows/ColumnsToContents over every row - several
@@ -15715,6 +15823,11 @@ class ChannelComparisonTab(QWidget):
         # key-press level (see eventFilter()) so the whole conflict list can be pasted into
         # a spreadsheet/text editor for further triage without retyping anything by hand.
         self.table.installEventFilter(self)
+        # Clicking a row opens every source's record of it side by side (non-modal, reused).
+        self.table.clicked.connect(self._show_comparison_details)
+        self._shown_rows: list[repeaters.ChannelComparison] = []
+        self._repeater_sources: list = []
+        self._detail_dialog: _ChannelComparisonDetailDialog | None = None
 
         layout = QVBoxLayout(self)
         layout.addWidget(_wrapped_label(tr(
@@ -15752,6 +15865,15 @@ class ChannelComparisonTab(QWidget):
             self._copy_selection()
             return True
         return super().eventFilter(obj, event)
+
+    def _show_comparison_details(self, index: QModelIndex) -> None:
+        if not index.isValid() or index.row() >= len(self._shown_rows):
+            return
+        if self._detail_dialog is None:
+            self._detail_dialog = _ChannelComparisonDetailDialog(self)
+        self._detail_dialog.show_comparison(
+            self._shown_rows[index.row()], self._repeater_sources, self.SOURCE_DISPLAY_NAMES,
+        )
 
     def _copy_selection(self) -> None:
         indexes = self.table.selectionModel().selectedIndexes()
@@ -15791,6 +15913,8 @@ class ChannelComparisonTab(QWidget):
         self._worker.start()
 
     def _on_started(self, countries: list) -> None:
+        if self._worker is not None:
+            self._repeater_sources = list(getattr(self._worker, "repeater_sources", []))
         # Drop any previously-shown country no longer relevant (e.g. removed from "Zonen
         # (global)"/a codeplug since the last run) right away, rather than leaving its old
         # rows lingering until its own (never-coming) country_ready would have replaced
@@ -15963,6 +16087,7 @@ class ChannelComparisonTab(QWidget):
             rows = [c for c in comparisons if self._severity_of(c) == filter_key]
         rows.sort(key=lambda c: (self.SEVERITY_ORDER[self._severity_of(c)], c.callsign))
 
+        self._shown_rows = rows
         texts: list[list[str]] = []
         colors: list[QColor | None] = []
         for comparison in rows:

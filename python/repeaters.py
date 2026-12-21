@@ -800,6 +800,19 @@ def _resolve_group(group: dict[str, Repeater], priorities: dict[str, Any]) -> Re
     return result
 
 
+def resolve_comparison(comparison: "ChannelComparison", sources: Sequence[Any]) -> tuple[Repeater | None, str]:
+    """What build_country_repeaters() makes of one comparison group: (merged Repeater or
+    None, verdict) with verdict "channel", "dropped" (status inactive/planned) or
+    "enrich_only". Comparison and merge share _cluster_by_source(), so this is the real
+    merge of exactly this group - manual channels and the radio's band/mode limits apply
+    later and are not part of it."""
+    merged = _resolve_group(dict(comparison.per_source), _source_priorities(sources))
+    if merged is None:
+        return None, "enrich_only"
+    merged.country = comparison.country
+    return merged, ("channel" if merged.status in (None, "active") else "dropped")
+
+
 def cached_countries(sources: Sequence[Any]) -> list[str]:
     """Every country some per-country source (repeater_sources.RepeaterSource with
     per_country_cache) already has a cache file for - lets a caller offer "every country

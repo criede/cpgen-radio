@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Source comparison: clicking a row opens a window with every source's record side by
+  side, the merged channel the generation really builds from them (or why there is none),
+  and the row's conflicts and warnings.
 - Generation window: a "PDF-Dokumentation" progress row (zones done/total, ETA) while
   the handbook renders; the log notes progress every few seconds.
 - Source comparison: no source checked now shows no channel, no conflict type checked

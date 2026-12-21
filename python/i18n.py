@@ -1057,6 +1057,23 @@ _CATALOG_EN: dict[str, str] = {
     "{label} ({count} von {total} · {pct_total:.1f}% aller Kanäle)":
         "{label} ({count} of {total} · {pct_total:.1f}% of all channels)",
     "{label} (0 von 0)": "{label} (0 of 0)",
+    "Kanal - alle Quellen": "Channel - all sources",
+    "Kanal {callsign} - alle Quellen": "Channel {callsign} - all sources",
+    "Konflikte und Warnungen:": "Conflicts and warnings:",
+    'Wird ein Kanal in der Kanalliste (die Spalte "Ergebnis" zeigt ihn).': 'Becomes a channel in the channel list (shown in the "Ergebnis" column).',
+    "Kein Kanal: die Quellen melden ihn mehrheitlich als QRT oder geplant.": "No channel: most sources report it as QRT or planned.",
+    "Kein Kanal: nur Quellen kennen ihn, die bestehende Kanäle nur ergänzen.": "No channel: only sources that merely enrich existing channels know it.",
+    "Ergebnis noch unbekannt - der Vergleich läuft noch.": "Result not known yet - the comparison is still running.",
+    "Danach entscheiden noch die Codeplug-Einstellungen (Bänder, Modi, Netze, Zonen) und das Funkgerät, ob er im Codeplug landet.": "The codeplug settings (bands, modes, networks, zones) and the radio then still decide whether it ends up in the codeplug.",
+    "Ergebnis": "Result",
+    "RX MHz (Ausgabe)": "RX MHz (output)",
+    "TX MHz (Eingabe)": "TX MHz (input)",
+    "Modi": "Modes",
+    "Netze": "Networks",
+    "Farbcode": "Color code",
+    "Online": "Online",
+    "Koordinaten": "Coordinates",
+    "Keine Konflikte.": "No conflicts.",
     "Verwaiste Codeplug-Ordner gefunden": "Orphaned codeplug folders found",
     "Diese bereits erzeugten Codeplug-Ordner gehören zu keinem Codeplug mehr in der "
     "aktuellen Konfiguration:\n\n{listing}\n\nLöschen?":
