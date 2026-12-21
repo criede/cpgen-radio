@@ -8220,3 +8220,8 @@ executable is never in the way.
     for the general cache age, never per zone or search. Every codeplug gets a
     `SOURCES.txt` with the attribution of the sources whose data it holds - ÖVSV's CC BY 4.0
     and SRAL's non-commercial terms ask for that when data is passed on.
+419. **PDF follows the codeplug zone order.** Owner request. The handbook used to show all
+    map zones (geo/DOK/district) first and then every other zone in one table section, so
+    its order differed from the radio. It now walks `all_groups` (codeplug.zones order):
+    map zones keep their own map+table pages, consecutive zones without a map share
+    chained table pages at their place, and "Kanäle ohne Kartendarstellung" stays last.

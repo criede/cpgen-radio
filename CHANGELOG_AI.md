@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- The PDF handbook now lists zones in the codeplug's own zone order instead of all map
+  zones first and every other zone in a table section at the end.
 - New repeater sources: SRAL (Finland), ukrepeater.net (UK), przemienniki.net (Poland and
   neighbours), HearHam (worldwide) and Open Repeater (free API key).
 - QRT/planned is now decided by majority vote of the sources instead of "any source says

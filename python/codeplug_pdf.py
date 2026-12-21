@@ -644,16 +644,18 @@ def generate_codeplug_pdf(
     mapped_group_keys = {
         (str(group.get("kind", "Zone")), str(group.get("name", ""))) for group in groups
     }
-    remaining_groups = [
-        group for group in documentation.get("all_groups") or []
-        if (str(group.get("kind", "Zone")), str(group.get("name", ""))) not in mapped_group_keys
+    # The handbook follows the codeplug's own zone order (all_groups is codeplug.zones in
+    # device order), so a zone sits where the radio shows it; a zone with a map gets its map
+    # and table pages in place, a run of zones without one shares chained table pages.
+    ordered_groups: list[tuple[dict, bool]] = [
+        (group, (str(group.get("kind", "Zone")), str(group.get("name", ""))) in mapped_group_keys)
+        for group in documentation.get("all_groups") or groups
     ]
     unmapped_channels = documentation.get("unmapped_channels") or []
     # (destination key, label) in document order - the table of contents on page 1.
     toc_entries: list[tuple[str, str]] = [
-        (f"map{i}", f"{group.get('kind', 'Zone')}: {group.get('name', '')}") for i, group in enumerate(groups)
-    ] + [
-        (f"tab{i}", f"{group.get('kind', 'Zone')}: {group.get('name', '')}") for i, group in enumerate(remaining_groups)
+        (f"group{i}", f"{group.get('kind', 'Zone')}: {group.get('name', '')}")
+        for i, (group, _mapped) in enumerate(ordered_groups)
     ]
     if unmapped_channels:
         toc_entries.append(("unmapped", tr("Kanäle ohne Kartendarstellung")))
@@ -716,33 +718,41 @@ def generate_codeplug_pdf(
 
         if progress_callback is not None and not dry_run[0]:
             progress_callback(0, len(groups))
-        for group_index, group in enumerate(groups, start=1):
+        mapped_done = 0
+        # y of the open chained-table page, None while no such page is open.
+        table_y: float | None = None
+        for group_index, (group, mapped) in enumerate(ordered_groups):
             members = list(group.get("channels") or [])
+            subtitle = f"{group.get('kind', 'Zone')}: {group.get('name', '')}"
+            if not mapped:
+                if table_y is None:
+                    table_y = header(tr("Tabellen aller Zonen und Listen"))
+                # Each table continues right where the previous one ended - explicitly
+                # requested; draw_table() itself opens a "(Fortsetzung)" page when full.
+                table_y = draw_table(subtitle, members, table_y, mark_key=f"group{group_index}")
+                continue
+            if table_y is not None:
+                finish_page()
+                table_y = None
             if canvas.getPageNumber() % 2 != 0:
                 finish_duplex_blank_page()
-            subtitle = f"{group.get('kind', 'Zone')}: {group.get('name', '')}"
             y = header(subtitle)
-            mark(f"map{group_index - 1}")
+            mark(f"group{group_index}")
             draw_map(members, 32, 48, width - 64, y - 53, True)
             finish_page()
             y = header(subtitle)
             draw_table(tr("Enthaltene Kanäle"), members, y)
             finish_page()
+            mapped_done += 1
             if progress_callback is not None and not dry_run[0]:
-                progress_callback(group_index, len(groups))
+                progress_callback(mapped_done, len(groups))
 
-        # Each zone's own table continues right where the previous one's ended, on the same
-        # page, instead of always starting a fresh page - explicitly requested. draw_table()
-        # itself still starts a new page (titled "<this table's own name> (Fortsetzung)") the
-        # moment it actually runs out of room, so a table that doesn't fit is never cut off.
-        y = header(tr("Tabellen aller Zonen und Listen"))
-        for index, group in enumerate(remaining_groups):
-            y = draw_table(
-                f"{group.get('kind', 'Zone')}: {group.get('name', '')}", group.get("channels") or [], y,
-                mark_key=f"tab{index}",
-            )
-        draw_table(tr("Kanäle ohne Kartendarstellung"), unmapped_channels, y, mark_key="unmapped")
-        finish_page()
+        if unmapped_channels:
+            if table_y is None:
+                table_y = header(tr("Tabellen aller Zonen und Listen"))
+            table_y = draw_table(tr("Kanäle ohne Kartendarstellung"), unmapped_channels, table_y, mark_key="unmapped")
+        if table_y is not None:
+            finish_page()
 
     # Pass 1 (dry): page numbers only, into a throw-away canvas. Pass 2: the real document.
     real_canvas = canvas

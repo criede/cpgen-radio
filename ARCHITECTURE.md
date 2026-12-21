@@ -174,6 +174,10 @@ longer forces a fresh page per zone: `draw_table()` returns its own ending `y`, 
 zone's table simply continues wherever the previous one left off on the same page; a table
 that genuinely runs out of room still starts its own continuation page internally, titled
 after that specific zone rather than the generic section heading.
+The PDF follows the codeplug's own zone order (`documentation.all_groups`, i.e.
+`codeplug.zones` as the radio shows them): a zone with a map gets its map and table pages
+in place, and a run of consecutive zones without one shares chained table pages there,
+so the table of contents lists zones in device order.
 `codeplug_pdf.generate_codeplug_pdf()` reports `(completed_zones, total_zones)` after each
 map/table pair via its own `progress_callback`, used by `cpgen.py`'s `main()` to relay
 generation-time PDF progress the same way it already relays every other generation phase.
