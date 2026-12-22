@@ -37,7 +37,7 @@ all is hard work, and at scale next to impossible.
 
 And I want the best out of every available source: no repeater list is complete and free of
 errors. Together they know more, and where they contradict each other you see what should be
-corrected. Users should actively help to maintain the sources: what they notice should flow
+corrected. Users of my software should actively help to maintain the sources: what they notice should flow
 back into the sources as corrections.
 
 Later I would like to support radios with 10 m and 23 cm as well, more analog radios, D-Star
