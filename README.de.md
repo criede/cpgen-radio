@@ -557,6 +557,13 @@ ist er an; ausgeschaltet wird die Oberfläche einfacher.
 
 Mit einem Gerät und den Standardwerten kann man ihn ausgeschaltet lassen.
 
+Um einem Gerät die Einstellungen eines anderen zu geben: Rechtsklick auf den Tab des
+Quell-Codeplugs → „Einstellungen kopieren nach“ → das Ziel. Ein Dialog listet die Bereiche
+(Codeplug-Einstellungen, Geräte-Standardwerte, Zonen, Kontakte, Talkgroups,
+APRS-Talkgroups, Manuelle Kanäle) und zeigt je Bereich, ob die Quelle dort eigene
+Einstellungen hat oder die globalen nutzt; nur die angehakten Bereiche werden ersetzt.
+Rufzeichen, Geräte-ID, Hersteller, Modell, DMR-ID und APRS-Angaben des Ziels bleiben immer.
+
 ## Kommandozeile
 
 Die Download-Pakete enthalten nur die GUI. Die Kommandozeile läuft aus dem Quellcode und

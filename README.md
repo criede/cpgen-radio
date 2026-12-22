@@ -529,6 +529,13 @@ switch it off for a simpler view.
 
 With one radio and the defaults, you can leave it off.
 
+To give one radio the settings of another, right-click the source codeplug's tab → "Copy
+settings to" → the target. A dialog lists the sections (codeplug settings, device defaults,
+zones, contacts, talkgroups, APRS talkgroups, manual channels) and shows for each whether
+the source has its own settings there or uses the global ones; only the ticked sections are
+replaced. The target's callsign, device ID, manufacturer, model, DMR ID and APRS settings
+always stay.
+
 ## Command line
 
 The download packages contain only the GUI. The command line runs from the source code and

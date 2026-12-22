@@ -12737,28 +12737,84 @@ class CodeplugsEditor(QWidget):
         "aprs_ssid", "aprs_symbol_table", "aprs_symbol_code", "ui_expanded_sections",
     )
 
+    # (section label = the codeplug's own tab title, config keys it holds) for "Einstellungen
+    # kopieren nach" - owner: choose which sections are copied. A key in none of them (a
+    # future one) travels with the first section, so nothing is silently never copied.
+    _COPY_SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
+        ("Codeplug-Einstellungen", ("default_talkgroup",)),
+        ("Geräte-Standardwerte", ("generic", "radiohorizon_device", "radiohorizon_repeater", "latitude", "longitude")),
+        ("Zonen", ("zones",)),
+        ("Kontakte", ("contacts", "receive_group_list_enabled")),
+        ("Talkgroups", ("talkgroups",)),
+        ("APRS-Talkgroups", ("aprs_talkgroups",)),
+        ("Manuelle Kanäle", ("manual_channels",)),
+    )
+
+    @classmethod
+    def _copy_section_keys(cls, label: str, *entries: dict[str, Any]) -> set[str]:
+        keys = set(dict(cls._COPY_SECTIONS)[label])
+        if label == cls._COPY_SECTIONS[0][0]:
+            mapped = {key for _label, section_keys in cls._COPY_SECTIONS for key in section_keys}
+            keys |= {
+                key for entry in entries for key in entry
+                if key not in mapped and key not in cls._COPY_KEEP_KEYS
+            }
+        return keys
+
+    @classmethod
+    def copy_sections(
+        cls, source: dict[str, Any], target: dict[str, Any], sections: list[str],
+    ) -> dict[str, Any]:
+        """`target` with the keys of `sections` taken from `source`: a key the source does
+        not set is removed, so the target then inherits the global value like the source
+        does. The target's identity (_COPY_KEEP_KEYS) and unselected sections stay."""
+        result = dict(target)
+        for label in sections:
+            for key in cls._copy_section_keys(label, source, target):
+                result.pop(key, None)
+                if key in source:
+                    result[key] = source[key]
+        return result
+
     def _copy_settings_to(self, source_index: int, target_index: int) -> None:
-        """Replaces every setting of codeplug `target_index` with those of `source_index`,
-        except the target's identity (_COPY_KEEP_KEYS). Asks first; defaults to cancel."""
+        """Copies the sections the user ticks from `source_index` onto `target_index`;
+        the target's identity always stays (_COPY_KEEP_KEYS)."""
         source = self._values_at(source_index)
         target = self._values_at(target_index)
         source_name, target_name = self._tab_title(source), self._tab_title(target)
-        box = QMessageBox(self)
-        box.setIcon(QMessageBox.Icon.Warning)
-        box.setWindowTitle(tr("Einstellungen kopieren"))
-        box.setText(tr(
-            'Alle Einstellungen von "{target}" mit denen von "{source}" überschreiben?\n\n'
-            "Erhalten bleiben nur Rufzeichen, Geräte-ID, Hersteller, Modell, DMR-ID und "
-            "APRS-SSID/-Symbol von \"{target}\"."
-        ).format(source=source_name, target=target_name))
-        overwrite_btn = box.addButton(tr("Überschreiben"), QMessageBox.ButtonRole.DestructiveRole)
-        cancel_btn = box.addButton(tr("Abbrechen"), QMessageBox.ButtonRole.RejectRole)
-        box.setDefaultButton(cancel_btn)
-        box.exec()
-        if box.clickedButton() is not overwrite_btn:
+        dialog = QDialog(self)
+        dialog.setWindowTitle(tr("Einstellungen kopieren"))
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(_wrapped_label(tr(
+            'Welche Bereiche von "{source}" sollen nach "{target}" kopiert werden? Die gewählten '
+            'Bereiche werden in "{target}" ersetzt, die anderen bleiben unverändert.\n\n'
+            "Immer erhalten bleiben Rufzeichen, Geräte-ID, Hersteller, Modell, DMR-ID und "
+            'APRS-SSID/-Symbol von "{target}".'
+        ).format(source=source_name, target=target_name)))
+        checks: dict[str, QCheckBox] = {}
+        for label, _keys in self._COPY_SECTIONS:
+            own = any(key in source for key in self._copy_section_keys(label, source))
+            state = tr("eigene Einstellungen") if own else tr("global - das Ziel übernimmt dann auch die globalen")
+            check = QCheckBox(f"{tr(label)} ({state})")
+            check.setChecked(True)
+            checks[label] = check
+            layout.addWidget(check)
+        buttons = QDialogButtonBox()
+        overwrite_btn = buttons.addButton(tr("Überschreiben"), QDialogButtonBox.ButtonRole.AcceptRole)
+        cancel_btn = buttons.addButton(QDialogButtonBox.StandardButton.Cancel)
+        cancel_btn.setDefault(True)
+        overwrite_btn.setAutoDefault(False)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        for check in checks.values():
+            check.toggled.connect(
+                lambda _checked=False: overwrite_btn.setEnabled(any(c.isChecked() for c in checks.values()))
+            )
+        layout.addWidget(buttons)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
             return
-        merged = {key: value for key, value in source.items() if key not in self._COPY_KEEP_KEYS}
-        merged.update({key: target[key] for key in self._COPY_KEEP_KEYS if key in target})
+        selected = [label for label, check in checks.items() if check.isChecked()]
+        merged = self.copy_sections(source, target, selected)
         self._remove_tab(target_index)
         self._add_tab(merged, insert_at=target_index)
 
