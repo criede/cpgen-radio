@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Fixed: the GUI could hang at start ("Codeplug-Tabs werden vorbereitet") when a background task finished at the wrong moment.
+- Maps: a note at the top says how many channel names are hidden for lack of room and that hovering or zooming in shows them.
 - Maps: channel names stay next to their own marker and never overlap; names that do not fit are left out (hover still shows them) and appear when zooming in. Before, a dense map pushed names far outside the zones.
 - Global zones imported into a codeplug now follow the global "Funkabdeckung außerhalb der Zonengrenzen" setting (on/off per zone kind and minimum quality) instead of the codeplug's own.
 - Maps: the legend no longer covers the zoom buttons on a low map; it scrolls instead.

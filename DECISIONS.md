@@ -8691,3 +8691,10 @@ executable is never in the way.
     its marker, far outside the zone. Now a label tries at most two rows away and never
     covers another label; one that finds no free spot is left out (the hover tooltip stays).
     Labels are placed again on every zoom, so zooming in shows more names.
+
+469. **No SingleShotConnection on a signal emitted from a worker thread.** The GUI hung at
+    start while prebuilding codeplug tabs. py-spy: the GUI thread (holding the GIL) waited
+    for Qt's signal-slot lock in `connectImpl`; a finishing worker thread held that lock in
+    `removeConnection` (the single-shot connection on `QThread::finished` removes itself)
+    and waited for the GIL in PySide's disconnect hook. `_LowPriorityThread.start()` now
+    connects `finished` normally, once per worker.

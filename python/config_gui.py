@@ -1089,6 +1089,13 @@ def _build_map_html(
     background: rgba(255, 255, 255, 0.92); border: 1px solid #888; border-radius: 4px;
     padding: 6px 8px; font-size: 11px; color: #222; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
   }}
+  #cpgen-label-hint {{
+    /* Top centre: zoom buttons sit top-left, legend bottom-left, attribution bottom-right. */
+    position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 1000;
+    display: none; background: rgba(255, 255, 255, 0.92); border: 1px solid #888;
+    border-radius: 4px; padding: 3px 8px; font-size: 11px; color: #222;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); pointer-events: none; white-space: nowrap;
+  }}
   #cpgen-legend strong {{ display: block; margin-bottom: 4px; }}
   #cpgen-legend strong:not(:first-child) {{ margin-top: 6px; }}
   #cpgen-legend ul {{ margin: 0; padding-left: 0; list-style: none; }}
@@ -1107,6 +1114,7 @@ def _build_map_html(
 {missing_geo_box_html}
 {alphabetical_zones_box_html}
 {legend_box_html}
+<div id="cpgen-label-hint"></div>
 <script>
   // Declared up here (not just where fitAllBounds() itself uses it below) so the
   // scrollWheelZoom setup right after can also see it - see initial_view's own docstring:
@@ -1365,6 +1373,7 @@ def _build_map_html(
       entry.marker.bindTooltip(entry.hover);
     }});
     var pad = 3;
+    var hiddenLabels = 0;
     var obstacles = [];
     allMarkerEntries.forEach(function(e) {{
       var p = map.latLngToLayerPoint(e.marker.getLatLng());
@@ -1407,7 +1416,7 @@ def _build_map_html(
         }}
         if (overlap === 0) {{ break; }}
       }}
-      if (best === null) {{ return; }}
+      if (best === null) {{ hiddenLabels++; return; }}
       var chosen = best.offset;
       placedRects.push(best.rect);
       entry.marker.unbindTooltip();
@@ -1431,6 +1440,13 @@ def _build_map_html(
         }}).addTo(map));
       }}
     }});
+    // Names left out for lack of room (see above) - say so, and how to see them.
+    var hint = document.getElementById('cpgen-label-hint');
+    if (hint) {{
+      hint.textContent = {json.dumps(tr("{count} Kanalnamen ausgeblendet (kein Platz) - Maus über einen Punkt fahren oder hineinzoomen"))}
+        .replace('{{count}}', hiddenLabels);
+      hint.style.display = hiddenLabels > 0 ? 'block' : 'none';
+    }}
   }}
 
   // A freshly-created QWebEngineView can still report a 0x0 (or otherwise not-yet-final)
@@ -2907,17 +2923,27 @@ class _LowPriorityThread(QThread):
         # _LIVE_WORKERS keeps a running worker alive instead, also when its owner replaced it.
         del parent
         super().__init__(None)
+        self._finish_connected = False
 
     def start(self, priority=QThread.Priority.LowPriority) -> None:  # noqa: N802 - Qt override
         _LIVE_WORKERS.add(self)
         # Bound method of this main-thread object: queued, so the release runs on the GUI
         # thread after run() has returned - never inside the finishing thread itself.
-        self.finished.connect(self._release, Qt.ConnectionType.SingleShotConnection)
+        # A plain connection, made once per worker - never SingleShotConnection: Qt removes a
+        # single-shot connection in the finishing thread while holding its signal-slot lock,
+        # and PySide's disconnect hook then waits for the GIL. A GUI thread holding the GIL
+        # and connecting anything that shares that lock (a tab being built) deadlocked the
+        # whole GUI at start (py-spy: QBasicMutex in connectImpl vs PyGILState_Ensure in
+        # removeConnection under QThread::finished).
+        if not self._finish_connected:
+            self._finish_connected = True
+            self.finished.connect(self._release)
+            if self.HALTS_BACKGROUND:
+                self.finished.connect(self._background_may_resume)
         if self.HALTS_BACKGROUND:
             import radiohorizon_background
 
             radiohorizon_background.foreground_started()
-            self.finished.connect(self._background_may_resume, Qt.ConnectionType.SingleShotConnection)
         super().start(priority)
 
     def _background_may_resume(self) -> None:
