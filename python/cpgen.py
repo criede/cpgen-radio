@@ -402,6 +402,34 @@ def config_file_sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def channel_repeater_ref(channel) -> list[Any] | None:
+    """[callsign, RX MHz, country] of the repeater behind `channel` - what the GUI needs to
+    find that repeater in the source comparison (map click, channel-table context menu:
+    "Alle Quellen / Daten korrigieren"). None for a channel without a callsign."""
+    repeater = channel.repeater
+    if not repeater.callsign:
+        return None
+    return [repeater.callsign, round(repeater.rx_frequency, 6), repeater.country or ""]
+
+
+def map_channel_markers(codeplug) -> list[list[Any]]:
+    """The map's marker entries for every located channel - shared by the snapshot below
+    and the GUI's live preview (CodeplugChannelsWorker), so both draw and link the same
+    data: [name, lat, lon, mode, network, callsign, frequency text, location estimated,
+    channel_repeater_ref()]."""
+    return [
+        [
+            channel.name, channel.repeater.latitude, channel.repeater.longitude,
+            channel.mode, channel.network, channel.repeater.callsign,
+            f"{channel.repeater.rx_frequency:.5f} / {channel.repeater.tx_frequency:.5f} MHz",
+            channel.repeater.location_estimated,
+            channel_repeater_ref(channel),
+        ]
+        for channel in codeplug.channels
+        if channel.repeater.latitude is not None and channel.repeater.longitude is not None
+    ]
+
+
 def map_zone_details(codeplug) -> dict[str, Any]:
     """Per-zone channel lists for the map panel, shared by the live preview
     (config_gui.CodeplugChannelsWorker) and the saved view snapshot.
@@ -663,17 +691,12 @@ def _build_view_snapshot(codeplug, model, source_config_sha256: str | None = Non
             for channel in codeplug.channels
             if (links := repeater_source_registry.record_links(channel.repeater))
         },
+        # {channel name: channel_repeater_ref()} - the CSV tabs' "Alle Quellen" context menu.
+        "channel_repeaters": {
+            channel.name: ref for channel in codeplug.channels if (ref := channel_repeater_ref(channel))
+        },
         "map": {
-            "channels": [
-                [
-                    channel.name, channel.repeater.latitude, channel.repeater.longitude,
-                    channel.mode, channel.network, channel.repeater.callsign,
-                    f"{channel.repeater.rx_frequency:.5f} / {channel.repeater.tx_frequency:.5f} MHz",
-                    channel.repeater.location_estimated,
-                ]
-                for channel in codeplug.channels
-                if channel.repeater.latitude is not None and channel.repeater.longitude is not None
-            ],
+            "channels": map_channel_markers(codeplug),
             **map_zone_details(codeplug),
             "geo_zone_channel_names": [
                 channel.name for zone in codeplug.zones

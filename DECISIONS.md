@@ -8944,3 +8944,16 @@ executable is never in the way.
     `MainWindow._sync_comparison_sources()` (debounced, one run per burst of toggles such as
     a file load) sets "Gelistet in" and "Fehlerquelle" to exactly the active sources; the
     user may tick more there afterwards, until the next change in "Allgemein".
+
+491. **"Daten korrigieren" for any repeater, from the map and the channel table.** Owner, on
+    two repeaters a source placed in the English Channel: "das ist ja kein Konflikt, der
+    detektiert wird". `RepeaterSourcesDialog` is the codeplug conflict list's own
+    `ChannelComparisonTab`, restricted to one `comparison_channel_key()`, filter "all", and
+    opening its single row's detail window at once - no second comparison/lookup path.
+    The repeater reference [callsign, RX, country] (`cpgen.channel_repeater_ref()`) rides on
+    each map marker (`cpgen.map_channel_markers()`, now the one builder for both the
+    snapshot and the live preview, which had two copies) and in the snapshot's
+    `channel_repeaters` for the CSV tabs' context menu. A map click reaches Python through
+    the same document-title bridge as zone editing ("cpgen-repeater-sources:").
+    Older snapshots lack both and simply offer nothing. German correction mails use "du"
+    (owner: "bei Korrekturmails immer in der Du-Form").

@@ -1200,10 +1200,10 @@ _CATALOG_EN: dict[str, str] = {
     'Von der Datenfusion übernommen - Mehrheitsentscheid bzw. verlässlichste Quelle; muss nicht korrekt sein, auch die Mehrheit kann irren.': 'Taken over by the data fusion - majority vote or most reliable source; not necessarily correct, the majority can be wrong too.',
     'Blau': 'Blue',
     '= von der Datenfusion übernommen (Mehrheitsentscheid - muss nicht korrekt sein, auch die Mehrheit kann irren). Abweichungen mit Konflikt in dessen Farbe, ohne Konflikt weiß.': '= taken over by the data fusion (majority vote - not necessarily correct, the majority can be wrong too). Deviations with a conflict in its color, without a conflict white.',
-    'Beim Abgleich mehrerer Relaislisten mit cpgen ist mir eine Abweichung in Ihrem Eintrag aufgefallen. Verglichen wurden die Einträge aus diesen Quellen: {sources}.': 'While cross-checking several repeater lists with cpgen I noticed a discrepancy in your entry. The entries of these sources were compared: {sources}.',
-    'Ihr Eintrag: {entry}': 'Your entry: {entry}',
+    'Beim Abgleich mehrerer Relaislisten mit cpgen ist mir eine Abweichung in deinem Eintrag aufgefallen. Verglichen wurden die Einträge aus diesen Quellen: {sources}.': 'While cross-checking several repeater lists with cpgen I noticed a discrepancy in your entry. The entries of these sources were compared: {sources}.',
+    'Dein Eintrag: {entry}': 'Your entry: {entry}',
     'Vermutlich korrekte Daten:': 'Presumably correct data:',
-    '- {field}: bei Ihnen {listed}, vermutlich richtig {correct}': '- {field}: listed as {listed}, presumably correct {correct}',
+    '- {field}: bei dir {listed}, vermutlich richtig {correct}': '- {field}: listed as {listed}, presumably correct {correct}',
     '(keine Angabe)': '(not given)',
     'Grund: {reason}': 'Reason: {reason}',
     'Falsch ist: [bitte ergänzen - welches Feld, und was ist richtig]': 'What is wrong: [please fill in - which field, and what is correct]',
@@ -1993,6 +1993,14 @@ _CATALOG_EN: dict[str, str] = {
     "Heimat-DOK:": "Home Ortsverband:",
     "Was passiert?": "What happens?",
     "Neuer Codeplug": "New Codeplug",
+    "Klicken: alle Quellen, Daten korrigieren": "Click: all sources, correct data",
+    "{callsign} - alle Quellen": "{callsign} - all sources",
+    "Alle Quellen dieses Relais. Ist etwas falsch (Standort, Frequenz, Ton, QRT), "
+    "die Zeile anklicken und bei der Quelle mit dem falschen Eintrag „Daten "
+    "korrigieren“ wählen.":
+        "All sources of this repeater. If something is wrong (location, frequency, tone, "
+        "QRT), click the row and choose \"Correct data\" at the source with the wrong entry.",
+    "Alle Quellen / Daten korrigieren…": "All sources / correct data…",
     "Hohe CPU-Last ist normal - cpgen berechnet im Hintergrund die Funkreichweite vor.": "High CPU load is normal - cpgen is precomputing radio coverage in the background.",
     "cpgen berechnet im Hintergrund vorab, welche Relais von jeder Zone aus erreichbar "
     "sind. Dafür nutzt es die Hälfte der Prozessorkerne mit niedriger Priorität - der "

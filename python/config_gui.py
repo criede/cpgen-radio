@@ -798,6 +798,7 @@ _RepeaterMarker = (
     tuple[str, float, float]
     | tuple[str, float, float, str, str]
     | tuple[str, float, float, str, str | None, str, str]
+    | tuple[str, float, float, str, str | None, str, str, bool, Any]
 )
 
 
@@ -811,6 +812,19 @@ def _dispatch_zone_edit(title: str, edit: Callable[[str], None]) -> None:
         return
     if isinstance(payload, list) and len(payload) == 2 and isinstance(payload[0], str):
         edit(payload[0])
+
+
+def _dispatch_repeater_sources(title: str, parent: QWidget) -> None:
+    """A map click on a channel marker ("cpgen-repeater-sources:", see _build_map_html())."""
+    prefix = "cpgen-repeater-sources:"
+    if not title.startswith(prefix):
+        return
+    try:
+        payload = json.loads(title[len(prefix):])
+        callsign, rx_frequency, country = payload[0]
+        open_repeater_sources(parent, str(callsign), float(rx_frequency), str(country))
+    except (ValueError, TypeError, IndexError):
+        return
 
 
 def _build_map_html(
@@ -1277,6 +1291,7 @@ def _build_map_html(
         entry[4] if len(entry) > 4 else None, tuple(entry[1:3]) in roaming_coords,
         entry[5] if len(entry) > 5 else None, entry[6] if len(entry) > 6 else None,
         bool(entry[7]) if len(entry) > 7 else False,
+        entry[8] if len(entry) > 8 else None,
       ]
       for entry in repeater_markers
   ])};
@@ -1328,6 +1343,16 @@ def _build_map_html(
     else {{ tooltipLines.push('<b>' + r[0] + '</b>'); }}
     if (freqDisplay) {{ tooltipLines.push(freqDisplay); }}
     if (mode) {{ tooltipLines.push(network ? (mode + ' / ' + network) : mode); }}
+    // r[9]: [callsign, RX MHz, country] (cpgen.channel_repeater_ref()) - a click opens all
+    // source records of this repeater, "Daten korrigieren" included (owner: also for a
+    // wrong location no source comparison flags). Same title bridge as zone editing.
+    if (r[9]) {{
+      tooltipLines.push('<i>' + {json.dumps(tr("Klicken: alle Quellen, Daten korrigieren"))} + '</i>');
+      marker.on('click', function(e) {{
+        L.DomEvent.stop(e.originalEvent);
+        document.title = 'cpgen-repeater-sources:' + JSON.stringify([r[9], Date.now()]);
+      }});
+    }}
     marker.bindTooltip(tooltipLines.join('<br>'));
     allMarkerEntries.push({{marker: marker}});
     allRepeaterLayers.push(marker);
@@ -10228,16 +10253,7 @@ class CodeplugChannelsWorker(_LowPriorityThread):
                 self.failure_summary = (failure_messages or log_text.splitlines() or [""])[-1].strip()
                 self.failed.emit(log_text or tr("[{label}] Kanal-Generierung fehlgeschlagen.").format(label=self.label))
                 return
-            result = [
-                (
-                    channel.name, channel.repeater.latitude, channel.repeater.longitude,
-                    channel.mode, channel.network, channel.repeater.callsign,
-                    f"{channel.repeater.rx_frequency:.5f} / {channel.repeater.tx_frequency:.5f} MHz",
-                    channel.repeater.location_estimated,
-                )
-                for channel in self.codeplug.channels
-                if channel.repeater.latitude is not None and channel.repeater.longitude is not None
-            ]
+            result = [tuple(entry) for entry in cpgen_module.map_channel_markers(self.codeplug)]
             used_repeater_ids = {id(channel.repeater) for channel in self.codeplug.channels}
             seen_unused_ids: set[int] = set()
             unused_repeaters = []
@@ -10826,6 +10842,7 @@ class CodeplugChannelsMapPanel(QWidget):
     def _edit_zone_from_map(self, title: str) -> None:
         if self.edit_zone is not None:
             _dispatch_zone_edit(title, self.edit_zone)
+        _dispatch_repeater_sources(title, self)
 
     def configure(self, config_provider, match_provider, stats_callback=None) -> None:
         """`config_provider` returns the full config dict to resolve against; `match_provider`
@@ -16932,7 +16949,12 @@ class ChannelComparisonTab(QWidget):
     SEVERITY_ORDER = {"critical": 0, "medium": 1, "low": 2, "none": 3}
 
     def __init__(self, parent=None, countries: list[str] | None = None,
-                 channel_keys: set[tuple[str, float]] | None = None):
+                 channel_keys: set[tuple[str, float]] | None = None,
+                 initial_filter: str = "conflicts", open_single: bool = False):
+        # `initial_filter`/`open_single`: RepeaterSourcesDialog - every channel, not only
+        # conflicts, and its one row opened in the detail window right away.
+        self._initial_filter = initial_filter
+        self._open_single = open_single
         super().__init__(parent)
         # Both set: the tab shows only one generated codeplug's channels (its countries, and
         # comparisons containing one of its (callsign, RX MHz) - see comparison_channel_key()).
@@ -17257,6 +17279,9 @@ class ChannelComparisonTab(QWidget):
     def _on_finished(self) -> None:
         self.status_label.setText("")
         self.progress_bar.setVisible(False)
+        if self._open_single and len(self._shown_rows) == 1:
+            self._open_single = False
+            self._show_comparison_details(self.table_model.index(0, 0))
 
     def _on_failed(self, message: str) -> None:
         self.status_label.setText(tr("Fehler bei der Berechnung."))
@@ -17506,7 +17531,7 @@ class ChannelComparisonTab(QWidget):
         # Preserve the current selection across a rebuild; the very first call (nothing
         # selected yet, __init__) defaults to "conflicts" - every conflict at once, the
         # most useful starting view - rather than the narrowest "critical" tier.
-        index = self.filter_combo.findData(current_key or "conflicts")
+        index = self.filter_combo.findData(current_key or self._initial_filter)
         self.filter_combo.setCurrentIndex(index if index >= 0 else 0)
         self.filter_combo.blockSignals(False)
         # Wide enough that the longest entry's own text never gets elided, whichever one
@@ -17884,10 +17909,11 @@ def _load_csv_into_table(path: Path, snapshot: dict[str, Any] | None = None) -> 
         return table
     header, *data_rows = rows
     channel_sources: dict[str, list[list[str]]] = dict((snapshot or {}).get("channel_sources") or {})
+    channel_repeaters: dict[str, list[Any]] = dict((snapshot or {}).get("channel_repeaters") or {})
     map_channels = ((snapshot or {}).get("map") or {}).get("channels") or []
     channel_modes = {entry[0]: entry[3] for entry in map_channels if len(entry) > 3}
-    name_column = _channel_name_column(header, data_rows, set(channel_sources) | set(channel_modes)) \
-        if channel_sources or channel_modes else None
+    known_names = set(channel_sources) | set(channel_modes) | set(channel_repeaters)
+    name_column = _channel_name_column(header, data_rows, known_names) if known_names else None
     sources_column = len(header) if name_column is not None and channel_sources else None
     table.setColumnCount(len(header) + (sources_column is not None))
     table.setHorizontalHeaderLabels(header + ([tr("Quellen")] if sources_column is not None else []))
@@ -17935,6 +17961,23 @@ def _load_csv_into_table(path: Path, snapshot: dict[str, Any] | None = None) -> 
                 _open_source_links(links)
 
         table.cellClicked.connect(open_links)
+    if name_column is not None and channel_repeaters:
+        # Right-click a channel row: every source of its repeater, "Daten korrigieren" included.
+        def show_menu(pos: QPoint) -> None:
+            item = table.itemAt(pos)
+            name_item = table.item(item.row(), name_column) if item is not None else None
+            ref = channel_repeaters.get(name_item.text()) if name_item is not None else None
+            if not ref:
+                return
+            menu = QMenu(table)
+            action = menu.addAction(tr("Alle Quellen / Daten korrigieren…"))
+            action.triggered.connect(
+                lambda: open_repeater_sources(table, str(ref[0]), float(ref[1]), str(ref[2]))
+            )
+            menu.exec(table.viewport().mapToGlobal(pos))
+
+        table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        table.customContextMenuRequested.connect(show_menu)
     table.resizeColumnsToContents()
     return table
 
@@ -18731,6 +18774,36 @@ def _codeplug_conflicts_widget(snapshot: Any) -> QWidget:
     layout.addWidget(hint)
     layout.addWidget(ChannelComparisonTab(countries=countries, channel_keys=keys), 1)
     return container
+
+
+class RepeaterSourcesDialog(QDialog):
+    """One repeater's records at every source, with "Daten korrigieren" - opened from a map
+    marker or a channel row. Owner, on two repeaters a source placed in the English Channel:
+    "haben wir einen Weg, wie wir hier leicht zum Knopf 'Daten korrigieren' kommen? ... das
+    ist ja kein Konflikt, der detektiert wird." The same ChannelComparisonTab as the
+    codeplug's conflict list, restricted to this one repeater and showing every channel."""
+
+    def __init__(self, callsign: str, rx_frequency: float, country: str, parent=None):
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.setWindowTitle(tr("{callsign} - alle Quellen").format(callsign=callsign))
+        self.resize(1000, 420)
+        self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowMaximizeButtonHint)
+        layout = QVBoxLayout(self)
+        layout.addWidget(_wrapped_label(tr(
+            "Alle Quellen dieses Relais. Ist etwas falsch (Standort, Frequenz, Ton, QRT), "
+            "die Zeile anklicken und bei der Quelle mit dem falschen Eintrag „Daten "
+            "korrigieren“ wählen."
+        )))
+        layout.addWidget(ChannelComparisonTab(
+            countries=[country] if country else None,
+            channel_keys={comparison_channel_key(callsign, rx_frequency)},
+            initial_filter="all", open_single=True,
+        ), 1)
+
+
+def open_repeater_sources(parent: QWidget, callsign: str, rx_frequency: float, country: str) -> None:
+    RepeaterSourcesDialog(callsign, rx_frequency, country, parent.window()).show()
 
 
 class CpsInstructionsWidget(QGroupBox):

@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Correct a repeater without a detected conflict: click it on a codeplug map, or right-click its channel in a channel file of the codeplug viewer ("All sources / correct data…"). A window shows every source's record with "Correct data". German correction mails now use "du".
 - New configuration: sources that need an API key (RepeaterBook, repeatermap.de, Open Repeater) start switched off in "General". The source comparison's "Listed in" and "Fault source" boxes follow the sources active in "General".
 - "+ New Codeplug" now opens the New Codeplug Wizard. With a codeplug already there it asks only for device name, manufacturer and model (and the callsign only in expert mode; otherwise it reuses the existing one) and uses the global zones - no Ortsverband question, no zone changes.
 - Without expert mode: changes are saved without asking (opening another file, quitting, generating); the background computation always runs on half the processor cores, and the toolbar shows only its progress and a short note (no CPU, worker, Start/Pause or Log); the tabs are just "Zones", "Contacts", "Talkgroups", "APRS talkgroups"; the codeplug map is always open and "Expand all / Collapse all" is gone.

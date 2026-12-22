@@ -168,8 +168,10 @@ harm than the conflict.
 
 Such errors show up on the map, too. In this country zone for Germany, two repeaters sit in
 the English Channel, near Guernsey - no German repeater is there. That is a data error: a
-source has wrong coordinates for them. Click such a point, check the repeater and report
-the right location to the source with "Correct data". Please help fix such errors in the
+source has wrong coordinates for them. Click such a point on the map: a window shows the
+repeater at every source, and "Correct data" reports the right location to the source with
+the wrong entry. In a codeplug's channel file (Tools → View Codeplugs), a right-click on a
+channel → "All sources / correct data…" does the same. Please help fix such errors in the
 sources.
 
 ![Map of a country zone for Germany: the repeaters cover the country, but two points lie in the English Channel near Guernsey - wrong coordinates in a source](assets/readme/data-error-channel.png)

@@ -80,6 +80,11 @@ can remove snapshots for one day, one repeater, or the complete Last Heard histo
 
 When first viewing the map and after every change, for a full display in the map, click on "🛰️ Calculate Channels".
 
+Click a channel marker to open "<callsign> - all sources": the repeater's record at every
+source, with "Correct data" for the one that is wrong - also when no conflict was detected,
+for example a wrong location. In the codeplug viewer's channel files, a right-click on a
+channel ("All sources / correct data…") opens the same window.
+
 ## Radio Horizon
 
 Tools -> Radiohorizont berechnen estimates reciprocal reachability between a known

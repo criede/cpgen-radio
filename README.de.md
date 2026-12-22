@@ -179,8 +179,11 @@ mehr als der Konflikt.
 
 Solche Fehler sieht man auch auf der Karte. In dieser Länder-Zone für Deutschland liegen
 zwei Relais im Ärmelkanal, bei Guernsey - dort steht kein deutsches Relais. Das ist ein
-Datenfehler: Eine Quelle hat falsche Koordinaten für sie. Den Punkt anklicken, das Relais
-prüfen und der Quelle mit „Daten korrigieren“ den richtigen Standort melden. Helfen Sie mit,
+Datenfehler: Eine Quelle hat falsche Koordinaten für sie. Den Punkt in der Karte anklicken:
+Ein Fenster zeigt das Relais bei jeder Quelle, und „Daten korrigieren“ meldet der Quelle mit
+dem falschen Eintrag den richtigen Standort. In der Kanaldatei eines Codeplugs (Tools →
+Codeplugs anzeigen) geht das genauso per Rechtsklick auf einen Kanal → „Alle Quellen / Daten
+korrigieren…“. Helfen Sie mit,
 solche Fehler in den Quellen zu beheben.
 
 ![Karte einer Länder-Zone für Deutschland: Die Relais decken das Land ab, aber zwei Punkte liegen im Ärmelkanal bei Guernsey - falsche Koordinaten in einer Quelle](assets/readme/data-error-channel.png)

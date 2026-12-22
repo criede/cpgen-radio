@@ -387,17 +387,17 @@ def explanation(
     the sender's own confirmation and signature."""
     t = lambda text: _text(german, text)  # noqa: E731
     lines = [
-        t("Beim Abgleich mehrerer Relaislisten mit cpgen ist mir eine Abweichung in Ihrem Eintrag "
+        t("Beim Abgleich mehrerer Relaislisten mit cpgen ist mir eine Abweichung in deinem Eintrag "
           "aufgefallen. Verglichen wurden die Einträge aus diesen Quellen: {sources}.").format(
               sources=", ".join(compared)),
         "",
-        t("Ihr Eintrag: {entry}").format(entry=entry_text(record)),
+        t("Dein Eintrag: {entry}").format(entry=entry_text(record)),
         "",
     ]
     if diffs:
         lines.append(t("Vermutlich korrekte Daten:"))
         for diff in diffs:
-            lines.append(t("- {field}: bei Ihnen {listed}, vermutlich richtig {correct}").format(
+            lines.append(t("- {field}: bei dir {listed}, vermutlich richtig {correct}").format(
                 field=t(diff.label), listed=diff.listed or t("(keine Angabe)"),
                 correct=t(diff.correct) if diff.correct.startswith("[") else diff.correct))
             for reason in diff.reason_texts(t):
