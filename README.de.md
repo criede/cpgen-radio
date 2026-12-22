@@ -62,7 +62,7 @@ Zonen auf - auch von außerhalb der Gebietsgrenze.
 | Eigene Kanäle | manuelle Relais und Simplex-Kanäle in der Konfiguration |
 | Anruf- und APRS-Frequenzen, Relaisablagen | Bandpläne je ITU-Region und Land (mitgeliefert) |
 | DOK-/Distrikt-Zonen und OV-Trefffrequenzen | DARC-DOK-Liste mit Locatoren der Ortsverbände (mitgeliefert) |
-| Je Land erlaubte Frequenzen | CEPT-Liste (mitgeliefert) |
+| Je Land erlaubte Frequenzen | [CEPT-Länderliste des DARC](https://www.darc.de/der-club/referate/ausland/funken-im-ausland/cept-laenderliste/) (mitgeliefert, Stand 30.08.2026) |
 | Jedermannfunk-Kanäle | Kanalpläne PMR446, Freenet, LPD433, Seefunk UKW (mitgeliefert) |
 | Talkgroups eines Relais, gehörte Stationen | BrandMeister (statische Talkgroups, Last-Heard-Verlauf) |
 | DMR-IDs und Namen der Kontakte, eigene DMR-ID | radioid.net |
@@ -390,6 +390,12 @@ Schlüssel werden im Tab „Allgemein“ eingetragen. Dort lässt sich auch jede
 - Relaisablagen aus den Bandplänen (IARU Region 1 2 m, DARC 70 cm für Deutschland): Listet
   eine Quelle ein Relais ohne Eingabe, wird sie ergänzt, wenn die Ausgabe in genau einem
   Relaisbereich liegt; sonst bleibt die Eingabe leer - nie geraten
+- Je Land für Gäste erlaubte Frequenzen (`data/cept-frequencies.yaml`): übernommen aus der
+  vom DARC zusammengestellten [CEPT-Länderliste](https://www.darc.de/der-club/referate/ausland/funken-im-ausland/cept-laenderliste/) („Countries with CEPT Licence“,
+  Stand 30.08.2026). Ein Bereich gilt als erlaubt, wenn mindestens eine Lizenzklasse des
+  Landes ihn nutzen darf. Es ist die Zusammenstellung des DARC, nicht gegen das Recht jedes
+  Landes geprüft; ein Land, das in der Liste fehlt, sperrt nichts. Dient dazu, eine Zone über
+  mehrere Länder überall legal zu halten
 
 ### Abfragen öffentlicher Datenbanken per API
 

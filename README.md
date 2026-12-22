@@ -58,7 +58,7 @@ your zones - also from outside the area's border.
 | Your own channels | manual repeaters and simplex channels in the configuration |
 | Calling and APRS frequencies, repeater shifts | band plans per ITU region and country (shipped) |
 | DOK/Distrikt zones and OV round-table frequencies | DARC DOK list with Ortsverband locators (shipped) |
-| Frequencies allowed per country | CEPT list (shipped) |
+| Frequencies allowed per country | [DARC CEPT country list](https://www.darc.de/der-club/referate/ausland/funken-im-ausland/cept-laenderliste/) (shipped, as of 2026-08-30) |
 | License-free channels | PMR446, Freenet, LPD433, marine VHF channel plans (shipped) |
 | Talkgroups of a repeater, heard stations | BrandMeister (static talkgroups, Last Heard history) |
 | DMR IDs and names of contacts, your own DMR ID | radioid.net |
@@ -373,6 +373,12 @@ Keys are entered in the "General" tab. Every source can be switched off there to
 - Repeater input shifts from the band plans (IARU Region 1 2 m, DARC 70 cm for Germany): a
   source that lists a repeater without its input gets it filled in where the output lies in
   exactly one repeater range; otherwise the input stays empty - never guessed
+- Frequencies allowed per country for visitors (`data/cept-frequencies.yaml`): taken from
+  DARC's compiled [CEPT country list](https://www.darc.de/der-club/referate/ausland/funken-im-ausland/cept-laenderliste/) ("Countries with CEPT Licence", as of
+  2026-08-30). A range counts as allowed when at least one licence class of that country
+  may use it. It is DARC's compilation, not checked against each country's own law; a
+  country missing from the list blocks nothing. Used to keep a zone spanning several
+  countries legal everywhere
 
 ### Queries to public databases via API
 
