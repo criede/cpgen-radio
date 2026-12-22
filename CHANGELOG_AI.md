@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Global zones picked under "Globale Zonen zusätzlich übernehmen" now appear in the codeplug's
+  roaming and scan-list checklists, so their roaming can be switched on per codeplug.
 - Hytera (and OpenGD77/VGC): no BrandMeister-cluster roaming zones are generated and their
   block is hidden - these radios have no roaming zones of their own (Hytera roams per zone).
 - Codeplug tab context menu "Einstellungen kopieren nach": overwrites another codeplug's

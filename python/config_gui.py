@@ -11441,26 +11441,21 @@ class CodeplugWidget(QScrollArea):
                         names.append(name)
                 return names
 
-            def refresh_zone_content_names() -> None:
-                self.zone_content_editor.set_geo_zone_names(geo_names())
-                _refresh_roaming_dok_distrikt_names(
-                    zones_editor.dok_zones_editor, self.zone_content_editor, zones_editor.include_global_zones_editor
-                )
+            def refresh_zone_names() -> None:
+                # Zone content AND roaming/scan-list checklists: local zones plus the global
+                # zones this codeplug picked under "Globale Zonen zusätzlich übernehmen" -
+                # their roaming is switched on here, per codeplug (roaming_zone_names).
+                names = geo_names()
+                for editor in (self.zone_content_editor, self.roaming_zones_editor):
+                    editor.set_geo_zone_names(names)
+                    _refresh_roaming_dok_distrikt_names(
+                        zones_editor.dok_zones_editor, editor, zones_editor.include_global_zones_editor
+                    )
 
-            zones_editor.geo_zones_editor.changed.connect(refresh_zone_content_names)
-            zones_editor.dok_zones_editor.changed.connect(refresh_zone_content_names)
+            zones_editor.geo_zones_editor.changed.connect(refresh_zone_names)
+            zones_editor.dok_zones_editor.changed.connect(refresh_zone_names)
             if zones_editor.include_global_zones_editor is not None:
-                zones_editor.include_global_zones_editor.changed.connect(refresh_zone_content_names)
-            zones_editor.geo_zones_editor.changed.connect(
-                lambda: self.roaming_zones_editor.set_geo_zone_names(
-                    [str(entry.get("name", "")) for entry in zones_editor.geo_zones_editor.values()]
-                )
-            )
-            zones_editor.dok_zones_editor.changed.connect(
-                lambda: _refresh_roaming_dok_distrikt_names(
-                    zones_editor.dok_zones_editor, self.roaming_zones_editor
-                )
-            )
+                zones_editor.include_global_zones_editor.changed.connect(refresh_zone_names)
             # Same reasoning as ZonesEditor's own identical wiring - lets this codeplug's own
             # DOK-/Distrikt-Zonen map pickers color by, and toggle, this codeplug's own
             # RoamingZonesEditor instance (never the global one, since this is CodeplugWidget's
