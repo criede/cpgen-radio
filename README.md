@@ -160,8 +160,13 @@ front of the name shows the kind on the radio:
 | `_` | License-free zones | PMR446, Freenet, LPD433, marine VHF - fixed channel plans, **listen only**: the radio cannot transmit on them. | `_PMR446`, `_FREENET`, `_MARINE` |
 | `.` | CALL/APRS zone | Calling and APRS frequencies of the band plan of your callsign's country; also the calling-channel half of a zone whose content is "Relais und Anruf/OV getrennt (2 Zonen)". | `.CALL APRS`, `.+BAYREUTH` |
 | `!` | Manual channels | Optional: all your own channels from the configuration in one zone. | `!MANUELLE KANALE` |
-| `$` | (prefix) | The zone is also a scan list. | `$+BAYREUTH` |
-| `~` | (inside the name) | The name was shortened in the middle to fit the radio. | `+NUERNBE~ALZBURG` (from `+Nuernberg-Muenchen-Salzburg`), `#DL DMR~0A-DB0K` |
+
+Two more markers do not stand for a zone of their own; they change the name of a zone above:
+
+- `$` in front: the zone is also a scan list - e.g. `$+BAYREUTH`.
+- `~` inside the name: the name was shortened in the middle to fit the radio - e.g.
+  `+NUERNBE~ALZBURG` from `+Nuernberg-Muenchen-Salzburg`, or `#DL DMR~0A-DB0K` from
+  `#DL DMR DB0A-DB0K`.
 
 Geo-, DOK- and Distrikt zones also get the calling frequencies. For each of them you choose
 the **content**: repeaters and calling/OV channels in one zone, in two zones, or only one of

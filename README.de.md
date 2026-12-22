@@ -168,8 +168,13 @@ Namen zeigt im Gerät die Art:
 | `_` | Jedermannfunk-Zonen | PMR446, Freenet, LPD433, Seefunk UKW - feste Kanalpläne, **nur Empfang**: Das Gerät kann darauf nicht senden. | `_PMR446`, `_FREENET`, `_MARINE` |
 | `.` | CALL/APRS-Zone | Anruf- und APRS-Frequenzen aus dem Bandplan des Landes zum eigenen Rufzeichen; außerdem die Anrufkanal-Hälfte einer Zone mit Inhalt „Relais und Anruf/OV getrennt (2 Zonen)“. | `.CALL APRS`, `.+BAYREUTH` |
 | `!` | Manuelle Kanäle | Optional: alle eigenen Kanäle aus der Konfiguration in einer Zone. | `!MANUELLE KANALE` |
-| `$` | (Vorsatz) | Die Zone ist zugleich eine Scanliste. | `$+BAYREUTH` |
-| `~` | (im Namen) | Der Name wurde in der Mitte gekürzt, damit er ins Gerät passt. | `+NUERNBE~ALZBURG` (aus `+Nuernberg-Muenchen-Salzburg`), `#DL DMR~0A-DB0K` |
+
+Zwei weitere Zeichen stehen für keine eigene Zone, sie ändern den Namen einer Zone von oben:
+
+- `$` vorne: Die Zone ist zugleich eine Scanliste - z. B. `$+BAYREUTH`.
+- `~` im Namen: Der Name wurde in der Mitte gekürzt, damit er ins Gerät passt - z. B.
+  `+NUERNBE~ALZBURG` aus `+Nuernberg-Muenchen-Salzburg` oder `#DL DMR~0A-DB0K` aus
+  `#DL DMR DB0A-DB0K`.
 
 Geo-, DOK- und Distrikt-Zonen bekommen zusätzlich die Anruffrequenzen. Für jede wählt man
 den **Inhalt**: Relais und Anruf-/OV-Kanäle in einer Zone, in zwei Zonen oder nur eines von
