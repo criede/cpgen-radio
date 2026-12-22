@@ -510,10 +510,14 @@ Researched and not worth adding:
 - [ ] Alinco DJ-G7 support
 - [ ] Icom IC-E92D support
 - [ ] GD-88 support
-- [ ] Yaesu Ft0818 support
+- [ ] Yaesu Ft-818 support
+- [ ] Yaesu ft-3 support
 - [ ] GD-73E support
 - [ ] Kenwood TM-D700 support
-- [ ] 
+- [ ] BAOFENG GT-5R
+- [ ] Retevis A3 (10m/2m/70cm)
+- [ ] Quansheng Radios: TK11 (10m/6m/2m/70cm)
+- [ ] Icom IC705
   
 ## Security
 
