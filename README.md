@@ -610,7 +610,8 @@ switch it off for a simpler view.
 
 **When off**, cpgen shows and uses only the global settings:
 
-- Each codeplug tab shows only its basic data. Its own overrides of the global settings are
+- Each codeplug tab shows only its map and the sub-tab "Codeplug settings" (callsign,
+  device, model, DMR ID, APRS) - without the default talkgroup. Its own overrides of the global settings are
   hidden and ignored when generating - but stay saved, and come back when you switch it on.
 - The "Zones (global)" tab hides the band/mode/network filter, "Zone splitting" and the license-free
   zones; they count as not set (no filter, no extra splitting, no PMR446/Freenet/LPD433

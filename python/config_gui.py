@@ -11822,7 +11822,8 @@ class CodeplugWidget(QScrollArea):
         identity_page_layout = QVBoxLayout(self.identity_page)
         identity_page_layout.setContentsMargins(0, 0, 0, 0)
         identity_page_layout.addLayout(identity_form)
-        identity_page_layout.addWidget(QLabel(tr("Default-Talkgroup (ID oder Name, überschreibt global):")))
+        self.default_talkgroup_label = QLabel(tr("Default-Talkgroup (ID oder Name, überschreibt global):"))
+        identity_page_layout.addWidget(self.default_talkgroup_label)
         identity_page_layout.addWidget(self.default_talkgroup_edit)
         identity_page_layout.addStretch(1)
         # First tab, added here (not alongside the other addTab() calls above, which run
@@ -11913,7 +11914,9 @@ class CodeplugWidget(QScrollArea):
         self.updateGeometry()
 
     def _set_section_tab_visible(self, section: QWidget, visible: bool) -> None:
-        index = self.section_tabs.indexOf(section)
+        # A wrapped section (zones, contacts) is not itself the tab page - its container is;
+        # indexOf(section) found nothing, so the "Zonen" tab never hid without expert mode.
+        index = self.section_tabs.indexOf(self._section_tab_widgets.get(section, section))
         if index >= 0:
             self.section_tabs.setTabVisible(index, visible)
             if not visible and self.section_tabs.currentIndex() == index:
@@ -12044,9 +12047,17 @@ class CodeplugWidget(QScrollArea):
         previously-enabled override stays enabled in the saved config, it's just not shown
         while expert mode is off."""
         self._expert_mode = enabled
-        for section in (self.device_defaults_page, self.zones_override, self.contacts_override, self.talkgroups_override):
+        for section in (
+            self.device_defaults_page, self.zones_override, self.contacts_override, self.talkgroups_override,
+            self.manual_channels_override,
+        ):
             self._set_section_tab_visible(section, enabled)
-        self.section_tabs.setVisible(enabled)
+        # The tab bar itself stays: "Codeplug-Einstellungen" (callsign, device, model) is
+        # always needed. Hiding the whole bar - from before that page became a tab - left
+        # a codeplug without expert mode with nothing but its map. The default talkgroup is a
+        # codeplug override too (ignored without expert mode, config.codeplugs()).
+        self.default_talkgroup_label.setVisible(enabled)
+        self.default_talkgroup_edit.setVisible(enabled)
         self._refresh_models(self.manufacturer_combo.currentText())
 
     def _pick_aprs_symbol(self) -> None:

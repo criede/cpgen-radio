@@ -640,7 +640,8 @@ ist er an; ausgeschaltet wird die Oberfläche einfacher.
 
 **Ausgeschaltet** zeigt und nutzt cpgen nur die globalen Einstellungen:
 
-- Jeder Codeplug-Tab zeigt nur seine Grunddaten. Seine eigenen Überschreibungen der globalen
+- Jeder Codeplug-Tab zeigt nur seine Karte und den Unter-Tab „Codeplug-Einstellungen“
+  (Rufzeichen, Gerät, Modell, DMR-ID, APRS) - ohne Default-Talkgroup. Seine eigenen Überschreibungen der globalen
   Einstellungen sind ausgeblendet und werden beim Erzeugen nicht genutzt - bleiben aber
   gespeichert und sind nach dem Einschalten wieder da.
 - Der Tab „Zonen (global)“ blendet den Band-/Modus-/Netzfilter, „Aufteilung der Zonen“ und die
