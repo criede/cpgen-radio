@@ -41,7 +41,8 @@ Zonen von Hand zu pflegen ist harte Arbeit und in großem Umfang kaum machbar.
 
 Und ich will das Beste aus allen verfügbaren Quellen: Keine Relaisliste ist vollständig und
 fehlerfrei. Zusammen wissen sie mehr, und wo sie sich widersprechen, sieht man, was korrigiert
-werden sollte.
+werden sollte. Anwender sollen aktiv bei der Pflege der Quellen mithelfen: Was ihnen auffällt,
+soll als Korrektur zurück in die Quellen fließen.
 
 Perspektivisch möchte ich auch Funkgeräte mit 10 m und 23 cm unterstützen, weitere
 Analoggeräte, D-Star- und C4FM-Geräte, klassische Geräte und China-Radios.
