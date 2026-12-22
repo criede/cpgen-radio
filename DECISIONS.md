@@ -8780,3 +8780,16 @@ executable is never in the way.
     without the hyphen, and cuts only the hyphen-less form - it keeps the label's first
     letters, so two networks of one repeater stay distinct. Names that fit are unchanged;
     on 16-character radios e.g. "DB0ABC-70BRANDMEI" becomes "DB0ABC-70BM".
+
+478. **The CEPT check uses the country where you stand, not where the repeater is.** Owner:
+    "man sagt cpgen, wo man ist, wenn man eine Zone konstruiert" - cpgen does not know where
+    the PTT is pressed, but the user picks the zone that fits. A geo-zone's countries were
+    the countries of every matched repeater, coverage extras included, so a circle lying
+    entirely in Germany lost its German 70 cm repeaters as soon as the coverage check added
+    one Danish repeater. Now a piece is checked against the countries of the repeaters
+    inside its area (`area_countries`; cpgen has no world border map, the repeaters inside
+    stand in for it), falling back to all involved countries when the area holds none.
+    DOK/Distrikt zones lie in Germany: their coverage extras are now checked against
+    Germany (`_legal_extras()`); before, they were not checked at all. Country/prefix zones
+    stay unchecked - they hold only that country's repeaters and are used there.
+    `final_country_split` keeps checking each zone against its own country (#474).

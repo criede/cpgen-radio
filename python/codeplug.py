@@ -1382,6 +1382,12 @@ class Codeplug:
         dok_groups, cell_by_dok, ortsverband_by_dok, dok_to_distrikt, site_by_dok = _dok_group_data(
             german_channels, ov_sites or [], ov_channel_list
         )
+        # DOK/Distrikt zones lie in Germany, so that is where you stand: an outside repeater
+        # the coverage check adds must have an input legal in Germany (DECISIONS #478).
+        dok_zone_extra_repeaters = _legal_extras(dok_zone_extra_repeaters, "Germany", cept_frequencies_data, "DOK")
+        dok_distrikt_zone_extra_repeaters = _legal_extras(
+            dok_distrikt_zone_extra_repeaters, "Germany", cept_frequencies_data, "Distrikt",
+        )
         for dok, repeaters_to_add in (dok_zone_extra_repeaters or {}).items():
             if dok not in dok_groups:
                 continue
@@ -3026,6 +3032,29 @@ def _route_projection(lat: float, lon: float, points: list[tuple[float, float]])
     return best_dist or 0.0, best_cum
 
 
+def _legal_extras(
+    extras: dict[str, list[Repeater]] | None, country: str,
+    cept_data: "cept_frequencies.CeptFrequencyData | None", kind: str,
+) -> dict[str, list[Repeater]] | None:
+    """Coverage extras of zones whose area lies in `country`, without those whose input
+    (repeater.tx_frequency - what the radio transmits on) is not CEPT-licensed there."""
+    if not extras or not cept_data:
+        return extras
+    result: dict[str, list[Repeater]] = {}
+    for zone, repeaters in extras.items():
+        kept = []
+        for repeater in repeaters:
+            if cept_frequencies.frequency_allowed(country, repeater.tx_frequency, cept_data):
+                kept.append(repeater)
+            else:
+                warnings.warn(
+                    f"{kind}-Zone {zone!r} liegt in {country}, wo {repeater.callsign!r}s "
+                    f"{repeater.tx_frequency:.4f} MHz nicht CEPT-zugelassen ist; nicht aufgenommen."
+                )
+        result[zone] = kept
+    return result
+
+
 def _extras_by_piece(extras: Sequence[Repeater], pieces: list[GeoZoneSpec]) -> dict[str, list[Repeater]]:
     """The coverage check's outside repeaters of one geo-zone (cpgen: extra_repeaters, keyed by
     the configured zone) handed to the pieces it was split into - each to the piece whose route
@@ -3363,9 +3392,11 @@ def _resolve_geo_zone_by_country(
     for country, country_channels in by_country.items():
         name = spec.name
         if multi_country:
-            name = sanitize_channel_name(
-                f"{spec.name} {country_prefix(country)}", model.channel_name_allowed_chars, model.channel_name_max_length
-            )
+            # Unsanitized, like every other piece name: Phase 2 recovers the " DL" suffix by
+            # exact prefix match on spec.name and sanitizes the final name itself. Sanitizing
+            # here uppercased "Copenhagen DL", the prefix no longer matched, and both
+            # countries' zones came out as "+COPENHAGEN".
+            name = f"{spec.name} {country_prefix(country)}"
         if max_count is None or len(country_channels) <= max_count:
             pieces.append((_spec_like(name, _points_for(country_channels)), country_channels))
             continue
@@ -3480,7 +3511,10 @@ def _build_geo_zones(
     # country prefix ALWAYS right after the base name, before any size-split suffix - see
     # Phase 2's own comment on this.
     pieces: list[
-        tuple[GeoZoneSpec, list[GeneratedChannel], str, list[GeneratedChannel] | None, list[GeneratedChannel] | None]
+        tuple[
+            GeoZoneSpec, list[GeneratedChannel], str, list[GeneratedChannel] | None,
+            list[GeneratedChannel] | None, list[str],
+        ]
     ] = []
     for entry in geo_zone_entries:
         spec = _parse_geo_zone(entry, roaming_zone_name_set, gps_roaming_zone_name_set, scan_zone_name_set)
@@ -3503,8 +3537,15 @@ def _build_geo_zones(
             country_pieces, adjustment = _resolve_geo_zone_by_country(
                 spec, unique_repeaters, channels, model, call_channels, zone_extras
             )
+            extra_ids = {id(repeater) for repeater in zone_extras}
             pieces.extend(
-                (sub_spec, zone_channels, spec.name, None, None) for sub_spec, zone_channels in country_pieces
+                (
+                    sub_spec, zone_channels, spec.name, None, None,
+                    sorted({
+                        c.repeater.country or "Unknown" for c in zone_channels if id(c.repeater) not in extra_ids
+                    }),
+                )
+                for sub_spec, zone_channels in country_pieces
             )
             if adjustment is not None:
                 adjustments.append(adjustment)
@@ -3540,7 +3581,12 @@ def _build_geo_zones(
 
         extras_for_piece = _extras_by_piece(zone_extras, specs_to_build)
         for sub_spec in specs_to_build:
-            matched_ids = {id(repeater) for repeater in _repeaters_in_geo_zone(unique_repeaters, sub_spec)}
+            inside = _repeaters_in_geo_zone(unique_repeaters, sub_spec)
+            # The countries the zone's own area lies in - where you can stand when you use it
+            # (owner: "man sagt cpgen, wo man ist"), told by the repeaters inside the area.
+            # Coverage extras sit outside the area, so their countries do not count.
+            area_countries = sorted({repeater.country or "Unknown" for repeater in inside})
+            matched_ids = {id(repeater) for repeater in inside}
             matched_ids.update(id(repeater) for repeater in extras_for_piece.get(sub_spec.name, ()))
             zone_channels = sorted(
                 (channel for channel in channels if id(channel.repeater) in matched_ids),
@@ -3633,7 +3679,8 @@ def _build_geo_zones(
                         scan_channels_override = scan_channels_override[:max_scan_list_channels]
 
             pieces.append(
-                (sub_spec, zone_channels, spec.name, roaming_channels_override, scan_channels_override)
+                (sub_spec, zone_channels, spec.name, roaming_channels_override, scan_channels_override,
+                 area_countries)
             )
 
     # Phase 2: build the actual GeneratedZone(s) for each piece, same per-country split as
@@ -3656,13 +3703,16 @@ def _build_geo_zones(
     scan_list_by_piece: dict[str, bool] = {}
     channels_by_piece: dict[str, list[str]] = {}
     zones = []
-    for sub_spec, zone_channels, original_name, roaming_channels_override, scan_channels_override in pieces:
+    for (
+        sub_spec, zone_channels, original_name, roaming_channels_override, scan_channels_override, area_countries,
+    ) in pieces:
         # CEPT frequency-legality filter: a candidate channel is kept in this piece's own
         # relay selection only if its repeater.tx_frequency (what the RADIO transmits on -
         # the repeater's own RX/input, the frequency that actually matters for where the
         # OPERATOR is standing, not the repeater's transmitter) is permitted, under at
-        # least one CEPT licence class, in EVERY country this piece's un-filtered match
-        # actually covers - not just the channel's own repeater.country. A geo-zone can
+        # least one CEPT licence class, in EVERY country this piece's AREA lies in (the
+        # countries of the repeaters inside it; coverage extras from outside the area do not
+        # count - DECISIONS #478) - not just the channel's own repeater.country. A geo-zone can
         # legitimately be used by an operator physically located anywhere within it, so a
         # relay whose input frequency isn't legal in some OTHER country the same zone also
         # covers must be excluded from the zone's own selection there too, even though the
@@ -3676,7 +3726,11 @@ def _build_geo_zones(
         # (owner, DECISIONS #474); checking it against every covered country used to strip
         # e.g. "+ALPEN DL" of channels legal in Germany but not in Austria.
         if cept_frequencies_data:
-            covered_countries = sorted({channel.repeater.country or "Unknown" for channel in zone_channels})
+            # Only extras matched (no repeater inside the area): the area's country is
+            # unknown, so every country involved counts - the safe side.
+            covered_countries = area_countries or sorted(
+                {channel.repeater.country or "Unknown" for channel in zone_channels}
+            )
             legal_channels = []
             for channel in zone_channels:
                 checked_in = (

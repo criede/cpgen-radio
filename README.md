@@ -308,27 +308,58 @@ different:
 #### Zones across borders
 
 Abroad you transmit under the host country's rules (CEPT licence), and they differ, most
-of all on 70 cm. cpgen does not know in which country you will press the PTT. So it checks
-each repeater's **input** - the frequency your radio transmits on - against the
-[CEPT country list](#hardcoded) of every country the zone is used in, and drops the
-repeater from that zone where it would be illegal (with a warning in the log; the country
-zones keep it).
+of all on 70 cm. cpgen does not know in which country you press the PTT - but you do: you
+pick the zone that fits the country you are in. And when you build a zone, you tell cpgen
+where you will be (the ground rule "say where you are"). So cpgen checks each repeater's
+**input** - the frequency your radio transmits on - against the
+[CEPT country list](#hardcoded) of **the countries where you stand when you use the zone**,
+and leaves the repeater out of that zone where it would be illegal (with a warning in the
+log naming the repeater and the country). The country the repeater itself is in does not
+decide; where you are does.
 
-**Example: a route Hamburg → Flensburg → Copenhagen.** Germany allows 430-440 MHz,
-Denmark (like Sweden and Norway) only 432-438 MHz. German 70 cm repeaters send around
-438.6-439.4 MHz and listen around 431.0-431.8 MHz - in Denmark you may not transmit there.
+| Zone type | Where you stand | Checked against |
+|---|---|---|
+| Country/prefix zone (`#DL ...`, `#OZ ...`) | In that country - abroad you switch to that country's zones. | Nothing to check: the zone holds only that country's own repeaters, and their inputs are legal there. |
+| DOK/Distrikt zone | In Germany (DARC Ortsverbände). | Germany. The zone's own repeaters are German; a foreign repeater the coverage check adds from across the border must have an input legal in Germany. |
+| Geo-zone, circle or `area` | Anywhere in the area. | Every country the area lies in. An area that reaches over a border (a circle around Flensburg reaching into Denmark) needs inputs legal in both countries. A repeater the coverage check adds from outside does not bring its country in - you do not stand there. |
+| Geo-zone, route (`waypoints`) | Somewhere along the route. | Each piece separately: the countries its part of the route lies in. A piece only in Germany keeps everything legal in Germany. |
+
+cpgen has no map of national borders; "the countries the area lies in" are the countries of
+the repeaters inside the area. An area with no repeater of its own (only ones added from
+outside) is checked against all their countries, to be safe.
+
+**Example: a route Hamburg → Flensburg → Copenhagen, zone name `Copenhagen`.** Germany
+allows 430-440 MHz, Denmark (like Sweden and Norway) only 432-438 MHz. German 70 cm repeaters
+send around 438.6-439.4 MHz and listen around 431.0-431.8 MHz - in Denmark you may not
+transmit there.
 
 | Setting | Zones | German 70 cm repeaters |
 |---|---|---|
-| Default | `+NORD` (pieces `+NORD 1`, `+NORD 2`, ... if too big) | Dropped from every piece that also covers Denmark - you can use that zone everywhere, so it must be legal everywhere. Pieces only in Germany keep them. |
-| "Split the zone into one zone per country when it covers several countries" | `+NORD DL`, `+NORD OZ` | Kept in `+NORD DL`: each zone is checked against its own country only, because you use it only there. |
-| "For routes, split by country first" | `+NORD DL`, `+NORD OZ` (then `+NORD DL 1`, `+NORD DL 2`, ... if a country's part is too big) | Kept, same as above; also no piece ever mixes two countries. |
+| Default | `+COPENHAGEN` (pieces `+COPENHAGEN 1`, `+COPENHAGEN 2`, ... if too big) | Left out of every piece whose part of the route also lies in Denmark - that piece is used on both sides of the border, so it must be legal on both. Pieces only in Germany keep them. |
+| "Split the zone into one zone per country when it covers several countries" | `+COPENHAGEN DL`, `+COPENHAGEN OZ` | Kept in `+COPENHAGEN DL`: each zone is checked against its own country only, because you use it only there. |
+| "For routes, split by country first" | `+COPENHAGEN DL`, `+COPENHAGEN OZ` (then `+COPENHAGEN DL 1`, `+COPENHAGEN DL 2`, ... if a country's part is too big) | Kept, same as above; also no piece ever mixes two countries. |
 
-So for a trip across a border with different 70 cm ranges, choose one of the two split
-options; the default suits borders where the ranges are the same (Germany, Austria,
-Switzerland: 430-440 MHz each). Roaming zones and AnyTone scan lists are always split per
-country - the radio switches repeaters by itself there, so it must never roam into one it
-may not use. "Countries the zone covers" means the countries of the repeaters it matched.
+**How to influence it:**
+
+- For a trip across a border with different ranges, choose one of the two split options and
+  switch to the zone of the country you are in. The default suits borders where the ranges
+  are the same (Germany, Austria, Switzerland: 430-440 MHz each).
+- Keep a circle or area on one side of the border if you only stay on that side - a smaller
+  radius or a point further inland. Repeaters across the border that you can reach still
+  come in through the coverage check, if their input is legal where you are.
+- Abroad, the country zones of that country (`#OZ ...`) always hold all its repeaters.
+- The log lists every repeater left out, with the country it would be illegal in.
+
+Roaming zones and AnyTone scan lists are always split per country - the radio switches
+repeaters by itself there, so it must never roam into one it may not use.
+
+**What the country/prefix zones do:** one set of zones per country in "Countries (allowlist …)" (tab
+"Zones (global)"). A repeater belongs to the country its source data gives; the zones hold only
+repeaters of that country, sorted by callsign and cut to the radio's zone size (see above).
+They are not checked against the CEPT list - you use `#OZ` in Denmark with Danish repeaters.
+Independent of that, the band plan of your callsign's country supplies the calling and APRS
+frequencies and the repeater shifts, and a channel whose input lies outside every amateur
+band of that band plan is made receive-only.
 
 **What to choose when:**
 

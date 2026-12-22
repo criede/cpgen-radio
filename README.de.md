@@ -325,28 +325,60 @@ etwas anderes bedeutet:
 #### Zonen über Grenzen
 
 Im Ausland funkt man nach den Regeln des Gastlandes (CEPT-Lizenz), und die unterscheiden
-sich, vor allem auf 70 cm. cpgen weiß nicht, in welchem Land man die PTT drückt. Darum prüft
-es die **Eingabe** jedes Relais - die Frequenz, auf der das eigene Gerät sendet - gegen die
-[CEPT-Länderliste](#fest-eingebaut) jedes Landes, in dem die Zone benutzt wird, und nimmt das
-Relais aus dieser Zone, wo es verboten wäre (mit Warnung im Log; die Länderzonen behalten
-es).
+sich, vor allem auf 70 cm. cpgen weiß nicht, in welchem Land man die PTT drückt - aber man
+selbst weiß es: Man wählt die Zone, die zum Land passt, in dem man ist. Und wer eine Zone
+baut, sagt cpgen damit, wo er sein wird (Grundsatz „Sag, wo du bist“). Darum prüft cpgen die
+**Eingabe** jedes Relais - die Frequenz, auf der das eigene Gerät sendet - gegen die
+[CEPT-Länderliste](#fest-eingebaut) **der Länder, in denen man steht, wenn man die Zone
+benutzt**, und lässt das Relais aus dieser Zone weg, wo es verboten wäre (mit Warnung im Log,
+die Relais und Land nennt). Nicht das Land des Relais entscheidet, sondern wo man selbst ist.
 
-**Beispiel: eine Route Hamburg → Flensburg → Kopenhagen.** Deutschland erlaubt
-430-440 MHz, Dänemark (wie Schweden und Norwegen) nur 432-438 MHz. Deutsche 70-cm-Relais
-senden um 438,6-439,4 MHz und hören um 431,0-431,8 MHz - in Dänemark darf man dort nicht
-senden.
+| Zonenart | Wo man steht | Geprüft gegen |
+|---|---|---|
+| Länder-/Präfixzone (`#DL ...`, `#OZ ...`) | In diesem Land - im Ausland wechselt man zu dessen Zonen. | Nichts zu prüfen: Die Zone enthält nur die Relais dieses Landes, und deren Eingaben sind dort erlaubt. |
+| DOK-/Distrikt-Zone | In Deutschland (DARC-Ortsverbände). | Deutschland. Die eigenen Relais der Zone sind deutsch; ein ausländisches Relais, das die Abdeckungsprüfung von jenseits der Grenze hinzufügt, braucht eine in Deutschland erlaubte Eingabe. |
+| Geo-Zone, Kreis oder `area` | Irgendwo im Gebiet. | Jedes Land, in dem das Gebiet liegt. Ein Gebiet über eine Grenze (ein Kreis um Flensburg, der nach Dänemark reicht) braucht Eingaben, die in beiden Ländern erlaubt sind. Ein Relais, das die Abdeckungsprüfung von außen hinzufügt, bringt sein Land nicht mit - dort steht man nicht. |
+| Geo-Zone, Route (`waypoints`) | Irgendwo entlang der Route. | Jedes Stück für sich: die Länder, in denen sein Teil der Route liegt. Ein Stück nur in Deutschland behält alles, was in Deutschland erlaubt ist. |
+
+cpgen hat keine Karte der Staatsgrenzen; „die Länder, in denen das Gebiet liegt“ sind die
+Länder der Relais im Gebiet. Ein Gebiet ohne eigenes Relais (nur von außen hinzugefügte)
+wird zur Sicherheit gegen alle deren Länder geprüft.
+
+**Beispiel: eine Route Hamburg → Flensburg → Kopenhagen, Zonenname `Kopenhagen`.**
+Deutschland erlaubt 430-440 MHz, Dänemark (wie Schweden und Norwegen) nur 432-438 MHz.
+Deutsche 70-cm-Relais senden um 438,6-439,4 MHz und hören um 431,0-431,8 MHz - in Dänemark
+darf man dort nicht senden.
 
 | Einstellung | Zonen | Deutsche 70-cm-Relais |
 |---|---|---|
-| Standard | `+NORD` (Stücke `+NORD 1`, `+NORD 2`, ... wenn zu groß) | Fallen aus jedem Stück, das auch Dänemark abdeckt - so eine Zone kann man überall benutzen, also muss sie überall legal sein. Stücke nur in Deutschland behalten sie. |
-| „Zone bei mehreren abgedeckten Ländern in je eine Zone pro Land aufteilen“ | `+NORD DL`, `+NORD OZ` | Bleiben in `+NORD DL`: Jede Zone wird nur nach ihrem eigenen Land geprüft, weil man sie nur dort benutzt. |
-| „Bei Routen zuerst nach Ländern aufteilen“ | `+NORD DL`, `+NORD OZ` (danach `+NORD DL 1`, `+NORD DL 2`, ... wenn der Teil eines Landes zu groß ist) | Bleiben, wie oben; außerdem mischt kein Stück zwei Länder. |
+| Standard | `+KOPENHAGEN` (Stücke `+KOPENHAGEN 1`, `+KOPENHAGEN 2`, ... wenn zu groß) | Fehlen in jedem Stück, dessen Teil der Route auch in Dänemark liegt - das Stück wird diesseits und jenseits der Grenze benutzt, muss also auf beiden Seiten legal sein. Stücke nur in Deutschland behalten sie. |
+| „Zone bei mehreren abgedeckten Ländern in je eine Zone pro Land aufteilen“ | `+KOPENHAGEN DL`, `+KOPENHAGEN OZ` | Bleiben in `+KOPENHAGEN DL`: Jede Zone wird nur nach ihrem eigenen Land geprüft, weil man sie nur dort benutzt. |
+| „Bei Routen zuerst nach Ländern aufteilen“ | `+KOPENHAGEN DL`, `+KOPENHAGEN OZ` (danach `+KOPENHAGEN DL 1`, `+KOPENHAGEN DL 2`, ... wenn der Teil eines Landes zu groß ist) | Bleiben, wie oben; außerdem mischt kein Stück zwei Länder. |
 
-Für eine Reise über eine Grenze mit unterschiedlichen 70-cm-Bereichen also eine der beiden
-Trenn-Optionen wählen; der Standard passt an Grenzen mit gleichen Bereichen (Deutschland,
-Österreich, Schweiz: je 430-440 MHz). Roamingzonen und AnyTone-Scanlisten werden immer nach
-Land getrennt - dort wechselt das Gerät selbst das Relais und darf nie in eines roamen, das
-man nicht benutzen darf. „Länder der Zone“ heißt: die Länder der Relais, die sie gefunden hat.
+**So beeinflusst man es:**
+
+- Für eine Reise über eine Grenze mit unterschiedlichen Bereichen eine der beiden
+  Trenn-Optionen wählen und unterwegs zur Zone des Landes wechseln, in dem man ist. Der
+  Standard passt an Grenzen mit gleichen Bereichen (Deutschland, Österreich, Schweiz: je
+  430-440 MHz).
+- Einen Kreis oder ein Gebiet auf einer Seite der Grenze halten, wenn man nur dort ist -
+  kleinerer Radius oder ein Punkt weiter im Landesinneren. Erreichbare Relais jenseits der
+  Grenze kommen trotzdem über die Abdeckungsprüfung dazu, wenn ihre Eingabe dort erlaubt ist,
+  wo man ist.
+- Im Ausland enthalten die Länderzonen des Landes (`#OZ ...`) immer alle seine Relais.
+- Das Log nennt jedes weggelassene Relais mit dem Land, in dem es verboten wäre.
+
+Roamingzonen und AnyTone-Scanlisten werden immer nach Land getrennt - dort wechselt das Gerät
+selbst das Relais und darf nie in eines roamen, das man nicht benutzen darf.
+
+**Was die Länder-/Präfixzonen machen:** ein Satz Zonen je Land unter „Länder (Positivliste …)“ (Tab
+„Zonen (global)“). Ein Relais gehört zu dem Land, das seine Quelldaten angeben; die Zonen enthalten
+nur Relais dieses Landes, nach Rufzeichen sortiert und auf die Zonengröße des Geräts
+geschnitten (siehe oben). Gegen die CEPT-Liste werden sie nicht geprüft - `#OZ` benutzt man
+in Dänemark mit dänischen Relais. Unabhängig davon liefert der Bandplan des Landes zum eigenen
+Rufzeichen die Anruf- und APRS-Frequenzen und die Relaisablagen, und ein Kanal, dessen
+Eingabe außerhalb aller Amateurfunkbänder dieses Bandplans liegt, wird nur zum Empfang
+angelegt.
 
 **Was wann wählen:**
 
