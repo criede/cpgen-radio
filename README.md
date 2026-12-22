@@ -7,30 +7,8 @@ current public repeater data and your own configuration. GUI and command line.
 
 ## Getting started
 
-1. Download the package for your system from the
-   [latest release](https://github.com/criede/cpgen-radio/releases/latest) - Windows
-   installer or portable zip, macOS `.dmg`, Linux `.deb`/`.rpm`/portable zip. No Python
-   needed.
-2. Start cpgen. On the first start the **New Codeplug Wizard** asks for your callsign, your
-   radio and (in Germany) your DARC Ortsverband, then builds a first codeplug - no
-   registration, no API key.
-3. Load the files into your radio. They are in `~/Documents/cpgen-Radio` (changeable in the
-   "General" tab).
-
-Step by step, with the next steps after that: **[QUICKSTART.md](QUICKSTART.md)** - also in
-the app under Help → Quick Start (F1), next to this manual (Help → Manual). The
-wizard can be started again at any time for another radio: Tools → New Codeplug Wizard.
-
-### Linux release packages
-
-Download the file matching your distribution and x86_64 architecture from Releases:
-Debian 12/13 and Ubuntu 22.04/24.04/26.04 use `.deb`; openSUSE Leap 16.0 and
-Tumbleweed use `.rpm`. Install with `sudo apt install ./cpgen_*.deb` or
-`sudo zypper install ./cpgen-*.rpm` (select only the matching downloaded file).
-The shared `cpgen-linux-portable.zip` requires the same system libraries as the
-native package. Builds run directly on Ubuntu 22.04; other target distributions
-are not individually smoke-tested. See [Linux packaging](packaging/linux/README.md)
-for scope and build instructions.
+Download, first start, loading into the radio and the next steps: **[QUICKSTART.md](QUICKSTART.md)**
+- also in the app under Help → Quick Start (F1), next to this manual (Help → Manual).
 
 
 ## How cpgen works
@@ -39,10 +17,11 @@ for scope and build instructions.
 
 A codeplug is usually maintained by hand: channels typed in one by one, zones arranged once
 and then slowly going out of date as repeaters move, go QRT or change their tone. cpgen turns
-this around. You describe *what* you want - your callsign, your radios, the areas you travel
-in, the DOKs you care about - in one configuration file (`cpgen-config.yaml`, edited by the
-GUI), and cpgen builds the codeplug from current public repeater data every time you
-generate. The same configuration yields the same codeplug for the same data, so a new
+this around. You describe your own situation: What is my callsign? Which radios do I have?
+Where am I usually? Which Ortsverband do I belong to? Where do I travel? You set this in the
+GUI, which saves it in one configuration file (`cpgen-config.yaml`). From the GUI you then
+generate codeplugs that reflect exactly this situation - from current public repeater data,
+every time you generate. The same configuration yields the same codeplug for the same data, so a new
 codeplug is one click instead of an evening.
 
 **The key point: say where you are, and cpgen works out which repeaters you can reach** - instead

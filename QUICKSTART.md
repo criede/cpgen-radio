@@ -5,6 +5,14 @@ From download to a first codeplug in a few minutes. In the app: Help → Quick S
 
 *Deutsche Fassung: [QUICKSTART.de.md](QUICKSTART.de.md)*
 
+## What cpgen needs from you
+
+Your own situation: What is my callsign? Which radios do I have? Where am I usually? Which
+Ortsverband do I belong to? Where do I travel? You set this in the GUI, which saves it in a
+configuration file. From the GUI you then generate codeplugs that reflect your situation,
+from current public repeater data. The wizard below asks for the first part; the rest
+follows under "Next steps".
+
 ## 1. Download and install
 
 Download the package for your system from the
@@ -19,6 +27,12 @@ Python or anything else.
 | Debian, Ubuntu | `cpgen_..._amd64.deb` (pick your version) | `sudo apt install ./cpgen_*.deb` |
 | openSUSE | `cpgen-....x86_64.rpm` | `sudo zypper install ./cpgen-*.rpm` |
 | Linux, without installing | `cpgen-linux-portable.zip` | Unzip and start `cpgen`. |
+
+Linux: the packages are for x86_64. Debian 12/13 and Ubuntu 22.04/24.04/26.04 use `.deb`,
+openSUSE Leap 16.0 and Tumbleweed `.rpm`; select only the file matching your distribution.
+The portable zip needs the same system libraries as the native package. Builds run on
+Ubuntu 22.04; other distributions are not individually tested. Scope and build
+instructions: [Linux packaging](packaging/linux/README.md).
 
 ## 2. First start: the wizard
 

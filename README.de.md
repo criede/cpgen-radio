@@ -9,31 +9,9 @@ englischen gepflegt.*
 
 ## Erste Schritte
 
-1. Das Paket für das eigene System aus dem
-   [neuesten Release](https://github.com/criede/cpgen-radio/releases/latest) herunterladen -
-   Windows-Installer oder portables Zip, macOS-`.dmg`, Linux-`.deb`/`.rpm`/portables Zip.
-   Python braucht man nicht.
-2. cpgen starten. Beim ersten Start fragt der **Neuer-Codeplug-Assistent** nach Rufzeichen,
-   Funkgerät und (in Deutschland) dem DARC-Ortsverband und baut dann einen ersten Codeplug -
-   ohne Anmeldung, ohne API-Schlüssel.
-3. Die Dateien ins Funkgerät laden. Sie liegen unter `~/Documents/cpgen-Radio` (änderbar im
-   Tab „Allgemein“).
-
-Schritt für Schritt, mit den nächsten Schritten danach: **[QUICKSTART.de.md](QUICKSTART.de.md)** -
-auch im Programm unter Hilfe → Schnellstart (F1), neben diesem Handbuch (Hilfe → Handbuch).
-Den Assistenten kann man jederzeit für ein weiteres Gerät wieder starten: Tools →
-Neuer-Codeplug-Assistent.
-
-### Linux-Pakete
-
-Die zur Distribution und x86_64-Architektur passende Datei unter „Releases“ herunterladen:
-Debian 12/13 und Ubuntu 22.04/24.04/26.04 nutzen `.deb`; openSUSE Leap 16.0 und Tumbleweed
-nutzen `.rpm`. Installieren mit `sudo apt install ./cpgen_*.deb` oder
-`sudo zypper install ./cpgen-*.rpm` (nur die passende heruntergeladene Datei wählen). Das
-gemeinsame `cpgen-linux-portable.zip` braucht dieselben Systembibliotheken wie das native
-Paket. Gebaut wird direkt auf Ubuntu 22.04; andere Zieldistributionen werden nicht einzeln
-getestet. Siehe [Linux-Paketierung](packaging/linux/README.md) für Umfang und
-Bauanleitung.
+Herunterladen, erster Start, ins Funkgerät laden und wie es weitergeht:
+**[QUICKSTART.de.md](QUICKSTART.de.md)** - auch im Programm unter Hilfe → Schnellstart (F1),
+neben diesem Handbuch (Hilfe → Handbuch).
 
 
 ## So arbeitet cpgen
@@ -42,10 +20,12 @@ Bauanleitung.
 
 Ein Codeplug wird meist von Hand gepflegt: Kanäle einzeln eingetippt, Zonen einmal
 angelegt - und dann veralten sie langsam, weil Relais umziehen, QRT gehen oder ihren Ton
-ändern. cpgen dreht das um. Man beschreibt, *was* man haben will - Rufzeichen, Geräte, die
-Gegenden, in denen man unterwegs ist, die DOKs, die einen interessieren - in einer
-Konfigurationsdatei (`cpgen-config.yaml`, bearbeitet über die GUI), und cpgen baut den
-Codeplug bei jeder Erzeugung aus aktuellen öffentlichen Relaisdaten. Dieselbe Konfiguration
+ändern. cpgen dreht das um. Man beschreibt die eigene Situation: Was ist mein Rufzeichen?
+Welche Geräte habe ich? Wo halte ich mich normalerweise auf? Zu welchem Ortsverband gehöre
+ich? Wo bin ich unterwegs? Das stellt man über die GUI ein; sie speichert es in einer
+Konfigurationsdatei (`cpgen-config.yaml`). Über die GUI erzeugt man daraus Codeplugs, die
+genau diese Situation widerspiegeln - bei jeder Erzeugung aus aktuellen öffentlichen
+Relaisdaten. Dieselbe Konfiguration
 ergibt mit denselben Daten denselben Codeplug - ein neuer Codeplug ist ein Klick statt ein
 Abend.
 

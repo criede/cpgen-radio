@@ -5,6 +5,15 @@ Vom Download zum ersten Codeplug in wenigen Minuten. Im Programm: Hilfe → Schn
 
 *English version: [QUICKSTART.md](QUICKSTART.md)*
 
+## Was cpgen von dir wissen will
+
+Die eigene Situation: Was ist mein Rufzeichen? Welche Geräte habe ich? Wo halte ich mich
+normalerweise auf? Zu welchem Ortsverband gehöre ich? Wo bin ich unterwegs? Das stellt man
+über die GUI ein; sie speichert es in einer Konfigurationsdatei. Über die GUI erzeugt man
+daraus Codeplugs, die die eigene Situation widerspiegeln - aus aktuellen öffentlichen
+Relaisdaten. Den ersten Teil fragt der Assistent unten ab; der Rest folgt unter „Wie es
+weitergeht“.
+
 ## 1. Herunterladen und installieren
 
 Das Paket für das eigene System aus dem
@@ -19,6 +28,12 @@ Python oder anderes braucht man nicht.
 | Debian, Ubuntu | `cpgen_..._amd64.deb` (passende Version wählen) | `sudo apt install ./cpgen_*.deb` |
 | openSUSE | `cpgen-....x86_64.rpm` | `sudo zypper install ./cpgen-*.rpm` |
 | Linux, ohne Installation | `cpgen-linux-portable.zip` | Entpacken und `cpgen` starten. |
+
+Linux: Die Pakete sind für x86_64. Debian 12/13 und Ubuntu 22.04/24.04/26.04 nutzen `.deb`,
+openSUSE Leap 16.0 und Tumbleweed `.rpm`; nur die zur Distribution passende Datei wählen. Das
+portable Zip braucht dieselben Systembibliotheken wie das native Paket. Gebaut wird auf
+Ubuntu 22.04; andere Distributionen werden nicht einzeln getestet. Umfang und Bauanleitung:
+[Linux-Paketierung](packaging/linux/README.md) (englisch).
 
 ## 2. Erster Start: der Assistent
 
