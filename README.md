@@ -9,8 +9,8 @@ current public repeater data and your own configuration. GUI and command line.
 
 I want to pull out my radio almost anywhere in the world and work the repeaters there:
 
-- **A new holiday spot, a family gathering?** The right channels are in the radio at the
-  push of a button.
+- **A new holiday spot, a family gathering?** Prepared at home: enter the place, and the
+  right channels are in the radio at the push of a button.
 - **Somewhere unplanned?** As many repeaters as possible can be picked by callsign straight
   from alphabetical zones; the nearest repeater's callsign comes, for example, from a
   smartphone app such as RepeaterBook.

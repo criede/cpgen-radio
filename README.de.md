@@ -12,7 +12,8 @@ englischen gepflegt.*
 Ich möchte mein Funkgerät möglichst überall auf der Welt herausziehen und über die Relais
 dort funken:
 
-- **Neuer Urlaubsort, Familientreffen?** Die passenden Kanäle sind auf Knopfdruck im Gerät.
+- **Neuer Urlaubsort, Familientreffen?** Zuhause vorbereitet: Ort eintragen, und die
+  passenden Kanäle sind auf Knopfdruck im Gerät.
 - **Ungeplant irgendwo?** Möglichst viele Relais sind über ihr Rufzeichen direkt aus
   alphabetischen Zonen anwählbar; das Rufzeichen des nächsten Relais liefert z. B. eine
   Smartphone-App wie RepeaterBook.
