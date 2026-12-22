@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import locale as _locale
 from pathlib import Path
+from collections.abc import Callable
 from typing import Any
 
 import yaml
@@ -165,6 +166,31 @@ def english(text: str) -> str:
     """`text` in English regardless of the GUI language - for text sent to someone else,
     e.g. a correction mail to a source abroad (source_corrections.py)."""
     return _CATALOG_EN.get(text, text)
+
+
+def message(template: str, **params: Any) -> dict[str, Any]:
+    """A text built from data (frequencies, callsigns, source names) that is stored before
+    it is shown - in a cache, or sent later in another language. Keeps the German
+    `template` (the catalog key) and its `params` instead of a finished string, so render()
+    can produce it in whichever language the reader needs. A param may itself be a
+    message() (a translatable word such as a status) or a list of them."""
+    return {"t": template, "p": params}
+
+
+def render(value: Any, translate: Callable[[str], str] | None = None) -> str:
+    """Finished text of a message() (or a plain string, kept as it is; a list is rendered
+    item by item and joined with ", "). `translate` defaults to tr() (the GUI language);
+    english() or str (German) give a fixed language, e.g. for a mail to a source."""
+    if translate is None:
+        translate = tr
+    if isinstance(value, list):
+        return ", ".join(render(item, translate) for item in value)
+    if not isinstance(value, dict):
+        return str(value)
+    params = {key: render(item, translate) if isinstance(item, (dict, list)) else item
+              for key, item in (value.get("p") or {}).items()}
+    template = translate(str(value.get("t", "")))
+    return template.format(**params) if params else template
 
 
 # English catalog, keyed by the exact German source string it replaces - grouped by the UI
@@ -1370,17 +1396,17 @@ _CATALOG_EN: dict[str, str] = {
     "Gesamt-Systemlast (CPU): {load:.0f} %": "Total system load (CPU): {load:.0f} %",
     "Gesamt-Systemlast (CPU): …": "Total system load (CPU): …",
     "Gesamt-Systemlast (CPU)": "Total system load (CPU)",
-    "Background idle": "Background idle",
-    "Background aus": "Background off",
+    "Hintergrund ruht": "Background idle",
+    "Hintergrund aus": "Background off",
     "Die Hintergrundberechnung ist ausgeschaltet. Fehlende Radiohorizont-Ergebnisse werden erst beim Erzeugen eines Codeplugs oder Öffnen einer Karte berechnet. Mit „Start“ oder der Checkbox „Hintergrundberechnung aktiv“ wieder einschalten.": "Background calculation is switched off. Missing Radio Horizon results are only computed when a codeplug is generated or a map is opened. Switch it back on with “Start” or the “Background calculation active” checkbox.",
-    "Background idle: Es steht keine Berechnung an - alle Zonen der geladenen Konfiguration sind im Cache, oder es wurde noch nichts angestoßen. Die Hintergrundberechnung startet von selbst wieder, sobald die Konfiguration geladen oder gespeichert wird und Ergebnisse fehlen. Solange sie läuft, erscheint hier ein grüner Fortschrittsbalken.": "Background idle: nothing is pending - all zones of the loaded configuration are cached, or nothing has been triggered yet. The background calculation restarts by itself when the configuration is loaded or saved and results are missing. While it runs, a green progress bar appears here.",
+    "Hintergrund ruht: Es steht keine Berechnung an - alle Zonen der geladenen Konfiguration sind im Cache, oder es wurde noch nichts angestoßen. Die Hintergrundberechnung startet von selbst wieder, sobald die Konfiguration geladen oder gespeichert wird und Ergebnisse fehlen. Solange sie läuft, erscheint hier ein grüner Fortschrittsbalken.": "Background idle: nothing is pending - all zones of the loaded configuration are cached, or nothing has been triggered yet. The background calculation restarts by itself when the configuration is loaded or saved and results are missing. While it runs, a green progress bar appears here.",
     "Grün: Die Hintergrundberechnung läuft gerade. Der Balken zeigt den Anteil der fertig berechneten Kombinationen aus Zone und Geräteparametern über alle Codeplugs.": "Green: the background calculation is running. The bar shows the share of finished zone/device-parameter combinations across all codeplugs.",
     "Abdeckung fertig – Last Heard / RadioID …": "Coverage done – Last Heard / RadioID …",
     "Grau: Die Hintergrundberechnung ist pausiert. Der Balken zeigt den bisherigen Stand; mit „Start“ geht es weiter.": "Gray: the background calculation is paused. The bar shows progress so far; “Start” resumes it.",
     "Rot: Die Hintergrundberechnung wurde wegen eines Fehlers angehalten. Nach Behebung der Ursache mit „Start“ neu planen.": "Red: the background calculation was stopped by an error. After fixing the cause, re-plan with “Start”.",
     "⬇ Zum Ende springen": "⬇ Jump to end",
     "Das Log ist nach oben gescrollt und bleibt stehen. Neue Zeilen erscheinen unten. Springt ans Ende und folgt neuen Zeilen wieder automatisch (geschieht auch, wenn Sie selbst bis ganz nach unten scrollen).": "The log is scrolled up and stays where it is; new lines appear below. Jumps to the end and follows new lines again (this also happens when you scroll all the way down yourself).",
-    "Background wartet": "Background waiting",
+    "Hintergrund wartet": "Background waiting",
     "wartet auf Vordergrundarbeit": "waiting for foreground work",
     "Vordergrundarbeit (Codeplug-Erzeugung, Kartenberechnung, Radiohorizont-Werkzeug) läuft: Die Hintergrundberechnung ist so lange komplett angehalten, damit die Vordergrundarbeit den ganzen Rechner bekommt. Sie startet danach von selbst wieder.": "Foreground work (codeplug generation, map calculation, Radio Horizon tool) is running: the background calculation is completely stopped meanwhile so the foreground work gets the whole machine. It restarts by itself afterwards.",
     "Codeplug-Tabs werden vorbereitet: %v/%m": "Preparing codeplug tabs: %v/%m",
@@ -1609,7 +1635,7 @@ _CATALOG_EN: dict[str, str] = {
     "APRS-Symbol auswählen": "Select APRS symbol",
     "Suchen (z.B. \"Repeater\", \"Auto\", \"/>\")…": 'Search (e.g. "repeater", "car", "/>")…',
     "Karte: tatsächlich generierte Kanäle": "Map: actually generated channels",
-    "APRS\nSymbol\nauswählen": "APRS\nsymbol\nselect",
+    "APRS\nSymbol\nauswählen": "Select\nAPRS\nsymbol",
     "Öffnet eine durchsuchbare Liste aller 188 APRS-Symbole (94 in der Standard- "
     "und 94 in der Alternativ-Tabelle) und übernimmt Tabelle und Code der Auswahl.":
         "Opens a searchable list of all 188 APRS symbols (94 in the primary and 94 in "
@@ -1660,7 +1686,7 @@ _CATALOG_EN: dict[str, str] = {
         "Default talkgroup (ID or name, overrides global):",
     "Codeplug-Einstellungen": "Codeplug settings",
     "wird bei radioid.net nachgeschlagen ...": "looking up at radioid.net ...",
-    "keine DMR-ID zum callsign {callsign} bei radioid gefunden":
+    "keine DMR-ID zum Rufzeichen {callsign} bei radioid gefunden":
         "no DMR ID found for callsign {callsign} at radioid",
     "radioid.net hat für dieses Rufzeichen keine DMR-ID registriert. Eine eigene "
     "DMR-ID kann kostenlos unter https://radioid.net/register beantragt werden "
@@ -1994,4 +2020,461 @@ _CATALOG_EN: dict[str, str] = {
         "“Radio coverage outside zone boundaries” is enabled globally.",
     "Neuer Codeplug": "New Codeplug",
     "🧭 Neuer-Codeplug-Assistent": "🧭 New Codeplug Wizard",
+    # --- Completed in the i18n audit (2026-12-22): progress rows, map legends, geo-zone
+    # table, VR-N76 Bluetooth, cache management, source names, comparison conflicts
+    # (repeaters.py i18n.message() templates) ---
+    'Kein Cache vorhanden für: {countries} - nichts zu invalidieren.':
+        'No cache for: {countries} - nothing to invalidate.',
+    'Kein API-Token für {source} konfiguriert - Invalidieren/Aktualisieren ist ohne Token nicht möglich.':
+        'No API token configured for {source} - invalidating/refreshing is not possible without a token.',
+    '{source} hat aktuell keinen Cache zu invalidieren.':
+        '{source} currently has no cache to invalidate.',
+    '[{label}] Kanal-Generierung fehlgeschlagen.':
+        '[{label}] Channel generation failed.',
+    'Zoneninhalt: Relais- und Anruf/OV-Frequenzen':
+        'Zone content: repeater and calling/OV frequencies',
+    '{callsign}: {missing} von {total} Sechsecken noch nicht berechnet - starte Rust-Prewarm ...':
+        '{callsign}: {missing} of {total} hexagons not calculated yet - starting Rust prewarm ...',
+    '{callsign}: {missing} Sechsecke bleiben ohne Ergebnis (kein Rust-Prewarm verfügbar oder Berechnung fehlgeschlagen).':
+        '{callsign}: {missing} hexagons remain without a result (no Rust prewarm available or calculation failed).',
+    'Zone':
+        'Zone',
+    ' · Zone {name!r}: {area:.0f} km²':
+        ' · Zone {name!r}: {area:.0f} km²',
+    'Hintergrundberechnung aktiv':
+        'Background calculation enabled',
+    'Radiohorizont-Hintergrundberechnung':
+        'Radio Horizon background calculation',
+    'Vergleicht die Datenquellen, ohne sie zusammenzuführen - Widersprüche bleiben sichtbar. Kritisch (rot), Mittel (orange), Harmlos (gelb). ⓘ Details: Maus hierher.':
+        'Compares the data sources without merging them - disagreements stay visible. Critical (red), medium (orange), harmless (yellow). ⓘ Details: hover here.',
+    'Fehler: {error}':
+        'Error: {error}',
+    'Abgebrochen - im geöffneten Hytera CPS ist kein Codeplug geladen.':
+        'Cancelled - no codeplug is loaded in the open Hytera CPS.',
+    'Lesen vom Funkgerät fehlgeschlagen: {error}':
+        'Reading from the radio failed: {error}',
+    'Noch immer kein Codeplug im CPS erkannt.':
+        'Still no codeplug detected in the CPS.',
+    'Dieser Codeplug wurde mit einer älteren Version erzeugt - für die Konfliktliste bitte neu erzeugen.':
+        'This codeplug was generated with an older version - generate it again for the conflict list.',
+    'gespeichert':
+        'saved',
+    'aktuell':
+        'current',
+    'Hintergrundberechnung fehlgeschlagen':
+        'Background calculation failed',
+    'Die Radiohorizont-Hintergrundberechnung wurde angehalten.\n\n{error}\n\nBeheben Sie die Ursache und klicken Sie danach auf „Start“.':
+        'The Radio Horizon background calculation was stopped.\n\n{error}\n\nFix the cause, then click “Start”.',
+    '{source}: {status}':
+        '{source}: {status}',
+    'Bandpläne in der Konfiguration geändert':
+        'Band plans changed in the configuration',
+    '{path} ändert oder ergänzt unter „bandplans:“ die mitgelieferten Bandpläne. Diese Werte bestimmen Bandgrenzen, Anruf- und APRS-Frequenzen und werden nicht geprüft:':
+        '{path} changes or extends the bundled band plans under “bandplans:”. These values set band edges, calling and APRS frequencies and are not checked:',
+    'GitHub-Antwort unerwartet: HTTP {code}':
+        'Unexpected GitHub response: HTTP {code}',
+    'GitHub-Antwort unerwartet: keine Release-Angabe':
+        'Unexpected GitHub response: no release information',
+    'abgebrochen':
+        'cancelled',
+    'Download fehlgeschlagen':
+        'Download failed',
+    'Pfad kopiert':
+        'Path copied',
+    'in "Repeater-Datenquellen" abgeschaltet':
+        'switched off in "Repeater data sources"',
+    'Keine Länder in "Zonen (global)" oder den Codeplugs konfiguriert - es gibt nichts zum Vergleichen.':
+        'No countries configured in "Zones (global)" or the codeplugs - there is nothing to compare.',
+    '"Invalidieren" löscht nur die Cache-Datei(en) - die jeweilige Quelle wird erst bei der nächsten tatsächlichen Nutzung (Codeplug generieren, "Kanäle berechnen", Kanäle-Quellenvergleich, ...) neu abgerufen. "Aktualisieren" ruft die Daten sofort live neu ab. Der Rate-Limit-Schutz von RepeaterBook bleibt in beiden Fällen unberührt. Mehrfachauswahl in den Länderlisten über Strg/Umschalt-Klick. Schriftschnitt in den Länderlisten: <b>fett</b> = wird aktuell in "Zonen (global)" oder einem Codeplug verwendet, <i>kursiv</i> = hat einen Cache, wird aber aktuell nirgends verwendet, normal = weder verwendet noch gecacht. Quellen mit nur einer gemeinsamen Datei (z.B. repeatermap.de, ÖVSV, EchoLink) haben keine Länderliste und werden deshalb immer fett angezeigt.':
+        '"Invalidate" only deletes the cache file(s) - the source is fetched again on its next real use (generate codeplug, "Calculate Channels", channel source comparison, ...). "Refresh" fetches the data live right away. RepeaterBook\'s rate-limit protection stays untouched either way. Select several countries with Ctrl/Shift-click. Font in the country lists: <b>bold</b> = currently used in "Zones (global)" or a codeplug, <i>italic</i> = cached but currently not used, normal = neither used nor cached. Sources with one shared file (e.g. repeatermap.de, ÖVSV, EchoLink) have no country list and are therefore always shown in bold.',
+    'Berechnet den Codeplug dieses Geräts und zeigt je Geo-Zone, wie viele Kanäle sie bekommt (wie „🛰️ Kanäle berechnen“ in der Kanalkarte).':
+        "Calculates this device's codeplug and shows how many channels each geo-zone gets (like “🛰️ Calculate Channels” in the channel map).",
+    'Anfassen und ziehen, um die Zone zu verschieben':
+        'Grab and drag to move the zone',
+    'Die Kanalzahlen werden gerade berechnet.':
+        'The channel counts are being calculated.',
+    'berechne…':
+        'calculating…',
+    'nicht berechnet':
+        'not calculated',
+    'Noch keine Kanalzahl - „🛰️ Kanäle berechnen“ unter der Tabelle klicken.':
+        'No channel count yet - click “🛰️ Calculate Channels” below the table.',
+    '{count} Anruf/OV':
+        '{count} calling/OV',
+    '0 (keine Zone)':
+        '0 (no zone)',
+    '{text} (veraltet)':
+        '{text} (outdated)',
+    'Die Zone wurde seit der Berechnung geändert - neu berechnen.':
+        'The zone was changed since the calculation - calculate again.',
+    'Kanäle aus der letzten Berechnung.':
+        'Channels from the last calculation.',
+    '{name} (Kopie)':
+        '{name} (copy)',
+    '{name} (Kopie {number})':
+        '{name} (copy {number})',
+    'Sortieren nach Kanälen geht erst, wenn die Kanalzahl für alle Zonen berechnet ist („🛰️ Kanäle berechnen“).':
+        'Sorting by channels only works once the channel count is calculated for every zone (“🛰️ Calculate Channels”).',
+    'Nach Abstand':
+        'By distance',
+    'Kanäle nach Abstand zu diesem Punkt sortieren (nur bei genau einem Punkt)':
+        'Sort channels by distance to this point (only with exactly one point)',
+    'Route nach Ländern':
+        'Route by country',
+    'Bei Routen zuerst nach Ländern aufteilen (nur waypoints)':
+        'For routes, split by country first (waypoints only)',
+    'Pro Land':
+        'Per country',
+    'Statische TGs':
+        'Static TGs',
+    'Kontakte 90 T.':
+        'Contacts 90 d',
+    'Bänder':
+        'Bands',
+    'Netzwerke':
+        'Networks',
+    'Zusätzlicher Filter, durch Komma getrennt (leer = keiner)':
+        'Additional filter, comma-separated (empty = none)',
+    'Zeile am Griff ⠿ anfassen und an eine andere Stelle ziehen':
+        'Grab the row by its handle ⠿ and drag it to another place',
+    'Klick sortiert nach Name (auf-/absteigend)':
+        'Click sorts by name (ascending/descending)',
+    'Klick sortiert nach Kanalzahl (auf-/absteigend) - nur wenn sie für alle Zonen berechnet ist':
+        'Click sorts by channel count (ascending/descending) - only once it is calculated for every zone',
+    'Wie die Punkte zur Zonenfläche werden:\n\narea - eine einzige Fläche: die Hülle um die Radius-Kreise ALLER Punkte zusammen. Bei mehreren Punkten wird alles dazwischen mit abgedeckt (wie ein Gummiband um alle Kreise) - auch Gebiete weit weg von jedem einzelnen Punkt.\n\nwaypoints - eine Route: je zwei aufeinanderfolgende Punkte bilden einen Korridor (Radius breit) entlang der Strecke; die Reihenfolge der Punkte zählt. Abgedeckt ist nur die Umgebung der Strecke. Zu große Routen werden entlang der Strecke in mehrere Zonen geteilt.\n\nBei nur einem Punkt sind beide gleich: ein Kreis mit dem Radius um den Punkt.':
+        'How the points become the zone area:\n\narea - one single area: the hull around the radius circles of ALL points together. With several points everything in between is covered too (like a rubber band around all circles) - including places far from every single point.\n\nwaypoints - a route: each two consecutive points form a corridor (radius wide) along the way; the order of the points matters. Only the surroundings of the route are covered. Routes that are too large are split into several zones along the way.\n\nWith just one point both are the same: a circle of the radius around the point.',
+    'Doppelklick zum Bearbeiten. Mehrere Punkte mit Semikolon „;“ trennen, z. B.:\nBayreuth, Germany; Nürnberg, Germany; 49.45, 11.08\n\nJeder Punkt ist ein Ortsname oder „Breite, Länge“ (das Komma gehört zum Punkt, nur „;“ trennt Punkte). Bei waypoints zählt die Reihenfolge: die Route läuft von Punkt zu Punkt.':
+        'Double-click to edit. Separate several points with a semicolon “;”, e.g.:\nBayreuth, Germany; Nürnberg, Germany; 49.45, 11.08\n\nEach point is a place name or “latitude, longitude” (the comma belongs to the point, only “;” separates points). With waypoints the order matters: the route runs from point to point.',
+    'Standard':
+        'Default',
+    '(keine Zonen)':
+        '(no zones)',
+    'Getrennt: die Anruf- und OV-Frequenzen einer Zone kommen in eine zweite Zone (Name mit „.“ davor) - jede Zone zählt dann doppelt gegen die Zonenzahl des Geräts.':
+        "Separate: a zone's calling and OV frequencies go into a second zone (name prefixed with “.”) - each zone then counts twice against the device's zone count.",
+    'Standard (wie globale Zone)':
+        'Default (like the global zone)',
+    'Ohne Geoposition ({total})':
+        'Without geoposition ({total})',
+    'Alphabetische Zonen ({count})':
+        'Alphabetical zones ({count})',
+    'In Roaming-Zone':
+        'In roaming zone',
+    'Geschätzter Standort (Ort geokodiert)':
+        'Estimated location (place geocoded)',
+    'Scan-Liste (dickerer Umriss)':
+        'Scan list (thicker outline)',
+    'GPS-Roaming-Zone (echter Geofence-Kreis)':
+        'GPS roaming zone (real geofence circle)',
+    'DOK-/Distrikt-Voronoi-Zone':
+        'DOK/Distrikt Voronoi zone',
+    'DOK-Voronoi-Zone':
+        'DOK Voronoi zone',
+    'Distrikt-Voronoi-Zone':
+        'Distrikt Voronoi zone',
+    'Dieses Codeplug wurde nicht gefunden (Liste hat sich evtl. geändert).':
+        'This codeplug was not found (the list may have changed).',
+    'Codeplug {name!r} in der aktuellen Konfiguration nicht gefunden.':
+        'Codeplug {name!r} not found in the current configuration.',
+    '[{label}] unbekannter Hersteller {manufacturer!r}.':
+        '[{label}] unknown manufacturer {manufacturer!r}.',
+    'ETA —':
+        'ETA —',
+    'ETA {eta}':
+        'ETA {eta}',
+    'ETA 0 s · Keine Funkabdeckungsprüfung':
+        'ETA 0 s · No radio coverage check',
+    'Fehler / Abgebrochen':
+        'Error / cancelled',
+    'n/a (0/0)':
+        'n/a (0/0)',
+    'Aus Cache':
+        'From cache',
+    'Übersprungen':
+        'Skipped',
+    'Wartet':
+        'Waiting',
+    'Unvollständig — Python übernimmt':
+        'Incomplete — Python takes over',
+    'Wird vorbereitet …':
+        'Preparing …',
+    'Zonen werden vorbereitet …':
+        'Preparing zones …',
+    'Zonen abgeschlossen':
+        'Zones completed',
+    'Relais im Umkreis bestimmen':
+        'Find repeaters in range',
+    'Rechenaufträge vorbereiten':
+        'Prepare calculation jobs',
+    'Ausbreitungsrechnung grob':
+        'Propagation calculation, coarse',
+    'Ausbreitungsrechnung fein':
+        'Propagation calculation, fine',
+    'Erreichbarkeitsprüfung':
+        'Reachability check',
+    'PDF-Dokumentation':
+        'PDF documentation',
+    'Neues Gerät koppeln…':
+        'Pair new device…',
+    'Funkgerät:':
+        'Radio:',
+    'Gerät prüfen':
+        'Check device',
+    'Sichern…':
+        'Back up…',
+    '📡 Codeplug übertragen':
+        '📡 Transfer codeplug',
+    'Sicherung zurückspielen…':
+        'Restore backup…',
+    'Per Bluetooth auf das Funkgerät schreiben':
+        'Write to the radio over Bluetooth',
+    'Schreibt alle {zones} Zonen mit je {channels} Kanälen; Platz {aprs} ist in jeder Zone der APRS-Kanal (144,800 MHz). Vorher wird das ganze Funkgerät gesichert. Am Funkgerät: Bluetooth an, Handy-Bluetooth aus (das Funkgerät erlaubt nur eine Verbindung).':
+        'Writes all {zones} zones with {channels} channels each; slot {aprs} in every zone is the APRS channel (144.800 MHz). The whole radio is backed up first. On the radio: Bluetooth on, phone Bluetooth off (the radio allows only one connection).',
+    'klassisches Bluetooth':
+        'classic Bluetooth',
+    'Kein gekoppeltes Funkgerät gefunden - „Neues Gerät koppeln…“ verwenden.':
+        'No paired radio found - use “Pair new device…”.',
+    'Funkgerät koppeln':
+        'Pair radio',
+    'Am Funkgerät vorbereiten:\n\n1. Menü General Settings → Connection → „Pairing“ einschalten.\n2. Am Handy Bluetooth ausschalten (oder die App schließen) - das Funkgerät erlaubt nur eine Verbindung.\n3. Funkgerät in der Nähe des PCs lassen.\n\nDanach sucht cpgen ca. 8 Sekunden nach Funkgeräten. Fragt das Funkgerät während des Koppelns nach, dort bestätigen.\n\nEin Funkgerät ohne Bluetooth LE wird hier nicht gefunden: es in den Bluetooth-Einstellungen des Betriebssystems koppeln, dann „Aktualisieren“.':
+        "Prepare the radio:\n\n1. Menu General Settings → Connection → switch on “Pairing”.\n2. Switch off Bluetooth on the phone (or close the app) - the radio allows only one connection.\n3. Keep the radio near the PC.\n\ncpgen then searches for radios for about 8 seconds. If the radio asks during pairing, confirm there.\n\nA radio without Bluetooth LE is not found here: pair it in the operating system's Bluetooth settings, then “Refresh”.",
+    'Suche Funkgeräte…':
+        'Searching for radios…',
+    'Kein Funkgerät gefunden. Pairing am Funkgerät an und Handy-Bluetooth aus?':
+        'No radio found. Pairing on at the radio and phone Bluetooth off?',
+    'gekoppelt':
+        'paired',
+    'Gefundene Funkgeräte:':
+        'Radios found:',
+    'Kopple {name}…':
+        'Pairing {name}…',
+    'Gekoppelt: {name} ({address}). Pairing am Funkgerät kann wieder aus.':
+        'Paired: {name} ({address}). Pairing on the radio can be switched off again.',
+    'Verbunden über {via}: Firmware {fw}, {zones} Zonen x {slots} Plätze.':
+        'Connected via {via}: firmware {fw}, {zones} zones x {slots} slots.',
+    'Verbinde…':
+        'Connecting…',
+    'Funkgerät sichern':
+        'Back up radio',
+    'Gesichert: {path}':
+        'Backed up: {path}',
+    'Sichere…':
+        'Backing up…',
+    'Codeplug-Abbild nicht lesbar: {error}':
+        'Codeplug image not readable: {error}',
+    'Codeplug übertragen':
+        'Transfer codeplug',
+    'Alle {zones} Zonen des Funkgeräts werden überschrieben ({channels} Kanäle + APRS auf Platz {aprs}):\n{names}\n\nVorher wird das Funkgerät nach\n{backup_dir}\ngesichert. Funkgerät während der Übertragung nicht bedienen. Fortfahren?':
+        'All {zones} zones of the radio will be overwritten ({channels} channels + APRS in slot {aprs}):\n{names}\n\nThe radio is backed up first to\n{backup_dir}\nDo not operate the radio during the transfer. Continue?',
+    'FERTIG - Codeplug ist im Funkgerät und geprüft. Das Funkgerät kann wieder benutzt werden.':
+        'DONE - the codeplug is in the radio and verified. The radio can be used again.',
+    'Sicherung des vorherigen Stands: {path}':
+        'Backup of the previous state: {path}',
+    'Übertrage…':
+        'Transferring…',
+    'Sicherung zurückspielen':
+        'Restore backup',
+    'Sicherung nicht lesbar: {error}':
+        'Backup not readable: {error}',
+    '\n\nAchtung: Die Sicherung stammt von einem anderen Gerät ({address}).':
+        '\n\nCaution: the backup comes from a different device ({address}).',
+    'Alle Zonen des Funkgeräts mit der Sicherung vom {created} überschreiben?':
+        'Overwrite all zones of the radio with the backup from {created}?',
+    'FERTIG - Sicherung ist im Funkgerät und geprüft. Das Funkgerät kann wieder benutzt werden.':
+        'DONE - the backup is in the radio and verified. The radio can be used again.',
+    'Spiele zurück…':
+        'Restoring…',
+    'Funkgerät war schon auf diesem Stand - nichts geschrieben.':
+        'The radio was already up to date - nothing written.',
+    '{written} geänderte Kanalplätze geschrieben.':
+        '{written} changed channel slots written.',
+    'Breche nach dem aktuellen Kanal ab…':
+        'Stopping after the current channel…',
+    '0 – Primärstation / Hauptgerät':
+        '0 – primary station / main device',
+    '1 – alternative Station / oft zweites Gerät':
+        '1 – alternate station / often a second device',
+    '2 – alternative Station / experimentell':
+        '2 – alternate station / experimental',
+    '3 – alternative Station':
+        '3 – alternate station',
+    '4 – alternative Station':
+        '4 – alternate station',
+    '5 – sonstige/mobile spezielle Nutzung':
+        '5 – other/mobile special use',
+    '6 – Satelliten-/Sonderanwendung, teils experimentell':
+        '6 – satellite/special application, partly experimental',
+    '7 – Handfunkgerät / HT':
+        '7 – handheld / HT',
+    '8 – Boot / maritime mobile Station':
+        '8 – boat / maritime mobile station',
+    '9 – Mobilstation / Fahrzeug':
+        '9 – mobile station / vehicle',
+    '10 – Internet-/Gateway-Anwendung, teils experimentell':
+        '10 – internet/gateway application, partly experimental',
+    '11 – Ballon / Flugobjekt':
+        '11 – balloon / aircraft',
+    '12 – APRStt / DTMF-Anwendung':
+        '12 – APRStt / DTMF application',
+    '13 – Wetterstation':
+        '13 – weather station',
+    '14 – Truck / großes Fahrzeug':
+        '14 – truck / large vehicle',
+    '15 – weitere alternative Station':
+        '15 – further alternate station',
+    '(nicht belegt)':
+        '(unassigned)',
+    'radioid.net Repeaterliste':
+        'radioid.net repeater list',
+    'BrandMeister Geräteliste (brandmeister.network)':
+        'BrandMeister device list (brandmeister.network)',
+    'ÖVSV Repeaterliste (repeater.oevsv.at), CC BY 4.0':
+        'ÖVSV repeater list (repeater.oevsv.at), CC BY 4.0',
+    'USKA Relaisliste (uska.ch)':
+        'USKA repeater list (uska.ch)',
+    'DL3EL-Relaisliste über die DF6AX-Relaiskarte (df6ax.de)':
+        'DL3EL repeater list via the DF6AX repeater map (df6ax.de)',
+    'DF6AX-Relaiskarte (df6ax.de)':
+        'DF6AX repeater map (df6ax.de)',
+    'EchoLink-Knotenliste (echolink.org)':
+        'EchoLink node list (echolink.org)',
+    'FM-Funknetz-Dashboard (fmdash.dg7aa.de)':
+        'FM-Funknetz dashboard (fmdash.dg7aa.de)',
+    'SRAL Toistinlista (automatic.sral.fi), nur nichtkommerzielle Nutzung':
+        'SRAL Toistinlista (automatic.sral.fi), non-commercial use only',
+    'DF6AX (Netze)':
+        'DF6AX (networks)',
+    'ÖVSV':
+        'ÖVSV',
+    'Optional Settings können den Startbanner mit Rufzeichen und Geräte-ID setzen, setzen beim CPS-Import aber alle Tastenbelegungen auf Off zurück.':
+        'Optional Settings can set the boot banner with callsign and device ID, but reset every key assignment to Off on CPS import.',
+    'nie':
+        'never',
+    'zuletzt {date}':
+        'last {date}',
+    'D-Star bei ircDDB seit über {days} Tagen nicht gesehen ({when}) - Modus evtl. veraltet (nicht jedes D-Star-Relais ist bei ircDDB).':
+        'D-Star not seen at ircDDB for over {days} days ({when}) - mode may be outdated (not every D-Star repeater is at ircDDB).',
+    '{source} listet {callsign} auch bei {frequencies} - vermutlich ein eigenständiger weiterer Kanal, kein Widerspruch.':
+        '{source} also lists {callsign} on {frequencies} - probably a separate further channel, not a disagreement.',
+    '{source}: TX {tx} MHz liegt außerhalb jedes bekannten Amateurfunkbands (auch mit umgekehrtem Offset-Vorzeichen nicht behebbar).':
+        '{source}: TX {tx} MHz lies outside every known amateur band (not fixable by reversing the offset sign either).',
+    '{source} kennt das Relais, {expected} nicht - jedes Relais bei {source} sollte bei {expected} registriert sein (falsches Rufzeichen, falsche Frequenz oder fehlende Registrierung).':
+        '{source} knows the repeater, {expected} does not - every repeater at {source} should be registered at {expected} (wrong callsign, wrong frequency or missing registration).',
+    '{note} - {sources}':
+        '{note} - {sources}',
+    'Keine Eingabefrequenz gelistet ({sources}), der Bandplan ergibt keine eindeutige - Kanal wird simplex (TX = RX) erzeugt. Ist es kein Simplex-Relais, der Quelle die Eingabe melden.':
+        'No input frequency listed ({sources}) and the band plan gives no unique one - the channel is generated simplex (TX = RX). If it is not a simplex repeater, report the input to the source.',
+    'Rufzeichen-Schreibweise weicht ab - {detail}':
+        'Callsign spelling differs - {detail}',
+    'Mehrheit':
+        'majority',
+    'keine Mehrheit':
+        'no majority',
+    'RX/TX-Frequenzen vertauscht ({majority}) - {detail}':
+        'RX/TX frequencies swapped ({majority}) - {detail}',
+    'Unterschiedliche RX-Frequenz (Mehrheit {value} MHz: {sources}) - {detail}':
+        'Different RX frequency (majority {value} MHz: {sources}) - {detail}',
+    'Unterschiedliche RX-Frequenz (keine Mehrheit) - {detail}':
+        'Different RX frequency (no majority) - {detail}',
+    'Keine Eingabefrequenz gelistet ({missing}) - von {sources} übernommen.':
+        'No input frequency listed ({missing}) - taken from {sources}.',
+    'Unterschiedliche TX-Frequenz (Mehrheit {value} MHz: {sources}) - {detail}':
+        'Different TX frequency (majority {value} MHz: {sources}) - {detail}',
+    'Unterschiedliche TX-Frequenz (keine Mehrheit) - {detail}':
+        'Different TX frequency (no majority) - {detail}',
+    'Unterschiedlicher Farbcode (Mehrheit {value}: {sources}) - {detail}':
+        'Different color code (majority {value}: {sources}) - {detail}',
+    'Unterschiedlicher Farbcode (keine Mehrheit) - {detail}':
+        'Different color code (no majority) - {detail}',
+    '{source}: fehlt {modes}':
+        '{source}: lacks {modes}',
+    'Modi unvollständig (alle werden übernommen) - {detail} ({listed})':
+        'Modes incomplete (all are used) - {detail} ({listed})',
+    'FM ohne CTCSS-Subton an einem FM/DMR-Relais (Subton {tone} Hz von anderer Quelle übernommen) - {sources}':
+        'FM without CTCSS subtone at an FM/DMR repeater (subtone {tone} Hz taken from another source) - {sources}',
+    'FM/DMR-Relais ohne bekannten CTCSS-Subton - FM ist dort nur mit CTCSS-Subton sinnvoll - {sources}':
+        'FM/DMR repeater without a known CTCSS subtone - FM only makes sense there with a CTCSS subtone - {sources}',
+    'Unterschiedlicher CTCSS-Ton (Anreicher-Quelle weicht ab) - {detail}':
+        'Different CTCSS tone (enriching source differs) - {detail}',
+    'Unterschiedlicher CTCSS-Ton (Mehrheit {chosen}) - {detail}':
+        'Different CTCSS tone (majority {chosen}) - {detail}',
+    'Unterschiedlicher CTCSS-Ton (Gleichstand, {sources} bestätigt {chosen}) - {detail}':
+        'Different CTCSS tone (tie, {sources} confirms {chosen}) - {detail}',
+    'Unterschiedlicher CTCSS-Ton (keine Mehrheit, Rang entscheidet: {chosen}) - {detail}':
+        'Different CTCSS tone (no majority, rank decides: {chosen}) - {detail}',
+    'QRT':
+        'QRT',
+    'geplant':
+        'planned',
+    'aktiv':
+        'active',
+    'gelistet':
+        'listed',
+    '?':
+        '?',
+    'Kanal bleibt':
+        'channel stays',
+    'Kanal entfällt':
+        'channel dropped',
+    'Gleichstand, online gesehen entscheidet':
+        'tie, seen online decides',
+    'Gleichstand, beste Quelle entscheidet':
+        'tie, best source decides',
+    'Betriebsstatus weicht ab ({how}: {decision}, {outcome}) - {detail}':
+        'Operating status differs ({how}: {decision}, {outcome}) - {detail}',
+    '{source}: Rufzeichenfeld enthält Zusatztext ({listed}) - nur {kept} übernommen.':
+        '{source}: callsign field contains extra text ({listed}) - only {kept} used.',
+    '{source}: 1750 Hz im CTCSS-Feld - das ist ein Tonruf (1750 Hz), kein CTCSS-Ton; als Tonruf übernommen, CTCSS bleibt leer.':
+        '{source}: 1750 Hz in the CTCSS field - that is a tone burst (1750 Hz), not a CTCSS tone; used as tone burst, CTCSS stays empty.',
+    '{source}: TX {listed_tx} MHz liegt außerhalb des Amateurfunkbands - mit umgekehrtem Offset liegen beide Frequenzen im Band; die höhere ({rx} MHz) wird als Relais-Ausgabe (RX), die niedrigere ({tx} MHz) als TX verwendet.':
+        '{source}: TX {listed_tx} MHz lies outside the amateur band - with the offset reversed both frequencies are in the band; the higher one ({rx} MHz) is used as repeater output (RX), the lower one ({tx} MHz) as TX.',
+    '{source}: Locator {locator}, eigene Koordinaten ergeben {computed}':
+        '{source}: locator {locator}, its own coordinates give {computed}',
+    '{source}: Locator {locator}, übernommene Koordinaten ({located}) ergeben {computed}':
+        '{source}: locator {locator}, the coordinates used ({located}) give {computed}',
+    'Locator passt nicht zu den Koordinaten - {problems}':
+        'Locator does not match the coordinates - {problems}',
+    'ja':
+        'yes',
+    'nein':
+        'no',
+    '{count} Talkgroups geladen':
+        '{count} talkgroups loaded',
+    'kein Treffer für {place!r} - unerwartet für einen bekannten Ort':
+        'no match for {place!r} - unexpected for a known place',
+    'kein Rufzeichen konfiguriert':
+        'no callsign configured',
+    '{explanation} Noch {minutes} Minuten aktiv.':
+        '{explanation} Still active for {minutes} minutes.',
+    'radioid.net blockiert Anfragen vorübergehend (HTTP 429 "Too Many Requests" - zu viele Anfragen in kurzer Zeit von diesem Netzwerk/Konto). Das ist keine Störung von cpgen selbst - nach Ablauf der Sperre funktionieren Anfragen wieder normal.':
+        'radioid.net is temporarily blocking requests (HTTP 429 "Too Many Requests" - too many requests in a short time from this network/account). This is not a fault in cpgen itself - once the block expires, requests work normally again.',
+    'DMR-ID(s) für {callsign}: {ids}':
+        'DMR ID(s) for {callsign}: {ids}',
+    'erreichbar, aber keine DMR-ID für {callsign} registriert':
+        'reachable, but no DMR ID registered for {callsign}',
+    'kein API-Token konfiguriert (repeaterbook.com wird übersprungen)':
+        'no API token configured (repeaterbook.com is skipped)',
+    '{count} Relais für {country} geladen':
+        '{count} repeaters loaded for {country}',
+    'kein API-Token konfiguriert (repeatermap.de wird übersprungen)':
+        'no API token configured (repeatermap.de is skipped)',
+    '{count} Relais geladen':
+        '{count} repeaters loaded',
+    '{count} Einträge geladen':
+        '{count} entries loaded',
+    'kein API-Key konfiguriert (Open Repeater wird übersprungen)':
+        'no API key configured (Open Repeater is skipped)',
+    'keine Verbindung':
+        'no connection',
+    'sehr unsicher, kaum verständlich':
+        'very unreliable, barely intelligible',
+    'schwach, stark verrauscht':
+        'weak, very noisy',
+    'brauchbar, deutliches Rauschen':
+        'usable, noticeable noise',
+    'gut, wenig Rauschen':
+        'good, little noise',
+    'sehr gut, modelliert rauschfrei':
+        'very good, modelled noise-free',
+    'Kopie':
+        'copy',
 }

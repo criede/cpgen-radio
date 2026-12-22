@@ -24,6 +24,7 @@ from typing import Any
 
 import brandmeister
 import copernicus_dem
+from i18n import tr
 
 
 class CacheAdminError(RuntimeError):
@@ -53,10 +54,10 @@ def _require_api_token(source: Any) -> None:
     without a token, repeatermap.de returns no data at all and repeaterbook.com falls back
     to a stricter keyless rate limit, so there is nothing useful either action would do."""
     if not source.has_token():
-        raise CacheAdminError(
-            f"Kein API-Token für {source.label} konfiguriert - Invalidieren/Aktualisieren "
+        raise CacheAdminError(tr(
+            "Kein API-Token für {source} konfiguriert - Invalidieren/Aktualisieren "
             "ist ohne Token nicht möglich."
-        )
+        ).format(source=source.label))
 
 
 def expected_countries(cpgen_config) -> set[str]:
@@ -88,7 +89,7 @@ def invalidate(source: Any, countries: list[str] | None = None) -> int:
     _require_api_token(source)
     if not source.per_country_cache:
         if not source.is_cached():
-            raise CacheAdminError(f"{source.label} hat aktuell keinen Cache zu invalidieren.")
+            raise CacheAdminError(tr("{source} hat aktuell keinen Cache zu invalidieren.").format(source=source.label))
         return source.invalidate(None)
     if countries is None:
         return source.invalidate(None)
@@ -96,7 +97,7 @@ def invalidate(source: Any, countries: list[str] | None = None) -> int:
     missing = [country for country in countries if country not in already_cached]
     if missing:
         raise CacheAdminError(
-            f"Kein Cache vorhanden für: {', '.join(missing)} - nichts zu invalidieren."
+            tr("Kein Cache vorhanden für: {countries} - nichts zu invalidieren.").format(countries=", ".join(missing))
         )
     return source.invalidate(countries)
 

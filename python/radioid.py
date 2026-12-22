@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from config import DEFAULT_CACHE_DIR, headers_for_log
+import i18n
 
 REPEATER_API_URL = "https://radioid.net/api/dmr/repeater/"
 USER_API_URL = "https://radioid.net/api/dmr/user/"  # radioid.net's per-operator DMR ID database
@@ -302,7 +303,7 @@ class Radioid:
         return results
 
 
-def check_connectivity(config: RadioidConfig | None = None) -> tuple[str, str]:
+def check_connectivity(config: RadioidConfig | None = None) -> tuple[str, Any]:
     """Live reachability probe for radioid.net - used by config_gui.py's "Allgemein" tab.
     Looks up config.callsign's own registered DMR ID(s) (get_dmr_ids(), the lightest real
     query this module has - a single small user-database lookup, not a whole country's
@@ -313,18 +314,26 @@ def check_connectivity(config: RadioidConfig | None = None) -> tuple[str, str]:
     anonymously) so an empty token alone never causes "skipped" here."""
     resolved_config = config or _default_config()
     if not resolved_config.callsign:
-        return "skipped", "kein Rufzeichen konfiguriert"
+        return "skipped", i18n.message("kein Rufzeichen konfiguriert")
     remaining = rate_limit_remaining_seconds()
     if remaining > 0:
-        return "skipped", f"{_RATE_LIMIT_EXPLANATION} Noch {math.ceil(remaining / 60)} Minuten aktiv."
+        return "skipped", i18n.message(
+            "{explanation} Noch {minutes} Minuten aktiv.",
+            explanation=i18n.message(_RATE_LIMIT_EXPLANATION), minutes=math.ceil(remaining / 60),
+        )
     client = Radioid(resolved_config)
     try:
         dmr_ids = client.get_dmr_ids(resolved_config.callsign, force_refresh=True)
     except RadioidError as exc:
         return "error", str(exc)
     if dmr_ids:
-        return "ok", f"DMR-ID(s) für {resolved_config.callsign}: {', '.join(str(i) for i in dmr_ids)}"
-    return "ok", f"erreichbar, aber keine DMR-ID für {resolved_config.callsign} registriert"
+        return "ok", i18n.message(
+            "DMR-ID(s) für {callsign}: {ids}", callsign=resolved_config.callsign,
+            ids=", ".join(str(i) for i in dmr_ids),
+        )
+    return "ok", i18n.message(
+        "erreichbar, aber keine DMR-ID für {callsign} registriert", callsign=resolved_config.callsign,
+    )
 
 
 def _default_config() -> RadioidConfig:

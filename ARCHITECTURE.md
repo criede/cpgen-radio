@@ -697,6 +697,12 @@ below) - only "Generic" is shared across both manufacturers now.
 
 ## GUI architecture (`config_gui.py`)
 
+- Localization (`i18n.py`): German is the source language; `tr()` looks a German text up
+  in `_CATALOG_EN` when English is active. Texts built from data and stored before they
+  are shown - source-comparison conflicts and warnings (`ChannelConflict.description` +
+  `params`), connectivity-check results - are `i18n.message()` templates rendered by
+  `i18n.render()` in the reader's language, so the comparison cache is language-neutral
+  and a correction mail can be rendered in the source's language (DECISIONS #479).
 - `MainWindow` hosts one tab per config section (General, Device Defaults, Zones (global),
   Contacts, Talkgroups, Manual Channels, Channel Comparison, Codeplugs) - no top status
   bar; `CodeplugStatusBar` now lives in `CodeplugViewerDialog` instead (see below).

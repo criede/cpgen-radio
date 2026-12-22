@@ -181,6 +181,11 @@ can hold the user's own real, unsaved data and the user may be sitting at it the
 
 ## Conventions
 
+- Every text a user sees goes through `i18n.tr()` (German source text; its English entry in
+  `i18n._CATALOG_EN` in the same change) - no plain UI strings, in German or English. A
+  text built from data and stored before it is shown (comparison cache, correction mails,
+  worker results) is an `i18n.message(template, **params)`, shown with `i18n.render()`
+  (DECISIONS #479). A German source text contains no English words ("Background aus").
 - Docstrings explain **why**, not what - a hidden constraint, a past bug that shaped the
   current design, a source citation for a "magic" number. Comments in test/config code
   follow the same style. Don't add a docstring/comment that just restates the code.

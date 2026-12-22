@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- English GUI completed: progress rows, map legends, geo-zone table columns and tooltips, VR-N76 Bluetooth dialogs, cache management, source names, connectivity check, APRS SSID list, FM quality labels and many messages were still German. Source-comparison conflicts and warnings now show in the GUI language (and stay in the source's language in correction mails). German labels no longer mix in English ("Hintergrund ruht" instead of "Background idle", "Farbcode").
 - Fixed: the toolbar button "▶ Generate All Codeplugs" always failed with "No codeplug named False" (the menu entry worked).
 
 - README: real example with picture of one AnyTone roaming channel shared by ten German repeaters (two only 14 km apart); country zones: whether to use them from outside that country is the operator's own decision, cpgen does not check it.

@@ -8793,3 +8793,19 @@ executable is never in the way.
     Germany (`_legal_extras()`); before, they were not checked at all. Country/prefix zones
     stay unchecked - they hold only that country's repeaters and are used there.
     `final_country_split` keeps checking each zone against its own country (#474).
+
+479. **A text that is stored before it is shown keeps its German template and parameters,
+    not the finished string.** Owner: "zu jedem deutschen Text muss es eine englische
+    Entsprechung geben und umgekehrt, keine Texte plain, alle über die
+    Lokalisierungsfunktion". The source comparison's conflict and warning texts were German
+    f-strings: built once, written to the comparison cache, and also put into correction
+    mails, which go out in the source's own language. A finished string can be translated
+    neither later nor into a second language. `i18n.message(template, **params)` keeps the
+    German template (the catalog key) and its parameters; `i18n.render(value, translate)`
+    produces it in the GUI language (`tr`), English (`english`) or German (`str`). A
+    parameter may itself be a message (a status word such as "aktiv") or a list of them.
+    `ChannelConflict.description` is now that template, with `params` beside it and `.text`
+    to show it; `Difference.reasons` (source_corrections) were already template/params
+    pairs and now render through the same function. The comparison cache stores template
+    and params (comparison_version 25), so it is language-neutral. Connectivity-check
+    results follow the same rule. Plain GUI strings keep using `tr()` directly.

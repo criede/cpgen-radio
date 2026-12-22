@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from typing import Any, ClassVar
 from urllib.parse import quote
 
+import i18n
 import repeaters as repeaters_module
 from source_cache import JsonFileCache, SourceFetchError
 
@@ -103,8 +104,8 @@ class RepeaterSource:
     def __init__(self, config: Any):
         self.config = config
 
-    def unconfirmed_mode(self, callsign: str, country: str) -> str | None:
-        """For a `confirms_mode` source: a (German) note when another source's
+    def unconfirmed_mode(self, callsign: str, country: str) -> dict[str, Any] | None:
+        """For a `confirms_mode` source: an i18n.message() note when another source's
         `confirms_mode` for this repeater is not backed by this source, else None."""
         return None
 
@@ -151,7 +152,7 @@ class RepeaterSource:
     def refresh(self, countries: list[str] | None = None) -> list[str]:
         raise NotImplementedError
 
-    def check_connectivity(self) -> tuple[str, str]:
+    def check_connectivity(self) -> tuple[str, Any]:
         raise NotImplementedError
 
 
@@ -226,7 +227,7 @@ class RadioidSource(_PerCountryClientSource):
         records = self.client().get_country(country, force_refresh=force_refresh)
         return SourceFetch(_converted(records, repeaters_module._from_radioid, country))
 
-    def check_connectivity(self) -> tuple[str, str]:
+    def check_connectivity(self) -> tuple[str, Any]:
         import brandmeister
 
         return brandmeister.check_connectivity(self.config)
@@ -276,7 +277,7 @@ class BrandmeisterSource(RepeaterSource):
     def cache_mtime(self, country: str) -> float | None:
         return _mtime(self.client()._devices_cache_path())
 
-    def check_connectivity(self) -> tuple[str, str]:
+    def check_connectivity(self) -> tuple[str, Any]:
         import brandmeister
 
         return brandmeister.check_connectivity(self.config)
@@ -320,7 +321,7 @@ class RepeaterBookSource(_PerCountryClientSource):
             raise SourceFetchError(f"{exc} Continuing without repeaterbook.com data for {country!r}.") from exc
         return SourceFetch(_converted(records, repeaters_module._from_repeaterbook, country))
 
-    def check_connectivity(self) -> tuple[str, str]:
+    def check_connectivity(self) -> tuple[str, Any]:
         import repeaterbook
 
         return repeaterbook.check_connectivity(self.config)
@@ -379,7 +380,7 @@ class RepeaterMapSource(RepeaterSource):
         self.client().get_country("Germany", force_refresh=True)
         return [self.label]
 
-    def check_connectivity(self) -> tuple[str, str]:
+    def check_connectivity(self) -> tuple[str, Any]:
         import repeatermapde
 
         return repeatermapde.check_connectivity(self.config)
@@ -433,12 +434,12 @@ class _SingleFileSource(RepeaterSource):
         self.raw(force_refresh=True)
         return [self.label]
 
-    def check_connectivity(self) -> tuple[str, str]:
+    def check_connectivity(self) -> tuple[str, Any]:
         try:
             found = self.all_repeaters(force_refresh=True)
         except SourceFetchError as exc:
             return "error", str(exc)
-        return "ok", f"{len(found)} Einträge geladen"
+        return "ok", i18n.message("{count} Einträge geladen", count=len(found))
 
 
 # Enrich sources rank last everywhere: their tone, color code or location only fills a gap.
@@ -730,7 +731,7 @@ class IrcddbSource(_SingleFileSource):
         self._history = history
         return data
 
-    def unconfirmed_mode(self, callsign: str, country: str) -> str | None:
+    def unconfirmed_mode(self, callsign: str, country: str) -> dict[str, Any] | None:
         import datetime
 
         import ircddb
@@ -743,9 +744,12 @@ class IrcddbSource(_SingleFileSource):
         last = ircddb.unconfirmed_since(history, callsign, country, now)
         if last is None:
             return None
-        when = f"zuletzt {last[:10]}" if last else "nie"
-        return (f"D-Star bei ircDDB seit über {ircddb.STALE_AFTER.days} Tagen nicht gesehen ({when}) - "
-                "Modus evtl. veraltet (nicht jedes D-Star-Relais ist bei ircDDB).")
+        when = i18n.message("zuletzt {date}", date=last[:10]) if last else i18n.message("nie")
+        return i18n.message(
+            "D-Star bei ircDDB seit über {days} Tagen nicht gesehen ({when}) - "
+            "Modus evtl. veraltet (nicht jedes D-Star-Relais ist bei ircDDB).",
+            days=ircddb.STALE_AFTER.days, when=when,
+        )
 
     def correction(self, repeater: Any) -> Correction | None:
         return Correction("", "ircDDB übernimmt die Daten aus der Gateway-Konfiguration des Sysops; "
@@ -814,14 +818,14 @@ class OpenRepeaterSource(RepeaterSource):
             self.fetch(country, force_refresh=True)
         return targets
 
-    def check_connectivity(self) -> tuple[str, str]:
+    def check_connectivity(self) -> tuple[str, Any]:
         if not self.has_token():
-            return "skipped", "kein API-Key konfiguriert (Open Repeater wird übersprungen)"
+            return "skipped", i18n.message("kein API-Key konfiguriert (Open Repeater wird übersprungen)")
         try:
             found = self.fetch("Germany", force_refresh=True).repeaters
         except SourceFetchError as exc:
             return "error", str(exc)
-        return "ok", f"{len(found)} Relais geladen"
+        return "ok", i18n.message("{count} Relais geladen", count=len(found))
 
 
 def _converted(records, convert, country: str) -> list[Any]:

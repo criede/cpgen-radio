@@ -8,6 +8,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QGridLayout, QLabel, QProgressBar, QSizePolicy, QVBoxLayout, QWidget
 
+from i18n import tr
 from generation_progress import PDF_PHASE, PDF_PHASE_LABEL, PHASE_LABELS, ZoneProgress, format_eta_duration
 
 # Monospace so the numeric columns (count/percent/ETA/elapsed/cache-hit-rate) actually line
@@ -24,7 +25,7 @@ class ZoneProgressWidget(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(2)
-        self.title = QLabel("Zonen werden vorbereitet …")
+        self.title = QLabel(tr("Zonen werden vorbereitet …"))
         self.title.setWordWrap(True)
         layout.addWidget(self.title)
 
@@ -47,7 +48,7 @@ class ZoneProgressWidget(QWidget):
         self._row_widgets: dict[str, list[QWidget]] = {}
         rows = (("zones", "Zonen abgeschlossen"), *PHASE_LABELS.items(), (PDF_PHASE, PDF_PHASE_LABEL))
         for row, (key, label_text) in enumerate(rows):
-            label = QLabel(label_text)
+            label = QLabel(tr(label_text))
             grid.addWidget(label, row, 0)
 
             bar = QProgressBar()
@@ -106,7 +107,7 @@ class ZoneProgressWidget(QWidget):
     def _reset_row(self, phase: str) -> None:
         self._count_labels[phase].setText("0/0")
         self._percent_labels[phase].setText("0 %")
-        self._eta_labels[phase].setText("ETA —")
+        self._eta_labels[phase].setText(tr("ETA —"))
         self._elapsed_labels[phase].setText("")
         self._cache_labels[phase].setText(self._cache_hit_rate_text(0, 0))
 
@@ -143,7 +144,7 @@ class ZoneProgressWidget(QWidget):
             # Not a zone event: leaves the "Zonen abgeschlossen" row alone.
             for widget in self._row_widgets[PDF_PHASE]:
                 widget.setVisible(True)
-            self.title.setText(f"{event.codeplug} · {PDF_PHASE_LABEL}")
+            self.title.setText(f"{event.codeplug} · {tr(PDF_PHASE_LABEL)}")
             self._set_phase(PDF_PHASE, event.done, event.total, event.status)
             self._cache_labels[PDF_PHASE].setText("")
             return
@@ -165,11 +166,11 @@ class ZoneProgressWidget(QWidget):
             self._percent_labels["zones"].setText(
                 f"{100 * event.zones_done // event.zones_total} %"
             )
-            self._eta_labels["zones"].setText(f"ETA {self._overall_eta(event)}")
+            self._eta_labels["zones"].setText(tr("ETA {eta}").format(eta=self._overall_eta(event)))
         else:
             self._count_labels["zones"].setText("0/0")
             self._percent_labels["zones"].setText("100 %")
-            self._eta_labels["zones"].setText("ETA 0 s · Keine Funkabdeckungsprüfung")
+            self._eta_labels["zones"].setText(tr("ETA 0 s · Keine Funkabdeckungsprüfung"))
         self._elapsed_labels["zones"].setText(self._elapsed_text("zones"))
         self._cache_labels["zones"].setText(
             self._cache_hit_rate_text(self._zones_cumulative_cached, self._zones_cumulative_calculated)
@@ -184,7 +185,7 @@ class ZoneProgressWidget(QWidget):
                 for phase in PHASE_LABELS:
                     self._set_phase(phase, 0, 0, "waiting")
             elif event.status == "error":
-                self.finish("Fehler / Abgebrochen")
+                self.finish(tr("Fehler / Abgebrochen"))
             return
         if event.phase in self.bars and event.phase != "zones":
             self._set_phase(
@@ -204,7 +205,7 @@ class ZoneProgressWidget(QWidget):
         already uses in config_gui.py."""
         total = cached_link_count + calculated_link_count
         if total == 0:
-            return "n/a (0/0)"
+            return tr("n/a (0/0)")
         return f"{100.0 * cached_link_count / total:.0f} % ({cached_link_count}/{total})"
 
     def _set_phase(
@@ -231,13 +232,13 @@ class ZoneProgressWidget(QWidget):
             bar.setValue(1)
             self._count_labels[phase].setText("–")
             self._percent_labels[phase].setText("100 %")
-            self._eta_labels[phase].setText("Aus Cache" if status == "cached" else "Übersprungen")
+            self._eta_labels[phase].setText(tr("Aus Cache") if status == "cached" else tr("Übersprungen"))
         elif status == "waiting":
             bar.setRange(0, 100)
             bar.setValue(0)
             self._count_labels[phase].setText("0/0")
             self._percent_labels[phase].setText("0 %")
-            self._eta_labels[phase].setText("Wartet")
+            self._eta_labels[phase].setText(tr("Wartet"))
         elif status == "partial":
             if bar.maximum() == 0:
                 bar.setRange(0, max(1, total))
@@ -246,22 +247,22 @@ class ZoneProgressWidget(QWidget):
             self._percent_labels[phase].setText(
                 f"{100 * done // total} %" if total else "0 %"
             )
-            self._eta_labels[phase].setText("Unvollständig — Python übernimmt")
+            self._eta_labels[phase].setText(tr("Unvollständig — Python übernimmt"))
         else:
             bar.setRange(0, total if total else (1 if status == "done" else 100))
             bar.setValue(done if total else (1 if status == "done" else 0))
             if total:
                 self._count_labels[phase].setText(f"{done}/{total}")
                 self._percent_labels[phase].setText(f"{100 * done // total} %")
-                self._eta_labels[phase].setText(f"ETA {self._eta(phase, done, total)}")
+                self._eta_labels[phase].setText(tr("ETA {eta}").format(eta=self._eta(phase, done, total)))
             elif status == "done":
                 self._count_labels[phase].setText("–")
                 self._percent_labels[phase].setText("100 %")
-                self._eta_labels[phase].setText("Fertig")
+                self._eta_labels[phase].setText(tr("Fertig"))
             else:
                 self._count_labels[phase].setText("0/0")
                 self._percent_labels[phase].setText("0 %")
-                self._eta_labels[phase].setText("Wird vorbereitet …")
+                self._eta_labels[phase].setText(tr("Wird vorbereitet …"))
 
     def finish(self, status: str) -> None:
         self.title.setText(f"{self.title.text()} — {status}")

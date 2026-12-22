@@ -21,8 +21,10 @@ import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from config import DEFAULT_CACHE_DIR
+import i18n
 
 SEARCH_API_URL = "https://geoapi.world/api/search.php"
 
@@ -147,7 +149,7 @@ class GeoApiWorld:
 CONNECTIVITY_CHECK_PLACE = "Bayreuth"
 
 
-def check_connectivity(config: GeoApiWorldConfig | None = None) -> tuple[str, str]:
+def check_connectivity(config: GeoApiWorldConfig | None = None) -> tuple[str, Any]:
     """Live reachability probe for geoapi.world - geocodes CONNECTIVITY_CHECK_PLACE (a
     single, already-lightweight query - see geocode()) rather than a whole country's worth
     of data. No api_key is required for normal use (see the module docstring), so this
@@ -158,7 +160,9 @@ def check_connectivity(config: GeoApiWorldConfig | None = None) -> tuple[str, st
     except GeoApiWorldError as exc:
         return "error", str(exc)
     if coordinates is None:
-        return "error", f"kein Treffer für {CONNECTIVITY_CHECK_PLACE!r} - unerwartet für einen bekannten Ort"
+        return "error", i18n.message(
+            "kein Treffer für {place!r} - unerwartet für einen bekannten Ort", place=CONNECTIVITY_CHECK_PLACE,
+        )
     return "ok", f"{CONNECTIVITY_CHECK_PLACE}: {coordinates[0]:.4f}, {coordinates[1]:.4f}"
 
 

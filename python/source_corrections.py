@@ -112,10 +112,10 @@ class Difference:
     correct: str
     # (German template, its parameters) - translated per reader: tr() in the GUI, the
     # source's own language in a mail.
-    reasons: list[tuple[str, dict[str, str]]] = field(default_factory=list)
+    reasons: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
 
     def reason_texts(self, translate: Callable[[str], str] = tr) -> list[str]:
-        return [translate(template).format(**params) for template, params in self.reasons]
+        return [i18n.render(i18n.message(template, **params), translate) for template, params in self.reasons]
 
 
 def conflict_fault_sources(comparison: Any, merged: Any, sources: list[Any]) -> list[dict[str, set[str]]]:
@@ -310,7 +310,7 @@ def differences(
             listed = listed_text(label, record) or getters[label](record)
             correct = "[leer - 1750 Hz als Tonruf angeben]" if conflict.field == "tone_burst" else "[bitte prüfen]"
             result.append(Difference(label, "" if listed == "–" else listed, correct,
-                                     [("{text}", {"text": conflict.description})]))
+                                     [(conflict.description, conflict.params)]))
     return result
 
 

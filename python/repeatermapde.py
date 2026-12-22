@@ -43,6 +43,7 @@ from typing import Any
 
 from config import DEFAULT_CACHE_DIR, headers_for_log
 from source_cache import cache_file_status as _cache_file_status
+import i18n
 
 API_URL = "https://repeatermap.de/api/v1/repeaters.php"
 CACHE_FILENAME = "repeaters.json"
@@ -178,7 +179,7 @@ class RepeaterMap:
         return repeaters
 
 
-def check_connectivity(config: RepeaterMapConfig | None = None) -> tuple[str, str]:
+def check_connectivity(config: RepeaterMapConfig | None = None) -> tuple[str, Any]:
     """Live reachability probe for repeatermap.de - used by config_gui.py's "Allgemein"
     tab. Unlike repeaterbook.check_connectivity(), returns ("skipped", ...) rather than
     attempting a request at all when no api_token is configured - repeatermap.de access is
@@ -187,13 +188,13 @@ def check_connectivity(config: RepeaterMapConfig | None = None) -> tuple[str, st
     "configured but unreachable"."""
     resolved_config = config or _default_config()
     if not resolved_config.api_token:
-        return "skipped", "kein API-Token konfiguriert (repeatermap.de wird übersprungen)"
+        return "skipped", i18n.message("kein API-Token konfiguriert (repeatermap.de wird übersprungen)")
     client = RepeaterMap(resolved_config)
     try:
         repeaters = client.get_country("Germany", force_refresh=True)
     except RepeaterMapError as exc:
         return "error", str(exc)
-    return "ok", f"{len(repeaters)} Relais geladen"
+    return "ok", i18n.message("{count} Relais geladen", count=len(repeaters))
 
 
 def _default_config() -> RepeaterMapConfig:

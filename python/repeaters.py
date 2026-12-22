@@ -5,8 +5,11 @@ from __future__ import annotations
 import re
 import warnings
 from dataclasses import dataclass, field
+from dataclasses import field as _dataclass_field  # ChannelConflict has a member named "field"
 from collections.abc import Sequence
 from typing import Any
+
+import i18n
 
 from brandmeister import Brandmeister, BrandmeisterConfig
 from manual_channels import ManualChannels, ManualChannelsConfig
@@ -493,10 +496,22 @@ class ChannelConflict:
 
     field: str
     severity: str
+    # German template (the i18n catalog key) - with `params` an i18n.message(): the
+    # comparison is cached and its text also goes into correction mails in the source's
+    # language, so it is rendered (`text`, i18n.render()) only when shown.
     description: str
     # The source(s) at fault where the rule itself knows it (missing listing, out-of-band
     # TX); otherwise source_corrections.conflict_fault_sources() derives it.
     sources: tuple[str, ...] = ()
+    params: dict[str, Any] = _dataclass_field(default_factory=dict)
+
+    @property
+    def message(self) -> dict[str, Any]:
+        return i18n.message(self.description, **self.params)
+
+    @property
+    def text(self) -> str:
+        return i18n.render(self.message)
 
 
 @dataclass
@@ -514,7 +529,7 @@ class ChannelComparison:
     country: str
     per_source: dict[str, Repeater]
     conflicts: list[ChannelConflict]
-    warnings: list[str] = field(default_factory=list)
+    warnings: list[Any] = field(default_factory=list)  # i18n.message() dicts
     # {source: Repeater attributes it fills for at least one repeater of this country}
     # (provided_fields()) - the detail window tells "missing here" from "never delivered".
     provided: dict[str, frozenset[str]] = field(default_factory=dict)
@@ -1026,10 +1041,11 @@ def compare_country_channels(
             ]
             if others:
                 freq_list = ", ".join(f"{freq:.4f} MHz" for freq in others)
-                group_warnings.append(
-                    f"{source_name} listet {repeater.callsign} auch bei {freq_list} - vermutlich ein "
-                    "eigenständiger weiterer Kanal, kein Widerspruch."
-                )
+                group_warnings.append(i18n.message(
+                    "{source} listet {callsign} auch bei {frequencies} - vermutlich ein "
+                    "eigenständiger weiterer Kanal, kein Widerspruch.",
+                    source=source_name, callsign=repeater.callsign, frequencies=freq_list,
+                ))
         if group_warnings:
             # A same-source callsign covering multiple real channels (the warning above)
             # means the base-callsign+frequency clustering that built this group can
@@ -1040,7 +1056,7 @@ def compare_country_channels(
             # to "low" rather than possibly alarming as "critical" over an ambiguous match.
             conflicts = [
                 conflict if conflict.field == "frequency_direction"
-                else ChannelConflict(conflict.field, "low", conflict.description, conflict.sources)
+                else ChannelConflict(conflict.field, "low", conflict.description, conflict.sources, conflict.params)
                 for conflict in conflicts
             ]
         representative = next(iter(group.values())).callsign
@@ -1076,9 +1092,9 @@ def _compare_group(
             continue
         conflicts.append(ChannelConflict(
             "tx_out_of_band", "critical",
-            f"{source_name}: TX {repeater.tx_frequency:.4f} MHz liegt außerhalb jedes bekannten "
+            "{source}: TX {tx} MHz liegt außerhalb jedes bekannten "
             "Amateurfunkbands (auch mit umgekehrtem Offset-Vorzeichen nicht behebbar).",
-            (source_name,),
+            (source_name,), {"source": source_name, "tx": f"{repeater.tx_frequency:.4f}"},
         ))
     # A source whose records must all be registered elsewhere too (expected_in): a group
     # without that source means one of the two lists is wrong (BrandMeister vs radioid.net).
@@ -1087,10 +1103,10 @@ def _compare_group(
         if expected and expected in priorities and expected not in full_group:
             conflicts.append(ChannelConflict(
                 "missing_listing", "critical",
-                f"{source_name} kennt das Relais, {expected} nicht - jedes Relais bei {source_name} "
-                f"sollte bei {expected} registriert sein (falsches Rufzeichen, falsche Frequenz oder "
+                "{source} kennt das Relais, {expected} nicht - jedes Relais bei {source} "
+                "sollte bei {expected} registriert sein (falsches Rufzeichen, falsche Frequenz oder "
                 "fehlende Registrierung).",
-                (expected,),
+                (expected,), {"source": source_name, "expected": expected},
             ))
     # A mode some sources list that a confirming source (confirms_mode: ircDDB for D-Star)
     # has not seen for long - a hint only, the mode stays (DECISIONS #451).
@@ -1102,7 +1118,9 @@ def _compare_group(
         representative = full_group[listing[0]]
         note = checker.unconfirmed_mode(representative.callsign, representative.country)
         if note:
-            conflicts.append(ChannelConflict("modes", "low", f"{note} - {', '.join(listing)}", tuple(listing)))
+            conflicts.append(ChannelConflict(
+                "modes", "low", "{note} - {sources}", tuple(listing), {"note": note, "sources": ", ".join(listing)},
+            ))
     # No source gives an input and the band plan could not fill it: the channel becomes
     # simplex (TX = RX). Right for a real simplex repeater, unusable for a duplex one - so
     # shown, "low" because it may well be correct (owner). Hotspots are simplex by nature.
@@ -1111,29 +1129,31 @@ def _compare_group(
         if missing:
             conflicts.append(ChannelConflict(
                 "tx_frequency", "low",
-                f"Keine Eingabefrequenz gelistet ({', '.join(missing)}), der Bandplan ergibt keine "
+                "Keine Eingabefrequenz gelistet ({sources}), der Bandplan ergibt keine "
                 "eindeutige - Kanal wird simplex (TX = RX) erzeugt. Ist es kein Simplex-Relais, der "
                 "Quelle die Eingabe melden.",
-                tuple(missing),
+                tuple(missing), {"sources": ", ".join(missing)},
             ))
     callsigns = {source: repeater.callsign for source, repeater in group.items()}
     normalized_callsigns = {source: _strip_harmless_callsign_suffix(value) for source, value in callsigns.items()}
     if len(set(normalized_callsigns.values())) > 1:
         detail = ", ".join(f"{source}: {value}" for source, value in sorted(callsigns.items()))
-        conflicts.append(ChannelConflict("callsign", "low", f"Rufzeichen-Schreibweise weicht ab - {detail}"))
+        conflicts.append(ChannelConflict(
+            "callsign", "low", "Rufzeichen-Schreibweise weicht ab - {detail}", params={"detail": detail},
+        ))
 
     swapped_orientations = _swapped_frequency_orientations(group, priorities)
     if swapped_orientations is not None:
         same, reversed_sources = swapped_orientations
         severity = "medium" if len(same) != len(reversed_sources) else "critical"
-        majority = "Mehrheit" if severity == "medium" else "keine Mehrheit"
+        majority = i18n.message("Mehrheit" if severity == "medium" else "keine Mehrheit")
         detail = ", ".join(
             f"{source}: RX {repeater.rx_frequency:.4f} / TX {repeater.tx_frequency:.4f} MHz"
             for source, repeater in sorted(group.items())
         )
         conflicts.append(ChannelConflict(
             "frequency_direction", severity,
-            f"RX/TX-Frequenzen vertauscht ({majority}) - {detail}",
+            "RX/TX-Frequenzen vertauscht ({majority}) - {detail}", params={"majority": majority, "detail": detail},
         ))
     else:
         rx_values = {source: repeater.rx_frequency for source, repeater in group.items()}
@@ -1144,11 +1164,13 @@ def _compare_group(
                 value, sources = majority
                 conflicts.append(ChannelConflict(
                     "rx_frequency", "medium",
-                    f"Unterschiedliche RX-Frequenz (Mehrheit {value:.4f} MHz: {', '.join(sorted(sources))}) - {detail}",
+                    "Unterschiedliche RX-Frequenz (Mehrheit {value} MHz: {sources}) - {detail}",
+                    params={"value": f"{value:.4f}", "sources": ", ".join(sorted(sources)), "detail": detail},
                 ))
             else:
                 conflicts.append(ChannelConflict(
-                    "rx_frequency", "critical", f"Unterschiedliche RX-Frequenz (keine Mehrheit) - {detail}"
+                    "rx_frequency", "critical", "Unterschiedliche RX-Frequenz (keine Mehrheit) - {detail}",
+                    params={"detail": detail},
                 ))
 
         # A source without an input (TX == RX) does not disagree about it - it lacks it, and
@@ -1159,9 +1181,8 @@ def _compare_group(
         if with_input and without_input:
             conflicts.append(ChannelConflict(
                 "tx_frequency", "low",
-                f"Keine Eingabefrequenz gelistet ({', '.join(without_input)}) - von "
-                f"{', '.join(sorted(with_input))} übernommen.",
-                tuple(without_input),
+                "Keine Eingabefrequenz gelistet ({missing}) - von {sources} übernommen.",
+                tuple(without_input), {"missing": ", ".join(without_input), "sources": ", ".join(sorted(with_input))},
             ))
         tx_values = {source: repeater.tx_frequency for source, repeater in (with_input or group).items()}
         if max(tx_values.values()) - min(tx_values.values()) > FREQUENCY_MATCH_TOLERANCE_MHZ:
@@ -1171,11 +1192,13 @@ def _compare_group(
                 value, sources = majority
                 conflicts.append(ChannelConflict(
                     "tx_frequency", "medium",
-                    f"Unterschiedliche TX-Frequenz (Mehrheit {value:.4f} MHz: {', '.join(sorted(sources))}) - {detail}",
+                    "Unterschiedliche TX-Frequenz (Mehrheit {value} MHz: {sources}) - {detail}",
+                    params={"value": f"{value:.4f}", "sources": ", ".join(sorted(sources)), "detail": detail},
                 ))
             else:
                 conflicts.append(ChannelConflict(
-                    "tx_frequency", "critical", f"Unterschiedliche TX-Frequenz (keine Mehrheit) - {detail}"
+                    "tx_frequency", "critical", "Unterschiedliche TX-Frequenz (keine Mehrheit) - {detail}",
+                    params={"detail": detail},
                 ))
 
     color_codes = {source: repeater.color_code for source, repeater in group.items() if repeater.color_code is not None}
@@ -1186,11 +1209,13 @@ def _compare_group(
             value, sources = majority
             conflicts.append(ChannelConflict(
                 "color_code", "medium",
-                f"Unterschiedlicher Farbcode (Mehrheit {value}: {', '.join(sorted(sources))}) - {detail}",
+                "Unterschiedlicher Farbcode (Mehrheit {value}: {sources}) - {detail}",
+                params={"value": value, "sources": ", ".join(sorted(sources)), "detail": detail},
             ))
         else:
             conflicts.append(ChannelConflict(
-                "color_code", "critical", f"Unterschiedlicher Farbcode (keine Mehrheit) - {detail}"
+                "color_code", "critical", "Unterschiedlicher Farbcode (keine Mehrheit) - {detail}",
+                params={"detail": detail},
             ))
 
     conflicts.extend(_mode_conflicts(group, priorities))
@@ -1222,10 +1247,14 @@ def _mode_conflicts(group: dict[str, Repeater], priorities: dict[str, Any]) -> l
             missing[source] = lacking
     if not missing:
         return []
-    detail = "; ".join(f"{source}: fehlt {'/'.join(sorted(lacking))}" for source, lacking in missing.items())
+    detail = [
+        i18n.message("{source}: fehlt {modes}", source=source, modes="/".join(sorted(lacking)))
+        for source, lacking in missing.items()
+    ]
     listed_detail = ", ".join(f"{source}: {'/'.join(sorted(modes[source]))}" for source in sorted(modes))
     return [ChannelConflict(
-        "modes", "low", f"Modi unvollständig (alle werden übernommen) - {detail} ({listed_detail})",
+        "modes", "low", "Modi unvollständig (alle werden übernommen) - {detail} ({listed})",
+        params={"detail": detail, "listed": listed_detail},
     )]
 
 
@@ -1288,11 +1317,13 @@ def _fm_tone_conflicts(
         known = "/".join(f"{tone:.1f}" for tone in tones)
         return [ChannelConflict(
             "ctcss", "low",
-            f"FM ohne CTCSS-Subton an einem FM/DMR-Relais (Subton {known} Hz von anderer Quelle übernommen) - {', '.join(gaps)}",
+            "FM ohne CTCSS-Subton an einem FM/DMR-Relais (Subton {tone} Hz von anderer Quelle übernommen) - {sources}",
+            params={"tone": known, "sources": ", ".join(gaps)},
         )]
     return [ChannelConflict(
         "ctcss", "medium",
-        f"FM/DMR-Relais ohne bekannten CTCSS-Subton - FM ist dort nur mit CTCSS-Subton sinnvoll - {', '.join(gaps)}",
+        "FM/DMR-Relais ohne bekannten CTCSS-Subton - FM ist dort nur mit CTCSS-Subton sinnvoll - {sources}",
+        params={"sources": ", ".join(gaps)},
     )]
 
 
@@ -1380,16 +1411,24 @@ def _ctcss_conflicts(group: dict[str, Repeater], priorities: dict[str, Any]) -> 
     decision = _tone_decision(group, priorities)
     chosen = f"{decision.uplink:.1f} Hz" if decision.uplink is not None else "-"
     if decision.how in ("single", "enrich", ""):
-        return [ChannelConflict("ctcss", "medium", f"Unterschiedlicher CTCSS-Ton (Anreicher-Quelle weicht ab) - {detail}")]
+        return [ChannelConflict(
+            "ctcss", "medium", "Unterschiedlicher CTCSS-Ton (Anreicher-Quelle weicht ab) - {detail}",
+            params={"detail": detail},
+        )]
     if decision.how == "majority":
-        return [ChannelConflict("ctcss", "medium", f"Unterschiedlicher CTCSS-Ton (Mehrheit {chosen}) - {detail}")]
+        return [ChannelConflict(
+            "ctcss", "medium", "Unterschiedlicher CTCSS-Ton (Mehrheit {chosen}) - {detail}",
+            params={"chosen": chosen, "detail": detail},
+        )]
     if decision.how == "confirmed":
         return [ChannelConflict(
             "ctcss", "medium",
-            f"Unterschiedlicher CTCSS-Ton (Gleichstand, {', '.join(decision.confirming)} bestätigt {chosen}) - {detail}",
+            "Unterschiedlicher CTCSS-Ton (Gleichstand, {sources} bestätigt {chosen}) - {detail}",
+            params={"sources": ", ".join(decision.confirming), "chosen": chosen, "detail": detail},
         )]
     return [ChannelConflict(
-        "ctcss", "critical", f"Unterschiedlicher CTCSS-Ton (keine Mehrheit, Rang entscheidet: {chosen}) - {detail}",
+        "ctcss", "critical", "Unterschiedlicher CTCSS-Ton (keine Mehrheit, Rang entscheidet: {chosen}) - {detail}",
+        params={"chosen": chosen, "detail": detail},
     )]
 
 
@@ -1445,9 +1484,11 @@ def _status_conflicts(group: dict[str, Repeater], priorities: dict[str, Any]) ->
         return []
     labels = {"inactive": "QRT", "planned": "geplant", "active": "aktiv"}
     decision, by_majority = _status_decision(group, priorities)
-    detail = ", ".join(
-        f"{source}: {labels.get(votes.get(source) or '', 'gelistet')}" for source in sorted(group)
-    )
+    detail = [
+        i18n.message("{source}: {status}", source=source,
+                     status=i18n.message(labels.get(votes.get(source) or "", "gelistet")))
+        for source in sorted(group)
+    ]
     outcome = "Kanal bleibt" if decision == "active" else "Kanal entfällt"
     if by_majority:
         how = "Mehrheit"
@@ -1457,7 +1498,9 @@ def _status_conflicts(group: dict[str, Repeater], priorities: dict[str, Any]) ->
         how = "Gleichstand, beste Quelle entscheidet"
     return [ChannelConflict(
         "status", "medium" if by_majority else "critical",
-        f"Betriebsstatus weicht ab ({how}: {labels.get(decision or '', '?')}, {outcome}) - {detail}",
+        "Betriebsstatus weicht ab ({how}: {decision}, {outcome}) - {detail}",
+        params={"how": i18n.message(how), "decision": i18n.message(labels.get(decision or "", "?")),
+                "outcome": i18n.message(outcome), "detail": detail},
     )]
 
 
@@ -1553,9 +1596,8 @@ def trim_callsign_text(repeater: Repeater, source_name: str) -> ChannelConflict 
     repeater.callsign = parts[0]
     return ChannelConflict(
         "callsign", "low",
-        f"{source_name}: Rufzeichenfeld enthält Zusatztext ({repeater.listed['callsign']!r}) - "
-        f"nur {parts[0]!r} übernommen.",
-        (source_name,),
+        "{source}: Rufzeichenfeld enthält Zusatztext ({listed}) - nur {kept} übernommen.",
+        (source_name,), {"source": source_name, "listed": repr(repeater.listed["callsign"]), "kept": repr(parts[0])},
     )
 
 
@@ -1575,9 +1617,9 @@ def split_tone_burst(repeater: Repeater, source_name: str) -> ChannelConflict | 
     repeater.tone_burst = True
     return ChannelConflict(
         "tone_burst", "low",
-        f"{source_name}: 1750 Hz im CTCSS-Feld - das ist ein Tonruf (1750 Hz), kein CTCSS-Ton; "
+        "{source}: 1750 Hz im CTCSS-Feld - das ist ein Tonruf (1750 Hz), kein CTCSS-Ton; "
         "als Tonruf übernommen, CTCSS bleibt leer.",
-        (source_name,),
+        (source_name,), {"source": source_name},
     )
 
 
@@ -1604,10 +1646,10 @@ def fix_offset_sign(repeater: Repeater, source_name: str) -> ChannelConflict | N
     )
     return ChannelConflict(
         "tx_offset_sign", "medium",
-        f"{source_name}: TX {listed_tx:.4f} MHz liegt außerhalb des Amateurfunkbands - mit "
-        f"umgekehrtem Offset liegen beide Frequenzen im Band; die höhere ({rx:.4f} MHz) wird "
-        f"als Relais-Ausgabe (RX), die niedrigere ({tx:.4f} MHz) als TX verwendet.",
-        (source_name,),
+        "{source}: TX {listed_tx} MHz liegt außerhalb des Amateurfunkbands - mit "
+        "umgekehrtem Offset liegen beide Frequenzen im Band; die höhere ({rx} MHz) wird "
+        "als Relais-Ausgabe (RX), die niedrigere ({tx} MHz) als TX verwendet.",
+        (source_name,), {"source": source_name, "listed_tx": f"{listed_tx:.4f}", "rx": f"{rx:.4f}", "tx": f"{tx:.4f}"},
     )
 
 
@@ -1945,18 +1987,24 @@ def _locator_conflicts(group: dict[str, Repeater], priorities: dict[str, Any]) -
     for source, repeater in sorted(group.items()):
         own = _locator_mismatch(repeater.grid_square, repeater.latitude, repeater.longitude)
         if own is not None:
-            problems.append(f"{source}: Locator {repeater.grid_square}, eigene Koordinaten ergeben {own}")
+            problems.append(i18n.message(
+                "{source}: Locator {locator}, eigene Koordinaten ergeben {computed}",
+                source=source, locator=repeater.grid_square, computed=own,
+            ))
             continue
         if located is not None and (repeater.latitude is None or repeater.longitude is None):
             kept = group[located]
             other = _locator_mismatch(repeater.grid_square, kept.latitude, kept.longitude)
             if other is not None:
-                problems.append(
-                    f"{source}: Locator {repeater.grid_square}, übernommene Koordinaten ({located}) ergeben {other}"
-                )
+                problems.append(i18n.message(
+                    "{source}: Locator {locator}, übernommene Koordinaten ({located}) ergeben {computed}",
+                    source=source, locator=repeater.grid_square, located=located, computed=other,
+                ))
     if not problems:
         return []
-    return [ChannelConflict("locator", "low", "Locator passt nicht zu den Koordinaten - " + "; ".join(problems))]
+    return [ChannelConflict(
+        "locator", "low", "Locator passt nicht zu den Koordinaten - {problems}", params={"problems": problems},
+    )]
 
 
 def _maidenhead(lat: float, lon: float, precision: int = 6) -> str:

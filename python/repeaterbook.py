@@ -14,6 +14,7 @@ from typing import Any
 
 from config import DEFAULT_CACHE_DIR, headers_for_log
 from source_cache import cache_file_status as _cache_file_status
+import i18n
 
 US_CA_EXPORT_URL = "https://www.repeaterbook.com/api/export.php"
 ROW_EXPORT_URL = "https://www.repeaterbook.com/api/exportROW.php"
@@ -315,7 +316,7 @@ class RepeaterBook:
 CONNECTIVITY_CHECK_COUNTRY = "Liechtenstein"
 
 
-def check_connectivity(config: RepeaterBookConfig | None = None) -> tuple[str, str]:
+def check_connectivity(config: RepeaterBookConfig | None = None) -> tuple[str, Any]:
     """Live reachability probe for repeaterbook.com - fetches CONNECTIVITY_CHECK_COUNTRY's
     own (small) repeater list via the normal get_country(force_refresh=True) path, so it's
     a genuine end-to-end check (auth header, real HTTP round-trip, real response parsing),
@@ -327,13 +328,15 @@ def check_connectivity(config: RepeaterBookConfig | None = None) -> tuple[str, s
     access is optional, same as repeatermapde.check_connectivity()."""
     resolved_config = config or _default_config()
     if not resolved_config.api_token:
-        return "skipped", "kein API-Token konfiguriert (repeaterbook.com wird übersprungen)"
+        return "skipped", i18n.message("kein API-Token konfiguriert (repeaterbook.com wird übersprungen)")
     client = RepeaterBook(resolved_config)
     try:
         repeaters = client.get_country(CONNECTIVITY_CHECK_COUNTRY, force_refresh=True)
     except RepeaterBookError as exc:
         return "error", str(exc)
-    return "ok", f"{len(repeaters)} Relais für {CONNECTIVITY_CHECK_COUNTRY} geladen"
+    return "ok", i18n.message(
+        "{count} Relais für {country} geladen", count=len(repeaters), country=CONNECTIVITY_CHECK_COUNTRY,
+    )
 
 
 def _is_rate_limited(status_code: int, body: str) -> bool:

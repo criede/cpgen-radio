@@ -17,6 +17,7 @@ from typing import Any
 from config import DEFAULT_CACHE_DIR, headers_for_log
 from source_cache import cache_file_status as _cache_file_status
 from radioid import Radioid, RadioidConfig
+import i18n
 
 DEVICE_API_URL = "https://api.brandmeister.network/v2/device"
 TALKGROUP_API_URL = "https://api.brandmeister.network/v2/talkgroup"
@@ -771,7 +772,7 @@ class Brandmeister:
         path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def check_connectivity(config: BrandmeisterConfig | None = None) -> tuple[str, str]:
+def check_connectivity(config: BrandmeisterConfig | None = None) -> tuple[str, Any]:
     """Live reachability probe for BrandMeister - used by config_gui.py's "Allgemein" tab.
     Fetches the global talkgroup registry (get_talkgroups(), the smallest of this module's
     own real endpoints - the device registry is far larger, and repeaters need a country to
@@ -783,7 +784,7 @@ def check_connectivity(config: BrandmeisterConfig | None = None) -> tuple[str, s
         talkgroups = client.get_talkgroups(force_refresh=True)
     except BrandmeisterError as exc:
         return "error", str(exc)
-    return "ok", f"{len(talkgroups)} Talkgroups geladen"
+    return "ok", i18n.message("{count} Talkgroups geladen", count=len(talkgroups))
 
 
 def _default_config() -> BrandmeisterConfig:

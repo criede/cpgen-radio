@@ -282,7 +282,7 @@ class _BackgroundStatusBar(QStackedWidget):
         current = str(background["zone"] or background["message"] or "")
         error = str(background["error"] or "")
         if not background["enabled"]:
-            self.idle_label.setText(tr("Background aus"))
+            self.idle_label.setText(tr("Hintergrund aus"))
             self.idle_label.setToolTip(tr(
                 "Die Hintergrundberechnung ist ausgeschaltet. Fehlende Radiohorizont-Ergebnisse "
                 "werden erst beim Erzeugen eines Codeplugs oder Öffnen einer Karte berechnet. "
@@ -291,7 +291,7 @@ class _BackgroundStatusBar(QStackedWidget):
             self.setCurrentWidget(self.idle_label)
             return
         if state == "foreground":
-            self.idle_label.setText(tr("Background wartet"))
+            self.idle_label.setText(tr("Hintergrund wartet"))
             self.idle_label.setToolTip(tr(
                 "Vordergrundarbeit (Codeplug-Erzeugung, Kartenberechnung, Radiohorizont-Werkzeug) "
                 "läuft: Die Hintergrundberechnung ist so lange komplett angehalten, damit die "
@@ -301,9 +301,9 @@ class _BackgroundStatusBar(QStackedWidget):
             self.setCurrentWidget(self.idle_label)
             return
         if state in ("idle", "done"):
-            self.idle_label.setText(tr("Background idle"))
+            self.idle_label.setText(tr("Hintergrund ruht"))
             self.idle_label.setToolTip(tr(
-                "Background idle: Es steht keine Berechnung an - alle Zonen der geladenen "
+                "Hintergrund ruht: Es steht keine Berechnung an - alle Zonen der geladenen "
                 "Konfiguration sind im Cache, oder es wurde noch nichts angestoßen. Die "
                 "Hintergrundberechnung startet von selbst wieder, sobald die Konfiguration "
                 "geladen oder gespeichert wird und Ergebnisse fehlen. Solange sie läuft, "
@@ -897,7 +897,7 @@ def _build_map_html(
         )
         total = len({name for names in missing_geo_by_zone.values() for name in names})
         missing_geo_box_html = (
-            f'<div id="cpgen-missing-geo"><strong>Ohne Geoposition ({total})</strong>'
+            f'<div id="cpgen-missing-geo"><strong>{html.escape(tr("Ohne Geoposition ({total})").format(total=total))}</strong>'
             f"<ul>{groups_html}</ul></div>"
         )
     else:
@@ -905,8 +905,9 @@ def _build_map_html(
     if alphabetical_zone_names:
         items_html = "".join(f"<li>{html.escape(name)}</li>" for name in alphabetical_zone_names)
         alphabetical_zones_box_html = (
-            f'<div id="cpgen-alphabetical-zones"><strong>Alphabetische Zonen '
-            f'({len(alphabetical_zone_names)})</strong><ul>{items_html}</ul></div>'
+            f'<div id="cpgen-alphabetical-zones"><strong>'
+            f'{html.escape(tr("Alphabetische Zonen ({count})").format(count=len(alphabetical_zone_names)))}'
+            f'</strong><ul>{items_html}</ul></div>'
         )
     else:
         alphabetical_zones_box_html = ""
@@ -924,12 +925,12 @@ def _build_map_html(
     if roaming_coords:
         legend_rows += (
             f'<li><span class="cpgen-legend-swatch" style="background:#ffffff;border-color:'
-            f'{ROAMING_MEMBER_OUTLINE_COLOR};border-width:3px"></span>In Roaming-Zone</li>'
+            f'{ROAMING_MEMBER_OUTLINE_COLOR};border-width:3px"></span>{html.escape(tr("In Roaming-Zone"))}</li>'
         )
     if any(len(entry) > 7 and entry[7] for entry in repeater_markers):
         legend_rows += (
             '<li><span class="cpgen-legend-swatch" style="background:#bbbbbb;border-radius:0">'
-            '</span>Geschätzter Standort (Ort geokodiert)</li>'
+            f'</span>{html.escape(tr("Geschätzter Standort (Ort geokodiert)"))}</li>'
         )
 
     # A second legend section explaining every distinct zone OUTLINE style the JS below
@@ -954,36 +955,38 @@ def _build_map_html(
     )
     zone_line_rows = ""
     if has_normal_zone:
-        zone_line_rows += '<li><span class="cpgen-legend-line" style="border-top-style:dashed"></span>Zone</li>'
+        zone_line_rows += (
+            f'<li><span class="cpgen-legend-line" style="border-top-style:dashed"></span>{html.escape(tr("Zone"))}</li>'
+        )
     if has_scan_list_zone:
         zone_line_rows += (
             '<li><span class="cpgen-legend-line" style="border-top-style:dashed;'
-            'border-top-width:4px"></span>Scan-Liste (dickerer Umriss)</li>'
+            f'border-top-width:4px"></span>{html.escape(tr("Scan-Liste (dickerer Umriss)"))}</li>'
         )
     if has_roaming_zone:
         zone_line_rows += (
             '<li><span class="cpgen-legend-line" style="border-top-color:#ff6600;'
-            'border-top-style:dotted"></span>Roaming-Zone</li>'
+            f'border-top-style:dotted"></span>{html.escape(tr("Roaming-Zone"))}</li>'
         )
     if has_gps_roaming_zone:
         zone_line_rows += (
             f'<li><span class="cpgen-legend-line" style="border-top-color:{_DOK_ZONE_GPS_ROAMING_COLOR};'
-            'border-top-style:solid"></span>GPS-Roaming-Zone (echter Geofence-Kreis)</li>'
+            f'border-top-style:solid"></span>{html.escape(tr("GPS-Roaming-Zone (echter Geofence-Kreis)"))}</li>'
         )
     if has_dok_voronoi_zone or has_dok_distrikt_zone:
-        dok_label = (
+        dok_label = tr(
             "DOK-/Distrikt-Voronoi-Zone" if has_dok_voronoi_zone and has_dok_distrikt_zone
             else "DOK-Voronoi-Zone" if has_dok_voronoi_zone else "Distrikt-Voronoi-Zone"
         )
         zone_line_rows += (
-            f'<li><span class="cpgen-legend-line" style="border-top-style:dashed"></span>{dok_label}</li>'
+            f'<li><span class="cpgen-legend-line" style="border-top-style:dashed"></span>{html.escape(dok_label)}</li>'
         )
 
     legend_sections = []
     if legend_rows:
-        legend_sections.append(f"<strong>Relais</strong><ul>{legend_rows}</ul>")
+        legend_sections.append(f"<strong>{html.escape(tr('Relais'))}</strong><ul>{legend_rows}</ul>")
     if zone_line_rows:
-        legend_sections.append(f"<strong>Zonen</strong><ul>{zone_line_rows}</ul>")
+        legend_sections.append(f"<strong>{html.escape(tr('Zonen'))}</strong><ul>{zone_line_rows}</ul>")
     legend_box_html = f'<div id="cpgen-legend">{"".join(legend_sections)}</div>' if legend_sections else ""
 
     zone_payloads = []
@@ -1882,8 +1885,8 @@ def config_snapshot_diff(saved: dict[str, Any] | None, current: dict[str, Any]) 
         difflib.unified_diff(
             yaml_lines(saved),
             yaml_lines(current),
-            fromfile="gespeichert",
-            tofile="aktuell",
+            fromfile=tr("gespeichert"),
+            tofile=tr("aktuell"),
         )
     )
 
@@ -3303,14 +3306,14 @@ class GitHubUpdateWorker(_LowPriorityThread):
             if exc.code == 404:
                 self.checked.emit("up_to_date", APP_VERSION, [])
                 return
-            self.failed.emit(f"GitHub-Antwort unerwartet: HTTP {exc.code}")
+            self.failed.emit(tr("GitHub-Antwort unerwartet: HTTP {code}").format(code=exc.code))
             return
         except Exception as exc:  # noqa: BLE001 - surfaced to the user, not swallowed
-            self.failed.emit(f"GitHub wird nicht erreicht: {exc}")
+            self.failed.emit(tr("GitHub wird nicht erreicht: {error}").format(error=exc))
             return
         tag_name = str(data.get("tag_name", "")).strip()
         if not tag_name:
-            self.failed.emit("GitHub-Antwort unerwartet: keine Release-Angabe")
+            self.failed.emit(tr("GitHub-Antwort unerwartet: keine Release-Angabe"))
             return
         if _version_is_newer(tag_name, APP_VERSION):
             assets = [
@@ -3367,7 +3370,7 @@ class GitHubAssetDownloadWorker(_LowPriorityThread):
             self.finished_ok.emit(self._target)
         except _DownloadCancelled:
             self._remove_part()
-            self.finished_failed.emit("abgebrochen")
+            self.finished_failed.emit(tr("abgebrochen"))
         except Exception as exc:  # noqa: BLE001 - surfaced to the user, not swallowed
             self._remove_part()
             self.finished_failed.emit(str(exc))
@@ -3563,7 +3566,7 @@ class ConnectivityCheckWorker(_LowPriorityThread):
             results["?"] = ("error", str(exc))
         for source in repeater_sources:
             if not self._cpgen_config.repeater_source_is_enabled(source.key):
-                results[source.label] = ("skipped", "in \"Repeater-Datenquellen\" abgeschaltet")
+                results[source.label] = ("skipped", tr("in \"Repeater-Datenquellen\" abgeschaltet"))
                 continue
             try:
                 results[source.label] = source.check_connectivity()
@@ -3616,7 +3619,7 @@ def _country_source_fingerprint(country: str, repeater_sources) -> dict[str, flo
         source.key: source.cache_mtime(country) for source in repeater_sources if source.covers(country)
     }
     # Bumped whenever the comparison logic changes what a cached result would contain.
-    fingerprint["comparison_version"] = 24  # 24: callsign text trimmed, 23: provided fields, 22: CTCSS subtone wording, 21: tone burst, 20: ircDDB network, 19: ircDDB D-Star check, 18: tone by majority, 17: conflict sources, 16: band edge with bandwidth, 15: sign fix on import for all sources, 14: fixable TX sign medium, 13: BrandMeister own source, 12: listed raw values, 11: disjoint modes split, 4: modes, 5: locator, 6: online tie, 7: inputs from band plan, 8: entry_url, 9: listed_modes, 10: FM tone at FM+DMR
+    fingerprint["comparison_version"] = 25  # 25: conflict texts as i18n.message() templates, 24: callsign text trimmed, 23: provided fields, 22: CTCSS subtone wording, 21: tone burst, 20: ircDDB network, 19: ircDDB D-Star check, 18: tone by majority, 17: conflict sources, 16: band edge with bandwidth, 15: sign fix on import for all sources, 14: fixable TX sign medium, 13: BrandMeister own source, 12: listed raw values, 11: disjoint modes split, 4: modes, 5: locator, 6: online tie, 7: inputs from band plan, 8: entry_url, 9: listed_modes, 10: FM tone at FM+DMR
     return fingerprint
 
 
@@ -3644,7 +3647,7 @@ def _serialize_comparisons(comparisons: list) -> list[dict[str, Any]]:
             "per_source": {key: _serialize_repeater(repeater) for key, repeater in comparison.per_source.items()},
             "conflicts": [
                 {"field": conflict.field, "severity": conflict.severity, "description": conflict.description,
-                 "sources": list(conflict.sources)}
+                 "sources": list(conflict.sources), "params": conflict.params}
                 for conflict in comparison.conflicts
             ],
             "warnings": list(comparison.warnings),
@@ -3665,7 +3668,7 @@ def _deserialize_comparisons(raw: list[dict[str, Any]]) -> list:
         conflicts = [
             repeaters_module.ChannelConflict(
                 field=conflict["field"], severity=conflict["severity"], description=conflict["description"],
-                sources=tuple(conflict.get("sources") or ()),
+                sources=tuple(conflict.get("sources") or ()), params=dict(conflict.get("params") or {}),
             )
             for conflict in entry["conflicts"]
         ]
@@ -3793,10 +3796,10 @@ class ChannelComparisonWorker(_LowPriorityThread):
                     countries.update(codeplug.zone_filters.get("countries") or [])
                 countries = sorted(countries)
             if not countries:
-                raise RuntimeError(
+                raise RuntimeError(tr(
                     "Keine Länder in \"Zonen (global)\" oder den Codeplugs konfiguriert - "
                     "es gibt nichts zum Vergleichen."
-                )
+                ))
             # Read by ChannelComparisonTab's detail window (field ranks for the merge result).
             self.repeater_sources = repeater_sources
             self.started.emit(countries)
@@ -4899,10 +4902,10 @@ class GeoZonesEditor(QWidget):
 
     def _unique_clone_name(self, base_name: str) -> str:
         existing = {str(entry.get("name", "")) for entry in self._entries}
-        candidate = f"{base_name} (Kopie)"
+        candidate = tr("{name} (Kopie)").format(name=base_name)
         suffix = 2
         while candidate in existing:
-            candidate = f"{base_name} (Kopie {suffix})"
+            candidate = tr("{name} (Kopie {number})").format(name=base_name, number=suffix)
             suffix += 1
         return candidate
 
@@ -8739,7 +8742,9 @@ class ZonesEditor(QWidget):
         self.networks_editor = StringListEditor(NETWORK_SUGGESTIONS, tr("Netzwerk"), sort_alphabetically=True)
 
         self.split_zones_by_combo = NoWheelComboBox()
-        self.split_zones_by_combo.addItems(["(keine)", "mode", "network"])
+        self.split_zones_by_combo.addItem(tr("(keine)"), "")
+        self.split_zones_by_combo.addItem("mode", "mode")
+        self.split_zones_by_combo.addItem("network", "network")
 
         self.max_channels_per_zone = OptionalInt(1, 100000)
         self.min_channels_to_split = OptionalInt(0, 100000)
@@ -9255,8 +9260,8 @@ class ZonesEditor(QWidget):
                 result["modes"] = self.modes_editor.values()
             if self.networks_editor.values():
                 result["networks"] = self.networks_editor.values()
-            if self.split_zones_by_combo.currentText() != "(keine)":
-                result["split_zones_by"] = self.split_zones_by_combo.currentText()
+            if self.split_zones_by_combo.currentData():
+                result["split_zones_by"] = self.split_zones_by_combo.currentData()
         # generate_country_zones (unlike every other zones boolean here) defaults to True
         # when absent from a "zones:" mapping - see set_values() below and
         # codeplug.generate_zones()'s own signature - so it must be written explicitly
@@ -9403,7 +9408,7 @@ class ZonesEditor(QWidget):
         self.modes_editor.set_values(data.get("modes") or [])
         self.networks_editor.set_values(data.get("networks") or [])
         split_by = data.get("split_zones_by")
-        self.split_zones_by_combo.setCurrentText(split_by if split_by in ("mode", "network") else "(keine)")
+        self.split_zones_by_combo.setCurrentIndex(max(0, self.split_zones_by_combo.findData(split_by if split_by in ("mode", "network") else "")))
         self.generate_country_zones_check.setChecked(bool(data.get("generate_country_zones", True)))
         self.coverage_for_geo_zones_check.setChecked(bool(data.get("coverage_for_geo_zones", True)))
         self.coverage_for_dok_zones_check.setChecked(bool(data.get("coverage_for_dok_zones", True)))
@@ -9821,16 +9826,16 @@ def _resolve_codeplug_for_map(full_config: dict[str, Any], match: int | str):
     entries = cpgen_config.codeplugs()
     if isinstance(match, int):
         if not (0 <= match < len(entries)):
-            raise ValueError("Dieses Codeplug wurde nicht gefunden (Liste hat sich evtl. geändert).")
+            raise ValueError(tr("Dieses Codeplug wurde nicht gefunden (Liste hat sich evtl. geändert)."))
         backend_config, codeplug = entries[match]
     else:
         found = next((entry for entry in entries if entry[1].name == match), None)
         if found is None:
-            raise ValueError(f"Codeplug {match!r} in der aktuellen Konfiguration nicht gefunden.")
+            raise ValueError(tr("Codeplug {name!r} in der aktuellen Konfiguration nicht gefunden.").format(name=match))
         backend_config, codeplug = found
     label = f"{codeplug.callsign or '?'}-{codeplug.device_id or '?'}"
     if backend_config is None:
-        raise ValueError(f"[{label}] unbekannter Hersteller {codeplug.manufacturer!r}.")
+        raise ValueError(tr("[{label}] unbekannter Hersteller {manufacturer!r}.").format(label=label, manufacturer=codeplug.manufacturer))
     try:
         model = backend_config.resolved_model()
         backend_config.resolved_callsign()
@@ -10145,7 +10150,7 @@ class CodeplugChannelsWorker(_LowPriorityThread):
                 # The last message is the one that made the build fail (see
                 # build_codeplug_channels()); the log's last line is the fallback.
                 self.failure_summary = (failure_messages or log_text.splitlines() or [""])[-1].strip()
-                self.failed.emit(log_text or f"[{self.label}] Kanal-Generierung fehlgeschlagen.")
+                self.failed.emit(log_text or tr("[{label}] Kanal-Generierung fehlgeschlagen.").format(label=self.label))
                 return
             result = [
                 (
@@ -11407,8 +11412,8 @@ class AprsSymbolPickerDialog(QDialog):
         self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowMaximizeButtonHint | Qt.WindowType.WindowMinimizeButtonHint)
 
         self._entries: list[tuple[str, str, str]] = (
-            [("/", code, desc) for code, desc in APRS_PRIMARY_SYMBOLS.items()]
-            + [("\\", code, desc) for code, desc in APRS_ALTERNATE_SYMBOLS.items()]
+            [("/", code, tr(desc)) for code, desc in APRS_PRIMARY_SYMBOLS.items()]
+            + [("\\", code, tr(desc)) for code, desc in APRS_ALTERNATE_SYMBOLS.items()]
         )
 
         self.search_edit = QLineEdit()
@@ -11522,7 +11527,7 @@ class CodeplugWidget(QScrollArea):
         self.aprs_ssid_edit = NoWheelComboBox()
         self.aprs_ssid_edit.setEditable(True)
         for value, label in APRS_SSID_OPTIONS:
-            self.aprs_ssid_edit.addItem(label, value)
+            self.aprs_ssid_edit.addItem(tr(label), value)
         self.aprs_ssid_edit.setCurrentText("")
         self.aprs_symbol_table_edit = QLineEdit()
         self.aprs_symbol_table_edit.setReadOnly(True)
@@ -12136,7 +12141,7 @@ class CodeplugWidget(QScrollArea):
             ids = sorted(set(ids) | {preferred})
         if not ids:
             self.dmr_id_combo.addItem(
-                tr("keine DMR-ID zum callsign {callsign} bei radioid gefunden").format(callsign=callsign), 0
+                tr("keine DMR-ID zum Rufzeichen {callsign} bei radioid gefunden").format(callsign=callsign), 0
             )
             self.dmr_id_combo.setToolTip(
                 tr(
@@ -12744,7 +12749,7 @@ class CodeplugsEditor(QWidget):
         identity difference needed by config/codeplug output paths, and ``-2``/``-3`` is
         easy to recognize and edit before saving.
         """
-        base = source_id.strip() or "Kopie"
+        base = source_id.strip() or tr("Kopie")
         existing = self.device_ids()
         suffix = 2
         while f"{base}-{suffix}" in existing:
@@ -13449,8 +13454,9 @@ class RadioHorizonHexGridWorker(_LowPriorityThread):
             path_loss_by_cell, missing = read_cells(cells)
             if missing:
                 self.progress.emit(
-                    f"{repeater.callsign}: {len(missing)} von {len(cells)} Sechsecken noch "
-                    "nicht berechnet - starte Rust-Prewarm ..."
+                    tr("{callsign}: {missing} von {total} Sechsecken noch "
+                       "nicht berechnet - starte Rust-Prewarm ...").format(
+                        callsign=repeater.callsign, missing=len(missing), total=len(cells))
                 )
                 radiohorizon_zones.prewarm_repeater_cells_via_rust(
                     repeater, repeater_height_m, radio_height_m, missing, elevations, cache_dir,
@@ -13488,8 +13494,9 @@ class RadioHorizonHexGridWorker(_LowPriorityThread):
                 })
             if missing and self.progress:
                 self.progress.emit(
-                    f"{repeater.callsign}: {len(missing)} Sechsecke bleiben ohne Ergebnis "
-                    "(kein Rust-Prewarm verfügbar oder Berechnung fehlgeschlagen)."
+                    tr("{callsign}: {missing} Sechsecke bleiben ohne Ergebnis "
+                       "(kein Rust-Prewarm verfügbar oder Berechnung fehlgeschlagen).").format(
+                        callsign=repeater.callsign, missing=len(missing))
                 )
             self.completed.emit(scope_key, results)
         except Exception as exc:  # noqa: BLE001 - worker boundary
@@ -13917,7 +13924,7 @@ class TerrainProfileWidget(QWidget):
         # "Gegenseitige Erreichbarkeit: … %" text line.
         metrics = painter.fontMetrics()
         badge = (
-            f"● {result.quality_percent:.0f} % – {radiohorizon.fm_quality_label(result.quality_percent)} · "
+            f"● {result.quality_percent:.0f} % – {tr(radiohorizon.fm_quality_label(result.quality_percent))} · "
             f"{result.distance_km:.2f} km"
         )
         painter.setPen(self._quality_color(result.quality_percent))
@@ -15837,8 +15844,8 @@ class GeneralTab(QWidget):
         for row, (source_class, _method) in enumerate(repeater_sources_registry.SOURCE_CLASSES, start=1):
             website = f"https://{source_class.url}" if source_class.url else ""
             name = QLabel(
-                f'<a href="{html.escape(website)}">{html.escape(source_class.label)}</a>' if website
-                else html.escape(source_class.label)
+                f'<a href="{html.escape(website)}">{html.escape(tr(source_class.label))}</a>' if website
+                else html.escape(tr(source_class.label))
             )
             name.setOpenExternalLinks(True)
             if website:
@@ -15852,7 +15859,7 @@ class GeneralTab(QWidget):
                 key_widget = QLabel(tr("nicht nötig"))
             description = _wrapped_label(tr(source_class.description))
             if source_class.attribution:
-                description.setToolTip(source_class.attribution)
+                description.setToolTip(tr(source_class.attribution))
             sources_grid.addWidget(name, row, 0, Qt.AlignmentFlag.AlignTop)
             sources_grid.addWidget(check, row, 1, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
             sources_grid.addWidget(key_widget, row, 2, Qt.AlignmentFlag.AlignTop)
@@ -15956,10 +15963,11 @@ class GeneralTab(QWidget):
         self._connectivity_worker.finished_check.connect(self._on_connectivity_checked)
         self._connectivity_worker.start()
 
-    def _on_connectivity_checked(self, results: dict[str, tuple[str, str]]) -> None:
+    def _on_connectivity_checked(self, results: dict[str, tuple[str, Any]]) -> None:
         self.connectivity_check_btn.setEnabled(True)
         for row, source_name in enumerate(connectivity_source_names()):
-            status, message = results.get(source_name, results.get("?", ("error", "?")))
+            status, raw_message = results.get(source_name, results.get("?", ("error", "?")))
+            message = i18n.render(raw_message)
             label = tr(self._CONNECTIVITY_STATUS_LABELS.get(status, status))
             item = QTableWidgetItem(f"{label} - {message}")
             item.setForeground(QColor(self._CONNECTIVITY_STATUS_COLORS.get(status, "#000000")))
@@ -16201,11 +16209,11 @@ class DeviceDefaultsTab(QWidget):
 
         from anytone import OPTIONAL_SETTINGS_IMPORT_WARNING
         self.import_optional_settings_check = QCheckBox(tr("Optional Settings mit importieren"))
-        self.import_optional_settings_check.setToolTip(OPTIONAL_SETTINGS_IMPORT_WARNING)
+        self.import_optional_settings_check.setToolTip(tr(OPTIONAL_SETTINGS_IMPORT_WARNING))
         anytone_box = QGroupBox("AnyTone")
         anytone_layout = QVBoxLayout(anytone_box)
         anytone_layout.addWidget(self.import_optional_settings_check)
-        anytone_layout.addWidget(_wrapped_label(tr("Warnung: ") + OPTIONAL_SETTINGS_IMPORT_WARNING))
+        anytone_layout.addWidget(_wrapped_label(tr("Warnung: ") + tr(OPTIONAL_SETTINGS_IMPORT_WARNING)))
         self._anytone_box = anytone_box
 
         self.generic_editor = GenericSettingsEditor()
@@ -16529,13 +16537,13 @@ class _ChannelComparisonDetailDialog(QDialog):
         self.fields_table.resizeRowsToContents()
         self.notes_view.clear()
         for conflict in comparison.conflicts:
-            item = QListWidgetItem(f"[{tr(self._severity_label(conflict.severity))}] {conflict.description}")
+            item = QListWidgetItem(f"[{tr(self._severity_label(conflict.severity))}] {conflict.text}")
             color = ChannelComparisonTab.SEVERITY_COLORS.get(conflict.severity)
             if color is not None:
                 item.setBackground(color)
             self.notes_view.addItem(item)
         for warning in comparison.warnings:
-            self.notes_view.addItem(f"[{tr('Warnung')}] {warning}")
+            self.notes_view.addItem(f"[{tr('Warnung')}] {i18n.render(warning)}")
         if not self.notes_view.count():
             self.notes_view.addItem(tr("Keine Konflikte."))
         self._fit_to_contents()
@@ -16770,7 +16778,7 @@ class ChannelComparisonTab(QWidget):
         ("rx_frequency", "RX-Frequenz"),
         ("tx_frequency", "TX-Frequenz"),
         ("frequency_direction", "RX/TX vertauscht"),
-        ("color_code", "Color Code"),
+        ("color_code", "Farbcode"),
         ("ctcss", "CTCSS"),
         ("modes", "Modi"),
         ("locator", "Locator"),
@@ -17228,8 +17236,8 @@ class ChannelComparisonTab(QWidget):
                 for mode in repeater.modes
             })),
             ", ".join(tr(self.SOURCE_DISPLAY_NAMES.get(s, s)) for s in sorted(comparison.per_source)),
-            "\n".join(conflict.description for conflict in comparison.conflicts),
-            "\n".join(comparison.warnings),
+            "\n".join(conflict.text for conflict in comparison.conflicts),
+            "\n".join(i18n.render(warning) for warning in comparison.warnings),
         ]
 
     # Table columns; a new one only needs its title here, its cell text in
@@ -17674,7 +17682,7 @@ class GenerationWorker(_LowPriorityThread):
         except radiohorizon_zones.ZoneCheckCancelled:
             exit_code = 1
         except Exception as exc:  # noqa: BLE001 - reported in the dialog, not a crash
-            stream.write(f"\nFehler: {exc}\n")
+            stream.write("\n" + tr("Fehler: {error}").format(error=exc) + "\n")
             exit_code = 1
         finally:
             sys.stdout, sys.stderr = original_stdout, original_stderr
@@ -18000,17 +18008,17 @@ class _HyteraRunWorker(_LowPriorityThread):
             while not hytera_automation.has_codeplug_loaded(main_hwnd):
                 choice = self._ask_codeplug_choice()
                 if choice == "cancel":
-                    self.failed.emit(
+                    self.failed.emit(tr(
                         "Abgebrochen - im geöffneten Hytera CPS ist kein Codeplug geladen."
-                    )
+                    ))
                     return
                 if choice == "read":
                     try:
                         hytera_automation.read_from_radio(main_hwnd, progress=self.progress.emit)
                     except hytera_automation.HyteraAutomationError as exc:
-                        self.progress.emit(f"Lesen vom Funkgerät fehlgeschlagen: {exc}")
+                        self.progress.emit(tr("Lesen vom Funkgerät fehlgeschlagen: {error}").format(error=exc))
                 if not hytera_automation.has_codeplug_loaded(main_hwnd):
-                    self.progress.emit("Noch immer kein Codeplug im CPS erkannt.")
+                    self.progress.emit(tr("Noch immer kein Codeplug im CPS erkannt."))
             summary = hytera_automation.clear_and_fill_from_csv(
                 main_hwnd, self._model_name, self._codeplug_dir,
                 self._radio_id, self._radio_alias, progress=self.progress.emit,
@@ -21537,7 +21545,7 @@ class MainWindow(QMainWindow):
         import repeater_sources as repeater_sources_registry
 
         for attribution, url in repeater_sources_registry.attributions():
-            attribution_action = data_sources_menu.addAction(attribution)
+            attribution_action = data_sources_menu.addAction(tr(attribution))
             attribution_action.triggered.connect(lambda checked=False, u=url: QDesktopServices.openUrl(QUrl(f"https://{u}")))
 
     # (preference, display label) pairs, in menu order - "Systemsprache" first since it's the
@@ -21592,7 +21600,7 @@ class MainWindow(QMainWindow):
 
         # ÖVSV's CC BY 4.0 requires naming the source; the others are named as a courtesy.
         attribution_items = "".join(
-            f'<li><a href="https://{url}">{html.escape(attribution)}</a></li>'
+            f'<li><a href="https://{url}">{html.escape(tr(attribution))}</a></li>'
             for attribution, url in repeater_sources_registry.attributions()
         )
         box = QMessageBox(self)
