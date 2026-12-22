@@ -9045,3 +9045,9 @@ executable is never in the way.
     korrigiert werden." The dashboard shows what the repeater reports to the network, so the
     detail window shows "Nur Sysop" instead of a button to ticket.fm-funknetz.de.
 
+502. **"cpgen: GUI" launch config replaces a running instance.** Owner: kill a running instance
+    instead of VS Code's "already running - start another?" prompt. `suppressMultipleSessionWarning`
+    drops the prompt; the preLaunchTask first stops every python process whose command line
+    names `config_gui.py` (PowerShell `Win32_Process` filter, `pkill -f` elsewhere), then runs
+    the cargo build. Unsaved edits in the old window are lost - accepted for development.
+
