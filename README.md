@@ -11,12 +11,12 @@ I want to be able to pull out my radio almost anywhere in the world and work the
 that are there. Anywhere in the world does not fit into a radio - so what is the best we can
 do? That depends on how many channels the radio holds:
 
-| Channel memory | Example | What cpgen puts in |
-|---|---|---|
-| Large | AnyTone | All repeaters of several countries; the repeaters at the places where we stay, with automatic DMR roaming; the repeaters along our travel routes |
-| Medium | Hytera PD755/785/985 | The repeaters at the places where we stay, with automatic DMR roaming (a Roam List per zone); the repeaters along our travel routes; one band per radio |
-| Medium | GD77 (OpenGD77) | The repeaters at the places where we stay; the repeaters along our travel routes (no roaming) |
-| Small | VGC VR-N76 | The repeaters at one or a few places where we stay |
+| Channel memory | Example | Bands | What cpgen puts in |
+|---|---|---|---|
+| Large | AnyTone | 2 m and 70 cm, FM and DMR | All repeaters of several countries; the repeaters at the places where we stay, with automatic DMR roaming; the repeaters along our travel routes |
+| Medium | Hytera PD755/785/985 | 2 m **or** 70 cm (one per variant), FM and DMR | The repeaters at the places where we stay, with automatic DMR roaming (a Roam List per zone); the repeaters along our travel routes |
+| Medium | GD77 (OpenGD77) | 2 m and 70 cm, FM and DMR | The repeaters at the places where we stay; the repeaters along our travel routes (no roaming) |
+| Small | VGC VR-N76 | 2 m and 70 cm, FM only | The repeaters at one or a few places where we stay |
 
 DMR roaming is where the automation pays off most: keeping roaming lists for many zones
 current by hand is hard work, and at scale next to impossible.

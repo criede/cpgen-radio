@@ -13,12 +13,12 @@ Ich möchte mein Funkgerät möglichst an jedem Ort der Welt herausziehen und mi
 funken können, die dort sind. Jeder Ort der Welt passt in kein Funkgerät - was ist also das
 Beste, was wir machen können? Das hängt davon ab, wie viele Kanäle das Gerät fasst:
 
-| Kanalspeicher | Beispiel | Was cpgen hineinlegt |
-|---|---|---|
-| Groß | AnyTone | Alle Relais mehrerer Länder; die Relais an den Orten, an denen wir uns aufhalten, mit automatischem DMR-Roaming; die Relais entlang unserer Fahrrouten |
-| Mittel | Hytera PD755/785/985 | Die Relais an den Orten, an denen wir uns aufhalten, mit automatischem DMR-Roaming (eine Roam List je Zone); die Relais entlang unserer Fahrrouten; ein Band je Gerät |
-| Mittel | GD77 (OpenGD77) | Die Relais an den Orten, an denen wir uns aufhalten; die Relais entlang unserer Fahrrouten (ohne Roaming) |
-| Klein | VGC VR-N76 | Die Relais an einem oder mehreren Orten, an denen wir uns aufhalten |
+| Kanalspeicher | Beispiel | Bänder | Was cpgen hineinlegt |
+|---|---|---|---|
+| Groß | AnyTone | 2 m und 70 cm, FM und DMR | Alle Relais mehrerer Länder; die Relais an den Orten, an denen wir uns aufhalten, mit automatischem DMR-Roaming; die Relais entlang unserer Fahrrouten |
+| Mittel | Hytera PD755/785/985 | 2 m **oder** 70 cm (je nach Variante), FM und DMR | Die Relais an den Orten, an denen wir uns aufhalten, mit automatischem DMR-Roaming (eine Roam List je Zone); die Relais entlang unserer Fahrrouten |
+| Mittel | GD77 (OpenGD77) | 2 m und 70 cm, FM und DMR | Die Relais an den Orten, an denen wir uns aufhalten; die Relais entlang unserer Fahrrouten (ohne Roaming) |
+| Klein | VGC VR-N76 | 2 m und 70 cm, nur FM | Die Relais an einem oder mehreren Orten, an denen wir uns aufhalten |
 
 Beim DMR-Roaming zahlt sich die Automatik am meisten aus: Roaming-Listen für viele Zonen von
 Hand aktuell zu halten ist harte Arbeit und in großem Umfang kaum machbar.
