@@ -17,6 +17,11 @@ do? That depends on how many channels the radio holds:
 | Medium | GD77 (OpenGD77) | The repeaters at the places where we stay, with automatic roaming; the repeaters along our travel routes |
 | Small | VGC VR-N76 | The repeaters at one or a few places where we stay |
 
+And all of it without typing channels: the codeplug is built **fully automatically** from the
+current public repeater data and your configuration, and it **stays current** - a new build
+picks up new, changed and switched-off repeaters, by hand in the GUI or unattended from a
+scheduled task with the command line (see [Command line](#command-line)).
+
 ## Getting started
 
 Download, first start, loading into the radio and the next steps: **[QUICKSTART.md](QUICKSTART.md)** -

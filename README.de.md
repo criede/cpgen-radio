@@ -19,6 +19,11 @@ Beste, was wir machen können? Das hängt davon ab, wie viele Kanäle das Gerät
 | Mittel | GD77 (OpenGD77) | Die Relais an den Orten, an denen wir uns aufhalten, mit automatischem Roaming; die Relais entlang unserer Fahrrouten |
 | Klein | VGC VR-N76 | Die Relais an einem oder mehreren Orten, an denen wir uns aufhalten |
 
+Und das alles, ohne Kanäle abzutippen: Der Codeplug entsteht **vollautomatisch** aus den
+aktuellen öffentlichen Relaisdaten und deiner Konfiguration, und er **bleibt aktuell** - jeder
+neue Lauf übernimmt neue, geänderte und abgeschaltete Relais, von Hand in der GUI oder
+unbeaufsichtigt als geplanter Task über die Kommandozeile (siehe [Kommandozeile](#kommandozeile)).
+
 ## Erste Schritte
 
 Herunterladen, erster Start, ins Funkgerät laden und wie es weitergeht:
