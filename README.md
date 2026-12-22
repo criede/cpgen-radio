@@ -272,20 +272,30 @@ into pieces along the way (`+BT-KA 1`, `+BT-KA 2`, ...).
 #### DOK and Distrikt zones
 
 For the German DARC Ortsverbände (tab "DOK zones (Voronoi)"; pick them in a list or by
-clicking cells on the map). Every German repeater belongs to exactly one Ortsverband: the
-nearest one. Drawn on a map, this cuts Germany into **Voronoi cells** - every place belongs
-to the Ortsverband centre nearest to it, and the border between two cells runs exactly
-halfway between their centres. The cells are computed over all Ortsverbände, also the ones
-you did not select, so a cell always has its true size: selecting only your own OV does not
-make its cell bigger. The cells end at the German border; a repeater abroad lies in no
-cell, because Ortsverbände are German.
+clicking cells on the map).
+
+The idea is simple: **every repeater belongs to the Ortsverband that is closest to it.** Like
+every house belonging to its nearest fire station, the map of Germany falls into areas, one
+per Ortsverband. Where two areas meet, you are exactly as far from the one Ortsverband as
+from the other - the border runs halfway between them. Such areas are called **Voronoi
+cells** after the mathematician who described them; that is the whole trick.
+
+What follows from it:
+
+- Where Ortsverbände are close together (a city), the areas are small; in the countryside
+  they are large.
+- The areas are drawn with all Ortsverbände on the map, also those you did not select. Your
+  OV's area stays the same size whether you pick one OV or all of them - otherwise your OV
+  would "swallow" the repeaters of its neighbours.
+- The areas end at the German border. A repeater abroad belongs to no Ortsverband, because
+  Ortsverbände are German.
 
 - **An OV zone** (`-B01BAMBERG`) holds the repeaters in its cell plus the OV's round-table
   frequency, if the DOK list knows it.
-- **A Distrikt zone** (`-DISTRIKT-B`) is the union of the cells of all its Ortsverbände -
-  not a coarser diagram of its own, so its border follows exactly the OV borders.
-- Like a geo-zone, both take the cell as the area you are in: the coverage check adds
-  reachable repeaters from outside the cell, also from abroad if their input frequency is
+- **A Distrikt zone** (`-DISTRIKT-B`) simply puts the areas of all its Ortsverbände
+  together, so its border follows exactly the OV borders.
+- Like a geo-zone, both take the area as the place you are in: the coverage check adds
+  reachable repeaters from outside the area, also from abroad if their input frequency is
   legal in Germany ("Apply to DOK zones" / "Apply to Distrikt zones" in the Radio Horizon
   settings switches this off).
 
@@ -300,7 +310,7 @@ mean of that place's postcode points. An Ortsverband named after a county gets t
 the county, one of a city district a chosen postcode there. Nothing is guessed: an
 Ortsverband with no place in its name gets the middle of its Distrikt and is marked for
 checking. So the centre is the Ortsverband's town - not its club station or where its
-members live. A centre in the wrong place moves the cell borders: report it like a wrong
+members live. A centre in the wrong place moves the borders: report it like a wrong
 frequency, as an [issue](https://github.com/criede/cpgen-radio/issues).
 
 #### When a zone is too big for the radio

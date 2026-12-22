@@ -287,22 +287,29 @@ cpgen sie unterwegs in Stücke (`+BT-KA 1`, `+BT-KA 2`, ...).
 #### DOK- und Distrikt-Zonen
 
 Für die deutschen DARC-Ortsverbände (Tab „DOK-Zonen (Voronoi)“; Auswahl in einer Liste oder
-per Klick auf die Zellen der Karte). Jedes deutsche Relais gehört zu genau einem
-Ortsverband: dem nächstgelegenen. Auf der Karte zerlegt das Deutschland in
-**Voronoi-Zellen** - jeder Ort gehört zum nächsten OV-Mittelpunkt, und die Grenze zwischen
-zwei Zellen liegt genau in der Mitte zwischen ihren Mittelpunkten. Die Zellen werden über
-alle Ortsverbände berechnet, auch die nicht ausgewählten, damit jede Zelle ihre wahre Größe
-hat: Wählt man nur den eigenen OV, wird seine Zelle nicht größer. Die Zellen enden an der
-deutschen Grenze; ein Relais im Ausland liegt in keiner Zelle, denn Ortsverbände sind
-deutsch.
+per Klick auf die Zellen der Karte).
+
+Die Idee ist einfach: **Jedes Relais gehört zu dem Ortsverband, der ihm am nächsten liegt.**
+Wie jedes Haus zur nächsten Feuerwache gehört, zerfällt die Deutschlandkarte in Gebiete, eins
+je Ortsverband. Wo zwei Gebiete aneinanderstoßen, ist man von beiden Ortsverbänden genau
+gleich weit weg - die Grenze liegt in der Mitte zwischen ihnen. Solche Gebiete heißen nach
+dem Mathematiker, der sie beschrieben hat, **Voronoi-Zellen**; mehr steckt nicht dahinter.
+
+Was daraus folgt:
+
+- Wo Ortsverbände dicht liegen (in der Stadt), sind die Gebiete klein, auf dem Land groß.
+- Die Gebiete werden mit allen Ortsverbänden auf der Karte gezeichnet, auch den nicht
+  ausgewählten. Das Gebiet des eigenen OVs bleibt gleich groß, ob man einen OV wählt oder
+  alle - sonst würde der eigene OV die Relais seiner Nachbarn „schlucken“.
+- Die Gebiete enden an der deutschen Grenze. Ein Relais im Ausland gehört zu keinem
+  Ortsverband, denn Ortsverbände sind deutsch.
 
 - **Eine OV-Zone** (`-B01BAMBERG`) enthält die Relais ihrer Zelle und die Trefffrequenz des
   OVs, wenn die DOK-Liste sie kennt.
-- **Eine Distrikt-Zone** (`-DISTRIKT-B`) ist die Vereinigung der Zellen aller ihrer
-  Ortsverbände - keine eigene, gröbere Zerlegung; ihre Grenze folgt also genau den
-  OV-Grenzen.
-- Wie bei einer Geo-Zone gilt die Zelle als Aufenthaltsraum: Die Abdeckungsprüfung fügt
-  erreichbare Relais von außerhalb der Zelle hinzu, auch aus dem Ausland, wenn ihre
+- **Eine Distrikt-Zone** (`-DISTRIKT-B`) legt einfach die Gebiete aller ihrer
+  Ortsverbände zusammen; ihre Grenze folgt also genau den OV-Grenzen.
+- Wie bei einer Geo-Zone gilt das Gebiet als Aufenthaltsraum: Die Abdeckungsprüfung fügt
+  erreichbare Relais von außerhalb des Gebiets hinzu, auch aus dem Ausland, wenn ihre
   Eingabefrequenz in Deutschland erlaubt ist („Für DOK-Zonen anwenden“ / „Für
   Distrikt-Zonen anwenden“ in den Radiohorizont-Einstellungen schaltet das ab).
 
@@ -318,7 +325,7 @@ Orts. Ein Ortsverband, der nach einem Landkreis heißt, bekommt die Mitte des Kr
 eines Stadtteils eine dort gewählte Postleitzahl. Geraten wird nichts: Ein Ortsverband ohne
 Ort im Namen bekommt die Mitte seines Distrikts und ist zur Prüfung markiert. Der
 Mittelpunkt ist also der Ort des Ortsverbands - nicht seine Clubstation oder die Wohnorte
-der Mitglieder. Ein falsch gesetzter Mittelpunkt verschiebt die Zellgrenzen: wie eine
+der Mitglieder. Ein falsch gesetzter Mittelpunkt verschiebt die Grenzen: wie eine
 falsche Frequenz als [Issue](https://github.com/criede/cpgen-radio/issues) melden.
 
 #### Wenn eine Zone zu groß fürs Gerät ist
