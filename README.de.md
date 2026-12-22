@@ -422,7 +422,50 @@ angelegt.
   („Daten korrigieren“): Ist es dort behoben, haben alle, die diese Quelle nutzen, etwas
   davon.
 
-### Fallstricke
+### Was man von Hand anlegt
+
+Fast alles kommt aus den Quellen. Von Hand legt man nur an, was keine Quelle wissen kann -
+keine Korrekturen (die gehören in die Quelle, siehe oben).
+
+**Manuelle Kanäle** (Tab „Manuelle Kanäle“) sind sinnvoll für:
+
+- Frequenzen, die in keine Relaisliste gehören: die Simplex-Frequenz des eigenen OVs, eine
+  Fieldday- oder Contestfrequenz, einen privaten Link.
+- Ein neues Relais, das noch keine Liste kennt - und es gleichzeitig einer Quelle melden;
+  sobald es dort steht, den eigenen Eintrag wieder löschen.
+
+Sie laufen durch dieselben Filter und Zonen wie jedes andere Relais; „Zone für alle
+manuellen Kanäle generieren“ (Tab „Zonen (global)“) sammelt sie zusätzlich in einer eigenen
+Zone `!MANUELLE KANALE`.
+Nicht für ein Relais mit falschen Daten - das in der Quelle korrigieren.
+
+**Talkgroups** (Tab „Talkgroups“) - automatisch bekommt man:
+
+- 8 (Regional) und 9 (Local), immer angepinnt;
+- mit „Statische und kürzlich aktive TGs der BrandMeister-Relais anpinnen“ (je Geo-Zone):
+  die auf den Relais der Zone statisch geschalteten Talkgroups plus alle, die dort in den
+  letzten 90 Tagen benutzt wurden;
+- dahinter die ganze Talkgroup-Liste von BrandMeister - aber nur, wenn sie ins Gerät passt
+  (AnyTone ja; OpenGD77 und Hytera mit 1024 Kontakten meist nicht, dann bleiben nur die
+  angepinnten).
+
+Von Hand anpinnen, wenn man eine Talkgroup sicher haben will und sie auf keinem der eigenen
+Relais statisch ist - z. B. **91 World-wide**, **92 Europe** oder die Talkgroup der eigenen
+Interessengruppe: Die schaltet man dynamisch durch Drücken auf, also listet sie kein Relais
+als statisch. Angepinnte Talkgroups stehen vorne in der Liste und bilden die Empfangsgruppe
+„BM Pinned“ (die jeder DMR-Kanal mithört), die eigenen zusätzlich „BM manual“. Auch nötig
+für IDs, die die BrandMeister-Liste nicht kennt, z. B. 7 für ein XLX-Reflektormodul (mit
+Namen eintragen).
+
+**Kontakte** (Tab „Kontakte“) - automatisch bekommt man mit „Kontakte aus den letzten 90
+Tagen der Relais und ihrer statischen TGs sammeln“ (je Geo-Zone) alle, die dort gehört
+wurden, benannt `RUFZEICHEN Vorname`. Von Hand ergänzen:
+
+- Leute, die man privat anruft und die auf den eigenen Relais selten zu hören sind - das
+  Rufzeichen genügt, cpgen holt die DMR-ID von radioid.net;
+- Sonder-IDs ohne Rufzeichen, als ID und Name eingetragen - z. B. ein Echo-/Papagei-Dienst
+  oder ein Reflektor.
+
 
 - **Relaisdaten sind nur so gut wie ihre Quellen.** QRT-Relais bleiben in manchen Listen
   stehen, Ablagen sind falsch herum eingetragen, Töne fehlen. Den Vergleichs-Tab prüfen und

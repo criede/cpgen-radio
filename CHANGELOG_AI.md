@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- README: "What you add by hand" - when manual channels, talkgroups (e.g. 91 World-wide, static on no repeater) and contacts make sense, and what comes automatically.
 - README "Information Sources" restructured: API keys, built-in data, sources without and with a key (one table row each), other services, switching off - no repeated information. "Zones across borders" has a circle-over-the-border example.
 - Fixed: "For routes, split by country first" named every country's zone the same (`+COPENHAGEN` twice instead of `+COPENHAGEN DL`/`+COPENHAGEN OZ`) when the zone name was not all upper case.
 - Zones across borders: the CEPT check now uses the countries where you stand when you use a zone. A geo-zone counts the countries its own area lies in - a repeater the coverage check adds from across the border no longer strips e.g. German 70 cm repeaters from a circle that lies entirely in Germany. DOK/Distrikt zones (in Germany) now check foreign repeaters the coverage check adds against Germany. README explains per zone type which country counts and how to influence it; the example zone is now called `Copenhagen`.

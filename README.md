@@ -400,7 +400,49 @@ band of that band plan is made receive-only.
   the source for everyone else. Report it to the source instead ("Correct
   data"): once fixed there, everyone using that source gets it right.
 
-### Pitfalls
+### What you add by hand
+
+Almost everything comes from the sources. By hand you add only what no source can know -
+not corrections (those go to the source, see above).
+
+**Manual channels** (tab "Manual channels") make sense for:
+
+- Frequencies that belong in no repeater list: your club's simplex frequency, a field-day
+  or contest frequency, a private link.
+- A new repeater that no list has yet - and report it to a source at the same time; once
+  it is listed, delete your entry again.
+
+They go through the same filters and zones as every other repeater; "Generate a zone for
+all manual channels" (tab "Zones (global)") also collects them in a zone `!MANUELLE KANALE`
+of their own. Not for a
+repeater whose data is wrong - correct it at the source.
+
+**Talkgroups** (tab "Talkgroups") - automatically you get:
+
+- 8 (Regional) and 9 (Local), always pinned;
+- with "Pin static and recently active TGs of the BrandMeister repeaters" (per geo-zone):
+  the talkgroups static on the zone's repeaters plus every talkgroup used through them in
+  the last 90 days;
+- BrandMeister's whole talkgroup list behind that - but only if it fits the radio
+  (AnyTone yes; OpenGD77 and Hytera with 1024 contacts usually not, then only the pinned
+  ones remain).
+
+Pin a talkgroup by hand when you want it for sure and it is static on none of your
+repeaters - e.g. **91 World-wide**, **92 Europe** or a talkgroup of your interest group: you
+switch it on dynamically by keying it, so no repeater lists it as static. Pinned talkgroups
+come first in the list and form the receive group "BM Pinned" (which every DMR channel
+listens to), your own ones also "BM manual". Also needed for IDs BrandMeister's registry
+does not know, e.g. 7 for an XLX reflector module (enter them with a name).
+
+**Contacts** (tab "Contacts") - automatically you get, with "Collect contacts from the
+last 90 days of the repeaters and their static TGs" (per geo-zone), everyone heard there,
+named `CALLSIGN Firstname`. Add by hand:
+
+- people you call privately who are rarely heard on your repeaters - a callsign is enough,
+  cpgen looks up the DMR ID at radioid.net;
+- special IDs with no callsign, entered as ID and name - e.g. an echo/parrot service or a
+  reflector.
+
 
 - **Repeater data is only as good as its sources.** QRT repeaters linger in some lists,
   offsets are entered the wrong way round, tones are missing. Check the comparison tab and
