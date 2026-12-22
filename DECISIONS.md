@@ -9020,3 +9020,18 @@ executable is never in the way.
     checkboxes only, drives `_render_map()`) and `codeplug_zone_list` ("Zonen im Codeplug →
     Tabelle", current row drives `_show_zone_channels()`), the latter hidden while no build
     has produced zone details.
+
+499. **"Kanäle berechnen" result cached on disk per input hash.** Owner: "Ergebnis von calculate
+    channels besser cachen und verwenden, falls sich nichts an der Konfiguration geändert hat".
+    `CodeplugChannelsWorker` pickles its nine `finished_build` values to
+    `<cache_dir>/channel-preview/<hash>.pickle`; the hash covers the codeplug's entry plus all
+    global settings (another codeplug's entry and the section fold state excluded), the
+    source-cache mtimes of its countries (computed after the build, so a source it just
+    re-fetched counts with its new mtime) and the newest mtime of the program's `.py`/`data`
+    files (the executable when frozen), so a code change never reuses an old result. A hit
+    is restored once after `configure()` (not on tab switches, AGENTS.md) and only while
+    younger than `max_cache_age_days` - the age after which a build would re-fetch the
+    sources anyway; radioid/BrandMeister contact caches are not in the key and age out the
+    same way. Pickle, not JSON: the result holds tuples the map code relies on, and the file
+    is a local cache in the user's own cache dir.
+

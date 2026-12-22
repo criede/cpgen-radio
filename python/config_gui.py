@@ -10126,6 +10126,92 @@ class _TeeStreamEmitter(QObject):
         self._original.flush()
 
 
+# A finished "Kanäle berechnen" result, kept on disk (owner: "Ergebnis besser cachen und
+# verwenden, falls sich nichts an der Konfiguration geändert hat"). The file name is a hash
+# of everything the result depends on: this codeplug's entry plus the global settings, the
+# mtime of every source cache of its countries (_country_source_fingerprint(), the same
+# signature the comparison cache trusts) and the program's own files. A hit is reused at
+# most max_cache_age_days, the age after which the sources themselves would be re-fetched.
+_CHANNELS_CACHE_VERSION = 1
+_CODEPLUG_UI_STATE_KEY = "ui_expanded_sections"
+_CHANNELS_RESULT_FIELDS = 9  # CodeplugChannelsWorker.finished_build's argument count
+
+
+def _program_stamp() -> float:
+    """Newest mtime of the code and bundled data: a changed algorithm must not reuse a result."""
+    if getattr(sys, "frozen", False):
+        paths = [Path(sys.executable)]
+    else:
+        here = Path(__file__).resolve().parent
+        paths = [*here.glob("*.py"), *(here.parent / "data").glob("*")]
+    return max((path.stat().st_mtime for path in paths if path.is_file()), default=0.0)
+
+
+def _channels_cache_config(full_config: dict[str, Any], match: int | str) -> dict[str, Any]:
+    """The config part one codeplug's result depends on: the global settings and its own
+    entry without the section fold state; editing another codeplug keeps this one's hit."""
+    data = dict(full_config)
+    entries = data.get("codeplugs")
+    if isinstance(entries, list):
+        if isinstance(match, int) and 0 <= match < len(entries):
+            entries = [entries[match]]
+        data["codeplugs"] = [
+            {k: v for k, v in entry.items() if k != _CODEPLUG_UI_STATE_KEY} if isinstance(entry, dict) else entry
+            for entry in entries
+        ]
+    return data
+
+
+def _channels_cache_path(cpgen_config, cache_config: dict[str, Any], countries: list[str]) -> Path:
+    import hashlib
+
+    sources = cpgen_config.repeater_sources()
+    payload = {
+        "version": _CHANNELS_CACHE_VERSION,
+        "program": _program_stamp(),
+        "config": cache_config,
+        "sources": {
+            country: _country_source_fingerprint(country, sources, cpgen_config.cache_dir) for country in countries
+        },
+    }
+    digest = hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode("utf-8")).hexdigest()
+    return cpgen_config.cache_dir / "channel-preview" / f"{digest}.pickle"
+
+
+def _load_cached_channels(path: Path, max_age_days: float) -> tuple | None:
+    import pickle
+
+    try:
+        if time.time() - path.stat().st_mtime > max_age_days * 86400:
+            return None
+        with path.open("rb") as handle:
+            result = pickle.load(handle)
+    except Exception:  # noqa: BLE001 - an unreadable or outdated cache file is a miss
+        return None
+    if not isinstance(result, tuple) or len(result) != _CHANNELS_RESULT_FIELDS:
+        return None
+    return result
+
+
+def _save_cached_channels(path: Path, result: tuple, max_age_days: float) -> None:
+    """Writes atomically and drops results older than the reuse window - every config edit
+    makes a new file, so without pruning the folder would only grow."""
+    import pickle
+
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp_path = path.with_suffix(f".{os.getpid()}.tmp")
+        with temp_path.open("wb") as handle:
+            pickle.dump(result, handle, protocol=pickle.HIGHEST_PROTOCOL)
+        os.replace(temp_path, path)
+        now = time.time()
+        for old in path.parent.glob("*.pickle"):
+            if now - old.stat().st_mtime > max_age_days * 86400:
+                old.unlink(missing_ok=True)
+    except OSError as exc:
+        print(f"Channel preview cache not written: {exc}", file=sys.stderr)
+
+
 class CodeplugChannelsWorker(_LowPriorityThread):
     """Runs cpgen.build_codeplug_channels() on a background thread for one already-resolved
     (cpgen_config, model, codeplug) triple (live BrandMeister/RepeaterBook/repeatermap.de/geocoding calls,
@@ -10160,12 +10246,16 @@ class CodeplugChannelsWorker(_LowPriorityThread):
     zone_progress = Signal(str)
     progress = Signal(str)
 
-    def __init__(self, cpgen_config, model, codeplug, label: str, parent=None):
+    def __init__(self, cpgen_config, model, codeplug, label: str, parent=None, cache_config: dict | None = None):
         super().__init__(parent)
         self.cpgen_config = cpgen_config
         self.model = model
         self.codeplug = codeplug
         self.label = label
+        # _channels_cache_config() of the build's own inputs; None keeps no result on disk.
+        # The countries are read now: the build itself rewrites zone_filters.
+        self.cache_config = cache_config
+        self.cache_countries = list(codeplug.zone_filters.get("countries") or [])
         # Set at the very start of run() (on this worker's own thread) to
         # threading.get_ident() - NOT a Qt-level thread handle, which is a different value
         # radiohorizon_precompute.kill_rust_processes_for_thread() couldn't use. None until
@@ -10396,10 +10486,17 @@ class CodeplugChannelsWorker(_LowPriorityThread):
                 if zone.content_key in geo_names and zone.name.lstrip(".$").startswith(GEO_ZONE_NAME_MARKER):
                     geo_zone_counts[zone.content_key][1 if zone.calls_part else 0].append(len(zone.channels))
 
-            self.finished_build.emit(
+            built = (
                 result, zones, geo_zone_channel_names, zone_details, stats, geo_zone_counts, unused_repeaters,
                 alphabetical_zone_names, self.codeplug.geo_zone_channels,
             )
+            if self.cache_config is not None:
+                # Keyed after the build: a source it just re-fetched has its new mtime.
+                _save_cached_channels(
+                    _channels_cache_path(self.cpgen_config, self.cache_config, self.cache_countries),
+                    built, self.cpgen_config.max_cache_age_days,
+                )
+            self.finished_build.emit(*built)
         except radiohorizon_zones.ZoneCheckCancelled:
             # An intentional stop (see cancel()'s own docstring), not a failure - no
             # finished_build/failed signal at all, exactly as if this worker had simply
@@ -10656,11 +10753,12 @@ class CodeplugChannelsMapPanel(QWidget):
         self.provider_combo.currentTextChanged.connect(self._render_map)
         top.addWidget(self.provider_combo)
         self.build_btn = QPushButton(tr("🛰️ Kanäle berechnen"))
-        self.build_btn.setToolTip(tr(
+        self._build_btn_tooltip = tr(
             "Berechnet live, welche Kanäle mit den aktuellen Filtern (Länder/Bänder/Modi/"
             "Netzwerke, Geräte-Kapazitätsgrenzen, wirksame Geo-Zonen) tatsächlich generiert "
             "würden - danach über die Auswahl rechts daneben anzeigbar."
-        ))
+        )
+        self.build_btn.setToolTip(self._build_btn_tooltip)
         # Bold until the first successful build (_on_built()/seed() revert it) - draws the
         # eye to the one action needed on a map that has never actually computed anything
         # yet, explicitly requested alongside starting with a genuinely empty zone list (see
@@ -10892,23 +10990,53 @@ class CodeplugChannelsMapPanel(QWidget):
         self._config_provider = config_provider
         self._match_provider = match_provider
         self._stats_callback = stats_callback
+        # After the caller's own setup (the popup seeds right after configure()).
+        QTimer.singleShot(0, self._restore_cached_build)
 
     def _set_build_btn_bold(self, bold: bool) -> None:
         font = self.build_btn.font()
         font.setBold(bold)
         self.build_btn.setFont(font)
 
+    def _resolve(self):
+        """(cpgen_config, model, codeplug, label, cache_config) for this panel's codeplug;
+        raises ValueError like _resolve_codeplug_for_map()."""
+        assert self._config_provider is not None and self._match_provider is not None
+        full_config, match = self._config_provider(), self._match_provider()
+        cpgen_config, model, codeplug, label = _resolve_codeplug_for_map(full_config, match)
+        return cpgen_config, model, codeplug, label, _channels_cache_config(full_config, match)
+
+    def _restore_cached_build(self) -> None:
+        """Shows the last result for unchanged inputs without computing (see
+        _channels_cache_path()). Runs once after configure(), never on a tab switch."""
+        if self._channels_ever_built or self._config_provider is None or self._match_provider is None:
+            return
+        try:
+            cpgen_config, _model, codeplug, _label, cache_config = self._resolve()
+        except ValueError:
+            return
+        countries = list(codeplug.zone_filters.get("countries") or [])
+        cached = _load_cached_channels(
+            _channels_cache_path(cpgen_config, cache_config, countries), cpgen_config.max_cache_age_days
+        )
+        if cached is None or self._channels_ever_built:
+            return
+        self._on_built(*cached)
+        self.build_btn.setText(tr("🛰️ Kanäle berechnen ({count} gespeichert)").format(count=len(cached[0])))
+        self.build_btn.setToolTip(tr(
+            "Ergebnis der letzten Berechnung mit derselben Konfiguration und denselben "
+            "Quelldaten - neu berechnen ist nur nach einer Änderung nötig."
+        ))
+
     def _build(self) -> None:
         if self._config_provider is None or self._match_provider is None:
             return
         try:
-            cpgen_config, model, codeplug, label = _resolve_codeplug_for_map(
-                self._config_provider(), self._match_provider()
-            )
+            cpgen_config, model, codeplug, label, cache_config = self._resolve()
         except ValueError as exc:
             self._show_error(tr("Kanäle können nicht berechnet werden: {error}").format(error=exc), "")
             return
-        self._start_worker(cpgen_config, model, codeplug, label)
+        self._start_worker(cpgen_config, model, codeplug, label, cache_config)
 
     def _show_error(self, summary: str, log: str) -> None:
         self.error_label.setText(summary)
@@ -10916,7 +11044,7 @@ class CodeplugChannelsMapPanel(QWidget):
         self.error_log_btn.setVisible(bool(log))
         self.error_row.setVisible(True)
 
-    def _start_worker(self, cpgen_config, model, codeplug, label: str) -> None:
+    def _start_worker(self, cpgen_config, model, codeplug, label: str, cache_config: dict | None = None) -> None:
         """Starts a fresh CodeplugChannelsWorker, tagged with the generation it belongs to
         (see the class docstring's own note on _generation/_on_built_if_current() - NOT a
         QThread.terminate() of whatever was already running: killing a thread genuinely
@@ -10961,7 +11089,7 @@ class CodeplugChannelsMapPanel(QWidget):
         self.build_btn.setEnabled(False)
         self.build_btn.setText(tr("Berechne…"))
         self.error_row.setVisible(False)
-        self._worker = CodeplugChannelsWorker(cpgen_config, model, codeplug, label, self)
+        self._worker = CodeplugChannelsWorker(cpgen_config, model, codeplug, label, self, cache_config)
         self.build_started.emit()
         self._worker.finished_build.connect(
             lambda *args, gen=generation: self._on_built_if_current(gen, *args)
@@ -11031,6 +11159,7 @@ class CodeplugChannelsMapPanel(QWidget):
         self._apply_map_size()
         self.build_btn.setEnabled(True)
         self.build_btn.setText(tr("🛰️ Kanäle berechnen ({count} gefunden)").format(count=len(channels)))
+        self.build_btn.setToolTip(self._build_btn_tooltip)
         self._set_build_btn_bold(False)
         if not self.channel_filter_button.selected():
             # set_selected() is silent (no `changed` signal) by design - seeding a selection
@@ -11398,9 +11527,7 @@ class CodeplugChannelsMapPanel(QWidget):
         if self._config_provider is None or self._match_provider is None:
             return []
         try:
-            cpgen_config, model, codeplug, label = _resolve_codeplug_for_map(
-                self._config_provider(), self._match_provider()
-            )
+            cpgen_config, model, codeplug, label, cache_config = self._resolve()
         except ValueError:
             return []
         self._generation += 1
@@ -11408,7 +11535,7 @@ class CodeplugChannelsMapPanel(QWidget):
         self.build_btn.setEnabled(False)
         self.build_btn.setText(tr("Berechne…"))
         self.error_row.setVisible(False)
-        worker = CodeplugChannelsWorker(cpgen_config, model, codeplug, label, self)
+        worker = CodeplugChannelsWorker(cpgen_config, model, codeplug, label, self, cache_config)
         self._worker = worker
         loop = QEventLoop()
         worker.finished_build.connect(lambda *args, gen=generation: self._on_built_if_current(gen, *args))
@@ -22439,7 +22566,7 @@ class MainWindow(QMainWindow):
         self._sync_background_controls_from_status(background)
         self.general_tab.update_background_status(background)
 
-    _UI_STATE_KEY = "ui_expanded_sections"
+    _UI_STATE_KEY = _CODEPLUG_UI_STATE_KEY
 
     @classmethod
     def _without_ui_state(cls, data: "dict[str, Any] | None") -> "dict[str, Any] | None":

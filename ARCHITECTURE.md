@@ -865,6 +865,11 @@ below) - only "Generic" is shared across both manufacturers now.
   snapshot comparison every 2&nbsp;s and auto-restarted the fetch on any detected change,
   which made routine editing trigger a live BrandMeister/RepeaterBook/geocoding fetch (the
   same cost as a real generation run) on every relevant keystroke.
+  A finished result is kept under `<cache_dir>/channel-preview/<sha256>.pickle`, keyed by
+  the codeplug's own entry plus global settings (fold state stripped), the source-cache
+  mtimes of its countries (`_country_source_fingerprint()`) and the program files' mtime;
+  opening a codeplug tab shows a matching result (younger than `max_cache_age_days`)
+  without computing - a file read, no fetch.
 - The Codeplugs tab bar has a context menu for cloning or deleting an entry. A clone is
   inserted directly after its source, copies its complete current in-memory settings, and
   receives the first free `device_id` of the form `<old-id>-2`, `<old-id>-3`, ... so its
