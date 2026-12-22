@@ -579,7 +579,11 @@ class FmFunknetzSource(_SingleFileSource):
     priority = _ENRICH_PRIORITY
 
     def correction(self, repeater: Any) -> Correction | None:
-        return Correction("https://ticket.fm-funknetz.de", "Ticketsystem des FM-Funknetzes.")
+        # Owner: like EchoLink, the dashboard shows what the repeater itself reports to the
+        # network - only its sysop can fix it (replaces the ticket-system route).
+        return Correction("", "Nur durch den Relaisbetreiber korrigierbar, in den FM-Funknetz-Einstellungen des "
+                          "Relais (Frequenz, Ton, Standort) - bitte den Sysop ansprechen.",
+                          short="Nur Sysop:\nFM-Funknetz-Einstellungen")
 
     def module(self) -> Any:
         import fmfunknetz

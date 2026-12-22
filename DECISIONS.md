@@ -9040,3 +9040,8 @@ executable is never in the way.
     normally checks the repeater's licence document, so a frequency error there is unlikely -
     the hint says so, pointing the user at the other sources first.
 
+501. **FM-Funknetz errors are sysop-only, like EchoLink (amends the ticket route listed in an
+    earlier entry).** Owner: "Fehler bei FM-Funknetz müssen wie bei EchoLink durch den Sysop
+    korrigiert werden." The dashboard shows what the repeater reports to the network, so the
+    detail window shows "Nur Sysop" instead of a button to ticket.fm-funknetz.de.
+
