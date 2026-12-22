@@ -30,6 +30,11 @@ unbeaufsichtigt als geplanter Task (siehe [Kommandozeile](#kommandozeile)). Am m
 das beim DMR-Roaming: Roaming-Listen für viele Zonen von Hand aktuell zu halten ist harte
 Arbeit und in großem Umfang kaum machbar.
 
+Und ich will wissen, welche Relais ich von meinem Standort aus realistisch probieren kann.
+Dafür rechnet cpgen das Gelände zwischen dem Ort und jedem Relais durch (siehe
+[Die Idee](#die-idee)) und nimmt die erreichbaren in die Zonen - auch ein fernes Relais auf
+dem Berg, nicht aber das nahe hinter dem Hügel.
+
 Perspektivisch: Funkgeräte mit 10 m und 23 cm; weitere Analoggeräte, D-Star- und C4FM-Geräte,
 klassische Geräte und China-Radios.
 

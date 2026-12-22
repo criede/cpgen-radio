@@ -27,6 +27,11 @@ scheduled task (see [Command line](#command-line)). It pays off most with DMR ro
 keeping roaming lists for many zones current by hand is hard work, and at scale next to
 impossible.
 
+And I want to know which repeaters I can realistically try from where I am. For that cpgen
+works through the terrain between the place and every repeater (see [The idea](#the-idea))
+and puts the reachable ones into the zones - a distant one on a mountain too, but not the
+nearby one behind the hill.
+
 Planned: radios with 10 m and 23 cm; more analog radios, D-Star and C4FM radios, classic
 radios and Chinese radios.
 
