@@ -7239,6 +7239,34 @@ class _RoamingNameChecklist(_ToggleList):
         # mehrspaltig".
         # (flow, wrapping and resize mode come from _ToggleList)
         self._pending_selection: set[str] = set()
+        # {key: selected} of entries shown read-only - a global zone the codeplug took over
+        # keeps the global block's setting (see set_locked()); never part of selected_keys().
+        self._locked: dict[str, bool] = {}
+
+    def set_locked(self, locked: dict[str, bool]) -> None:
+        self._locked = dict(locked)
+        self._apply_locks()
+
+    def _apply_locks(self) -> None:
+        was_blocked = self.blockSignals(True)
+        try:
+            for i in range(self.count()):
+                item = self.item(i)
+                key = item.data(Qt.ItemDataRole.UserRole)
+                if key in self._locked:
+                    item.setData(_DOK_SELECTED_ROLE, self._locked[key])
+                    item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEnabled)
+                    item.setToolTip(tr("Von global übernommen - Einstellung im Tab „Zonen (global)“."))
+                else:
+                    item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEnabled)
+                    item.setToolTip("")
+                _style_dok_item(item)
+        finally:
+            self.blockSignals(was_blocked)
+
+    def _toggle_item(self, item: "QListWidgetItem") -> None:
+        if item.data(Qt.ItemDataRole.UserRole) not in self._locked:
+            super()._toggle_item(item)
 
     def set_items(self, items: list[tuple[str, str]]) -> None:
         # Unchanged catalog (the common case: many editors re-announce the same selection
@@ -7248,6 +7276,7 @@ class _RoamingNameChecklist(_ToggleList):
             self.item(i).data(Qt.ItemDataRole.UserRole) == key and self.item(i).text() == label
             for i, (key, label) in enumerate(items)
         ):
+            self._apply_locks()
             return
         previously_checked = {
             self.item(i).data(Qt.ItemDataRole.UserRole) for i in range(self.count())
@@ -7262,6 +7291,7 @@ class _RoamingNameChecklist(_ToggleList):
             _style_dok_item(item)
             self.addItem(item)
         self._pending_selection -= {key for key, _label in items}
+        self._apply_locks()
         self._fit_height()
 
     def selected_keys(self) -> list[str]:
@@ -7271,9 +7301,9 @@ class _RoamingNameChecklist(_ToggleList):
         # silently look like "nothing selected" just because its own catalog wasn't ready.
         checked = [
             self.item(i).data(Qt.ItemDataRole.UserRole) for i in range(self.count())
-            if _dok_item_selected(self.item(i))
+            if _dok_item_selected(self.item(i)) and self.item(i).data(Qt.ItemDataRole.UserRole) not in self._locked
         ]
-        return checked + list(self._pending_selection)
+        return checked + [key for key in self._pending_selection if key not in self._locked]
 
     def set_selected_keys(self, keys: list[str]) -> None:
         wanted = set(keys)
@@ -7282,7 +7312,8 @@ class _RoamingNameChecklist(_ToggleList):
             item = self.item(i)
             key = item.data(Qt.ItemDataRole.UserRole)
             known.add(key)
-            item.setData(_DOK_SELECTED_ROLE, key in wanted)
+            if key not in self._locked:
+                item.setData(_DOK_SELECTED_ROLE, key in wanted)
         # Not yet an item at all - keep it pending instead of silently dropping it; also
         # drop any stale pending key set_items() already resolved (or that's no longer
         # wanted) so a later set_items() call doesn't spuriously re-check something this
@@ -7294,12 +7325,14 @@ class _RoamingNameChecklist(_ToggleList):
         layout above, once these lists could hold enough entries (many OVs/Distrikte) that
         checking each individually became tedious."""
         for i in range(self.count()):
-            self.item(i).setData(_DOK_SELECTED_ROLE, True)
+            if self.item(i).data(Qt.ItemDataRole.UserRole) not in self._locked:
+                self.item(i).setData(_DOK_SELECTED_ROLE, True)
 
     def deselect_all(self) -> None:
         """"Alle deaktivieren" button - counterpart to select_all() above."""
         for i in range(self.count()):
-            self.item(i).setData(_DOK_SELECTED_ROLE, False)
+            if self.item(i).data(Qt.ItemDataRole.UserRole) not in self._locked:
+                self.item(i).setData(_DOK_SELECTED_ROLE, False)
         self._pending_selection.clear()
 
 
@@ -7768,6 +7801,24 @@ class RoamingZonesEditor(QWidget):
         self.geo_zones_list.set_items(items)
         self.gps_geo_zones_list.set_items(items)
         self.scan_geo_zones_list.set_items(items)
+
+    def set_inherited_global_roaming(
+        self, global_values: dict[str, Any], geo: list[str], doks: list[str], distrikte: list[str],
+    ) -> None:
+        """Shows the DMR-/GPS-roaming state of global zones this codeplug took over
+        ("Globale Zonen zusätzlich übernehmen") read-only, from the global block
+        `global_values`: config._add_included_global_zones() applies exactly that setting.
+        Scan lists stay editable per codeplug."""
+        for checklist, names, key in (
+            (self.geo_zones_list, geo, "roaming_zone_names"),
+            (self.gps_geo_zones_list, geo, "gps_roaming_zone_names"),
+            (self.dok_zones_list, doks, "roaming_dok_zones"),
+            (self.gps_dok_zones_list, doks, "gps_roaming_dok_zones"),
+            (self.distrikt_zones_list, distrikte, "roaming_distrikt_zones"),
+            (self.gps_distrikt_zones_list, distrikte, "gps_roaming_distrikt_zones"),
+        ):
+            on = {str(n) for n in (global_values.get(key) or [])}
+            checklist.set_locked({name: name in on for name in names})
 
     def roaming_zone_names(self) -> list[str]:
         return self.geo_zones_list.selected_keys()
@@ -8262,6 +8313,9 @@ class _IncludedGlobalZonesEditor(QWidget):
             self._selected_distrikt, self._empty_distrikt_note,
         )
         self._lists_built = True
+        # Listeners show the taken-over zones' global roaming state - which may have changed
+        # in the global tab since; refresh them too.
+        self.changed.emit()
 
     @staticmethod
     def _dok_entries_sorted(doks: list[str]) -> "list[tuple[str, str]]":
@@ -11455,6 +11509,19 @@ class CodeplugWidget(QScrollArea):
                     _refresh_roaming_dok_distrikt_names(
                         zones_editor.dok_zones_editor, editor, zones_editor.include_global_zones_editor
                     )
+                # Taken-over global zones: their global DMR-/GPS-roaming, read-only. A
+                # same-named local zone is not taken over (config._add_included_global_zones()).
+                included = zones_editor.include_global_zones_editor
+                picked = included.values() if included is not None else {}
+                local_geo = {str(entry.get("name", "")) for entry in zones_editor.geo_zones_editor.values()}
+                self.roaming_zones_editor.set_inherited_global_roaming(
+                    zones_editor._current_global_zone_values() if included is not None else {},
+                    [n for n in picked.get("include_global_geo_zones") or [] if n not in local_geo],
+                    [d for d in picked.get("include_global_dok_zones") or []
+                     if d not in zones_editor.dok_zones_editor.selected_doks()],
+                    [d for d in picked.get("include_global_dok_distrikt_zones") or []
+                     if d not in zones_editor.dok_zones_editor.selected_distrikte()],
+                )
 
             zones_editor.geo_zones_editor.changed.connect(refresh_zone_names)
             zones_editor.dok_zones_editor.changed.connect(refresh_zone_names)

@@ -1064,6 +1064,7 @@ _CATALOG_EN: dict[str, str] = {
         "{label} ({count} of {total} · {pct_total:.1f}% of all channels)",
     "{label} (0 von 0)": "{label} (0 of 0)",
     "Log anzeigen": "Show log",
+    "Von global übernommen - Einstellung im Tab „Zonen (global)“.": "Taken over from global - set in the \"Zonen (global)\" tab.",
     "Einstellungen kopieren": "Copy settings",
     "Einstellungen kopieren nach": "Copy settings to",
     "Überschreiben": "Overwrite",

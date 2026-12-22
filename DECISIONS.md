@@ -8645,3 +8645,12 @@ executable is never in the way.
     (`RoamingZonesEditor.set_separate_roaming_zones_supported()`). A saved cluster selection
     stays in the config, so switching back to AnyTone restores it. Hytera's zone-attached
     roaming (roaming-flagged geo/DOK/Distrikt zones -> RoamList.csv) is unaffected.
+
+464. **A taken-over global zone keeps its global DMR-/GPS-roaming setting, shown read-only.**
+    Owner: "wenn eine Zone von global übernommen wird, dann die DMR- und GPS-Roamingzonen-
+    einstellungen der globalen Zonen anzeigen, aber nicht editierbar machen" (supersedes the
+    per-codeplug switch added just before). `config._add_included_global_zones()` replaces an
+    imported zone's membership in the codeplug's `roaming_*`/`gps_roaming_*` lists with the
+    global block's; a same-named local zone is not imported and keeps its local setting. The
+    GUI shows those entries greyed with the global state (`_RoamingNameChecklist.set_locked()`)
+    and never saves them locally. Scan lists of taken-over zones stay a per-codeplug choice.

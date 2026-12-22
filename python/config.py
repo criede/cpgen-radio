@@ -886,9 +886,10 @@ def _add_included_global_zones(
     # (wanted, list key in this codeplug, list key in the global block) - dok_zones and
     # dok_distrikt_zones are lists of plain strings (matched by value); geo_zones (handled
     # separately below) is a list of dicts (matched by their own "name").
-    for wanted, local_key, global_key in (
-        (dok_include, "dok_zones", "dok_zones"),
-        (distrikt_include, "dok_distrikt_zones", "dok_distrikt_zones"),
+    imported: dict[str, set[str]] = {"geo": set(), "dok": set(), "distrikt": set()}
+    for kind, wanted, local_key, global_key in (
+        ("dok", dok_include, "dok_zones", "dok_zones"),
+        ("distrikt", distrikt_include, "dok_distrikt_zones", "dok_distrikt_zones"),
     ):
         if not wanted:
             continue
@@ -900,6 +901,7 @@ def _add_included_global_zones(
             if value in wanted_set and value not in local_set:
                 local_values.append(value)
                 local_set.add(value)
+                imported[kind].add(value)
         zone_filters[local_key] = local_values
     if geo_include:
         wanted_set = set(geo_include)
@@ -911,6 +913,26 @@ def _add_included_global_zones(
             if name in wanted_set and name not in local_names:
                 local_geo.append(dict(entry))
                 local_names.add(name)
+                imported["geo"].add(name)
         zone_filters["geo_zones"] = local_geo
+    # An imported zone keeps its GLOBAL DMR-/GPS-roaming setting (owner: shown, not editable
+    # in the codeplug): its membership in the codeplug's roaming lists is replaced by the
+    # global one. A same-named local zone was not imported and keeps the local setting.
+    for kind, roaming_keys in _INCLUDED_ROAMING_KEYS.items():
+        names = imported[kind]
+        if not names:
+            continue
+        for key in roaming_keys:
+            global_on = {str(n) for n in (global_zone_settings.get(key) or [])} & names
+            local = [str(n) for n in (zone_filters.get(key) or []) if str(n) not in names]
+            zone_filters[key] = local + sorted(global_on)
     return zone_filters
+
+
+# Roaming lists whose entries for an imported global zone come from the global block.
+_INCLUDED_ROAMING_KEYS = {
+    "geo": ("roaming_zone_names", "gps_roaming_zone_names"),
+    "dok": ("roaming_dok_zones", "gps_roaming_dok_zones"),
+    "distrikt": ("roaming_distrikt_zones", "gps_roaming_distrikt_zones"),
+}
 
