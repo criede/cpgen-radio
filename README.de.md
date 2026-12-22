@@ -11,7 +11,8 @@ englischen gepflegt.*
 
 Ich möchte mein Funkgerät möglichst an jedem Ort der Welt herausziehen und über die Relais dort
 funken. Neuer Urlaubsort? Familientreffen? Die passenden Kanäle sind auf Knopfdruck im
-Funkgerät. Die ganze Welt passt in kein Funkgerät - was ist also das Beste, was wir machen
+Funkgerät. Ungeplant irgendwo? Möglichst viele Relais sind über ihr Rufzeichen direkt aus
+alphabetischen Zonen anwählbar. Die ganze Welt passt in kein Funkgerät - was ist also das Beste, was wir machen
 können? Das hängt vom Gerät ab:
 
 | Kanalspeicher | Beispiel | Bänder | Was cpgen hineinlegt |
