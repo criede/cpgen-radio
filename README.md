@@ -136,6 +136,7 @@ uses - and the cached copy is missing or older than its maximum age:
 | Data | Maximum age |
 |---|---|
 | Repeater lists of a country | `max_cache_age_days` (General tab, default 90 days) |
+| RepeaterBook (its terms allow no offline copy) | 1 day |
 | EchoLink, FM-Funknetz (online state changes quickly) | 4 hours |
 | BrandMeister Last Heard | one query per repeater/talkgroup and day |
 | Copernicus terrain tiles | never expire |
@@ -146,7 +147,7 @@ country's cache in Tools → Cache Management before generating, or set a shorte
 `max_cache_age_days`.
 
 If a refresh fails, cpgen keeps working with the older copy - an outdated list is better
-than none. Tools → Cache Management refreshes or clears a cache on request. A source that is
+than none - except RepeaterBook, whose copy is deleted after one day. Tools → Cache Management refreshes or clears a cache on request. A source that is
 unreachable and has no cache yet is left out with a warning. Every generated codeplug contains a
 `SOURCES.txt` naming the sources of its channels.
 

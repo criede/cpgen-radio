@@ -144,6 +144,7 @@ gespeicherte Kopie fehlt oder älter als ihr Höchstalter ist:
 | Daten | Höchstalter |
 |---|---|
 | Relaislisten eines Landes | `max_cache_age_days` (Tab „Allgemein“, Standard 90 Tage) |
+| RepeaterBook (seine Regeln erlauben keine Offline-Kopie) | 1 Tag |
 | EchoLink, FM-Funknetz (Online-Status ändert sich schnell) | 4 Stunden |
 | BrandMeister Last Heard | eine Abfrage je Relais/Talkgroup und Tag |
 | Copernicus-Geländekacheln | laufen nie ab |
@@ -154,7 +155,7 @@ vor dem Erzeugen den Cache dieses Landes unter „Tools → Cache-Management“ 
 löschen - oder ein kürzeres `max_cache_age_days` einstellen.
 
 Schlägt eine Aktualisierung fehl, arbeitet cpgen mit der älteren Kopie weiter - eine veraltete
-Liste ist besser als keine. „Tools → Cache-Management“ erneuert oder löscht einen Cache auf
+Liste ist besser als keine - außer bei RepeaterBook, dessen Kopie nach einem Tag gelöscht wird. „Tools → Cache-Management“ erneuert oder löscht einen Cache auf
 Wunsch. Eine nicht erreichbare Quelle ohne vorhandenen Cache wird mit einer Warnung
 ausgelassen. Jeder erzeugte Codeplug enthält eine `SOURCES.txt` mit den Quellen seiner Relaisdaten.
 
