@@ -9075,3 +9075,15 @@ executable is never in the way.
     radioid's `funknetz` keyword -> `FM_FUNKNETZ_DMR` = "FM-Funknetz (DMR)" -> DMR. Comparison
     cache version 27.
 
+506. **FM networks vote for FM; unconfirmed BrandMeister DMR yields (amends #412).** Owner on
+    DB0BLG: "FM-Funknetz + EchoLink spricht klar für FM und gegen BrandMeister ...
+    Mehrheitsentscheidung, wohl aber der Konflikt bleibt. Bei BrandMeister schauen, ob das
+    Relais mit der Frequenz online ist." #412 kept enrich sources out of the mode vote; they
+    join only at the exact output frequency, so an online FM link network there is now an
+    FM vote (`_fm_network_seen()`). When voting sources claim DMR on BrandMeister but the
+    active BrandMeister source (repeaters seen in 30 days) has no record in the group, and an
+    FM network sees it online, `_unconfirmed_brandmeister_dmr()` drops DMR and the DMR
+    networks from the merged channel and `_compare_group()` adds a "medium" modes conflict.
+    With BrandMeister switched off nothing is dropped - there is nobody to check with.
+    Comparison cache version 28.
+

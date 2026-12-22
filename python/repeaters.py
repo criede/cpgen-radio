@@ -751,6 +751,31 @@ def _voting(group: dict[str, Repeater], priorities: dict[str, Any]) -> dict[str,
     return {source: repeater for source, repeater in group.items() if source not in enrich}
 
 
+def _fm_network_seen(group: dict[str, Repeater], priorities: dict[str, Any]) -> list[str]:
+    """Enrich sources that saw an FM link network (EchoLink, FM-Funknetz) online on this
+    exact output frequency - they join a group only there (DECISIONS #412), so this is a
+    vote for FM on this channel (owner, DB0BLG: "FM-Funknetz + EchoLink spricht klar für FM")."""
+    enrich = _enrich_sources(priorities)
+    return sorted(
+        source for source, repeater in group.items()
+        if source in enrich and repeater.online
+        and any(NETWORK_MODES.get(network) == "FM" for network in repeater.networks)
+    )
+
+
+def _unconfirmed_brandmeister_dmr(group: dict[str, Repeater], priorities: dict[str, Any]) -> list[str]:
+    """Voting sources claiming DMR on BrandMeister here although BrandMeister itself (active,
+    lists every repeater seen in 30 days) does not see the repeater on this frequency, while
+    an FM network sees it online - then the DMR entry is taken as stale (DB0BLG: radioid.net
+    439.0375 DMR, its BrandMeister device last reported 439.8875 months ago). Empty = DMR stays."""
+    if "brandmeister" not in priorities or "brandmeister" in group or not _fm_network_seen(group, priorities):
+        return []
+    voting = _voting(group, priorities)
+    if not any("DMR" in repeater.modes and "BrandMeister" in repeater.networks for repeater in voting.values()):
+        return []
+    return sorted(source for source, repeater in voting.items() if "DMR" in repeater.modes)
+
+
 def _ordered_sources(group: dict[str, Any], priorities: dict[str, Any], field_group: str) -> list[str]:
     """The group's source keys, best rank for `field_group` first (see
     repeater_sources.RepeaterSource.priority); an unknown key ranks last, ties by name."""
@@ -972,6 +997,11 @@ def _resolve_group(group: dict[str, Repeater], priorities: dict[str, Any]) -> Re
         result.state = result.state or repeater.state
         result.notes = result.notes or repeater.notes
         result.sources.update(repeater.sources)
+    if _fm_network_seen(group, priorities):
+        result.modes.add("FM")
+    if _unconfirmed_brandmeister_dmr(group, priorities):
+        result.modes.discard("DMR")
+        result.networks = {network for network in result.networks if NETWORK_MODES.get(network) != "DMR"}
     return result
 
 
@@ -1274,6 +1304,15 @@ def _compare_group(
             ))
 
     conflicts.extend(_mode_conflicts(group, priorities))
+    stale_dmr = _unconfirmed_brandmeister_dmr(full_group, priorities)
+    if stale_dmr:
+        conflicts.append(ChannelConflict(
+            "modes", "medium",
+            "DMR nur laut {dmr}; BrandMeister sieht das Relais auf dieser Frequenz nicht, {fm} "
+            "sehen es online mit FM - als FM-Kanal übernommen, DMR weggelassen.",
+            sources=tuple(stale_dmr),
+            params={"dmr": ", ".join(stale_dmr), "fm": ", ".join(_fm_network_seen(full_group, priorities))},
+        ))
     conflicts.extend(_locator_conflicts(full_group, priorities))
     conflicts.extend(_ctcss_conflicts(full_group, priorities))
     conflicts.extend(_fm_tone_conflicts(full_group, priorities, provided))

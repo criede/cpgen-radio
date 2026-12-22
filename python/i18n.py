@@ -1273,6 +1273,7 @@ _CATALOG_EN: dict[str, str] = {
     'przemienniki.net-Eintrag (englische Seite); dort "Report correction".': 'przemienniki.net entry (English page); use "Report correction" there.',
     'HearHam-Eintrag; Korrekturen als Kommentar (Anmeldung nötig).': 'HearHam entry; corrections as a comment (login required).',
     'ircDDB übernimmt die Daten aus der Gateway-Konfiguration des Sysops; eine Korrekturstelle gibt es nicht - bitte den Sysop ansprechen.': "ircDDB takes the data from the sysop's gateway configuration; there is no correction contact - please contact the sysop.",
+    "DMR nur laut {dmr}; BrandMeister sieht das Relais auf dieser Frequenz nicht, {fm} sehen es online mit FM - als FM-Kanal übernommen, DMR weggelassen.": "DMR only per {dmr}; BrandMeister does not see the repeater on this frequency, {fm} see it online with FM - taken as an FM channel, DMR left out.",
     "(fehlt in Quelle, nach Bandplan geraten)": "(not in source, guessed from band plan)",
     'Frequenz (RX / TX)': 'Frequency (RX / TX)',
     'Beispiele:\n438.45 - RX oder TX 438.45 MHz kommt vor\n438.* - eine Frequenz im 438-MHz-Bereich\n145.6* / 145.0* - RX 145.6xxx und TX 145.0xxx\n* / 430.85* - TX 430.85 MHz': 'Examples:\n438.45 - RX or TX 438.45 MHz occurs\n438.* - a frequency in the 438 MHz range\n145.6* / 145.0* - RX 145.6xxx and TX 145.0xxx\n* / 430.85* - TX 430.85 MHz',
