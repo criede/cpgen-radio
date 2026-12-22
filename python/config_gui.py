@@ -10575,7 +10575,7 @@ class CodeplugChannelsMapPanel(QWidget):
     FILTER_CODEPLUG = "Codeplug"
     FILTER_ALL = "Alle"
     FILTER_OPTIONS = [FILTER_GEO_ZONE, FILTER_ROAMING_ZONE, FILTER_OV, FILTER_CODEPLUG, FILTER_ALL]
-    # zone_select_list role holding a "Zonen im Codeplug" row's index into _zone_channels;
+    # codeplug_zone_list role holding a row's index into _zone_channels;
     # separate from UserRole, which marks the checkable map-shape rows.
     _ZONE_INDEX_ROLE = Qt.ItemDataRole.UserRole + 1
 
@@ -10620,7 +10620,7 @@ class CodeplugChannelsMapPanel(QWidget):
         self._geo_zone_counts: dict[str, tuple[list[int], list[int]]] = {}
         self._alphabetical_zone_names: list[str] = []
         # Every generated zone with its channel rows (cpgen.map_zone_details()) - listed
-        # under "Zonen im Codeplug" in zone_select_list; clicking one fills zone_table.
+        # in codeplug_zone_list; clicking one fills zone_table.
         self._zone_channels: list[dict[str, Any]] = []
         # [(callsign, lat, lon), ...] fetched repeaters that did NOT end up as a channel in
         # this codeplug - only drawn (as gray dots) when "Kanäle anzeigen" has FILTER_ALL
@@ -10747,13 +10747,22 @@ class CodeplugChannelsMapPanel(QWidget):
         # "Kanäle anzeigen" has the matching tier checked) its own channels too, see
         # _render_map()/_channels_for_tiers(). Starts empty; only ever populated once a
         # build/shapes fetch has actually produced some zones.
-        zone_select_box = QWidget()
-        zone_select_layout = QVBoxLayout(zone_select_box)
+        # Two separate lists (owner: "oben Zonen auf der Karte, unten die Zone der Tabelle
+        # rechts - besser trennen"): checkboxes above only draw/hide map shapes, a click
+        # below only picks the zone whose channels the table right of the map shows.
+        zone_select_box = QSplitter(Qt.Orientation.Vertical)
+        zone_select_box.setChildrenCollapsible(False)
+        map_zones_box = QWidget()
+        zone_select_layout = QVBoxLayout(map_zones_box)
         zone_select_layout.setContentsMargins(0, 0, 0, 0)
-        zone_select_layout.addWidget(QLabel(tr("Zonen:")))
+        map_zones_label = QLabel(tr("Auf der Karte zeigen"))
+        map_zones_label.setStyleSheet("font-weight: bold;")
+        map_zones_label.setToolTip(_wrapped_tooltip(tr(
+            "Haken an/aus blendet die Zone und ihre Kanäle auf der Karte ein oder aus."
+        )))
+        zone_select_layout.addWidget(map_zones_label)
         self.zone_select_list = QListWidget()
         self.zone_select_list.itemChanged.connect(self._render_map)
-        self.zone_select_list.currentItemChanged.connect(lambda item, _previous: self._show_zone_channels(item))
         zone_select_layout.addWidget(self.zone_select_list)
         zone_select_buttons = QHBoxLayout()
         zone_select_all_btn = QPushButton(tr("Alle an"))
@@ -10763,6 +10772,23 @@ class CodeplugChannelsMapPanel(QWidget):
         zone_select_buttons.addWidget(zone_select_all_btn)
         zone_select_buttons.addWidget(zone_select_none_btn)
         zone_select_layout.addLayout(zone_select_buttons)
+        zone_select_box.addWidget(map_zones_box)
+        self.codeplug_zones_box = QWidget()
+        codeplug_zones_layout = QVBoxLayout(self.codeplug_zones_box)
+        codeplug_zones_layout.setContentsMargins(0, 0, 0, 0)
+        codeplug_zones_label = QLabel(tr("Zonen im Codeplug → Tabelle"))
+        codeplug_zones_label.setStyleSheet("font-weight: bold;")
+        codeplug_zones_label.setToolTip(_wrapped_tooltip(tr(
+            "Klick auf eine Zone zeigt ihre Kanäle in der Tabelle rechts neben der Karte."
+        )))
+        codeplug_zones_layout.addWidget(codeplug_zones_label)
+        self.codeplug_zone_list = QListWidget()
+        self.codeplug_zone_list.currentItemChanged.connect(
+            lambda item, _previous: self._show_zone_channels(item)
+        )
+        codeplug_zones_layout.addWidget(self.codeplug_zone_list)
+        zone_select_box.addWidget(self.codeplug_zones_box)
+        self.codeplug_zones_box.setVisible(False)
         zone_select_box.setMaximumWidth(220)
 
         layout = QVBoxLayout(self)
@@ -10808,7 +10834,7 @@ class CodeplugChannelsMapPanel(QWidget):
         zone_table_box = QWidget()
         zone_table_layout = QVBoxLayout(zone_table_box)
         zone_table_layout.setContentsMargins(0, 0, 0, 0)
-        self.zone_table_label = QLabel(tr("Zone links unter „Zonen im Codeplug“ wählen, um ihre Kanäle zu sehen."))
+        self.zone_table_label = QLabel(tr("Zone links unter „Zonen im Codeplug → Tabelle“ wählen, um ihre Kanäle zu sehen."))
         zone_table_layout.addWidget(self.zone_table_label)
         self.zone_table = QTableWidget(0, 5)
         self.zone_table.setHorizontalHeaderLabels(
@@ -11247,19 +11273,16 @@ class CodeplugChannelsMapPanel(QWidget):
                     Qt.CheckState.Checked if previously_checked.get(key, default_checked) else Qt.CheckState.Unchecked
                 )
                 self.zone_select_list.addItem(item)
-        if self._zone_channels:
-            header_item = QListWidgetItem(tr("Zonen im Codeplug"))
-            header_font = header_item.font()
-            header_font.setBold(True)
-            header_item.setFont(header_font)
-            header_item.setFlags(Qt.ItemFlag.NoItemFlags)
-            self.zone_select_list.addItem(header_item)
-            for index, zone in enumerate(self._zone_channels):
-                item = QListWidgetItem(f"{zone['name']} ({len(zone['channels'])})")
-                item.setData(self._ZONE_INDEX_ROLE, index)
-                item.setToolTip(_wrapped_tooltip(tr("Klicken zeigt die Kanäle dieser Zone unter der Karte.")))
-                self.zone_select_list.addItem(item)
         self.zone_select_list.blockSignals(False)
+        self.codeplug_zone_list.blockSignals(True)
+        self.codeplug_zone_list.clear()
+        for index, zone in enumerate(self._zone_channels):
+            item = QListWidgetItem(f"{zone['name']} ({len(zone['channels'])})")
+            item.setData(self._ZONE_INDEX_ROLE, index)
+            item.setToolTip(_wrapped_tooltip(tr("Klicken zeigt die Kanäle dieser Zone in der Tabelle rechts.")))
+            self.codeplug_zone_list.addItem(item)
+        self.codeplug_zone_list.blockSignals(False)
+        self.codeplug_zones_box.setVisible(bool(self._zone_channels))
         self._show_zone_channels(None)
 
     def _set_zone_details(self, zone_details: dict[str, Any]) -> None:
@@ -11272,15 +11295,12 @@ class CodeplugChannelsMapPanel(QWidget):
         self._missing_geo_by_zone = dict(missing or {})
 
     def _show_zone_channels(self, item: QListWidgetItem | None) -> None:
-        """Fills zone_table with the clicked "Zonen im Codeplug" row's channels. Map-shape
-        rows leave the table as it is."""
+        """Fills zone_table with the clicked codeplug_zone_list row's channels."""
         index = item.data(self._ZONE_INDEX_ROLE) if item is not None else None
-        if item is not None and index is None:
-            return
         if index is None or not 0 <= index < len(self._zone_channels):
             self.zone_table.setRowCount(0)
             self.zone_table_label.setText(
-                tr("Zone links unter „Zonen im Codeplug“ wählen, um ihre Kanäle zu sehen.")
+                tr("Zone links unter „Zonen im Codeplug → Tabelle“ wählen, um ihre Kanäle zu sehen.")
             )
             return
         zone = self._zone_channels[index]
@@ -11323,10 +11343,8 @@ class CodeplugChannelsMapPanel(QWidget):
             self._map_splitter.setSizes([total - table, table])
             return
         self._map_splitter.setSizes([250, total - 250])
-        for i in range(self.zone_select_list.count()):
-            if self.zone_select_list.item(i).data(self._ZONE_INDEX_ROLE) is not None:
-                self.zone_select_list.setCurrentRow(i)
-                break
+        if self.codeplug_zone_list.count():
+            self.codeplug_zone_list.setCurrentRow(0)
 
     def _set_zones_selected(self, keys: set[tuple[str, str]], selected: bool) -> None:
         """Checks/unchecks every zone_select_list row whose own `(name, _zone_kind(zone))`

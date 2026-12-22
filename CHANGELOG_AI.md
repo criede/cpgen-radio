@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Channel map: the zone column left of the map is split in two lists - "Show on the map" (checkboxes for the drawn zone shapes) and "Codeplug zones → table" (click shows that zone's channels in the table right of the map).
 - "All sources" window lists every entry for the callsign, also a source's entry at another frequency (before: only the one channel group, often a single source). Right-click in the map's zone channel table opens it too.
 - New configuration: the alphabetical country/prefix zones (e.g. "#DL DB0A-DB0F") are now generated too.
 - przemienniki.net: "Correct data" opens the pre-filled change form directly (repeate.rs, in the GUI language), not just the entry page.
