@@ -29,10 +29,11 @@ RATE_LIMIT_COOLDOWN_HOURS = 4
 RATE_LIMIT_MARKER_FILENAME = "rate_limited_until.json"
 
 # RepeaterBook's API terms allow caching only "as needed to complete the immediate
-# workflow"; scheduled refreshes and offline databases need written approval. So a
-# country file is reused for at most one day, whatever max_cache_age_days says for the
-# other sources (owner request).
-REPEATERBOOK_MAX_CACHE_DAYS = 1
+# workflow"; scheduled refreshes and offline databases need written approval. A country
+# file is therefore kept at most this long, then deleted, whatever max_cache_age_days says
+# for the other sources. One month (owner decision, DECISIONS #516): one day left almost
+# no data, since each country costs one request against an unpublished rate limit.
+REPEATERBOOK_MAX_CACHE_DAYS = 30
 
 # Holds a SHA-256 fingerprint of the rejected (token, User-Agent) pair - never the token
 # itself - plus repeaterbook.com's own message. A different pair lifts the block by itself.

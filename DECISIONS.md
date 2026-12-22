@@ -9167,3 +9167,12 @@ executable is never in the way.
     snapshot's `documentation.source_attributions`. `cpgen.map_zone_details()` carries
     `source_keys` for the channel map (live and saved), the worker adds the gray "Alle"
     repeaters' `unused_source_keys`; channel-preview cache version 2.
+
+516. **RepeaterBook cache: 30 days, not 1 (amends #512).** Owner: one day "ist Quark" -
+    each country costs one export request against an unpublished rate limit, so a daily
+    expiry would keep refetching and, under a block, leave no RepeaterBook data at all.
+    `REPEATERBOOK_MAX_CACHE_DAYS = 30`; the file is still deleted after that (no lasting
+    offline copy), never kept as a stale fallback. No own request quota: cpgen fetches
+    what a user action needs as far as RepeaterBook's rate limit allows, and stops for
+    `Retry-After` / the 4 h default on a 429 (#513). The channel-preview cache cap and the
+    background precalculation's cache-only rule (#514) are unchanged.

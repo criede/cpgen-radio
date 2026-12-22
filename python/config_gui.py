@@ -10242,7 +10242,7 @@ def _channels_cache_path(cpgen_config, cache_config: dict[str, Any], countries: 
 
 def _channels_cache_max_age_days(cpgen_config) -> float:
     """A stored result holds RepeaterBook data once a token is set; RepeaterBook's terms
-    allow no longer retention than its own one-day cache (repeaterbook.py)."""
+    allow no longer retention than its own cache (REPEATERBOOK_MAX_CACHE_DAYS)."""
     from repeaterbook import REPEATERBOOK_MAX_CACHE_DAYS
 
     if cpgen_config.repeaterbook_api_token:
@@ -16190,7 +16190,7 @@ class GeneralTab(QWidget):
         self._form.addRow(_wrapped_label(tr(
             "⚠ Mit RepeaterBook-Token: Codeplugs mit RepeaterBook-Daten sind nur zur persönlichen "
             "Nutzung bestimmt und dürfen nicht weitergegeben werden. cpgen behält RepeaterBook-Daten "
-            "höchstens einen Tag und schickt sie in keiner Korrekturmail mit."
+            "höchstens einen Monat und schickt sie in keiner Korrekturmail mit."
         )))
         self.repeaterbook_token_edit.setToolTip(
             tr(

@@ -1174,8 +1174,8 @@ subdirectory of `cache_dir` (`config.CpgenConfig.cache_dir`, defaulting to
 `~/.cache/cpgen` / `%LOCALAPPDATA%/cpgen`), with its own TTL
 (`max_cache_age_days`)  and, for RepeaterBook, a persisted rate-limit cooldown so a 429
 doesn't get retried immediately by a later process (its length from `Retry-After` when
-sent). RepeaterBook's own cache lives at most `REPEATERBOOK_MAX_CACHE_DAYS` (1 day, its
-terms allow no offline copy); an older file is deleted, not kept as a fallback, and the
+sent). RepeaterBook's own cache lives at most `REPEATERBOOK_MAX_CACHE_DAYS` (30 days, its
+terms allow no lasting offline copy); an older file is deleted, not kept as a fallback, and the
 channel-preview cache follows the same limit while a RepeaterBook token is set. The
 background precalculation (`radiohorizon_background.py`) gets its sources through
 `repeater_sources.unattended_sources()`: RepeaterBook there reads only a fresh cache and

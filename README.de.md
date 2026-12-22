@@ -151,7 +151,7 @@ gespeicherte Kopie fehlt oder älter als ihr Höchstalter ist:
 | Daten | Höchstalter |
 |---|---|
 | Relaislisten eines Landes | `max_cache_age_days` (Tab „Allgemein“, Standard 90 Tage) |
-| RepeaterBook (seine Regeln erlauben keine Offline-Kopie) | 1 Tag |
+| RepeaterBook (seine Regeln erlauben keine dauerhafte Offline-Kopie) | 30 Tage, dann gelöscht |
 | EchoLink, FM-Funknetz (Online-Status ändert sich schnell) | 4 Stunden |
 | BrandMeister Last Heard | eine Abfrage je Relais/Talkgroup und Tag |
 | Copernicus-Geländekacheln | laufen nie ab |
@@ -162,7 +162,7 @@ vor dem Erzeugen den Cache dieses Landes unter „Tools → Cache-Management“ 
 löschen - oder ein kürzeres `max_cache_age_days` einstellen.
 
 Schlägt eine Aktualisierung fehl, arbeitet cpgen mit der älteren Kopie weiter - eine veraltete
-Liste ist besser als keine - außer bei RepeaterBook, dessen Kopie nach einem Tag gelöscht wird. „Tools → Cache-Management“ erneuert oder löscht einen Cache auf
+Liste ist besser als keine - außer bei RepeaterBook, dessen Kopie nach 30 Tagen gelöscht wird. „Tools → Cache-Management“ erneuert oder löscht einen Cache auf
 Wunsch. Eine nicht erreichbare Quelle ohne vorhandenen Cache wird mit einer Warnung
 ausgelassen. Jeder erzeugte Codeplug enthält eine `SOURCES.txt` mit den Quellen seiner Relaisdaten.
 
@@ -864,7 +864,7 @@ RepeaterBook (<https://www.repeaterbook.com/wiki/doku.php?id=data_use>) verbiete
 Weitergabe der Daten ohne schriftliche Erlaubnis. Ein Codeplug, der mit RepeaterBook-Token
 erzeugt wurde, ist darum nur für das eigene Funkgerät - nicht weitergeben, veröffentlichen
 oder anderen überlassen. Seine `SOURCES.txt` sagt das („Data courtesy of RepeaterBook.com.“).
-cpgen behält RepeaterBook-Daten höchstens einen Tag, folgt mit dem Token keiner
+cpgen behält RepeaterBook-Daten höchstens 30 Tage, folgt mit dem Token keiner
 Weiterleitung, wartet nach einer Sperre so lange, wie RepeaterBooks `Retry-After` verlangt,
 und schreibt nie RepeaterBook-Werte in eine Korrekturmail an eine andere Quelle - die Mail
 verlinkt den RepeaterBook-Eintrag nur.
