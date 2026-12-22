@@ -21826,7 +21826,7 @@ class MainWindow(QMainWindow):
 
         add_button(tr("💾 Speichern"), self.save_file)
         # See generate_menu_action's own comment above on why this can't be a direct connection.
-        add_button(tr("▶ Alle Codeplugs generieren"), self._generate_codeplugs)
+        add_button(tr("▶ Alle Codeplugs generieren"), lambda checked=False: self._generate_codeplugs())
         add_button(tr("📄 Codeplugs anzeigen"), self._view_codeplugs)
         add_button(tr("📂 Codeplug-Ordner öffnen"), self._open_codeplug_folder)
         # The rest of the Tools menu's own actions, also as toolbar buttons - explicitly

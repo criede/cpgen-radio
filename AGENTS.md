@@ -262,6 +262,19 @@ All `.md` files must be in English; translate them when necessary. The exception
 README.de.md and QUICKSTART.de.md, the owner-requested German mirrors of README.md and
 QUICKSTART.md. Each language version names GUI elements by their labels in that language.
 
+### Pictures in the docs
+
+`assets/readme/*.png` come from two scripts; regenerate rather than hand-edit:
+
+- `python assets/readme/make_images.py` - the diagrams (drawn as SVG, rendered to PNG,
+  English and German).
+- `python assets/readme/make_screenshots.py WORKDIR --out DIR` - the GUI screenshots
+  (`gui-*.de.png`/`gui-*.en.png`). Sandboxed home and sample config (example callsign
+  DL9XMPL, an unissued suffix) in WORKDIR, repeater caches copied read-only. Needs a real
+  display (offscreen has no fonts); the window flashes up for ~6 min per language. Write to
+  a scratch `--out` first, check every picture (no user name, path or real callsign), then
+  copy. A renamed GUI label must be renamed in the script's step list too.
+
 ## Versioning and releases
 
 (See "Hard rules" above for the commit/push-every-change convention.)

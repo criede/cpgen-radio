@@ -1,4 +1,7 @@
 {
+  "extraPaths": [
+    "python"
+  ],
   "exclude": [
     "**/__pycache__",
     "build",
