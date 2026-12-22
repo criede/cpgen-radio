@@ -10,6 +10,9 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Background planning prepares Last Heard TGs and RadioID contacts in parallel with the Radio
+  Horizon computation, starting with codeplugs whose zones are already cached. A codeplug that
+  fails to build is skipped; the others continue.
 - Background planning restarts when the calendar day changes, so the daily Last Heard queries
   are fetched in the background again instead of live during generation.
 - "Zonen (global)": the "Scanlist aktivieren" checklists are usable again (they stayed greyed

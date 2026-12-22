@@ -8654,3 +8654,13 @@ executable is never in the way.
     global block's; a same-named local zone is not imported and keeps its local setting. The
     GUI shows those entries greyed with the global state (`_RoamingNameChecklist.set_locked()`)
     and never saves them locally. Scan lists of taken-over zones stay a per-codeplug choice.
+
+465. **Last Heard/RadioID warm-up runs in parallel with the Radio Horizon pass.** Owner: "Last
+    Heard für alle Codeplugs vor der langen Radiohorizont-Berechnung, RadioID-Auflösung auch",
+    then "geht statt vorher auch parallel?". The warm-up is network-bound (paced BrandMeister/
+    radioid.net requests), the Radio Horizon pass CPU-bound, so a second thread in the planner
+    process does the warm-up: codeplugs whose zones are all cached first (built under
+    `radiohorizon_zones.cached_only()`, which raises `ZoneNotCached` - a `ZoneCheckCancelled`
+    subclass, so every caller already stops quietly - instead of computing), then each codeplug
+    the main pass finishes. Owner: codeplugs that do not build are skipped and the others go on;
+    an exception in one codeplug's build no longer ends the whole plan.

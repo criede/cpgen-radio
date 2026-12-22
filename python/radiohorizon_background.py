@@ -12,6 +12,7 @@ import hashlib
 import json
 import multiprocessing
 import os
+import queue
 import sys
 import threading
 import time
@@ -272,6 +273,84 @@ def _warm_last_heard(
             log(f"{codeplug_label}: Last Heard TG-Ermittlung fehlgeschlagen ({type(exc).__name__}: {exc})", "WARNING")
 
 
+def _warm_cached_codeplugs_first(
+    cpgen_config: Any, geo_client: Any, ov_channels: Any, ov_sites: Any, cept_data: Any,
+    cancel: threading.Event, report: Report, log: Log,
+) -> "set[int] | None":
+    """Quick first pass of the warmer thread, ahead of the Radio Horizon computation running
+    beside it (owner: "Last Heard für alle Codeplugs vor der langen Radiohorizont-Berechnung,
+    RadioID-Auflösung auch"): every
+    codeplug whose zones are all cached already is built (cached_only() - an uncached zone
+    skips the codeplug instead of computing it) and gets its Last Heard and RadioID warm-up
+    now. Returns the indexes warmed (the main pass skips their warm-up), None if cancelled."""
+    import cpgen
+    import radiohorizon_zones
+
+    warmed: set[int] = set()
+    log("Last Heard/RadioID vorab für Codeplugs mit fertigem Radiohorizont-Cache.")
+    with radiohorizon_zones.cached_only():
+        # Fresh definitions: a build fills its Codeplug in place; the main pass builds its own.
+        for index, (backend, codeplug) in enumerate(cpgen_config.codeplugs(), start=1):
+            if cancel.is_set():
+                log("Hintergrundplanung abgebrochen.")
+                return None
+            if backend is None:
+                continue
+            codeplug_label = f"{codeplug.callsign or '?'}-{codeplug.device_id or '?'}"
+            label = f"HINTERGRUND | {codeplug_label}"
+            report(message=f"{codeplug_label}: Last Heard (vorab)", zone="")
+            try:
+                result = cpgen.build_codeplug_channels(
+                    codeplug, backend.resolved_model(), cpgen_config.repeater_sources(),
+                    cpgen_config.brandmeister_config(),
+                    geo_client, ov_channels, ov_sites, cept_data, label,
+                    coverage_cpgen_config=cpgen_config, cancel_event=cancel, failure_messages=[],
+                )
+            except radiohorizon_zones.ZoneCheckCancelled:
+                if cancel.is_set():
+                    log("Hintergrundplanung abgebrochen.")
+                    return None
+                log(f"{codeplug_label}: Radiohorizont noch nicht im Cache - Last Heard folgt danach.")
+                continue
+            except Exception as exc:  # noqa: BLE001 - the main pass reports real failures
+                log(f"{codeplug_label}: Vorab-Last-Heard übersprungen ({type(exc).__name__}: {exc}).", "WARNING")
+                continue
+            if result is None:
+                continue
+            _warm_last_heard(cpgen_config, codeplug, label, codeplug_label, cancel, report, log)
+            if cancel.is_set():
+                log("Hintergrundplanung abgebrochen.")
+                return None
+            warmed.add(index)
+    return warmed
+
+
+def _last_heard_warmer(
+    cpgen_config: Any, geo_client: Any, ov_channels: Any, ov_sites: Any, cept_data: Any,
+    warm_queue: "queue.Queue[tuple[int, Any, str, str] | None]",
+    cancel: threading.Event, report: Report, log: Log,
+) -> None:
+    """Thread beside the main pass (owner: "geht statt vorher auch parallel?"): warms the
+    cached codeplugs first, then each codeplug the main pass hands over (skipping those
+    already warmed), until the None sentinel. Never raises - a failure only costs warm-up."""
+    try:
+        warmed = _warm_cached_codeplugs_first(
+            cpgen_config, geo_client, ov_channels, ov_sites, cept_data, cancel, report, log,
+        )
+        while True:
+            item = warm_queue.get()
+            if item is None or cancel.is_set() or warmed is None:
+                if item is None or cancel.is_set():
+                    return
+                continue
+            index, codeplug, label, codeplug_label = item
+            if index not in warmed:
+                _warm_last_heard(cpgen_config, codeplug, label, codeplug_label, cancel, report, log)
+    except Exception as exc:  # noqa: BLE001 - optional warm-up
+        if not cancel.is_set():
+            log(f"Last-Heard-Vorbereitung fehlgeschlagen ({type(exc).__name__}: {exc})", "WARNING")
+
+
 def _run_plan(
     source: "Path | dict[str, Any]", cancel: threading.Event, worker_count: int, report: Report, log: Log,
 ) -> None:
@@ -332,81 +411,28 @@ def _run_plan(
         import radiohorizon_zones
 
         with radiohorizon_precompute.worker_priority("background"),                 radiohorizon_zones.worker_limit(worker_count):
-            for index, (backend, codeplug) in enumerate(definitions, start=1):
-                if cancel.is_set():
-                    log("Hintergrundplanung abgebrochen.")
-                    return
-                if backend is None:
-                    continue
-                model = backend.resolved_model()
-                codeplug_label = f"{codeplug.callsign or '?'}-{codeplug.device_id or '?'}"
-                # GenerationWorker redirects process-wide stdout/stderr while its dialog is
-                # open. Idle-planner output from this independent thread therefore appears
-                # in that same log and must identify its origin on every prefixed line.
-                label = f"HINTERGRUND | {codeplug_label}"
-                current_units = codeplug_units.get(index, set())
-                signature = next(iter(current_units))[1] if current_units else ""
-                log(f"{codeplug_label}: Vorbereitung gestartet.")
-
-                logged = {"text": "", "key": ("", ""), "at": 0.0}
-
-                def progress(event: Any) -> None:
-                    if cancel.is_set():
-                        return
-                    if event.phase == "zone" and event.status == "done" and event.zone:
-                        mark_units({(event.zone, signature)})
-                    report(
-                        message=codeplug_label, zone=event.zone,
-                        zones_done=event.zones_done, zones_total=event.zones_total,
-                    )
-                    phase = PHASE_LABELS.get(event.phase, event.phase)
-                    amount = f" {event.done}/{event.total}" if event.total else ""
-                    zone = f" – {event.zone}" if event.zone else ""
-                    text = f"{codeplug_label}: {phase}{amount}{zone}"
-                    # The worker repeats identical progress events (e.g. "1194/1194" over and
-                    # over once a phase is complete) and can send them many times a second:
-                    # log only changed text, at most once per second - except immediately
-                    # when the phase or zone changes.
-                    key = (str(event.phase), str(event.zone))
-                    now = time.monotonic()
-                    if text != logged["text"] and (key != logged["key"] or now - logged["at"] >= 1.0):
-                        logged.update(text=text, key=key, at=now)
-                        log(text)
-
-                failure_messages: list[str] = []
-                result = cpgen.build_codeplug_channels(
-                    codeplug, model, cpgen_config.repeater_sources(),
-                    cpgen_config.brandmeister_config(),
-                    geo_client, ov_channels, ov_sites, cept_data, label,
-                    coverage_cpgen_config=cpgen_config, cancel_event=cancel,
-                    zone_progress=progress, failure_messages=failure_messages,
+            # Last Heard/RadioID run in parallel (network-bound, beside the CPU-bound Radio
+            # Horizon work): cached codeplugs first, then each codeplug as this pass builds it.
+            warm_queue: "queue.Queue[tuple[int, Any, str, str] | None]" = queue.Queue()
+            warm_thread = threading.Thread(
+                target=_last_heard_warmer,
+                args=(cpgen_config, geo_client, ov_channels, ov_sites, cept_data, warm_queue, cancel, report, log),
+                name="last-heard-warmer", daemon=True,
+            )
+            warm_thread.start()
+            try:
+                _run_main_pass(
+                    definitions, cpgen_config, geo_client, ov_channels, ov_sites, cept_data,
+                    codeplug_units, mark_units, warm_queue, cancel, report, log,
+                    config_path, fingerprint,
                 )
-                if cancel.is_set():
-                    log(f"{codeplug_label}: Hintergrundplanung abgebrochen.")
-                    return
-                if result is None:
-                    # The Radio Horizon results this planner exists for were already computed
-                    # and cached (they are filled while the zones are built); what failed is the
-                    # final channel/zone assembly - a configuration problem (e.g. a zone over the
-                    # device's channel limit) that real generation would report too. That must
-                    # not stop the plan for the remaining codeplugs, so log it and go on.
-                    reason = failure_messages[-1] if failure_messages else "keine Kanäle erzeugt"
-                    log(
-                        f"{codeplug_label}: Radiohorizont-Vorberechnung fertig, aber die "
-                        f"Codeplug-Erzeugung würde scheitern: {reason}", "WARNING",
-                    )
-                mark_units(current_units)
-                if result is not None:
-                    _warm_last_heard(cpgen_config, codeplug, label, codeplug_label, cancel, report, log)
-                    if cancel.is_set():
-                        log(f"{codeplug_label}: Hintergrundplanung abgebrochen.")
-                        return
-                report(done=index, message=codeplug_label, zone="", zones_done=0, zones_total=0)
-                log(f"{codeplug_label}: Vorbereitung abgeschlossen ({index}/{len(definitions)}).")
-                _save_state(cpgen_config.cache_dir, {
-                    "config_path": str(config_path), "fingerprint": fingerprint,
-                    "done": index, "total": len(definitions), "updated_at": time.time(),
-                })
+            finally:
+                warm_queue.put(None)
+                if not cancel.is_set():
+                    log("Radiohorizont fertig - warte auf Last Heard/RadioID.")
+                warm_thread.join()
+            if cancel.is_set():
+                return
         report(state="done", done=len(definitions), message="", zone="", units_done=len(all_units))
         log("Hintergrundplanung abgeschlossen.")
     except Exception as exc:  # noqa: BLE001 - visible through Cache Management status
@@ -415,6 +441,101 @@ def _run_plan(
             return
         report(state="error", error=f"{type(exc).__name__}: {exc}", message="", zone="")
         log(f"{type(exc).__name__}: {exc}", "ERROR")
+
+
+def _run_main_pass(
+    definitions: list, cpgen_config: Any, geo_client: Any, ov_channels: Any, ov_sites: Any,
+    cept_data: Any, codeplug_units: "dict[int, set[tuple[str, str]]]",
+    mark_units: Callable[[set[tuple[str, str]]], None],
+    warm_queue: "queue.Queue[tuple[int, Any, str, str] | None]",
+    cancel: threading.Event, report: Report, log: Log, config_path: Any, fingerprint: str,
+) -> None:
+    """Builds every codeplug (computing Radio Horizon results) and hands each built one to
+    the Last Heard warmer thread."""
+    import cpgen
+
+    for index, (backend, codeplug) in enumerate(definitions, start=1):
+        if cancel.is_set():
+            log("Hintergrundplanung abgebrochen.")
+            return
+        if backend is None:
+            continue
+        model = backend.resolved_model()
+        codeplug_label = f"{codeplug.callsign or '?'}-{codeplug.device_id or '?'}"
+        # GenerationWorker redirects process-wide stdout/stderr while its dialog is
+        # open. Idle-planner output from this independent thread therefore appears
+        # in that same log and must identify its origin on every prefixed line.
+        label = f"HINTERGRUND | {codeplug_label}"
+        current_units = codeplug_units.get(index, set())
+        signature = next(iter(current_units))[1] if current_units else ""
+        log(f"{codeplug_label}: Vorbereitung gestartet.")
+
+        logged = {"text": "", "key": ("", ""), "at": 0.0}
+
+        def progress(event: Any) -> None:
+            if cancel.is_set():
+                return
+            if event.phase == "zone" and event.status == "done" and event.zone:
+                mark_units({(event.zone, signature)})
+            report(
+                message=codeplug_label, zone=event.zone,
+                zones_done=event.zones_done, zones_total=event.zones_total,
+            )
+            phase = PHASE_LABELS.get(event.phase, event.phase)
+            amount = f" {event.done}/{event.total}" if event.total else ""
+            zone = f" – {event.zone}" if event.zone else ""
+            text = f"{codeplug_label}: {phase}{amount}{zone}"
+            # The worker repeats identical progress events (e.g. "1194/1194" over and
+            # over once a phase is complete) and can send them many times a second:
+            # log only changed text, at most once per second - except immediately
+            # when the phase or zone changes.
+            key = (str(event.phase), str(event.zone))
+            now = time.monotonic()
+            if text != logged["text"] and (key != logged["key"] or now - logged["at"] >= 1.0):
+                logged.update(text=text, key=key, at=now)
+                log(text)
+
+        failure_messages: list[str] = []
+        try:
+            result = cpgen.build_codeplug_channels(
+                codeplug, model, cpgen_config.repeater_sources(),
+                cpgen_config.brandmeister_config(),
+                geo_client, ov_channels, ov_sites, cept_data, label,
+                coverage_cpgen_config=cpgen_config, cancel_event=cancel,
+                zone_progress=progress, failure_messages=failure_messages,
+            )
+        except Exception as exc:  # noqa: BLE001 - one broken codeplug must not stop the others
+            if cancel.is_set():
+                log(f"{codeplug_label}: Hintergrundplanung abgebrochen.")
+                return
+            # Owner: codeplugs that do not build are skipped, the others go on. No Last Heard/
+            # RadioID warm-up for it either: its zones (and so its repeaters) are unknown.
+            log(f"{codeplug_label}: übersprungen - Erzeugung fehlgeschlagen ({type(exc).__name__}: {exc}).", "WARNING")
+            report(done=index, message=codeplug_label, zone="", zones_done=0, zones_total=0)
+            continue
+        if cancel.is_set():
+            log(f"{codeplug_label}: Hintergrundplanung abgebrochen.")
+            return
+        if result is None:
+            # The Radio Horizon results this planner exists for were already computed
+            # and cached (they are filled while the zones are built); what failed is the
+            # final channel/zone assembly - a configuration problem (e.g. a zone over the
+            # device's channel limit) that real generation would report too. That must
+            # not stop the plan for the remaining codeplugs, so log it and go on.
+            reason = failure_messages[-1] if failure_messages else "keine Kanäle erzeugt"
+            log(
+                f"{codeplug_label}: Radiohorizont-Vorberechnung fertig, aber die "
+                f"Codeplug-Erzeugung würde scheitern: {reason}", "WARNING",
+            )
+        mark_units(current_units)
+        if result is not None:
+            warm_queue.put((index, codeplug, label, codeplug_label))
+        report(done=index, message=codeplug_label, zone="", zones_done=0, zones_total=0)
+        log(f"{codeplug_label}: Vorbereitung abgeschlossen ({index}/{len(definitions)}).")
+        _save_state(cpgen_config.cache_dir, {
+            "config_path": str(config_path), "fingerprint": fingerprint,
+            "done": index, "total": len(definitions), "updated_at": time.time(),
+        })
 
 
 # Seconds a cancelled planner process gets to stop cooperatively (it also stops its Rust
@@ -517,18 +638,22 @@ class _PipeWriter:
         self._send = send
         self._name = name
         self._buffer = ""
+        # The main pass and the Last Heard warmer thread print concurrently.
+        self._lock = threading.Lock()
 
     def write(self, text: str) -> int:
-        self._buffer += text
-        if "\n" in self._buffer:
-            complete, self._buffer = self._buffer.rsplit("\n", 1)
-            self._send(("output", self._name, complete + "\n"))
+        with self._lock:
+            self._buffer += text
+            if "\n" in self._buffer:
+                complete, self._buffer = self._buffer.rsplit("\n", 1)
+                self._send(("output", self._name, complete + "\n"))
         return len(text)
 
     def flush(self) -> None:
-        if self._buffer:
-            self._send(("output", self._name, self._buffer))
-            self._buffer = ""
+        with self._lock:
+            if self._buffer:
+                self._send(("output", self._name, self._buffer))
+                self._buffer = ""
 
     def isatty(self) -> bool:
         return False

@@ -1318,7 +1318,13 @@ status updates, log lines and console output; cancelling sends "cancel" over a c
 itself when the GUI process disappears. An exit handler stops running plans cooperatively
 before `multiprocessing` would terminate them. Since the scheduler is per process, foreground
 work no longer shares it with the planner: `foreground_started()` cancels the plan instead.
-A thread-local worker priority still marks the planner's Rust submissions as background. The planner writes an
+A thread-local worker priority still marks the planner's Rust submissions as background.
+Last Heard/RadioID warm-up runs in a second thread of that process, beside the Radio Horizon
+pass: it first builds every codeplug whose zones are all cached
+(`radiohorizon_zones.cached_only()` - an uncached zone raises `ZoneNotCached` and skips it),
+warms those, then warms each codeplug the main pass hands over. A codeplug whose build fails
+is skipped and the pass goes on. The GUI replans when the local calendar day changes (Last
+Heard is one live search per repeater and day). The planner writes an
 atomic `radiohorizon-background-state.json` under the configured cache root with the config
 SHA-256, completed/total codeplugs, and timestamp. Cache Management polls live status once a
 second and shows codeplug and zone progress. Its persistent local enable switch and separate

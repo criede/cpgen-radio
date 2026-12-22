@@ -157,6 +157,13 @@ class ZoneCheckCancelled(Exception):
     with no `failed` signal - this is an intentional stop, not an error."""
 
 
+class ZoneNotCached(ZoneCheckCancelled):
+    """Raised instead of computing an uncached zone while cached_only() is active - the
+    background planner's quick first pass, which only wants codeplugs whose coverage is
+    already cached (to prepare Last Heard/RadioID early). A ZoneCheckCancelled subclass so
+    every caller already stops the build the same quiet way."""
+
+
 class MissingPathLossCacheError(Exception):
     """Raised by cached_path_loss_db() for a link with neither a cached value nor a fresh
     recorded failure (see FAILED_LINK_RETRY_AFTER_S's own docstring).
@@ -279,6 +286,19 @@ def available_memory_bytes() -> int | None:
 
 
 _worker_limit_context = threading.local()
+_cached_only_context = threading.local()
+
+
+@contextmanager
+def cached_only():
+    """Within this block (calling thread), select_repeaters_for_zone() returns cached zone
+    results only and raises ZoneNotCached for anything it would have to compute."""
+    previous = getattr(_cached_only_context, "active", False)
+    _cached_only_context.active = True
+    try:
+        yield
+    finally:
+        _cached_only_context.active = previous
 
 
 @contextmanager
@@ -2277,6 +2297,8 @@ def select_repeaters_for_zone(
         )
 
     _check_cancelled()
+    if getattr(_cached_only_context, "active", False):
+        raise ZoneNotCached(f"Zone {zone_name}: Radiohorizont noch nicht im Cache.")
     report(
         f"Zone {zone_name}: Erreichbarkeits-Cache verfehlt "
         f"(Hitrate {cache_hit_summary(0, 1)}); Relais werden geprüft."
