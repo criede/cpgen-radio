@@ -9838,6 +9838,9 @@ class CodeplugChannelsWorker(_LowPriorityThread):
         # segfault that reproduced), so this is the only way a superseded build actually
         # stops instead of continuing to run in the background.
         self._cancel_event = threading.Event()
+        # One-line reason shown above the map (see CodeplugChannelsMapPanel._on_failed());
+        # set before `failed` is emitted, whose own text stays the full log.
+        self.failure_summary = ""
 
     def cancel(self) -> None:
         """Cooperative cancellation for a build superseded by a newer one (see
@@ -9895,6 +9898,7 @@ class CodeplugChannelsWorker(_LowPriorityThread):
             ov_sites, ov_channels = cpgen_module._load_ov_data()
             cept_frequencies_data = cpgen_module._load_cept_frequencies()
             all_repeaters: list = []
+            failure_messages: list[str] = []
             total_repeaters = cpgen_module.build_codeplug_channels(
                 self.codeplug, self.model, self.cpgen_config.repeater_sources(),
                 self.cpgen_config.brandmeister_config(),
@@ -9903,9 +9907,13 @@ class CodeplugChannelsWorker(_LowPriorityThread):
                 coverage_cpgen_config=self.cpgen_config,
                 cancel_event=self._cancel_event,
                 zone_progress=lambda event: self.zone_progress.emit(event.to_json()),
+                failure_messages=failure_messages,
             )
             if total_repeaters is None:
                 log_text = log_buffer.getvalue().strip()
+                # The last message is the one that made the build fail (see
+                # build_codeplug_channels()); the log's last line is the fallback.
+                self.failure_summary = (failure_messages or log_text.splitlines() or [""])[-1].strip()
                 self.failed.emit(log_text or f"[{self.label}] Kanal-Generierung fehlgeschlagen.")
                 return
             result = [
@@ -10078,6 +10086,8 @@ class CodeplugChannelsWorker(_LowPriorityThread):
             # to the "expected", already-logged CodeplugError case above) usually needs the
             # traceback to actually diagnose, and log_buffer may not have anything useful in
             # it at all if the failure happened before any print()/warn() call.
+            exc = sys.exc_info()[1]
+            self.failure_summary = f"{type(exc).__name__}: {exc}"
             self.failed.emit(f"{log_buffer.getvalue()}\n{traceback.format_exc()}".strip())
         finally:
             sys.stdout, sys.stderr = original_stdout, original_stderr
@@ -10423,6 +10433,24 @@ class CodeplugChannelsMapPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addLayout(top)
+        # The last calculation's error, one line above the map instead of a modal dialog;
+        # the full log stays one click away. Hidden again when the next calculation starts.
+        self._error_log = ""
+        self.error_row = QWidget()
+        error_layout = QHBoxLayout(self.error_row)
+        error_layout.setContentsMargins(0, 0, 0, 0)
+        self.error_label = QLabel()
+        self.error_label.setWordWrap(True)
+        self.error_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.error_label.setStyleSheet("color: #b00020; font-weight: bold;")
+        error_layout.addWidget(self.error_label, 1)
+        self.error_log_btn = QPushButton(tr("Log anzeigen"))
+        self.error_log_btn.clicked.connect(
+            lambda: _ErrorLogDialog(tr("Fehler bei der Kanal-Berechnung"), self._error_log, self).exec()
+        )
+        error_layout.addWidget(self.error_log_btn)
+        self.error_row.setVisible(False)
+        layout.addWidget(self.error_row)
         splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.addWidget(zone_select_box)
         if QWebEngineView is not None:
@@ -10486,9 +10514,15 @@ class CodeplugChannelsMapPanel(QWidget):
                 self._config_provider(), self._match_provider()
             )
         except ValueError as exc:
-            QMessageBox.warning(self, tr("Kanäle können nicht berechnet werden"), str(exc))
+            self._show_error(tr("Kanäle können nicht berechnet werden: {error}").format(error=exc), "")
             return
         self._start_worker(cpgen_config, model, codeplug, label)
+
+    def _show_error(self, summary: str, log: str) -> None:
+        self.error_label.setText(summary)
+        self._error_log = log
+        self.error_log_btn.setVisible(bool(log))
+        self.error_row.setVisible(True)
 
     def _start_worker(self, cpgen_config, model, codeplug, label: str) -> None:
         """Starts a fresh CodeplugChannelsWorker, tagged with the generation it belongs to
@@ -10534,6 +10568,7 @@ class CodeplugChannelsMapPanel(QWidget):
         generation = self._generation
         self.build_btn.setEnabled(False)
         self.build_btn.setText(tr("Berechne…"))
+        self.error_row.setVisible(False)
         self._worker = CodeplugChannelsWorker(cpgen_config, model, codeplug, label, self)
         self.build_started.emit()
         self._worker.finished_build.connect(
@@ -10636,7 +10671,8 @@ class CodeplugChannelsMapPanel(QWidget):
     def _on_failed(self, message: str) -> None:
         self.build_btn.setEnabled(True)
         self.build_btn.setText(tr("🛰️ Kanäle berechnen"))
-        _ErrorLogDialog(tr("Fehler bei der Kanal-Berechnung"), message, self).exec()
+        summary = self._worker.failure_summary if self._worker is not None else ""
+        self._show_error(summary or tr("Fehler bei der Kanal-Berechnung"), message)
         self.failed.emit(message)
 
     def _zone_coords_for(self, flag: str) -> set[tuple[float, float]]:
@@ -10898,6 +10934,7 @@ class CodeplugChannelsMapPanel(QWidget):
         generation = self._generation
         self.build_btn.setEnabled(False)
         self.build_btn.setText(tr("Berechne…"))
+        self.error_row.setVisible(False)
         worker = CodeplugChannelsWorker(cpgen_config, model, codeplug, label, self)
         self._worker = worker
         loop = QEventLoop()

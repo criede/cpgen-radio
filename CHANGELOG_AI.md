@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- A failed channel calculation shows its error in a red line above the map (full log one
+  click away) instead of a pop-up.
 - Codeplug tabs can be reordered by dragging; the saved codeplug order follows.
 - Closing the generation window while it runs no longer freezes the GUI: the run is
   cancelled in the background and its Rust worker is stopped.

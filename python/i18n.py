@@ -1063,6 +1063,8 @@ _CATALOG_EN: dict[str, str] = {
     "{label} ({count} von {total} · {pct_total:.1f}% aller Kanäle)":
         "{label} ({count} of {total} · {pct_total:.1f}% of all channels)",
     "{label} (0 von 0)": "{label} (0 of 0)",
+    "Log anzeigen": "Show log",
+    "Kanäle können nicht berechnet werden: {error}": "Channels cannot be calculated: {error}",
     "⇧ Nach global verschieben": "⇧ Move to global",
     "Verschiebt die ausgewählten Geo-Zonen nach \"Zonen (global)\" und übernimmt sie für diesen Codeplug von dort (\"Globale Zonen zusätzlich übernehmen\").": "Moves the selected geo-zones to \"Zones (global)\" and includes them in this codeplug from there (\"Additionally include global zones\").",
     "Geo-Zonen nach global verschieben": "Move geo-zones to global",
