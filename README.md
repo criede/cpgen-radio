@@ -33,7 +33,7 @@ your zones - also from outside the area's border.
 
 ![Terrain profile: repeater B 60 km away on a mountain is reachable, repeater A 10 km away behind a ridge is not](assets/readme/radio-horizon-profile.en.png)
 
-![Map: the geo-zone takes in the reachable repeaters, also outside its radius, and leaves out those hidden behind the ridge](assets/readme/radio-horizon-map.en.png)
+![Map: repeaters inside the geo-zone are always in it; outside it, those with a free line to you are added and those hidden by a ridge or hill stay out](assets/readme/radio-horizon-map.en.png)
 
 ### Channels and zones on a radio
 

@@ -38,7 +38,7 @@ Zonen auf - auch von außerhalb der Gebietsgrenze.
 
 ![Geländeschnitt: Relais B 60 km entfernt auf einem Berg ist erreichbar, Relais A 10 km entfernt hinter einem Kamm nicht](assets/readme/radio-horizon-profile.de.png)
 
-![Karte: Die Geo-Zone nimmt die erreichbaren Relais auf, auch außerhalb ihres Radius, und lässt die hinter dem Kamm verdeckten weg](assets/readme/radio-horizon-map.de.png)
+![Karte: Relais in der Geo-Zone sind immer drin; außerhalb kommen die mit freier Sicht zu dir dazu, die hinter Kamm oder Hügel verdeckten bleiben draußen](assets/readme/radio-horizon-map.de.png)
 
 ### Kanäle und Zonen im Funkgerät
 
