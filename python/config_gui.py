@@ -1082,7 +1082,10 @@ def _build_map_html(
   #cpgen-alphabetical-zones strong {{ display: block; margin-bottom: 4px; }}
   #cpgen-alphabetical-zones ul {{ margin: 0; padding-left: 16px; }}
   #cpgen-legend {{
+    /* Grows up from the bottom-left corner: the cap keeps the zoom buttons (top-left,
+       ~80 px) free on a low map, the legend scrolls instead. */
     position: fixed; left: 8px; bottom: 8px; z-index: 1000; max-width: 220px;
+    max-height: calc(100% - 100px); overflow-y: auto;
     background: rgba(255, 255, 255, 0.92); border: 1px solid #888; border-radius: 4px;
     padding: 6px 8px; font-size: 11px; color: #222; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
   }}
