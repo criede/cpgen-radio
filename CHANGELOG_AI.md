@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Codeplug roaming/scan lists: a note says when the shown zones are global zones (and when the codeplug has no zones of its own); global zones are italic, and a list with only global zones says so in its title and drops its Alle-buttons.
 - Faster start: each codeplug tab is prepared about a third faster (DOK lists are built when first opened; folding sections no longer moves their content).
 - Fixed: windows no longer flash up briefly while the codeplug tabs are being prepared at start.
 - Fixed: the GUI could hang at start ("Codeplug-Tabs werden vorbereitet") when a background task finished at the wrong moment.

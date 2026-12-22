@@ -7318,6 +7318,31 @@ class _RoamingNameChecklist(_ToggleList):
         # {key: selected} of entries shown read-only - a global zone the codeplug took over
         # keeps the global block's setting (see set_locked()); never part of selected_keys().
         self._locked: dict[str, bool] = {}
+        # Set by _build_roaming_checklist_box(): the surrounding box, its title and the
+        # "Alle aktivieren/deaktivieren" buttons - a list showing only global zones says so in
+        # its title and drops the buttons (they could not change anything).
+        self._box: "_CollapsibleGroupBox | None" = None
+        self._box_title = ""
+        self._bulk_buttons: tuple[QPushButton, ...] = ()
+        # Editable entries that are still global zones (scan lists) - shown italic like locked ones.
+        self._global_marked: set[str] = set()
+
+    def set_global_marked(self, keys: "set[str] | list[str]") -> None:
+        self._global_marked = set(keys)
+        self._apply_locks()
+
+    def unlocked_count(self) -> int:
+        return sum(1 for i in range(self.count())
+                   if self.item(i).data(Qt.ItemDataRole.UserRole) not in self._locked)
+
+    def _refresh_box_state(self) -> None:
+        only_global = self.count() > 0 and self.unlocked_count() == 0
+        if self._box is not None:
+            self._box.setTitle(
+                self._box_title + (tr(" – nur globale Zonen, hier nicht änderbar") if only_global else "")
+            )
+        for button in self._bulk_buttons:
+            button.setVisible(not only_global)
 
     def set_locked(self, locked: dict[str, bool]) -> None:
         self._locked = dict(locked)
@@ -7337,8 +7362,13 @@ class _RoamingNameChecklist(_ToggleList):
                     item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEnabled)
                     item.setToolTip("")
                 _style_dok_item(item)
+                font = item.font()
+                # Global zone: italic, see the note above the lists.
+                font.setItalic(key in self._locked or key in self._global_marked)
+                item.setFont(font)
         finally:
             self.blockSignals(was_blocked)
+        self._refresh_box_state()
 
     def _toggle_item(self, item: "QListWidgetItem") -> None:
         if item.data(Qt.ItemDataRole.UserRole) not in self._locked:
@@ -7429,6 +7459,10 @@ def _build_roaming_checklist_box(title: str, checklist: _RoamingNameChecklist) -
     buttons_row.addStretch(1)
     layout.addLayout(buttons_row)
     layout.addWidget(checklist)
+    checklist._box = box
+    checklist._box_title = title
+    checklist._bulk_buttons = (select_all_btn, deselect_all_btn)
+    checklist._refresh_box_state()
     return box
 
 
@@ -7671,6 +7705,14 @@ class RoamingZonesEditor(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.device_limits_label)
+        # Shown when the lists hold global zones a codeplug took over (set_inherited_global_roaming()).
+        self._global_note = QLabel()
+        self._global_note.setWordWrap(True)
+        self._global_note.setStyleSheet(
+            "background: #eef4fb; border: 1px solid #9bb8d8; border-radius: 4px; padding: 6px;"
+        )
+        self._global_note.hide()
+        layout.addWidget(self._global_note)
         # BrandMeister-Cluster first - explicitly requested ordering ("als erstes im Block
         # für Roamingzonen"); everything else (Geo-/DOK-/Distrikt-Zonen) unaffected by this,
         # just pushed below it.
@@ -7895,6 +7937,25 @@ class RoamingZonesEditor(QWidget):
         ):
             on = {str(n) for n in (global_values.get(key) or [])}
             checklist.set_locked({name: name in on for name in names})
+        for checklist, names in ((self.scan_geo_zones_list, geo), (self.scan_dok_zones_list, doks),
+                                 (self.scan_distrikt_zones_list, distrikte)):
+            checklist.set_global_marked(names)
+        if not (geo or doks or distrikte):
+            self._global_note.hide()
+            return
+        own = sum(checklist.unlocked_count() for checklist in (
+            self.geo_zones_list, self.dok_zones_list, self.distrikt_zones_list))
+        lines = []
+        if not own:
+            lines.append(tr("<b>Dieser Codeplug hat keine eigenen Zonen.</b> Alle Zonen unten sind "
+                            "globale Zonen aus „Globale Zonen zusätzlich übernehmen“."))
+        else:
+            lines.append(tr("<i>Kursive</i> Einträge sind globale Zonen aus „Globale Zonen zusätzlich "
+                            "übernehmen“, die übrigen die eigenen Zonen dieses Codeplugs."))
+        lines.append(tr("DMR- und GPS-Roaming globaler Zonen wird im Tab „Zonen (global)“ eingestellt "
+                        "und hier nur angezeigt. Die Scanlist lässt sich hier pro Codeplug wählen."))
+        self._global_note.setText("<br>".join(lines))
+        self._global_note.show()
 
     def roaming_zone_names(self) -> list[str]:
         return self.geo_zones_list.selected_keys()
