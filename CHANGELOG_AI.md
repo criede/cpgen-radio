@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- README: where simplex channels come from; marine VHF is no longer called license-free (who may transmit, what may be listened to); examples for geo-zone points.
 - The download packages now contain the command line `cpgen-cli` beside the GUI (Linux: `/usr/bin/cpgen-cli`), with options `--config`, `--output-dir` and `--only`.
 - Docs: "Getting started" lives entirely in QUICKSTART (README links to it); README and QUICKSTART open with what cpgen needs from you - callsign, radios, usual location, Ortsverband, travels - set in the GUI, saved in the configuration file. German and English kept identical.
 - Background calculation: when Radio Horizon coverage is done but Last Heard/RadioID is still warming, the bar says so ("Coverage done – Last Heard / RadioID …") instead of showing 100 % beside an active log. Last Heard/RadioID is skipped for codeplugs already warmed today and for codeplugs without a Last Heard geo-zone, so replans no longer rebuild them and repeat their zone warnings.

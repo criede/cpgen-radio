@@ -41,7 +41,15 @@ Zonen auf - auch von außerhalb der Gebietsgrenze.
 - Ein **Kanal** ist eine Frequenzeinstellung: Empfangs- und Sendefrequenz, Betriebsart (FM,
   DMR, ...) und deren Parameter - CTCSS-Ton bei FM; Color Code, Zeitschlitz und
   Talkgroup/Kontakt bei DMR. Ein Relaiskanal sendet auf der Eingabe des Relais und hört auf
-  dessen Ausgabe.
+  dessen Ausgabe (Duplex). Ein **Simplex**-Kanal sendet und hört auf derselben Frequenz. In
+  einem cpgen-Codeplug kommen Simplex-Kanäle aus:
+  - den Anruffrequenzen des Bandplans (`.`-Zonen) und analogem APRS;
+  - den Trefffrequenzen der DARC-Ortsverbände (DOK-Zonen);
+  - eigenen Simplex-Kanälen in der Konfiguration;
+  - den Kanalplänen PMR446/Freenet/LPD433 und Seefunk UKW (nur Empfang);
+  - Simplex-Relais und Hotspots aus den Datenbanken - sie arbeiten auf einer Frequenz;
+  - notfalls einem Relais, dessen Eingabefrequenz keine Quelle kennt (als Konflikt angezeigt,
+    siehe [Wie die Daten geprüft und zusammengeführt werden](#wie-die-daten-geprüft-und-zusammengeführt-werden)).
 - Eine **Zone** ist eine benannte Liste von Kanälen, die das Gerät zusammen zeigt; der
   Kanalknopf schaltet durch die aktuelle Zone. Ein Kanal kann in mehreren Zonen stehen.
 - Eine **Scanliste** ist eine Liste von Kanälen, die das Gerät auf Aktivität absucht. Bei
@@ -69,7 +77,7 @@ Zonen auf - auch von außerhalb der Gebietsgrenze.
 | Anruf- und APRS-Frequenzen, Relaisablagen | Bandpläne je ITU-Region und Land (mitgeliefert) |
 | DOK-/Distrikt-Zonen und OV-Trefffrequenzen | DARC-DOK-Liste mit Locatoren der Ortsverbände (mitgeliefert) |
 | Je Land erlaubte Frequenzen | [CEPT-Länderliste des DARC](https://www.darc.de/der-club/referate/ausland/funken-im-ausland/cept-laenderliste/) (mitgeliefert, Stand 30.08.2026) |
-| Jedermannfunk-Kanäle | Kanalpläne PMR446, Freenet, LPD433, Seefunk UKW (mitgeliefert) |
+| Jedermannfunk- und Seefunk-Kanäle | Kanalpläne PMR446, Freenet, LPD433 (Jedermannfunk) und Seefunk UKW (mitgeliefert) |
 | Talkgroups eines Relais, gehörte Stationen | BrandMeister (statische Talkgroups, Last-Heard-Verlauf) |
 | DMR-IDs und Namen der Kontakte, eigene DMR-ID | radioid.net |
 | Koordinaten von Ortsnamen in Geo-Zonen | geoapi.world |
@@ -185,7 +193,7 @@ Namen zeigt im Gerät die Art:
 | `+` | Geo-Zonen | Relais in einem Gebiet: Kreis um einen Ort, ein Umriss, der mehrere Orte umschließt (`area`), oder Korridor entlang einer Route aus Wegpunkten (`waypoints`) - siehe unten. Optional mit eigenem Band-/Betriebsart-/Netzfilter. | `+BAYREUTH`, `+ROUTE A9 2` (Teil 2 einer geteilten Route), `+ALPEN DL` (Länderteil) |
 | `-` | DOK-/Distrikt-Zonen | Die DARC-Ortsverbände: Jedes Relais gehört zu seinem nächstgelegenen Ortsverband (Voronoi-Zelle, nur Deutschland); eine Distrikt-Zone ist die Vereinigung ihrer Ortsverbände. Dazu die OV-Trefffrequenz. | `-B01BAMBERG`, `-DISTRIKT-B` |
 | `*` | Hotspot-Zonen | Die eigenen BrandMeister-Hotspots, nach Rufzeichen; den Zonennamen wählt man selbst. | `*HOME` |
-| `_` | Jedermannfunk-Zonen | PMR446, Freenet, LPD433, Seefunk UKW - feste Kanalpläne, **nur Empfang**: Das Gerät kann darauf nicht senden. | `_PMR446`, `_FREENET`, `_MARINE` |
+| `_` | Jedermannfunk- und Seefunk-Zonen | PMR446, Freenet, LPD433 (Jedermannfunk) und Seefunk UKW - feste Kanalpläne, **nur Empfang**: Das Gerät kann darauf nicht senden (Seefunk: siehe unten). | `_PMR446`, `_FREENET`, `_MARINE` |
 | `.` | CALL/APRS-Zone | Anruf- und APRS-Frequenzen aus dem Bandplan des Landes zum eigenen Rufzeichen; außerdem die Anrufkanal-Hälfte einer Zone mit Inhalt „Relais und Anruf/OV getrennt (2 Zonen)“. | `.CALL APRS`, `.+BAYREUTH` |
 | `!` | Manuelle Kanäle | Optional: alle eigenen Kanäle aus der Konfiguration in einer Zone. | `!MANUELLE KANALE` |
 
@@ -195,6 +203,16 @@ Zwei weitere Zeichen stehen für keine eigene Zone, sie ändern den Namen einer 
 - `~` im Namen: Der Name wurde in der Mitte gekürzt, damit er ins Gerät passt - z. B.
   `+NUERNBE~ALZBURG` aus `+Nuernberg-Muenchen-Salzburg` oder `#DL DMR~0A-DB0K` aus
   `#DL DMR DB0A-DB0K`.
+
+**Seefunk ist kein Jedermannfunk.** Senden darf nur, wer ein Seefunkzeugnis hat (in
+Deutschland SRC für die See, UBI für Binnengewässer) und eine zugeteilte Schiffsfunkstelle
+betreibt. Ein Amateurfunkgerät darf dort nicht senden; cpgen legt die Seefunkkanäle deshalb
+nur zum Empfang an (Kasten „Marine (VHF) (Listen-Only)“ in der GUI). Auch das Mithören ist
+begrenzt: In Deutschland erlaubt § 5 TDDDG nur das Abhören von Nachrichten, die für einen
+selbst, die Allgemeinheit oder einen unbestimmten Personenkreis bestimmt sind - etwa Anrufe
+an alle, Wetter- und Sicherheitsmeldungen. Gespräche zwischen bestimmten Stationen nicht
+absichtlich mithören und Gehörtes daraus nie weitergeben. Andere Länder haben eigene Regeln;
+das ist keine Rechtsberatung.
 
 Geo-, DOK- und Distrikt-Zonen bekommen zusätzlich die Anruffrequenzen. Für jede wählt man
 den **Inhalt**: Relais und Anruf-/OV-Kanäle in einer Zone, in zwei Zonen oder nur eines von
@@ -211,7 +229,10 @@ Mindestqualität erreichen.
 #### Geo-Zonen: area oder waypoints
 
 Eine Geo-Zone ist eine Liste von Punkten - ein Ort („Stadt, Land“) oder Koordinaten
-(„lat, lon“) - plus ein Radius in km. Der Modus bestimmt die Form um diese Punkte:
+(„lat, lon“) - plus ein Radius in km. Beispiele für Punkte: `Bayreuth, Germany`,
+`Innsbruck, Austria`, `49.9456, 11.5713` (Breite, Länge in Grad, Nord und Ost positiv). Orte
+und Koordinaten lassen sich in einer Liste mischen, z. B. eine Route `Hamburg, Germany` →
+`Kiel, Germany` → `55.6761, 12.5683` (Kopenhagen). Der Modus bestimmt die Form um diese Punkte:
 
 | Modus | Form | Gut für |
 |---|---|---|
@@ -391,7 +412,7 @@ andere funktioniert trotzdem.
 
 | Quelle | Einrichtung | Was man bekommt |
 |---|---|---|
-| Feste Daten (Bandpläne, DARC-DOK-Liste, CEPT-Liste, Jedermannfunk) | keine | Anruf-/APRS-Kanäle, DOK-Zonen, Legalitätsprüfung |
+| Feste Daten (Bandpläne, DARC-DOK-Liste, CEPT-Liste, Jedermannfunk und Seefunk) | keine | Anruf-/APRS-Kanäle, DOK-Zonen, Legalitätsprüfung |
 | radioid.net, BrandMeister | keine | DMR-Relais und DMR-IDs weltweit, Talkgroups, Last Heard |
 | ÖVSV, USKA, DL3EL/DF6AX | keine | nationale Listen für Österreich, Schweiz, Deutschland (FM mit Tönen) |
 | SRAL, ukrepeater.net, przemienniki.net | keine | Finnland, Vereinigtes Königreich, Polen und Nachbarländer |

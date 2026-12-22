@@ -35,7 +35,16 @@ your zones - also from outside the area's border.
 
 - A **channel** is one frequency setup: receive and transmit frequency, mode (FM, DMR, ...),
   and the mode's parameters - CTCSS tone for FM; color code, timeslot and talkgroup/contact
-  for DMR. A repeater channel transmits on the repeater's input and listens on its output.
+  for DMR. A repeater channel transmits on the repeater's input and listens on its output
+  (duplex). A **simplex** channel transmits and listens on the same frequency. In a cpgen
+  codeplug simplex channels come from:
+  - the calling frequencies of the band plan (`.` zones) and analog APRS;
+  - the DARC Ortsverband round-table frequencies (DOK zones);
+  - your own simplex channels in the configuration;
+  - the PMR446/Freenet/LPD433 and marine VHF channel plans (listen only);
+  - simplex repeaters and hotspots from the databases - they work on one frequency;
+  - as a fallback, a repeater whose input frequency no source knows (shown as a conflict,
+    see [How the data is checked and merged](#how-the-data-is-checked-and-merged)).
 - A **zone** is a named list of channels the radio shows together; the channel knob steps
   through the current zone. One channel can be in several zones.
 - A **scan list** is a list of channels the radio scans for activity. On AnyTone each channel
@@ -62,7 +71,7 @@ your zones - also from outside the area's border.
 | Calling and APRS frequencies, repeater shifts | band plans per ITU region and country (shipped) |
 | DOK/Distrikt zones and OV round-table frequencies | DARC DOK list with Ortsverband locators (shipped) |
 | Frequencies allowed per country | [DARC CEPT country list](https://www.darc.de/der-club/referate/ausland/funken-im-ausland/cept-laenderliste/) (shipped, as of 2026-08-30) |
-| License-free channels | PMR446, Freenet, LPD433, marine VHF channel plans (shipped) |
+| License-free and marine channels | PMR446, Freenet, LPD433 (license-free) and marine VHF channel plans (shipped) |
 | Talkgroups of a repeater, heard stations | BrandMeister (static talkgroups, Last Heard history) |
 | DMR IDs and names of contacts, your own DMR ID | radioid.net |
 | Coordinates of place names in geo-zones | geoapi.world |
@@ -173,7 +182,7 @@ front of the name shows the kind on the radio:
 | `+` | Geo-zones | Repeaters inside an area: a circle around one place, an outline enclosing several places (`area`), or a corridor along a route of waypoints (`waypoints`) - see below. Optional own band/mode/network filter. | `+BAYREUTH`, `+ROUTE A9 2` (piece 2 of a split route), `+ALPEN DL` (country part) |
 | `-` | DOK/Distrikt zones | The German DARC Ortsverbände: every repeater belongs to its nearest Ortsverband (Voronoi cell, Germany only); a Distrikt zone is the union of its Ortsverbände. Plus the OV round-table frequency. | `-B01BAMBERG`, `-DISTRIKT-B` |
 | `*` | Hotspot zones | Your BrandMeister hotspots, by callsign; the zone name is your own. | `*HOME` |
-| `_` | License-free zones | PMR446, Freenet, LPD433, marine VHF - fixed channel plans, **listen only**: the radio cannot transmit on them. | `_PMR446`, `_FREENET`, `_MARINE` |
+| `_` | License-free and marine zones | PMR446, Freenet, LPD433 (license-free) and marine VHF - fixed channel plans, **listen only**: the radio cannot transmit on them (marine VHF: see below). | `_PMR446`, `_FREENET`, `_MARINE` |
 | `.` | CALL/APRS zone | Calling and APRS frequencies of the band plan of your callsign's country; also the calling-channel half of a zone whose content is "Repeaters and calls/OV separate (2 zones)". | `.CALL APRS`, `.+BAYREUTH` |
 | `!` | Manual channels | Optional: all your own channels from the configuration in one zone. | `!MANUELLE KANALE` |
 
@@ -183,6 +192,15 @@ Two more markers do not stand for a zone of their own; they change the name of a
 - `~` inside the name: the name was shortened in the middle to fit the radio - e.g.
   `+NUERNBE~ALZBURG` from `+Nuernberg-Muenchen-Salzburg`, or `#DL DMR~0A-DB0K` from
   `#DL DMR DB0A-DB0K`.
+
+**Marine VHF is not license-free.** Transmitting needs a marine radio operator certificate
+(in Germany SRC for the sea, UBI for inland waterways) and a licensed ship station. A ham
+radio may not transmit there, so cpgen sets the marine channels to listen only (GUI box
+"Marine (VHF) (listen-only)"). Listening is limited too: in Germany § 5 TDDDG allows
+receiving only messages meant for you, the general public or an unspecified group of people
+- e.g. calls to all stations, weather and safety reports. Do not deliberately listen to
+conversations between particular stations, and never pass on what you heard from them.
+Other countries have their own rules; this is not legal advice.
 
 Geo-, DOK- and Distrikt zones also get the calling frequencies. For each of them you choose
 the **content**: repeaters and calling/OV channels in one zone, in two zones, or only one of
@@ -198,7 +216,10 @@ both directions with the configured minimum quality.
 #### Geo-zones: area or waypoints
 
 A geo-zone is a list of points - a place ("City, Country") or coordinates ("lat, lon") -
-plus a radius in km. The mode decides the shape drawn around them:
+plus a radius in km. Examples of points: `Bayreuth, Germany`, `Innsbruck, Austria`,
+`49.9456, 11.5713` (latitude, longitude in degrees, north and east positive). Places and
+coordinates can be mixed in one list, e.g. a route `Hamburg, Germany` → `Kiel, Germany` →
+`55.6761, 12.5683` (Copenhagen). The mode decides the shape drawn around them:
 
 | Mode | Shape | Good for |
 |---|---|---|
@@ -371,7 +392,7 @@ source; everything else still works.
 
 | Source | Setup | What you get |
 |---|---|---|
-| Fixed data (band plans, DARC DOK list, CEPT list, license-free plans) | none | calling/APRS channels, DOK zones, legality checks |
+| Fixed data (band plans, DARC DOK list, CEPT list, license-free and marine plans) | none | calling/APRS channels, DOK zones, legality checks |
 | radioid.net, BrandMeister | none | DMR repeaters and DMR IDs worldwide, talkgroups, Last Heard |
 | ÖVSV, USKA, DL3EL/DF6AX | none | national lists for Austria, Switzerland, Germany (FM with tones) |
 | SRAL, ukrepeater.net, przemienniki.net | none | Finland, UK, Poland and neighbours |
