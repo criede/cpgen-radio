@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- English GUI: the zone content choices ("Repeaters + calls/OV in one zone", "Repeaters and calls/OV separate (2 zones)", ...) and their "Default (...)" entries are now translated. README.md names GUI elements by their English labels, README.de.md by the German ones.
 - Docs: README source overview for beginners - which sources work without setup, which need an API key later.
 - Docs: README explains how cpgen works (the reachability idea, data sources, checking and merging, channels/zones/scan lists/roaming, a device table, how zones are built, ground rules, pitfalls, device limits, the precalculation). German version README.de.md. Feature details moved to FEATURES.md.
 - Background calculation: skips codeplugs already computed today and continues with the missing ones; progress continues from there instead of starting at 0; Start reacts at once.

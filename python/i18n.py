@@ -212,6 +212,13 @@ _CATALOG_EN: dict[str, str] = {
     "ℹ️ Über cpgen Radio": "ℹ️ About cpgen Radio",
     "Datenquellen": "Data Sources",
     "Daten bereitgestellt von {url}": "Data courtesy of {url}",
+    # --- Zone content (ZoneContentEditor, _ZONE_CONTENT_LABELS) ---
+    "Relais + Anruf/OV in einer Zone": "Repeaters + calls/OV in one zone",
+    "Relais und Anruf/OV getrennt (2 Zonen)": "Repeaters and calls/OV separate (2 zones)",
+    "Nur Relais": "Repeaters only",
+    "Nur Anruf/OV": "Calls/OV only",
+    "Standard ({label})": "Default ({label})",
+    "Standard (Gerät: {label})": "Default (device: {label})",
     # --- About menu: update check (GitHubUpdateWorker / MainWindow._update_menu_action) ---
     "🔄 Auf Updates prüfen": "🔄 Check for Updates",
     "GitHub wird nicht erreicht: {error}": "GitHub could not be reached: {error}",

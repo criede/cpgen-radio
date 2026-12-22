@@ -83,11 +83,11 @@ uses - and the cached copy is missing or older than its maximum age:
 
 **Note:** with the default of 90 days, a repeater that is new, changed or QRT can take up
 to 90 days to show up in your codeplug. If you know of such a change, refresh or clear that
-country's cache in Tools → Cache-Management before generating, or set a shorter
+country's cache in Tools → Cache Management before generating, or set a shorter
 `max_cache_age_days`.
 
 If a refresh fails, cpgen keeps working with the older copy - an outdated list is better
-than none. Tools → Cache-Management refreshes or clears a cache on request. A source that is
+than none. Tools → Cache Management refreshes or clears a cache on request. A source that is
 unreachable and has no cache yet is left out with a warning. Every generated codeplug contains a
 `SOURCES.txt` naming the sources of its channels.
 
@@ -102,7 +102,7 @@ unreachable and has no cache yet is left out with a warning. Every generated cod
      (438.400 - 7.6 = 430.800 MHz). Then the higher of the two frequencies becomes the
      repeater output (what the radio receives), the lower one its input (what the radio
      transmits) - this fixes a wrong sign and a swapped pair alike. The source's own value
-     stays visible in the source comparison as a "medium" conflict. A pair that lies inside
+     stays visible in the source comparison as a "Medium" conflict. A pair that lies inside
      the band either way is left as listed; if sources disagree on its direction, step 3
      decides by majority.
    - Callsign text and tone burst remarks are separated, CTCSS values outside
@@ -123,7 +123,7 @@ unreachable and has no cache yet is left out with a warning. Every generated cod
    a DMR radio, no 23 cm on a 2 m/70 cm dual-bander, no 2 m on a UHF-only Hytera), then the
    codeplug's own band/mode/network filters.
 
-The "Kanäle (Quellenvergleich)" tab shows every remaining disagreement; a click opens all
+The "Channels (Source Comparison)" tab shows every remaining disagreement; a click opens all
 source records of a channel, each with a button to report a correction to that source.
 
 ### What the radios implement
@@ -154,11 +154,11 @@ front of the name shows the kind on the radio:
 | Marker | Zone | Built from | Example (AnyTone, 16 characters) |
 |---|---|---|---|
 | `#` | Country/prefix zones | All repeaters of a configured country, sorted by callsign and cut into zones that fit the radio (optionally split by mode or network). The name gives the country prefix, the split key and the callsign range. | `#DL DB0A-DB0F`, `#OE OE1X-OE3X`, `#DL FM DM0A-DO0X` |
-| `+` | Geo-zones | Repeaters inside an area: a circle around a place, or a corridor along a route of waypoints. Optional own band/mode/network filter. | `+BAYREUTH`, `+ROUTE A9 2` (piece 2 of a split route), `+ALPEN DL` (country part) |
+| `+` | Geo-zones | Repeaters inside an area: a circle around one place, an outline enclosing several places (`area`), or a corridor along a route of waypoints (`waypoints`) - see below. Optional own band/mode/network filter. | `+BAYREUTH`, `+ROUTE A9 2` (piece 2 of a split route), `+ALPEN DL` (country part) |
 | `-` | DOK/Distrikt zones | The German DARC Ortsverbände: every repeater belongs to its nearest Ortsverband (Voronoi cell, Germany only); a Distrikt zone is the union of its Ortsverbände. Plus the OV round-table frequency. | `-B01BAMBERG`, `-DISTRIKT-B` |
 | `*` | Hotspot zones | Your BrandMeister hotspots, by callsign; the zone name is your own. | `*HOME` |
 | `_` | License-free zones | PMR446, Freenet, LPD433, marine VHF - fixed channel plans, **listen only**: the radio cannot transmit on them. | `_PMR446`, `_FREENET`, `_MARINE` |
-| `.` | CALL/APRS zone | Calling and APRS frequencies of the band plan of your callsign's country; also the calling-channel half of a zone whose content is "Relais und Anruf/OV getrennt (2 Zonen)". | `.CALL APRS`, `.+BAYREUTH` |
+| `.` | CALL/APRS zone | Calling and APRS frequencies of the band plan of your callsign's country; also the calling-channel half of a zone whose content is "Repeaters and calls/OV separate (2 zones)". | `.CALL APRS`, `.+BAYREUTH` |
 | `!` | Manual channels | Optional: all your own channels from the configuration in one zone. | `!MANUELLE KANALE` |
 
 Two more markers do not stand for a zone of their own; they change the name of a zone above:
@@ -174,8 +174,8 @@ the two. Each zone can additionally be a **DMR roaming zone**, a **GPS roaming z
 a **scan list**, chosen per zone.
 
 **Coverage outside the zone border**: a repeater just outside a geo-zone can still be the
-best one inside it (a mountain-top site 60 km away). With "Funkabdeckung außerhalb der
-Zonengrenzen" on, cpgen checks every repeater within 350 km with a terrain-aware propagation
+best one inside it (a mountain-top site 60 km away). With "Radio coverage outside zone
+boundaries" on, cpgen checks every repeater within 350 km with a terrain-aware propagation
 model (see [Radio Horizon](FEATURES.md#radio-horizon)) and adds those that reach enough of the zone in
 both directions with the configured minimum quality.
 
@@ -203,12 +203,12 @@ different:
   sorted by callsign and cut into zones of about equal size - roughly √n zones of √n
   channels, e.g. 400 channels into 20 zones of 20 - instead of full zones plus one tiny
   rest. A callsign prefix (`DB0A`) is never split; if one prefix alone is too big, one more
-  letter is used (`DB0AA`, `DB0AB`, ...). Settings (tab "Zonen"):
-  - "Max. Kanäle je Zone" makes the zones smaller than the radio allows - shorter zones are
+  letter is used (`DB0AA`, `DB0AB`, ...). Settings (tab "Zones"):
+  - "Max. channels per zone" makes the zones smaller than the radio allows - shorter zones are
     quicker to step through.
-  - "Min. Kanäle, ab denen aufgeteilt wird" keeps a small country in one zone instead of
+  - "Min. channels before splitting" keeps a small country in one zone instead of
     several tiny ones.
-  - "Zonen zusätzlich aufteilen nach" `mode` or `network` first separates FM from DMR (or
+  - "Additionally split zones by" `mode` or `network` first separates FM from DMR (or
     one network from another), then cuts each part.
 
   If that gives more zones than the radio holds, the zone size is raised up to the radio's
@@ -220,32 +220,32 @@ different:
   repeaters sit close together), the radius is reduced in 5 km steps instead, and the
   new radius is written back into the configuration.
 - **A circle (one point)** is never changed silently: it exists for one place, and a smaller
-  radius could drop exactly the repeater it was built around. With "Kanäle nach Abstand zu
-  diesem Punkt sortieren" on, the channels are ordered nearest first and the farthest ones
+  radius could drop exactly the repeater it was built around. With "Sort channels by distance
+  to this point" on, the channels are ordered nearest first and the farthest ones
   are dropped until the zone fits. Without it, generation stops with a message.
 - **An `area` with several points** is not changed automatically; generation stops with
   the device-limit message. Reduce the radius or the points, or add a band/mode filter.
 - **Several countries**: by default a zone stays one zone across a border and keeps only
   frequencies that are legal in every country it covers (CEPT list).
-  - "Zone bei mehreren abgedeckten Ländern in je eine Zone pro Land aufteilen" makes one
+  - "Split the zone into one zone per country when it covers several countries" makes one
     zone per country instead (`+ALPEN DL`, `+ALPEN OE`).
-  - "Bei Routen zuerst nach Ländern aufteilen" (routes only) splits by country before
+  - "For routes, split by country first" (routes only) splits by country before
     splitting by size, so no piece mixes two countries (`+TOUR DL 1`, `+TOUR OE`).
   - Roaming zones and AnyTone scan lists are always split per country.
-- **Content "Relais und Anruf/OV getrennt (2 Zonen)"** moves the calling/OV channels into
+- **Content "Repeaters and calls/OV separate (2 zones)"** moves the calling/OV channels into
   their own zone, which frees room in the repeater zone. It is the default on the VR-N76,
   whose zones hold only 31 channels.
 - **Roaming zones** have their own, smaller limit (AnyTone 64). A route's roaming zone is
-  split along the route as well; for a circle, "sort by distance" keeps the nearest ones,
+  split along the route as well; for a circle, "Sort channels by distance to this point" keeps the nearest ones,
   otherwise generation stops. The zone itself keeps all its channels; only fewer of them roam.
 
 **What to choose when:**
 
 | You want | Choose |
 |---|---|
-| Repeaters around home or a holiday place | `area` with one point, "sort by distance" on - always fits, nearest first. |
+| Repeaters around home or a holiday place | `area` with one point, "Sort channels by distance to this point" on - always fits, nearest first. |
 | Repeaters along a trip | `waypoints` with the stops as points; let cpgen cut the route into pieces. |
-| A trip abroad with one zone set per country | `waypoints` plus "Bei Routen zuerst nach Ländern aufteilen". |
+| A trip abroad with one zone set per country | `waypoints` plus "For routes, split by country first". |
 | A whole region | `area` with several points and a moderate radius, or a band/mode filter if it gets too big. |
 | Everything of a country, sorted | Country/prefix zones; split by `mode` if you use FM and DMR separately. |
 
@@ -275,7 +275,7 @@ different:
   zones lose such channels with a warning.
 - **Roaming only with BrandMeister DMR repeaters**, and on Hytera not with simplex repeaters.
   Scan lists only contain FM channels.
-- **Heard contacts.** "Collect heard contacts" can find thousands of DMR IDs (whole
+- **Heard contacts.** "Collect contacts from the last 90 days of the repeaters and their static TGs" can find thousands of DMR IDs (whole
   talkgroups are queried); cpgen keeps the ones heard on your zones' repeaters first, then
   the most frequent, up to the radio's free contact memory.
 - **AnyTone OptionalSetting.** Importing it sets the boot text but resets all programmable
@@ -331,7 +331,7 @@ Switzerland.
 | RepeaterBook | API key (procedure still unclear, see below) | large list, strong in North America, also Europe |
 | Open Repeater | free API key, register on openrepeater.org | further repeaters, 30 requests per day |
 
-Keys are entered in the "Allgemein" tab. Every source can be switched off there too.
+Keys are entered in the "General" tab. Every source can be switched off there too.
 
 ### Hardcoded
 
@@ -411,13 +411,13 @@ registered with the ircDDB network worldwide.
 
 #### Open Repeater
 
-Needs a free API key: register on openrepeater.org and enter it in the "Allgemein" tab.
+Needs a free API key: register on openrepeater.org and enter it in the "General" tab.
 Each key allows 30 requests per day; cpgen asks once per country and cache age.
 
 Every generated codeplug contains a `SOURCES.txt` naming the sources of its repeater data.
 
-Every repeater source can be switched off in the "Allgemein" tab ("Repeater-Datenquellen"),
-saved as `repeater_sources: {key: true/false}` in `cpgen-config.yaml`. The "Über" menu and
+Every repeater source can be switched off in the "General" tab ("Repeater data sources"),
+saved as `repeater_sources: {key: true/false}` in `cpgen-config.yaml`. The "About" menu and
 the About dialog name the sources.
 
 ## Getting started

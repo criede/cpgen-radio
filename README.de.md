@@ -108,7 +108,7 @@ ausgelassen. Jeder erzeugte Codeplug enthält eine `SOURCES.txt` mit den Quellen
      (438,400 - 7,6 = 430,800 MHz). Dann wird die höhere der beiden Frequenzen die
      Relais-Ausgabe (darauf empfängt das Gerät), die niedrigere die Eingabe (darauf sendet das
      Gerät) - das behebt ein falsches Vorzeichen und ein vertauschtes Paar gleichermaßen. Der
-     Originalwert der Quelle bleibt im Quellenvergleich als Konflikt „mittel“ sichtbar. Ein
+     Originalwert der Quelle bleibt im Quellenvergleich als Konflikt „Mittel“ sichtbar. Ein
      Paar, das so oder so im Band liegt, bleibt wie gelistet; sind sich die Quellen über seine
      Richtung uneinig, entscheidet Schritt 3 per Mehrheit.
    - Rufzeichen-Zusätze und Tonruf-Hinweise werden abgetrennt, CTCSS-Werte außerhalb
@@ -162,7 +162,7 @@ Namen zeigt im Gerät die Art:
 | Zeichen | Zone | Gebildet aus | Beispiel (AnyTone, 16 Zeichen) |
 |---|---|---|---|
 | `#` | Länder-/Präfixzonen | Alle Relais eines eingestellten Landes, nach Rufzeichen sortiert und in gerätegerechte Zonen geteilt (wahlweise nach Betriebsart oder Netz getrennt). Der Name nennt Landespräfix, Trennmerkmal und Rufzeichenbereich. | `#DL DB0A-DB0F`, `#OE OE1X-OE3X`, `#DL FM DM0A-DO0X` |
-| `+` | Geo-Zonen | Relais in einem Gebiet: Kreis um einen Ort oder Korridor entlang einer Route aus Wegpunkten. Optional mit eigenem Band-/Betriebsart-/Netzfilter. | `+BAYREUTH`, `+ROUTE A9 2` (Teil 2 einer geteilten Route), `+ALPEN DL` (Länderteil) |
+| `+` | Geo-Zonen | Relais in einem Gebiet: Kreis um einen Ort, ein Umriss, der mehrere Orte umschließt (`area`), oder Korridor entlang einer Route aus Wegpunkten (`waypoints`) - siehe unten. Optional mit eigenem Band-/Betriebsart-/Netzfilter. | `+BAYREUTH`, `+ROUTE A9 2` (Teil 2 einer geteilten Route), `+ALPEN DL` (Länderteil) |
 | `-` | DOK-/Distrikt-Zonen | Die DARC-Ortsverbände: Jedes Relais gehört zu seinem nächstgelegenen Ortsverband (Voronoi-Zelle, nur Deutschland); eine Distrikt-Zone ist die Vereinigung ihrer Ortsverbände. Dazu die OV-Trefffrequenz. | `-B01BAMBERG`, `-DISTRIKT-B` |
 | `*` | Hotspot-Zonen | Die eigenen BrandMeister-Hotspots, nach Rufzeichen; den Zonennamen wählt man selbst. | `*HOME` |
 | `_` | Jedermannfunk-Zonen | PMR446, Freenet, LPD433, Seefunk UKW - feste Kanalpläne, **nur Empfang**: Das Gerät kann darauf nicht senden. | `_PMR446`, `_FREENET`, `_MARINE` |
@@ -247,7 +247,7 @@ etwas anderes bedeutet:
   Zone und schafft so Platz in der Relaiszone. Beim VR-N76 ist das Standard, seine Zonen
   fassen nur 31 Kanäle.
 - **Roamingzonen** haben eine eigene, kleinere Grenze (AnyTone 64). Die Roamingzone einer Route
-  wird ebenfalls entlang der Route geteilt; bei einem Kreis behält „nach Abstand sortieren“
+  wird ebenfalls entlang der Route geteilt; bei einem Kreis behält „Kanäle nach Abstand zu diesem Punkt sortieren“
   die nächsten, sonst bricht die Erzeugung ab. Die Zone selbst behält alle Kanäle, nur
   weniger davon roamen.
 
@@ -255,7 +255,7 @@ etwas anderes bedeutet:
 
 | Ziel | Wahl |
 |---|---|
-| Relais um Zuhause oder einen Urlaubsort | `area` mit einem Punkt, „nach Abstand sortieren“ an - passt immer, nächste zuerst. |
+| Relais um Zuhause oder einen Urlaubsort | `area` mit einem Punkt, „Kanäle nach Abstand zu diesem Punkt sortieren“ an - passt immer, nächste zuerst. |
 | Relais entlang einer Reise | `waypoints` mit den Stationen als Punkte; cpgen teilt die Route in Stücke. |
 | Reise ins Ausland, je Land eigene Zonen | `waypoints` plus „Bei Routen zuerst nach Ländern aufteilen“. |
 | Eine ganze Region | `area` mit mehreren Punkten und maßvollem Radius, oder ein Band-/Betriebsartfilter, wenn es zu groß wird. |
@@ -288,7 +288,7 @@ etwas anderes bedeutet:
   nicht; länderübergreifende Zonen verlieren solche Kanäle mit einer Warnung.
 - **Roaming nur mit BrandMeister-DMR-Relais**, bei Hytera nicht mit Simplex-Relais.
   Scanlisten enthalten nur FM-Kanäle.
-- **Gehörte Kontakte.** „Gehörte Kontakte sammeln“ kann Tausende DMR-IDs finden (ganze
+- **Gehörte Kontakte.** „Kontakte aus den letzten 90 Tagen der Relais und ihrer statischen TGs sammeln“ kann Tausende DMR-IDs finden (ganze
   Talkgroups werden abgefragt); cpgen behält zuerst die über die Relais der eigenen Zonen
   gehörten, dann die häufigsten, bis der freie Kontaktspeicher des Geräts voll ist.
 - **AnyTone OptionalSetting.** Der Import setzt den Einschalttext, stellt aber im CPS alle
