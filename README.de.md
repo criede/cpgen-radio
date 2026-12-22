@@ -429,8 +429,10 @@ keine Korrekturen (die gehören in die Quelle, siehe oben).
 
 **Manuelle Kanäle** (Tab „Manuelle Kanäle“) sind sinnvoll für:
 
-- Frequenzen, die in keine Relaisliste gehören: die Simplex-Frequenz des eigenen OVs, eine
-  Fieldday- oder Contestfrequenz, einen privaten Link.
+- Frequenzen, die in keine Liste gehören: eine Fieldday- oder Contestfrequenz, die
+  Simplex-Frequenz einer Runde, die kein Ortsverband ist, einen privaten Link. Nicht die
+  Trefffrequenz des eigenen OVs - die kommt aus der DOK-Liste (siehe
+  [Fest eingebaut](#fest-eingebaut)); dort korrigieren.
 - Ein neues Relais, das noch keine Liste kennt - und es gleichzeitig einer Quelle melden;
   sobald es dort steht, den eigenen Eintrag wieder löschen.
 
@@ -546,8 +548,19 @@ Nur drei Quellen brauchen einen Schlüssel: repeatermap.de, RepeaterBook und Ope
 
 Mit cpgen mitgeliefert, ohne Download:
 
-- **DARC-DOK-Liste**: alle DARC-DOKs und -Distrikte mit OV-Frequenzen und Locatoren - für
-  die DOK-/Distrikt-Zonen und die OV-Trefffrequenzen.
+- **DARC-DOK-Liste** (`data/DARC-DOK.yaml`): alle DARC-DOKs und -Distrikte mit
+  OV-Trefffrequenzen und Locatoren - für die DOK-/Distrikt-Zonen und die OV-Kanäle.
+  Zusammengestellt aus der [DOK-Liste](https://www.darc.de/fileadmin/filemounts/referate/dx/DOK-Liste.pdf)
+  des DARC, der Liste „OV-Frequenzen“ auf darc.de
+  ([PDF](https://www.darc.de/fileadmin/filemounts/distrikte/l/OV-Frequenzen/OV-Frequenzen.pdf),
+  zusammengestellt von der Aktivitätsgruppe Wolfsburg-Gifhorn, Stand 1. Januar 2010) und der
+  [DOK-Liste von AFU-Base](https://afu-base.de/dok-liste/); eine Frequenz steht nur dort, wo
+  sie gefunden wurde, nie geraten - ein leerer Eintrag heißt „nicht bekannt“, nicht „keine“.
+  Diese Quellen sind PDFs und Webseiten, keine maschinenlesbaren Daten; cpgen lädt sie
+  deshalb nicht herunter: Die Liste ist im Paket dabei, und eine Änderung braucht einen
+  Entwickler und ein neues Release. Fehlt eine OV-Frequenz oder stimmt sie nicht: als
+  [Issue](https://github.com/criede/cpgen-radio/issues) melden, mit Beleg (z. B. die Webseite
+  des Ortsverbands) - nicht als manuellen Kanal anlegen.
 - **Bandpläne** je ITU-Region und Land (`data/bandplans.yaml`, Bandgrenzen auch aus der
   CEPT-Länderliste): Bandgrenzen, APRS-Frequenzen 2 m und 70 cm (analog, nicht LoRa) und
   FM-Anruffrequenzen 2 m und 70 cm (25 kHz). Das Rufzeichen des Codeplugs bestimmt das Land;

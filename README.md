@@ -407,8 +407,10 @@ not corrections (those go to the source, see above).
 
 **Manual channels** (tab "Manual channels") make sense for:
 
-- Frequencies that belong in no repeater list: your club's simplex frequency, a field-day
-  or contest frequency, a private link.
+- Frequencies that belong in no list: a field-day or contest frequency, the simplex
+  frequency of a group that is not an Ortsverband, a private link. Not your Ortsverband's
+  round-table frequency - it comes from the DOK list (see
+  [Built-in data](#built-in-data)); correct it there.
 - A new repeater that no list has yet - and report it to a source at the same time; once
   it is listed, delete your entry again.
 
@@ -521,8 +523,18 @@ Only three sources need a key: repeatermap.de, RepeaterBook and Open Repeater (s
 
 Shipped with cpgen, no download:
 
-- **DARC DOK list**: all DARC DOKs and districts with OV frequencies and locators - for the
-  DOK/Distrikt zones and the OV round-table channels.
+- **DARC DOK list** (`data/DARC-DOK.yaml`): all DARC DOKs and districts with OV round-table
+  frequencies and locators - for the DOK/Distrikt zones and the OV round-table channels.
+  It is compiled from DARC's [DOK list](https://www.darc.de/fileadmin/filemounts/referate/dx/DOK-Liste.pdf),
+  the "OV-Frequenzen" list on darc.de
+  ([PDF](https://www.darc.de/fileadmin/filemounts/distrikte/l/OV-Frequenzen/OV-Frequenzen.pdf),
+  compiled by the Aktivitätsgruppe Wolfsburg-Gifhorn, as of 1 January 2010) and the
+  [AFU-Base DOK list](https://afu-base.de/dok-liste/); a frequency is entered only where it
+  was found, never guessed - an empty entry means "not known", not "none". These sources are
+  PDFs and web pages, not machine-readable data, so cpgen does not download them: the list
+  ships with cpgen, and a change needs a developer and a new release. A missing or wrong OV
+  frequency: report it as an [issue](https://github.com/criede/cpgen-radio/issues) with a
+  reference (e.g. the Ortsverband's web page) - not as a manual channel.
 - **Band plans** per ITU region and country (`data/bandplans.yaml`, band edges also from the
   CEPT country list): band edges, APRS frequencies 2 m and 70 cm (analog, not LoRa) and FM
   calling frequencies 2 m and 70 cm (25 kHz). The codeplug's callsign selects the country;
