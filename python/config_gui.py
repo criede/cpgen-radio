@@ -17153,9 +17153,19 @@ class GenerationWorker(_LowPriorityThread):
         self.ignore_codeplug_overrides = ignore_codeplug_overrides
         self.config_path = config_path
         self.only = only
+        # See CodeplugChannelsWorker: threading.get_ident() for
+        # kill_rust_processes_for_thread(), and a cooperative cancel flag - this thread is
+        # never hard-killed (terminate() left the GIL held and froze the GUI on close).
+        self.thread_ident: int | None = None
+        self._cancel_event = threading.Event()
+
+    def cancel(self) -> None:
+        self._cancel_event.set()
 
     def run(self) -> None:
+        self.thread_ident = threading.get_ident()
         import cpgen
+        import radiohorizon_zones
 
         stream = _StreamEmitter()
         stream.text_written.connect(self.output_written)
@@ -17166,7 +17176,10 @@ class GenerationWorker(_LowPriorityThread):
                 output_dir=self.output_dir, ignore_codeplug_overrides=self.ignore_codeplug_overrides,
                 config_path=self.config_path, only=self.only,
                 zone_progress=lambda event: self.zone_progress.emit(event.to_json()),
+                cancel_event=self._cancel_event,
             )
+        except radiohorizon_zones.ZoneCheckCancelled:
+            exit_code = 1
         except Exception as exc:  # noqa: BLE001 - reported in the dialog, not a crash
             stream.write(f"\nFehler: {exc}\n")
             exit_code = 1
@@ -18617,12 +18630,21 @@ class GenerationDialog(QDialog):
 
     def reject(self) -> None:
         """Escape, the window's own close button (QDialog's default closeEvent() itself
-        calls reject()), and the "Abbrechen" button here all funnel through this - if the
-        worker is still running, hard-terminate it first rather than blocking the close."""
+        calls reject()), and the "Abbrechen" button here all funnel through this. A still
+        running worker is cancelled cooperatively and left to finish in the background
+        (_LIVE_WORKERS keeps it alive) - never terminate()d: on Windows that killed the
+        thread while it held the GIL, and the following wait() froze the GUI for good
+        while its Rust worker kept running (DECISIONS.md #461)."""
         if self.worker.isRunning():
-            self.worker.terminate()
-            self.worker.wait()
-            self._append_text(tr("\n--- Abgebrochen ---\n"))
+            self.worker.cancel()
+            if self.worker.thread_ident is not None:
+                import radiohorizon_precompute
+                radiohorizon_precompute.kill_rust_processes_for_thread(self.worker.thread_ident)
+            # Its late finished_generation must not re-open this closed dialog.
+            for signal in (
+                self.worker.output_written, self.worker.zone_progress, self.worker.finished_generation,
+            ):
+                signal.disconnect()
         if self._viewer is not None:
             self._viewer.stop_running_hytera_actions()
         super().reject()

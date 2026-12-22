@@ -1899,6 +1899,7 @@ def main(
     output_dir: Path | None = None, ignore_codeplug_overrides: bool | None = None,
     config_path: Path | None = None, only: str | None = None,
     zone_progress: ProgressSink | None = None,
+    cancel_event: threading.Event | None = None,
 ) -> int:
     """Build every configured codeplug. `output_dir` defaults to the configured
     `output_dir:` (or `~/Documents/cpgen-Radio` when absent) and is the base for each
@@ -1969,6 +1970,10 @@ def main(
 
     exit_code = 0
     for backend_config, codeplug in codeplugs:
+        # `cancel_event`: the GUI's generation window was closed. Stop before the next
+        # codeplug; build_codeplug_channels() itself raises ZoneCheckCancelled mid-codeplug.
+        if cancel_event is not None and cancel_event.is_set():
+            return 1
         codeplug_label = f"{codeplug.callsign or '?'}-{codeplug.device_id or '?'}"
         label = f"VORDERGRUND | {codeplug_label}"
 
@@ -2034,6 +2039,7 @@ def main(
                 codeplug, model, repeater_sources, brandmeister_config,
                 geoapi_world_client, ov_channels, ov_sites, cept_frequencies_data, label,
                 coverage_cpgen_config=cpgen_config,
+                cancel_event=cancel_event,
                 zone_progress=zone_progress,
                 failure_messages=zone_failure_messages,
             )

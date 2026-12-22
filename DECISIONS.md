@@ -8613,3 +8613,14 @@ executable is never in the way.
     `Repeater.listed` (shown in the detail window) and reports a harmless "callsign" conflict
     so the entry can be fixed at the source. Not handled: dash suffixes without a space
     ("HB9DM-2", "DB0WZ-DMR_BM") - some are real repeater designators, not junk.
+
+461. **Closing the generation window cancels cooperatively and never blocks.** Owner:
+    "codepluggenerierung hängt nach klick auf fenster schliessen". `GenerationDialog.reject()`
+    called `QThread.terminate()` then an unbounded `wait()`. On Windows that kills the thread
+    wherever it is - while it held the GIL, the GUI thread then waited for the GIL forever,
+    and the generation's Rust worker kept running. Now `reject()` sets the worker's cancel
+    flag (`cpgen.main(cancel_event=...)`, checked between codeplugs and passed into
+    `build_codeplug_channels()`, which raises `ZoneCheckCancelled` mid-zone), kills the
+    thread's Rust request (`kill_rust_processes_for_thread()`), disconnects the worker's
+    signals so a late finish cannot re-open the closed dialog, and closes at once.
+    `_LIVE_WORKERS` keeps the thread alive until it ends. Don't bring `terminate()` back.

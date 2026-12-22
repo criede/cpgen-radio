@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Closing the generation window while it runs no longer freezes the GUI: the run is
+  cancelled in the background and its Rust worker is stopped.
 - Callsigns with extra text after a space (BrandMeister "DB0AFZ DARC HQ") are cut to the
   callsign, so they match the other sources again; the listed text stays visible in the
   detail window with a harmless hint.
