@@ -48,8 +48,14 @@ Zonen auf - auch von außerhalb der Gebietsgrenze.
 
 Details und API-Schlüssel: siehe [Informationsquellen](#informationsquellen).
 
-Jede Quelle hat ihren eigenen Cache auf der Festplatte; eine nicht erreichbare Quelle wird
-mit einer Warnung ausgelassen, vorhandene Cache-Daten werden weiter genutzt. Jeder erzeugte
+**Cache:** Die Daten jeder Quelle werden nach dem ersten Herunterladen auf der Festplatte
+gespeichert. So lädt cpgen nicht bei jedem Lauf alles neu herunter und belastet die Quellen
+nicht unnötig - die meisten werden von Freiwilligen betrieben. Die Relaislisten eines Landes
+bleiben `max_cache_age_days` Tage gültig (Tab „Allgemein“), schnell veränderliche Daten werden
+öfter erneuert (EchoLink und FM-Funknetz alle 4 Stunden, Last Heard höchstens einmal am Tag je
+Relais/Talkgroup). Der Dialog „Tools → Cache-Management“ kann einen
+Cache erneuern oder löschen. Eine nicht erreichbare Quelle wird mit einer Warnung ausgelassen,
+vorhandene Cache-Daten werden weiter genutzt. Jeder erzeugte
 Codeplug enthält eine `SOURCES.txt` mit den Quellen seiner Kanäle.
 
 ### Wie die Daten geprüft und zusammengeführt werden

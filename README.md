@@ -46,8 +46,13 @@ your zones - also from outside the area's border.
 
 Details and API keys: see [Information Sources](#information-sources).
 
-Every source has its own on-disk cache; a source that is unreachable is left out with a
-warning and the cached data is used where available. Every generated codeplug contains a
+**Cache:** every source's data is stored on disk after the first download, so cpgen does not
+download everything again on each run and does not put needless load on the sources - most
+of them are run by volunteers. A country's repeater lists stay valid for
+`max_cache_age_days` (General tab), fast-changing data is refreshed more often (EchoLink and
+FM-Funknetz every 4 hours, Last Heard at most once a day per repeater/talkgroup). The cache
+management dialog (Tools → Cache-Management) can refresh or clear a cache. A source that is
+unreachable is left out with a warning, and its cached data is used where available. Every generated codeplug contains a
 `SOURCES.txt` naming the sources of its channels.
 
 ### How the data is checked and merged
