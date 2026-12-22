@@ -146,6 +146,9 @@ class HyteraModel:
     max_zones: int = 64
     max_channels_per_zone: int = 256
     max_channels_per_roaming_zone: int = 31
+    # Roaming zones as objects of their own (RoamingZone.CSV), separate from normal zones.
+    # Hytera: no - roaming always hangs on a normal zone (RoamList.csv).
+    separate_roaming_zones: bool = False
     max_tg_lists: int = 32
     max_contacts_per_tg_list: int = 64
     max_scan_lists: int = 32

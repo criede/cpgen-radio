@@ -10,6 +10,8 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Hytera (and OpenGD77/VGC): no BrandMeister-cluster roaming zones are generated and their
+  block is hidden - these radios have no roaming zones of their own (Hytera roams per zone).
 - Codeplug tab context menu "Einstellungen kopieren nach": overwrites another codeplug's
   settings with this one's after a confirmation; the target keeps its callsign, device ID,
   manufacturer, model, DMR ID and APRS SSID/symbol.

@@ -158,6 +158,9 @@ class AnytoneModel:
     max_roaming_channels: int = 250
     max_roaming_channels_per_zone: int = 64
     max_roaming_zones: int = 64
+    # Roaming zones as objects of their own (RoamingZone.CSV), separate from normal zones.
+    # AnyTone has them, so BrandMeister-cluster roaming zones are generated.
+    separate_roaming_zones: bool = True
     contact_column_name: str = "Contact"
     max_scan_list_channels: int = 50
     max_scan_lists: int = 250

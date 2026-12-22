@@ -108,6 +108,9 @@ class OpenGD77Model:
     max_channels: int = 1024
     max_zones: int = 68
     max_channels_per_zone: int = 80
+    # Roaming zones as objects of their own (RoamingZone.CSV), separate from normal zones.
+    # OpenGD77: no roaming at all.
+    separate_roaming_zones: bool = False
     max_contacts: int = 1024
     max_tg_lists: int = 76
     max_contacts_per_tg_list: int = 32

@@ -1410,6 +1410,15 @@ def _build_cluster_roaming_zones(
     frequency (repeaters._from_cluster_member_device() returns None) is silently dropped
     from its own cluster's membership the same way _from_hotspot_device() already does."""
     cluster_ids = codeplug.zone_filters.get("roaming_clusters") or []
+    # Only a device with separate roaming zones (model.separate_roaming_zones) can hold a
+    # cluster's roaming zone; Hytera ties roaming to a normal zone, OpenGD77/VGC have none.
+    if cluster_ids and not getattr(model, "separate_roaming_zones", False):
+        print(
+            f"[{label}] BrandMeister-Cluster-Roamingzonen übersprungen: "
+            f"{getattr(model, 'name', 'Gerät')} kennt keine separaten Roamingzonen.",
+            file=sys.stderr,
+        )
+        return []
     if not cluster_ids:
         return []
     name_builder = _channel_name_builder(codeplug.manufacturer)

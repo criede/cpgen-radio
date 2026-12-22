@@ -7557,6 +7557,7 @@ class RoamingZonesEditor(QWidget):
         cluster_layout = QVBoxLayout(cluster_box)
         cluster_layout.addLayout(cluster_header)
         cluster_layout.addWidget(self.cluster_columns_container)
+        self._cluster_box = cluster_box
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -7673,6 +7674,13 @@ class RoamingZonesEditor(QWidget):
         self._gps_dok_zones_box.setEnabled(supported)
         self._gps_distrikt_zones_box.setEnabled(supported)
         self._gps_roaming_supported = supported
+
+    def set_separate_roaming_zones_supported(self, supported: bool) -> None:
+        """Hides the BrandMeister-cluster block for a device without separate roaming zones
+        (model.separate_roaming_zones - Hytera: roaming always hangs on a normal zone).
+        Owner: "diesen Block ausblenden, und keine solchen Zonen erzeugen" - the selection
+        stays in the config; cpgen._build_cluster_roaming_zones() skips it for such a device."""
+        self._cluster_box.setVisible(supported)
 
     def gps_roaming_supported(self) -> bool:
         """The value set_gps_roaming_supported() last cached (True until ever called - GPS-
@@ -11785,6 +11793,9 @@ class CodeplugWidget(QScrollArea):
         # channel-dedup or roaming-zone-count concept the way AnyTone's own RoamingChannel.CSV/
         # RoamingZone.CSV have (see hytera.py's own module docstring), and no GPS Roaming
         # concept at all (max_gps_roaming_zones is AnyTone-only, same getattr() fallback).
+        self.roaming_zones_editor.set_separate_roaming_zones_supported(
+            getattr(device_model, "separate_roaming_zones", True)
+        )
         self.roaming_zones_editor.set_device_limits(
             model.name if model is not None else "",
             getattr(model, "max_roaming_channels", None),

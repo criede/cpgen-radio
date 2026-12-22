@@ -62,6 +62,9 @@ class VgcModel:
     name: str
     max_zones: int = 6
     max_channels_per_zone: int = 31
+    # Roaming zones as objects of their own (RoamingZone.CSV), separate from normal zones.
+    # VGC (FM-only): no roaming at all.
+    separate_roaming_zones: bool = False
     channel_name_max_length: int = benshi_protocol.NAME_BYTES
     zone_name_max_length: int = benshi_protocol.REGION_NAME_BYTES
     # Slots per zone in the radio itself; the last one is the fixed APRS slot.

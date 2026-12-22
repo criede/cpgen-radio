@@ -8634,3 +8634,14 @@ executable is never in the way.
     Channels in license-free ("_") and calling/CALL-APRS (".") zones are simplex and never
     have a position, so they are not data gaps and stay out of "Ohne Geoposition". Old
     snapshots with a flat "missing_geo_names" list still show it, ungrouped.
+
+463. **Device property `separate_roaming_zones`; BrandMeister-cluster roaming only where it
+    exists.** Owner: "Beim Hytera hängt Roaming immer an der Zone. Es gibt keine separaten
+    Roamingzonen als Objekt ... GD77 hat auch keine Roamingzonen. Bei Geräten ohne separate
+    Roamingzonen diesen Block ausblenden, und keine solchen Zonen erzeugen". Every model
+    declares it (AnyTone True; Hytera, OpenGD77, VGC False). `cpgen._build_cluster_roaming_zones()`
+    - the one place shared by generation and the live preview - returns no zones for such a
+    device and says so in the log; the GUI hides the "BrandMeister-Cluster nach Land" block
+    (`RoamingZonesEditor.set_separate_roaming_zones_supported()`). A saved cluster selection
+    stays in the config, so switching back to AnyTone restores it. Hytera's zone-attached
+    roaming (roaming-flagged geo/DOK/Distrikt zones -> RoamList.csv) is unaffected.
