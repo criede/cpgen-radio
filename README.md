@@ -13,7 +13,8 @@ I want to pull out my radio almost anywhere in the world and work the repeaters 
 - **A new holiday spot, a family gathering?** I want to prepare it at home: enter the place,
   and the right channels are in the radio at the push of a button.
 - **On the road along a route?** I want the repeaters along the way in the radio, and as
-  little fiddling with it as possible while driving.
+  little fiddling with it as possible while driving. Ideally the radio finds out by itself
+  where I am and offers the right channels.
 - **Somewhere unplanned?** I want to pick as many repeaters as possible straight by callsign
   - I find the nearest repeater's callsign, for example, in a smartphone app such as
   RepeaterBook.
