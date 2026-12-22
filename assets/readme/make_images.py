@@ -70,10 +70,10 @@ TEXT["en"].update({
     "df_2": "Build zones", "df_2s": "geo, DOK, country, …|+ coverage check",
     "df_3": "Device limits", "df_3s": "too big → refuse,|never cut silently",
     "df_4": "Files per radio", "df_4s": "AnyTone, OpenGD77,|Hytera, VR-N76, qdmr",
-    "rs_title": "Route 600 km, 120 channels, on a VR-N76 (31 per zone)",
+    "rs_title": "Route 800 km, 600 channels, on an AnyTone (250 per zone)",
     "rs_piece": "{n} piece", "rs_pieces": "{n} pieces", "rs_km": "of {km} km",
-    "rs_fits": "fits", "rs_toobig": "too big", "rs_any": "AnyTone (250): fits as one zone",
-    "rs_city": "city", "rs_ch": "channels along the route",
+    "rs_fits": "fits", "rs_toobig": "too big", "rs_any": "Hytera (256 per zone): the same - 262 is too many there as well, 4 pieces fit",
+    "rs_ch": "channels per 10 km",
     "dv_title": "The area of an Ortsverband: every place belongs to the nearest OV centre",
     "dv_ov": "OV zone: area of one Ortsverband", "dv_dist": "Distrikt zone: areas of its Ortsverbände",
     "dv_site": "OV centre (locator from the DOK list)", "dv_member": "inside the area - always in the zone",
@@ -103,10 +103,10 @@ TEXT["de"].update({
     "df_2": "Zonen bauen", "df_2s": "Geo, DOK, Land, …|+ Abdeckungsprüfung",
     "df_3": "Gerätegrenzen", "df_3s": "zu groß → verweigern,|nie still abschneiden",
     "df_4": "Dateien je Gerät", "df_4s": "AnyTone, OpenGD77,|Hytera, VR-N76, qdmr",
-    "rs_title": "Route 600 km, 120 Kanäle, auf einem VR-N76 (31 je Zone)",
+    "rs_title": "Route 800 km, 600 Kanäle, auf einem AnyTone (250 je Zone)",
     "rs_piece": "{n} Stück", "rs_pieces": "{n} Stücke", "rs_km": "zu {km} km",
-    "rs_fits": "passt", "rs_toobig": "zu groß", "rs_any": "AnyTone (250): passt als eine Zone",
-    "rs_city": "Stadt", "rs_ch": "Kanäle entlang der Route",
+    "rs_fits": "passt", "rs_toobig": "zu groß", "rs_any": "Hytera (256 je Zone): genauso - 262 sind auch dort zu viel, 4 Stücke passen",
+    "rs_ch": "Kanäle je 10 km",
     "dv_title": "Das Gebiet eines Ortsverbands: Jeder Ort gehört zum nächsten OV-Mittelpunkt",
     "dv_ov": "OV-Zone: Gebiet eines Ortsverbands", "dv_dist": "Distrikt-Zone: Gebiete ihrer Ortsverbände",
     "dv_site": "OV-Mittelpunkt (Locator aus der DOK-Liste)", "dv_member": "im Gebiet - immer in der Zone",
@@ -360,44 +360,43 @@ def data_flow(t: dict[str, str]) -> str:
 '''
 
 
-# 120 channel positions (km along a 600 km route) whose largest piece for 2, 3, 4, 5 equal
-# pieces is 70, 48, 36, 29 - exactly the README's example numbers.
-ROUTE_CHANNELS = [1, 2, 5, 9, 10, 14, 17, 24, 31, 38, 40, 74, 91, 93, 94, 104, 136, 153, 164, 167, 169, 170, 172,
-                  181, 181, 190, 191, 203, 210, 210, 212, 214, 224, 228, 232, 234, 237, 238, 247, 248, 256, 261, 265,
-                  274, 275, 283, 287, 290, 296, 297, 302, 303, 310, 324, 325, 325, 328, 339, 340, 342, 352, 353, 354,
-                  361, 363, 367, 373, 373, 375, 377, 379, 383, 388, 392, 399, 413, 422, 423, 424, 426, 436, 436, 436,
-                  439, 443, 449, 456, 458, 460, 466, 475, 480, 480, 488, 491, 497, 501, 507, 507, 512, 516, 517, 519,
-                  522, 524, 526, 528, 540, 547, 550, 552, 554, 561, 561, 565, 574, 577, 583, 583, 591]
+# Channels per 10 km along an 800 km route (600 in all), counted at each bin's centre. The
+# largest piece for 2, 3, 4 equal pieces is 340, 262, 205 - exactly the README's example.
+ROUTE_BINS = [5, 8, 2, 5, 5, 3, 5, 3, 8, 14, 5, 7, 7, 9, 14, 5, 7, 8, 6, 9, 11, 11, 4, 12, 11, 8, 12, 8, 11, 17,
+              9, 3, 11, 7, 9, 14, 14, 12, 11, 10, 9, 17, 7, 12, 19, 12, 10, 9, 6, 8, 2, 10, 5, 6, 8, 5, 10, 6, 11,
+              3, 11, 2, 5, 4, 3, 5, 5, 3, 4, 1, 1, 4, 3, 4, 6, 5, 5, 1, 6, 7]
+ROUTE_KM = 800
 
 
 def route_split(t: dict[str, str]) -> str:
-    x0, limit = 175, 31
-    ticks = "".join(f'<line x1="{x0 + p}" y1="68" x2="{x0 + p}" y2="84" stroke="{INK}" stroke-width="1.2"/>'
-                    for p in ROUTE_CHANNELS)
+    x0, limit, scale = 175, 250, 600 / ROUTE_KM
+    bars = "".join(f'<rect x="{x0 + i * 10 * scale:.1f}" y="{84 - c * 1.6:.1f}" width="{10 * scale - 1:.1f}" '
+                   f'height="{c * 1.6:.1f}" fill="#78909c"/>' for i, c in enumerate(ROUTE_BINS))
     rows = ""
-    for n in range(1, 6):
+    for n in range(1, 5):
         y = 105 + (n - 1) * 52
-        length = 600 / n
+        length = ROUTE_KM / n
         counts = [0] * n
-        for p in ROUTE_CHANNELS:
-            counts[min(int(p // length), n - 1)] += 1
+        for i, c in enumerate(ROUTE_BINS):
+            counts[min(int((i * 10 + 5) // length), n - 1)] += c
         label = (t["rs_piece"] if n == 1 else t["rs_pieces"]).format(n=n)
         rows += text(x0 - 12, y + 18, label, 13, True, "end") + text(x0 - 12, y + 33, t["rs_km"].format(km=round(length)),
                                                                      11, anchor="end")
+        width = length * scale
         for k, c in enumerate(counts):
             fits = c <= limit
-            rows += (f'<rect x="{x0 + k * length + 2:.1f}" y="{y}" width="{length - 4:.1f}" height="38" rx="5" '
+            rows += (f'<rect x="{x0 + k * width + 2:.1f}" y="{y}" width="{width - 4:.1f}" height="38" rx="5" '
                      f'fill="{"#c8e6c9" if fits else "#ffcdd2"}" stroke="{GREEN if fits else RED}" stroke-width="1.5"/>'
-                     + text(x0 + (k + 0.5) * length, y + 24, str(c), 14, True, "middle", GREEN if fits else RED))
+                     + text(x0 + (k + 0.5) * width, y + 24, str(c), 14, True, "middle", GREEN if fits else RED))
         verdict = t["rs_fits"] if max(counts) <= limit else t["rs_toobig"]
         rows += text(x0 + 612, y + 24, verdict, 13, True, color=GREEN if max(counts) <= limit else RED)
-    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="880" height="395" viewBox="0 0 880 395">
-<rect width="880" height="395" fill="#f4f8ef"/>
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="880" height="345" viewBox="0 0 880 345">
+<rect width="880" height="345" fill="#f4f8ef"/>
 {text(440, 30, t["rs_title"], 18, True, "middle")}
 {text(x0 - 12, 81, t["rs_ch"], 11, anchor="end")}
-<line x1="{x0}" y1="76" x2="{x0 + 600}" y2="76" stroke="{INK}" stroke-width="2"/>{ticks}
+{bars}<line x1="{x0}" y1="85" x2="{x0 + 600}" y2="85" stroke="{INK}" stroke-width="2"/>
 {rows}
-{text(x0, 383, t["rs_any"], 13, color=INK)}
+{text(x0, 333, t["rs_any"], 13, color=INK)}
 </svg>
 '''
 

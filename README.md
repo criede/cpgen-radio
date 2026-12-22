@@ -350,23 +350,23 @@ different:
   limit.
 - **DOK/Distrikt zones** that are too big are cut the same way, by callsign prefix.
 - **A route (`waypoints`)** is split along its path into 2, 3, ... up to 12 pieces of equal
-  length until each piece fits: `+A9 1`, `+A9 2`, ... The pieces follow the route in driving
+  length until each piece fits: `+A7 1`, `+A7 2`, ... The pieces follow the route in driving
   order, so you switch to the next zone as you go. If more pieces stop helping (all
   repeaters sit close together), the radius is reduced in 5 km steps instead, and the
   new radius is written back into the configuration. Repeaters added from outside the
   border (coverage check) count too, and each goes to the piece whose part of the route
   passes nearest. Examples:
-  - A route of 600 km with 120 channels, on an AnyTone (250 per zone): fits, stays one zone `+A9`.
-  - The same route on a VR-N76 (31 per zone): 2 pieces of 300 km - the larger still has 70
-    channels; 3 pieces of 200 km - 48; 4 of 150 km - 36; 5 of 120 km - the largest has 29,
-    all fit: `+A9 1` ... `+A9 5`. The pieces are equally long, not equally full - one through
-    a city holds more channels than one through the countryside, and the fullest piece
-    decides.
+  - A route of 800 km with 120 channels, on an AnyTone (250 per zone): fits, stays one zone `+A7`.
+  - A route of 800 km with 600 channels on an AnyTone: 2 pieces of 400 km - the larger still
+    has 340 channels; 3 pieces of 267 km - 262; 4 of 200 km - the largest has 205, all fit:
+    `+A7 1` ... `+A7 4`. On a Hytera (256 per zone) the same: 262 is too many there as well.
+    The pieces are equally long, not equally full - one through a city holds more channels
+    than one through the countryside, and the fullest piece decides.
   - A route that runs through one dense city on most of its pieces: from some count on,
     one more piece no longer makes the fullest piece smaller, splitting stops, and the
     radius shrinks instead.
 
-  ![A 600 km route with 120 channels on a VR-N76: 1 to 4 equal pieces are still too big, 5 pieces of 120 km fit](assets/readme/route-split.en.png)
+  ![An 800 km route with 600 channels on an AnyTone: 1 to 3 equal pieces are still too big, 4 pieces of 200 km fit](assets/readme/route-split.en.png)
 
 - **A circle (one point)** is never changed silently: it exists for one place, and a smaller
   radius could drop exactly the repeater it was built around. With "Sort channels by distance

@@ -366,23 +366,24 @@ etwas anderes bedeutet:
   Ergibt das mehr Zonen, als das Gerät fasst, wird die Zonengröße bis zur Gerätegrenze erhöht.
 - **DOK-/Distrikt-Zonen**, die zu groß sind, werden genauso nach Rufzeichenpräfix geteilt.
 - **Eine Route (`waypoints`)** wird entlang ihres Wegs in 2, 3, ... bis 12 gleich lange
-  Stücke geteilt, bis jedes passt: `+A9 1`, `+A9 2`, ... Die Stücke folgen der Route in
+  Stücke geteilt, bis jedes passt: `+A7 1`, `+A7 2`, ... Die Stücke folgen der Route in
   Fahrtrichtung, man schaltet unterwegs einfach zur nächsten Zone. Helfen mehr Stücke nicht
   mehr (alle Relais liegen dicht beieinander), wird stattdessen der Radius in 5-km-Schritten
   verkleinert und der neue Radius in die Konfiguration zurückgeschrieben. Relais von außerhalb
   der Grenze (Abdeckungsprüfung) zählen mit; jedes kommt in das Stück, dessen Routenabschnitt
   am nächsten vorbeiführt. Beispiele:
-  - Eine Route von 600 km mit 120 Kanälen auf einem AnyTone (250 je Zone): passt, bleibt eine
-    Zone `+A9`.
-  - Dieselbe Route auf einem VR-N76 (31 je Zone): 2 Stücke à 300 km - das größere hat noch 70
-    Kanäle; 3 à 200 km - 48; 4 à 150 km - 36; 5 à 120 km - das größte hat 29, alle passen:
-    `+A9 1` ... `+A9 5`. Die Stücke sind gleich lang, nicht gleich voll - eines durch eine
-    Großstadt hat mehr Kanäle als eines über Land, und das vollste Stück entscheidet.
+  - Eine Route von 800 km mit 120 Kanälen auf einem AnyTone (250 je Zone): passt, bleibt eine
+    Zone `+A7`.
+  - Eine Route von 800 km mit 600 Kanälen auf einem AnyTone: 2 Stücke à 400 km - das größere
+    hat noch 340 Kanäle; 3 à 267 km - 262; 4 à 200 km - das größte hat 205, alle passen:
+    `+A7 1` ... `+A7 4`. Auf einem Hytera (256 je Zone) genauso: 262 sind auch dort zu viel.
+    Die Stücke sind gleich lang, nicht gleich voll - eines durch eine Großstadt hat mehr
+    Kanäle als eines über Land, und das vollste Stück entscheidet.
   - Eine Route, deren Relais fast alle in einer dichten Stadt liegen: Ab einer bestimmten
     Anzahl macht ein weiteres Stück das vollste nicht mehr kleiner, das Teilen hört auf, und
     stattdessen schrumpft der Radius.
 
-  ![Eine 600-km-Route mit 120 Kanälen auf einem VR-N76: 1 bis 4 gleich lange Stücke sind noch zu groß, 5 Stücke zu 120 km passen](assets/readme/route-split.de.png)
+  ![Eine 800-km-Route mit 600 Kanälen auf einem AnyTone: 1 bis 3 gleich lange Stücke sind noch zu groß, 4 Stücke zu 200 km passen](assets/readme/route-split.de.png)
 
 - **Ein Kreis (ein Punkt)** wird nie stillschweigend verändert: Er steht für einen Ort, und
   ein kleinerer Radius könnte genau das Relais verlieren, um das herum er gebaut wurde. Mit
