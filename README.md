@@ -172,7 +172,14 @@ the English Channel, near Guernsey - no German repeater is there. That is a data
 source has wrong coordinates for them. Click such a point on the map: a window shows the
 repeater at every source, and "Correct data" reports the right location to the source with
 the wrong entry. In a codeplug's channel file (Tools → View Codeplugs), a right-click on a
-channel → "All sources / correct data…" does the same. Please help fix such errors in the
+channel → "All sources / correct data…" does the same.
+
+cpgen also finds such points by itself: a source position more than 30 km outside the
+repeater's own country is a "medium" conflict ("location ... lies ... km outside ...", type
+"Locator"), blamed on that source. Islands count as land - Helgoland, Rügen, the Frisian
+Islands, Shetland or the Croatian islands are inside. The borders come from Natural Earth
+1:10m (public domain), downloaded once (about 13 MB) into the cache; without them the check
+is skipped. A position cpgen estimated itself from a place name is not checked. Please help fix such errors in the
 sources.
 
 ![Map of a country zone for Germany: the repeaters cover the country, but two points lie in the English Channel near Guernsey - wrong coordinates in a source](assets/readme/data-error-channel.png)

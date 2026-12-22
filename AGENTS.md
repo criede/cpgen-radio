@@ -51,6 +51,8 @@ YAML/JSON data files (`DARC-DOK.yaml`, `cpgen-config.yaml.example`) live under `
 - `manual_channels.py`, `ov_frequenzen.py`, `license_free.py` - non-live channel sources
   (hand-entered repeaters/simplex, German DARC Ortsverband round-table frequencies,
   fixed PMR446/Freenet/LPD433/Marine channel plans).
+- `country_borders.py` - Natural Earth country borders (download, cache, distance outside a
+  country) for the PDF outlines and the comparison's location check.
 - `radiohorizon.py`, `radiohorizon_zones.py`, `copernicus_dem.py` - reciprocal terrain-aware
   point-to-point propagation, cached zone-wide repeater selection, and its elevation source.
 - `repeater_sources.py` - the registry of repeater data sources; add a new source there

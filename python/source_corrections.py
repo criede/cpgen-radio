@@ -82,6 +82,7 @@ CONFLICT_ROWS: dict[str, tuple[str, ...]] = {
     "ctcss": ("CTCSS TX", "CTCSS RX"), "tone_burst": ("CTCSS TX",), "modes": ("Modi",), "locator": ("Locator", "Koordinaten"),
     "status": ("Status",), "callsign": ("Rufzeichen",),
     "missing_listing": ("Rufzeichen",),
+    "location_outside": ("Locator", "Koordinaten"),
 }
 # Positions closer than this are the same site written differently, not an error.
 _SAME_SITE_KM = 1.0

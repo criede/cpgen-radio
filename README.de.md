@@ -184,7 +184,15 @@ Datenfehler: Eine Quelle hat falsche Koordinaten für sie. Den Punkt in der Kart
 Ein Fenster zeigt das Relais bei jeder Quelle, und „Daten korrigieren“ meldet der Quelle mit
 dem falschen Eintrag den richtigen Standort. In der Kanaldatei eines Codeplugs (Tools →
 Codeplugs anzeigen) geht das genauso per Rechtsklick auf einen Kanal → „Alle Quellen / Daten
-korrigieren…“. Helfen Sie mit,
+korrigieren…“.
+
+cpgen findet solche Punkte auch selbst: Eine Quellposition mehr als 30 km außerhalb des Landes
+des Relais ist ein Konflikt „Mittel“ („Standort ... liegt ... km außerhalb von ...“, Typ
+„Locator“), der dieser Quelle zugeordnet wird. Inseln zählen als Land - Helgoland, Rügen, die
+Friesischen Inseln, Shetland oder die kroatischen Inseln liegen innerhalb. Die Grenzen kommen
+von Natural Earth 1:10m (gemeinfrei), einmalig heruntergeladen (etwa 13 MB) in den Cache; ohne
+sie entfällt die Prüfung. Eine Position, die cpgen selbst aus einem Ortsnamen geschätzt hat,
+wird nicht geprüft. Helfen Sie mit,
 solche Fehler in den Quellen zu beheben.
 
 ![Karte einer Länder-Zone für Deutschland: Die Relais decken das Land ab, aber zwei Punkte liegen im Ärmelkanal bei Guernsey - falsche Koordinaten in einer Quelle](assets/readme/data-error-channel.png)

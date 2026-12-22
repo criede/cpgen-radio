@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Source comparison: a source location more than 30 km outside the repeater's country is now a conflict (type "Locator"), e.g. two German repeaters a source placed in the English Channel. Islands count as land (Natural Earth 1:10m borders, downloaded once, about 13 MB).
 - Correction mails and form comments list cpgen's findings for that source as the reason to look, and say they are no proof: the sender fills in how they checked it themselves.
 - Correct a repeater without a detected conflict: click it on a codeplug map, or right-click its channel in a channel file of the codeplug viewer ("All sources / correct data…"). A window shows every source's record with "Correct data". German correction mails now use "du".
 - New configuration: sources that need an API key (RepeaterBook, repeatermap.de, Open Repeater) start switched off in "General". The source comparison's "Listed in" and "Fault source" boxes follow the sources active in "General".

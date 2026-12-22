@@ -129,6 +129,7 @@ else:
 
 import repeaters
 import repeater_sources as repeater_sources_module
+import country_borders
 import source_corrections
 import license_free
 import ov_frequenzen
@@ -3684,7 +3685,7 @@ def _comparison_cache_dir(cpgen_config) -> Path:
     return cpgen_config.cache_dir / "comparison"
 
 
-def _country_source_fingerprint(country: str, repeater_sources) -> dict[str, float | None]:
+def _country_source_fingerprint(country: str, repeater_sources, borders_dir: Path) -> dict[str, float | None]:
     """mtime (epoch seconds) of each source's own on-disk cache for `country` (a shared
     multinational file counts for every country), or None if that source has no cache for
     it yet - the exact signature repeaters.compare_country_channels()'s own result for this
@@ -3697,7 +3698,9 @@ def _country_source_fingerprint(country: str, repeater_sources) -> dict[str, flo
         source.key: source.cache_mtime(country) for source in repeater_sources if source.covers(country)
     }
     # Bumped whenever the comparison logic changes what a cached result would contain.
-    fingerprint["comparison_version"] = 25  # 25: conflict texts as i18n.message() templates, 24: callsign text trimmed, 23: provided fields, 22: CTCSS subtone wording, 21: tone burst, 20: ircDDB network, 19: ircDDB D-Star check, 18: tone by majority, 17: conflict sources, 16: band edge with bandwidth, 15: sign fix on import for all sources, 14: fixable TX sign medium, 13: BrandMeister own source, 12: listed raw values, 11: disjoint modes split, 4: modes, 5: locator, 6: online tie, 7: inputs from band plan, 8: entry_url, 9: listed_modes, 10: FM tone at FM+DMR
+    # A result computed before the border file existed (offline) lacks the location check.
+    fingerprint["country_borders"] = country_borders.border_file_mtime(borders_dir)
+    fingerprint["comparison_version"] = 26  # 26: location outside the country, 25: conflict texts as i18n.message() templates, 24: callsign text trimmed, 23: provided fields, 22: CTCSS subtone wording, 21: tone burst, 20: ircDDB network, 19: ircDDB D-Star check, 18: tone by majority, 17: conflict sources, 16: band edge with bandwidth, 15: sign fix on import for all sources, 14: fixable TX sign medium, 13: BrandMeister own source, 12: listed raw values, 11: disjoint modes split, 4: modes, 5: locator, 6: online tie, 7: inputs from band plan, 8: entry_url, 9: listed_modes, 10: FM tone at FM+DMR
     return fingerprint
 
 
@@ -3887,7 +3890,7 @@ class ChannelComparisonWorker(_LowPriorityThread):
             fresh_durations: list[float] = []
             total = len(countries)
             for done, country in enumerate(countries, start=1):
-                fingerprint_before = _country_source_fingerprint(country, repeater_sources)
+                fingerprint_before = _country_source_fingerprint(country, repeater_sources, cpgen_config.cache_dir)
                 if self._shown_fingerprints.get(country) == fingerprint_before:
                     pass  # the caller already shows exactly this result
                 elif (cached := _load_cached_comparison(cache_dir, country, fingerprint_before)) is not None:
@@ -3895,7 +3898,9 @@ class ChannelComparisonWorker(_LowPriorityThread):
                     self.country_ready.emit(country, cached, True)
                 else:
                     start_time = time.monotonic()
-                    result = repeaters_module.compare_country_channels(country, repeater_sources)
+                    result = repeaters_module.compare_country_channels(
+                        country, repeater_sources, borders_dir=cpgen_config.cache_dir,
+                    )
                     elapsed = time.monotonic() - start_time
                     fresh_durations.append(elapsed)
                     # Recomputed AFTER compare_country_channels() returns, not reused from
@@ -3906,7 +3911,7 @@ class ChannelComparisonWorker(_LowPriorityThread):
                     # never match again on a later run (the file that was missing/stale then
                     # now exists/is fresh), forcing an unnecessary recompute every single
                     # time - defeating the whole point of this cache.
-                    fingerprint_after = _country_source_fingerprint(country, repeater_sources)
+                    fingerprint_after = _country_source_fingerprint(country, repeater_sources, cpgen_config.cache_dir)
                     _save_cached_comparison(cache_dir, country, fingerprint_after, result)
                     self.fingerprints[country] = fingerprint_after
                     self.country_ready.emit(country, result, False)
@@ -16928,7 +16933,7 @@ class ChannelComparisonTab(QWidget):
         "color_code": {"color_code"},
         "ctcss": {"ctcss", "tone_burst"},
         "modes": {"modes"},
-        "locator": {"locator"},
+        "locator": {"locator", "location_outside"},
         "status": {"status"},
         "other": {"callsign", "missing_listing"},
     }

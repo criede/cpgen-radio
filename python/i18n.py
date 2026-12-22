@@ -1206,6 +1206,8 @@ _CATALOG_EN: dict[str, str] = {
     '- {field}: bei dir {listed}, vermutlich richtig {correct}': '- {field}: listed as {listed}, presumably correct {correct}',
     '(keine Angabe)': '(not given)',
     'Grund: {reason}': 'Reason: {reason}',
+    '{source}: Standort {lat}, {lon} liegt {km} km außerhalb von {country} - vermutlich falsche Koordinaten.':
+        '{source}: location {lat}, {lon} lies {km} km outside {country} - probably wrong coordinates.',
     'Falsch ist: [bitte ergänzen - welches Feld, und was ist richtig]': 'What is wrong: [please fill in - which field, and what is correct]',
     'cpgen hat dazu gemeldet:': 'cpgen reported:',
     'Die Hinweise von cpgen waren nur der Anlass, nachzusehen - ein Nachweis sind sie nicht. Selbst geprüft habe ich es so: [bitte ergänzen - z. B. eigene Verbindung über das Relais, Auskunft des Sysops, Webseite des Relaisbetreibers]':

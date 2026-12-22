@@ -7,6 +7,7 @@ import warnings
 from dataclasses import dataclass, field
 from dataclasses import field as _dataclass_field  # ChannelConflict has a member named "field"
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 
 import i18n
@@ -977,6 +978,7 @@ def compare_country_channels(
     country: str,
     sources: Sequence[Any],
     force_refresh: bool = False,
+    borders_dir: Path | None = None,
 ) -> list[ChannelComparison]:
     """Compare the same country's data across radioid.net/BrandMeister, RepeaterBook and
     repeatermap.de WITHOUT merging them into one Repeater per channel first (unlike
@@ -1030,6 +1032,8 @@ def compare_country_channels(
         if not _voting(group, priorities):
             continue  # only enrich sources: hotspots/links, nothing a codeplug would hold
         conflicts = _compare_group(group, priorities, source_conflicts, provided)
+        if borders_dir is not None:
+            conflicts += _location_conflicts(group, country, borders_dir)
         group_warnings = []
         for source_name, repeater in group.items():
             other_frequencies = duplicate_frequencies.get((source_name, repeater.callsign))
@@ -1065,6 +1069,31 @@ def compare_country_channels(
             warnings=group_warnings, provided={source: provided[source] for source in group if source in provided},
         ))
     return comparisons
+
+
+def _location_conflicts(group: dict[str, Repeater], country: str, borders_dir: Path) -> list[ChannelConflict]:
+    """Per source: coordinates far outside the repeater's own country (country_borders.
+    OUTSIDE_COUNTRY_KM) - a wrong location no other source has to disagree with. Owner:
+    two German repeaters a source placed in the English Channel. A position cpgen
+    estimated itself (geocoded city, location_estimated) is not the source's claim."""
+    import country_borders
+
+    conflicts = []
+    for source_name, repeater in sorted(group.items()):
+        if repeater.latitude is None or repeater.longitude is None or repeater.location_estimated:
+            continue
+        distance = country_borders.km_outside(country, repeater.latitude, repeater.longitude, borders_dir)
+        if distance is None or distance <= country_borders.OUTSIDE_COUNTRY_KM:
+            continue
+        conflicts.append(ChannelConflict(
+            "location_outside", "medium",
+            "{source}: Standort {lat}, {lon} liegt {km} km außerhalb von {country} - "
+            "vermutlich falsche Koordinaten.",
+            (source_name,),
+            {"source": source_name, "lat": f"{repeater.latitude:.4f}", "lon": f"{repeater.longitude:.4f}",
+             "km": f"{distance:.0f}", "country": country},
+        ))
+    return conflicts
 
 
 def _compare_group(

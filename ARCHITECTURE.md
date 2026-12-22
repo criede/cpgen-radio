@@ -145,8 +145,11 @@ geo, DOK and district zones; each full-page detail map starts on an even left-ha
 page and its channel table follows on the odd right-hand page. Duplex blank pages realign
 the next pair after a table needs continuation pages. Every successful codeplug gets the shared
 Actions tab; on Windows, Hytera adds its existing CPS import controls beneath the PDF action.
-Country outlines come from Natural Earth's Admin-0 GeoJSON, cached beside the OSM tile
-cache. A missing download omits country borders instead of drawing false connections
+Country outlines come from Natural Earth's Admin-0 GeoJSON (`country_borders.py`, 1:110m),
+cached beside the OSM tile cache. The same module loads the 1:10m file into
+`<cache_dir>/natural-earth/` for the source comparison's `location_outside` check
+(`repeaters._location_conflicts()`, more than `OUTSIDE_COUNTRY_KM` outside the repeater's
+country); its mtime is part of the comparison cache fingerprint. A missing download omits country borders instead of drawing false connections
 between repeater outliers.
 Repeater labels use the generated channel name and the marker's mode/network color as their
 background; `map_style.contrasting_text_color()` selects black or white text for both PDF

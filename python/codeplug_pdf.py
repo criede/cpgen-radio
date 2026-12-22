@@ -17,10 +17,6 @@ from map_style import contrasting_text_color, mode_network_colors, mode_network_
 
 _OSM_TILE_SIZE = 256
 _OSM_ATTRIBUTION = "© OpenStreetMap contributors"
-_NATURAL_EARTH_COUNTRIES_URL = (
-    "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/"
-    "ne_110m_admin_0_countries.geojson"
-)
 _OVERVIEW_ZONE_COLORS = (
     "#c62828", "#1565c0", "#2e7d32", "#ef6c00", "#6a1b9a", "#00838f",
     "#ad1457", "#558b2f", "#4527a0", "#0277bd", "#9e6d00", "#37474f",
@@ -82,37 +78,13 @@ def _country_outlines(
     countries: set[str], cache_path: Path,
 ) -> list[dict[str, Any]]:
     """Load real Natural Earth borders; missing data is safer than invented diagonals."""
-    from repeaters import COUNTRY_INFO
+    import country_borders
 
-    if not cache_path.is_file():
-        try:
-            request = urllib.request.Request(
-                _NATURAL_EARTH_COUNTRIES_URL,
-                headers={"User-Agent": "cpgen-radio/1.0 (codeplug PDF country borders)"},
-            )
-            with urllib.request.urlopen(request, timeout=20) as response:
-                data = response.read()
-            json.loads(data)
-            cache_path.parent.mkdir(parents=True, exist_ok=True)
-            temporary = cache_path.with_suffix(f".{os.getpid()}.part")
-            temporary.write_bytes(data)
-            os.replace(temporary, cache_path)
-        except (OSError, urllib.error.URLError, json.JSONDecodeError):
-            return []
-    try:
-        geojson = json.loads(cache_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    geojson = country_borders.load_geojson(cache_path, "110m")
+    if geojson is None:
         return []
-
-    country_by_iso = {iso: name for name, (iso, _prefix) in COUNTRY_INFO.items() if name in countries}
     outlines = []
-    for feature in geojson.get("features") or []:
-        properties = feature.get("properties") or {}
-        iso = str(properties.get("ISO_A2_EH") or properties.get("ISO_A2") or "")
-        country = country_by_iso.get(iso)
-        if country is None:
-            continue
-        geometry = feature.get("geometry") or {}
+    for country, geometry in country_borders.country_features(geojson, countries).items():
         coordinates = geometry.get("coordinates") or []
         if geometry.get("type") == "Polygon":
             exterior_rings = [coordinates[0]] if coordinates else []

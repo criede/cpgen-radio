@@ -8964,3 +8964,16 @@ executable is never in the way.
     prüfen." `source_corrections.findings()` renders the conflicts that
     `conflict_fault_sources()` blames on the reported source, in the recipient's language;
     the closing line says they were only the trigger and asks for the sender's own check.
+
+493. **A source location far outside the repeater's country is a conflict.** Owner, after
+    the English Channel case: "Erkennung dieses Konflikts umsetzen, sofern möglich" - and
+    Helgoland and Rügen must not count. Natural Earth 1:10m (13 MB, public domain, all
+    countries, islands included; 1:50m drops some German islands, see germany_border.py)
+    is downloaded once into `<cache_dir>/natural-earth/`; the country is matched by ISO
+    code (ISO_A2_EH, as the PDF did). Tolerance `OUTSIDE_COUNTRY_KM` = 30: a 4-character
+    locator centre is the coarsest position a source gives, and border/coast sites sit a
+    few km off the outline; the real error was ~620 km. Severity "medium", blamed on the
+    source (`ChannelConflict.sources`), rows Locator/Koordinaten. A position cpgen geocoded
+    itself is skipped. No border data: no check, never a guessed finding; the border file's
+    mtime and comparison_version 26 are in the cache fingerprint. The PDF's own loader moved
+    into the same module (one download/match implementation).
