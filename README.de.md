@@ -50,6 +50,13 @@ Zonen auf - auch von außerhalb der Gebietsgrenze.
   - Simplex-Relais und Hotspots aus den Datenbanken - sie arbeiten auf einer Frequenz;
   - notfalls einem Relais, dessen Eingabefrequenz keine Quelle kennt (als Konflikt angezeigt,
     siehe [Wie die Daten geprüft und zusammengeführt werden](#wie-die-daten-geprüft-und-zusammengeführt-werden)).
+- Der **Name** eines Relaiskanals ist Rufzeichen, Band und Netz oder Betriebsart:
+  `DB0BT-70DMR`, `DB0BT-2ECHOLINK`. Passt das nicht ins Gerät (16 Zeichen, VR-N76 10), wird
+  Netz oder Betriebsart abgekürzt - BM (BrandMeister), EL (EchoLink), AS (AllStar), WX
+  (WIRES-X), FFN (FM-Funknetz), FDMR (freeDMR), IRC (ircDDB), DS (D-Star), C4 (C4FM) -,
+  dann der Bindestrich weggelassen und erst dann das Ende abgeschnitten: `DB0BT-2EL`,
+  `DB0ABC70EL`. Ein FM-Relais in mehreren Netzen bekommt einen Kanal mit verketteten
+  Kürzeln: `DB0ABC-70ELAS`.
 - Eine **Zone** ist eine benannte Liste von Kanälen, die das Gerät zusammen zeigt; der
   Kanalknopf schaltet durch die aktuelle Zone. Ein Kanal kann in mehreren Zonen stehen.
 - Eine **Scanliste** ist eine Liste von Kanälen, die das Gerät auf Aktivität absucht. Bei

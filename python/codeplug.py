@@ -128,6 +128,7 @@ import log_levels  # noqa: F401
 import cept_frequencies
 import ov_frequenzen
 from repeaters import (
+    CHANNEL_LABEL_ABBREVIATIONS,
     FM_NETWORK_ABBREVIATIONS,
     NETWORK_MODES,
     NETWORK_REQUIRES_MODE,
@@ -165,8 +166,19 @@ def default_channel_name(repeater: Repeater, mode: str, network: str | None, mod
     `model`'s naming limits. The one naming convention every manufacturer module's own
     channel_name() hook (see _channel_name_builder()) delegates to."""
     label = network or mode
-    name = f"{repeater.callsign or 'REPEATER'}-{band_digits(repeater.band)}{label}"
-    return sanitize_channel_name(name, model.channel_name_allowed_chars, model.channel_name_max_length)
+    callsign = repeater.callsign or "REPEATER"
+    band = band_digits(repeater.band)
+    short_label = CHANNEL_LABEL_ABBREVIATIONS.get(label, label)
+    # Longest readable form that fits, before cutting: on a 10-character VR-N76 the full
+    # "DB0BT-2ECHOLINK" was cut to "DB0BT-2EC" (owner); now "DB0BT-2EL", and a longer
+    # callsign drops the hyphen ("DB0ABC70EL") before anything is cut off.
+    candidates = (f"{callsign}-{band}{label}", f"{callsign}-{band}{short_label}", f"{callsign}{band}{short_label}")
+    for name in candidates:
+        cleaned = sanitize_channel_name(name, model.channel_name_allowed_chars, 10_000)
+        if len(cleaned) <= model.channel_name_max_length:
+            return cleaned
+    # Still too long: cut the hyphen-less form, which keeps the label's first letters.
+    return sanitize_channel_name(candidates[2], model.channel_name_allowed_chars, model.channel_name_max_length)
 
 
 def normalize_device_modes(model) -> None:

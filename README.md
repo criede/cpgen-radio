@@ -45,6 +45,12 @@ your zones - also from outside the area's border.
   - simplex repeaters and hotspots from the databases - they work on one frequency;
   - as a fallback, a repeater whose input frequency no source knows (shown as a conflict,
     see [How the data is checked and merged](#how-the-data-is-checked-and-merged)).
+- A repeater channel's **name** is callsign, band and network or mode: `DB0BT-70DMR`,
+  `DB0BT-2ECHOLINK`. If that does not fit the radio (16 characters, VR-N76 10), the network
+  or mode is abbreviated - BM (BrandMeister), EL (EchoLink), AS (AllStar), WX (WIRES-X),
+  FFN (FM-Funknetz), FDMR (freeDMR), IRC (ircDDB), DS (D-Star), C4 (C4FM) - then the
+  hyphen is dropped, and only then the end is cut: `DB0BT-2EL`, `DB0ABC70EL`. An FM
+  repeater in several networks gets one channel with the abbreviations joined: `DB0ABC-70ELAS`.
 - A **zone** is a named list of channels the radio shows together; the channel knob steps
   through the current zone. One channel can be in several zones.
 - A **scan list** is a list of channels the radio scans for activity. On AnyTone each channel

@@ -8771,3 +8771,12 @@ executable is never in the way.
     folder - the executable carries its own Python modules, the shared `_internal` the
     binaries; files the GUI build lacks are copied over, and `cpgen-cli --help` must work
     or the build fails. One install, both programs, no second copy of Qt/numpy.
+
+477. **A channel name that does not fit is abbreviated before it is cut.** Owner: on the
+    VR-N76 (10 characters) "DB0BT-2ECHOLINK" became "DB0BT-2EC"; network abbreviations
+    existed only for an FM repeater in several networks. `default_channel_name()` now tries
+    the full name, then the label from `repeaters.CHANNEL_LABEL_ABBREVIATIONS` (which
+    includes `FM_NETWORK_ABBREVIATIONS`, so EchoLink is "EL" alone and combined), then that
+    without the hyphen, and cuts only the hyphen-less form - it keeps the label's first
+    letters, so two networks of one repeater stay distinct. Names that fit are unchanged;
+    on 16-character radios e.g. "DB0ABC-70BRANDMEI" becomes "DB0ABC-70BM".

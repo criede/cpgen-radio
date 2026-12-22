@@ -126,6 +126,20 @@ FM_NETWORK_ABBREVIATIONS = {
     "WIRES-X": "WX",
 }
 
+# Short channel-name labels for a single network or mode, used only when the full
+# "<callsign>-<band><label>" does not fit the radio (codeplug.default_channel_name()) - owner:
+# on a VR-N76 (10 characters) "DB0BT-2ECHOLINK" was cut to "DB0BT-2EC". Includes the FM
+# link-node abbreviations above, so one network is spelled the same alone and combined.
+CHANNEL_LABEL_ABBREVIATIONS = {
+    **FM_NETWORK_ABBREVIATIONS,
+    "BrandMeister": "BM",
+    "FM-Funknetz": "FFN",
+    "freeDMR": "FDMR",
+    "ircDDB": "IRC",
+    "D-Star": "DS",
+    "C4FM": "C4",
+}
+
 # Fixed concatenation order for a combined FM channel's own multiple networks - explicitly
 # requested: "wenn FM netzwerk im kanalbnamen zusammengefasst werden, dann sortierung immer
 # echolink, allstar, irlp" - NOT alphabetical (which would put AllStar before EchoLink).

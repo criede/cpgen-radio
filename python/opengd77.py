@@ -245,7 +245,7 @@ class OpenGD77Config:
 
 def channel_name(repeater: Repeater, mode: str, network: str | None, model: OpenGD77Model) -> str:
     """Build a channel name as "<callsign>-<band digits><network-or-mode>", e.g. "DB0ABC-70DMR"
-    or (if the repeater is on a network for this mode) "DB0ABC-70BRANDMEISTER", sanitized and
+    or (if the repeater is on a network for this mode) "DB0ABC-70BM" (abbreviated when too long), sanitized and
     truncated to `model`'s naming limits. Called once per (repeater, mode[, network]) by
     Codeplug.generate_zones() to build codeplug.channels, which this module's own
     build_channels() then reads.

@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- Channel names that do not fit the radio now abbreviate the network or mode (BM, EL, AS, FFN, ...) and drop the hyphen before cutting: on a VR-N76 `DB0BT-2EL` instead of `DB0BT-2EC`; on 16-character radios `DB0ABC-70BM` instead of `DB0ABC-70BRANDMEI`.
 - README: where simplex channels come from; marine VHF is no longer called license-free (who may transmit, what may be listened to); examples for geo-zone points.
 - The download packages now contain the command line `cpgen-cli` beside the GUI (Linux: `/usr/bin/cpgen-cli`), with options `--config`, `--output-dir` and `--only`.
 - Docs: "Getting started" lives entirely in QUICKSTART (README links to it); README and QUICKSTART open with what cpgen needs from you - callsign, radios, usual location, Ortsverband, travels - set in the GUI, saved in the configuration file. German and English kept identical.

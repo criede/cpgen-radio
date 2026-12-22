@@ -954,7 +954,7 @@ def build_roaming_zone_rows(codeplug: Codeplug, roaming_channel_rows: list[dict[
 
 def channel_name(repeater: Repeater, mode: str, network: str | None, model: AnytoneModel) -> str:
     """Build a channel name as "<callsign>-<band digits><network-or-mode>", e.g. "DB0ABC-70DMR"
-    or (if the repeater is on a network for this mode) "DB0ABC-70BRANDMEI" (truncated to
+    or (if the repeater is on a network for this mode) "DB0ABC-70BM" (abbreviated, then cut, to
     `model`'s naming limits, same as everything else in the name). Called once per
     (repeater, mode[, network]) by Codeplug.generate_zones() to build codeplug.channels; the
     synthetic APRS/fallback channels added below use their own simpler `_channel_name`.
