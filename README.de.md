@@ -380,6 +380,8 @@ darf man dort nicht senden.
 | „Zone bei mehreren abgedeckten Ländern in je eine Zone pro Land aufteilen“ | `+KOPENHAGEN DL`, `+KOPENHAGEN OZ` | Bleiben in `+KOPENHAGEN DL`: Jede Zone wird nur nach ihrem eigenen Land geprüft, weil man sie nur dort benutzt. |
 | „Bei Routen zuerst nach Ländern aufteilen“ | `+KOPENHAGEN DL`, `+KOPENHAGEN OZ` (danach `+KOPENHAGEN DL 1`, `+KOPENHAGEN DL 2`, ... wenn der Teil eines Landes zu groß ist) | Bleiben, wie oben; außerdem mischt kein Stück zwei Länder. |
 
+![Zwei Karten der Route Hamburg - Flensburg - Kopenhagen: standardmäßig verliert das Stück über die Grenze die deutschen 70-cm-Relais; nach Ländern aufgeteilt behält die DL-Zone sie](assets/readme/border-route.de.png)
+
 **Beispiel: ein Kreis um Flensburg, 40 km**, der nach Dänemark reicht. Man kann auf beiden
 Seiten stehen, also wird daraus standardmäßig eine Zone `+FLENSBURG` ohne die deutschen
 70-cm-Relais (Eingabefrequenzen 431,0-431,8 MHz, in Dänemark verboten); die dänischen bleiben

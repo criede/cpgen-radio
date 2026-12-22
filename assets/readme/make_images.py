@@ -1,4 +1,4 @@
-"""Draws the README's "key point" pictures (terrain profile and map view) in English and
+"""Draws the README's pictures (terrain profile, map view, cross-border route) in English and
 German as SVG and renders each to PNG - PNG because the in-app document viewer
 (QTextBrowser) shows it without the SVG plugin. Run: python assets/readme/make_images.py"""
 
@@ -17,6 +17,13 @@ TEXT = {
         "in": "inside the zone - always in", "out_ok": "outside, reachable from somewhere in the zone - added",
         "out_no": "outside, hidden from everywhere in the zone - stays out",
         "title_p": "Terrain decides, not distance", "title_m": "Zone = what you reach from there",
+        "title_r": "Route Hamburg → Flensburg → Copenhagen, zone name “Copenhagen”", "zname": "COPENHAGEN",
+        "hh": "Hamburg", "fl": "Flensburg", "cph": "Copenhagen", "de": "Germany", "dk": "Denmark",
+        "p_std": "Default (too big: 3 pieces)", "p_split": "Split by country",
+        "p_split2": "(either of the two country options)",
+        "l_de": "German 70 cm repeater, input frequency 431.0-431.8 MHz - not allowed in Denmark",
+        "l_dk": "Danish repeater, input frequency 432-438 MHz - allowed in both countries",
+        "l_out": "left out: this piece is also used in Denmark",
     },
     "de": {
         "you": "Du", "you_room": "Du - irgendwo in deinem Aufenthaltsraum (Geo-Zone)", "center": "Mittelpunkt", "radius": "Radius", "a": "Relais A", "a_d": "10 km, hinter dem Kamm", "b": "Relais B",
@@ -25,10 +32,17 @@ TEXT = {
         "in": "in der Zone - immer drin", "out_ok": "außen, von irgendwo in der Zone erreichbar - kommt dazu",
         "out_no": "außen, von überall in der Zone verdeckt - bleibt draußen",
         "title_p": "Das Gelände entscheidet, nicht die Entfernung", "title_m": "Zone = was du von dort erreichst",
+        "title_r": "Route Hamburg → Flensburg → Kopenhagen, Zonenname „Kopenhagen“", "zname": "KOPENHAGEN",
+        "hh": "Hamburg", "fl": "Flensburg", "cph": "Kopenhagen", "de": "Deutschland", "dk": "Dänemark",
+        "p_std": "Standard (zu groß: 3 Stücke)", "p_split": "Nach Ländern aufteilen",
+        "p_split2": "(eine der beiden Länder-Optionen)",
+        "l_de": "Deutsches 70-cm-Relais, Eingabefrequenz 431,0-431,8 MHz - in Dänemark verboten",
+        "l_dk": "Dänisches Relais, Eingabefrequenz 432-438 MHz - in beiden Ländern erlaubt",
+        "l_out": "weggelassen: dieses Stück wird auch in Dänemark benutzt",
     },
 }
 FONT = 'font-family="Segoe UI, Helvetica, Arial, sans-serif"'
-GREEN, RED, BLUE, INK = "#2e7d32", "#c62828", "#1565c0", "#263238"
+GREEN, RED, BLUE, INK, ORANGE = "#2e7d32", "#c62828", "#1565c0", "#263238", "#ef6c00"
 
 
 def tower(x: float, y: float, color: str) -> str:
@@ -124,6 +138,96 @@ def map_view(t: dict[str, str]) -> str:
 '''
 
 
+def border_route(t: dict[str, str]) -> str:
+    """Two schematic maps of the same route: the default size split (a piece that crosses the
+    border is checked against both countries and loses the German 431 MHz inputs) and the
+    per-country split (each zone checked against its own country only)."""
+    hh, fl, cph = (90.0, 330.0), (60.0, 190.0), (210.0, 60.0)
+    border_y = 178.0
+    route = [hh, fl, cph]
+
+    def point_at(dist: float) -> tuple[float, float]:
+        for (x1, y1), (x2, y2) in zip(route, route[1:]):
+            leg = ((x2 - x1) ** 2 + (y2 - y1) ** 2) ** 0.5
+            if dist <= leg:
+                return x1 + (x2 - x1) * dist / leg, y1 + (y2 - y1) * dist / leg
+            dist -= leg
+        return route[-1]
+
+    legs = [((x2 - x1) ** 2 + (y2 - y1) ** 2) ** 0.5 for (x1, y1), (x2, y2) in zip(route, route[1:])]
+    total = sum(legs)
+
+    def polyline(a: float, b: float) -> list[tuple[float, float]]:
+        """Route between distances a and b (with the corner at Flensburg when it lies between)."""
+        pts = [point_at(a)]
+        if a < legs[0] < b:
+            pts.append(fl)
+        return pts + [point_at(b)]
+
+    def corridor(pts: list[tuple[float, float]], color: str) -> str:
+        d = " ".join(f"{'M' if i == 0 else 'L'}{x:.1f},{y:.1f}" for i, (x, y) in enumerate(pts))
+        return f'<path d="{d}" fill="none" stroke="{color}" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>'
+
+    de_rep = [(104, 300), (72, 258), (46, 207), (84, 200)]
+    dk_rep = [(98, 158), (150, 112), (196, 80)]
+    crossing = fl[0] + (cph[0] - fl[0]) * (fl[1] - border_y) / (fl[1] - cph[1])
+    cross_dist = legs[0] + ((crossing - fl[0]) ** 2 + (fl[1] - border_y) ** 2) ** 0.5
+
+    def dot(x: float, y: float, color: str) -> str:
+        return f'<circle cx="{x}" cy="{y}" r="7" fill="{color}" stroke="white" stroke-width="2"/>'
+
+    def dropped(x: float, y: float) -> str:
+        return (f'<circle cx="{x}" cy="{y}" r="7" fill="white" stroke="#9e9e9e" stroke-width="2"/>'
+                f'<path d="M{x-6},{y-6} l12,12 m0,-12 l-12,12" stroke="{RED}" stroke-width="2.5"/>')
+
+    def base(pieces: str, labels: str, de_dots: str) -> str:
+        cities = "".join(
+            f'<rect x="{x-4}" y="{y-4}" width="8" height="8" fill="{INK}"/>'
+            f'<text x="{x+lx}" y="{y+ly}" text-anchor="{anchor}" {FONT} font-size="13" font-weight="600" fill="{INK}">{name}</text>'
+            for (x, y), name, lx, ly, anchor in ((hh, t["hh"], 10, 18, "start"), (fl, t["fl"], -12, 5, "end"),
+                                                 (cph, t["cph"], 0, -14, "middle")))
+        line = " ".join(f"{'M' if i == 0 else 'L'}{x},{y}" for i, (x, y) in enumerate(route))
+        return (f'{pieces}<path d="{line}" fill="none" stroke="{INK}" stroke-width="2" stroke-dasharray="6 4"/>'
+                f'<line x1="-10" y1="{border_y}" x2="290" y2="{border_y}" stroke="#6d4c41" stroke-width="2.5" stroke-dasharray="10 5"/>'
+                f'<text x="290" y="{border_y-8}" text-anchor="end" {FONT} font-size="12" fill="#6d4c41">{t["dk"]} ▲</text>'
+                f'<text x="290" y="{border_y+18}" text-anchor="end" {FONT} font-size="12" fill="#6d4c41">{t["de"]} ▼</text>'
+                f'{cities}{labels}{de_dots}' + "".join(dot(x, y, BLUE) for x, y in dk_rep))
+
+    zone = t["zname"]
+    colors = ("#ffe0b2", "#e1bee7", "#bbdefb")
+    third = total / 3
+    std_pieces = "".join(corridor(polyline(i * third, (i + 1) * third), colors[i]) for i in range(3))
+    # Piece 2's own middle sits on the border line, so its label goes below it.
+    label_at = [point_at(0.5 * third), (82.0, 228.0), point_at(2.5 * third)]
+    std_labels = "".join(
+        f'<text x="{x+26}" y="{y+4}" {FONT} font-size="13" font-weight="600" fill="{INK}">+{zone} {i+1}</text>'
+        for i, (x, y) in enumerate(label_at))
+    std_de = "".join(dot(x, y, ORANGE) if y > 230 else dropped(x, y) for x, y in de_rep)
+    split_pieces = corridor(polyline(0, cross_dist), colors[0]) + corridor(polyline(cross_dist, total), colors[2])
+    split_labels = (f'<text x="120" y="275" {FONT} font-size="13" font-weight="600" fill="{INK}">+{zone} DL</text>'
+                    f'<text x="140" y="145" {FONT} font-size="13" font-weight="600" fill="{INK}">+{zone} OZ</text>')
+    split_de = "".join(dot(x, y, ORANGE) for x, y in de_rep)
+
+    def legend(row: int, mark: str, text: str) -> str:
+        y = 470 + row * 24
+        return f'{mark}<text x="58" y="{y+5}" {FONT} font-size="14" fill="{INK}">{text}</text>'
+
+    legends = (legend(0, dot(40, 470, ORANGE), t["l_de"]) + legend(1, dot(40, 494, BLUE), t["l_dk"])
+               + legend(2, dropped(40, 518), t["l_out"]))
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="700" height="545" viewBox="0 0 700 545">
+<rect width="700" height="545" fill="#f4f8ef"/>
+<text x="350" y="30" text-anchor="middle" {FONT} font-size="19" font-weight="600" fill="{INK}">{t["title_r"]}</text>
+<text x="175" y="62" text-anchor="middle" {FONT} font-size="15" font-weight="600" fill="{INK}">{t["p_std"]}</text>
+<text x="525" y="62" text-anchor="middle" {FONT} font-size="15" font-weight="600" fill="{INK}">{t["p_split"]}</text>
+<text x="525" y="80" text-anchor="middle" {FONT} font-size="12" fill="{INK}">{t["p_split2"]}</text>
+<line x1="350" y1="50" x2="350" y2="440" stroke="#b0bec5" stroke-width="1.5"/>
+<g transform="translate(35,75)">{base(std_pieces, std_labels, std_de)}</g>
+<g transform="translate(385,75)">{base(split_pieces, split_labels, split_de)}</g>
+{legends}
+</svg>
+'''
+
+
 def render_png(svg_path: Path) -> None:
     # Not "offscreen": that platform has no fonts, every letter became a box.
     from PySide6.QtCore import QRectF
@@ -144,7 +248,8 @@ def render_png(svg_path: Path) -> None:
 
 def main() -> None:
     for lang, t in TEXT.items():
-        for stem, draw in (("radio-horizon-profile", profile), ("radio-horizon-map", map_view)):
+        for stem, draw in (("radio-horizon-profile", profile), ("radio-horizon-map", map_view),
+                            ("border-route", border_route)):
             path = HERE / f"{stem}.{lang}.svg"
             path.write_text(draw(t), encoding="utf-8")
             render_png(path)

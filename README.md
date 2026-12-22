@@ -364,6 +364,8 @@ transmit there.
 | "Split the zone into one zone per country when it covers several countries" | `+COPENHAGEN DL`, `+COPENHAGEN OZ` | Kept in `+COPENHAGEN DL`: each zone is checked against its own country only, because you use it only there. |
 | "For routes, split by country first" | `+COPENHAGEN DL`, `+COPENHAGEN OZ` (then `+COPENHAGEN DL 1`, `+COPENHAGEN DL 2`, ... if a country's part is too big) | Kept, same as above; also no piece ever mixes two countries. |
 
+![Two maps of the route Hamburg - Flensburg - Copenhagen: by default the piece across the border loses the German 70 cm repeaters; split by country, the DL zone keeps them](assets/readme/border-route.en.png)
+
 **Example: a circle around Flensburg, 40 km**, reaching into Denmark. You may stand on
 either side, so by default it becomes one zone `+FLENSBURG` without the German 70 cm
 repeaters (input frequencies 431.0-431.8 MHz, not allowed in Denmark); the Danish ones stay (input frequencies
