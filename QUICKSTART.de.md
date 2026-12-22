@@ -74,8 +74,8 @@ Die Dateien liegen unter `Documents/cpgen-Radio` im Benutzerordner (unter Window
 
 | Gerät | So geht's |
 |---|---|
-| AnyTone | In die AnyTone-CPS importieren (die `.LST`-Datei lädt den CSV-Satz). |
-| OpenGD77-Firmware | Die CSV-Dateien in die OpenGD77-CPS importieren. |
+| AnyTone | In die AnyTone-CPS importieren: Tools → Import → Import from File List, die `.LST`-Datei wählen. Der Reiter „Aktionen“ zeigt die Schritte und die Datei. |
+| OpenGD77-Firmware | Die CSV-Dateien in die OpenGD77-CPS importieren (Schritte und Ordner im Reiter „Aktionen“). |
 | Hytera | Die CPSProgrammer-CSVs nutzen; unter Windows kann der Tab „Aktionen“ die Hytera-CPS befüllen. |
 | VGC VR-N76 | Über Bluetooth aus dem Tab „Aktionen“ übertragen. |
 | qdmr-Nutzer | `qdmr/codeplug.yaml` für die unterstützten AnyTone- und OpenGD77-Modelle. |

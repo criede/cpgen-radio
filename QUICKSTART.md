@@ -70,8 +70,8 @@ tab "Actions".
 
 | Radio | How |
 |---|---|
-| AnyTone | Import into the AnyTone CPS (the `.LST` file loads the CSV set). |
-| OpenGD77 firmware | Import the CSV files into the OpenGD77 CPS. |
+| AnyTone | Import into the AnyTone CPS: Tools → Import → Import from File List, pick the `.LST` file. The "Actions" tab lists the steps and the file. |
+| OpenGD77 firmware | Import the CSV files into the OpenGD77 CPS (steps and folder in the "Actions" tab). |
 | Hytera | Use the CPSProgrammer CSVs; on Windows the "Actions" tab can fill the Hytera CPS. |
 | VGC VR-N76 | Send it over Bluetooth from the "Actions" tab. |
 | qdmr users | `qdmr/codeplug.yaml` for the supported AnyTone and OpenGD77 models. |

@@ -18638,6 +18638,60 @@ def _codeplug_conflicts_widget(snapshot: Any) -> QWidget:
     return container
 
 
+class CpsInstructionsWidget(QGroupBox):
+    """"Ins Funkgerät laden" for a manufacturer without an automated transfer (AnyTone,
+    OpenGD77): the steps in the vendor's CPS, the file to pick and a button to its folder.
+    Owner: after the first-run wizard the "Aktionen" tab showed only the PDF and nothing
+    about what to do with the files. The AnyTone menu path is the one anytone.py's output
+    was verified against (Tools -> Import -> Import from File List, AT-D890UV); no menu
+    names are given for OpenGD77, none were verified."""
+
+    def __init__(self, codeplug_dir: Path, manufacturer: str, parent=None):
+        super().__init__(tr("Ins Funkgerät laden"), parent)
+        self._codeplug_dir = codeplug_dir
+        layout = QVBoxLayout(self)
+        if manufacturer == "Anytone":
+            lst = next(iter(sorted(codeplug_dir.glob("*.LST"))), codeplug_dir / "Anytone.LST")
+            steps = [
+                tr("AnyTone-CPS starten und das Funkgerät per USB anschließen."),
+                tr("Empfohlen: zuerst den Codeplug aus dem Gerät lesen und als Sicherung speichern."),
+                tr("Im CPS „Tools“ → „Import“ → „Import from File List“ wählen und diese Datei öffnen:"),
+                tr("Den importierten Codeplug kurz prüfen (Kanäle, Zonen) und dann ins Gerät schreiben."),
+            ]
+            path = lst
+        else:
+            steps = [
+                tr("OpenGD77-CPS starten und das Funkgerät per USB anschließen."),
+                tr("Empfohlen: zuerst den Codeplug aus dem Gerät lesen und als Sicherung speichern."),
+                tr("Die CSV-Dateien aus diesem Ordner in das OpenGD77-CPS importieren:"),
+                tr("Den importierten Codeplug kurz prüfen (Kanäle, Zonen) und dann ins Gerät schreiben."),
+            ]
+            path = codeplug_dir
+        steps_label = _wrapped_label("<ol>" + "".join(f"<li>{html.escape(step)}</li>" for step in steps) + "</ol>")
+        steps_label.setTextFormat(Qt.TextFormat.RichText)
+        layout.addWidget(steps_label)
+        path_edit = QLineEdit(str(path))
+        path_edit.setReadOnly(True)
+        copy_btn = QPushButton(tr("Pfad kopieren"))
+        copy_btn.clicked.connect(lambda: QApplication.clipboard().setText(str(path)))
+        folder_btn = QPushButton(tr("📂 Ordner öffnen"))
+        folder_btn.clicked.connect(
+            lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self._codeplug_dir)))
+        )
+        row = QHBoxLayout()
+        row.addWidget(path_edit, 1)
+        row.addWidget(copy_btn)
+        row.addWidget(folder_btn)
+        layout.addLayout(row)
+        extras = []
+        if (codeplug_dir / "qdmr").is_dir():
+            extras.append(tr("Mit qdmr statt Hersteller-CPS: qdmr/codeplug.yaml im selben Ordner."))
+        if (codeplug_dir / "cpsprogrammer").is_dir():
+            extras.append(tr("Für CPSProgrammer (DL5MCC): die CSV-Dateien im Unterordner cpsprogrammer."))
+        if extras:
+            layout.addWidget(_wrapped_label("\n".join(extras)))
+
+
 class CodeplugActionsWidget(QWidget):
     """Shared actions for every completed codeplug, plus optional manufacturer actions."""
 
@@ -18815,6 +18869,11 @@ class CodeplugViewerWidget(QWidget):
                         )
                         self._hytera_actions_widgets.append(hytera_actions_widget)
                         device_widget = hytera_actions_widget
+                if (
+                    device_widget is None and resolved_codeplug is not None
+                    and resolved_codeplug.manufacturer in ("Anytone", "OpenGD77")
+                ):
+                    device_widget = CpsInstructionsWidget(codeplug_dir, resolved_codeplug.manufacturer)
                 actions_widget = CodeplugActionsWidget(codeplug_dir, snapshot, device_widget)
                 file_tabs.addTab(actions_widget, tr("Aktionen"))
                 map_panel = CodeplugChannelsMapPanel(show_open_window_button=False, show_build_button=False)

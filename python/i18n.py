@@ -2823,4 +2823,25 @@ _CATALOG_EN: dict[str, str] = {
         'reserved',
     'reserviert (früher Regen)':
         'reserved (was rain)',
+    # Viewer: loading instructions for AnyTone/OpenGD77 (CpsInstructionsWidget).
+    'Ins Funkgerät laden':
+        'Load into the radio',
+    'AnyTone-CPS starten und das Funkgerät per USB anschließen.':
+        'Start the AnyTone CPS and connect the radio via USB.',
+    'Empfohlen: zuerst den Codeplug aus dem Gerät lesen und als Sicherung speichern.':
+        'Recommended: first read the codeplug from the radio and save it as a backup.',
+    'Im CPS „Tools“ → „Import“ → „Import from File List“ wählen und diese Datei öffnen:':
+        'In the CPS choose "Tools" → "Import" → "Import from File List" and open this file:',
+    'Den importierten Codeplug kurz prüfen (Kanäle, Zonen) und dann ins Gerät schreiben.':
+        'Check the imported codeplug briefly (channels, zones), then write it to the radio.',
+    'OpenGD77-CPS starten und das Funkgerät per USB anschließen.':
+        'Start the OpenGD77 CPS and connect the radio via USB.',
+    'Die CSV-Dateien aus diesem Ordner in das OpenGD77-CPS importieren:':
+        'Import the CSV files from this folder into the OpenGD77 CPS:',
+    '📂 Ordner öffnen':
+        '📂 Open folder',
+    'Mit qdmr statt Hersteller-CPS: qdmr/codeplug.yaml im selben Ordner.':
+        'With qdmr instead of the vendor CPS: qdmr/codeplug.yaml in the same folder.',
+    'Für CPSProgrammer (DL5MCC): die CSV-Dateien im Unterordner cpsprogrammer.':
+        'For CPSProgrammer (DL5MCC): the CSV files in the subfolder cpsprogrammer.',
 }
