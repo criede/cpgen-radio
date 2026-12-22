@@ -3775,6 +3775,49 @@ def _load_cached_comparison(cache_dir: Path, country: str, fingerprint: dict) ->
         return None
 
 
+def _country_comparisons(
+    cpgen_config, repeater_sources, country: str, shown_fingerprint: dict | None = None,
+) -> tuple[list | None, dict, float | None]:
+    """(comparisons, fingerprint, seconds computed or None from the cache) for one country -
+    the persisted result while its sources are unchanged, else computed and persisted.
+    comparisons is None when `shown_fingerprint` (what the caller already shows) still
+    matches. Shared by ChannelComparisonWorker and the channel map's conflict colors."""
+    import repeaters as repeaters_module
+
+    cache_dir = _comparison_cache_dir(cpgen_config)
+    fingerprint = _country_source_fingerprint(country, repeater_sources, cpgen_config.cache_dir)
+    if shown_fingerprint == fingerprint:
+        return None, fingerprint, None
+    cached = _load_cached_comparison(cache_dir, country, fingerprint)
+    if cached is not None:
+        return cached, fingerprint, None
+    start_time = time.monotonic()
+    result = repeaters_module.compare_country_channels(country, repeater_sources, borders_dir=cpgen_config.cache_dir)
+    elapsed = time.monotonic() - start_time
+    # Recomputed after compare_country_channels(): a cache miss often means it just fetched a
+    # source live and rewrote its cache file - the pre-fetch fingerprint would never match again.
+    fingerprint = _country_source_fingerprint(country, repeater_sources, cpgen_config.cache_dir)
+    _save_cached_comparison(cache_dir, country, fingerprint, result)
+    return result, fingerprint, elapsed
+
+
+def _channel_severities(cpgen_config, countries: Sequence[str]) -> dict[tuple[str, float], str]:
+    """{comparison_channel_key(): worst conflict severity} over `countries` - colors the map's
+    zone channel table (owner: "Kanäle mit Konflikten gemäß Konfliktfarbe färben")."""
+    order = ChannelComparisonTab.SEVERITY_ORDER
+    sources = cpgen_config.repeater_sources()
+    result: dict[tuple[str, float], str] = {}
+    for country in countries:
+        comparisons, _fingerprint, _elapsed = _country_comparisons(cpgen_config, sources, country)
+        for comparison in comparisons or []:
+            severity = comparison.severity
+            for record in comparison.per_source.values():
+                key = comparison_channel_key(record.callsign, record.rx_frequency)
+                if order[severity] < order[result.get(key, "none")]:
+                    result[key] = severity
+    return result
+
+
 def _save_cached_comparison(cache_dir: Path, country: str, fingerprint: dict, comparisons: list) -> None:
     cache_dir.mkdir(parents=True, exist_ok=True)
     path = cache_dir / f"{_comparison_cache_slug(country)}.json"
@@ -3887,31 +3930,14 @@ class ChannelComparisonWorker(_LowPriorityThread):
             fresh_durations: list[float] = []
             total = len(countries)
             for done, country in enumerate(countries, start=1):
-                fingerprint_before = _country_source_fingerprint(country, repeater_sources, cpgen_config.cache_dir)
-                if self._shown_fingerprints.get(country) == fingerprint_before:
-                    pass  # the caller already shows exactly this result
-                elif (cached := _load_cached_comparison(cache_dir, country, fingerprint_before)) is not None:
-                    self.fingerprints[country] = fingerprint_before
-                    self.country_ready.emit(country, cached, True)
-                else:
-                    start_time = time.monotonic()
-                    result = repeaters_module.compare_country_channels(
-                        country, repeater_sources, borders_dir=cpgen_config.cache_dir,
-                    )
-                    elapsed = time.monotonic() - start_time
-                    fresh_durations.append(elapsed)
-                    # Recomputed AFTER compare_country_channels() returns, not reused from
-                    # fingerprint_before above - a cache miss here often means
-                    # compare_country_channels()'s own get_country() calls just fetched one
-                    # or more sources live and rewrote their cache file(s) with a new mtime.
-                    # Persisting the pre-fetch fingerprint would store a signature that can
-                    # never match again on a later run (the file that was missing/stale then
-                    # now exists/is fresh), forcing an unnecessary recompute every single
-                    # time - defeating the whole point of this cache.
-                    fingerprint_after = _country_source_fingerprint(country, repeater_sources, cpgen_config.cache_dir)
-                    _save_cached_comparison(cache_dir, country, fingerprint_after, result)
-                    self.fingerprints[country] = fingerprint_after
-                    self.country_ready.emit(country, result, False)
+                result, fingerprint, elapsed = _country_comparisons(
+                    cpgen_config, repeater_sources, country, self._shown_fingerprints.get(country)
+                )
+                if result is not None:
+                    self.fingerprints[country] = fingerprint
+                    if elapsed is not None:
+                        fresh_durations.append(elapsed)
+                    self.country_ready.emit(country, result, elapsed is None)
 
                 remaining = total - done
                 if remaining > 0:
@@ -10353,6 +10379,18 @@ class CodeplugChannelsWorker(_LowPriorityThread):
                 seen_unused_ids.add(id(repeater))
                 unused_repeaters.append((repeater.callsign, repeater.latitude, repeater.longitude))
             zone_details = cpgen_module.map_zone_details(self.codeplug)
+            # Conflict color per channel row (6th field): the persisted source comparison of
+            # its countries, computed here when missing. Never fails the build.
+            try:
+                severities = _channel_severities(self.cpgen_config, self.cache_countries)
+            except Exception as exc:  # noqa: BLE001 - colors are a bonus, the map still works
+                print(f"[{self.label}] conflict colors unavailable: {exc}", file=sys.stderr)
+                severities = {}
+            for zone, entry in zip(self.codeplug.zones, zone_details["zone_channels"]):
+                for channel, row in zip(zone.channels, entry["channels"]):
+                    row.append(severities.get(
+                        comparison_channel_key(channel.repeater.callsign or "", channel.repeater.rx_frequency), "none"
+                    ))
             geo_zone_channel_names = [
                 channel.name
                 for zone in self.codeplug.zones
@@ -10952,6 +10990,16 @@ class CodeplugChannelsMapPanel(QWidget):
             lambda pos: _repeater_sources_menu(self.zone_table, pos, self._zone_row_repeater(pos))
         )
         zone_table_layout.addWidget(self.zone_table, 1)
+        # Legend of the row colors (owner: "Legende!"), the source comparison's own colors.
+        self.zone_table_legend = QLabel()
+        self.zone_table_legend.setTextFormat(Qt.TextFormat.RichText)
+        self.zone_table_legend.setText(tr("Konflikt in den Quellen:") + " " + " ".join(
+            f'<span style="background-color: {ChannelComparisonTab.SEVERITY_COLORS[key].name()};">'
+            f"&nbsp;{html.escape(tr(ChannelComparisonTab.SEVERITY_LABELS[key]))}&nbsp;</span>"
+            for key in ("critical", "medium", "low")
+        ) + " " + html.escape(tr("weiß = kein Konflikt")))
+        self.zone_table_legend.setToolTip(tr(REPEATER_SOURCES_HINT))
+        zone_table_layout.addWidget(self.zone_table_legend)
         self._map_splitter.addWidget(zone_table_box)
         self._map_splitter.setStretchFactor(0, 1)
         self._map_splitter.setStretchFactor(1, 0)
@@ -11446,9 +11494,17 @@ class CodeplugChannelsMapPanel(QWidget):
             tr("Zone {name}: {count} Kanäle").format(name=zone["name"], count=len(rows))
         )
         self.zone_table.setRowCount(len(rows))
-        for row_index, (name, frequency, mode, callsign, has_position) in enumerate(rows):
+        for row_index, (name, frequency, mode, callsign, has_position, *rest) in enumerate(rows):
+            # rest: the conflict severity (CodeplugChannelsWorker); absent in saved snapshots.
+            color = ChannelComparisonTab.SEVERITY_COLORS.get(rest[0]) if rest else None
             for column, text in enumerate((name, frequency, mode, callsign, "✓" if has_position else "–")):
-                self.zone_table.setItem(row_index, column, QTableWidgetItem(str(text)))
+                cell = QTableWidgetItem(str(text))
+                if color is not None:
+                    cell.setBackground(color)
+                    cell.setToolTip(tr("Konflikt in den Quellen: {severity} - Rechtsklick zeigt alle Quellen.").format(
+                        severity=tr(ChannelComparisonTab.SEVERITY_LABELS[rest[0]])
+                    ))
+                self.zone_table.setItem(row_index, column, cell)
         self.zone_table.resizeColumnsToContents()
 
     def _zone_row_repeater(self, pos: QPoint) -> list[Any] | None:

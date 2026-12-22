@@ -9103,3 +9103,11 @@ executable is never in the way.
     that window closes (`detail_done`). With no matching group a message says so. The
     callsign's other groups (#497) are only in the source comparison now.
 
+509. **Zone channel table colored by source conflict.** Owner: "Kanäle mit Konflikten gemäß
+    Konfliktfarbe färben. Legende!" `CodeplugChannelsWorker` appends each row's worst
+    severity (`_channel_severities()`, matched by `comparison_channel_key()`) as a 6th row
+    field; the comparison per country comes from `_country_comparisons()`, now shared with
+    ChannelComparisonWorker (persisted result, computed when missing). Saved view
+    snapshots have no 6th field and stay uncolored. Colors and labels are the comparison
+    tab's own; a legend sits under the table.
+

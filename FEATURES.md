@@ -88,7 +88,9 @@ types come from those providers.
 Click a channel marker to open "Channel <callsign> - all sources": this channel's record at
 every source, with "Correct data" for the one that is wrong - also when no conflict was
 detected, for example a wrong location. Only that window opens; a source listing the
-callsign at another frequency is in the source comparison. A right-click on a channel in the zone table beside the map or
+callsign at another frequency is in the source comparison. In the zone table beside the map
+a channel with a source conflict has the conflict's color (red critical, orange medium,
+yellow harmless; legend below the table). A right-click on a channel in the zone table beside the map or
 in the codeplug viewer's channel files ("All sources / correct data…") opens the same window.
 
 ## Radio Horizon
