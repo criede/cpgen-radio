@@ -14,13 +14,6 @@ sich mit `output_dir:` in `cpgen-config.yaml` (oder im GUI-Tab „Allgemein“) 
 
 ### Die Idee
 
-**Der Clou: Sag, wo du bist, und cpgen berechnet, welche Relais du erreichst** - statt
-klassisch „sag mir, welche Relais in einem Bereich liegen“. Ein Relais 60 km entfernt auf einem
-Berg kann das beste für dein Tal sein, während das 10 km entfernte hinter dem Kamm nutzlos ist.
-cpgen rechnet das Gelände zwischen deinem Gebiet und jedem Relais ringsum durch (Hin- und
-Rückweg, siehe [Radiohorizont](FEATURES.md#radio-horizon)) und nimmt die erreichbaren in deine
-Zonen auf - auch von außerhalb der Gebietsgrenze.
-
 Ein Codeplug wird meist von Hand gepflegt: Kanäle einzeln eingetippt, Zonen einmal
 angelegt - und dann veralten sie langsam, weil Relais umziehen, QRT gehen oder ihren Ton
 ändern. cpgen dreht das um. Man beschreibt, *was* man haben will - Rufzeichen, Geräte, die
@@ -29,6 +22,13 @@ Konfigurationsdatei (`cpgen-config.yaml`, bearbeitet über die GUI), und cpgen b
 Codeplug bei jeder Erzeugung aus aktuellen öffentlichen Relaisdaten. Dieselbe Konfiguration
 ergibt mit denselben Daten denselben Codeplug - ein neuer Codeplug ist ein Klick statt ein
 Abend.
+
+**Der Clou: Sag, wo du bist, und cpgen berechnet, welche Relais du erreichst** - statt
+klassisch „sag mir, welche Relais in einem Bereich liegen“. Ein Relais 60 km entfernt auf einem
+Berg kann das beste für dein Tal sein, während das 10 km entfernte hinter dem Kamm nutzlos ist.
+cpgen rechnet das Gelände zwischen deinem Gebiet und jedem Relais ringsum durch (Hin- und
+Rückweg, siehe [Radiohorizont](FEATURES.md#radio-horizon)) und nimmt die erreichbaren in deine
+Zonen auf - auch von außerhalb der Gebietsgrenze.
 
 ### Woher die Daten kommen
 

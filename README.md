@@ -13,13 +13,6 @@ location.
 
 ### The idea
 
-**The key point: say where you are, and cpgen works out which repeaters you can reach** - instead
-of the classic "tell me which repeaters lie in this area". A repeater 60 km away on a
-mountain can be the best one for your valley, while the one 10 km away behind the ridge is
-useless. cpgen models the terrain between your area and every repeater around it (uplink and
-downlink, see [Radio Horizon](FEATURES.md#radio-horizon)) and puts the reachable ones into
-your zones - also from outside the area's border.
-
 A codeplug is usually maintained by hand: channels typed in one by one, zones arranged once
 and then slowly going out of date as repeaters move, go QRT or change their tone. cpgen turns
 this around. You describe *what* you want - your callsign, your radios, the areas you travel
@@ -27,6 +20,13 @@ in, the DOKs you care about - in one configuration file (`cpgen-config.yaml`, ed
 GUI), and cpgen builds the codeplug from current public repeater data every time you
 generate. The same configuration yields the same codeplug for the same data, so a new
 codeplug is one click instead of an evening.
+
+**The key point: say where you are, and cpgen works out which repeaters you can reach** - instead
+of the classic "tell me which repeaters lie in this area". A repeater 60 km away on a
+mountain can be the best one for your valley, while the one 10 km away behind the ridge is
+useless. cpgen models the terrain between your area and every repeater around it (uplink and
+downlink, see [Radio Horizon](FEATURES.md#radio-horizon)) and puts the reachable ones into
+your zones - also from outside the area's border.
 
 ### Where the data comes from
 
