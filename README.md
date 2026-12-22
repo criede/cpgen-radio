@@ -326,7 +326,7 @@ the county, one of a city district a chosen postcode there. Nothing is guessed: 
 Ortsverband with no place in its name gets the middle of its Distrikt and is marked for
 checking. So the centre is the Ortsverband's town - not its club station or where its
 members live. A centre in the wrong place moves the borders: report it like a wrong
-frequency, as an [issue](https://github.com/criede/cpgen-radio/issues).
+frequency, as an issue (see [Reporting problems](#reporting-problems)).
 
 #### When a zone is too big for the radio
 
@@ -653,7 +653,7 @@ Shipped with cpgen, no download:
   was found, never guessed - an empty entry means "not known", not "none". These sources are
   PDFs and web pages, not machine-readable data, so cpgen does not download them: the list
   ships with cpgen, and a change needs a developer and a new release. A missing or wrong OV
-  frequency: report it as an [issue](https://github.com/criede/cpgen-radio/issues) with a
+  frequency: report it as an issue (see [Reporting problems](#reporting-problems)) with a
   reference (e.g. the Ortsverband's web page) - not as a manual channel.
 - **Band plans** per ITU region and country (`data/bandplans.yaml`, band edges also from the
   CEPT country list): band edges, APRS frequencies 2 m and 70 cm (analog, not LoRa) and FM
@@ -797,6 +797,41 @@ calculates in Python). In VS Code, select the Python interpreter with the projec
 dependencies, then choose `cpgen: GUI` or `cpgen: CLI` under Run and Debug and press F5.
 These launch configurations require the Python Debugger extension and build the Rust release
 with Cargo before starting.
+
+## Reporting problems
+
+First decide where the problem belongs:
+
+| Problem | Where to report it |
+|---|---|
+| A repeater's data is wrong (frequency, offset, tone, QRT) | Not to cpgen: at the source, with "Correct data" in the source comparison - see [How the data is checked and merged](#how-the-data-is-checked-and-merged). Then every user of that source gets it right. |
+| An OV round-table frequency or an Ortsverband's centre is wrong or missing | As a cpgen issue - the DOK list ships with cpgen (see [Built-in data](#built-in-data)). |
+| cpgen does something wrong, crashes, or you miss a feature | As a cpgen issue. |
+
+**How to open an issue:**
+
+1. You need a free GitHub account.
+2. Open [github.com/criede/cpgen-radio/issues](https://github.com/criede/cpgen-radio/issues) and search whether the problem is already
+   reported; if so, add what you know there instead of opening a new one.
+3. Otherwise click "New issue". One problem per issue; a title that says what is wrong
+   (e.g. "AnyTone 878: zone +BAYREUTH missing after generating").
+4. Write in English or German, and include:
+   - the cpgen version (the release, e.g. `v0.0.9`, from the download's file name), your
+     operating system, and whether you used the GUI or `cpgen-cli`;
+   - the manufacturer and model selected in the codeplug;
+   - what you did step by step, what you expected, and what happened instead;
+   - the log: `generate.log` in the codeplug's output folder (also inside its zip file; in
+     the GUI the "Log" tab of the codeplug viewer). For a problem with the background
+     calculation, the text from "Show background log";
+   - a screenshot, for a problem in the GUI;
+   - for data: the Ortsverband or repeater (DOK, callsign, frequency) and a reference - e.g.
+     the Ortsverband's web page that names its frequency.
+5. Attach your `cpgen-config.yaml` only if it is needed to reproduce the problem, and only
+   **after removing** your API tokens (`api_token`, `api_key`) and your name and email
+   address (`operator_name`, `operator_email`) - an issue is public.
+
+A fix in the DOK list or in cpgen itself needs a developer and reaches you with the next
+release; the update check tells you when it is out.
 
 ## Further documentation
 

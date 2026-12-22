@@ -343,7 +343,7 @@ eines Stadtteils eine dort gewählte Postleitzahl. Geraten wird nichts: Ein Orts
 Ort im Namen bekommt die Mitte seines Distrikts und ist zur Prüfung markiert. Der
 Mittelpunkt ist also der Ort des Ortsverbands - nicht seine Clubstation oder die Wohnorte
 der Mitglieder. Ein falsch gesetzter Mittelpunkt verschiebt die Grenzen: wie eine
-falsche Frequenz als [Issue](https://github.com/criede/cpgen-radio/issues) melden.
+falsche Frequenz als Issue melden (siehe [Probleme melden](#probleme-melden)).
 
 #### Wenn eine Zone zu groß fürs Gerät ist
 
@@ -685,7 +685,7 @@ Mit cpgen mitgeliefert, ohne Download:
   Diese Quellen sind PDFs und Webseiten, keine maschinenlesbaren Daten; cpgen lädt sie
   deshalb nicht herunter: Die Liste ist im Paket dabei, und eine Änderung braucht einen
   Entwickler und ein neues Release. Fehlt eine OV-Frequenz oder stimmt sie nicht: als
-  [Issue](https://github.com/criede/cpgen-radio/issues) melden, mit Beleg (z. B. die Webseite
+  Issue melden (siehe [Probleme melden](#probleme-melden)), mit Beleg (z. B. die Webseite
   des Ortsverbands) - nicht als manuellen Kanal anlegen.
 - **Bandpläne** je ITU-Region und Land (`data/bandplans.yaml`, Bandgrenzen auch aus der
   CEPT-Länderliste): Bandgrenzen, APRS-Frequenzen 2 m und 70 cm (analog, nicht LoRa) und
@@ -833,6 +833,43 @@ rechnet cpgen in Python). In VS Code den Python-Interpreter mit den Abhängigkei
 Projekts wählen, dann unter „Ausführen und Debuggen“ `cpgen: GUI` oder `cpgen: CLI` wählen und
 F5 drücken. Diese Startkonfigurationen brauchen die Erweiterung „Python Debugger“ und bauen
 vor dem Start die Rust-Release mit Cargo.
+
+## Probleme melden
+
+Erst klären, wohin das Problem gehört:
+
+| Problem | Wo melden |
+|---|---|
+| Die Daten eines Relais sind falsch (Frequenz, Ablage, Ton, QRT) | Nicht bei cpgen, sondern bei der Quelle, mit „Daten korrigieren“ im Quellenvergleich - siehe [Wie die Daten geprüft und zusammengeführt werden](#wie-die-daten-geprüft-und-zusammengeführt-werden). Dann haben es alle Nutzer dieser Quelle richtig. |
+| Eine OV-Trefffrequenz oder der Mittelpunkt eines Ortsverbands ist falsch oder fehlt | Als Issue bei cpgen - die DOK-Liste ist fest in cpgen eingebaut (siehe [Fest eingebaut](#fest-eingebaut)). |
+| cpgen macht etwas falsch, stürzt ab, oder es fehlt eine Funktion | Als Issue bei cpgen. |
+
+**So legt man ein Issue an:**
+
+1. Man braucht ein kostenloses GitHub-Konto.
+2. [github.com/criede/cpgen-radio/issues](https://github.com/criede/cpgen-radio/issues) öffnen und suchen, ob das Problem schon gemeldet
+   ist; dann dort ergänzen, was man weiß, statt ein neues anzulegen.
+3. Sonst auf „New issue“ klicken. Ein Problem je Issue; ein Titel, der sagt, was falsch ist
+   (z. B. „AnyTone 878: Zone +BAYREUTH fehlt nach dem Erzeugen“).
+4. Auf Deutsch oder Englisch schreiben und angeben:
+   - die cpgen-Version (das Release, z. B. `v0.0.9`, aus dem Namen der Download-Datei), das
+     Betriebssystem und ob GUI oder `cpgen-cli`;
+   - Hersteller und Modell, die im Codeplug gewählt sind;
+   - was man Schritt für Schritt getan hat, was man erwartet hat und was stattdessen passiert
+     ist;
+   - das Log: `generate.log` im Ausgabeordner des Codeplugs (auch in seiner Zip-Datei; in der
+     GUI der Tab „Log“ der Codeplug-Anzeige). Bei einem Problem mit der Hintergrundberechnung
+     den Text aus „Hintergrund-Log anzeigen“;
+   - bei einem Problem in der GUI einen Screenshot;
+   - bei Daten: den Ortsverband oder das Relais (DOK, Rufzeichen, Frequenz) und einen Beleg -
+     z. B. die Webseite des Ortsverbands, die seine Frequenz nennt.
+5. Die eigene `cpgen-config.yaml` nur anhängen, wenn sie nötig ist, um das Problem
+   nachzustellen, und erst **nach dem Entfernen** der API-Tokens (`api_token`, `api_key`)
+   sowie des eigenen Namens und der E-Mail-Adresse (`operator_name`, `operator_email`) - ein
+   Issue ist öffentlich.
+
+Eine Korrektur in der DOK-Liste oder in cpgen selbst braucht einen Entwickler und kommt mit
+dem nächsten Release; die Update-Prüfung meldet, wenn es da ist.
 
 ## Weitere Dokumentation
 

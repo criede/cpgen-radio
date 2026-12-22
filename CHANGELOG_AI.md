@@ -10,6 +10,7 @@ before the tag is pushed, not after.
 
 ## Unreleased
 
+- README: new section "Reporting problems" - where a problem belongs (source, DOK list, cpgen) and what an issue should contain; remove API tokens and own name/email before attaching the configuration.
 - README: new section "Scanning and roaming on the radio" - what cpgen sets up for AnyTone and Hytera and what you do on the radio yourself.
 - Fixed: with expert mode off, a codeplug tab showed only its map - callsign, device and model could not be edited. Now "Codeplug settings" stays; the override tabs (incl. "Zones" and "Manual channels", which stayed visible though ignored) and the default talkgroup are hidden.
 - Every DMR codeplug now contains BrandMeister's echo test as a contact (`BM Parrot`, 9990, private call); not for FM-only radios or SWL profiles, and a configured contact with that ID keeps its name.
