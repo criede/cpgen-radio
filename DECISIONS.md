@@ -9282,3 +9282,9 @@ executable is never in the way.
     cannot take is left out with a warning rather than sent mangled; an empty comment keeps
     the radio's. Radio image and backup are version 2; version 1 is still read and changes
     no APRS setting.
+
+525. **Pillow alert GHSA-rr9w-vmjp-9cg9 (ImageMath INT32_MIN / -1) dismissed as tolerable.**
+    All Pillow versions up to 13.0.0 (the newest) are affected; there is no patched release.
+    cpgen never calls ImageMath, and the PDF opens map tiles only as PNG/JPEG/WEBP
+    (`_TILE_FORMATS`), so a crafted mode-I TIFF never reaches it. The weekly Dependabot uv
+    update bumps Pillow once a fixed version exists. Do not add ImageMath on untrusted images.
