@@ -7,6 +7,18 @@ Kommandozeile.
 *English version: [README.md](README.md). Diese deutsche Fassung wird parallel zur
 englischen gepflegt.*
 
+## Motivation
+
+Ich möchte mein Funkgerät möglichst an jedem Ort der Welt herausziehen und mit den Relais
+funken können, die dort sind. Jeder Ort der Welt passt in kein Funkgerät - was ist also das
+Beste, was wir machen können? Das hängt davon ab, wie viele Kanäle das Gerät fasst:
+
+| Kanalspeicher | Beispiel | Was cpgen hineinlegt |
+|---|---|---|
+| Groß | AnyTone | Alle Relais mehrerer Länder; die Relais an den Orten, an denen wir uns aufhalten, mit automatischem Roaming; die Relais entlang unserer Fahrrouten |
+| Mittel | GD77 (OpenGD77) | Die Relais an den Orten, an denen wir uns aufhalten, mit automatischem Roaming; die Relais entlang unserer Fahrrouten |
+| Klein | VGC VR-N76 | Die Relais an einem oder mehreren Orten, an denen wir uns aufhalten |
+
 ## Erste Schritte
 
 Herunterladen, erster Start, ins Funkgerät laden und wie es weitergeht:

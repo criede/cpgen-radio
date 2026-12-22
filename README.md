@@ -5,6 +5,18 @@ current public repeater data and your own configuration. GUI and command line.
 
 *Deutsche Fassung: [README.de.md](README.de.md)*
 
+## Motivation
+
+I want to be able to pull out my radio almost anywhere in the world and work the repeaters
+that are there. Anywhere in the world does not fit into a radio - so what is the best we can
+do? That depends on how many channels the radio holds:
+
+| Channel memory | Example | What cpgen puts in |
+|---|---|---|
+| Large | AnyTone | All repeaters of several countries; the repeaters at the places where we stay, with automatic roaming; the repeaters along our travel routes |
+| Medium | GD77 (OpenGD77) | The repeaters at the places where we stay, with automatic roaming; the repeaters along our travel routes |
+| Small | VGC VR-N76 | The repeaters at one or a few places where we stay |
+
 ## Getting started
 
 Download, first start, loading into the radio and the next steps: **[QUICKSTART.md](QUICKSTART.md)** -
