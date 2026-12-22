@@ -8708,3 +8708,16 @@ executable is never in the way.
     entries between tabs is not possible (a Qt item/widget has one owner); the catalog data
     behind them was already shared (`_dok_catalog()`). The per-codeplug zones editor stays
     eager: its zone names feed the roaming lists, map and values.
+
+471. **The background planner remembers what it finished today.** Owner: a zone of a later
+    codeplug was computed in the foreground although the background had been "idle", and
+    the progress stayed at 0 for long. Every replan (each form edit, the end of each
+    foreground job) rebuilt all codeplugs from the first one, so later codeplugs were rarely
+    reached. The state file now keeps the finished (zone, parameters) units of the current
+    day; a codeplug whose units are all in it is skipped (its Last Heard warm-up comes from
+    the cached-first pass), and progress starts from them. Same day only, because repeater
+    data - part of the cache key - changes daily. Geo units include a hash of the zone
+    definition, so a reshaped zone with the same name is computed again. Zone-done marking
+    now matches by zone name (units of one codeplug can differ in quality since #467).
+    Also: a plan request shows "running" immediately, unpausing during foreground work shows
+    "wartet", and progress reports carry "running" - Start no longer looked dead.

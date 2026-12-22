@@ -115,7 +115,7 @@ def set_enabled(enabled: bool) -> None:
         if not enabled:
             _status.update(state="disabled", message="", error="", zone="")
         elif _status["state"] == "disabled":
-            _status.update(state="idle", message="", error="")
+            _status.update(state="foreground" if _foreground_count else "idle", message="", error="")
     if not enabled and cancel is not None:
         cancel.set()
     _append_log("Hintergrundberechnung aktiviert." if enabled else "Hintergrundberechnung ausgeschaltet.")
@@ -128,7 +128,8 @@ def set_paused(paused: bool) -> None:
             return
         _paused = paused
         cancel = _cancel
-        _status["state"] = "paused" if paused else "idle"
+        # Unpausing during foreground work: say that it waits, not "idle" (Start looked dead).
+        _status["state"] = "paused" if paused else ("foreground" if _foreground_count else "idle")
     if paused and cancel is not None:
         cancel.set()
     _append_log("Hintergrundberechnung pausiert." if paused else "Hintergrundberechnung fortgesetzt.")
@@ -187,8 +188,16 @@ def request_replan(source: "Path | dict[str, Any]") -> None:
             name="radiohorizon-background-planner", daemon=True,
         )
         _thread = thread
+        # At once, not when the planner process reports it: starting that process and loading
+        # the config takes seconds, and until then Start looked dead (status "idle").
+        # units_done/units_total stay as they were: the new plan reports today's finished
+        # zones right after loading the config, so the bar continues instead of falling to 0.
+        _status.update(state="running", message=PREPARING_MESSAGE, zone="", error="")
         thread.start()
     _append_log(f"Neue Planung gestartet: {'Formular (ungespeichert)' if is_form else source}")
+
+
+PREPARING_MESSAGE = "Planung wird vorbereitet …"
 
 
 def _plan_units(cpgen_config: Any, codeplug: Any, dok_data: Any) -> set[tuple[str, str]]:
@@ -202,14 +211,17 @@ def _plan_units(cpgen_config: Any, codeplug: Any, dok_data: Any) -> set[tuple[st
     assumptions = radiohorizon_zones.coverage_assumptions(cpgen_config, codeplug)
     units: set[tuple[str, str]] = set()
 
-    def add(kind: str, key: str, name: str) -> None:
+    def add(kind: str, key: str, name: str, shape: str = "") -> None:
         quality = config.zone_coverage_quality(filters, kind, key)
         if quality is not None:
-            units.add((name, f"{assumptions!r}|{quality}"))
+            units.add((name, f"{assumptions!r}|{quality}|{shape}"))
 
     for entry in filters.get("geo_zones") or []:
         if entry.get("enabled", True) and entry.get("name"):
-            add("geo", str(entry["name"]), f"GEO: {entry['name']}")
+            # The zone's own definition too: a reshaped zone keeping its name is a new unit
+            # (see _completed_units_today()).
+            shape = hashlib.sha256(json.dumps(entry, sort_keys=True, default=str).encode()).hexdigest()[:16]
+            add("geo", str(entry["name"]), f"GEO: {entry['name']}", shape)
     _groups, cells, dok_names, distrikte, _sites = dok_data
     for dok in sorted(set(filters.get("dok_zones") or ())):
         if cells.get(dok):
@@ -220,11 +232,34 @@ def _plan_units(cpgen_config: Any, codeplug: Any, dok_data: Any) -> set[tuple[st
     return units
 
 
+def _completed_units_today(cache_dir: Path) -> set[tuple[str, str]]:
+    """(zone, parameters) units an earlier plan finished today. A replan (every form edit,
+    the end of each foreground job) used to rebuild every codeplug from the first one, so
+    codeplugs late in the list were rarely reached before the next replan; a codeplug whose
+    units are all in here is skipped instead. Today only: repeater data changes daily."""
+    try:
+        data = json.loads(_state_path(cache_dir).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    if data.get("completed_day") != time.strftime("%Y-%m-%d"):
+        return set()
+    return {(str(name), str(sig)) for name, sig in data.get("completed_units") or []}
+
+
 def _save_state(cache_dir: Path, data: dict[str, Any]) -> None:
+    """Updates the given keys, keeping the others (progress and completed units are written
+    at different moments)."""
     path = _state_path(cache_dir)
     path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        merged = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(merged, dict):
+            merged = {}
+    except (OSError, ValueError):
+        merged = {}
+    merged.update(data)
     temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    temporary.write_text(json.dumps(merged, indent=2), encoding="utf-8")
     temporary.replace(path)
 
 
@@ -401,14 +436,23 @@ def _run_plan(
             log(f"Fortschrittsumfang nicht bestimmbar: {exc}", "WARNING")
             codeplug_units = {}
         all_units = set().union(*codeplug_units.values()) if codeplug_units else set()
-        completed_units: set[tuple[str, str]] = set()
-        report(units_done=0, units_total=len(all_units))
-        log(f"{len(all_units)} eindeutige Zone/Geräteparameter-Kombination(en).")
-        current_units: set[tuple[str, str]] = set()
+        done_today = _completed_units_today(cpgen_config.cache_dir)
+        completed_units: set[tuple[str, str]] = done_today & all_units
+        report(units_done=len(completed_units), units_total=len(all_units))
+        log(f"{len(all_units)} eindeutige Zone/Geräteparameter-Kombination(en), "
+            f"{len(completed_units)} davon heute schon berechnet.")
 
         def mark_units(units: set[tuple[str, str]]) -> None:
-            completed_units.update(units & all_units)
-            report(units_done=len(completed_units))
+            new = (units & all_units) - completed_units
+            if not new:
+                return
+            completed_units.update(new)
+            done_today.update(new)
+            report(state="running", units_done=len(completed_units))
+            _save_state(cpgen_config.cache_dir, {
+                "completed_day": time.strftime("%Y-%m-%d"),
+                "completed_units": sorted([name, sig] for name, sig in done_today),
+            })
         geo_client = geoapi_world.GeoApiWorld(cpgen_config.geoapi_world_config())
         import radiohorizon_zones
 
@@ -425,7 +469,7 @@ def _run_plan(
             try:
                 _run_main_pass(
                     definitions, cpgen_config, geo_client, ov_channels, ov_sites, cept_data,
-                    codeplug_units, mark_units, warm_queue, cancel, report, log,
+                    codeplug_units, completed_units, mark_units, warm_queue, cancel, report, log,
                     config_path, fingerprint,
                 )
             finally:
@@ -448,6 +492,7 @@ def _run_plan(
 def _run_main_pass(
     definitions: list, cpgen_config: Any, geo_client: Any, ov_channels: Any, ov_sites: Any,
     cept_data: Any, codeplug_units: "dict[int, set[tuple[str, str]]]",
+    completed_units: "set[tuple[str, str]]",
     mark_units: Callable[[set[tuple[str, str]]], None],
     warm_queue: "queue.Queue[tuple[int, Any, Any, str, str] | None]",
     cancel: threading.Event, report: Report, log: Log, config_path: Any, fingerprint: str,
@@ -469,8 +514,14 @@ def _run_main_pass(
         # in that same log and must identify its origin on every prefixed line.
         label = f"HINTERGRUND | {codeplug_label}"
         current_units = codeplug_units.get(index, set())
-        signature = next(iter(current_units))[1] if current_units else ""
+        if current_units and current_units <= completed_units:
+            # Its Radio Horizon results are cached; Last Heard/RadioID come from the warmer's
+            # cached-first pass. Building it again would only delay the codeplugs still missing.
+            log(f"{codeplug_label}: heute schon berechnet - übersprungen.")
+            report(state="running", done=index, message=codeplug_label, zone="", zones_done=0, zones_total=0)
+            continue
         log(f"{codeplug_label}: Vorbereitung gestartet.")
+        report(state="running", message=codeplug_label, zone="")
 
         logged = {"text": "", "key": ("", ""), "at": 0.0}
 
@@ -478,9 +529,9 @@ def _run_main_pass(
             if cancel.is_set():
                 return
             if event.phase == "zone" and event.status == "done" and event.zone:
-                mark_units({(event.zone, signature)})
+                mark_units({unit for unit in current_units if unit[0] == event.zone})
             report(
-                message=codeplug_label, zone=event.zone,
+                state="running", message=codeplug_label, zone=event.zone,
                 zones_done=event.zones_done, zones_total=event.zones_total,
             )
             phase = PHASE_LABELS.get(event.phase, event.phase)

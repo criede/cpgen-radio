@@ -1326,7 +1326,7 @@ warms those, then warms each codeplug the main pass hands over. A codeplug whose
 is skipped and the pass goes on. The GUI replans when the local calendar day changes (Last
 Heard is one live search per repeater and day). The planner writes an
 atomic `radiohorizon-background-state.json` under the configured cache root with the config
-SHA-256, completed/total codeplugs, and timestamp. Cache Management polls live status once a
+SHA-256, completed/total codeplugs, timestamp, and the (zone, parameters) units finished today (`completed_units`; a geo zone's unit includes a hash of its definition). A replan skips codeplugs whose units are all finished today and starts its progress from them, so frequent replans (form edits, end of foreground work) no longer redo the first codeplugs every time. A plan request shows "running" at once, not only after the process started. Cache Management polls live status once a
 second and shows codeplug and zone progress. Its persistent local enable switch and separate
 pause/resume controls cooperatively cancel work; cache invalidation resumes and replans it.
 A compact progress bar and one start/pause toggle at the right end of the main toolbar expose
